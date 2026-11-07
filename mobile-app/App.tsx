@@ -4,6 +4,7 @@ import { supabase } from './supabase';
 import MemberScreen from './MemberScreen';
 import SoulWalkScreen from './SoulWalkScreen';
 import SoulFuelScreen from './SoulFuelScreen';
+import SoulStrengthScreen from './SoulStrengthScreen';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ImageBackground, StatusBar,
@@ -34,7 +35,7 @@ const programs = [
     image: images.tai, tag: 'MINDFUL MOVEMENT' },
   { title: 'Meditation', subtitle: 'Make space for calm.',
     image: images.meditation, tag: 'MINDFULNESS' },
-  { title: 'Strength & Fitness', subtitle: 'Grow stronger every day.',
+  { title: 'SoulStrength', subtitle: 'Choose a guided strength workout.',
     image: images.strength, tag: 'STRENGTH & MOBILITY' },
 ];
 
@@ -71,7 +72,7 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'strength'>('home');
   const [session, setSession] = useState<Session | null>(null);
   useEffect(() => {
     if (!supabase) return;
@@ -82,6 +83,7 @@ export default function App() {
   if (screen === 'account') return <MemberScreen onBack={() => setScreen('home')} emailSignedIn={session?.user.email ?? null} />;
   if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('home')} />;
   if (screen === 'fuel') return <SoulFuelScreen onBack={() => setScreen('home')} />;
+  if (screen === 'strength') return <SoulStrengthScreen onBack={() => setScreen('home')} userId={session?.user.id ?? null} />;
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
@@ -142,7 +144,7 @@ export default function App() {
         </View>
 
         {programs.map(item => (
-          <ProgramCard key={item.title} item={item} onOpen={title => title==='SoulWalk'?setScreen('walk'):title==='SoulFuel'?setScreen('fuel'):Alert.alert(title,'We are connecting this section to the existing Soulanova library.')} />
+          <ProgramCard key={item.title} item={item} onOpen={title => title==='SoulWalk'?setScreen('walk'):title==='SoulFuel'?setScreen('fuel'):title==='SoulStrength'?setScreen('strength'):Alert.alert(title,'We are connecting this section to the existing Soulanova library.')} />
         ))}
 
         <TouchableOpacity
