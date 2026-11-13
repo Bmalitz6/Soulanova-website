@@ -7,14 +7,20 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		A50100000000000000000001 /* SoulWalkWatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50100000000000000000002 /* SoulWalkWatchView.swift */; };
+		D10000000000000000000001 /* SoulWalkWatchConnectivityModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* SoulWalkWatchConnectivityModule.swift */; };
+		D10000000000000000000003 /* SoulWalkWatchConnectivityBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */; };
+		D10000000000000000000005 /* SoulWalkWatchConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */; };
+		D20000000000000000000001 /* SoulWalkWorkoutMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* SoulWalkWorkoutMirror.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		1675D2E26F338F0723303CE7 /* libPods-mobileapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 64DD80F3994731A4430A5DC3 /* libPods-mobileapp.a */; };
 		3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */; };
 		87DAEB05D2E0F3F7F1B7B9A4 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 764CB3C053764F6CD7893463 /* ExpoModulesProvider.swift */; };
 		9EB790877A6D2CB77AD486AD /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 77E3A1919A6C365315F351D5 /* PrivacyInfo.xcprivacy */; };
+		A50100000000000000000001 /* SoulWalkWatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50100000000000000000002 /* SoulWalkWatchView.swift */; };
+		A50100000000000000000003 /* WorkoutTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50100000000000000000004 /* WorkoutTimeline.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
 		C4FAC95530953D6B0077AFBE /* SoulwalkWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C4FAC94B30953D6A0077AFBE /* SoulwalkWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C7612491DCAE5C9DF71025CB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 77E3A1919A6C365315F351D5 /* PrivacyInfo.xcprivacy */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F11748442D0307B40044C1D9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748432D0307B40044C1D9 /* SceneDelegate.swift */; };
 /* End PBXBuildFile section */
@@ -44,7 +50,6 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		A50100000000000000000002 /* SoulWalkWatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulWalkWatchView.swift; sourceTree = SOURCE_ROOT; };
 		13B07F961A680F5B00A75B9A /* mobileapp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = mobileapp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = mobileapp/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = mobileapp/Info.plist; sourceTree = "<group>"; };
@@ -53,6 +58,8 @@
 		6AE0CEFB36561168EAC59185 /* Pods-mobileapp.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-mobileapp.release.xcconfig"; path = "Target Support Files/Pods-mobileapp/Pods-mobileapp.release.xcconfig"; sourceTree = "<group>"; };
 		764CB3C053764F6CD7893463 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-mobileapp/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		77E3A1919A6C365315F351D5 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = mobileapp/PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A50100000000000000000002 /* SoulWalkWatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulWalkWatchView.swift; sourceTree = SOURCE_ROOT; };
+		A50100000000000000000004 /* WorkoutTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/WorkoutTimeline.swift; sourceTree = SOURCE_ROOT; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = mobileapp/SplashScreen.storyboard; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
 		C4FAC94B30953D6A0077AFBE /* SoulwalkWatch Watch App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "SoulwalkWatch Watch App.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -60,10 +67,24 @@
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = mobileapp/AppDelegate.swift; sourceTree = "<group>"; };
 		F11748432D0307B40044C1D9 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SceneDelegate.swift; path = mobileapp/SceneDelegate.swift; sourceTree = "<group>"; };
 		F11748442D0722820044C1D9 /* mobileapp-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; name = "mobileapp-Bridging-Header.h"; path = "mobileapp/mobileapp-Bridging-Header.h"; sourceTree = "<group>"; };
+		D10000000000000000000002 /* SoulWalkWatchConnectivityModule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = mobileapp/SoulWalkWatchConnectivityModule.swift; sourceTree = "<group>"; };
+		D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = mobileapp/SoulWalkWatchConnectivityBridge.m; sourceTree = "<group>"; };
+		D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulWalkWatchConnectivity.swift; sourceTree = SOURCE_ROOT; };
+		D20000000000000000000002 /* SoulWalkWorkoutMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = mobileapp/SoulWalkWorkoutMirror.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		C4FAC94C30953D6A0077AFBE /* SoulwalkWatch Watch App */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = "SoulwalkWatch Watch App"; sourceTree = "<group>"; };
+		C4FAC94C30953D6A0077AFBE /* SoulwalkWatch Watch App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+			);
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = "SoulwalkWatch Watch App";
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -89,6 +110,9 @@
 			isa = PBXGroup;
 			children = (
 				F11748412D0307B40044C1D9 /* AppDelegate.swift */,
+				D10000000000000000000002 /* SoulWalkWatchConnectivityModule.swift */,
+				D20000000000000000000002 /* SoulWalkWorkoutMirror.swift */,
+				D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */,
 				F11748432D0307B40044C1D9 /* SceneDelegate.swift */,
 				F11748442D0722820044C1D9 /* mobileapp-Bridging-Header.h */,
 				BB2F792B24A3F905000567C9 /* Supporting */,
@@ -148,6 +172,8 @@
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				C4FAC94C30953D6A0077AFBE /* SoulwalkWatch Watch App */,
 				A50100000000000000000002 /* SoulWalkWatchView.swift */,
+				A50100000000000000000004 /* WorkoutTimeline.swift */,
+				D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */,
 				83CBBA001A601CBA00E9B192 /* Products */,
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				4E25DE5D79E1E647AFBA0357 /* Pods */,
@@ -220,8 +246,6 @@
 				C4FAC94C30953D6A0077AFBE /* SoulwalkWatch Watch App */,
 			);
 			name = "SoulwalkWatch Watch App";
-			packageProductDependencies = (
-			);
 			productName = "SoulwalkWatch Watch App";
 			productReference = C4FAC94B30953D6A0077AFBE /* SoulwalkWatch Watch App.app */;
 			productType = "com.apple.product-type.application";
@@ -237,9 +261,13 @@
 				TargetAttributes = {
 					13B07F861A680F5B00A75B9A = {
 						LastSwiftMigration = 1250;
+						DevelopmentTeam = "3TYC2X852W";
+						ProvisioningStyle = Automatic;
 					};
 					C4FAC94A30953D6A0077AFBE = {
 						CreatedOnToolsVersion = 27.2;
+						DevelopmentTeam = "3TYC2X852W";
+						ProvisioningStyle = Automatic;
 					};
 				};
 			};
@@ -278,6 +306,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C7612491DCAE5C9DF71025CB /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -368,22 +397,30 @@
 			);
 			inputPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-mobileapp/Pods-mobileapp-frameworks.sh",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoCamera/ExpoCamera.framework/ExpoCamera",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoCameraBarcodeScanning/ExpoCameraBarcodeScanning.framework/ExpoCameraBarcodeScanning",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoCameraBarcodeScanning/ZXingObjC.framework/ZXingObjC",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoFileSystem/ExpoFileSystem.framework/ExpoFileSystem",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoFont/ExpoFont.framework/ExpoFont",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoModulesCore/ExpoModulesCore.framework/ExpoModulesCore",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoModulesJSI/ExpoModulesJSI.framework/ExpoModulesJSI",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoModulesWorklets/ExpoModulesWorklets.framework/ExpoModulesWorklets",
+				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ExpoVideo/ExpoVideo.framework/ExpoVideo",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/React-Core-prebuilt/React.framework/React",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/ReactNativeDependencies/ReactNativeDependencies.framework/ReactNativeDependencies",
 				"${PODS_XCFRAMEWORKS_BUILD_DIR}/hermes-engine/Pre-built/hermesvm.framework/hermesvm",
 			);
 			name = "[CP] Embed Pods Frameworks";
 			outputPaths = (
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoCamera.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoCameraBarcodeScanning.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ZXingObjC.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoFileSystem.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoFont.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoModulesCore.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoModulesJSI.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoModulesWorklets.framework",
+				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ExpoVideo.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/React.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/ReactNativeDependencies.framework",
 				"${TARGET_BUILD_DIR}/${FRAMEWORKS_FOLDER_PATH}/hermesvm.framework",
@@ -402,10 +439,13 @@
 				"${PODS_ROOT}/Target Support Files/Pods-mobileapp/Pods-mobileapp-resources.sh",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXConstants/EXConstants.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXConstants/ExpoConstants_privacy.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoApplication/ExpoApplication_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoFileSystem/ExpoFileSystem_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoHealthKit/ExpoHealthKit_privacy.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoNotifications/ExpoNotifications_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoTaskManager/ExpoTaskManager_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/RNCAsyncStorage/RNCAsyncStorage_resources.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/RNSVG/RNSVGFilters.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/React-cxxreact/React-cxxreact_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/React-timing/React-timing_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/expo-dev-launcher/EXDevLauncher.bundle",
@@ -415,10 +455,13 @@
 			outputPaths = (
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXConstants.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoConstants_privacy.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoApplication_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoFileSystem_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoHealthKit_privacy.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoNotifications_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoTaskManager_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/RNCAsyncStorage_resources.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/RNSVGFilters.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-cxxreact_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-timing_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXDevLauncher.bundle",
@@ -437,6 +480,9 @@
 			buildActionMask = 2147483647;
 			files = (
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
+				D10000000000000000000001 /* SoulWalkWatchConnectivityModule.swift in Sources */,
+				D20000000000000000000001 /* SoulWalkWorkoutMirror.swift in Sources */,
+				D10000000000000000000003 /* SoulWalkWatchConnectivityBridge.m in Sources */,
 				F11748442D0307B40044C1D9 /* SceneDelegate.swift in Sources */,
 				87DAEB05D2E0F3F7F1B7B9A4 /* ExpoModulesProvider.swift in Sources */,
 			);
@@ -447,6 +493,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				A50100000000000000000001 /* SoulWalkWatchView.swift in Sources */,
+				A50100000000000000000003 /* WorkoutTimeline.swift in Sources */,
+				D10000000000000000000005 /* SoulWalkWatchConnectivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -468,7 +516,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = mobileapp/mobileapp.entitlements;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
 				ENABLE_BITCODE = NO;
 				GCC_PREPROCESSOR_DEFINITIONS = (
 					"$(inherited)",
@@ -495,6 +543,9 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = "3TYC2X852W";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 			};
 			name = Debug;
 		};
@@ -505,7 +556,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = mobileapp/mobileapp.entitlements;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
 				INFOPLIST_FILE = mobileapp/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.4;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -526,6 +577,9 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
 				VERSIONING_SYSTEM = "apple-generic";
+				DEVELOPMENT_TEAM = "3TYC2X852W";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
 			};
 			name = Release;
 		};
@@ -678,17 +732,18 @@
 				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
 				CODE_SIGN_ENTITLEMENTS = "SoulwalkWatch Watch App/SoulwalkWatch Watch App.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 3TYC2X852W;
+				DEVELOPMENT_TEAM = "3TYC2X852W";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "SoulWalkWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = SoulwalkWatch;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Soulanova reads your heart rate, steps, and walking distance to display your SoulWalk workout progress.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Soulanova reads your heart rate, steps, walking distance, and active energy to display your SoulWalk workout progress.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Soulanova saves completed SoulWalk workouts and their active energy and distance to Apple Health with your permission.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SoulWalk uses motion data to show your steps and walking distance during workouts.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Soulanova saves completed SoulWalk workouts to Apple Health with your permission.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.soulanova.wellness;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -699,6 +754,7 @@
 				MARKETING_VERSION = 1.0.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
+				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_DEBUG";
 				PRODUCT_BUNDLE_IDENTIFIER = com.soulanova.wellness.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -712,7 +768,8 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 27.2;
+				WATCHOS_DEPLOYMENT_TARGET = 27.0;
+				CODE_SIGN_IDENTITY = "Apple Development";
 			};
 			name = Debug;
 		};
@@ -732,17 +789,18 @@
 				CODE_SIGN_ENTITLEMENTS = "SoulwalkWatch Watch App/SoulwalkWatch Watch App.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 7;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 3TYC2X852W;
+				DEVELOPMENT_TEAM = "3TYC2X852W";
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu17;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "SoulWalkWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = SoulwalkWatch;
-				INFOPLIST_KEY_NSHealthShareUsageDescription = "Soulanova reads your heart rate, steps, and walking distance to display your SoulWalk workout progress.";
+				INFOPLIST_KEY_NSHealthShareUsageDescription = "Soulanova reads your heart rate, steps, walking distance, and active energy to display your SoulWalk workout progress.";
+				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Soulanova saves completed SoulWalk workouts and their active energy and distance to Apple Health with your permission.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SoulWalk uses motion data to show your steps and walking distance during workouts.";
-				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Soulanova saves completed SoulWalk workouts to Apple Health with your permission.";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown";
 				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.soulanova.wellness;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -752,6 +810,7 @@
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MARKETING_VERSION = 1.0.0;
 				MTL_FAST_MATH = YES;
+				OTHER_SWIFT_FLAGS = "$(inherited) -D EXPO_CONFIGURATION_RELEASE";
 				PRODUCT_BUNDLE_IDENTIFIER = com.soulanova.wellness.watchkitapp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = watchos;
@@ -764,7 +823,8 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
-				WATCHOS_DEPLOYMENT_TARGET = 27.2;
+				WATCHOS_DEPLOYMENT_TARGET = 27.0;
+				CODE_SIGN_IDENTITY = "Apple Development";
 			};
 			name = Release;
 		};

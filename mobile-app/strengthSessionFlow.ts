@@ -44,6 +44,27 @@ export function claimSegmentTransition(state: SegmentTransitionState) {
   return true;
 }
 
+export type UnexpectedNarratedSegmentStopState = {
+  wasPlaying: boolean;
+  explicitlyPaused: boolean;
+  pauseIntent: 'unclassified' | 'manual' | 'app-state' | 'transition';
+  appState: string;
+  transitioned: boolean;
+  reachedEnd: boolean;
+  playerStatus: string;
+};
+
+/** Recover an unsolicited warm-up or cool-down stop only while the member is actively watching. */
+export function shouldAutomaticallyResumeNarratedSegment(state: UnexpectedNarratedSegmentStopState) {
+  return state.wasPlaying
+    && !state.explicitlyPaused
+    && state.pauseIntent === 'unclassified'
+    && state.appState === 'active'
+    && !state.transitioned
+    && !state.reachedEnd
+    && state.playerStatus !== 'error';
+}
+
 export type StrengthPlaybackEndGuard = { claimed: boolean };
 
 /** Claims one natural end event per video pass, even if the native player emits duplicates. */

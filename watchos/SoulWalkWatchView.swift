@@ -3,12 +3,14 @@ import Combine
 import HealthKit
 import CoreMotion
 import WatchKit
+import os
 
 @MainActor
 final class SoulWalkWorkout: NSObject, ObservableObject {
     enum State: String {
         case ready = "Ready"
         case starting = "Starting…"
+        case recovering = "Recovering…"
         case active = "Active"
         case pausing = "Pausing…"
         case paused = "Paused"
@@ -18,10 +20,15 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
     }
 
     @Published private(set) var state: State = .ready
+    private(set) var currentWorkoutID = UUID()
+    private(set) var workoutOrigin = "apple-watch"
+    private(set) var workoutStartedAt: Date?
     @Published private(set) var cleaningUp = false
     @Published private(set) var seconds = 0
     @Published private(set) var steps: Int?
     @Published private(set) var miles: Double?
+    static let shared = SoulWalkWorkout()
+    @Published private(set) var activeCalories: Double?
     @Published private(set) var heartRate: Double?
     @Published private(set) var status = "Ready to walk"
     private let health = HKHealthStore()
@@ -32,11 +39,16 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
     private var started: Date?
     private var elapsedBeforePause: TimeInterval = 0
     private var collectionReady = false
-    private var finalizing = false
+    private var saveGate = WorkoutFinishGate()
+    private var recoveryBusy = false
+    private var stepQueryBusy = false
+    private var motionUnavailable = false
+    private var lastStepQuery = Date.distantPast
     private var finishRequested = false
     private var workoutID = UUID()
+    private var mirrorStarted = false
 
-    func start() async {
+    func start(sessionID requestedID: UUID? = nil, origin: String = "apple-watch", configuration requestedConfiguration: HKWorkoutConfiguration? = nil, requireMirroring: Bool = false) async {
         guard state == .ready || state == .completed else { return }
         guard session == nil, builder == nil else { return }
         state = .starting
@@ -49,28 +61,58 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
                 HKObjectType.workoutType(),
                 HKObjectType.quantityType(forIdentifier: .heartRate)!,
                 HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning)!,
-                HKObjectType.quantityType(forIdentifier: .stepCount)!
+                HKObjectType.quantityType(forIdentifier: .stepCount)!,
+                HKObjectType.quantityType(forIdentifier: .activeEnergyBurned)!
             ]
-            try await health.requestAuthorization(toShare: [HKObjectType.workoutType()], read: types)
+            try await health.requestAuthorization(toShare: [HKObjectType.workoutType(), HKObjectType.quantityType(forIdentifier: .activeEnergyBurned)!, HKObjectType.quantityType(forIdentifier: .distanceWalkingRunning)!], read: types)
             guard health.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else {
                 throw WorkoutError.permission
             }
-            let config = HKWorkoutConfiguration()
+            let config = requestedConfiguration ?? HKWorkoutConfiguration()
             config.activityType = .walking
             config.locationType = .outdoor
             let newSession = try HKWorkoutSession(healthStore: health, configuration: config)
             let newBuilder = newSession.associatedWorkoutBuilder()
             newBuilder.dataSource = HKLiveWorkoutDataSource(healthStore: health, workoutConfiguration: config)
             newSession.delegate = self
+            newBuilder.delegate = self
+            newBuilder.shouldCollectWorkoutEvents = true
             session = newSession
             builder = newBuilder
+            mirrorStarted = false
             collectionReady = false
-            finalizing = false
+            saveGate = WorkoutFinishGate()
             finishRequested = false
-            workoutID = UUID()
+            workoutID = requestedID ?? UUID()
+            currentWorkoutID = workoutID
+            workoutOrigin = origin
             let id = workoutID
+            try await newBuilder.addMetadata([
+                HKMetadataKeySyncIdentifier: id.uuidString,
+                HKMetadataKeySyncVersion: 1,
+                "com.soulanova.workoutOrigin": origin,
+                HKMetadataKeyIndoorWorkout: false
+            ])
             let date = Date()
-            status = "Starting HealthKit recording…"
+            workoutStartedAt = date
+            do {
+                try await newSession.startMirroringToCompanionDevice()
+                mirrorStarted = true
+                status = "Connecting to iPhone…"
+            } catch {
+                if requireMirroring {
+                    newBuilder.discardWorkout()
+                    newSession.end()
+                    session = nil
+                    builder = nil
+                    collectionReady = false
+                    fail("Could not connect the iPhone workout: \(error.localizedDescription)")
+                    return
+                }
+                // Watch-only tracking remains available when the phone is not reachable.
+                status = "Workout recording · iPhone sync unavailable"
+            }
+            if mirrorStarted || !requireMirroring { status = "Starting HealthKit recording…" }
             newSession.startActivity(with: date)
             // Session activation and collection are asynchronous. Both must succeed.
             newBuilder.beginCollection(withStart: date) { [weak self] success, error in
@@ -85,6 +127,10 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
                     self.steps = nil
                     self.miles = nil
                     self.heartRate = nil
+                    self.activeCalories = nil
+                    self.lastStepQuery = .distantPast
+                    self.stepQueryBusy = false
+                    self.motionUnavailable = false
                     self.elapsedBeforePause = 0
                     self.started = date
                     self.collectionReady = true
@@ -101,22 +147,26 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
               let date = started else { return }
         state = .active
         status = "Workout recording"
-        beginPedometer(from: date)
+        refreshSteps(at: date, force: true)
         startTimer()
     }
 
-    func pause() {
-        guard state == .active, collectionReady, session?.state == .running else { return }
+    @discardableResult
+    func pause() -> Bool {
+        guard state == .active, collectionReady, session?.state == .running else { return false }
         state = .pausing
         status = "Pausing…"
         session?.pause()
+        return true
     }
 
-    func resume() {
-        guard state == .paused, collectionReady, session?.state == .paused else { return }
+    @discardableResult
+    func resume() -> Bool {
+        guard state == .paused, collectionReady, session?.state == .paused else { return false }
         state = .resuming
         status = "Resuming…"
         session?.resume()
+        return true
     }
 
     func finish() {
@@ -139,15 +189,33 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
         }
     }
 
+    func sendMirrorPayload(_ payload: [String: Any]) {
+        guard mirrorStarted, let session, let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        session.sendToRemoteWorkoutSession(data: data) { success, error in
+            if !success {
+                let value = error as NSError?
+                Logger(subsystem: "com.soulanova.wellness.watchkitapp", category: "WorkoutMirror")
+                    .error("mirror data send failed domain=\(value?.domain ?? "unknown", privacy: .public) code=\(value?.code ?? 0)")
+            }
+        }
+    }
+
+    func finishFromMirroredCommand(sessionID: String) -> Bool {
+        guard currentWorkoutID.uuidString == sessionID,
+              state == .active || state == .paused else { return false }
+        finish()
+        return state == .finishing
+    }
+
     private func finalize(at date: Date) {
-        guard collectionReady, !finalizing, let session, let builder else { return }
-        finalizing = true // One endCollection and one finishWorkout per builder.
+        guard collectionReady, let session, let builder, saveGate.begin() else { return }
+        // One endCollection and one finishWorkout per builder.
         finishRequested = true
         freeze(at: date)
         state = .finishing
         status = "Saving to Apple Health…"
         let id = workoutID
-        builder.endCollection(withEnd: date) { [weak self] success, error in
+        let collected: (Bool, Error?) -> Void = { [weak self] success, error in
             Task { @MainActor [weak self] in
                 guard let self, self.workoutID == id, self.builder === builder else { return }
                 guard success else {
@@ -169,6 +237,9 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
                 if session.state == .stopped { session.end() }
             }
         }
+        // A recovered stopped builder may already have ended collection.
+        if builder.endDate != nil { collected(true, nil) }
+        else { builder.endCollection(withEnd: date, completion: collected) }
     }
 
     private func sessionChanged(_ session: HKWorkoutSession, to state: HKWorkoutSessionState, at date: Date) {
@@ -214,7 +285,7 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
             }
             finalize(at: date)
         case .ended:
-            if !finalizing {
+            if !saveGate.started {
                 fail("Workout ended before it could be saved.")
             }
         default:
@@ -227,26 +298,30 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.state == .active || self.state == .pausing else { return }
-                if let started = self.started {
-                    self.seconds = Int(self.elapsedBeforePause + Date().timeIntervalSince(started))
+                if self.started != nil {
+                    self.seconds = Int(self.builder?.elapsedTime ?? self.elapsedBeforePause)
                 }
                 self.updateMetrics()
+                self.refreshSteps(at: Date())
             }
         }
     }
 
     private func freeze(at date: Date) {
-        if let started { elapsedBeforePause += max(0, date.timeIntervalSince(started)) }
+        if let builder { elapsedBeforePause = builder.elapsedTime }
         started = nil
         seconds = Int(elapsedBeforePause)
         timer?.invalidate()
         timer = nil
         updateMetrics()
-        if finishRequested || state == .active || state == .paused { pedometer.stopUpdates() }
+        refreshSteps(at: date, force: true)
     }
 
     private func updateMetrics() {
         guard let builder else { return }
+        if let quantity = builder.statistics(for: HKQuantityType.quantityType(forIdentifier: .activeEnergyBurned)!)?.sumQuantity() {
+            activeCalories = quantity.doubleValue(for: .kilocalorie())
+        }
         if let quantity = builder.statistics(for: HKQuantityType.quantityType(forIdentifier: .heartRate)!)?.mostRecentQuantity() {
             heartRate = quantity.doubleValue(for: HKUnit.count().unitDivided(by: .minute()))
         }
@@ -258,15 +333,96 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
         }
     }
 
-    private func beginPedometer(from date: Date) {
-        guard CMPedometer.isStepCountingAvailable() else { return }
-        let id = workoutID
-        pedometer.startUpdates(from: date) { [weak self] result, _ in
-            Task { @MainActor [weak self] in
-                guard let self, let result, self.workoutID == id, self.state == .active else { return }
-                self.steps = result.numberOfSteps.intValue
-                if let meters = result.distance?.doubleValue { self.miles = meters / 1609.344 }
+    private func refreshSteps(at date: Date, force: Bool = false) {
+        guard CMPedometer.isStepCountingAvailable(), !stepQueryBusy, !motionUnavailable,
+              CMPedometer.authorizationStatus() != .denied, CMPedometer.authorizationStatus() != .restricted,
+              let builder, let start = builder.startDate,
+              force || date.timeIntervalSince(lastStepQuery) >= 10 else { return }
+        // Prefer actual HealthKit workout statistics; motion is only a display fallback.
+        guard builder.statistics(for: HKQuantityType.quantityType(forIdentifier: .stepCount)!)?.sumQuantity() == nil else { return }
+        let events = builder.workoutEvents.compactMap { event -> WorkoutTimeline.Event? in
+            switch event.type {
+            case .pause, .motionPaused: return .init(date: event.dateInterval.start, kind: .pause)
+            case .resume, .motionResumed: return .init(date: event.dateInterval.start, kind: .resume)
+            default: return nil
             }
+        }
+        let intervals = WorkoutTimeline.intervals(start: start, end: date, events: events)
+        guard !intervals.isEmpty else { return }
+        stepQueryBusy = true
+        lastStepQuery = date
+        let id = workoutID
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            var total = 0
+            var readable = true
+            for interval in intervals {
+                let count: Int? = await withCheckedContinuation { continuation in
+                    self.pedometer.queryPedometerData(from: interval.start, to: interval.end) { result, _ in
+                        continuation.resume(returning: result?.numberOfSteps.intValue)
+                    }
+                }
+                guard let count else { readable = false; break }
+                total += count
+            }
+            guard self.workoutID == id else { return }
+            self.stepQueryBusy = false
+            if readable { self.steps = total }
+            else { self.motionUnavailable = true } // Do not repeatedly query unavailable motion data.
+        }
+    }
+
+    func recoverIfNeeded() async {
+        guard !recoveryBusy, session == nil, state == .ready else { return }
+        recoveryBusy = true
+        state = .recovering
+        status = "Checking for an active workout…"
+        defer { recoveryBusy = false }
+        do {
+            guard HKHealthStore.isHealthDataAvailable() else { state = .ready; status = "HealthKit unavailable"; return }
+            guard let recovered = try await health.recoverActiveWorkoutSession() else {
+                state = .ready; status = "Ready to walk"; return
+            }
+            guard recovered.workoutConfiguration.activityType == .walking,
+                  recovered.state == .running || recovered.state == .paused || recovered.state == .stopped else {
+                state = .ready; status = "No recoverable walking session"; return
+            }
+            let recoveredBuilder = recovered.associatedWorkoutBuilder()
+            session = recovered
+            builder = recoveredBuilder
+            recovered.delegate = self
+            recoveredBuilder.delegate = self
+            recoveredBuilder.shouldCollectWorkoutEvents = true
+            if recoveredBuilder.dataSource == nil {
+                recoveredBuilder.dataSource = HKLiveWorkoutDataSource(healthStore: health, workoutConfiguration: recovered.workoutConfiguration)
+            }
+            workoutID = (recoveredBuilder.metadata[HKMetadataKeySyncIdentifier] as? String).flatMap(UUID.init(uuidString:)) ?? UUID()
+            currentWorkoutID = workoutID
+            workoutOrigin = recoveredBuilder.metadata["com.soulanova.workoutOrigin"] as? String ?? "apple-watch"
+            workoutStartedAt = recoveredBuilder.startDate
+            do {
+                try await recovered.startMirroringToCompanionDevice()
+                mirrorStarted = true
+            } catch {
+                mirrorStarted = false
+                status = "Recovered workout · iPhone sync unavailable"
+            }
+            collectionReady = true
+            saveGate = WorkoutFinishGate()
+            finishRequested = false
+            steps = nil
+            lastStepQuery = .distantPast
+            stepQueryBusy = false
+            motionUnavailable = false
+            elapsedBeforePause = recoveredBuilder.elapsedTime
+            seconds = Int(elapsedBeforePause)
+            updateMetrics()
+            if recovered.state == .stopped { finalize(at: recovered.endDate ?? Date()) }
+            else if recovered.state == .paused { state = .paused; status = "Recovered paused walk"; refreshSteps(at: Date(), force: true) }
+            else { state = .active; started = Date(); status = "Recovered active walk"; startTimer(); refreshSteps(at: Date(), force: true) }
+        } catch {
+            state = .ready
+            status = "Recovery unavailable: \(error.localizedDescription). Check Apple Health before starting another walk."
         }
     }
 
@@ -282,7 +438,7 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
         pedometer.stopUpdates()
         // A paused session must first resume. Keep its delegate until that
         // transition arrives, so cleanup never calls end() on an inactive session.
-        if let session, session.state == .paused || session.state == .notStarted || session.state == .prepared {
+        if let session, session.state == .paused {
             cleaningUp = true
             if session.state == .paused { session.resume() }
         } else {
@@ -293,7 +449,7 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
         }
         builder = nil
         collectionReady = false
-        finalizing = false
+        saveGate = WorkoutFinishGate()
         finishRequested = false
         workoutID = UUID() // Ignore late callbacks from the previous recording.
         state = .completed
@@ -329,10 +485,17 @@ extension SoulWalkWorkout: HKWorkoutSessionDelegate {
             self.fail("HealthKit workout failed: \(error.localizedDescription)")
         }
     }
+
+    nonisolated func workoutSession(_ workoutSession: HKWorkoutSession, didReceiveDataFromRemoteWorkoutSession data: [Data]) {
+        Task { @MainActor [weak self] in
+            guard let self, self.session === workoutSession else { return }
+            SoulWalkWatchConnectivity.shared.handleRemoteWorkoutData(data)
+        }
+    }
 }
 
 struct SoulWalkWatchView: View {
-    @StateObject private var workout = SoulWalkWorkout()
+    @StateObject private var workout = SoulWalkWorkout.shared
     @State private var showingMusic = false
     private let teal = Color(red: 0.15, green: 0.81, blue: 0.69)
 
@@ -351,16 +514,18 @@ struct SoulWalkWatchView: View {
                 if workout.state != .completed || workout.heartRate != nil {
                     metric("HEART RATE", workout.heartRate.map { "\(Int($0)) bpm" } ?? "—")
                 }
+                metric("ACTIVE ENERGY", workout.activeCalories.map { "\(Int($0)) kcal" } ?? "—")
                 Text(workout.status).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 switch workout.state {
                 case .ready:
                     Button("Start Walk") { Task { await workout.start() } }.tint(teal)
                 case .active:
                     Button("Pause") { workout.pause() }.tint(.orange)
+                    Button("Finish") { workout.finish() }.tint(.red)
                 case .paused:
                     Button("Resume") { workout.resume() }.tint(teal)
                     Button("Finish") { workout.finish() }.tint(.red)
-                case .starting, .pausing, .resuming, .finishing:
+                case .starting, .recovering, .pausing, .resuming, .finishing:
                     ProgressView().accessibilityLabel(workout.state.rawValue)
                 case .completed:
                     Button("Start New Walk") { Task { await workout.start() } }
@@ -380,6 +545,11 @@ struct SoulWalkWatchView: View {
                 .accessibilityHint("Opens Now Playing without changing your workout")
             }.padding(.horizontal, 8)
         }
+        .task {
+            SoulWalkWatchConnectivity.shared.activate()
+            // Establish the WatchConnectivity session before HealthKit recovery can suspend.
+            await workout.recoverIfNeeded()
+        }
         .sheet(isPresented: $showingMusic) {
             NowPlayingView()
         }
@@ -390,5 +560,35 @@ struct SoulWalkWatchView: View {
             Text(label).font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
             Text(value).font(.headline.monospacedDigit()).minimumScaleFactor(0.7).lineLimit(1)
         }.frame(maxWidth: .infinity).padding(8).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+
+extension SoulWalkWorkout: HKLiveWorkoutBuilderDelegate {
+    nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {
+        Task { @MainActor [weak self] in
+            guard let self, self.builder === workoutBuilder else { return }
+            self.seconds = Int(workoutBuilder.elapsedTime)
+            self.updateMetrics()
+        }
+    }
+    nonisolated func workoutBuilder(_ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>) {
+        Task { @MainActor [weak self] in
+            guard let self, self.builder === workoutBuilder else { return }
+            self.updateMetrics()
+        }
+    }
+}
+
+final class SoulWalkApplicationDelegate: NSObject, WKApplicationDelegate {
+    func handleActiveWorkoutRecovery() {
+        Task { @MainActor in await SoulWalkWorkout.shared.recoverIfNeeded() }
+    }
+
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+        guard workoutConfiguration.activityType == .walking else { return }
+        Task { @MainActor in
+            await SoulWalkWorkout.shared.start(origin: "iphone", configuration: workoutConfiguration, requireMirroring: true)
+        }
     }
 }

@@ -36,11 +36,16 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
-      "expo-audio",
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true
+        }
+      ],
       [
         "@appeeky/expo-healthkit",
         {
-          "healthSharePermission": "Soulanova reads steps and walking distance from Apple Health only when you choose to connect your health data.",
+          "healthSharePermission": "Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, sleep, weight, and completed SoulWalk Watch workouts only when you choose to connect Apple Health. Dashboard readings and workout history stay on this iPhone.",
           "healthUpdatePermission": "Soulanova requests permission to write workout information only if you choose to enable that feature.",
           "isBackgroundDeliveryEnabled": false,
           "healthConnectPermissions": [
@@ -65,8 +70,25 @@
           "motionPermission": "Soulanova uses motion activity to count your steps during Walk or Run sessions when you choose to start tracking."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Soulanova uses your camera only when you choose to scan a food barcode.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false,
+          "enableBackgroundRemoteNotifications": false
+        }
+      ],
       "expo-font",
-      "expo-asset"
+      "expo-asset",
+      "expo-video"
     ],
     "extra": {
       "eas": {

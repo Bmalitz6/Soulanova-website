@@ -6,7 +6,13 @@
   "build": {
     "development": {
       "developmentClient": true,
-      "distribution": "internal"
+      "distribution": "internal",
+      "environment": "development",
+      "ios": {
+        "scheme": "mobileapp",
+        "buildConfiguration": "Debug",
+        "simulator": false
+      }
     },
     "preview": {
       "distribution": "internal"

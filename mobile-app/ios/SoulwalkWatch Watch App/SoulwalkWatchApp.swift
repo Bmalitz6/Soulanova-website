@@ -9,6 +9,7 @@ import SwiftUI
 
 @main
 struct SoulwalkWatch_Watch_AppApp: App {
+    @WKApplicationDelegateAdaptor(SoulWalkApplicationDelegate.self) var delegate
     var body: some Scene {
         WindowGroup {
             SoulWalkWatchView()

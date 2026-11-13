@@ -1,10 +1,24 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import MemberScreen from './MemberScreen';
+import NotificationsSettingsScreen from './NotificationsSettingsScreen';
 import SoulWalkScreen from './SoulWalkScreen';
 import SoulFuelScreen from './SoulFuelScreen';
+import * as Notifications from 'expo-notifications';
+import { addReminderForegroundRefresh, setActiveReminderMember } from './notificationReminders';
+import MeditationScreen from './MeditationScreen';
+import TaiChiScreen from './TaiChiScreen';
 import SoulStrengthScreen from './SoulStrengthScreen';
+import ChairYogaScreen from './ChairYogaScreen';
+import YogaProgramSelectionScreen from './YogaProgramSelectionScreen';
+import { chairYogaPreviewAccess } from './chairYogaAccess';
+import { canOpenChairYogaOwnerPreview, chairYogaOwnerUserId } from './chairYogaOwnerGate';
+import { visibleYogaProgramCards } from './yogaNavigation';
+import SoulStretchScreen from './SoulStretchScreen';
+import DashboardScreen from './DashboardScreen';
+import HomeHero from './HomeHero';
+import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ImageBackground, StatusBar,
@@ -18,28 +32,19 @@ const DARK = '#173238';
 const BG = '#F7F8F5';
 
 const images = {
-  hero: 'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1100&q=85',
   walk: 'https://images.unsplash.com/photo-1476480862126-209bfaa8edc8?w=900&q=85',
   tai: 'https://images.unsplash.com/photo-1544367567-0f2fcb009e0b?w=900&q=85',
   meditation: 'https://images.unsplash.com/photo-1500534623283-312aade485b7?w=900&q=85',
   strength: 'https://images.unsplash.com/photo-1517836357463-d25dfeac3438?w=900&q=85',
-  fuel: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=900&q=85',
+  fuel: 'https://images.unsplash.com/photo-1490645935967-10de6ba17061?w=900&q=85',
+  yoga: require('./assets/programs/yoga.jpg'),
+  stretching: require('./assets/programs/stretching-instructor-approved.png'),
 };
 
-const programs = [
-  { title: 'SoulWalk', subtitle: 'Find your pace. Enjoy the journey.',
-    image: images.walk, tag: 'WALKING & CARDIO' },
-  { title: 'SoulFuel', subtitle: 'Recipes, food diary and nutrition.',
-    image: images.fuel, tag: 'FOOD & NOURISHMENT' },
-  { title: 'Tai Chi', subtitle: 'Balance your body and mind.',
-    image: images.tai, tag: 'MINDFUL MOVEMENT' },
-  { title: 'Meditation', subtitle: 'Make space for calm.',
-    image: images.meditation, tag: 'MINDFULNESS' },
-  { title: 'SoulStrength', subtitle: 'Choose a guided strength workout.',
-    image: images.strength, tag: 'STRENGTH & MOBILITY' },
-];
+const programs = visibleYogaProgramCards(APPROVED_PROGRAMS);
 
-function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: (title:string) => void }) {
+function ProgramCard({ item, onOpen, ownerYogaPreview }: { item: typeof programs[number], onOpen: (title:string) => void, ownerYogaPreview: boolean }) {
+  const isOwnerYogaCard = item.title === 'Yoga' && ownerYogaPreview;
   return (
     <TouchableOpacity
       activeOpacity={0.85}
@@ -47,7 +52,7 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
       style={styles.programCard}
     >
       <ImageBackground
-        source={{ uri: item.image }}
+        source={item.image===null?images.stretching:item.image==='yoga'?images.yoga:{uri:images[item.image]}}
         style={styles.programImage}
         imageStyle={{ borderRadius: 20 }}
       >
@@ -55,11 +60,11 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
           colors={['transparent', 'rgba(5,30,30,0.88)']}
           style={styles.programGradient}
         >
-          <Text style={styles.programTag}>{item.tag}</Text>
+          <Text style={styles.programTag}>{isOwnerYogaCard ? 'YOGA PROGRAMS' : `${item.tag}${item.screen===null?' · IN DEVELOPMENT':''}`}</Text>
           <View style={styles.programRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.programTitle}>{item.title}</Text>
-              <Text style={styles.programSubtitle}>{item.subtitle}</Text>
+              <Text style={styles.programSubtitle}>{isOwnerYogaCard ? 'Traditional and Chair Yoga practices' : item.screen===null?'Mobile program in development':item.subtitle}</Text>
             </View>
             <View style={styles.arrowCircle}>
               <Ionicons name="arrow-forward" size={19} color={TEAL} />
@@ -72,19 +77,93 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'strength'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard'>('home');
   const [session, setSession] = useState<Session | null>(null);
+  const [authReady,setAuthReady]=useState(false);
+  const [fuelReminderMeal, setFuelReminderMeal] = useState<'Breakfast'|'Lunch'|'Dinner'>('Lunch');
+  const [fuelReminderRevision, setFuelReminderRevision] = useState(0);
+  const memberId=useRef<string|null>(null);
+  const processedNotificationResponses = useRef(new Set<string>());
+  const chairYogaOwnerPreview = canOpenChairYogaOwnerPreview(chairYogaPreviewAccess.canOpen, session?.user.id, chairYogaOwnerUserId);
+  useEffect(() => addReminderForegroundRefresh(() => memberId.current), []);
   useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({data}) => setSession(data.session));
-    const {data: listener} = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
-    return () => listener.subscription.unsubscribe();
+    let active=true;
+    let authEventReceived=false;
+    if (!supabase){void setActiveReminderMember(null).catch(()=>undefined);void Promise.resolve().then(()=>{if(active)setAuthReady(true)});return()=>{active=false};}
+    const applySession=(next:Session|null)=>{
+      if(!active)return;
+      const nextId=next?.user.id??null;
+      // Invalidate old reminder jobs at the auth boundary, before React effects.
+      void setActiveReminderMember(nextId).catch(error => {
+        if (__DEV__) console.warn('[SoulanovaReminders] Could not refresh member schedule', error instanceof Error ? error.message : 'unknown error');
+      });
+      if(nextId!==memberId.current){
+        memberId.current=nextId;
+        // Keep a completed Freestyle mounted while its modal reauthenticates.
+        setScreen(current=>current==='walk'?'walk':nextId?'home':current==='account'?'account':'home');
+      }
+      setSession(next);setAuthReady(true);
+    };
+    const {data: listener} = supabase.auth.onAuthStateChange((_event,next)=>{authEventReceived=true;applySession(next)});
+    void supabase.auth.getSession().then(({data})=>{if(!authEventReceived)applySession(data.session)}).catch(()=>{if(active)setAuthReady(true)});
+    return () => {active=false;listener.subscription.unsubscribe();};
   }, []);
-  if (screen === 'account') return <MemberScreen onBack={() => setScreen('home')} emailSignedIn={session?.user.email ?? null} />;
-  if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('home')} />;
-  if (screen === 'fuel') return <SoulFuelScreen onBack={() => setScreen('home')} />;
-  if (screen === 'strength') return <SoulStrengthScreen onBack={() => setScreen('home')} userId={session?.user.id ?? null} />;
-  return (
+  useEffect(() => {
+    if (!authReady) return;
+    const openFromResponse = (response: Notifications.NotificationResponse | null) => {
+      if (!response) return;
+      const responseId = response.notification.request.identifier;
+      if (processedNotificationResponses.current.has(responseId)) return;
+      processedNotificationResponses.current.add(responseId);
+      const data = response.notification.request.content.data as Record<string, unknown> | undefined;
+      if (!data || data.memberId !== session?.user.id || typeof data.destination !== 'string') return;
+      const destination = data.destination;
+      if (destination === 'fuel') {
+        const meal = data.meal === 'Breakfast' || data.meal === 'Lunch' || data.meal === 'Dinner' ? data.meal : 'Lunch';
+        setFuelReminderMeal(meal);
+        setFuelReminderRevision(value => value + 1);
+        setScreen('fuel');
+      } else if (destination === 'strength' || destination === 'walk' || destination === 'meditation') {
+        setScreen(destination);
+      }
+      void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+    };
+    void Notifications.getLastNotificationResponseAsync().then(openFromResponse).catch(() => undefined);
+    const subscription = Notifications.addNotificationResponseReceivedListener(response => openFromResponse(response));
+    return () => subscription.remove();
+  }, [authReady, session?.user.id]);
+  const openProgram=(title:string)=>{
+    const program=findApprovedProgram(title);
+    if(!program)return;
+    if(title==='Yoga' && chairYogaOwnerPreview){setScreen('yogaSelection');return;}
+    if(program.screen)setScreen(program.screen);
+    else Alert.alert(program.title,'This mobile program is in development.');
+  };
+  const navigate=(tab:'home'|'programs'|'progress'|'account')=>setScreen(tab);
+  const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{content}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
+    ['home','Home','home-outline'],['programs','Programs','grid-outline'],['progress','Progress','stats-chart-outline'],['account','Account','person-outline'],
+  ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
+  if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
+
+  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity></View>);
+  if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
+  if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('programs')} />;
+  if (screen === 'fuel') return <SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} />;
+  if (screen === 'meditation') return <MeditationScreen onBack={() => setScreen('programs')} />;
+  if (screen === 'taichi') return <TaiChiScreen onBack={() => setScreen('programs')} />;
+  if (screen === 'strength') return <SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
+  if (screen === 'stretching') return <SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
+  if (screen === 'yogaSelection') return <YogaProgramSelectionScreen
+    showChairYoga={chairYogaOwnerPreview}
+    onBack={() => setScreen('programs')}
+    onSelectChairYoga={() => setScreen('chairYoga')}
+    onSelectTraditionalYoga={() => Alert.alert('Traditional Yoga', 'The active Traditional Yoga route is maintained in the separate Yoga session. This isolated Chair Yoga preview does not replace or modify it.')}
+  />;
+  if (screen === 'chairYoga' && chairYogaOwnerPreview && session?.user.id) {
+    return <ChairYogaScreen key={session.user.id} onBack={() => setScreen('yogaSelection')} />;
+  }
+  if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
+  return frame(
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
       <ScrollView
@@ -104,37 +183,7 @@ export default function App() {
           </TouchableOpacity>
         </View>
 
-        <View style={styles.hero}>
-          <ImageBackground
-            source={{ uri: images.hero }}
-            style={styles.heroImage}
-            imageStyle={{ borderRadius: 24 }}
-          >
-            <LinearGradient
-              colors={['rgba(0,30,30,0.08)', 'rgba(0,48,45,0.90)']}
-              style={styles.heroGradient}
-            >
-              <View style={styles.heroContent}>
-                <Text style={styles.eyebrow}>YOUR WELLNESS JOURNEY</Text>
-                <Text style={styles.heroTitle}>
-                  Feel better.{'\n'}Live brighter.
-                </Text>
-                <Text style={styles.heroText}>
-                  Every step toward wellness matters.
-                </Text>
-                <TouchableOpacity
-                  style={styles.heroButton}
-                  onPress={() => setScreen('walk')}
-                >
-                  <Text style={styles.heroButtonText}>
-                    Start Your Journey
-                  </Text>
-                  <Ionicons name="arrow-forward" size={20} color={TEAL} />
-                </TouchableOpacity>
-              </View>
-            </LinearGradient>
-          </ImageBackground>
-        </View>
+        <HomeHero key={session?.user.id??'signed-out'} userId={session?.user.id??null} onOpenDashboard={()=>setScreen('dashboard')}/>
 
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Explore & Thrive</Text>
@@ -144,19 +193,18 @@ export default function App() {
         </View>
 
         {programs.map(item => (
-          <ProgramCard key={item.title} item={item} onOpen={title => title==='SoulWalk'?setScreen('walk'):title==='SoulFuel'?setScreen('fuel'):title==='SoulStrength'?setScreen('strength'):Alert.alert(title,'We are connecting this section to the existing Soulanova library.')} />
+          <ProgramCard key={item.title} item={item} onOpen={openProgram} ownerYogaPreview={chairYogaOwnerPreview} />
         ))}
 
         <TouchableOpacity
           style={styles.progressCard}
-          onPress={() => Alert.alert('Your Progress',
-            'We are connecting your Supabase workout history.')}
+          onPress={() => setScreen('dashboard')}
         >
           <View style={styles.progressIcon}>
             <Ionicons name="stats-chart-outline" size={25} color={TEAL} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={styles.progressTitle}>Your Wellness Progress</Text>
+            <Text style={styles.progressTitle}>My Dashboard</Text>
             <Text style={styles.progressSub}>
               Your journey, milestones and achievements
             </Text>
@@ -174,6 +222,10 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  accountLink:{minHeight:48,paddingHorizontal:16,alignItems:'center',flexDirection:'row',gap:10,backgroundColor:'#FFFFFF',marginHorizontal:20,marginBottom:8,borderRadius:12},
+  appFrame:{flex:1,backgroundColor:BG},screenContent:{flex:1},
+  navigation:{backgroundColor:BG,borderTopWidth:1,borderTopColor:'#DDE8E1'},navigationRow:{flexDirection:'row'},
+  navigationTab:{flex:1,minHeight:54,alignItems:'center',justifyContent:'center',gap:4},navigationLabel:{fontSize:11,color:'#74847A'},navigationSelected:{color:TEAL,fontWeight:'800'},
   safe: { flex: 1, backgroundColor: BG },
   container: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 45 },
   header: {
@@ -191,29 +243,6 @@ const styles = StyleSheet.create({
     backgroundColor: '#E5F1EC', alignItems: 'center',
     justifyContent: 'center'
   },
-  hero: { marginBottom: 30, borderRadius: 24, overflow: 'hidden',
-    backgroundColor: TEAL },
-  heroImage: { height: 350 },
-  heroGradient: { flex: 1, justifyContent: 'flex-end' },
-  heroContent: { padding: 24 },
-  eyebrow: {
-    color: '#D4ECE6', fontSize: 11, fontWeight: '700',
-    letterSpacing: 2, marginBottom: 12
-  },
-  heroTitle: {
-    color: '#FFFFFF', fontSize: 37, lineHeight: 44,
-    fontWeight: '800', marginBottom: 10
-  },
-  heroText: {
-    color: '#E3EEEA', fontSize: 15, marginBottom: 23
-  },
-  heroButton: {
-    backgroundColor: '#FFFFFF', borderRadius: 13,
-    paddingHorizontal: 18, paddingVertical: 15,
-    flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between'
-  },
-  heroButtonText: { color: TEAL, fontWeight: '800', fontSize: 16 },
   sectionHeading: { marginBottom: 18 },
   sectionTitle: { color: DARK, fontSize: 25, fontWeight: '800' },
   sectionSub: { color: '#788B85', fontSize: 14, marginTop: 5 },

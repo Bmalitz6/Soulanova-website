@@ -1,14 +1,15 @@
 import React, {useState} from 'react';
 import {ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity} from 'react-native';
+import {Ionicons} from '@expo/vector-icons';
 import {supabase} from './supabase';
 
-export default function MemberScreen({onBack, emailSignedIn}:{onBack:()=>void;emailSignedIn:string|null}) {
+export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications}:{onBack:()=>void;emailSignedIn:string|null;onOpenNotifications?:()=>void}) {
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
  async function signIn(){
-  if(!supabase){setMessage('Supabase connection not configured.');return;}
+  if(!supabase){setMessage('Soulanova account service is not configured for this app session. For Development, set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY in the local Metro environment, then restart Metro. Use the existing project’s publishable key only; never put a service-role key in the app.');return;}
   if(!email.trim()||!password){setMessage('Enter email and password.');return;}
   setBusy(true);setMessage('');
   try{
@@ -43,6 +44,7 @@ export default function MemberScreen({onBack, emailSignedIn}:{onBack:()=>void;em
     <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="Password" secureTextEntry autoComplete="password" accessibilityLabel="Password"/>
     <TouchableOpacity style={styles.button} onPress={signIn} disabled={busy}><Text style={styles.buttonText}>Sign In</Text></TouchableOpacity>
    </>}
+   {onOpenNotifications&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Notifications and reminders" onPress={onOpenNotifications} style={styles.settingsLink}><Ionicons name="notifications-outline" size={19} color="#086B63"/><Text style={styles.settingsLinkText}>Notifications & Reminders</Text><Ionicons name="chevron-forward" size={18} color="#086B63"/></TouchableOpacity>}
    {busy&&<ActivityIndicator color="#086B63"/>}
    {!!message&&<Text accessibilityRole="alert" style={styles.info}>{message}</Text>}
   </ScrollView>
@@ -57,5 +59,7 @@ const styles=StyleSheet.create({
  email:{fontSize:18,fontWeight:'700',color:'#173238',marginBottom:22},
  input:{backgroundColor:'white',padding:16,borderRadius:12,borderWidth:1,borderColor:'#D9E7E1',fontSize:16,marginBottom:13},
  button:{backgroundColor:'#086B63',padding:17,borderRadius:12,alignItems:'center',marginBottom:18},
- buttonText:{color:'white',fontWeight:'800',fontSize:16}
+ buttonText:{color:'white',fontWeight:'800',fontSize:16},
+ settingsLink:{backgroundColor:'white',borderWidth:1,borderColor:'#D9E7E1',borderRadius:12,paddingHorizontal:14,paddingVertical:13,marginBottom:16,flexDirection:'row',alignItems:'center',gap:10},
+ settingsLinkText:{flex:1,color:'#086B63',fontWeight:'800',fontSize:14}
 });

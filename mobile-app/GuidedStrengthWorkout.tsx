@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AppState,
   ActivityIndicator,
   Alert,
   Image,
@@ -22,7 +23,7 @@ import { getWorkoutPlaybackButtonLabel } from './workoutAppLifecycleState';
 import VideoOutputControls from './VideoOutputControls';
 import { SOULSTRENGTH_EXERCISES } from './strengthLibrary';
 import { getGuidedVideoPlaybackAction, type GuidedVideoStatus } from './guidedVideoPlayback';
-import { claimSegmentTransition, claimStrengthSetPlaybackEnd, getNextStrengthSetProgress, getNarrationPlaybackDecision, getStrengthRestAction, nextGuidedWorkoutPhase, releaseStrengthSetPlaybackEnd, type GuidedWorkoutPhase } from './strengthSessionFlow';
+import { claimSegmentTransition, claimStrengthSetPlaybackEnd, getNextStrengthSetProgress, getNarrationPlaybackDecision, getStrengthRestAction, nextGuidedWorkoutPhase, releaseStrengthSetPlaybackEnd, shouldAutomaticallyResumeNarratedSegment, type GuidedWorkoutPhase } from './strengthSessionFlow';
 import { STRENGTH_COOLDOWN_CUES, STRENGTH_COOLDOWN_VIDEO, STRENGTH_WARMUP_CUES, STRENGTH_WARMUP_VIDEO } from './strengthSessionMedia';
 import {
   adjustCurrentRestRemaining,
@@ -39,11 +40,18 @@ import { SOULSTRENGTH_WORKOUT_THUMBNAILS } from './strengthWorkoutThumbnails';
 import { recordStrengthWorkoutEvent } from './strengthWorkoutHistory';
 import { makeStrengthWorkoutCompletion, syncPendingStrengthWorkoutCompletions, type StrengthSyncClient } from './strengthWorkoutSync';
 import { supabase, supabaseProjectUrl } from './supabase';
+import { scheduleAchievementNotification } from './notificationReminders';
 
 const TEAL = '#086B63';
 const INK = '#173238';
 const MUTED = '#71827B';
 const BG = '#F7F8F5';
+let narratedSegmentInstanceSequence = 0;
+const narratedSegmentTitles = new Map<number, string>();
+
+function logWarmupPlaybackDiagnostic(instanceId: number, event: string, details: Record<string, unknown> = {}) {
+  if (__DEV__) console.debug('[SoulStrengthWarmupPlayback]', JSON.stringify({ instanceId, segment: narratedSegmentTitles.get(instanceId) ?? 'unknown', event, at: Date.now(), ...details }));
+}
 
 export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: StrengthWorkoutPlan; userId: string | null; onBack: () => void }) {
   const level = plan.level;
@@ -115,6 +123,7 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
       completed_at: new Date().toISOString(),
     });
     completionId.current = completion.completion_id;
+    void scheduleAchievementNotification(userId, `strength:${completion.completion_id}`, `${plan.title} complete`, 'Nice work showing up for yourself today.', 'strength').catch(() => undefined);
     void recordStrengthWorkoutEvent(AsyncStorage, userId, completion)
       .then(async () => {
         const result = await syncPendingStrengthWorkoutCompletions(AsyncStorage, userId, supabase as unknown as StrengthSyncClient | null, supabaseProjectUrl);
@@ -522,8 +531,115 @@ function NarratedVideoSegment({
   const stalledTimelineSamples = useRef(0);
   const videoTimelineStalled = useRef(false);
   const lastAudioState = useRef('');
+  const diagnosticInstanceId = useRef(0);
+  const pauseIntent = useRef<'unclassified' | 'manual' | 'app-state' | 'transition'>('unclassified');
+  const lastObservedVideoPlaying = useRef(player.playing);
+  const automaticResumePending = useRef(false);
+  const automaticResumeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCompleteRef = useRef(onComplete);
+
+  useEffect(() => { onCompleteRef.current = onComplete; }, [onComplete]);
+
+  const cancelAutomaticResume = useCallback((reason: string) => {
+    const hadPendingResume = automaticResumePending.current || automaticResumeTimer.current !== null;
+    automaticResumePending.current = false;
+    if (automaticResumeTimer.current !== null) clearTimeout(automaticResumeTimer.current);
+    automaticResumeTimer.current = null;
+    if (hadPendingResume) logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'automatic-resume-cancelled', { reason, videoTime: Number(videoTimeRef.current.toFixed(2)), appState: AppState.currentState ?? 'unknown' });
+  }, []);
+
+  const scheduleAutomaticResume = useCallback((trigger: string, wasPlaying: boolean) => {
+    const context = {
+      wasPlaying,
+      explicitlyPaused: pausedRef.current,
+      pauseIntent: pauseIntent.current,
+      appState: AppState.currentState ?? 'unknown',
+      transitioned: transitionState.current.transitioned,
+      reachedEnd: player.duration > 0 && player.currentTime >= player.duration - 0.5,
+      playerStatus: player.status,
+    };
+    if (!shouldAutomaticallyResumeNarratedSegment(context)) {
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'automatic-resume-blocked', { trigger, ...context, videoTime: Number(player.currentTime.toFixed(2)) });
+      return;
+    }
+    automaticResumePending.current = true;
+    if (player.status !== 'readyToPlay') {
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'automatic-resume-waiting-for-ready', { trigger, ...context, videoTime: Number(player.currentTime.toFixed(2)) });
+      return;
+    }
+    if (automaticResumeTimer.current !== null) return;
+    automaticResumeTimer.current = setTimeout(() => {
+      automaticResumeTimer.current = null;
+      const currentContext = {
+        ...context,
+        explicitlyPaused: pausedRef.current,
+        pauseIntent: pauseIntent.current,
+        appState: AppState.currentState ?? 'unknown',
+        transitioned: transitionState.current.transitioned,
+        reachedEnd: player.duration > 0 && player.currentTime >= player.duration - 0.5,
+        playerStatus: player.status,
+      };
+      if (!automaticResumePending.current || !shouldAutomaticallyResumeNarratedSegment(currentContext)) {
+        automaticResumePending.current = false;
+        logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'automatic-resume-skipped', { trigger, ...currentContext, videoTime: Number(player.currentTime.toFixed(2)) });
+        return;
+      }
+      automaticResumePending.current = false;
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'automatic-resume-request', { trigger, videoTime: Number(player.currentTime.toFixed(2)), playerStatus: player.status, appState: AppState.currentState ?? 'unknown' });
+      player.play();
+    }, 250);
+  }, [player]);
+
+  useEffect(() => {
+    if (diagnosticInstanceId.current === 0) diagnosticInstanceId.current = ++narratedSegmentInstanceSequence;
+    narratedSegmentTitles.set(diagnosticInstanceId.current, title);
+    let previousAppState = AppState.currentState ?? 'unknown';
+    logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'segment-mounted', {
+      title,
+      appState: previousAppState,
+      videoStatus: player.status,
+      videoPlaying: player.playing,
+      videoTime: Number(player.currentTime.toFixed(2)),
+    });
+    const subscription = AppState.addEventListener('change', nextState => {
+      const pauseExpected = previousAppState === 'active' && nextState !== 'active';
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'app-state-change', {
+        previous: previousAppState,
+        next: nextState,
+        pauseExpected,
+        videoTime: Number(videoTimeRef.current.toFixed(2)),
+        videoPlaying: player.playing,
+        audioPlaying: audioStatusRef.current.playing,
+      });
+      if (pauseExpected) pauseIntent.current = 'app-state';
+      previousAppState = nextState;
+    });
+    return () => {
+      cancelAutomaticResume('segment-unmount');
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'segment-unmounted', {
+        title,
+        appState: AppState.currentState ?? 'unknown',
+        videoStatus: player.status,
+        videoPlaying: player.playing,
+        videoTime: Number(videoTimeRef.current.toFixed(2)),
+        pauseIntent: pauseIntent.current,
+      });
+      subscription.remove();
+      narratedSegmentTitles.delete(diagnosticInstanceId.current);
+    };
+  }, [cancelAutomaticResume, player, title]);
 
   usePauseWorkoutOnAppExit(() => {
+    pauseIntent.current = 'app-state';
+    cancelAutomaticResume('app-state');
+    logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'pause-request', {
+      reason: 'app-state',
+      appState: AppState.currentState ?? 'unknown',
+      videoStatus: player.status,
+      videoPlaying: player.playing,
+      videoTime: Number(videoTimeRef.current.toFixed(2)),
+      audioPlaying: audioStatusRef.current.playing,
+    });
     pausedRef.current = true;
     player.pause();
     voice.pause();
@@ -612,17 +728,34 @@ function NarratedVideoSegment({
 
   const transitionSegment = useCallback(() => {
     if (!claimSegmentTransition(transitionState.current)) return;
+    pauseIntent.current = 'transition';
+    cancelAutomaticResume('segment-transition');
+    logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'pause-request', {
+      reason: 'segment-transition',
+      appState: AppState.currentState ?? 'unknown',
+      videoStatus: player.status,
+      videoPlaying: player.playing,
+      videoTime: Number(videoTimeRef.current.toFixed(2)),
+      audioPlaying: audioStatusRef.current.playing,
+    });
     player.pause();
     voice.pause();
     activeCueIndex.current = -1;
-    onComplete();
-  }, [onComplete, player, voice]);
+    onCompleteRef.current();
+  }, [cancelAutomaticResume, player, voice]);
 
   useEffect(() => {
     void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: 'doNotMix', allowsRecording: false, shouldPlayInBackground: false })
-      .catch(cause => setNarrationError(cause instanceof Error ? cause.message : 'Narration audio mode is unavailable.'));
+      .then(() => logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'audio-mode-ready', { interruptionMode: 'doNotMix' }))
+      .catch(cause => {
+        logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'audio-mode-error', { message: cause instanceof Error ? cause.message : 'unknown' });
+        setNarrationError(cause instanceof Error ? cause.message : 'Narration audio mode is unavailable.');
+      });
     return () => {
-      void setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers', allowsRecording: false, shouldPlayInBackground: false }).catch(() => undefined);
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'audio-mode-reset', { interruptionMode: 'mixWithOthers' });
+      void setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers', allowsRecording: false, shouldPlayInBackground: false }).catch(cause => {
+        logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'audio-mode-reset-error', { message: cause instanceof Error ? cause.message : 'unknown' });
+      });
     };
   }, []);
 
@@ -644,7 +777,18 @@ function NarratedVideoSegment({
       setVideoStatus(event.status);
       setError(event.error?.message ?? null);
       if (event.status === 'readyToPlay') setDuration(player.duration || 320);
-      if (__DEV__) console.debug('[SoulStrengthNarration]', JSON.stringify({ event: 'video-player-status', status: event.status, externalPlayback: player.isExternalPlaybackActive, videoTime: videoTimeRef.current, bufferedPosition: Number(player.bufferedPosition.toFixed(2)) }));
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'video-player-status', {
+        status: event.status,
+        error: event.error?.message,
+        externalPlayback: player.isExternalPlaybackActive,
+        videoPlaying: player.playing,
+        paused: pausedRef.current,
+        appState: AppState.currentState ?? 'unknown',
+        videoTime: Number(videoTimeRef.current.toFixed(2)),
+        bufferedPosition: Number(player.bufferedPosition.toFixed(2)),
+      });
+      if (event.status === 'readyToPlay' && automaticResumePending.current) scheduleAutomaticResume('player-ready', true);
+      if (event.status === 'error') cancelAutomaticResume('player-error');
       processNarrationTimeline(videoTimeRef.current);
     });
     const timeSubscription = player.addListener('timeUpdate', event => {
@@ -652,11 +796,11 @@ function NarratedVideoSegment({
       if (event.currentTime <= lastTimelineSample.current + 0.015) {
         stalledTimelineSamples.current += 1;
         if (stalledTimelineSamples.current >= 3 && !videoTimelineStalled.current && __DEV__) {
-          console.debug('[SoulStrengthNarration]', JSON.stringify({ event: 'video-timeline-stalled', videoTime: event.currentTime, externalPlayback: player.isExternalPlaybackActive }));
+          logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'video-timeline-stalled', { videoTime: event.currentTime, externalPlayback: player.isExternalPlaybackActive, playerStatus: player.status, videoPlaying: player.playing });
         }
         if (stalledTimelineSamples.current >= 3) videoTimelineStalled.current = true;
       } else {
-        if (videoTimelineStalled.current && __DEV__) console.debug('[SoulStrengthNarration]', JSON.stringify({ event: 'video-timeline-resumed', videoTime: event.currentTime, externalPlayback: player.isExternalPlaybackActive }));
+        if (videoTimelineStalled.current) logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'video-timeline-resumed', { videoTime: event.currentTime, externalPlayback: player.isExternalPlaybackActive, playerStatus: player.status, videoPlaying: player.playing });
         stalledTimelineSamples.current = 0;
         videoTimelineStalled.current = false;
       }
@@ -675,11 +819,45 @@ function NarratedVideoSegment({
     });
     const playingSubscription = player.addListener('playingChange', event => {
       setVideoActuallyPlaying(event.isPlaying);
-      if (event.isPlaying) processNarrationTimeline(videoTimeRef.current);
-      else if (!pausedRef.current && audioStatusRef.current.playing) voice.pause();
+      const wasPlaying = event.oldIsPlaying ?? lastObservedVideoPlaying.current;
+      lastObservedVideoPlaying.current = event.isPlaying;
+      const expectedEnd = player.duration > 0 && player.currentTime >= player.duration - 0.5;
+      const automaticResumeContext = {
+        wasPlaying,
+        explicitlyPaused: pausedRef.current,
+        pauseIntent: pauseIntent.current,
+        appState: AppState.currentState ?? 'unknown',
+        transitioned: transitionState.current.transitioned,
+        reachedEnd: expectedEnd,
+        playerStatus: player.status,
+      };
+      const unexpectedStop = !event.isPlaying && shouldAutomaticallyResumeNarratedSegment(automaticResumeContext);
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, event.isPlaying ? 'video-playing' : unexpectedStop ? 'unexpected-video-stop' : 'video-stopped', {
+        isPlaying: event.isPlaying,
+        oldIsPlaying: event.oldIsPlaying,
+        wasPlaying,
+        pauseIntent: pauseIntent.current,
+        paused: pausedRef.current,
+        playerStatus: player.status,
+        appState: AppState.currentState ?? 'unknown',
+        externalPlayback: player.isExternalPlaybackActive,
+        videoTime: Number(player.currentTime.toFixed(2)),
+        duration: Number(player.duration.toFixed(2)),
+        bufferedPosition: Number(player.bufferedPosition.toFixed(2)),
+        audioPlaying: audioStatusRef.current.playing,
+        audioBuffering: audioStatusRef.current.isBuffering,
+        timelineStalled: videoTimelineStalled.current,
+      });
+      if (event.isPlaying) {
+        cancelAutomaticResume('player-playing');
+        processNarrationTimeline(videoTimeRef.current);
+      } else {
+        if (unexpectedStop) scheduleAutomaticResume('playing-change', wasPlaying);
+        if (!pausedRef.current && audioStatusRef.current.playing) voice.pause();
+      }
     });
     const routeSubscription = player.addListener('isExternalPlaybackActiveChange', event => {
-      if (__DEV__) console.debug('[SoulStrengthNarration]', JSON.stringify({ event: 'output-route-changed', externalPlayback: event.isExternalPlaybackActive, videoTime: videoTimeRef.current, audioPlaying: audioStatusRef.current.playing, audioBuffering: audioStatusRef.current.isBuffering }));
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'output-route-changed', { externalPlayback: event.isExternalPlaybackActive, videoTime: Number(videoTimeRef.current.toFixed(2)), videoPlaying: player.playing, audioPlaying: audioStatusRef.current.playing, audioBuffering: audioStatusRef.current.isBuffering });
       processNarrationTimeline(videoTimeRef.current);
     });
     return () => {
@@ -688,10 +866,12 @@ function NarratedVideoSegment({
       endSubscription.remove();
       routeSubscription.remove();
       playingSubscription.remove();
+      cancelAutomaticResume('player-listener-cleanup');
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'pause-request', { reason: 'player-effect-cleanup', videoTime: Number(videoTimeRef.current.toFixed(2)), videoPlaying: player.playing, audioPlaying: audioStatusRef.current.playing });
       player.pause();
       voice.pause();
     };
-  }, [audioUris, cues, player, processNarrationTimeline, transitionSegment, voice]);
+  }, [audioUris, cancelAutomaticResume, cues, player, processNarrationTimeline, scheduleAutomaticResume, transitionSegment, voice]);
 
   useEffect(() => {
     audioStatusRef.current = voiceStatus;
@@ -699,7 +879,7 @@ function NarratedVideoSegment({
     const audioState = `${voiceStatus.isLoaded}:${voiceStatus.playing}:${voiceStatus.isBuffering}`;
     if (__DEV__ && audioState !== lastAudioState.current) {
       lastAudioState.current = audioState;
-      console.debug('[SoulStrengthNarration]', JSON.stringify({ event: 'audio-state-changed', loaded: voiceStatus.isLoaded, playing: voiceStatus.playing, buffering: voiceStatus.isBuffering, currentTime: Number(voiceStatus.currentTime.toFixed(2)), duration: Number(voiceStatus.duration.toFixed(2)), videoTime: Number(videoTimeRef.current.toFixed(2)), externalPlayback: player.isExternalPlaybackActive, cue: cues[activeCueIndex.current]?.id }));
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'audio-state-changed', { loaded: voiceStatus.isLoaded, playing: voiceStatus.playing, buffering: voiceStatus.isBuffering, currentTime: Number(voiceStatus.currentTime.toFixed(2)), duration: Number(voiceStatus.duration.toFixed(2)), videoTime: Number(videoTimeRef.current.toFixed(2)), externalPlayback: player.isExternalPlaybackActive, cue: cues[activeCueIndex.current]?.id, appState: AppState.currentState ?? 'unknown' });
     }
     processNarrationTimeline(videoTimeRef.current);
   }, [cues, player, processNarrationTimeline, voiceStatus]);
@@ -707,13 +887,18 @@ function NarratedVideoSegment({
   useEffect(() => {
     pausedRef.current = paused;
     if (paused) {
+      cancelAutomaticResume('paused-state');
+      logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'pause-request', { reason: pauseIntent.current, source: 'paused-state-effect', appState: AppState.currentState ?? 'unknown', videoTime: Number(videoTimeRef.current.toFixed(2)), videoPlaying: player.playing, audioPlaying: audioStatusRef.current.playing });
       player.pause();
       voice.pause();
       return;
     }
-    if (videoStatus === 'readyToPlay' && audioUris) player.play();
+    if (videoStatus === 'readyToPlay' && audioUris) {
+      if (!player.playing) logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'play-request', { reason: resumeRequest > 0 ? 'resume-request' : 'ready-or-state-effect', appState: AppState.currentState ?? 'unknown', videoTime: Number(videoTimeRef.current.toFixed(2)), pauseIntent: pauseIntent.current });
+      player.play();
+    }
     processNarrationTimeline(videoTimeRef.current);
-  }, [audioUris, paused, player, processNarrationTimeline, resumeRequest, videoStatus, voice]);
+  }, [audioUris, cancelAutomaticResume, paused, player, processNarrationTimeline, resumeRequest, videoStatus, voice]);
 
   useEffect(() => {
     if (!voiceStatus.isLoaded || activeCueIndex.current < 0 || readyCueIndex.current === activeCueIndex.current) return;
@@ -763,8 +948,15 @@ function NarratedVideoSegment({
         <View style={styles.setCopy}><Text style={styles.setEyebrow}>FOLLOW ALONG</Text><Text style={styles.setTarget}>{title}</Text></View>
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={getWorkoutPlaybackButtonLabel(videoActuallyPlaying, paused)} disabled={!audioUris || Boolean(error)} onPress={() => {
           const shouldPause = videoActuallyPlaying && !paused;
-          if (shouldPause) onPausedChange(true);
+          if (shouldPause) {
+            pauseIntent.current = 'manual';
+            cancelAutomaticResume('manual-pause');
+            logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'pause-request', { reason: 'manual-control', appState: AppState.currentState ?? 'unknown', videoTime: Number(videoTimeRef.current.toFixed(2)), videoPlaying: player.playing, audioPlaying: audioStatusRef.current.playing });
+            onPausedChange(true);
+          }
           else {
+            pauseIntent.current = 'unclassified';
+            logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'play-request', { reason: 'manual-resume', appState: AppState.currentState ?? 'unknown', videoTime: Number(videoTimeRef.current.toFixed(2)), playerStatus: player.status });
             pausedRef.current = false;
             onPausedChange(false);
             setResumeRequest(value => value + 1);

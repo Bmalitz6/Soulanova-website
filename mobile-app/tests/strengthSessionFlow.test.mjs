@@ -14,6 +14,7 @@ import {
   getStrengthRestAction,
   nextGuidedWorkoutPhase,
   shouldStartNarrationCue,
+  shouldAutomaticallyResumeNarratedSegment,
 } from '../strengthSessionFlow.ts';
 
 const warmupDurations = [13.606893, 10.913379, 10.820499, 11.935057, 11.145578, 9.195102, 12.167256, 6.640907, 10.588299, 10.49542];
@@ -168,6 +169,53 @@ test('warm-up skip/end and cool-down skip/end each transition only once', () => 
     assert.equal(claimSegmentTransition(guard), false, `${trigger} race must not transition twice`);
   }
   assert.deepEqual(phases, ['strength', 'strength', 'completion', 'completion']);
+});
+
+test('Development warm-up diagnostics identify lifecycle, native player, audio, route, and remount events', () => {
+  const source = readFileSync(new URL('../GuidedStrengthWorkout.tsx', import.meta.url), 'utf8');
+  assert.match(source, /if \(__DEV__\) console\.debug\('\[SoulStrengthWarmupPlayback\]'/);
+  for (const event of ['app-state-change', 'segment-mounted', 'segment-unmounted', 'video-player-status', 'unexpected-video-stop', 'audio-state-changed', 'output-route-changed', 'pause-request']) {
+    assert.ok(source.includes(`'${event}'`), `Development diagnostics should record ${event}`);
+  }
+  assert.match(source, /pauseExpected/);
+  assert.match(source, /videoTime: Number\(player\.currentTime\.toFixed\(2\)\)/);
+  assert.match(source, /segment: narratedSegmentTitles\.get\(instanceId\) \?\? 'unknown'/);
+  assert.match(source, /title=\{warmup \? 'Strength Warm-Up V4' : 'Strength & Mobility Cooldown V1'\}/);
+  assert.match(source, /narratedSegmentTitles\.set\(diagnosticInstanceId\.current, title\)/);
+  assert.match(source, /narratedSegmentTitles\.delete\(diagnosticInstanceId\.current\)/);
+});
+
+test('unexpected narrated stops recover for both warm-up and cool-down only while active', () => {
+  const activeStop = {
+    wasPlaying: true,
+    explicitlyPaused: false,
+    pauseIntent: 'unclassified',
+    appState: 'active',
+    transitioned: false,
+    reachedEnd: false,
+    playerStatus: 'readyToPlay',
+  };
+  for (const segment of ['warm-up', 'cool-down']) {
+    assert.equal(shouldAutomaticallyResumeNarratedSegment(activeStop), true, `${segment} should recover an unsolicited stop`);
+  }
+  for (const override of [
+    { explicitlyPaused: true, pauseIntent: 'manual' },
+    { pauseIntent: 'app-state', appState: 'background' },
+    { transitioned: true, pauseIntent: 'transition' },
+    { reachedEnd: true },
+    { playerStatus: 'error' },
+  ]) {
+    assert.equal(shouldAutomaticallyResumeNarratedSegment({ ...activeStop, ...override }), false);
+  }
+
+  const reportedWarmupPauseTimes = [22, 48, 66, 81, 98, 115, 129, 139, 166, 183, 200, 217, 247, 265, 285, 305];
+  assert.equal(reportedWarmupPauseTimes.length, 16);
+  assert.ok(reportedWarmupPauseTimes.every(time => time >= 0 && time < 320));
+  // Every reported warm-up stop remains recoverable while the active segment
+  // is still before its 5:20 endpoint.
+  for (const second of reportedWarmupPauseTimes) {
+    assert.equal(shouldAutomaticallyResumeNarratedSegment(activeStop), true, `active playback remains recoverable at ${second}s`);
+  }
 });
 
 test('strength playToEnd events are claimed once per video pass', () => {

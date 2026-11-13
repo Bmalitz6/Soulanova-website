@@ -21,10 +21,15 @@ test('library contains exactly the 17 reconciled approved video files', () => {
 });
 
 test('all bundled videos exist and retain their approval-manifest SHA-256', async () => {
+  const source = readFileSync(join(root, 'strengthLibrary.ts'), 'utf8');
+  const bundledAssets = new Map([...source.matchAll(/"(STR-\d+)": require\("\.\/assets\/strength\/([^\"]+)"\)/g)].map(match => [match[1], match[2]]));
+  assert.equal(bundledAssets.size, SOULSTRENGTH_CATALOG.length, 'each approved video has one static Metro asset mapping');
   for (const item of SOULSTRENGTH_CATALOG) {
-    const bytes = await readFile(join(approvedDir, item.sourceFile));
+    const bundledFile = bundledAssets.get(item.id);
+    assert.ok(bundledFile, `${item.id} has a static bundled video mapping`);
+    const bytes = await readFile(join(approvedDir, bundledFile));
     const hash = createHash('sha256').update(bytes).digest('hex');
-    assert.equal(hash, item.sha256, `${item.id} checksum`);
+    assert.equal(hash, item.sha256, `${item.id} bundled video checksum`);
     assert.ok(item.width > 0 && item.height > 0, `${item.id} aspect metadata`);
     assert.ok(item.durationSeconds > 0, `${item.id} duration`);
     assert.match(item.approvalEvidence, /APPROVED|USER-APPROVED/);

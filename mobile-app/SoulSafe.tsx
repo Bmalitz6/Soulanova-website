@@ -1,27 +1,35 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,Linking,Share,StyleSheet,Text,TouchableOpacity,View,AppState} from 'react-native';
 import * as Location from 'expo-location';
 import {supabase} from './supabase';
-import {setBackgroundShare} from './soulsafeBackground';
+import {restoreBackgroundShare,setBackgroundShare,endBackgroundShare} from './soulsafeBackground';
 
 const TEAL='#086B63';
 type LiveSession={id:string;share_token:string;expires_at:string};
 const messageOf=(e:unknown)=>e&&typeof e==='object'&&'message'in e?String((e as {message:unknown}).message):String(e);
 export default function SoulSafe(){
  const [busy,setBusy]=useState(false);
- const [status,setStatus]=useState('Location is shared only when you choose to send it.');
+ const [status,setStatus]=useState('Live sharing is not started automatically. A previously started share may remain active until stopped or expired.');
  const [live,setLive]=useState<LiveSession|null>(null);
  const session=useRef<LiveSession|null>(null);
  const updating=useRef(false);
  useEffect(()=>{let mounted=true;
-  const restore=async()=>{if(!supabase)return;
-   const {data:{user}}=await supabase.auth.getUser();if(!user||!mounted)return;
-   const {data,error}=await supabase.from('soulsafe_sessions').select('id,share_token,expires_at').eq('owner_id',user.id).is('ended_at',null).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(1).maybeSingle();
-   if(!error&&data&&mounted){session.current=data as LiveSession;setLive(data as LiveSession);void setBackgroundShare(data as LiveSession);setStatus('An existing live sharing session is active. Use Stop Live Sharing to end it.')}
+  const restore=async()=>{const client=supabase;if(!client)return;
+   try{
+    const {data:{user},error:authError}=await client.auth.getUser();if(authError)throw authError;if(!user||!mounted)return;
+    const current=await restoreBackgroundShare(async()=>{
+     const {data,error}=await client.from('soulsafe_sessions').select('id,share_token,expires_at').eq('owner_id',user.id).is('ended_at',null).gt('expires_at',new Date().toISOString()).order('created_at',{ascending:false}).limit(1).maybeSingle();
+     if(error)throw error;
+     return data as LiveSession|null;
+    });
+    if(!mounted)return;
+    session.current=current;setLive(current);
+    setStatus(current?'An existing live sharing session is active. Use Stop Live Sharing to end it.':'Live sharing is not active for this account.');
+   }catch(e){if(mounted)setStatus('Could not verify prior live-sharing status. No sharing action was started. '+messageOf(e))}
   };void restore();return()=>{mounted=false}
  },[]);
 
- const updateLocation=async()=>{
+ const updateLocation=useCallback(async()=>{
   const current=session.current;
   if(!current||!supabase||updating.current||AppState.currentState!=='active')return;
   if(Date.now()>=new Date(current.expires_at).getTime()){setStatus('Live sharing expired.');await setBackgroundShare(null);session.current=null;setLive(null);return}
@@ -34,8 +42,8 @@ export default function SoulSafe(){
    setStatus('Live location updated at '+new Date().toLocaleTimeString()+'. Keep SoulWalk active for updates outside Freestyle workouts.');
   }catch(e){setStatus('Live sharing update failed: '+messageOf(e))}
   finally{updating.current=false}
- };
- useEffect(()=>{if(!live)return;void updateLocation();const interval=setInterval(()=>{void updateLocation()},15000);return()=>clearInterval(interval)},[live?.id]);
+ },[]);
+ useEffect(()=>{if(!live)return;void Promise.resolve().then(updateLocation);const interval=setInterval(()=>{void updateLocation()},15000);return()=>clearInterval(interval)},[live,updateLocation]);
  const shareLocation=async()=>{
   if(busy)return;setBusy(true);
   try{
@@ -77,13 +85,13 @@ export default function SoulSafe(){
  };
  const stopLive=async()=>{
   const current=session.current;
-  if(!current||!supabase)return;
+  if(!current)return;
   setBusy(true);
   try{
-   const {error}=await supabase.from('soulsafe_sessions').update({ended_at:new Date().toISOString()}).eq('id',current.id);
-   if(error)throw error;
-   await setBackgroundShare(null);session.current=null;setLive(null);setStatus('Live location sharing stopped. The private link no longer shows your location.');
-  }catch(e){setStatus('Could not stop sharing. Check your connection and retry: '+messageOf(e))}
+   const outcome=await endBackgroundShare();
+   session.current=null;setLive(null);
+   setStatus(outcome==='expired'?'Live location sharing expired. Its local reminder was cleared.':outcome==='none'?'No active live-sharing session was found.':'Live location sharing was stopped and confirmed by the server.');
+  }catch(e){setStatus('Could not confirm that sharing stopped. It may remain active until you retry or it expires: '+messageOf(e))}
   finally{setBusy(false)}
  };
  const callEmergency=()=>Alert.alert('Emergency SOS','If you need emergency assistance, call your local emergency services. Soulanova does not automatically contact anyone.',[
@@ -92,7 +100,7 @@ export default function SoulSafe(){
  ]);
  return <View style={styles.card}>
   <Text style={styles.title}>SoulSafe · Walk & Run Safety</Text>
-  <Text style={styles.note}>Optional safety tools. Live location sharing is OFF until you explicitly start it.</Text>
+  <Text style={styles.note}>Optional safety tools. Live sharing never starts automatically; only Start Live Sharing creates a session. A previously started share may remain active until stopped or expired.</Text>
   <TouchableOpacity accessibilityRole="button" onPress={()=>{void shareLocation()}} disabled={busy} style={styles.button}>
    <Text style={styles.buttonText}>{busy?'Working…':'Share My Current Location'}</Text>
   </TouchableOpacity>

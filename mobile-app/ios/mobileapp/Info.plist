@@ -38,7 +38,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSMinimumSystemVersion</key>
@@ -57,7 +57,7 @@
 		<string>_expo._tcp</string>
 	</array>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Soulanova reads steps and walking distance from Apple Health only when you choose to connect your health data.</string>
+	<string>Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, sleep, weight, and completed SoulWalk Watch workouts only when you choose to connect Apple Health. Dashboard readings and workout history stay on this iPhone.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Soulanova requests permission to write workout information only if you choose to enable that feature.</string>
 	<key>NSLocalNetworkUsageDescription</key>
@@ -75,6 +75,8 @@
 	<string>Soulanova uses your location during a Walk or Run to measure distance and route when you choose GPS tracking.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Allow $(PRODUCT_NAME) to access your microphone</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Soulanova uses your camera only when you choose to scan a food barcode.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Soulanova uses motion activity to count your steps during Walk or Run sessions when you choose to start tracking.</string>
 	<key>RCTMetroPort</key>

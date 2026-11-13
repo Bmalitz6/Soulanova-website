@@ -1,0 +1,2944 @@
+{
+  "schemaVersion": 1,
+  "status": "CANDIDATE_ASSEMBLED_VALIDATION_COMPLETE",
+  "candidateBranch": "codex/mobile-clean-checkpoint-2026-11-13",
+  "candidateBaseCommit": "61c657d5ee5658f6790f7244a14675825149431e",
+  "sourceInventoryHead": "8ad8ba30366e2121bee550da13ab4d2456e1bd0b",
+  "sourceAuditCommit": "61c657d5ee5658f6790f7244a14675825149431e",
+  "applicationSourceBaseCommit": "5370208f6b42ec266f9e362138ec0e20efa318c3",
+  "inventoryPath": "mobile-app/docs/MOBILE_WORKTREE_INVENTORY_2026-11-13.json",
+  "includedChangedOrUntrackedFileCount": 380,
+  "excludedInventoryFileCount": 46,
+  "includedFiles": [
+    {
+      "path": "mobile-app/.gitignore",
+      "sha256": "542d66d518c329f50882c178b8d9d15e3d9febedc73036e44b417cc39f4b1355",
+      "sourcePath": "mobile-app/.gitignore",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "build_dependency_or_ignore_configuration"
+    },
+    {
+      "path": "mobile-app/ActivityRings.tsx",
+      "sha256": "a672ab680b02f065f3a8bcf75fb0edb60a42f0c26f07063eddc882d72d0512fd",
+      "sourcePath": "mobile-app/ActivityRings.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/App.tsx",
+      "sha256": "19ef932938aa719c24abce86faf10c0a85464464a87f7f548f743dd53cfe8d5c",
+      "sourcePath": "mobile-app/App.tsx",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/ChairYogaScreen.tsx",
+      "sha256": "68e768c614b9d7eb761148911b710c8f57dadec9f3c01d18bf7666a5d0f43981",
+      "sourcePath": "mobile-app/ChairYogaScreen.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/DashboardScreen.tsx",
+      "sha256": "4215121fc92bbe3fbb93515ddf0fdf43b16360ce5828dd4dee2a863bf238598b",
+      "sourcePath": "mobile-app/DashboardScreen.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/DashboardSettings.tsx",
+      "sha256": "ffa1ce5bd44e4e64e5b8305284eed4adbc27f3215d37c6d8c28ae21b55828198",
+      "sourcePath": "mobile-app/DashboardSettings.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/FreeWalkScreen.tsx",
+      "sha256": "1676e61b3d5a57dc70d2567da3ec9a38e1fdfde7157637bc416e2f53ef5804d1",
+      "sourcePath": "mobile-app/FreeWalkScreen.tsx",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/GuidedStrengthWorkout.tsx",
+      "sha256": "12aa115a20d9b100a51846ec628a04fa52284992f1d5c0f3cef4ad3a0fbc9202",
+      "sourcePath": "mobile-app/GuidedStrengthWorkout.tsx",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/HomeHero.tsx",
+      "sha256": "789325a283e66c0c1fc87ba248d1b9c2887ecaa582f85928ba7e13909b4458b9",
+      "sourcePath": "mobile-app/HomeHero.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/MeditationScreen.tsx",
+      "sha256": "42cc64e2dc731c7318d09b0a9ae754607b35577bcbb054adb858af92cab020e9",
+      "sourcePath": "mobile-app/MeditationScreen.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/MemberScreen.tsx",
+      "sha256": "dbc06276c064488ef3eeac2506d34c2f9c9f527101e4040a23a825a629f1df45",
+      "sourcePath": "mobile-app/MemberScreen.tsx",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/NotificationsSettingsScreen.tsx",
+      "sha256": "06966bac3d3ab26da9797f33074f8b48e6685cb7251672eaffd946bb5d7faca4",
+      "sourcePath": "mobile-app/NotificationsSettingsScreen.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/SoulFuelScreen.tsx",
+      "sha256": "613ce31d331939fba9d30504e0873dcc37b3c0ee1a81ed6dfc15be2201cd53ee",
+      "sourcePath": "mobile-app/SoulFuelScreen.tsx",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/SoulSafe.tsx",
+      "sha256": "39c92d6fa4397dc7141b102da04b8ffcb39459c8652bde1d8fabecfe2aa3dc00",
+      "sourcePath": "mobile-app/SoulSafe.tsx",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/SoulStretchScreen.tsx",
+      "sha256": "3bd211bd1c10b718fd85580f4d77d1513407022506fd9e51e60d0f621214124a",
+      "sourcePath": "mobile-app/SoulStretchScreen.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/SoulWalkScreen.tsx",
+      "sha256": "4a69146f111baf35810078d96400dd4f449a594e9a6da324f0cfb3b7b35bf431",
+      "sourcePath": "mobile-app/SoulWalkScreen.tsx",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/TaiChiScreen.tsx",
+      "sha256": "2945b71338fc113dd73b20c468894d65d54bc28cd8d2f1d1fddac42bab31bd3b",
+      "sourcePath": "mobile-app/TaiChiScreen.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/WatchConnectionPanel.tsx",
+      "sha256": "a2b96f93921bd0cac933a3c3d7a41e2d7256cbc574dbe3247bb9c8a8f701b7cb",
+      "sourcePath": "mobile-app/WatchConnectionPanel.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/WatchWorkoutHistoryPanel.tsx",
+      "sha256": "fa9d7016d8a556410d2c788c9202a4bef5f6f4e3e4b8f094664b9dd9157087ef",
+      "sourcePath": "mobile-app/WatchWorkoutHistoryPanel.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/YogaProgramSelectionScreen.tsx",
+      "sha256": "493ff53c721fd43cc9240a000f8ebfe0d85ac6b9307b40f2e40818eb627b99e1",
+      "sourcePath": "mobile-app/YogaProgramSelectionScreen.tsx",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/activityRingPresentation.ts",
+      "sha256": "1e239e89f77877f7894f44cfcb5745c24fcaeb711efa3cbb707e0e7ccf4fa434",
+      "sourcePath": "mobile-app/activityRingPresentation.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/app.json",
+      "sha256": "2ccfd58fbaff31c32663a5ab5201ab863bffa1e55bc978fa23206898ea6d1314",
+      "sourcePath": "mobile-app/app.json",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "build_dependency_or_ignore_configuration"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4285.jpg",
+      "sha256": "60ca160875f243ebb5dd6a1bab617189aa8f295b178d0d79ec863ddc954453a2",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4285.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4286.jpg",
+      "sha256": "57104dd84a017273ac0b9c5de6db3817b0eaf4725b352d7577db47011aa3dbb4",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4286.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4287.jpg",
+      "sha256": "cee1f12b9fc0677d9031c0dafe4a71f68bed277ee42c6723f64c352df3edcb27",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4287.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4288.jpg",
+      "sha256": "2c4ec08f5ca8f20a4df880c63ae0ff9f7851265af48b4ebb1b79d97e796f5d60",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4288.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4289.jpg",
+      "sha256": "ea4e67939cb76b69ab7f546e8cff2bb3806c31d852a3035a8bf26f06142575c4",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4289.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4290.jpg",
+      "sha256": "42d9b384ca2728c3dd76d401b38307e7629efd439d55d097c7feffcd52993b0d",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4290.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4291.jpg",
+      "sha256": "75135f1a89625feef17d26fab77b08baa4e6a6d391ba9aab90cdc2928c06857a",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4291.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4292.jpg",
+      "sha256": "93aea0f208ea83d2cbfb264b1e7ea9603d9d08891a1a4e916bab8dc9610ef2d5",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4292.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4293.jpg",
+      "sha256": "7d4f1f63117d6ed32e1ba691ca1462cbbbeee37c00df3bd9f50ba9fdb7175263",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4293.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4294.jpg",
+      "sha256": "14a91deab822d25212ceeaf0ca5e7a8063e2e10557547d91abd1a50b771f6af6",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4294.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4296.jpg",
+      "sha256": "3ba3956ccb1f5ecde75d5c5c9cff35410dde09c49e8b0709d545cfb26f496fe0",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4296.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4297.jpg",
+      "sha256": "9b036f0eaeddd34241143c3e02b2ed14263ef52fd966ec8a382ee0f69aeeb76f",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4297.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4298.jpg",
+      "sha256": "1b60b6c254c9bd2e7078a38e05c83b19d3a631e79bfa46e6af7fae6724a66213",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4298.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4299.jpg",
+      "sha256": "b8b76f99f1d29a0b7cb111ea83acdbc3e60315548b7a0fdfa8cfb80f46cacca3",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4299.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4300.jpg",
+      "sha256": "2d2b8e78de555670c189b5992833d6ae31d945ededf310d2d7f117bf6db6c892",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4300.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4303.jpg",
+      "sha256": "48e4e0999cf71d6ba59bd88c67d70d990a60ae217ebe97498313f033682d1362",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4303.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4304.jpg",
+      "sha256": "5dd3b242b0f31679f1ec42a479bfa0c125af5e92973112e5973690de6f7f32ff",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4304.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4305.jpg",
+      "sha256": "cb628583df949496088fda6a52c475a37b2445711f61fbce5f482898f8ab0287",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4305.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4306.jpg",
+      "sha256": "110e45f89edb1e6fdd373da51e4e7a19931cef6c763263eaa0cb002535c02a9f",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4306.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4307.jpg",
+      "sha256": "6a312a67d04c8b1a7b02d5e34a248c75d42d3eac91eacd903a32f4e7074975be",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4307.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4308.jpg",
+      "sha256": "f42d24b157bd90ad9eb398416b24b4b2d55d650d9146299c9358e25f1952c2f9",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4308.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4309.jpg",
+      "sha256": "96986dcc06239fcee4364f604a57ea0a75316fa312bb544bdcd934f4e5c8a8fa",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4309.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4310.jpg",
+      "sha256": "6167ecc6a60ba51f99ca584e9b38bff7e4937965fde79d759d8bc7879dd9e076",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4310.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4311.jpg",
+      "sha256": "b94f9bda46b38081e798f9d377d3d98903cfa5617947f7ce913d04af42b66b15",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4311.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4312.jpg",
+      "sha256": "374cfff8bbebc8c1e244d203d96b0b57266c523f1f69fcc17a8e35494bb83c23",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4312.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4313.jpg",
+      "sha256": "b7f5d64ca227c79d1fbe5f7c53ebe48b85e73d62d0863087810166927c944219",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4313.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4314.jpg",
+      "sha256": "a83300f20ed89766eb300bda002267fa4dad75eeafbb103cc4d92213bc8c3597",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4314.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4315.jpg",
+      "sha256": "5bbf5476ce8d61135521caf96b68fe4c38f65bca855a1986c07ee8301daf2a06",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4315.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4316.jpg",
+      "sha256": "1537c8ec4379bf74f69646677ec6e560f0221a747f26655831f3595478e0794f",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4316.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4317.jpg",
+      "sha256": "b30b3dac62fd3c143537cbef3dd7aef1c979eee0e05e2430c395dcb7c4bb6abc",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4317.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4318.jpg",
+      "sha256": "352af5b8da86bad0bba3c9618a6670c805ddb5da65118da899c5491d35152e07",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4318.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4319.jpg",
+      "sha256": "a9af8b98be40c4fc6761260cf8b0c74c8eb7f8382c3dae71dd90c7b8324645b0",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4319.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4320.jpg",
+      "sha256": "384192baaee27942a5b57da019d61c804ea38361cdf1c70d1d623fbc71a4dd32",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4320.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4321.jpg",
+      "sha256": "a024ebbf0c4ba49f774f2a0b10f086d35b55ee247318e7cee59665a9eb2d85da",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4321.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4322.jpg",
+      "sha256": "271e42dc526be05c4fae9a448573f8e2dadbf2c3a4a15701f3950a0536d28d60",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4322.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/images/IMG_4323.jpg",
+      "sha256": "9734ed3ff69955dca6d894b91c413e987a29ee2fd3dc8671893e739513fc7f94",
+      "sourcePath": "mobile-app/assets/chair-yoga/images/IMG_4323.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/asset-integrity-7ae0f98.json",
+      "sha256": "8dd12b7403bb7622c82d439a1dd04ac4301aa4d405e43a77a19543d6e25f398f",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/asset-integrity-7ae0f98.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/catalog.json",
+      "sha256": "51c384f1f529364d7de8d076c037617f7fda72af603dad8af691f60403c21e71",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/catalog.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/chair-yoga-programs.json",
+      "sha256": "567cae9194fced57c2a16b4f84921e6661decd79a9aac244cfe938d8334a2c50",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/chair-yoga-programs.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration-drafts.json",
+      "sha256": "b45748593fba51d7f4676ddcdd120a992cd34dab98536e3a5959498f1a523142",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration-drafts.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4285_loop-3.mp3",
+      "sha256": "36479e72341954ec123124cf9621c7fd395566ae448da5eeca103e6d056fe4f1",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4285_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4285_loop-4.mp3",
+      "sha256": "053227d67ff5fa31ce431f9d0c2f48c0a88424aa7904e5df2ffe2fa40149cdec",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4285_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-1.mp3",
+      "sha256": "522e511aa1fa512386f31b7f3a860fe065aecd1532316e755c93cb6233cd53a7",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-2.mp3",
+      "sha256": "66b9f5c526a7c2bb0555c97a75de2b5a41b7724673bf9ed68d7c640fb38ff140",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-3.mp3",
+      "sha256": "0645ba9d5ce5fe6c445707fd60000ba0113d9dffdbc05aa4a2f76b231e5be3a2",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-4.mp3",
+      "sha256": "8174af181c84f94aa79a8a591c4fc42f3773b06dfbe0b0990234c7b6a0c5674e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4286_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-1.mp3",
+      "sha256": "2434a307ac26cea4e34509a48f283a6710c1dc5aa6b2e94cc9e8f069c42e46e7",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-2.mp3",
+      "sha256": "75c83d85fd8555e5b963f52a25d16edaf8a8835b05900d79dc2ca46d34a1a4b5",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-3.mp3",
+      "sha256": "f401390c212fbd5ae2aa93dbb41e530513f41747e5dd80599fc703cb6fde0d0e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-4.mp3",
+      "sha256": "6a08eb7195fff4a5ccc095ce093e1236ddfcfddffe6f9957925f1b3f9f247ac0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4287_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-1.mp3",
+      "sha256": "533b2a57239460a78deac7259c4478f420b2bbab49ed94648f63eeab6f3e2880",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-2.mp3",
+      "sha256": "b67864c472c58f7b9dbf3f544c356c3402772afdd361b559de996e56c83fffaf",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-3.mp3",
+      "sha256": "5a0119c64aedf88a358978dfe8523d3dbb16cb17ec4eaeca4f672af4cee1ca7a",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-4.mp3",
+      "sha256": "794f82cea467f4896f0ab0d3f08d89e94cb4b89385202028708a0ac97c6b0005",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4288_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-1.mp3",
+      "sha256": "e44135f40a48f875cdcc13fb193588df699f6e6827ab2c8196ddf690ebd28630",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-2.mp3",
+      "sha256": "22819e4a76a24787d3561f40477c23bd8db39da7a8970b42d54dfbdf5ab91e47",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-3.mp3",
+      "sha256": "340f6289e9c0a3a99eea2a167d3fb0b717afed01f89c9d1eaccb4870bcfe74d1",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-4.mp3",
+      "sha256": "df34f8f6634cad9cab86c5d4324b681bd9f27e7f6042bdbaf2f7f51dcecf7965",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4289_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-1.mp3",
+      "sha256": "42ccd8002811ec2f81ac06bbe8ee725c877f0cf898b24f8941e72397a6b6d066",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-2.mp3",
+      "sha256": "3a51dcc81b515266ee680c5efdcaa77d5fef3016206c553d87b856f44ffbf59a",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-3.mp3",
+      "sha256": "c68b231ccc987aa036d1089966b0ecabd109380a4dd82047c95027a42adb7155",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-4.mp3",
+      "sha256": "d2bfaa23a5f4026763f7ee759953d54b3954daa99514ffed1de69db31c85677f",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4290_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4291_loop-1.mp3",
+      "sha256": "09a7f1c52cfaf705ad9e927dca65d2a1f495ddb15cf67b74285c2a511cdc1b9b",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4291_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4291_loop-2.mp3",
+      "sha256": "633eb218e1c375bc843184272d141a9e83ae8e755e84ed9f7af2d95dbb5a72aa",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4291_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4291_loop-3.mp3",
+      "sha256": "7ff1a0744bd9387834201c8fccbf9c2cb3467621a6a5fb4de3b4ff31a30119aa",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4291_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-1.mp3",
+      "sha256": "9d011b6d341e3aa9d99976aea95b0f59784d2d39baee5c6c211943fb964fb5ac",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-2.mp3",
+      "sha256": "ffb97e031ac7113dcf2577a9de709f68714d284086a97997ebfcf1c11d9134f0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-3.mp3",
+      "sha256": "a7321589e71c3e32228887a2bdcff38f3563f07e7f86c070fb748e37a0dccd65",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-4.mp3",
+      "sha256": "282a0de3f177696ba9d2cd57a1f1cde2b4bdba1969744f60a01a57d510ebb161",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4292_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4293_loop-1.mp3",
+      "sha256": "2732ae77b037e20cd6e82d4a4154afaaea528d1d926f22c9e2adde4931335805",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4293_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4293_loop-2.mp3",
+      "sha256": "c189788c817a3aa3b8c25dc84074e72c15d94d327f451bed6e5ca71acdfc2185",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4293_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4293_loop-3.mp3",
+      "sha256": "fe79ba3eaf71dcd6e6a3b57ea539e38846ed2563027ea379dbf715fa813bee2d",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4293_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4294_loop-1.mp3",
+      "sha256": "54b1e0853b2ba88bbb94ea9d71ebbe5de0531fc5a762862d0c15715187d21cf5",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4294_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4294_loop-2.mp3",
+      "sha256": "3abd5c3b846b069dfda7e20ecd3e328fc86a4b3b3f6960065e6b144d7ec2e7df",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4294_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4294_loop-3.mp3",
+      "sha256": "c80b9ecdcf25fdc169f1c283eac04d6758944aa1bbb3170cba69e63454394c96",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4294_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4296_loop-1.mp3",
+      "sha256": "4ea479074240db02354befb13ad7359e844b19beb78000091fc5bcc111bea463",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4296_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4296_loop-2.mp3",
+      "sha256": "cb8f15368751ada792b626795b50c75579a03f2b3cc50c708688eecfe3d3676f",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4296_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4296_loop-3.mp3",
+      "sha256": "4dfe5dccaf224aee5261d6a794f4f73037344480225482aff9061d1fc649fb3b",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4296_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-1.mp3",
+      "sha256": "ba7b91ebbd759959203d20ed12102b33b91c75a8162b73552a081afbef7b269e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-2.mp3",
+      "sha256": "4a55fb567007ac62f381b5cf90eb522a34596a9663d03206c22a2989efdaa1cc",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-3.mp3",
+      "sha256": "0fa71c45b37ad1434e43676f390ab4f3c9a72c06c6168281e46b8d5f978e29cc",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-4.mp3",
+      "sha256": "76830461aea04704da7966559a47a9ae4dfaa5aff5bccdfea7f55cde03f0a870",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4297_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4298_loop-1.mp3",
+      "sha256": "0bf7692e5343f873f5b3b43de7228442c5748cfca42bdd8ca5175e9c2ad76e44",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4298_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4298_loop-2.mp3",
+      "sha256": "1814a4d36f9c623b9820d4b14bf3cd0071fbe5b3aab45c01b3aef64119411c53",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4298_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4298_loop-3.mp3",
+      "sha256": "4ec40d298fc029ddb399ea355ab816b6be1538d46236b75d912395f64d8d4b24",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4298_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-1.mp3",
+      "sha256": "4c626a12182cc811356eec6202a559b733ce3a8636d987cb3f05a350722cb264",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-2.mp3",
+      "sha256": "000e069660a5ba43a33ac8d9174fe381513d52b79a9cda780bd51da0a80701ff",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-3.mp3",
+      "sha256": "202502041b5173c7536783c442bf6f141c43b606dfaae659578348a4c62705ff",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-4.mp3",
+      "sha256": "99f091d21158d02c24088d572dde1409719ebe208221e3d9522abc4c4f5f6066",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4299_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-1.mp3",
+      "sha256": "e4e5c9b8c6e3ce732e9f143e65751957c808bc81d0a3cd1ed587440718288db4",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-2.mp3",
+      "sha256": "dae7235172359a665d6f718b11a103221dd9333f7f5999b9a36140c2c19abc27",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-3.mp3",
+      "sha256": "4d1a63ea70b987345953ee5a1e14a7cd67db9b0ffd6feaa2f253dfbf500e5f89",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-4.mp3",
+      "sha256": "2696066747b133d05552c67361578c4562f0bef63cb3d4e39f32884d37246d96",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4300_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-1.mp3",
+      "sha256": "d9333516854ef3dc141edf97bc9b554fe8bb19f9395cc4b92d34ff8ed53c2604",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-2.mp3",
+      "sha256": "42d153ebaa1375389fcd3ac81c2cca899e9bf8b6a8fa907f2ee821cf4774afd3",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-3.mp3",
+      "sha256": "b6840091f060b19f28b1e07b9f37bc07fa711e6bb458a3868c50fb969701794e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-4.mp3",
+      "sha256": "2fc5fdbed7bcad322e69917682bc48f307510ac8a1d93ca104d29a7c04d9138b",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4303_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-1.mp3",
+      "sha256": "35e43480f7a69e498d56986d1cf6a9cf88c34af4f672e5264a39dbb399c7b15e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-2.mp3",
+      "sha256": "e71fa3c1efb032f254228c11187b4099822bdb7a310f77afd802982c536477f0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-3.mp3",
+      "sha256": "9e16b49d9897505a780102e0b46b50bdd477a78a6ab0b65f5e0de795a99bde94",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-4.mp3",
+      "sha256": "920779f9aa8992cd9312c00cfb7f009b9a2dfd60b4e2fdee7220f92e2870c8e8",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4304_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-1.mp3",
+      "sha256": "b8064a80663ae52d98fbfd786beaa6be07bf8fbc5dd4bf888402d235a68363b2",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-2.mp3",
+      "sha256": "e9d8295e87d41af684957e62e8476bba8fc2dd448dc07f7df8e32217854468cf",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-3.mp3",
+      "sha256": "0281c9bad6bdd3b46ab9d22fb3c7f13b553e54a46b5cf9729d0414f5bbac054e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-4.mp3",
+      "sha256": "bc007ac6cafc5c8b3fd312a1ce3821039a9e9caf23619bd5d0e5aa2872ba7724",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4305_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-1.mp3",
+      "sha256": "d239f72fe8a96694294bcae7c8920b3a7afbd7985817ee64879b89e0ae859c6e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-2.mp3",
+      "sha256": "1730edfed91d60fa3297ae92540e46683fb1bb9caf1b44bd2d80738b4ee4bbb1",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-3.mp3",
+      "sha256": "25cbc0d72e17e3fa801e14b5dd6a32c5abbd8a2b2e3b1d014a706e4eaf3bc557",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-4.mp3",
+      "sha256": "06ea7e7bfa84ce51342a9ae1398d0303bc217b04b2588dd675bed7abddc4dc23",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4306_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-1.mp3",
+      "sha256": "f2b6d759099a5ac73ab2befc52dc67594a64f55046957cc55945725921d4ae56",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-2.mp3",
+      "sha256": "52261cd3f13bb1a324402b9cbae7ef3105e48e9bbf4476b0bff21dac4e7045e4",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-3.mp3",
+      "sha256": "bc3107dbbc49a934cd75e4babfe551742ecd392c6dc2c5408065ae0eeaa5dc94",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-4.mp3",
+      "sha256": "045431d04edfdc808ec538ba25b3bd07ea35617956fef399b73c994aded5874b",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4307_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-1.mp3",
+      "sha256": "5a9aab3854c7d6f5063bec8168abfd987cb303a83e53a911db373e1a55225961",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-2.mp3",
+      "sha256": "09c10f5335a3fd7fa34ed44d301f84f5c196c28ae915f68fefc2f91dc003dbc8",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-3.mp3",
+      "sha256": "23c80e42dc20d477db8ecaca27e7bdf5d9d9a1fd7c29efbfcc32ec2b54e6a53a",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-4.mp3",
+      "sha256": "0ec31af8af36b149018265e811758018f93d92727a64d259731966353539dffe",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4308_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-1.mp3",
+      "sha256": "b033c1370d078e9ab0f389949a686098fdac909ab18da615140e4a9c2eb41512",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-2.mp3",
+      "sha256": "9e2c61afac991ca9e17e3fc2d6b6de56a37e987d66ecf23a2c0d618408755469",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-3.mp3",
+      "sha256": "c46dc9696de5f677f2cbc1224593b55cf1fbe81133bf183e830eb279308237b8",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-4.mp3",
+      "sha256": "22162df3eb0bf4434d0d08819c7631032c977e987f46efe83eb98e3276879695",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4309_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-1.mp3",
+      "sha256": "94244af9a51054c6544f1ae8bb0e3df15acc17abe27b01628dcae61fa5dae672",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-2.mp3",
+      "sha256": "0b99f85774530c2b5b25f0408854bfca2c4086ff209118f6d5a3fb332570926f",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-3.mp3",
+      "sha256": "2deaa74b708816cfc85090c522e18ccc19ac3463f3ee20cc3ee1e2c0a848f62a",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-4.mp3",
+      "sha256": "2bb51e04336d6aa0ee0bacc07ec619732c9459b32187a9ac326e5df8917b3bad",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4310_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-1.mp3",
+      "sha256": "2e929b2510e161e59f2b65bf016448c4bc14517ff1521fd5e8ae7133ac577f08",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-2.mp3",
+      "sha256": "e02dc871ca5ff66f684c882386b16d4978a94c4eb0cd0f1b167b00d15bc86db2",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-3.mp3",
+      "sha256": "3367240f5ba2465e4690ff710b290ad5603ae0f622a628d4e7a1cfb453ab28b3",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-4.mp3",
+      "sha256": "a807a76e0d419dd9b03587c189bacb49e535097d4f580ddf515cea8b0c6c60cf",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4311_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-1.mp3",
+      "sha256": "e32433114d0ce56bb12ac19fc1f2ce1210682db7fc1390b8007b98a98ab43026",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-2.mp3",
+      "sha256": "11e834361c33de804cc8337f1857a45f72e7cafc43e51461962ad3aba45223f5",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-3.mp3",
+      "sha256": "f39b1ee12134d790849baf677d7400a09cd0e90c9e28aff262144c30340dfdd0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-4.mp3",
+      "sha256": "f7c282b19e28f327da9f2d1758355309bf633cc3ffbd9d85a8011ee3612124d4",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4312_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-1.mp3",
+      "sha256": "fce5a874d085015ae5ce6109ecb05a9bc30e95c6b3cfd8a3729bb61e17c23d45",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-2.mp3",
+      "sha256": "b734107e56e33747888f1758726717e1a98dc6d9c0cc49fa425e9242139d8999",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-3.mp3",
+      "sha256": "c83e1d9be072d5cecc5f4b5da923ebdfc9da151ea5a8bef346650ce9dc1c3042",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-4.mp3",
+      "sha256": "5f61345c023442fd18d8c09bbdcf938322cdb18a8eecd7a1533d070ae3aa13e4",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4313_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-1.mp3",
+      "sha256": "b090d567a318fd92c98706f9e0c1bf8614517eee0240a60aa1657d77cf0f64c1",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-2.mp3",
+      "sha256": "0b135c4a7498f2d04441e7465a3bc1475f578dac9237459e7ee4d8cee60cc08b",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-3.mp3",
+      "sha256": "967ae97b4310637005724b17dfd445b6ed7fcb5f4b270e43c8800a8d9e0f4737",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-4.mp3",
+      "sha256": "7e72514957712bc2ef75b79e45f53bced9a85a3bc0e7eca8bf9b2b25c7cc2e7a",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4314_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-1.mp3",
+      "sha256": "6b42de35cc4cf0748c5dfa2c4b7439ec341bd27db1db25055560d70004ef73d0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-2.mp3",
+      "sha256": "9da14f848ea624113fd9c5d5c757d43feade6feaf22a27ed279c5a4d7f60369d",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-3.mp3",
+      "sha256": "dcc4c1b18b38c7e2dfd8b19a9c7034617d0f7d7b7d0c702bb3a6d658d7ba1ba3",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-4.mp3",
+      "sha256": "2026bec0a3755de271225e46825b8b1482b73b0a2acca45f3cc3cc4387c3e94a",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4315_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-1.mp3",
+      "sha256": "4f50a6677b213cc78d0cf8e1ed9ae04eb45012eb2a6376c54ca1d50dcb6932dd",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-2.mp3",
+      "sha256": "c3188083d31f99f9e40bd4ff03e7e99a37d5045487678879c665703c96707f22",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-3.mp3",
+      "sha256": "28f14d889561c1a7ee1380593da2b38c0b60caa2019ff57eb980ccf06e7b663c",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-4.mp3",
+      "sha256": "0f15d43efdbabf37d80f5169056a69340fb65646ba7e1bc008afe67bc5044b65",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4316_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-1.mp3",
+      "sha256": "dfa279000097e815a751b210648c19322310e3c5b894257d52368f7213aa7ca3",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-2.mp3",
+      "sha256": "ad3d8971e8361bc5bf94446b9d924b143be61dda966cd1898f8eb509ef5492b7",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-3.mp3",
+      "sha256": "3cba58bc801099c43a8bd5375d402b321551646da57639e774532228a55b81e8",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-4.mp3",
+      "sha256": "7b96cbb5623f3fc93fb287399bd4016f3669908d0a4ef0252d44d0186a1ecc16",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4317_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-1.mp3",
+      "sha256": "2801d52a92a565a422e3c07315959f51b4542a9f9a0c5b87be98c88c283be9e2",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-2.mp3",
+      "sha256": "533bf5c7812aa7a0b8ffa52abb8b3c101971cc25908221ce2867bef620b101bc",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-3.mp3",
+      "sha256": "d116161c9623563bc8790596237d6f0d6b5091a277b17db8628d76868d7c8fbf",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-4.mp3",
+      "sha256": "181947645e795d20efefb3a9fb79d8efca9f8515dc0d1d9bc63ac82dccee18d0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4318_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-1.mp3",
+      "sha256": "be61fac31ce580aa1b3515498da71a46932a06a5135b5929ec48dd9de84105fe",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-2.mp3",
+      "sha256": "a5c1cd4cd2ed853a1a2a7425eed7509db5fc95cf97e7fb5504d35205bf035df7",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-3.mp3",
+      "sha256": "1ad327d841963e3a0095a27bd0f58f59acfed1b3faa1a2378cd4f9ac4fee0278",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-4.mp3",
+      "sha256": "25cce085d9443c91c87a0fcdfaa321c13272952462ec3e149d0837288a16aaba",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4319_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-1.mp3",
+      "sha256": "08e7e3142bb3ce540dd8e7e435a36b6e9cff0dcfb81902114a631a3b4263baf9",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-2.mp3",
+      "sha256": "f42237b02ddad6a839dd70a7794db1680fe916389ce636dec365e330319da170",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-3.mp3",
+      "sha256": "df09499bf033fd8ca81a8e357c6bddbd883581acff5f406abea6c985ed16014e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-4.mp3",
+      "sha256": "23a53f9eb1b429826679b92225c185fc99985ecab27813e84930816a152edbf0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4320_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-1.mp3",
+      "sha256": "0d7b2e6c2bd56ffa36cb5975310427b7099c2516396d2925b17e0e85728d0ad7",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-2.mp3",
+      "sha256": "f5a76c457d362fc9c278f210e7e76a3c66807e7b397de982219731447a2fde9f",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-3.mp3",
+      "sha256": "ee33c32535ac39af02479a423dcca83615efacc19e988dd15a7c9b34cd6264ea",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-4.mp3",
+      "sha256": "568944f7bad4f808c2fd4bf40fa654b6241398d1c5552cefcc6c06eeba36975e",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4321_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-1.mp3",
+      "sha256": "5838cc69f251cd788cedf003c124fffbcdc22395ffcd27109d30a3dde72d95c8",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-2.mp3",
+      "sha256": "f02c72fca81665669924fae7487c8020e912ab3f586fca66588caba7a8215863",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-3.mp3",
+      "sha256": "8c19381afe2a79ea29636ae15166bb0f5453705ed3ec7ba1242b7c4edc7bcd9d",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-4.mp3",
+      "sha256": "e1bb2aa8d93cdd80c1f5da5ff6f573afd6c2db78c72c5b380d0210aec4a01c3d",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4322_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-1.mp3",
+      "sha256": "c581942467bcf6762ce5d3b9b1212149cb590b04a2ce4389a9ff91146a12a538",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-1.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-2.mp3",
+      "sha256": "b14a62b13f9248625e7a961b025989f323d84aa919c6aac8a6d24a6affb235a4",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-2.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-3.mp3",
+      "sha256": "fc1de32dd85ec39cf92c34c95dfe89413d3c981378fdaaf37c1ba2b7d323c532",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-3.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-4.mp3",
+      "sha256": "f050819985b9b3e4afbb77ca054ecf4645914175fa3f450c551e6abbba2ec559",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/IMG_4323_loop-4.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/closing-advanced.mp3",
+      "sha256": "71949b83aea1ed85f2d3f1a48dd085f9475ef7788346e95bfa1381570ff8a2a7",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/closing-advanced.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/closing-beginner.mp3",
+      "sha256": "887e594d4a7cd75bcaa457faa158cf79da783001667d506db9bf471e90348691",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/closing-beginner.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/closing-intermediate.mp3",
+      "sha256": "873560a39fb024dc7a15d93b6a98da21402581f986c63e73de8376970d23c510",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/closing-intermediate.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/opening-advanced.mp3",
+      "sha256": "2ca78ff7e3df5855c25d323461cb4174e4059ba03cbbad4611f308b43398bfd0",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/opening-advanced.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/production/opening-intermediate.mp3",
+      "sha256": "290632377f5cc188d93508d094b69fd5a43830d6ffbe6588c354eb3141a01d72",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/production/opening-intermediate.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "generated_narration_owner_batch_status_in_manifests"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/IMG_4285-loop-1-miriam-review.mp3",
+      "sha256": "b134d5b0ddb816b49835d0fbea6433294fac8aafa98629c0b9ad1363b1a72053",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/IMG_4285-loop-1-miriam-review.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "review_or_rollback_media_preserve_status"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/IMG_4285-loop-2-miriam-review.mp3",
+      "sha256": "b8670bc10d22f1363c4436a918cf1c730321d3703d457d16a9469d35dfae48a5",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/IMG_4285-loop-2-miriam-review.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "review_or_rollback_media_preserve_status"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/production-batch-manifest.json",
+      "sha256": "f0b3ee7e99e42d15283316e351cb82540059126798fc123b3b637ca804616868",
+      "sourcePath": "mobile-app/assets/chair-yoga/source/production-batch-manifest.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4285.mp4",
+      "sha256": "b13fc1b98649b2d43843d404d5e79637ea0e454f04784abd92577adc047d6769",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4285.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4286.mp4",
+      "sha256": "9fc5f8d5ba9c6de5106ffbc75ae4525c0dfdc5d9180f5c14cdaf1398f579df0a",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4286.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4287.mp4",
+      "sha256": "7f32517dc3c29ee22419d3159f91f33d9b09ef0bc9af87ddc7743d7d738fda5d",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4287.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4288.mp4",
+      "sha256": "f5474f214094e41b40cdac0b8e33386f1cd3315e96a1e7274e02c0dd7d31c86d",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4288.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4289.mp4",
+      "sha256": "be97402e68991537e15b675ee1c3f77a623a55aff6c75b2d3f2ef6e201eec9a5",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4289.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4290.mp4",
+      "sha256": "9b386d3673d50bc9fac6c73d680635f7363c83e3a1fe26dc7898478174a21862",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4290.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4291.mp4",
+      "sha256": "b9ddf081a039278a47c4ef3654a8f188a2b8db99567dd9fd75f91a8a368a0af3",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4291.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4292.mp4",
+      "sha256": "e995b411ae1d14bb94b55dd0489d2b61cff91d83375377b06676a066a2a8614d",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4292.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4293.mp4",
+      "sha256": "ed7723d2fc516eed8b187573b86c8c00f2406c67789ce6490e4944d736976427",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4293.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4294.mp4",
+      "sha256": "403258359472f5659d9b166272e8e1d7f9aff52aa7c81470d5045820a1d13bcf",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4294.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4296.mp4",
+      "sha256": "ca8db636db9bae2c017d66eebb33ddcb16af1dc1332924efcca88b7752d91b03",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4296.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4297.mp4",
+      "sha256": "a57e47d249b54ee1d997ac2a5c715de98a53d559ac504a60b6864282ab49afd3",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4297.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4298.mp4",
+      "sha256": "87a0d87803b903c5e51ff056771deac5f9d5633ec49ad3fe30cbfb3de7347098",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4298.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4299.mp4",
+      "sha256": "f5f13dfc4cdee7e99cc641997185ff873d783e66caae62ba208d880eddd276a3",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4299.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4300.mp4",
+      "sha256": "c19be04b305b1c0aff30cf8a97adecb24b1ca80b3aaacd3408769e332f6e0b98",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4300.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4303.mp4",
+      "sha256": "acb8f65b5d29acf6acaa6eba93bd6ba43500b24c7a8717cabf010cecda00711c",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4303.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4304.mp4",
+      "sha256": "f7ff43dc63213feac4e25b0b87f81e99ab7a41504a07b53f320ae73bc9d349bf",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4304.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4305.mp4",
+      "sha256": "48f5f8c210f42e7a8606530f5c2c0f82fb7cd394d309fed6ec4bc068eb5f4c6a",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4305.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4306.mp4",
+      "sha256": "f4dfc96df3cacdcc1530e35a2c2695b7621f410eacd9f56e84836bd91ac63772",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4306.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4307.mp4",
+      "sha256": "d92a7729a02a1d9db29c85703f9d05fbbc67699bf709f899bb25b10f546a897c",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4307.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4308.mp4",
+      "sha256": "8ce45b01559490f60cb994da1efc78950fef7e53a4650d28db6e947c324b227f",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4308.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4309.mp4",
+      "sha256": "1e3536aee9b8e5f5f04d4ebce8ee5e79cc99fac35af3a63005cc7759047af7d2",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4309.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4310.mp4",
+      "sha256": "3f85418c3dec1be1efddd6e99a72503ca6471e4dd07fd2aaa49a56c268522915",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4310.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4311.mp4",
+      "sha256": "468cf30e68a8295d430c14629cea5318ed89bd0a0f4e56546ea7488b05691b97",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4311.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4312.mp4",
+      "sha256": "fd6e57ca7b09c76d45a98a5441429ba79042b596c49fbd406be94b1cba86aa3c",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4312.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4313.mp4",
+      "sha256": "884a5f15f4dfd4101984e50035da642fe40388c928d381ba294037c1a0928ce5",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4313.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4314.mp4",
+      "sha256": "7404e8a7f564bde6c53ddef97de44c68f46e9085ebb706ad30492becd1a51e12",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4314.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4315.mp4",
+      "sha256": "190600abacd76175e57339a8a92aefbf0d27fd0f54e82f37a75486327ed32db6",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4315.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4316.mp4",
+      "sha256": "1c3728603a1d840dd53f3468ba16481d81301aa418f24600e49178dcb63bbac9",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4316.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4317.mp4",
+      "sha256": "e31509bd9c84c204ca66ec07e6bd14bfa47acdac6f96fce63cce3f4d95af67b3",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4317.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4318.mp4",
+      "sha256": "df4b0c31b4c8c78be6ebc2826cf9de3efc875756e61e9719066a1c7942daf5c7",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4318.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4319.mp4",
+      "sha256": "3950414e1c217e83c05cd84cdfe6ee01b9b94703032d0ae1fabf3965c097cae4",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4319.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4320.mp4",
+      "sha256": "6ec4223dd057c77d870eb575dade5dc1981f9a2d57d8f4a5b5ecb8d0cff1a7f0",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4320.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4321.mp4",
+      "sha256": "413c38823c0b94092f30d58a4ccf1d7602eeaf2859c9a9a983f544480c69d734",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4321.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4322.mp4",
+      "sha256": "a8d6f6191c370701acd4565710e72cb8fab8dab0ed6e5259fedee9d688d38106",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4322.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/videos/IMG_4323.mp4",
+      "sha256": "4e86fd9b79a385f9628db0934fd26631d66167de2ee2eb7301a8b6bca6a74246",
+      "sourcePath": "mobile-app/assets/chair-yoga/videos/IMG_4323.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "owner_approved_chair_yoga_media"
+    },
+    {
+      "path": "mobile-app/assets/programs/stretching-instructor-approved.png",
+      "sha256": "07d40c520055a7ed1c273a4913e873433b7dd560c5e564dd1d7b0e43b3f75d7b",
+      "sourcePath": "mobile-app/assets/programs/stretching-instructor-approved.png",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_program_card_art"
+    },
+    {
+      "path": "mobile-app/assets/programs/yoga.jpg",
+      "sha256": "a5e397fb6c1f1549f519de68fda10b46c56db3b8502d113b47a82077862a4efc",
+      "sourcePath": "mobile-app/assets/programs/yoga.jpg",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_program_card_art"
+    },
+    {
+      "path": "mobile-app/assets/soulfuel/recipes.json",
+      "sha256": "5264577f659b24672e9a1e042c9739248c8c6db6427673e065796e30e4a1808e",
+      "sourcePath": "mobile-app/assets/soulfuel/recipes.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "recovered_soulfuel_content_data"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/adductor.mp3",
+      "sha256": "d4f50541be67170adff5af74d7f44680be07138ed12f4336c70a897bfa8db2cf",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/adductor.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/calf-a.mp3",
+      "sha256": "78e1a3444062d750bfab1334c51fb67b6fb258f9f84d579e0c2c6ae02c4826c2",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/calf-a.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/calf-b.mp3",
+      "sha256": "962db26fcd07ef221ac3b55fd4e917537b668fd5e6b1e5e3e7950e601a42e29a",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/calf-b.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/figure-four-a.mp3",
+      "sha256": "eb7a0537fd839308cc00f0816876247d49db06b4ef669997e90e7ed25f9ecadd",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/figure-four-a.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/figure-four-b.mp3",
+      "sha256": "1c22070f6270e20cd7453d00207a1c68df5d18c7c4bd78d5d680a6a3af833d54",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/figure-four-b.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/forward-fold.mp3",
+      "sha256": "6a8a414ad4878d890bfc04850efeaa77c599585c5b76dda182a7e93ffe71795a",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/forward-fold.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/hamstring-a.mp3",
+      "sha256": "c3690f716ccb1115311babed5f64b6b265f7b06bab11c3b323a609e2f2dfa019",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/hamstring-a.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/hip-abduction.mp3",
+      "sha256": "4360f3440f9c96b8a4fdb037e5fb855673d6f4aafc088515470f95605fbcb3b8",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/hip-abduction.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/hip-flexor-a.mp3",
+      "sha256": "dd2ddb5f505164236696d4db99edf9ddf0e6df9584e0c8e43b2de723c3e1f671",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/hip-flexor-a.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/hip-flexor-b.mp3",
+      "sha256": "d4298ed9b6d466663ac4439c160555253e5ea49d2b1fb1a54e7bc968953f47f4",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/hip-flexor-b.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/knee-chest.mp3",
+      "sha256": "02eb2b64fe00be76c9a84f4c3c67db4c52827e1c7bb0140d1ab7b9e7bfe1ac54",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/knee-chest.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/overhead-reach.mp3",
+      "sha256": "af17aca902ea40f7f92e50adc956fc83a95b324e6cc071702a76fa3e2028a146",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/overhead-reach.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/overhead-reset.mp3",
+      "sha256": "ca95259ab9ad302a5e67509c44abf8710686430ec68ff3eac0786ca31fe4391a",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/overhead-reset.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/overhead-shoulder.mp3",
+      "sha256": "b5f0d22cd8470e28d9853432bfffb883c4d5555d45439937476486f9738f1731",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/overhead-shoulder.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/shoulder-a.mp3",
+      "sha256": "d94519a27e386f80d1a2ce1c4f72b19385bb3e1ec1322d7062efd4746b513621",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/shoulder-a.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/shoulder-b.mp3",
+      "sha256": "77d2d6b49ef40ce9496e864ee42dcbbbfd8a3201dd25f740aa119148c4a3a5f1",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/shoulder-b.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/side-bend.mp3",
+      "sha256": "3713da47efce145712acfba236e4d7deb6a6a14db81c261943ae6d6e19d2c596",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/side-bend.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/standing-reset-4113.mp3",
+      "sha256": "260da08756b04bd706d68a79338f7ef4dd80b6f066edee2136788e2ea8b889a1",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/standing-reset-4113.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/standing-reset-4114.mp3",
+      "sha256": "b4d6da5a68f7f98ec7f8a5abe2db4dff019db0b634af0c77499047fa01db6e8d",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/standing-reset-4114.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/standing-reset-4123.mp3",
+      "sha256": "7e7e23deb6170412ec6fcc09af9746122852be3194ddb6da17347a98157b01af",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/standing-reset-4123.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/wide-stance-a.mp3",
+      "sha256": "32ea1ed683023c4c031f417b7d636959e11cfd4fd7c61fa4b2872ae950b05985",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/wide-stance-a.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/wide-stance-b.mp3",
+      "sha256": "02b4737abe144b0ab6bba6987077c0b6f3db62bd5bdf2a482f00397163df0bf1",
+      "sourcePath": "mobile-app/assets/stretching/narration/miriam/wide-stance-b.mp3",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4096.mov",
+      "sha256": "de62b10902b60eea026ad970c9577c6c9a8b77a38a00fec74c5da63f06f14042",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4096.mov",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4097.mov",
+      "sha256": "8ea07fdbc8de8f1c30e8c3ca645c00e2903b061753f09c7816c91345800297d6",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4097.mov",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4098.mov",
+      "sha256": "e5508186a3bed9c7e3868af88800db7bb5673a8cb8b5eb6a559d7d25d50e28a1",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4098.mov",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4099.mp4",
+      "sha256": "420766c54d90a97b78e1e624415d0f415d9ba3e0ac89253eb811129bf83d8e71",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4099.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4100.mp4",
+      "sha256": "51ac818a7a6e6c13a40a67187f319cd5dfca688f13e15637becbebaca81b553f",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4100.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4102.mp4",
+      "sha256": "5dae18420038711226d0867eed9639b555d3a7e20ee4c6b455934ec1e2652359",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4102.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4103.mp4",
+      "sha256": "e90cb34e31a28cb810011d02b5db0656385beef4a5dcbe5c2df76f3918cf6370",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4103.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4104.mov",
+      "sha256": "3df3b1e8579b8696a77dcf8a17867ee033ae3197465fc21fafd534fe2a1a6f16",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4104.mov",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4105.mov",
+      "sha256": "55c6cd81b240cfbe192823ffd8b9bcd404e207fb1a72ac5174ddec675dbb87f6",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4105.mov",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4106.mp4",
+      "sha256": "f979dd234a23dbc3a985dbf3a4ace006a3175f9288e3443306784ea41e7fa7e5",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4106.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4107.mp4",
+      "sha256": "59ca2a8c7e6c396b7efcde94689f05a037f673578943b8d1a4a9d5486f80a2f5",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4107.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4108.mov",
+      "sha256": "0f5cc134cc36bf77138cb30b0eb33b5503e259c73d3b239e91aa1e9da50c51d9",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4108.mov",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4111.mp4",
+      "sha256": "4d688dcacb9e280c8e1a0d87f78af431d5bcf6bc3ad60fe52c6029d38a0b37ee",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4111.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4112.mp4",
+      "sha256": "a664c098552bcbd2096dac8fccb260efce683fdc6f7aa78d6b2a3b38100d1dfe",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4112.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4113.mov",
+      "sha256": "f1d36d4d25ea76baeb86a5f222f653646a1db6084be7ee1a4d2bed03ddf506b5",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4113.mov",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4114.mp4",
+      "sha256": "2d837888dc6ba43aa822643b7f281b10156a6eb4bb5a9f87085d77ea9111a58f",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4114.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4115.mp4",
+      "sha256": "6d2fbd5c7f6a6960b20a3ef85aac972752c6a094e50f1bfa0ba3d84d139c9776",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4115.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4117.mp4",
+      "sha256": "cb5c70acac6366203e147eefcdcf13f0bb872fdfece10ccf2f70b84456a84731",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4117.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4120.mp4",
+      "sha256": "28779359e4eb6bf504bfafc3af85a489007c152bae3f2abc25b51b3f7185823c",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4120.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4121.mp4",
+      "sha256": "2e6df3e0084b9601dc4eb5df9383b22f8115c7e0cd0e314ec81fd727b8cdbc37",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4121.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4122.mp4",
+      "sha256": "2e5bc8cca60f4abc654a4bc0f27f82526f160d2ea5615156df297a890ba2fc89",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4122.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/assets/stretching/videos/IMG_4123.mp4",
+      "sha256": "29f542953962d8c172db79173394cf426f2fa811132e5eda05e2893b0ec72a48",
+      "sourcePath": "mobile-app/assets/stretching/videos/IMG_4123.mp4",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "approved_soulstretch_media_and_manifests"
+    },
+    {
+      "path": "mobile-app/chairYogaAccess.ts",
+      "sha256": "ae5fd2f2fb1e60e48a39aab964a1dc56f6119c1269a39c56d30dc11ff3595533",
+      "sourcePath": "mobile-app/chairYogaAccess.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/chairYogaOwnerGate.ts",
+      "sha256": "e6c1af66fec06bfcf402dce7184d3021895d1dc4384776e377bc874d381af079",
+      "sourcePath": "mobile-app/chairYogaOwnerGate.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/chairYogaPlaybackCore.ts",
+      "sha256": "b67126fbba8e9d7c6ca5d2d8129702feac5acea2e0574c87195139272e83ebe0",
+      "sourcePath": "mobile-app/chairYogaPlaybackCore.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/chairYogaSyncCore.ts",
+      "sha256": "4a6ea24b37447e37a360a60b24d0831d941c40261b2134a0ee205ca8f11f809b",
+      "sourcePath": "mobile-app/chairYogaSyncCore.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/dashboardActivity.ts",
+      "sha256": "5e45b38d06e050abf2a09530025aa67aff4d7b9c11f83fa38219e1f4a6cb62f4",
+      "sourcePath": "mobile-app/dashboardActivity.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/dashboardHealth.ts",
+      "sha256": "276643d3e2358b069c863d11d9641d295ec844998c154f7ea30b83bbb9e706cc",
+      "sourcePath": "mobile-app/dashboardHealth.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/dashboardNutrition.ts",
+      "sha256": "53c3774e36a99ec65469f69c083029890e4e8e6bacc2d234e936d7f195ff3d0f",
+      "sourcePath": "mobile-app/dashboardNutrition.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/dashboardPreferences.ts",
+      "sha256": "4d1035f8cfd07d63a438795604cbc2e11256634ada227d8da8e1ccd66f04eb52",
+      "sourcePath": "mobile-app/dashboardPreferences.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/eas.json",
+      "sha256": "d67fa7d959c268757869a11222e52bbb39818f0e12215dc624642a9585c42023",
+      "sourcePath": "mobile-app/eas.json",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "build_dependency_or_ignore_configuration"
+    },
+    {
+      "path": "mobile-app/eslint.config.js",
+      "sha256": "ed1ae9737c10d10715faae2371343ac93b07221b025dc51f6f122a4870cc0ab0",
+      "sourcePath": "mobile-app/eslint.config.js",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "build_dependency_or_ignore_configuration"
+    },
+    {
+      "path": "mobile-app/foodDiaryPresentation.ts",
+      "sha256": "b86608a6c2c886142859c246a1d9ae9c6411cc31789ceaa71d93388ba745b172",
+      "sourcePath": "mobile-app/foodDiaryPresentation.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/foodScoreDiary.ts",
+      "sha256": "94165fafc3ee8ddc6cb591b07f12ac977395aa640dec582ca4f3b845e4106d9b",
+      "sourcePath": "mobile-app/foodScoreDiary.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/foodScoreEngine.ts",
+      "sha256": "bffb2c7a042d38de66b292de4d2fc060dc77cb4bb790b6e3012c55060408fcd4",
+      "sourcePath": "mobile-app/foodScoreEngine.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/freestyleDistance.ts",
+      "sha256": "1394765e587b0b3a0327a2ad026072bbeab438fd4cfd4716fd4187bc4e48911a",
+      "sourcePath": "mobile-app/freestyleDistance.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/freestyleGps.ts",
+      "sha256": "9791f61098badaa6b0c10c3b1e2ec8c80f2d525880611cf4bb92326f2920c11e",
+      "sourcePath": "mobile-app/freestyleGps.ts",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/freestylePersistence.ts",
+      "sha256": "1867397eba9bd2c325bf374f9e5f073bdd3dfc79b1f6fd15354abc92547c7454",
+      "sourcePath": "mobile-app/freestylePersistence.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/index.ts",
+      "sha256": "c915126e7830bb1587402d9f7ec8d25bf6aeb3993468ea4b821ada138b09d574",
+      "sourcePath": "mobile-app/index.ts",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/ios/Podfile.lock",
+      "sha256": "379ee6e6db90f567f4297b2c6b062f076586dd7887b8cd91106ec4c8bc4ec13c",
+      "sourcePath": "mobile-app/ios/Podfile.lock",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/SoulWalkWatch-Info.plist",
+      "sha256": "c155715d7ca586afb02d8a13df49ed70fcca65dab368d36e06952a234741b8c2",
+      "sourcePath": "mobile-app/ios/SoulWalkWatch-Info.plist",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/SoulWalkWatchView.swift",
+      "sha256": "050a7856c7cc74f7b2834cd54cfe8c8510f726b59104a38430bfa1be8222cce7",
+      "sourcePath": "mobile-app/ios/SoulWalkWatchView.swift",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/SoulwalkWatch Watch App/SoulwalkWatchApp.swift",
+      "sha256": "9bf43760fdc1848762399094f3383d42b67c4828339bc4334307e3ab2d9e883a",
+      "sourcePath": "mobile-app/ios/SoulwalkWatch Watch App/SoulwalkWatchApp.swift",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp.xcodeproj/project.pbxproj",
+      "sha256": "3a5adddff1482070fe3ca2ecf0b3d0bf542c72055f916e728ebbd71ea4261561",
+      "sourcePath": "mobile-app/ios/mobileapp.xcodeproj/project.pbxproj",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp.xcodeproj/xcshareddata/xcschemes/SoulwalkWatch.xcscheme",
+      "sha256": "d92c354af021c43d168a923e14471c0c66482a282d7f00525813e5c5683a1fd9",
+      "sourcePath": "mobile-app/ios/mobileapp.xcodeproj/xcshareddata/xcschemes/SoulwalkWatch.xcscheme",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/AppDelegate.swift",
+      "sha256": "ef132669554fe55d0a4e74ccdda53a4d51d498464140890aa3f6e814b0042d79",
+      "sourcePath": "mobile-app/ios/mobileapp/AppDelegate.swift",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/Info.plist",
+      "sha256": "c5680f8f77f8901901dcb452302ebd453bca35fe18fc04dfb9b37bee1a03a63c",
+      "sourcePath": "mobile-app/ios/mobileapp/Info.plist",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",
+      "sha256": "2da5410ccc5b3ad53a6d03f37b2be5e67208b1897e7821feaff304db5f923782",
+      "sourcePath": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
+      "sha256": "33156e9fd9e916e641d90aaa2dcfb893e20d2bafc70f9aee9f04f6b8347a7b90",
+      "sourcePath": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulWalkWorkoutMirror.swift",
+      "sha256": "db0dedf29be8833d1bee1a82b9a7b1b5c3b0daaa34da80d22f55645381f9c7a5",
+      "sourcePath": "mobile-app/ios/mobileapp/SoulWalkWorkoutMirror.swift",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/libraryAssets.ts",
+      "sha256": "906cb2143b69e91660e562fdfc56e74c39b1dec1b57154e9e030d35b09602f68",
+      "sourcePath": "mobile-app/libraryAssets.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/notificationReminderService.ts",
+      "sha256": "be86c4e9b5be22fc587273018b55f427ceb69e15a96b0075cd73561ae1462ebe",
+      "sourcePath": "mobile-app/notificationReminderService.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/notificationReminders.ts",
+      "sha256": "05acb2693d8d84c970ccbb901952a848ebe42561d869bae61b58e6fd7a902b2e",
+      "sourcePath": "mobile-app/notificationReminders.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/notificationRemindersCore.ts",
+      "sha256": "90f07d008df64aa444d58260f04c2a1b0f90df32a362fa1a449c43c005435113",
+      "sourcePath": "mobile-app/notificationRemindersCore.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/openFoodFacts.ts",
+      "sha256": "fc0b1493f96fda66da8424e5402796b7392ceda1c870049dc6b14fe761ed5953",
+      "sourcePath": "mobile-app/openFoodFacts.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/package-lock.json",
+      "sha256": "f124c30e2916d39901597c4e88c8d3da53a1d1e18caa32e9e7d2f6baadef1eb6",
+      "sourcePath": "mobile-app/package-lock.json",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "build_dependency_or_ignore_configuration"
+    },
+    {
+      "path": "mobile-app/package.json",
+      "sha256": "2c8fde12b946613590bc8f0c2c92bf979a507e534e10c202230f064ac24aade3",
+      "sourcePath": "mobile-app/package.json",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "build_dependency_or_ignore_configuration"
+    },
+    {
+      "path": "mobile-app/programLineup.ts",
+      "sha256": "b10b0b151ceeff14a73ae41e48a2b5cba4b7dfa2b2abc84fc94995ebc1a12654",
+      "sourcePath": "mobile-app/programLineup.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/soulFuelRecipes.cjs",
+      "sha256": "5794b34e0de517e9ca7f5ecf3f0c3055669f9d145be79d40ed155a568a8729a8",
+      "sourcePath": "mobile-app/soulFuelRecipes.cjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/soulFuelRecipes.d.ts",
+      "sha256": "0f51be143f5c3ebcb8b2085bf01e8c62e7e53c5f41958764b56d45eff97d2937",
+      "sourcePath": "mobile-app/soulFuelRecipes.d.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/soulsafeBackground.ts",
+      "sha256": "e734e3cf6253741519b29cb9ad68f6fb6294e89c7876921e9bd28fd5963efaca",
+      "sourcePath": "mobile-app/soulsafeBackground.ts",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/soulsafeShareLifecycle.ts",
+      "sha256": "8e8b1d35eeb109b686e25c5c1d1f5385d6dcad1358e57fa010f7f21bcbe171b7",
+      "sourcePath": "mobile-app/soulsafeShareLifecycle.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/soulwalkPersistence.ts",
+      "sha256": "a53cd0138fda84605a293c13dd56b2ca6ac7195cbe5a8c0baa5affcd21c39248",
+      "sourcePath": "mobile-app/soulwalkPersistence.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/soulwalkTraining.ts",
+      "sha256": "9981afd0c16582ded923a9f85cdd7c13ace4f561a74303c832505cf7486a4a67",
+      "sourcePath": "mobile-app/soulwalkTraining.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/strengthSessionFlow.ts",
+      "sha256": "fc2660b30bcd77a3b4ba214003a529b30ebabca0e0b81a41e48d3533263884c6",
+      "sourcePath": "mobile-app/strengthSessionFlow.ts",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/stretchHistory.ts",
+      "sha256": "c53784bd89955c9203ddb97e8a75ad89e2bcacd090e324585a0aeef95ca49b89",
+      "sourcePath": "mobile-app/stretchHistory.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/stretchingCatalog.ts",
+      "sha256": "0d8b10162deb1e6bb8a1939810d2dd59ed795e82086e34ce65b666f9a29ce8d3",
+      "sourcePath": "mobile-app/stretchingCatalog.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/stretchingMediaManifest.json",
+      "sha256": "c8e7200c7b4cbc184b0eedf2802e192fa222607a8e99e3af2ba81149d8f414f4",
+      "sourcePath": "mobile-app/stretchingMediaManifest.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/stretchingNarration.ts",
+      "sha256": "7985cf64292ccd3125dd1eb1f4e1d6910d68d1c6cffe4c2ff073cf8a712bffa6",
+      "sourcePath": "mobile-app/stretchingNarration.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/stretchingNarrationManifest.json",
+      "sha256": "6c3ea3b44194fbe79db071f85758d9603e3c0b0b0d9a322b8156f1fcb37a75ac",
+      "sourcePath": "mobile-app/stretchingNarrationManifest.json",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/stretchingPlayback.ts",
+      "sha256": "440eadd348fc94490c4722d6f7cd583917f2e1b043fa3399bae70698719a5fef",
+      "sourcePath": "mobile-app/stretchingPlayback.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/tests/activityRingPresentation.test.mjs",
+      "sha256": "00d58a17408889860d71f3e7d1afb032de19ed9d9d4e0c15a3c661dfca206f0b",
+      "sourcePath": "mobile-app/tests/activityRingPresentation.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/chairYogaMediaServer.test.mjs",
+      "sha256": "cfb428a55f93686356a8b7b1fca0904fe4f654546f04c643918f7fa68de2c66a",
+      "sourcePath": "mobile-app/tests/chairYogaMediaServer.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/chairYogaNavigation.test.mjs",
+      "sha256": "cb522cab434ccb9b28121007ff2455000fd7dda304daa63abdcb082b8ca455a0",
+      "sourcePath": "mobile-app/tests/chairYogaNavigation.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/chairYogaPlayback.test.mjs",
+      "sha256": "2b850c7c80a448da80faaef2314a6d6bd6961c8ad27b0e84cad1a18537b33f7c",
+      "sourcePath": "mobile-app/tests/chairYogaPlayback.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures",
+      "note": "Checkpoint-scoped asset manifest assertion adjustment only."
+    },
+    {
+      "path": "mobile-app/tests/chairYogaSyncCore.test.mjs",
+      "sha256": "a99e63da6ecc9dbeef449e114c3e6464fa14c9da695339fe3dc550eb2b10e22f",
+      "sourcePath": "mobile-app/tests/chairYogaSyncCore.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/dashboardActivity.test.mjs",
+      "sha256": "b739ea1da512129d5f582f023301b60d2ecfabfa6e6aedc56782b4d9ea3a978e",
+      "sourcePath": "mobile-app/tests/dashboardActivity.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/dashboardHealth.test.mjs",
+      "sha256": "7111aaf910d79140615220bf8a53c2fffa163c42339a6159b27ab8c0486c66af",
+      "sourcePath": "mobile-app/tests/dashboardHealth.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/dashboardNutrition.test.mjs",
+      "sha256": "01ed7aceb10f3008cea21879efd22a6c337b00e4824bcd5229fa26b938a5c56f",
+      "sourcePath": "mobile-app/tests/dashboardNutrition.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/dashboardPreferences.test.mjs",
+      "sha256": "2e4c41bfc0d04666e0038d65aa8ee5ed2287668e4d397ae4f1c5b6048490d43d",
+      "sourcePath": "mobile-app/tests/dashboardPreferences.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/foodDiaryPresentation.test.mjs",
+      "sha256": "566cc011b94a50f8e18aae32f075d405e208cb62026cce7349e6ab0748d59a89",
+      "sourcePath": "mobile-app/tests/foodDiaryPresentation.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/foodScore.test.mjs",
+      "sha256": "f71ee405f5a6528273227013463c046602cac5a1581501fb5358481651c5f0b7",
+      "sourcePath": "mobile-app/tests/foodScore.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/freestyleDistance.test.mjs",
+      "sha256": "7ba6edecfd03faae6bec8cfa9a54fe0008ed68ccbef2890b2883fe744ca10057",
+      "sourcePath": "mobile-app/tests/freestyleDistance.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/freestylePersistence.test.mjs",
+      "sha256": "d7643e6135a1170629ccf7b18344706486f2e19d4bb253f159685fcc325d751c",
+      "sourcePath": "mobile-app/tests/freestylePersistence.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/meditationPlayback.test.mjs",
+      "sha256": "acc748376b88bba72f99df5f32b9c25d5299294e7bd92f400c440e5140583c4c",
+      "sourcePath": "mobile-app/tests/meditationPlayback.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/notificationNativeAdapter.test.mjs",
+      "sha256": "bc17b89afafd828c89e18e0edff184a9fddaa018ff7ae4c65f82da71054058b4",
+      "sourcePath": "mobile-app/tests/notificationNativeAdapter.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/notificationReminderService.test.mjs",
+      "sha256": "b5ad3446c7a9ce33507db8f6c9a441299822d99212f836af4dcd5e059cb5d852",
+      "sourcePath": "mobile-app/tests/notificationReminderService.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/notificationReminders.test.mjs",
+      "sha256": "204f1872c3758ce207598689d82d259a746395163cb21d0120cd9ade8541c87a",
+      "sourcePath": "mobile-app/tests/notificationReminders.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/programLineup.test.mjs",
+      "sha256": "8634a72e2c3fe11faf8abffb6562bea815d2873410f1f4dddf163a446372d181",
+      "sourcePath": "mobile-app/tests/programLineup.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/soulFuelRecipes.test.mjs",
+      "sha256": "c8eda2ea292f60bebb9ddafa33b7aeb67d454db7493bd991f2e6f6a9564da1d9",
+      "sourcePath": "mobile-app/tests/soulFuelRecipes.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/soulSafeShareLifecycle.test.mjs",
+      "sha256": "1e16908b1943c85a41840b3ad5808973d7644f109fcdfe819a18d8fdd79ca3b3",
+      "sourcePath": "mobile-app/tests/soulSafeShareLifecycle.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/soulstretch.test.mjs",
+      "sha256": "b6d294d66a87e0b0d316191651ccc03ab74adb0fb8f41322439f7135a8af45c4",
+      "sourcePath": "mobile-app/tests/soulstretch.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/soulwalkPersistence.test.mjs",
+      "sha256": "66536beaa7b878cf8a36b31b11262459cf3820b2ba88f75e9bce3619d9154446",
+      "sourcePath": "mobile-app/tests/soulwalkPersistence.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/strengthLibrary.test.mjs",
+      "sha256": "5d27575700b7587fcf7bb3a47daefca5db62afb9f3871f153a0afbbc3e16bd1b",
+      "sourcePath": "mobile-app/tests/strengthLibrary.test.mjs",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/strengthSessionFlow.test.mjs",
+      "sha256": "ef908c9f54571e0d5a30d15f8f34cf127f9f28ecb7722a98ce9f3011d9e83608",
+      "sourcePath": "mobile-app/tests/strengthSessionFlow.test.mjs",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/stretchHistory.test.mjs",
+      "sha256": "a96f9eb69de3e7a64ac5158bd0195287e8404e81cb73559f29a9ddfe1bd0bc00",
+      "sourcePath": "mobile-app/tests/stretchHistory.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/supabaseEnvironment.test.mjs",
+      "sha256": "fb815bc7599c849c11a9ac0f0786954a94b069f126db986a8d6a9fa918757619",
+      "sourcePath": "mobile-app/tests/supabaseEnvironment.test.mjs",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/support/chairYogaRuntime.mjs",
+      "sha256": "e85d6531e840f4b0ae7bf3178829244fd697c2d72bad8c3ad0b30a8162520b08",
+      "sourcePath": "mobile-app/tests/support/chairYogaRuntime.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/watchWorkoutHistory.test.mjs",
+      "sha256": "3e02ee456f652aad5420ccae7fca5378a3b07b0a9187ce1ae7146dd59dc61743",
+      "sourcePath": "mobile-app/tests/watchWorkoutHistory.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/watchWorkoutLifecycle.swift",
+      "sha256": "c294493ba944e3064af19918e2bf28084ee6d0264be2f8cbf1d2fff3dfc31b3f",
+      "sourcePath": "mobile-app/tests/watchWorkoutLifecycle.swift",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/watchWorkoutSyncCore.test.mjs",
+      "sha256": "931862dc19df609b0922d3117095e63d0f9b074b9f46eb9835469762eef02c74",
+      "sourcePath": "mobile-app/tests/watchWorkoutSyncCore.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tests/yogaNavigation.test.mjs",
+      "sha256": "1cbbc550a7d7c310b435ea4c542dbeb55b95038cb131d26da6185eb15eb2862d",
+      "sourcePath": "mobile-app/tests/yogaNavigation.test.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "automated_tests_or_fixtures"
+    },
+    {
+      "path": "mobile-app/tools/chair-yoga-media-server.mjs",
+      "sha256": "c54d9e19c5f38ad43b90fbbb5effb2c3885a14bc4b1e1542789258df89d4c7b3",
+      "sourcePath": "mobile-app/tools/chair-yoga-media-server.mjs",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/useDashboardHealth.ts",
+      "sha256": "c02d2bb2e1dd7fcb1e6b4d3c1ba30e1eb31b2958886069124a822e9f68a1d5d1",
+      "sourcePath": "mobile-app/useDashboardHealth.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/watchWorkoutBridge.ts",
+      "sha256": "a0b55283d0e74fb43bbf6dd62b9bfdea880c4df83302d303717ad49c788361cb",
+      "sourcePath": "mobile-app/watchWorkoutBridge.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/watchWorkoutHistory.ts",
+      "sha256": "b3cfe1803d458ea466cc1e9d6a931a593e03f68c9e2cc73a64463fc3155790d7",
+      "sourcePath": "mobile-app/watchWorkoutHistory.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/watchWorkoutSyncCore.ts",
+      "sha256": "62cad20d3a71052abc681a8e43ac3f65c7dd03585694632f674aec00ec34f2a5",
+      "sourcePath": "mobile-app/watchWorkoutSyncCore.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "mobile-app/yogaNavigation.ts",
+      "sha256": "0b1a60445dbc14af3b61668c99697b2ab14225427f7570acba2273c05734c1f8",
+      "sourcePath": "mobile-app/yogaNavigation.ts",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "application_source_or_support_module"
+    },
+    {
+      "path": "watchos/SoulWalkWatchConnectivity.swift",
+      "sha256": "22d376521ea6e1ea16158ee376dd6d4ae556a3f05d1dcbc0216e84421f5db2aa",
+      "sourcePath": "watchos/SoulWalkWatchConnectivity.swift",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "watchos/SoulWalkWatchView.swift",
+      "sha256": "a081e7e3ad0c484a5074ec133b7b0e0859de23be7d013e4dddcdf97058b613e3",
+      "sourcePath": "watchos/SoulWalkWatchView.swift",
+      "sourceWorkingTreeStatus": " M",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "watchos/WorkoutTimeline.swift",
+      "sha256": "def24dc11935523e86eaa60ebd673dc8186693163bcb7f79a7411b3aea948254",
+      "sourcePath": "watchos/WorkoutTimeline.swift",
+      "sourceWorkingTreeStatus": "??",
+      "classification": "native_ios_watch_source_configuration"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/mobile-checkpoint-asset-manifest.json",
+      "sha256": "6151d098269d26964d870bc3b29aec8fda954992d2361c662acc43b51577e246",
+      "sourcePath": "derived from unchanged upstream 220-entry integrity manifest; excludes four unused review-only media files"
+    }
+  ],
+  "excludedFiles": [
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/closing-beginner-miriam-review-v2.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/closing-beginner-miriam-review.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/opening-beginner-miriam-review.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/review-manifest.json",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/chair-yoga/source/narration/review-2026-11-12-miriam/voice-sample-miriam-review.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/README.md",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/REVIEW_MANIFEST.json",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/calf-a_MIRIAM_REVIEW.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/calf-b_MIRIAM_REVIEW.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/index.html",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/overhead-reach_MIRIAM_REVIEW.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/shoulder-a_MIRIAM_REVIEW.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/review-2026-11-11/shoulder-b_MIRIAM_REVIEW.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/rollback-backups/miriam-pre-approved-2026-11-11/ROLLBACK_MANIFEST.json",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/rollback-backups/miriam-pre-approved-2026-11-11/calf-a.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/rollback-backups/miriam-pre-approved-2026-11-11/calf-b.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/rollback-backups/miriam-pre-approved-2026-11-11/overhead-reach.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/rollback-backups/miriam-pre-approved-2026-11-11/shoulder-a.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/assets/stretching/narration/miriam/rollback-backups/miriam-pre-approved-2026-11-11/shoulder-b.mp3",
+      "classification": "review_or_rollback_media_preserve_status",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/CHAIR_YOGA_MOBILE_INTEGRATION.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/FOODSCORE_V1_METHOD_AND_OPEN_FOOD_FACTS.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/FREESTYLE_DEVELOPMENT_FIX.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/FREESTYLE_DEVELOPMENT_INSPECT.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/FREESTYLE_DEVELOPMENT_SETUP.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/RELEASE_2_FREESTYLE_GRANTS_REVIEW_ONLY.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/RELEASE_2_FREESTYLE_PREFLIGHT_READ_ONLY.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/RELEASE_2_IPHONE_WATCH_RECONCILIATION_2026-11-08.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/RELEASE_2_MEDITATION_ENDPOINTS_2026-11-08.json",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/RELEASE_2_PRODUCTION_CATALOG_2026-11-08.json",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/RELEASE_2_PRODUCTION_PREFLIGHT_READ_ONLY.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULFUEL_DIARY_SYNC_FUTURE_PLAN.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULSTRENGTH_MOBILE_RELEASE_RECONCILIATION_2026-11-08.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULSTRETCH_NARRATION_REPAIR_DRAFTS_2026-11-10.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_AUTHENTICATED_PRODUCTION_ACCEPTANCE_2026-11-09.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_BUILD_7_FOCUSED_CORRECTIONS_2026-11-10.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_DEVELOPMENT_SETUP.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_DEVELOPMENT_VERIFY.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_EXPO_DEVELOPMENT_ENV.example",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_FREESTYLE_PRODUCTION_CATALOG_READ_ONLY.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_HEALTHKIT_MIRRORING_MIGRATION_2026-11-10.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_ISOLATED_TEST_SETUP.md",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_TRACKING_MIGRATION_FINAL_REVIEW_ONLY.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_TRACKING_SCHEMA_REVIEW_ONLY.sql",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/SOULWALK_WEB_DEVELOPMENT_CONFIG.example.js",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/docs/chair-yoga/chair-yoga-playback.website-reference.js",
+      "classification": "handoff_or_review_documentation",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    },
+    {
+      "path": "mobile-app/node_modules",
+      "classification": "generated_dependency_artifact_excluded",
+      "reason": "Outside runtime dependency closure; review/recovery/docs/generated dependency excluded"
+    }
+  ],
+  "excludedLocalConfiguration": [
+    {
+      "path": "mobile-app/.env.development.local",
+      "reason": "Ignored Development secrets/local preview settings; not read/copied"
+    }
+  ],
+  "mediaPolicy": {
+    "chairYogaVideoThumbnailCount": 72,
+    "chairYogaGeneratedNarrationCount": 142,
+    "chairYogaNarrationStatus": "Generated batch retained with per-track owner-listening/approval statuses unchanged; owner-preview only where existing flags allow.",
+    "chairYogaVerifiedCheckpointAssetCount": 216,
+    "chairYogaUnusedReviewOnlyMediaExcluded": 4,
+    "soulStretchApprovedMediaAndManifestsCount": 44,
+    "rollbackAndReviewOnlySoulStretchMediaExcluded": true,
+    "upstreamApprovalManifest": "mobile-app/assets/chair-yoga/source/asset-integrity-7ae0f98.json"
+  },
+  "manualCandidateAdjustments": [
+    {
+      "path": "mobile-app/assets/chair-yoga/source/mobile-checkpoint-asset-manifest.json",
+      "reason": "Hashes 216 runtime-required media paths; preserves upstream 220-entry source manifest unchanged and records four omitted review-only assets."
+    },
+    {
+      "path": "mobile-app/tests/chairYogaPlayback.test.mjs",
+      "reason": "Checkpoint test validates 216 runtime assets and asserts omitted review-only media absent; no app behavior or approvals changed."
+    }
+  ],
+  "validation": {
+    "tests": "276/276 pass",
+    "typescript": "pass",
+    "lint": "pass",
+    "expoIosExport": "pass",
+    "expoAndroidExport": "pass",
+    "expoDoctor": "18/19; Expo SDK patch drift only (documented in handoff)",
+    "xcodeWorkspaceSchemes": [
+      "mobileapp",
+      "SoulwalkWatch"
+    ],
+    "nativeBuild": "not run"
+  }
+}

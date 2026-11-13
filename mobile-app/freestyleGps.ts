@@ -5,6 +5,10 @@ import {backgroundSharePoint} from './soulsafeBackground';
 
 export const GPS_TASK='soulanova-freestyle-gps-v1';
 const KEY='soulanova-freestyle-gps-data-v1';
+// Guided SoulWalk uses an independent task so treadmill mode and guided resets
+// cannot stop an in-progress Freestyle walk or SoulSafe location sharing.
+export const GUIDED_GPS_TASK='soulanova-guided-walk-gps-v1';
+const GUIDED_KEY='soulanova-guided-walk-gps-data-v1';
 type Point={latitude:number;longitude:number;accuracy:number|null;timestamp:number};
 type Track={active:boolean;paused:boolean;points:Point[];meters:number};
 const empty=():Track=>({active:false,paused:false,points:[],meters:0});
@@ -18,11 +22,21 @@ export async function beginGps(){await AsyncStorage.setItem(KEY,JSON.stringify({
 export async function setGpsPaused(paused:boolean){const t=await readGps();t.paused=paused;t.points=[];await AsyncStorage.setItem(KEY,JSON.stringify(t))}
 export async function stopGps(){const t=await readGps();t.active=false;t.paused=true;await AsyncStorage.setItem(KEY,JSON.stringify(t))}
 export async function clearGps(){await AsyncStorage.removeItem(KEY)}
-TaskManager.defineTask(GPS_TASK,async({data,error})=>{
+export async function readGuidedGps():Promise<Track>{
+ try{const value=await AsyncStorage.getItem(GUIDED_KEY);return value?JSON.parse(value) as Track:empty()}catch{return empty()}
+}
+export async function beginGuidedGps(){pending=pending.then(()=>AsyncStorage.setItem(GUIDED_KEY,JSON.stringify({...empty(),active:true})));await pending}
+export async function setGuidedGpsPaused(paused:boolean){pending=pending.then(async()=>{const t=await readGuidedGps();t.paused=paused;t.points=[];await AsyncStorage.setItem(GUIDED_KEY,JSON.stringify(t))});await pending}
+export async function stopGuidedGps(){pending=pending.then(async()=>{const t=await readGuidedGps();t.active=false;t.paused=true;await AsyncStorage.setItem(GUIDED_KEY,JSON.stringify(t))});await pending}
+export async function clearGuidedGps(){pending=pending.then(()=>AsyncStorage.removeItem(GUIDED_KEY));await pending}
+export async function flushGuidedGps(){await pending}
+function defineGpsTask(task:string,key:string){TaskManager.defineTask(task,async({data,error})=>{
  if(error){console.warn('SoulWalk GPS:',error.message);return}
  const locations=(data as {locations?:Location.LocationObject[]}|undefined)?.locations??[];
  pending=pending.then(async()=>{
-  const t=await readGps();if(!t.active||t.paused)return;
+  let t:Track;
+  try{const value=await AsyncStorage.getItem(key);t=value?JSON.parse(value) as Track:empty()}catch{t=empty()}
+  if(!t.active||t.paused)return;
   for(const loc of locations){
    const c=loc.coords;
    if(!Number.isFinite(c.latitude)||!Number.isFinite(c.longitude)||c.accuracy===null||c.accuracy>65)continue;
@@ -37,7 +51,9 @@ TaskManager.defineTask(GPS_TASK,async({data,error})=>{
    try{await backgroundSharePoint(point.latitude,point.longitude,point.accuracy,point.timestamp)}catch(e){console.warn('SoulSafe location publish',e)}
    if(t.points.length>5000)t.points.shift();
   }
-  await AsyncStorage.setItem(KEY,JSON.stringify(t));
+  await AsyncStorage.setItem(key,JSON.stringify(t));
  }).catch(e=>console.warn('SoulWalk GPS data error',e));
  await pending;
-});
+})}
+defineGpsTask(GPS_TASK,KEY);
+defineGpsTask(GUIDED_GPS_TASK,GUIDED_KEY);

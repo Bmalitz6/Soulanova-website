@@ -13,6 +13,11 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    // HealthKit can relaunch the companion in the background when the Watch
+    // starts mirroring. Install the handler before React Native or its screens.
+    if #available(iOS 17.0, *) {
+      SoulWalkWorkoutMirror.shared.installHandler()
+    }
     let delegate = ReactNativeDelegate()
     let factory = ExpoReactNativeFactory(delegate: delegate)
     delegate.dependencyProvider = RCTAppDependencyProvider()
