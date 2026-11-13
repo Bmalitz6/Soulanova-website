@@ -1202,3 +1202,37 @@ The isolated local preview uses Metro port `8082` and the authenticated local me
 5. Before release, complete physical iPhone video/audio, Android, Apple Watch, permissions, accessibility, two-account isolation, membership entitlement, owner-preview and required narration/media review gates. Keep SoulGolf synthetic-only; no provider credits, paid downloads, licensing or Production access are approved.
 
 No worktree was reset, cleaned, copied over, or broadly committed; no Metro server, Production service, database, deployment, push, or publication was touched. This handoff-only checkpoint is committed separately; its exact commit is reported in the task completion message.
+
+## Session 1 clean mobile source checkpoint recovery — 2026-11-13
+
+### Outcome
+
+- Continued from `8ad8ba30366e2121bee550da13ab4d2456e1bd0b` in `/Users/bob/Documents/Soulanova/Soulanova-ChairYoga-Mobile-Integration-2026-11-13`, branch `codex/chair-yoga-mobile-2026-11-13`.
+- **No clean source checkpoint was created.** The source closure cannot be made reproducible from a clean checkout without either omitting required approved media or importing unreviewed/generated media and unrelated inherited changes. The dirty worktree and all earlier snapshots remain untouched. The only new files from this audit are the sanitized path inventory and this handoff entry.
+- Traditional Yoga was searched in current mobile source, accessible Session 1 sibling worktrees, branch names, and committed Git history. No Traditional Yoga screen/route commit was found. The current Yoga selector's Traditional Yoga action remains an explanatory notice. Session 1 must provide its committed route and host integration seam; do not recreate or replace it.
+
+### Exact dirty-tree inventory
+
+- `docs/MOBILE_WORKTREE_INVENTORY_2026-11-13.json` records **425 non-ignored file paths** at the starting HEAD: 26 modified tracked files and 116 untracked roots. The `node_modules` root is classified as generated local dependencies without enumerating its children. Ignored `mobile-app/.env.development.local` is recorded only as an excluded local configuration path and mode `0600`; its contents and keys are not included. Expo export outputs stay under `/private/tmp` and are not in Git.
+- Classified counts: 65 application/support modules; 31 tests/fixtures; 14 native iOS/Watch source/config files; 6 package/build/ignore settings; 2 Yoga/Stretching program-card images; 72 Chair Yoga workout videos/thumbnails; 142 generated Chair Yoga narration tracks whose individual status must come from the source manifests; 21 review/rollback media/manifest files; 44 SoulStretch media/support files; one SoulFuel recipe dataset; 26 handoff/review/setup files; and one generated dependency directory root. The detailed JSON includes each file's Git status and classification.
+- The full source closure also includes current `App.tsx`, all imported screens/modules, tests, package/lock/app/EAS configuration, Supabase and notification code, the modified Xcode/Watch targets and new HealthKit/WatchConnectivity files. Those changes are mixed with unrelated inherited development and are not committed. Review/setup SQL and review documents are not app runtime dependencies and must stay out of a source checkpoint unless needed as separate documentation.
+
+### Required approved media/dependency closure
+
+- A current Expo export of the **dirty working tree** bundles 130 static asset entries: 22 JPG, 1 PNG, 19 TTF, 47 MP3, 34 MP4 and 7 MOV. This closure includes the existing app's SoulWalk cues, SoulStrength workout/cooldown media and thumbnails, SoulStretch clips/narration, and Yoga/Stretching art. It does not establish that a clean Git checkout has those files.
+- Local asset directories are approximately `assets/stretching` 281 MB, `assets/chair-yoga` 450 MB, `assets/programs` 728 KB, and `assets/soulfuel` 308 KB. SoulStretch files referenced by static `require()` are required for clean iOS/Android exports. The Chair Yoga player streams from its allowlisted local media server: its 36 videos, 36 thumbnails, narration corpus, source manifests and private Development config must be provided for owner preview, though the video/audio binaries are not part of the Expo bundle. Batch approval does not change individual narration review states; review and rollback tracks must not be promoted as approved media.
+- A source-only commit that omits required `require()` assets cannot reproduce the successful exports. Committing all available binaries would include generated narration with mixed individual review, review/rollback material, and extensive inherited media without an approved source/package policy. No LFS/media-package reference or verified external asset lock for the full mobile closure is available in this worktree. The ignored Development environment and owner UUID must remain outside Git.
+
+### Validation (working tree only, not a clean checkpoint)
+
+- `node --test --test-concurrency=1 tests/*.test.mjs`: **276/276 passed**; Chair Yoga's 220-file integrity check remains green.
+- `npx tsc --noEmit`: passed. `npx expo lint .`: passed.
+- iOS and Android `npx expo export` both passed against the current dirty working tree. `xcodebuild -list -workspace ios/mobileapp.xcworkspace` lists `mobileapp` and `SoulwalkWatch` schemes.
+- No tests, exports, native build, or device test were run from a clean candidate because creating one without its approved asset closure would produce a misleading result. These passes do **not** certify the `5370208` committed base or a newly cloneable source branch.
+
+### Session 3 coordination and required gates
+
+- Do not integrate from the dirty Session 1 source. Session 3's separate worktree remains `/Users/bob/Documents/Soulanova/Soulanova-SoulGolf-Mobile-Integration-2026-11-13`, branch `codex/session3-soulgolf-mobile-beta-2026-11-13`, HEAD `be4da2cfaca3eeafb06862957ba4d83eb21450b5`. It was not changed. Its committed package exposes `SoulGolfBetaEntry`/`SoulGolfBetaNavigator`, member auth/storage/discovery/permission/GPS adapters, and synthetic canonical explorer/map/bag interfaces documented in `docs/mobile-integration/FINAL_SOULGOLF_HOST_INTEGRATION_2026-11-13.md`.
+- Owner order remains **SoulGolf first → SoulWalk second → existing relative order**. Chair Yoga stays nested beneath Yoga. Session 3's owner-order helper is uncommitted in that branch and is not a checkpointed import contract.
+- Next checkpoint requires: (1) Session 1's committed Traditional Yoga route; (2) owner-approved asset packaging policy with per-track narration statuses, excluded review/rollback media, and a clean-checkout retrieval/hash verification for the 130 bundled assets and Chair Yoga server content; (3) a fresh isolated branch with a selective explicit manifest excluding `.env*`, `node_modules`, build outputs, and unrelated work; (4) full tests/type/lint/exports on that clean branch; and (5) Session 3 committing its order helper before one private synthetic-only route is wired. Keep the exclusive host GPS lease, existing authenticated member, logout/account-switch invalidation, and private Beta gate.
+- **NO-GO:** there is not yet a clean, reproducible mobile source commit Session 3 can safely mount. Continue Session 3's package work in isolation only. No push, merge, Production change, deployment, signed build, or active Metro restart was performed.
