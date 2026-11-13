@@ -312,7 +312,7 @@
     "mountReady": false
   },
   "validation": {
-    "testsPassed": 352,
+    "testsPassed": 354,
     "failed": 0,
     "skipped": 0,
     "typeScript": "PASS",
@@ -322,9 +322,9 @@
     "packageAndroidExport": "PASS",
     "hostIOSExport": "PASS",
     "hostAndroidExport": "PASS",
-    "nativeDependencyCheck": "PASS committed SDK58patch alignment and security pin; no native build",
+    "nativeDependencyCheck": "PASS aligned NPM/Pod locks and installed Pods; native compile not performed",
     "physicalDevice": "NOT TESTED",
-    "expoDoctor": "PASS19/19; existing appConfigFieldsNotSyncedCheck remains disabled; no native build"
+    "expoDoctor": "PASS19/19; existing appConfigFieldsNotSyncedCheck disabled"
   },
   "prohibited": [
     "host mount before accepted checkpoint",
@@ -388,6 +388,10 @@
     {
       "path": "mobile-app/tests/soulgolfMountedHost.test.mjs",
       "sha256": "33562803c7be9c08929168cea653712455c0c0b57d88c5cbcfcd9cf2404dde2b"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfNativeReadiness.test.mjs",
+      "sha256": "312d90ae69f433b6b81a44586ab350ded2db69ae53ea31d001eab8f0f396b500"
     },
     {
       "path": "mobile-app/tests/soulgolfNavigation.test.mjs",
@@ -557,5 +561,13 @@
     "Separate authorization for compatible signed Development build/install; native iOS/Watch compile/signing not performed",
     "Physical iPhone Programs/Golf/Back/logout/other-account/fictional course/Bag session acceptance; no live yardages or native Golf GPS",
     "Regression existing Walk/Watch foreground/background behavior before distribution"
-  ]
+  ],
+  "nativePreparation": {
+    "podfileLockSHA256": "fe8dec82d4b82d82dfd515224e364971bdb94d16043d62031a2a8b186f0767e7",
+    "manifestMatched": true,
+    "projectUnchanged": true,
+    "ownerConfigurationVerified": false,
+    "signedBuildPerformed": false,
+    "readinessReceipt": "docs/mobile-integration/FIRST_IPHONE_BETA_READINESS_2026-11-13.json"
+  }
 }

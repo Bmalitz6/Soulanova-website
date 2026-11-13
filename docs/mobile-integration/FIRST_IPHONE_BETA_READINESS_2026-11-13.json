@@ -1,0 +1,93 @@
+{
+  "acceptedMountedCommit": "b03d27add7bd6080fa351a2b73f067784d289f50",
+  "launchTarget": "2026-12-21",
+  "dependencySources": [
+    "c14d2f92a78af4e44e5497564e0a6a3c89e5ae57",
+    "05eb704b1e3091cf6feb8fe0913cab431d53de30"
+  ],
+  "packageFilesStillExactSession1": true,
+  "pods": {
+    "prepared": true,
+    "method": "pod install hit stale ExpoVideo lock; refreshed only Expo-family local podspecs with pod update --no-repo-update",
+    "podfileLockSHA256": "fe8dec82d4b82d82dfd515224e364971bdb94d16043d62031a2a8b186f0767e7",
+    "manifestMatches": true,
+    "versions": {
+      "Expo": "58.0.25",
+      "expo-dev-client": "58.0.20",
+      "ExpoAsset": "58.0.21",
+      "ExpoAudio": "58.0.12",
+      "ExpoLocation": "58.0.22",
+      "ExpoModulesCore": "58.1.0",
+      "ExpoNotifications": "58.1.9",
+      "ExpoVideo": "58.0.14",
+      "React-Core": "0.88.1"
+    },
+    "projectSemanticEqualityBeforeAfter": true,
+    "originalProjectBytesPreserved": true,
+    "generatedPodsIgnoredNotCommitted": true
+  },
+  "localConfiguration": {
+    "exists": true,
+    "mode": "0o600",
+    "ignored": true,
+    "previewEnabled": false,
+    "ownerConfigured": false,
+    "ownerVerified": false,
+    "projectBindingConfigured": false,
+    "reason": "No independently verified Development owner configuration available; blank/off template prepared, owner secure local entry required"
+  },
+  "native": {
+    "xcode": "27.2",
+    "phoneMinimumOS": "16.4",
+    "watchMinimumOS": "27.0",
+    "pairedDeviceOSObserved": "27.2",
+    "intendedPairMustBeSelectedPrivately": true,
+    "automaticSigningAndCompanionEmbedPresent": true,
+    "validLocalSigningIdentityCount": 1,
+    "profilesMatchTeamCertificateAndIntendedDevices": "Session1 read-only confirmation; no identifier values recorded",
+    "profileExpirationDates": {
+      "phone": "2027-11-07",
+      "watch": "2027-11-09"
+    },
+    "HealthKitBothTargets": true,
+    "nativeCompile": "NOT PERFORMED",
+    "signedBuildInstall": "NOT PERFORMED"
+  },
+  "developmentClient": {
+    "easProfile": "development",
+    "scheme": "mobileapp",
+    "configuration": "Debug",
+    "distribution": "internal",
+    "simulator": false,
+    "dedicatedMetroPortCandidate": 8083,
+    "portFreeAtInspection": true,
+    "serverStarted": false
+  },
+  "nextPreviewV2": {
+    "source": "3a99c10c9476c5526a7c19dbc894f44d6a062875",
+    "handoff": "803d6adb6fc3ea9a49caa99c023b002c9174c98b",
+    "acceptedSourceStill": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+    "imported": false,
+    "requirements": "Separate isolated pinned import after current owner acceptance; keep Preview/Live origins separate, release lease in Preview, fresh fix only in Live; no licensed data enablement",
+    "latestRefinements": "Session4 working refinements not committed at inspection; not copied"
+  },
+  "remainingAuthorization": "Signed Development-client build and install on privately selected paired iPhone/Watch, dedicated candidate Metro endpoint; no Production/provider changes",
+  "validation": {
+    "testsPassed": 354,
+    "failed": 0,
+    "skipped": 0,
+    "typeScript": "PASS",
+    "fullAppLint": "PASS0errors0warnings",
+    "expoDoctor": "PASS19/19; existing appConfigFieldsNotSyncedCheck disabled",
+    "workspaceSchemes": [
+      "mobileapp",
+      "SoulwalkWatch"
+    ],
+    "nativeCompile": "NOT PERFORMED",
+    "physicalAcceptance": "NOT TESTED",
+    "acceptedGolfPackageFileCount": 40,
+    "acceptedGolfAndAppSourceUnchanged": true,
+    "IOSAndroidJSExports": "PASS"
+  },
+  "status": "PREPARATION_COMPLETE_OWNER_CONFIG_AND_BUILD_AUTH_PENDING"
+}

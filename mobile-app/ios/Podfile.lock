@@ -3,12 +3,12 @@ PODS:
     - ReactNativeDependencies
   - DoubleConversion (1.1.6):
     - ReactNativeDependencies
-  - EXConstants (58.0.15):
+  - EXConstants (58.0.16):
     - ExpoModulesCore
   - EXJSONUtils (58.0.1)
   - EXManifests (58.0.1):
     - ExpoModulesCore
-  - Expo (58.0.21):
+  - Expo (58.0.25):
     - ExpoModulesCore
     - ExpoModulesJSI
     - hermes-engine
@@ -35,13 +35,13 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - expo-dev-client (58.0.17):
+  - expo-dev-client (58.0.20):
     - EXManifests
     - expo-dev-launcher
     - expo-dev-menu
     - expo-dev-menu-interface
     - EXUpdatesInterface
-  - expo-dev-launcher (58.0.17):
+  - expo-dev-launcher (58.0.20):
     - EXManifests
     - expo-dev-menu
     - expo-dev-menu-interface
@@ -72,8 +72,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - expo-dev-menu (58.0.12):
-    - expo-dev-menu/Main (= 58.0.12)
+  - expo-dev-menu (58.0.13):
+    - expo-dev-menu/Main (= 58.0.13)
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -96,8 +96,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - expo-dev-menu-interface (58.0.1)
-  - expo-dev-menu/Main (58.0.12):
+  - expo-dev-menu-interface (58.0.2)
+  - expo-dev-menu/Main (58.0.13):
     - EXManifests
     - expo-dev-menu-interface
     - ExpoModulesCore
@@ -126,9 +126,9 @@ PODS:
     - Yoga
   - ExpoApplication (58.1.2):
     - ExpoModulesCore
-  - ExpoAsset (58.0.19):
+  - ExpoAsset (58.0.21):
     - ExpoModulesCore
-  - ExpoAudio (58.0.10):
+  - ExpoAudio (58.0.12):
     - ExpoModulesCore
   - ExpoCamera (58.0.14):
     - ExpoModulesCore
@@ -138,19 +138,19 @@ PODS:
     - ExpoModulesCore
   - ExpoFileSystem (58.0.13):
     - ExpoModulesCore
-  - ExpoFont (58.0.11):
+  - ExpoFont (58.0.12):
     - ExpoModulesCore
   - ExpoHealthKit (0.4.2):
     - ExpoModulesCore
-  - ExpoKeepAwake (58.0.3):
+  - ExpoKeepAwake (58.0.4):
     - ExpoModulesCore
-  - ExpoLinearGradient (58.0.3):
+  - ExpoLinearGradient (58.0.4):
     - ExpoModulesCore
-  - ExpoLocation (58.0.20):
+  - ExpoLocation (58.0.22):
     - ExpoModulesCore
-  - ExpoLogBox (58.0.13):
+  - ExpoLogBox (58.0.15):
     - React-Core
-  - ExpoModulesCore (58.0.28):
+  - ExpoModulesCore (58.1.0):
     - ExpoModulesJSI
     - hermes-engine
     - RCTRequired
@@ -175,22 +175,22 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - ExpoModulesJSI (58.0.21):
+  - ExpoModulesJSI (58.0.23):
     - React-Core
     - ReactCommon
-  - ExpoModulesWorklets (58.0.28):
+  - ExpoModulesWorklets (58.1.0):
     - ExpoModulesCore
     - ExpoModulesJSI
-  - ExpoNotifications (58.1.8):
+  - ExpoNotifications (58.1.9):
     - ExpoModulesCore
-  - ExpoSensors (58.0.4):
+  - ExpoSensors (58.0.5):
     - ExpoModulesCore
-  - ExpoStatusBar (58.0.4):
+  - ExpoStatusBar (58.0.5):
     - ExpoModulesCore
-  - ExpoTaskManager (58.0.12):
+  - ExpoTaskManager (58.0.14):
     - ExpoModulesCore
     - UMAppLoader
-  - ExpoVideo (58.0.13):
+  - ExpoVideo (58.0.14):
     - ExpoModulesCore
   - EXUpdatesInterface (58.0.1):
     - ExpoModulesCore
@@ -2374,35 +2374,35 @@ EXTERNAL SOURCES:
 SPEC CHECKSUMS:
   boost: 8502bfdc46e2804408af2e163049ece181009af4
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
-  EXConstants: c1eb9dab7494834d85aa347165da9718cdfc21a6
+  EXConstants: aeda76f4be923fc719522ae162dd0b8c6483f9cc
   EXJSONUtils: d59bf6b18639752631a81818559b2675a46f99e2
   EXManifests: b0b83ad894166f7e080b18814c5e73aed46e366e
-  Expo: 5665040cd3f8ce6756cf487e36beb7afa86b1004
-  expo-dev-client: 4c8346ef498f6966d413afe9fe1906aa69b6d919
-  expo-dev-launcher: 768bfc33a94754b4f69f9aa769b5a4e54ffab09f
-  expo-dev-menu: 6b2030d709633f4b0aa58bfeca54b612235e5a4c
-  expo-dev-menu-interface: d304e400271187edf1534704a4a05dcc140076e2
+  Expo: c11bb32bebda9fafb2e1b8482ddeae4eaf69594d
+  expo-dev-client: 6dbc4692ec2c1cbd3bf409da2052dea6ef78df6f
+  expo-dev-launcher: d16a2b28a1f6e48a84f6d8debab49c5b32923172
+  expo-dev-menu: 00a1108ee5f998295013524ae8d132801433075e
+  expo-dev-menu-interface: a0ae020737b9f6de39689628181ffd572881cca9
   ExpoApplication: c83355b2f69f996b5d26b64fef39228e7f1e1208
-  ExpoAsset: 9c966d4d2c67a13de7d449561558f782df1c1787
-  ExpoAudio: 7f919daf0ebf1b0e1cf8b7464b7c85be6664a412
+  ExpoAsset: eda9e4844b55b78d4e71a0e2de767a038f3a0806
+  ExpoAudio: 04b22b00783fe443c15121138f827b808fdf8c71
   ExpoCamera: 5d9ae8e9c52e102d9a21b2a903478dcd79ce3ddc
   ExpoCameraBarcodeScanning: 31cb394606255ac478b9c33929e6b0a8f6c0925d
   ExpoDomWebView: b2a6d681b9d34c23b1f584321386ca8da1d36afb
   ExpoFileSystem: b619d80b490c53117a9a9c976021a4ce5a9da440
-  ExpoFont: 77eaad26c6a7ef6be8d431963358def09d8e3a73
+  ExpoFont: daea737a2e3742f9a946f2884518e70dd37011f3
   ExpoHealthKit: 9367f202b3acbf3abcc20432b42398d1ed1824e5
-  ExpoKeepAwake: fd18a5d233329013c578030ad399d8e10b252b5f
-  ExpoLinearGradient: 0a669599d57e1421c4718d59eed8c96fe02c1467
-  ExpoLocation: 743cb999a9e622b6cdb76298cd3dee0956e221f1
-  ExpoLogBox: 624d64042d73abe0dc230a24b1a9f835adb2cec9
-  ExpoModulesCore: f10d9fbbc8dc7835ba0fd9a4fd11d1246f820c77
-  ExpoModulesJSI: 0c41d2327b3002cc736e81465a3e5e55b6d93b94
-  ExpoModulesWorklets: e010ffcda2ad799980848396501c9cd2bea18ef5
-  ExpoNotifications: d0621bf548676831247952ec23d280098391ea3c
-  ExpoSensors: c126f95565e222791ba5e9ce8535e4e2ecfad1c3
-  ExpoStatusBar: 56aa9746e1bee4d8adbab12f4d7efc97000ac49f
-  ExpoTaskManager: a9a9c3ccecdf3e0b76d11c35893a5ee0989ccd7a
-  ExpoVideo: 0b19d4dc0813a3799dfba992b3c15ab6e3379dab
+  ExpoKeepAwake: 3dc7cce59bdc13796f772ac54d3af1ca6b6954cd
+  ExpoLinearGradient: e81cbb3fa10d99d8fd855bbe78a464ab395a8f44
+  ExpoLocation: c218990b798e212f2f2184e11e675637da8ca1ae
+  ExpoLogBox: 9bfba7bb99c806b678703e6c62323f3c4785e706
+  ExpoModulesCore: 14422e046fbe8669653396d79f8cc2c94dada405
+  ExpoModulesJSI: 6684bdf9d04f2e5e39f6b90189dcb0def22a55d6
+  ExpoModulesWorklets: 03d171c0296cdffc054e9570e9393a7655ef360d
+  ExpoNotifications: fa890b1d743fd72ca15c52ac9f9f23c76860e228
+  ExpoSensors: 1eb93696a200f9fd903e52c3cbe7ff152c486c9e
+  ExpoStatusBar: 38eff05a54229c9a388cb56cef29117b8dc77eb1
+  ExpoTaskManager: 0eeb489a4bcaf2d6d997b4f8e38f6d04a488244e
+  ExpoVideo: c5e2fee14f8121f42077e3bf24ce7739ab3b8d9a
   EXUpdatesInterface: 1c6a522d0eb0485f4de3fa55d0316288763b3f10
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: 07cb4c5b92110c132f2bb73b908e87f35cbe0a19
