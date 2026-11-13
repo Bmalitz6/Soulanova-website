@@ -1114,3 +1114,39 @@ The isolated local preview uses Metro port `8082` and the authenticated local me
 - `http://192.168.68.100:8082/status` returned `packager-status:running`. The ignored local `.env.development.local` remains mode `0600`; the mobile preview and owner-audio-preview flags are enabled, the media URL/port are configured privately, and the token is present. Values were not printed. A fresh iOS Development bundle request returned HTTP 200, contains the Chair Yoga card, and has the mobile preview flag compiled as `true`.
 - **Programs → Chair Yoga with Miriam** is a separate card, after Stretching and before Meditation. The generic **Yoga** card intentionally remains a placeholder and displays “This mobile program is in development” when tapped; that message does not indicate the Chair Yoga preview is disabled. Chair Yoga opens only with the local preview configuration and requires an authenticated Development session.
 - These checks confirm the active Development bundle/configuration and navigation source; this process did not inspect the physical iPhone screen or claim physical-device audio acceptance. No Expo process was restarted, no application source or preview flag was changed, and no Production environment was accessed or modified. If the card is still not visible on device, first confirm the Dev Client is connected to `exp+mobile-app://expo-development-client/?url=http%3A%2F%2F192.168.68.100%3A8082`, then reload that client and select the distinct Chair Yoga card rather than Yoga.
+
+
+## Owner-approved Yoga navigation correction — 2026-11-13
+
+### Approved hierarchy and implementation
+
+- The owner-approved navigation is **Programs → Yoga → Chair Yoga with Miriam → Beginner / Intermediate / Advanced → Workouts**.
+- In the isolated Chair Yoga preview, the existing Programs **Yoga** card and its local approved image (`assets/programs/yoga.jpg`) remain in place. Its preview-only tap opens a Yoga selector showing **Traditional Yoga** and, only when the preview gate passes, **Chair Yoga with Miriam**. Chair Yoga continues into the existing 36-workout/three-level player and returns to the Yoga selector. It is removed from the top-level Programs card list.
+- The Yoga selector and owner check are in `YogaProgramSelectionScreen.tsx`, `yogaNavigation.ts`, and `chairYogaOwnerGate.ts`; routing is in `App.tsx`. No workout, approved media, narration, player control, member record, or Production setting was changed. The Chair Yoga Development access gate remains independent of paid membership entitlements.
+- The Chair Yoga owner preview now fails closed unless the existing Development media/preview configuration is valid, the member is signed in, and their Supabase Auth UUID matches `EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_OWNER_USER_ID`. This variable was **not present** in the local ignored `.env.development.local` during this task; Chair Yoga will remain hidden until the owner adds their own Development Auth UUID locally. Never send it in chat or commit it. This is a Development client gate, not a substitute for server-side membership authorization.
+
+### Traditional Yoga coordination blocker
+
+- The isolated branch and read-only accessible mobile sibling worktrees do not contain a Traditional Yoga route to connect. The selector displays Traditional Yoga first and preserves its selection callback, but tapping it currently explains that its active route remains in the separate Yoga session. No Session 1 files were edited. Before integration, the owner/session maintainer must provide or merge the active route through the shared navigation integration point; do not replace that implementation with Chair Yoga.
+
+### Validation
+
+- `node --test --test-concurrency=1 tests/*.test.mjs`: **276/276 passed**. This includes the new Yoga nesting and owner-UUID gate tests, the 36-workout matrix, and the existing SHA-256 verification of all 220 approved Chair Yoga media files.
+- `npx tsc --noEmit`: passed.
+- `npx expo lint .`: passed.
+- `npx expo export --platform ios --output-dir /private/tmp/soulanova-chair-yoga-navigation-ios-export`: passed.
+- `npx expo export --platform android --output-dir /private/tmp/soulanova-chair-yoga-navigation-android-export`: passed.
+- Exports are JavaScript/configuration checks only; no native build, install, or physical iPhone audio/video acceptance was performed. Existing generated Chair Yoga media remains streamed and integrity-checked, not regenerated.
+- Existing `.env.development.local` remains ignored and unchanged; no Development or Production backend data/settings were accessed or modified. No paid membership or Production entitlement was introduced.
+
+### Physical iPhone Development preview steps
+
+1. In the Development Supabase dashboard, copy the owner account's Auth user UUID locally. Add `EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_OWNER_USER_ID=<owner-development-auth-uuid>` to the ignored `mobile-app/.env.development.local` file. Do not use a Production account ID and do not share the file/value. Preserve its mode `0600`.
+2. Leave the separate port-8081 Session 1 server alone. From this isolated worktree's `mobile-app/`, restart only the Metro process on port `8082` so it loads the new variable: `npx expo start --dev-client --lan --port 8082`. Keep the media server on port `8093` running.
+3. Open/reload the existing Development client on the iPhone using the current private Mac address on port `8082`; sign in as the matching Development owner account.
+4. Verify **Programs → Yoga → Chair Yoga with Miriam → each level → a workout**. Check synchronized video/narration, pause/resume, narration on/off, mute/unmute, volume, Next Movement, five-second position transition, and a small-screen layout. Confirm Traditional Yoga remains routed to its active Session 1 implementation after that route is connected. No physical-device result is claimed here.
+
+### Git and release status
+
+- Branch remains `codex/chair-yoga-mobile-2026-11-13`, based on `f341c11` (handoff-only preview check). The isolated worktree already contained extensive uncommitted cross-feature/mobile baseline work. To preserve that work and avoid committing unrelated Watch, SoulWalk, SoulFuel, notification, and native changes, this correction is recorded in the worktree; only the handoff update is committed separately. The handoff commit hash is reported in the task completion message.
+- Do not merge, push, deploy, create a public build, or enable paid access. Remaining gates: owner UUID local setup; Traditional Yoga route integration with Session 1; physical iPhone media/control acceptance; membership entitlement design and validation; and existing SDK/dependency/native-release review before any broader release.
