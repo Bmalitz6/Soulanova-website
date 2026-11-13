@@ -93,5 +93,44 @@
     "acceptedGolfAndAppSourceUnchanged": true,
     "IOSAndroidJSExports": "PASS"
   },
-  "status": "PREPARATION_COMPLETE_OWNER_CONFIG_AND_BUILD_AUTH_PENDING"
+  "status": "PREPARATION_COMPLETE_OWNER_CONFIG_AND_BUILD_AUTH_PENDING",
+  "authorizedExecutionPreflight": {
+    "authorizedCandidate": "69884989a9b7020e2630d2540fdf9fb7c9d68695",
+    "initialWorktreeClean": true,
+    "ownerAuthorizedSignedDevelopmentBuildAndInstall": true,
+    "status": "BLOCKED_LOCAL_OWNER_CONFIGURATION",
+    "localConfigPermission0600": true,
+    "localConfigIgnored": true,
+    "requiredFieldsPresent": {
+      "DevelopmentURL": false,
+      "publishableKey": false,
+      "ownerUUID": false,
+      "DevelopmentProjectRef": false
+    },
+    "privateGateEnabled": false,
+    "ownerVerificationConfirmationReceived": false,
+    "secureEditorOpened": true,
+    "signingPreflight": "PASS one valid identity; matching unexpired Development certificates/profiles and HealthKit for eligible physical phone/Watch",
+    "physicalDevicePreflight": {
+      "onePhysicalPhoneAndUltraWatchIdentified": true,
+      "developerModeEnabledBoth": true,
+      "pairedToMacBoth": true,
+      "osVersionBoth": "27.2",
+      "phoneWatchRelationship": "Owner-designated pair; WatchConnectivity runtime check deferred until installation"
+    },
+    "podLocksMatch": true,
+    "portsPreserved": [
+      8081,
+      8082,
+      8093
+    ],
+    "dedicatedPort8083FreeAtCheck": true,
+    "build": "NOT STARTED",
+    "install": "NOT STARTED",
+    "Metro": "NOT STARTED",
+    "deviceLogin": "NOT TESTED",
+    "deviceAccountIsolation": "NOT TESTED",
+    "nextAction": "Owner enter approved Development settings and dashboard-verified existing owner UUID directly into local ignored file; leave private flag false and confirm completion without values. Resume under existing authorization after sanitized verification.",
+    "secretOrUUIDValuesRecorded": false
+  }
 }
