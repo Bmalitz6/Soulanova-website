@@ -1,0 +1,16 @@
+# Local Development template only. Copy to the ignored .env.development.local and
+# fill values from the approved Development project locally. Never commit secrets.
+# Production must use separately reviewed configuration and gates.
+EXPO_PUBLIC_SUPABASE_URL=
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+
+# Owner-only Chair Yoga Development preview; leave hidden until configured.
+EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_MOBILE_PREVIEW=false
+EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_OWNER_AUDIO_PREVIEW=false
+EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_OWNER_USER_ID=
+EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_MEDIA_BASE_URL=
+EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_MEDIA_TOKEN=
+EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_MEDIA_PORT=8093
+
+# Keep test writes disabled. No test project reference is supplied here.
+EXPO_PUBLIC_SOULWALK_TEST_WRITES=false
