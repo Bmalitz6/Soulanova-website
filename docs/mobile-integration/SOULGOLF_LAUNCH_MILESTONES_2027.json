@@ -1,0 +1,44 @@
+{
+  "targetPublicAvailability": "2027-02-15",
+  "earlierAllowedOnlyIfAllGatesPass": true,
+  "sourcePlanCommit": "7a10eec9ecd4560b43f4bc0f057347ab693e91e1",
+  "sourceMasterCommit": "95591de00054632a7f20e9d1a54bd49cf74a793d",
+  "sourcePlanSHA256": "b8a63a0eb41c20f4eaafed5c9fe5bc678b4f9e378796d7cb04ea306ae5b0f471",
+  "session3RuntimeCommit": "eedff8ad024bb09a70ec03b262390be94b824883",
+  "priorMasterCommit": "09ab4c7a9b1537adb76b3c93d51e0543fdfe339e",
+  "componentPin": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+  "milestones": {
+    "scope": "2026-11-20",
+    "routeAndPatchPlan": "2026-11-27",
+    "authorizedDeviceBeta": "2026-12-11",
+    "physicalObservations": "2026-12-18",
+    "gateClosure": "2027-01-08",
+    "releaseCandidateReview": "2027-01-22",
+    "authorizedSubmissionWindow": "2027-02-01",
+    "targetAvailability": "2027-02-15"
+  },
+  "currentState": {
+    "rootMounted": false,
+    "sharedGPSImplemented": true,
+    "ownerRouteAdapterImplemented": true,
+    "physicalAcceptance": "NOT TESTED",
+    "signedBuildAuthorized": false,
+    "STRACKAEnabled": false
+  },
+  "preservedValidation": {
+    "testsPassed": 343,
+    "failed": 0,
+    "typeScript": "PASS",
+    "fullAppLint": "PASS",
+    "hostAndPackageIOSAndroidExports": "PASS",
+    "method": "Previous committed runtime milestone; no runtime changes or repeated checks this planning-only update"
+  },
+  "prohibitions": [
+    "signed build/install without separate approval",
+    "push/merge/deploy",
+    "provider requests/credits",
+    "unverified yardage claims",
+    "server STRACKA cache",
+    "unapproved device cache"
+  ]
+}
