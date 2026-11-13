@@ -1,3 +1,4 @@
+import { soulSafeLocation } from './ownedLocation';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,Linking,Share,StyleSheet,Text,TouchableOpacity,View,AppState} from 'react-native';
 import * as Location from 'expo-location';
@@ -35,7 +36,7 @@ export default function SoulSafe(){
   if(Date.now()>=new Date(current.expires_at).getTime()){setStatus('Live sharing expired.');await setBackgroundShare(null);session.current=null;setLive(null);return}
   updating.current=true;
   try{
-   const p=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
+   const p=await soulSafeLocation.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced});
    if(session.current?.id!==current.id)return;
    const {error}=await supabase.from('soulsafe_sessions').update({latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy_m:p.coords.accuracy??null,updated_at:new Date().toISOString()}).eq('id',current.id);
    if(error)throw error;
@@ -50,7 +51,7 @@ export default function SoulSafe(){
    let permission=await Location.getForegroundPermissionsAsync();
    if(permission.status!=='granted')permission=await Location.requestForegroundPermissionsAsync();
    if(permission.status!=='granted')throw Error('Location permission is needed to share your position.');
-   const position=await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High});
+   const position=await soulSafeLocation.getCurrentPositionAsync({accuracy:Location.Accuracy.High});
    const {latitude,longitude}=position.coords;
    const url='https://maps.apple.com/?ll='+latitude.toFixed(6)+','+longitude.toFixed(6);
    await Share.share({message:'I am out walking or running with Soulanova. Here is my current location (one-time snapshot, not live tracking): '+url});
@@ -62,7 +63,9 @@ export default function SoulSafe(){
   if(busy||live)return;
   if(!supabase){setStatus('Sign in to your Soulanova account to share live location.');return}
   setBusy(true);
+  let releaseLocation:(()=>void)|undefined;
   try{
+   releaseLocation=soulSafeLocation.reserve();
    const {data:{user},error:authError}=await supabase.auth.getUser();
    if(authError)throw authError;
    if(!user)throw Error('Sign in to your Soulanova account first.');
@@ -76,7 +79,7 @@ export default function SoulSafe(){
    const url='https://soulanova.com/soulsafe/#token='+encodeURIComponent(started.share_token);
    await Share.share({message:'I chose to share my SoulSafe location with you for up to two hours. This private link can reveal my current location; please do not forward it. '+url});
   }catch(e){setStatus('Could not start live sharing: '+messageOf(e))}
-  finally{setBusy(false)}
+  finally{releaseLocation?.();setBusy(false)}
  };
  const resendLiveLink=async()=>{
   const current=session.current;if(!current)return;

@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { programsForPreview } from './support/chairYogaRuntime.mjs';
 
-test('Chair Yoga is listed only in an explicitly enabled Development preview', () => {
+test('Chair Yoga is nested under Yoga and never appears as a top-level Programs card', () => {
   const production = programsForPreview(false, true);
   const developmentOff = programsForPreview(true, false);
   const developmentOn = programsForPreview(true, true);
-  assert.equal(production.some(program => program.screen === 'chairYoga'), false);
-  assert.equal(developmentOff.some(program => program.screen === 'chairYoga'), false);
-  assert.equal(developmentOn.filter(program => program.screen === 'chairYoga').length, 1);
+  for (const programs of [production, developmentOff, developmentOn]) {
+    assert.equal(programs.some(program => program.screen === 'chairYoga'), false);
+    assert.equal(programs.some(program => program.title === 'Chair Yoga with Miriam'), false);
+  }
 });

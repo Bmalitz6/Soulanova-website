@@ -1,3 +1,4 @@
+import { freestyleLocation } from './ownedLocation';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,AppState,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import * as Health from '@appeeky/expo-healthkit';
@@ -241,7 +242,7 @@ export default function FreeWalkScreen({onBack}:{onBack:()=>void}){
    try{
     if(!segments.current.length&&!active.current){
      await beginGps();
-     await Location.startLocationUpdatesAsync(GPS_TASK,{accuracy:Location.Accuracy.High,distanceInterval:5,showsBackgroundLocationIndicator:true,pausesUpdatesAutomatically:false,foregroundService:{notificationTitle:'Soulanova Walk / Run',notificationBody:'Recording your activity'}});
+     await freestyleLocation.startLocationUpdatesAsync(GPS_TASK,{accuracy:Location.Accuracy.High,distanceInterval:5,showsBackgroundLocationIndicator:true,pausesUpdatesAutomatically:false,foregroundService:{notificationTitle:'Soulanova Walk / Run',notificationBody:'Recording your activity'}});
     }else await setGpsPaused(false);
    }catch(e){setGpsMessage('GPS could not start: '+(e instanceof Error?e.message:String(e)));}
   }
@@ -327,12 +328,12 @@ export default function FreeWalkScreen({onBack}:{onBack:()=>void}){
    if(result.snapshot)watchSnapshotHandler.current(result.snapshot);
   }
   pause();void refreshPhoneSteps();
-  if(gpsEnabled){await stopGps();if(await Location.hasStartedLocationUpdatesAsync(GPS_TASK))await Location.stopLocationUpdatesAsync(GPS_TASK);setGpsMiles((await readGps()).meters/1609.344)}
+  if(gpsEnabled){await stopGps();if(await freestyleLocation.hasStartedLocationUpdatesAsync(GPS_TASK))await freestyleLocation.stopLocationUpdatesAsync(GPS_TASK);setGpsMiles((await readGps()).meters/1609.344)}
   try{await endBackgroundShare()}
   catch(e){Alert.alert('Live sharing stop not confirmed','The workout ended, but an existing live-sharing session could not be confirmed stopped. It may remain active until you retry or it expires. Open SoulSafe to check. '+errorDetails(e))}
   phoneDoneRef.current=true;setDone(true);setMessage('Activity finished. Read Health data after your watch syncs.')
  };
- const gpsReset=async()=>{if(await Location.hasStartedLocationUpdatesAsync(GPS_TASK))await Location.stopLocationUpdatesAsync(GPS_TASK);await clearGps();try{await endBackgroundShare()}catch(e){Alert.alert('Live sharing stop not confirmed','Reset did not confirm that an existing live-sharing session stopped. It may remain active until you retry or it expires. Open SoulSafe to check. '+errorDetails(e))}setGpsMiles(0);reset()};
+ const gpsReset=async()=>{if(await freestyleLocation.hasStartedLocationUpdatesAsync(GPS_TASK))await freestyleLocation.stopLocationUpdatesAsync(GPS_TASK);await clearGps();try{await endBackgroundShare()}catch(e){Alert.alert('Live sharing stop not confirmed','Reset did not confirm that an existing live-sharing session stopped. It may remain active until you retry or it expires. Open SoulSafe to check. '+errorDetails(e))}setGpsMiles(0);reset()};
  // eslint-disable-next-line react-hooks/exhaustive-deps -- subscription reads this fresh handler through a stable ref.
  const handleWatchSnapshot=(snapshot:WatchWorkoutSnapshot)=>{
   const priorRevision=lastWatchRevision.current;

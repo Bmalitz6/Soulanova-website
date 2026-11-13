@@ -17,3 +17,4 @@ export { SOULGOLF_PROGRAM_ENTRY, prepareSoulGolfProgramOrder } from './programOr
 export type { ProviderHoleMapProps, ReferenceMarker } from './canonical/src/integration/courseExplorer';
 export { createCheckpointGolfAuth, createCheckpointGolfLocationLease } from './hostCheckpoint';
 export type { CheckpointAuthClient, HostLocationOwnership } from './hostCheckpoint';
+export { createOwnerGolfRoute } from './hostRoute';

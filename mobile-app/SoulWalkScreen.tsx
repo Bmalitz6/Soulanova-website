@@ -1,3 +1,4 @@
+import { guidedLocation } from './ownedLocation';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import * as HealthKit from '@appeeky/expo-healthkit';
@@ -78,7 +79,7 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
       foregroundMeters.current=0;
       await flushGuidedGps();
       await stopGuidedTrack();
-      if(await Location.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK))await Location.stopLocationUpdatesAsync(GUIDED_GPS_TASK);
+      if(await guidedLocation.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK))await guidedLocation.stopLocationUpdatesAsync(GUIDED_GPS_TASK);
       await flushGuidedGps();
       const track=await readGuidedGps();
       if(keepDistance&&Number.isFinite(track.meters)){gpsAccumulatedMiles.current+=track.meters/1609.344;setOutdoorMiles(gpsAccumulatedMiles.current)}
@@ -96,7 +97,7 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
       if(foreground.status!=='granted'&&requestPermissions)foreground=await Location.requestForegroundPermissionsAsync();
       if(foreground.status!=='granted'){
         await flushGuidedGps();await stopGuidedTrack();
-        if(await Location.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK))await Location.stopLocationUpdatesAsync(GUIDED_GPS_TASK);
+        if(await guidedLocation.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK))await guidedLocation.stopLocationUpdatesAsync(GUIDED_GPS_TASK);
         await flushGuidedGps();
         if(generation===gpsGeneration.current){const track=await readGuidedGps();gpsAccumulatedMiles.current+=track.meters/1609.344;setOutdoorMiles(gpsAccumulatedMiles.current);await clearGuidedGps();setGuidedGps(false);setGuidedGpsMessage('Location permission was not granted. Your walk timer is running without GPS; you can allow location in Settings and resume.');}
         return;
@@ -110,7 +111,7 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
         try{background=await Location.requestBackgroundPermissionsAsync()}catch{/* foreground-only remains supported */}
       }
       if(!stillWanted())return;
-      if(await Location.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK)){
+      if(await guidedLocation.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK)){
         setGuidedGps(true);setGuidedGpsCaptured(true);
         setGuidedGpsMessage(background.status==='granted'?'Outdoor GPS is active. Your timer continues if you switch apps.':'Outdoor GPS is active while the app is open. Background location was not allowed; your timer continues either way.');
         return;
@@ -118,10 +119,10 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
       if(background.status==='granted'){
         await beginGuidedGps();
         if(!stillWanted()){await stopGuidedTrack();await clearGuidedGps();return}
-        await Location.startLocationUpdatesAsync(GUIDED_GPS_TASK,{accuracy:Location.Accuracy.High,distanceInterval:5,showsBackgroundLocationIndicator:true,pausesUpdatesAutomatically:false,foregroundService:{notificationTitle:'Soulanova Guided SoulWalk',notificationBody:'Recording GPS during your outdoor walk'}});
+        await guidedLocation.startLocationUpdatesAsync(GUIDED_GPS_TASK,{accuracy:Location.Accuracy.High,distanceInterval:5,showsBackgroundLocationIndicator:true,pausesUpdatesAutomatically:false,foregroundService:{notificationTitle:'Soulanova Guided SoulWalk',notificationBody:'Recording GPS during your outdoor walk'}});
       }else{
         foregroundLast.current=null;foregroundMeters.current=0;
-        const subscription=await Location.watchPositionAsync({accuracy:Location.Accuracy.High,distanceInterval:5,timeInterval:2000},location=>{
+        const subscription=await guidedLocation.watchPositionAsync({accuracy:Location.Accuracy.High,distanceInterval:5,timeInterval:2000},location=>{
           if(!gpsDesired.current||!runningRef.current||walkModeRef.current!=='outdoor')return;
           const previous=foregroundLast.current,accuracy=location.coords.accuracy;
           if(accuracy!==null&&accuracy<=65&&previous){const meters=gpsDistanceMeters(previous,location),seconds=(location.timestamp-previous.timestamp)/1000,speed=meters/seconds;if(meters>.8&&seconds>0&&speed<=9)foregroundMeters.current+=meters;}
@@ -133,7 +134,7 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
       }
       if(!stillWanted()){
         foregroundWatch.current?.remove();foregroundWatch.current=null;
-        if(await Location.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK))await Location.stopLocationUpdatesAsync(GUIDED_GPS_TASK);
+        if(await guidedLocation.hasStartedLocationUpdatesAsync(GUIDED_GPS_TASK))await guidedLocation.stopLocationUpdatesAsync(GUIDED_GPS_TASK);
         await stopGuidedTrack();await clearGuidedGps();return;
       }
       setGuidedGps(true);

@@ -1,3 +1,4 @@
+import { cachedShareBlocksGolf } from './locationOwnership';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {supabase} from './supabase';
 import {restoreSoulSafeShare,stopSoulSafeShare,type SoulSafeShareSession,type ShareRevocation} from './soulsafeShareLifecycle';
@@ -43,3 +44,6 @@ export async function endBackgroundShare(){
   clear:()=>setBackgroundShare(null),
  });
 }
+
+// Read-only status for Golf preflight; never returns a session, identity or token.
+export async function backgroundShareBlocksGolf(){return cachedShareBlocksGolf(await AsyncStorage.getItem(KEY),Date.now());}
