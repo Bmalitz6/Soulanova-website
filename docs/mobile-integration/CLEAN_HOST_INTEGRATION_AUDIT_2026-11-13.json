@@ -1,0 +1,196 @@
+{
+  "branch": "codex/session3-soulgolf-clean-host-2026-11-13",
+  "hostSource": "152d6e3eb53ef927ed7083cd0af8be3a1d1e6dd4",
+  "hostHandoff": "156a0668ca47d0131b7504f8b60db1e443a93227",
+  "importedSession3": "4a80098e3d573bec0cf21cda2169ecfd96c93160",
+  "canonicalComponents": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+  "requiredHostPaths": [
+    {
+      "path": "mobile-app/App.tsx",
+      "present": true,
+      "sha256": "19ef932938aa719c24abce86faf10c0a85464464a87f7f548f743dd53cfe8d5c"
+    },
+    {
+      "path": "mobile-app/index.ts",
+      "present": true,
+      "sha256": "c915126e7830bb1587402d9f7ec8d25bf6aeb3993468ea4b821ada138b09d574"
+    },
+    {
+      "path": "mobile-app/DashboardScreen.tsx",
+      "present": true,
+      "sha256": "4215121fc92bbe3fbb93515ddf0fdf43b16360ce5828dd4dee2a863bf238598b"
+    },
+    {
+      "path": "mobile-app/supabase.ts",
+      "present": true,
+      "sha256": "9e161c7aa8e1ab3d273a661dda7418fbfd6c753920874208276106d01fbf81c2"
+    },
+    {
+      "path": "mobile-app/supabaseEnvironment.ts",
+      "present": true,
+      "sha256": "c3287e74cd33a9c8e87af570f880404c08e377b44adb136e3341f8cc5fb8ec01"
+    },
+    {
+      "path": "mobile-app/package.json",
+      "present": true,
+      "sha256": "2c8fde12b946613590bc8f0c2c92bf979a507e534e10c202230f064ac24aade3"
+    },
+    {
+      "path": "mobile-app/package-lock.json",
+      "present": true,
+      "sha256": "f124c30e2916d39901597c4e88c8d3da53a1d1e18caa32e9e7d2f6baadef1eb6"
+    },
+    {
+      "path": "mobile-app/tsconfig.json",
+      "present": true,
+      "sha256": "d57a2d77d8609c761cc0ea826a80da7a92ef370ce751025ccfb6f704c45962bd"
+    },
+    {
+      "path": "mobile-app/app.json",
+      "present": true,
+      "sha256": "2ccfd58fbaff31c32663a5ab5201ab863bffa1e55bc978fa23206898ea6d1314"
+    },
+    {
+      "path": "mobile-app/SoulWalkScreen.tsx",
+      "present": true,
+      "sha256": "4a69146f111baf35810078d96400dd4f449a594e9a6da324f0cfb3b7b35bf431"
+    },
+    {
+      "path": "mobile-app/SoulFuelScreen.tsx",
+      "present": true,
+      "sha256": "613ce31d331939fba9d30504e0873dcc37b3c0ee1a81ed6dfc15be2201cd53ee"
+    },
+    {
+      "path": "mobile-app/SoulStrengthScreen.tsx",
+      "present": true,
+      "sha256": "fcd116522085448153fdd2e983498b23e783429c197f5d89a85654a1d3e8f65a"
+    },
+    {
+      "path": "mobile-app/SoulStretchScreen.tsx",
+      "present": true,
+      "sha256": "3bd211bd1c10b718fd85580f4d77d1513407022506fd9e51e60d0f621214124a"
+    },
+    {
+      "path": "mobile-app/MeditationScreen.tsx",
+      "present": true,
+      "sha256": "42cc64e2dc731c7318d09b0a9ae754607b35577bcbb054adb858af92cab020e9"
+    },
+    {
+      "path": "mobile-app/TaiChiScreen.tsx",
+      "present": true,
+      "sha256": "2945b71338fc113dd73b20c468894d65d54bc28cd8d2f1d1fddac42bab31bd3b"
+    },
+    {
+      "path": "mobile-app/ChairYogaScreen.tsx",
+      "present": true,
+      "sha256": "68e768c614b9d7eb761148911b710c8f57dadec9f3c01d18bf7666a5d0f43981"
+    }
+  ],
+  "hostSourceHashesVerified": 381,
+  "npmCI": "PASS offline;748 packages; package/lock unchanged",
+  "tests": {
+    "passed": 328,
+    "failed": 0,
+    "skipped": 0
+  },
+  "typeScript": "PASS",
+  "fullAppLint": "PASS zero errors/warnings",
+  "exports": {
+    "hostIOS": "PASS",
+    "hostAndroid": "PASS",
+    "packageIOS": "PASS",
+    "packageAndroid": "PASS"
+  },
+  "expoPatchReview": {
+    "command": "CI=1 EXPO_NO_TELEMETRY=1 expo install --check",
+    "result": "FAIL exit1;12 patch mismatches; no upgrades applied",
+    "offlineResult": "Reported up to date but explicitly unreliable offline; not used to clear native-build gate",
+    "drift": [
+      {
+        "package": "expo",
+        "locked": "58.0.21",
+        "recommended": "~58.0.25"
+      },
+      {
+        "package": "expo-asset",
+        "locked": "58.0.19",
+        "recommended": "~58.0.21"
+      },
+      {
+        "package": "expo-audio",
+        "locked": "58.0.10",
+        "recommended": "~58.0.12"
+      },
+      {
+        "package": "expo-dev-client",
+        "locked": "58.0.17",
+        "recommended": "~58.0.20"
+      },
+      {
+        "package": "expo-font",
+        "locked": "58.0.11",
+        "recommended": "~58.0.12"
+      },
+      {
+        "package": "expo-linear-gradient",
+        "locked": "58.0.3",
+        "recommended": "~58.0.4"
+      },
+      {
+        "package": "expo-location",
+        "locked": "58.0.20",
+        "recommended": "~58.0.22"
+      },
+      {
+        "package": "expo-notifications",
+        "locked": "58.1.8",
+        "recommended": "~58.1.9"
+      },
+      {
+        "package": "expo-sensors",
+        "locked": "58.0.4",
+        "recommended": "~58.0.5"
+      },
+      {
+        "package": "expo-status-bar",
+        "locked": "58.0.4",
+        "recommended": "~58.0.5"
+      },
+      {
+        "package": "expo-task-manager",
+        "locked": "58.0.12",
+        "recommended": "~58.0.14"
+      },
+      {
+        "package": "expo-video",
+        "locked": "58.0.13",
+        "recommended": "~58.0.14"
+      }
+    ]
+  },
+  "newerSession4Review": {
+    "commit": "18eba166a021546ed72a24049cddb85bbec73eed",
+    "file": "src/domain/golf.ts",
+    "delta": "Reject nonfinite current clock in fixIssue",
+    "imported": false,
+    "reason": "Review only; b48 source pin retained. Review and regression this safety patch separately before enabling real GPS."
+  },
+  "mountReady": false,
+  "blockers": [
+    "TraditionalYoga route absent: App.tsx onSelectTraditionalYoga still Alert notice",
+    "No shared ownership broker covers Guided/Freestyle/SoulSafe foreground and background activity; fail-closed Golf adapter requires one",
+    "Current host routes use App.tsx screen-state/openProgram, while AGENTS requires Expo Router; preserve current seam, do not migrate or mount until integration decision",
+    "Expo12patch review unresolved for native build; no upgrades or native build authorized"
+  ],
+  "unchangedHostRuntimeFiles": [
+    "App.tsx",
+    "supabase.ts",
+    "SoulWalkScreen.tsx",
+    "FreeWalkScreen.tsx",
+    "freestyleGps.ts",
+    "SoulSafe.tsx",
+    "YogaProgramSelectionScreen.tsx",
+    "package.json",
+    "package-lock.json"
+  ]
+}

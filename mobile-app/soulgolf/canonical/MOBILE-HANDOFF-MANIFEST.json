@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "implementationBase": "66154b64e78fe8c30e1a1150c6a260131436fd00",
+  "entrypoints": [
+    "src/integration/courseExplorer.ts",
+    "src/integration/courseExplorerSynthetic.ts"
+  ],
+  "dependencies": {
+    "expo-status-bar": "~58.0.4",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-svg": "15.16.0"
+  },
+  "files": [
+    {
+      "path": "assets/premium/bag.webp",
+      "sha256": "78f1723dbecd65bef76c7b1a2c3bd9b6ae8731d3bf53376e5ed3884fa92465a8",
+      "bytes": 47652
+    },
+    {
+      "path": "assets/premium/fairway.webp",
+      "sha256": "f66bc265691bcf8dc2f8bceabae0cb1c48d6be0ad03914b8df2c7009425755ad",
+      "bytes": 63330
+    },
+    {
+      "path": "assets/premium/hero.webp",
+      "sha256": "bc57ff0aa575e9a295ecf2b9b8f0aa372cbbdf3e8eccf30b1a9a6c629c736121",
+      "bytes": 117438
+    },
+    {
+      "path": "assets/premium/scorecard.webp",
+      "sha256": "c0b2631e6bd8187821e65d5cd1014ec7a7acfa97388288173ea6d8d27010d05e",
+      "bytes": 45066
+    },
+    {
+      "path": "assets/premium/tee.webp",
+      "sha256": "3f5706b145222c703c94acf6553c39ce260135332abc06ba1420eb3d66585732",
+      "bytes": 63420
+    },
+    {
+      "path": "assets/soulanova-logo.png",
+      "sha256": "3a958aa3d774331f3b86eedabcff547153dd331429d1b10a1ac2ac682964d941",
+      "bytes": 1268692
+    },
+    {
+      "path": "src/components/Bag.tsx",
+      "sha256": "482bfd42d0f6925704786b3d3b9e692c0c4ccee1b175b36d9ccbb10158b6733d",
+      "bytes": 6022
+    },
+    {
+      "path": "src/components/Clubhouse.tsx",
+      "sha256": "fd757b0a3571d9f35628a4aff2b7f3ec4f6ccf90abc374e928761c1908e3a541",
+      "bytes": 7920
+    },
+    {
+      "path": "src/components/CourseGroupDemo.tsx",
+      "sha256": "438b630ea9bdb889b0816d56d317ebf8559724c1ee10e812616f4fbd815aeeb7",
+      "bytes": 6983
+    },
+    {
+      "path": "src/components/GolfGraphics.tsx",
+      "sha256": "43fde9b9f85b5b373c7963855844f5961bb6a37f11a40625bb75a3b6998e8ec4",
+      "bytes": 3690
+    },
+    {
+      "path": "src/components/Premium.tsx",
+      "sha256": "e77e65b8f23e53a7dcfc8b1f308928aa215142a7c85d8c2a0c489167f3e6511d",
+      "bytes": 4108
+    },
+    {
+      "path": "src/components/ProviderHoleMap.tsx",
+      "sha256": "cb3a313a1ab868e1958ba373495bb2415df286f2697360cf428a2e33d302c6c3",
+      "bytes": 6379
+    },
+    {
+      "path": "src/components/ui.tsx",
+      "sha256": "adb1585fe44114bb248c9da9f2b40d95b0b6fdffc460dac239b92048f9d9f8e8",
+      "bytes": 3801
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-1.webp",
+      "sha256": "9f9142fac5a864193a1cc05a850ff077f290c8f459f1187a20798920ecb112c8",
+      "bytes": 229794
+    },
+    {
+      "path": "src/demo/courseGroupFixture.ts",
+      "sha256": "295579630b67aefc6548ea234c4c19a662fd896987b3ebc0e9be7897cca2dba7",
+      "bytes": 5279
+    },
+    {
+      "path": "src/demo/explorerSession.ts",
+      "sha256": "4cbf850f8c40dc63a5e7d1e5b409f728e88f135754bef2ef5c0950eb969250a2",
+      "bytes": 612
+    },
+    {
+      "path": "src/domain/bag.ts",
+      "sha256": "e7d916345f3598be8388ff997a20453a11e1a9b5d5f24e0a0ca70bdb72a15b37",
+      "bytes": 2437
+    },
+    {
+      "path": "src/domain/courseExplorerContract.ts",
+      "sha256": "0e12cf9ae7f8346adc5decdd4b93883adac0fe104239726b0f3f6633d3fd67e4",
+      "bytes": 842
+    },
+    {
+      "path": "src/domain/courseLibrary.ts",
+      "sha256": "24bae232d15b94205295fff23d5b2176f9f2a75be71f06a81b70fbe9ffd41d84",
+      "bytes": 6553
+    },
+    {
+      "path": "src/domain/golf.ts",
+      "sha256": "da59106518eae485d8848e904f23043821641de82331f8a8e4665a76a07567fe",
+      "bytes": 4672
+    },
+    {
+      "path": "src/domain/holeGeometry.ts",
+      "sha256": "f85280a8f74eecbdf08db929e3c17b295a25403d259710180c7719737aa78738",
+      "bytes": 8091
+    },
+    {
+      "path": "src/domain/mapProjection.ts",
+      "sha256": "97dcbcb557c909b68e1642d48eac9930edd85589f04b871ed3660c6c36de6050",
+      "bytes": 4251
+    },
+    {
+      "path": "src/domain/providerMap.ts",
+      "sha256": "f02c2a066a390092bddb71bd8e7ed04b5f454bc205949a940a0f1f7d7a4313e9",
+      "bytes": 888
+    },
+    {
+      "path": "src/domain/strackaCourseGroup.ts",
+      "sha256": "5ffaead74340165acf0b04da2733687b194a1f6c23cda2bf03f1ce66eb605358",
+      "bytes": 10488
+    },
+    {
+      "path": "src/domain/strackaDocumented.ts",
+      "sha256": "e825b1c3852c0c035a535dc0c6214faf0ea49c88b73b05fe405b542cd72a3f4f",
+      "bytes": 6194
+    },
+    {
+      "path": "src/domain/strackaGPSType.ts",
+      "sha256": "14ed6288375a4c6fe9033b540104b20490bae221787962a84e3da89afe151413",
+      "bytes": 1725
+    },
+    {
+      "path": "src/domain/strackaShapes.ts",
+      "sha256": "810d9ab58844672a20bb720c34c2ded254990390cf5e0df0716b6d76c9e2510f",
+      "bytes": 6657
+    },
+    {
+      "path": "src/domain/types.ts",
+      "sha256": "92070c5f09fe4ad70b5574cedaeae501f9a7fe520b2439bff36550ac4292f1eb",
+      "bytes": 2301
+    },
+    {
+      "path": "src/integration/courseExplorer.ts",
+      "sha256": "80ce180b6fb40446478c8eb2a1972b79ede96c3110db11a5b481cb87c01c5e1b",
+      "bytes": 839
+    },
+    {
+      "path": "src/integration/courseExplorerSynthetic.ts",
+      "sha256": "9d93cf56f344ca0f45a46eb50b5884f59bbbcfc90c7818d001b3f413a38d06fa",
+      "bytes": 395
+    },
+    {
+      "path": "src/theme/assets.ts",
+      "sha256": "34bc1c139d040c80d23d7ca2ac86deb3645ee992cf79eba1467b095dff7ea169",
+      "bytes": 412
+    },
+    {
+      "path": "src/theme/tokens.ts",
+      "sha256": "17abbf5381541bcf1fd113f0270c6b1d8a13f4962c69cfe7663951a5eeb95f65",
+      "bytes": 404
+    }
+  ],
+  "realStrackaDataIncluded": false,
+  "containsApprovedOSMArtwork": true,
+  "providerRequestsEnabled": false,
+  "deviceCacheEnabled": false,
+  "serverCacheEnabled": false
+}

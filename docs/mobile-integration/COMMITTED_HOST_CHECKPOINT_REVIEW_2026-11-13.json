@@ -1,0 +1,71 @@
+[
+  {
+    "commit": "5370208f6b42ec266f9e362138ec0e20efa318c3",
+    "present": [
+      "App.tsx",
+      "SoulWalkScreen.tsx",
+      "SoulFuelScreen.tsx",
+      "SoulStrengthScreen.tsx"
+    ],
+    "missing": [
+      "SoulStretchScreen.tsx",
+      "MeditationScreen.tsx",
+      "TaiChiScreen.tsx",
+      "ChairYogaScreen.tsx",
+      "YogaScreen.tsx",
+      "DashboardScreen.tsx"
+    ]
+  },
+  {
+    "commit": "665fe149f76a3607d26576aeeb9d77a026e171af",
+    "present": [
+      "App.tsx",
+      "SoulWalkScreen.tsx",
+      "SoulFuelScreen.tsx",
+      "SoulStrengthScreen.tsx"
+    ],
+    "missing": [
+      "SoulStretchScreen.tsx",
+      "MeditationScreen.tsx",
+      "TaiChiScreen.tsx",
+      "ChairYogaScreen.tsx",
+      "YogaScreen.tsx",
+      "DashboardScreen.tsx"
+    ]
+  },
+  {
+    "commit": "d307b9b1e3d993001ab263eb9d8279cd671fcee0",
+    "present": [
+      "App.tsx",
+      "SoulWalkScreen.tsx",
+      "SoulFuelScreen.tsx",
+      "SoulStrengthScreen.tsx"
+    ],
+    "missing": [
+      "SoulStretchScreen.tsx",
+      "MeditationScreen.tsx",
+      "TaiChiScreen.tsx",
+      "ChairYogaScreen.tsx",
+      "YogaScreen.tsx",
+      "DashboardScreen.tsx"
+    ]
+  },
+  {
+    "commit": "077b54e",
+    "present": [
+      "App.tsx",
+      "SoulWalkScreen.tsx",
+      "SoulFuelScreen.tsx",
+      "SoulStrengthScreen.tsx"
+    ],
+    "missing": [
+      "DashboardScreen.tsx",
+      "SoulStretchScreen.tsx",
+      "MeditationScreen.tsx",
+      "TaiChiScreen.tsx",
+      "ChairYogaScreen.tsx",
+      "YogaScreen.tsx"
+    ],
+    "verdict": "Documentation-only commits; handoff explicitly records uncommitted implementation. Not a safe integrated host."
+  }
+]

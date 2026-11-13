@@ -1,0 +1,14 @@
+import { Buffer } from 'node:buffer';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+const source=fs.readFileSync(new URL('../soulgolf/memberStorage.ts',import.meta.url),'utf8');
+const {createSoulGolfMemberStorage,LEGACY_GOLF_KEYS}=await import('data:text/javascript;base64,'+Buffer.from(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString('base64'));
+const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222';
+function setup(){const rows=new Map([[LEGACY_GOLF_KEYS[0],'existing standalone data']]);let user={id:A},calls=0;const storage={async getItem(k){calls++;return rows.get(k)??null},async setItem(k,v){calls++;rows.set(k,v)}};return{rows,storage,setUser:u=>user=u,calls:()=>calls,store:id=>createSoulGolfMemberStorage(storage,{memberId:id,verifyMember:async()=>user,isCurrent:()=>user?.id===id})}}
+test('member-scoped bag/profile and library preserve standalone keys and separate accounts',async()=>{const f=setup(),a=f.store(A);await a.setItem(LEGACY_GOLF_KEYS[0],'A bag');f.setUser({id:B});const b=f.store(B);assert.equal(await b.getItem(LEGACY_GOLF_KEYS[0]),null);await b.setItem(LEGACY_GOLF_KEYS[0],'B bag');f.setUser({id:A});assert.equal(await a.getItem(LEGACY_GOLF_KEYS[0]),'A bag');assert.equal(f.rows.get(LEGACY_GOLF_KEYS[0]),'existing standalone data');assert.equal(f.rows.size,3)});
+test('signed-out, anonymous and invalid identities cannot read or write storage',async()=>{for(const user of [null,{id:A,is_anonymous:true},{id:B}]){const f=setup(),a=f.store(A);f.setUser(user);await assert.rejects(a.getItem(LEGACY_GOLF_KEYS[0]));await assert.rejects(a.setItem(LEGACY_GOLF_KEYS[0],'x'));assert.equal(f.calls(),0)}assert.throws(()=>setup().store('invented-member'))});
+test('account switch during read discards stale member data',async()=>{let current=true;const a=createSoulGolfMemberStorage({async getItem(){current=false;return 'private'},async setItem(){}},{memberId:A,verifyMember:async()=>({id:A}),isCurrent:()=>current});await assert.rejects(a.getItem(LEGACY_GOLF_KEYS[0]),/Member/)});
+test('silent storage failure is never reported as saved',async()=>{const a=createSoulGolfMemberStorage({async getItem(){return null},async setItem(){}},{memberId:A,verifyMember:async()=>({id:A}),isCurrent:()=>true});await assert.rejects(a.setItem(LEGACY_GOLF_KEYS[0],'reviewed'),/not confirmed/)});
+test('invalidation stops queued writes and unsupported keys are refused',async()=>{const f=setup(),a=f.store(A);a.invalidate();await assert.rejects(a.setItem(LEGACY_GOLF_KEYS[0],'x'));assert.equal(f.calls(),0);await assert.rejects(a.getItem('other-app-key'),/Unsupported/);assert.throws(()=>a.setItem('other-app-key','x'),/Unsupported/)});

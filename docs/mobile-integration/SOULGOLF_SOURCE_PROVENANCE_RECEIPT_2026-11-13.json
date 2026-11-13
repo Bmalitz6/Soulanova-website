@@ -1,0 +1,11 @@
+{
+  "sourceRepository": "/Users/bob/Documents/Soulanova/SoulGolf-Build1/integration/course-explorer",
+  "sourceBranch": "integration/stracka-course-explorer",
+  "availableCommit": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+  "commitObjectVerifiedSHA1": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+  "sourceTree": "32901ad0493f17592457c51d669f2644bd4e4f03",
+  "upstreamManifestSHA256": "ac55fcd8e2e4658d70127789bf2d0962f7ad62080f0319fc874f8aa2cca02445",
+  "upstreamFilesVerified": 32,
+  "method": "Read immutable commit object and all32 manifest blobs in existing Session4 repository; no working files copied, source repository unchanged",
+  "availabilityLimitation": "Source commit resides in the separate local Session4 Git repository, not host ancestry; preserve this repository or provide an approved portable source archive for off-machine provenance. No remote source location invented."
+}
