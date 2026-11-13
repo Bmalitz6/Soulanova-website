@@ -14,3 +14,9 @@ EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_MEDIA_PORT=8093
 
 # Keep test writes disabled. No test project reference is supplied here.
 EXPO_PUBLIC_SOULWALK_TEST_WRITES=false
+
+# Private synthetic SoulGolf: Development only, default OFF. No provider credentials.
+EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW=false
+EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID=
+# Explicit non-Production Development project reference (public identifier, not a secret).
+EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF=

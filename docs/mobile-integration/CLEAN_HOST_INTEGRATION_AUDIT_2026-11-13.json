@@ -192,5 +192,35 @@
     "YogaProgramSelectionScreen.tsx",
     "package.json",
     "package-lock.json"
-  ]
+  ],
+  "december21Mount": {
+    "ownerTarget": "2026-12-21",
+    "previousFebruaryTargetObsolete": true,
+    "continuedFrom": "fce614e06920f0113addb767806b5e9795ca871d",
+    "mountedInApp": true,
+    "actualEnabled": false,
+    "gate": "Development runtime + explicitly configured non-Production Development Supabase project + configured UUID owner + server verified nonanonymous identity",
+    "route": "App.tsx -> SoulGolfHostScreen -> existing SoulGolfBetaNavigator",
+    "scope": "18 fictional holes; session-only Bag; GPS simulation/read-only message; no native GPS or permission request",
+    "validation": {
+      "testsPassed": 352,
+      "failed": 0,
+      "skipped": 0,
+      "typeScript": "PASS",
+      "fullAppLint": "PASS0errors0warnings",
+      "expoDoctor": "PASS19/19",
+      "IOSExport": "PASS",
+      "AndroidExport": "PASS"
+    },
+    "dependencySources": [
+      "c14d2f92a78af4e44e5497564e0a6a3c89e5ae57",
+      "05eb704b1e3091cf6feb8fe0913cab431d53de30"
+    ],
+    "installedPackages": 742,
+    "nativeOrSignedBuild": "NOT PERFORMED",
+    "physicalAcceptance": "NOT TESTED",
+    "actualExistingMemberDataAccess": "NONE in synthetic bag; existing isolated storage adapter unchanged",
+    "remaining": "Owner local preview config, separately authorized signed compatible native build/install and physical acceptance; TraditionalYoga remains separate release scope",
+    "constraints": "No STRACKA/provider request, real course cache, paid download, unsigned/signed native build, Metro restart, push/merge/deploy or other-worktree edit"
+  }
 }

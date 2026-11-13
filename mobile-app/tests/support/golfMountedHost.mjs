@@ -1,0 +1,46 @@
+// Executes real App/HostScreen handlers with synthetic hooks/native/auth. No device/server session.
+import fs from 'node:fs';
+import path from 'node:path';
+import ts from 'typescript';
+const root=path.resolve('..','mobile-app');
+export function mountedGolfHarness({development=true,enabled=true,owner='11111111-1111-4111-8111-111111111111',user={id:'11111111-1111-4111-8111-111111111111'},projectUrl='https://abcdefghijklmnopqrst.supabase.co',projectRef='abcdefghijklmnopqrst'}={}){
+ let current=user,rendering,reader=null,activeState='active';const cache=new Map(),listeners=new Set(),stateListeners=new Set();const calls={verified:0,nativeGPS:0,alerts:[]};
+ const session=()=>current?{user:current}:null;
+ const client = { auth: {
+  getSession: async () => ({ data: { session: session() } }),
+  getUser: async () => { calls.verified++; return reader ? reader() : { data: { user: current } }; },
+  onAuthStateChange(callback) { listeners.add(callback); return { data: { subscription: { unsubscribe() { listeners.delete(callback); } } } }; },
+ } };
+
+ function hook(initial){const h=rendering,i=h.index++;if(!(i in h.cells))h.cells[i]=typeof initial==='function'?initial():initial;return[h.cells[i],value=>{h.cells[i]=typeof value==='function'?value(h.cells[i]):value;h.dirty=true;}];}
+ const react={createElement:(type,props,...children)=>({type,props:{...props,children:children.length===1?children[0]:children}}),useState:hook,useRef(value){return hook(()=>({current:value}))[0];},useCallback(fn,deps){const h=rendering,i=h.index++,old=h.cells[i];if(!old||!same(old.deps,deps))h.cells[i]={deps,fn};return h.cells[i].fn;},useEffect(fn,deps){const h=rendering,i=h.index++,old=h.cells[i];if(!old||!same(old.deps,deps)){h.cells[i]={deps,cleanup:old?.cleanup};h.pending.push(()=>{h.cells[i].cleanup?.();h.cells[i].cleanup=fn();});}},useSyncExternalStore(_subscribe,snapshot){return snapshot();}};
+ function same(a,b){return a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);}
+ const native={StyleSheet:{create:x=>x},AppState:{get currentState(){return activeState;},addEventListener(_event,fn){stateListeners.add(fn);return{remove(){stateListeners.delete(fn);}};}},Alert:{alert(...args){calls.alerts.push(args);}}};
+ for(const name of ['View','Text','ScrollView','TouchableOpacity','ImageBackground','StatusBar','SafeAreaView','Pressable'])native[name]=name;
+ const actual=['App.tsx','soulgolf/SoulGolfHostScreen.tsx','soulgolf/SoulGolfBetaNavigator.tsx','soulgolf/SoulGolfBetaEntry.tsx','soulgolf/ownerPreview.ts','soulgolf/hostCheckpoint.ts','soulgolf/integration.ts','soulgolf/navigation.ts','soulgolf/permissions.ts','soulgolf/programOrder.ts','programLineup.ts','yogaNavigation.ts','chairYogaOwnerGate.ts'];
+ function marker(name){return Object.defineProperty(()=>null,'name',{value:name});}
+ function load(file){if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);const source=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
+ const require=request=>{
+  if(request==='react')return{__esModule:true,default:react,...react};
+  if(request==='react-native')return native;
+  if(request==='expo-notifications')return{getLastNotificationResponseAsync:async()=>null,addNotificationResponseReceivedListener:()=>({remove(){}})};
+  if(request==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
+  if(request==='@expo/vector-icons')return{Ionicons:'Ionicons'};
+  if(/\.(jpg|png|mp3|mp4)$/.test(request))return request;
+  if(request.endsWith('supabase'))return{supabase:client,supabaseProjectUrl:projectUrl};
+  if(request.endsWith('notificationReminders'))return{addReminderForegroundRefresh:()=>()=>{},setActiveReminderMember:async()=>{}};
+  if(request.endsWith('chairYogaAccess'))return{chairYogaPreviewAccess:{canOpen:false}};
+  if(request.endsWith('ownedLocation'))return{foregroundLocationOwnership:{acquireGolfForeground(){calls.nativeGPS++;return null;}}};
+  if(request.includes('canonical/src/integration/courseExplorerSynthetic'))return{CourseGroupDemo:marker('CourseGroupDemo')};
+  if(request.includes('canonical/src/components/Bag'))return{Bag:marker('Bag')};
+  if(request.startsWith('.')){const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),request));for(const ext of ['.ts','.tsx'])if(actual.includes(target+ext))return load(target+ext);return{__esModule:true,default:marker(path.posix.basename(target))};}
+  throw Error('Unexpected synthetic dependency '+request);
+ };
+ new Function('require','module','exports','__DEV__','process',source)(require,module,module.exports,development,{env:{EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW:enabled?'true':'false',EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID:owner,EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF:projectRef}});return module.exports;}
+ function renderer(component,props={}){const h={cells:[],index:0,pending:[],dirty:true,tree:null,render(){rendering=h;h.index=0;h.pending=[];h.dirty=false;h.tree=component(props);rendering=null;for(const fn of h.pending)fn();return h.tree;},async flush(){for(let i=0;i<24;i++){if(h.dirty)h.render();await Promise.resolve();}return h.tree;},dispose(){for(const cell of h.cells)cell?.cleanup?.();}};return h;}
+ const app=renderer(load('App.tsx').default);
+ return{app,calls,client,renderer,hostComponent:()=>load('soulgolf/SoulGolfHostScreen.tsx').default,auth(user){current=user;for(const fn of [...listeners])fn(user?'SIGNED_IN':'SIGNED_OUT',session());},deferVerification(fn){reader=fn;},visibility(state){activeState=state;for(const fn of [...stateListeners])fn(state);}};
+}
+export function nodes(node){if(!node||typeof node!=='object')return[];return[node,...[node.props?.children].flat(Infinity).flatMap(nodes)];}
+export function cards(tree){return nodes(tree).filter(n=>n.type?.name==='ProgramCard');}
+export function clickCard(card){const tree=card.type(card.props);const button=nodes(tree).find(n=>n.type==='TouchableOpacity');if(!button.props.disabled)button.props.onPress();return button;}

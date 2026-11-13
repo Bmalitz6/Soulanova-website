@@ -2,21 +2,22 @@ import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 export type SoulGolfSection = 'courses' | 'bag' | 'gps';
 export interface SoulGolfBetaEntryProps {
+  syntheticOnly?: boolean;
   memberVerified: boolean;
   privateBetaAvailable: boolean;
   onChoose: (section: SoulGolfSection) => void;
   onBack: () => void;
 }
-// Unmounted panel: no host route, auth client, storage, GPS watcher or provider call.
-export function SoulGolfBetaEntry({ memberVerified, privateBetaAvailable, onChoose, onBack }: SoulGolfBetaEntryProps) {
+// Controlled panel: no auth client, storage, GPS watcher or provider call.
+export function SoulGolfBetaEntry({ memberVerified, privateBetaAvailable, onChoose, onBack, syntheticOnly = false }: SoulGolfBetaEntryProps) {
   const enabled = memberVerified && privateBetaAvailable;
   return <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
     <Pressable accessibilityRole="button" accessibilityLabel="Back to Soulanova programs" onPress={onBack} style={styles.back}><Text style={styles.link}>← Programs</Text></Pressable>
     <View style={styles.heading}><Text accessibilityRole="header" style={styles.title}>SoulGolf</Text><Text style={styles.badge}>BETA</Text></View>
     <Text style={styles.intro}>Your next round, thoughtfully prepared.</Text>
     <Text accessibilityRole="text" style={styles.notice}>{!memberVerified ? 'Sign in with your existing Soulanova membership.' : !privateBetaAvailable ? 'Private Beta connection is not available yet.' : 'Private development Beta. Course coverage and device accuracy remain under review.'}</Text>
-    {([{ key: 'courses', title: 'Course Explorer', detail: 'Choose a course using the existing private explorer.' }, { key: 'bag', title: 'My Golf Bag', detail: 'Your clubs and measured carry distances, saved on this device.' }, { key: 'gps', title: 'On-course GPS', detail: 'Foreground location for verified targets when available.' }] as const).map(item => <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.title} accessibilityState={{ disabled: !enabled }} disabled={!enabled} onPress={() => { if (enabled) onChoose(item.key); }} style={[styles.card, !enabled && styles.disabled]}><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.detail}>{item.detail}</Text></Pressable>)}
-    <Text style={styles.detail}>Maps, paid course downloads and licensed offline caching are not enabled. Local bag storage is not encrypted cloud storage.</Text>
+    {([{ key: 'courses', title: 'Course Explorer', detail: syntheticOnly ? 'Explore eighteen fictional holes. No real course downloads.' : 'Choose a course using the existing private explorer.' }, { key: 'bag', title: 'My Golf Bag', detail: syntheticOnly ? 'Demo clubs stay in this screen session only; no cloud save.' : 'Your clubs and measured carry distances, saved on this device.' }, { key: 'gps', title: syntheticOnly ? 'GPS Simulation' : 'On-course GPS', detail: syntheticOnly ? 'Fictional GPS states only. Live location is disabled.' : 'Foreground location for verified targets when available.' }] as const).map(item => <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.title} accessibilityState={{ disabled: !enabled }} disabled={!enabled} onPress={() => { if (enabled) onChoose(item.key); }} style={[styles.card, !enabled && styles.disabled]}><Text style={styles.cardTitle}>{item.title}</Text><Text style={styles.detail}>{item.detail}</Text></Pressable>)}
+    <Text style={styles.detail}>Real course maps, paid course downloads and licensed offline caching are not enabled. Local bag storage is not encrypted cloud storage.</Text>
   </ScrollView>;
 }
 export function SoulGolfCanonicalPanel({ title, children, onBack }: { title: string; children: React.ReactNode; onBack: () => void }) {

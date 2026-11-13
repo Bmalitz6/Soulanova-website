@@ -40,5 +40,8 @@
     "unverified yardage claims",
     "server STRACKA cache",
     "unapproved device cache"
-  ]
+  ],
+  "status": "SUPERSEDED_OWNER_TARGET",
+  "currentOwnerTarget": "2026-12-21",
+  "notice": "February15 and January22 schedule obsolete for current launch; preserve as historical evidence only. Latest canonical handoff governs."
 }

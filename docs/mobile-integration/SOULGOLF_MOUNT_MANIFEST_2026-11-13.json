@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "PREPARED_UNMOUNTED",
+  "status": "PRIVATELY_MOUNTED_DEFAULT_OFF",
   "branch": "codex/session3-soulgolf-clean-host-2026-11-13",
   "continuedFrom": "e6f8650a2c8f9a9be17fb51e58f8a674d49a1e13",
   "canonicalSourceCommit": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
@@ -13,11 +13,15 @@
   "packageFiles": [
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaEntry.tsx",
-      "sha256": "8dac0e320512cc96601c1bf4cd196a4dee7118f58acfad8b606be54bd36d57fc"
+      "sha256": "ea6fe3bef8405391f4b0a963ab06e7b967cb07c4feba8ec5a925180220ef0be9"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaNavigator.tsx",
-      "sha256": "7e5618875b538e66c700d33c59c01a091fc0dc752d2671746fb937a9d17e8de2"
+      "sha256": "542b50a25fae001547e5b1ffbe6495b446669af353c129bed51fbbe10a9a2c01"
+    },
+    {
+      "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
+      "sha256": "4edbcd530fc46b5b5e3ca209a3946ee40f0abf9d942a7c823bf0b43f358bda30"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -154,6 +158,10 @@
     {
       "path": "mobile-app/soulgolf/navigation.ts",
       "sha256": "57797f3a2e5e686ee1329966b08bce6fb49b74a690041ab40876394df4f2be56"
+    },
+    {
+      "path": "mobile-app/soulgolf/ownerPreview.ts",
+      "sha256": "16df3dd9a806d9b8b5e519938e017f0141df9cba212606213fc0b317ffdbf2a6"
     },
     {
       "path": "mobile-app/soulgolf/permissions.ts",
@@ -304,7 +312,7 @@
     "mountReady": false
   },
   "validation": {
-    "testsPassed": 343,
+    "testsPassed": 352,
     "failed": 0,
     "skipped": 0,
     "typeScript": "PASS",
@@ -314,8 +322,9 @@
     "packageAndroidExport": "PASS",
     "hostIOSExport": "PASS",
     "hostAndroidExport": "PASS",
-    "nativeDependencyCheck": "FAIL12patchmismatches",
-    "physicalDevice": "NOT TESTED"
+    "nativeDependencyCheck": "PASS committed SDK58patch alignment and security pin; no native build",
+    "physicalDevice": "NOT TESTED",
+    "expoDoctor": "PASS19/19; existing appConfigFieldsNotSyncedCheck remains disabled; no native build"
   },
   "prohibited": [
     "host mount before accepted checkpoint",
@@ -328,14 +337,14 @@
   ],
   "dependencyPins": {
     "lockfile": "mobile-app/package-lock.json",
-    "lockfileSha256": "f124c30e2916d39901597c4e88c8d3da53a1d1e18caa32e9e7d2f6baadef1eb6",
-    "packageJsonSha256": "2c8fde12b946613590bc8f0c2c92bf979a507e534e10c202230f064ac24aade3",
+    "lockfileSha256": "90d84ed6f677ce0e72537dfb7b52f63dabff1b42292f98ebea47e3d43a2427a1",
+    "packageJsonSha256": "33179035a6472ade321f8e80732291c45f19daa29a916106dab7c4b51d3d6461",
     "exactVersions": {
-      "expo": "58.0.21",
+      "expo": "58.0.25",
       "react": "19.3.0",
       "react-native": "0.88.1",
       "react-native-svg": "15.16.0",
-      "expo-status-bar": "58.0.4",
+      "expo-status-bar": "58.0.5",
       "typescript": "6.0.3",
       "eslint": "9.39.5",
       "eslint-config-expo": "58.0.4",
@@ -354,7 +363,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfEntry.test.mjs",
-      "sha256": "4d0d1bac6f1f7b3278be584eb90d15aaff93a789e952170e322ea33c7a1b4a4c"
+      "sha256": "7ead7d229c8a129fe1f23402274b30da48160f445e885d2c7a44332a438cce54"
     },
     {
       "path": "mobile-app/tests/soulgolfHostHarness.test.mjs",
@@ -377,6 +386,10 @@
       "sha256": "f750efebfdeabaaa850837e5123b00b2c29c2753d75dbf5331ff209380172638"
     },
     {
+      "path": "mobile-app/tests/soulgolfMountedHost.test.mjs",
+      "sha256": "33562803c7be9c08929168cea653712455c0c0b57d88c5cbcfcd9cf2404dde2b"
+    },
+    {
       "path": "mobile-app/tests/soulgolfNavigation.test.mjs",
       "sha256": "b943db3eefd824a4b0cfdcb8a7c4a33457b69139412fbbed8addc060df93f9f1"
     },
@@ -386,11 +399,15 @@
     },
     {
       "path": "mobile-app/tests/soulgolfPinnedManifest.test.mjs",
-      "sha256": "a2c2ab971965277502deb66fd223931daa2ac60c8c9416dfe1be35a6665df7ba"
+      "sha256": "1a24bfb0181038801488ebf1930b5350239989ebc853f7a4a1e544c15e91191d"
     },
     {
       "path": "mobile-app/tests/soulgolfProgramOrder.test.mjs",
       "sha256": "2006514eb1e8860cca88a7baeee80cd4c9005b8966769cabd0c30317b9eeb178"
+    },
+    {
+      "path": "mobile-app/tests/support/golfMountedHost.mjs",
+      "sha256": "22a254392d96048dedc42fb895ea2026eb33bc60ca0909329e4bad1254060fc0"
     },
     {
       "path": "mobile-app/tests/support/soulgolfHostHarness.mjs",
@@ -425,30 +442,18 @@
     "handoffCommit": "156a0668ca47d0131b7504f8b60db1e443a93227",
     "sourceFilesVerified": 381,
     "requiredPathsVerified": 16,
-    "mounted": false,
+    "mounted": true,
     "interfacesResolved": {
       "verifiedMemberAuth": "Existing compatible adapter retained; auth event pipeline unchanged",
-      "foregroundGPS": "Shared legacy-compatible broker/native facade implemented and synthetic tests pass; Golf preflight/lease must be bound at root route, physical acceptance pending",
+      "foregroundGPS": "Shared broker/facade regression tests; mounted synthetic Beta deliberately never requests native permission/watch; device checks remain",
       "TraditionalYoga": "Session1 confirms absent; independent explicit notice may remain during private synthetic Golf Beta, never a completed-program claim",
-      "routing": "One private entry/render boundary identified; route-neutral owner adapter prepared, root not wired; no Router migration"
+      "routing": "Existing App root privately binds SoulGolfHostScreen, verified default-off Development-owner entry; no router migration per owner instruction"
     }
   },
   "hostAdapterFiles": [
     {
-      "path": "mobile-app/locationOwnership.ts",
-      "sha256": "5f3b3e64ba8f1fc99e301d02030dbc5e7e3aa2af2eab0d1e7ccf0de901e01008"
-    },
-    {
-      "path": "mobile-app/ownedLocationCore.ts",
-      "sha256": "d04527da0c701c637bb388e5799495376d61214b4712e7c7c5ac5c3a790cc3f0"
-    },
-    {
-      "path": "mobile-app/ownedLocation.ts",
-      "sha256": "74ac92c3afa9c93448a96119c28b1c5336e778ea0dfe0d01d1bcd31165aabcb7"
-    },
-    {
-      "path": "mobile-app/SoulWalkScreen.tsx",
-      "sha256": "f52f3820fbad85b068e217cd4553fd1b6987fa166f287b0d4c2aad3b9d9af392"
+      "path": "mobile-app/App.tsx",
+      "sha256": "507d36aaa6009362b64e8b7ac4ed3d07b4bfddd033a8551effc508253d644e57"
     },
     {
       "path": "mobile-app/FreeWalkScreen.tsx",
@@ -459,20 +464,40 @@
       "sha256": "dff4916ce87936fff2770b11205317d3b8b01bcb85772b840a23eddebd85ac55"
     },
     {
-      "path": "mobile-app/soulsafeBackground.ts",
-      "sha256": "3917891e9f577c6bd7fcd855202326ecc9f87bf224d5a6520ad128c6e25ad3a4"
+      "path": "mobile-app/SoulWalkScreen.tsx",
+      "sha256": "f52f3820fbad85b068e217cd4553fd1b6987fa166f287b0d4c2aad3b9d9af392"
+    },
+    {
+      "path": "mobile-app/docs/MOBILE_DEVELOPMENT_ENV.template",
+      "sha256": "bb1d54a80f3fe7b893c4866a66fb44ef113a76375192f35acb0593e2af2692a4"
+    },
+    {
+      "path": "mobile-app/locationOwnership.ts",
+      "sha256": "5f3b3e64ba8f1fc99e301d02030dbc5e7e3aa2af2eab0d1e7ccf0de901e01008"
+    },
+    {
+      "path": "mobile-app/ownedLocation.ts",
+      "sha256": "74ac92c3afa9c93448a96119c28b1c5336e778ea0dfe0d01d1bcd31165aabcb7"
+    },
+    {
+      "path": "mobile-app/ownedLocationCore.ts",
+      "sha256": "d04527da0c701c637bb388e5799495376d61214b4712e7c7c5ac5c3a790cc3f0"
     },
     {
       "path": "mobile-app/programLineup.ts",
       "sha256": "d666a627967084b4ca96a353a5ce5e2f430f557dc883a6ff7fe18cff4a1e9095"
     },
     {
-      "path": "mobile-app/tests/locationOwnership.test.mjs",
-      "sha256": "c44667c164372b23da0b6b4fcbf602cc5f49a3d103b1376f592afcb846011212"
+      "path": "mobile-app/soulsafeBackground.ts",
+      "sha256": "3917891e9f577c6bd7fcd855202326ecc9f87bf224d5a6520ad128c6e25ad3a4"
     },
     {
       "path": "mobile-app/tests/chairYogaNavigation.test.mjs",
       "sha256": "f7e86a1b0bfe86899d599738937b4bafd4a06e3315fd4f98bb62627220f2246c"
+    },
+    {
+      "path": "mobile-app/tests/locationOwnership.test.mjs",
+      "sha256": "c44667c164372b23da0b6b4fcbf602cc5f49a3d103b1376f592afcb846011212"
     }
   ],
   "sharedGPS": {
@@ -488,5 +513,49 @@
     "golfMounted": false
   },
   "yogaNestingFixSource": "922fb3f9b5e613b5ac198c43c87b18b627199d1b",
-  "latestHandoff": "docs/mobile-integration/SHARED_GPS_PRIVATE_ROUTE_HANDOFF_2026-11-13.md"
+  "latestHandoff": "docs/mobile-integration/SHARED_GPS_PRIVATE_ROUTE_HANDOFF_2026-11-13.md",
+  "launchTarget": "2026-12-21",
+  "supersedesLaunchTarget": "2027-02-15",
+  "previousUnifiedDependencyPins": {
+    "lockfile": "mobile-app/package-lock.json",
+    "lockfileSha256": "f124c30e2916d39901597c4e88c8d3da53a1d1e18caa32e9e7d2f6baadef1eb6",
+    "packageJsonSha256": "2c8fde12b946613590bc8f0c2c92bf979a507e534e10c202230f064ac24aade3",
+    "exactVersions": {
+      "expo": "58.0.21",
+      "react": "19.3.0",
+      "react-native": "0.88.1",
+      "react-native-svg": "15.16.0",
+      "expo-status-bar": "58.0.4",
+      "typescript": "6.0.3",
+      "eslint": "9.39.5",
+      "eslint-config-expo": "58.0.4",
+      "@types/react": "19.3.0"
+    },
+    "policy": "Use committed lockfile; no native dependency upgrades; installed peers checked separately. Source pin b48 remains immutable; later Session4 runtime follow-up not imported."
+  },
+  "dependencyPatchSource": "c14d2f92a78af4e44e5497564e0a6a3c89e5ae57",
+  "ownerPreviewGate": {
+    "flag": "EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW",
+    "owner": "EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID",
+    "defaultEnabled": false,
+    "developmentOnly": true,
+    "nonAnonymousServerVerifiedOwner": true,
+    "actualConfigurationChanged": false,
+    "developmentProjectRef": "EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF",
+    "productionProjectHardDenied": true
+  },
+  "syntheticScope": {
+    "fictional18Holes": true,
+    "bag": "memory-only screen session; no existing member records read/written/migrated",
+    "GPS": "simulation only; no native permission/watcher; live capabilities disabled",
+    "STRACKA": false
+  },
+  "dependencySecuritySource": "05eb704b1e3091cf6feb8fe0913cab431d53de30",
+  "dependencySecurityChange": "Exact committed Zod4.6.6 override, development tooling; no claim all audit findings cleared",
+  "physicalBetaRequirements": [
+    "Configure three public owner-preview settings locally for existing Development project/member; default remains off, no credentials in chat/Git",
+    "Separate authorization for compatible signed Development build/install; native iOS/Watch compile/signing not performed",
+    "Physical iPhone Programs/Golf/Back/logout/other-account/fictional course/Bag session acceptance; no live yardages or native Golf GPS",
+    "Regression existing Walk/Watch foreground/background behavior before distribution"
+  ]
 }

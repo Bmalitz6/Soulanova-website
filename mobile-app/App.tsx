@@ -1,6 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import SoulGolfHostScreen from './soulgolf/SoulGolfHostScreen';
+import { canOpenGolfOwnerPreview, requestGolfOwnerEntry } from './soulgolf/ownerPreview';
+import { prepareSoulGolfProgramOrder } from './soulgolf/programOrder';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from './supabase';
+import { supabase, supabaseProjectUrl } from './supabase';
 import MemberScreen from './MemberScreen';
 import NotificationsSettingsScreen from './NotificationsSettingsScreen';
 import SoulWalkScreen from './SoulWalkScreen';
@@ -41,21 +44,31 @@ const images = {
   stretching: require('./assets/programs/stretching-instructor-approved.png'),
 };
 
-const programs = visibleYogaProgramCards(APPROVED_PROGRAMS);
+const GOLF_CARD = { title: 'SoulGolf', subtitle: 'Fictional courses · private owner testing', tag: 'BETA · OWNER DEVELOPMENT', image: 'golf', screen: 'golf' } as const;
+type ProgramCardItem = typeof APPROVED_PROGRAMS[number] | typeof GOLF_CARD;
+const programs = prepareSoulGolfProgramOrder<ProgramCardItem>(visibleYogaProgramCards(APPROVED_PROGRAMS), GOLF_CARD, item => item.title);
+const golfPreviewEnabled = typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW === 'true';
+const golfOwnerId = process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID ?? null;
+const golfDevelopmentProjectRef = process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF ?? null;
 
-function ProgramCard({ item, onOpen, ownerYogaPreview }: { item: typeof programs[number], onOpen: (title:string) => void, ownerYogaPreview: boolean }) {
+function ProgramCard({ item, onOpen, ownerYogaPreview, ownerGolfPreview }: { item: typeof programs[number], onOpen: (title:string) => void, ownerYogaPreview: boolean, ownerGolfPreview: boolean }) {
   const isOwnerYogaCard = item.title === 'Yoga' && ownerYogaPreview;
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={item.title === 'SoulGolf' ? 'SoulGolf Beta' : item.title}
+      accessibilityState={{ disabled: item.title === 'SoulGolf' && !ownerGolfPreview }}
+      disabled={item.title === 'SoulGolf' && !ownerGolfPreview}
       activeOpacity={0.85}
       onPress={() => onOpen(item.title)}
       style={styles.programCard}
     >
       <ImageBackground
-        source={item.image===null?images.stretching:item.image==='yoga'?images.yoga:{uri:images[item.image]}}
-        style={styles.programImage}
+        source={item.image==='golf'?undefined:item.image===null?images.stretching:item.image==='yoga'?images.yoga:{uri:images[item.image]}}
+        style={[styles.programImage, item.image === 'golf' && { backgroundColor: '#165E53' }]}
         imageStyle={{ borderRadius: 20 }}
       >
+        {item.image === 'golf' && <Ionicons name="golf-outline" size={64} color="#E4C780" style={{ position: 'absolute', right: 24, top: 18 }}/> }
         <LinearGradient
           colors={['transparent', 'rgba(5,30,30,0.88)']}
           style={styles.programGradient}
@@ -77,12 +90,18 @@ function ProgramCard({ item, onOpen, ownerYogaPreview }: { item: typeof programs
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf'>('home');
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
+  const [golfMemberRevision, setGolfMemberRevision] = useState(0);
+  const golfOpenSequence = useRef(0);
+  const cancelGolfEntry = useCallback(() => { golfOpenSequence.current++; }, []);
   const [fuelReminderMeal, setFuelReminderMeal] = useState<'Breakfast'|'Lunch'|'Dinner'>('Lunch');
   const [fuelReminderRevision, setFuelReminderRevision] = useState(0);
   const memberId=useRef<string|null>(null);
+  const currentGolfMember = useCallback(() => memberId.current, []);
+  const closeGolf = useCallback(() => setScreen('programs'), []);
+  const ownerGolfPreview = canOpenGolfOwnerPreview({ development: typeof __DEV__ !== 'undefined' && __DEV__, enabled: golfPreviewEnabled, ownerId: golfOwnerId, projectUrl: supabaseProjectUrl, developmentProjectRef: golfDevelopmentProjectRef, memberId: session?.user.id ?? null, anonymous: session?.user.is_anonymous === true, revision: golfMemberRevision });
   const processedNotificationResponses = useRef(new Set<string>());
   const chairYogaOwnerPreview = canOpenChairYogaOwnerPreview(chairYogaPreviewAccess.canOpen, session?.user.id, chairYogaOwnerUserId);
   useEffect(() => addReminderForegroundRefresh(() => memberId.current), []);
@@ -98,6 +117,8 @@ export default function App() {
         if (__DEV__) console.warn('[SoulanovaReminders] Could not refresh member schedule', error instanceof Error ? error.message : 'unknown error');
       });
       if(nextId!==memberId.current){
+        golfOpenSequence.current++;
+        setGolfMemberRevision(value => value + 1);
         memberId.current=nextId;
         // Keep a completed Freestyle mounted while its modal reauthenticates.
         setScreen(current=>current==='walk'?'walk':nextId?'home':current==='account'?'account':'home');
@@ -106,8 +127,8 @@ export default function App() {
     };
     const {data: listener} = supabase.auth.onAuthStateChange((_event,next)=>{authEventReceived=true;applySession(next)});
     void supabase.auth.getSession().then(({data})=>{if(!authEventReceived)applySession(data.session)}).catch(()=>{if(active)setAuthReady(true)});
-    return () => {active=false;listener.subscription.unsubscribe();};
-  }, []);
+    return () => {active=false;cancelGolfEntry();listener.subscription.unsubscribe();};
+  }, [cancelGolfEntry]);
   useEffect(() => {
     if (!authReady) return;
     const openFromResponse = (response: Notifications.NotificationResponse | null) => {
@@ -119,11 +140,13 @@ export default function App() {
       if (!data || data.memberId !== session?.user.id || typeof data.destination !== 'string') return;
       const destination = data.destination;
       if (destination === 'fuel') {
+        golfOpenSequence.current++;
         const meal = data.meal === 'Breakfast' || data.meal === 'Lunch' || data.meal === 'Dinner' ? data.meal : 'Lunch';
         setFuelReminderMeal(meal);
         setFuelReminderRevision(value => value + 1);
         setScreen('fuel');
       } else if (destination === 'strength' || destination === 'walk' || destination === 'meditation') {
+        golfOpenSequence.current++;
         setScreen(destination);
       }
       void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
@@ -133,18 +156,24 @@ export default function App() {
     return () => subscription.remove();
   }, [authReady, session?.user.id]);
   const openProgram=(title:string)=>{
+    golfOpenSequence.current++;
+    if (title === 'SoulGolf') {
+      void requestGolfOwnerEntry(supabase, () => ({ development: typeof __DEV__ !== 'undefined' && __DEV__, enabled: golfPreviewEnabled, ownerId: golfOwnerId, projectUrl: supabaseProjectUrl, developmentProjectRef: golfDevelopmentProjectRef, memberId: memberId.current, anonymous: session?.user.is_anonymous === true, revision: golfOpenSequence.current }), () => setScreen('golf'));
+      return;
+    }
     const program=findApprovedProgram(title);
     if(!program)return;
     if(title==='Yoga' && chairYogaOwnerPreview){setScreen('yogaSelection');return;}
     if(program.screen)setScreen(program.screen);
     else Alert.alert(program.title,'This mobile program is in development.');
   };
-  const navigate=(tab:'home'|'programs'|'progress'|'account')=>setScreen(tab);
+  const navigate=useCallback((tab:'home'|'programs'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
   const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{content}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
     ['home','Home','home-outline'],['programs','Programs','grid-outline'],['progress','Progress','stats-chart-outline'],['account','Account','person-outline'],
   ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
 
+  if (screen === 'golf' && ownerGolfPreview && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}`} memberId={session.user.id} currentMemberId={currentGolfMember} onBack={closeGolf}/>;
   if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity></View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
   if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('programs')} />;
@@ -193,7 +222,7 @@ export default function App() {
         </View>
 
         {programs.map(item => (
-          <ProgramCard key={item.title} item={item} onOpen={openProgram} ownerYogaPreview={chairYogaOwnerPreview} />
+          <ProgramCard key={item.title} item={item} onOpen={openProgram} ownerYogaPreview={chairYogaOwnerPreview} ownerGolfPreview={ownerGolfPreview} />
         ))}
 
         <TouchableOpacity
