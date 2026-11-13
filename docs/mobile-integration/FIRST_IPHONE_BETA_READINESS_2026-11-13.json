@@ -69,7 +69,11 @@
     "acceptedSourceStill": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
     "imported": false,
     "requirements": "Separate isolated pinned import after current owner acceptance; keep Preview/Live origins separate, release lease in Preview, fresh fix only in Live; no licensed data enablement",
-    "latestRefinements": "Session4 working refinements not committed at inspection; not copied"
+    "latestRefinements": "Now committed; metadata/manifest reviewed, no source imported. Session4 reports474tests and unchanged V2 props; not rerun here.",
+    "refinementSource": "df247809849919c562df54a76a1134eef8e7901f",
+    "refinementMaster": "1c3cb443356ce51a8263651b90f4ba75d417d04a",
+    "refinementManifestSHA256": "3064467929b1f62fbc3062dc43bf88b692567856302e12e47f97a5a33ff00bf0",
+    "refinementManifestFiles": 34
   },
   "remainingAuthorization": "Signed Development-client build and install on privately selected paired iPhone/Watch, dedicated candidate Metro endpoint; no Production/provider changes",
   "validation": {
