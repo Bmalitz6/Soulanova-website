@@ -23,6 +23,9 @@
 		C7612491DCAE5C9DF71025CB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 77E3A1919A6C365315F351D5 /* PrivacyInfo.xcprivacy */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F11748442D0307B40044C1D9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748432D0307B40044C1D9 /* SceneDelegate.swift */; };
+		1A43F76A18044BC690EBF197 /* SoulGolfTransientHTTPS.swift in Sources */ = {isa = PBXBuildFile; fileRef = 677167D1D7F54054BA81AE5D /* SoulGolfTransientHTTPS.swift */; };
+		7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */; };
+		8E29F2E743F7458DBE161A39 /* SoulGolfTransientBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -71,6 +74,9 @@
 		D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = mobileapp/SoulWalkWatchConnectivityBridge.m; sourceTree = "<group>"; };
 		D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulWalkWatchConnectivity.swift; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000002 /* SoulWalkWorkoutMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = mobileapp/SoulWalkWorkoutMirror.swift; sourceTree = "<group>"; };
+		677167D1D7F54054BA81AE5D /* SoulGolfTransientHTTPS.swift */ = {isa = PBXFileReference; name = "SoulGolfTransientHTTPS.swift"; path = ../native/SoulGolfTransientHTTPS.swift; sourceTree = SOURCE_ROOT; fileEncoding = 4; lastKnownFileType = sourcecode.swift; };
+		A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */ = {isa = PBXFileReference; name = "SoulGolfTransientModule.swift"; path = mobileapp/SoulGolfTransientModule.swift; sourceTree = SOURCE_ROOT; fileEncoding = 4; lastKnownFileType = sourcecode.swift; };
+		ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */ = {isa = PBXFileReference; name = "SoulGolfTransientBridge.m"; path = mobileapp/SoulGolfTransientBridge.m; sourceTree = SOURCE_ROOT; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -178,6 +184,9 @@
 				2D16E6871FA4F8E400B85C8A /* Frameworks */,
 				4E25DE5D79E1E647AFBA0357 /* Pods */,
 				4B4215BF71232D4DF56C88F6 /* ExpoModulesProviders */,
+				677167D1D7F54054BA81AE5D /* SoulGolfTransientHTTPS.swift */,
+				A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */,
+				ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -485,6 +494,9 @@
 				D10000000000000000000003 /* SoulWalkWatchConnectivityBridge.m in Sources */,
 				F11748442D0307B40044C1D9 /* SceneDelegate.swift in Sources */,
 				87DAEB05D2E0F3F7F1B7B9A4 /* ExpoModulesProvider.swift in Sources */,
+				1A43F76A18044BC690EBF197 /* SoulGolfTransientHTTPS.swift in Sources */,
+				7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */,
+				8E29F2E743F7458DBE161A39 /* SoulGolfTransientBridge.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

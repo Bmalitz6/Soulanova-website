@@ -1,0 +1,108 @@
+import Foundation
+import CryptoKit
+#if canImport(UIKit)
+import UIKit
+#endif
+
+// No URLCache, cookies, credential store, files, background sessions or request/response logging.
+// Foundation and JS buffers are released, not claimed to be physically zeroed.
+final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let lock = NSRecursiveLock()
+    private var key: Curve25519.Signing.PrivateKey?
+    private var origin: URL?
+    private var deadline: Date?
+    private var task: URLSessionDataTask?
+    private var session: URLSession?
+    private var data = Data()
+    private var responseHeaders: [String: String] = [:]
+    private var completion: ((Result<(String, [String: String]), Error>) -> Void)?
+    private var attempted = false
+    private var expiryTimer: DispatchSourceTimer?
+    private var backgroundObserver: NSObjectProtocol?
+    private let now: () -> Date
+    enum Failure: Error { case unavailable }
+    init(now: @escaping () -> Date = Date.init) {
+        self.now = now
+        super.init()
+        #if canImport(UIKit)
+        backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil) { [weak self] _ in self?.clear() }
+        #endif
+    }
+    deinit { expiryTimer?.cancel(); if let observer = backgroundObserver { NotificationCenter.default.removeObserver(observer) }; task?.cancel(); session?.invalidateAndCancel() }
+    func begin(origin: String, until: Date, development: Bool) throws -> String {
+        lock.lock(); defer { lock.unlock() }
+        clear()
+        guard development, let url = URL(string: origin), url.scheme == "https", url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+              url.path.isEmpty || url.path == "/", let host = url.host, !["localhost","127.0.0.1","0.0.0.0","::1","[::1]"].contains(host),
+              until > now(), until.timeIntervalSince(now()) <= 600 else { throw Failure.unavailable }
+        self.origin = url; deadline = until; key = Curve25519.Signing.PrivateKey(); attempted = false
+        scheduleExpiry(until)
+        return key!.publicKey.rawRepresentation.base64EncodedString() // Public enrollment proof only, not automatic authorization.
+    }
+    func request(accessToken: String, body: String, grantId: String, finish: @escaping (Result<(String, [String: String]), Error>) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        guard !attempted, task == nil, let origin, let deadline, deadline > now(), let key, !accessToken.isEmpty, accessToken.utf8.count <= 8192,
+              let bytes = body.data(using: .utf8), bytes.count <= 2048,
+              let input = try? JSONSerialization.jsonObject(with: bytes) as? [String: String], Set(input.keys) == Set(["publicId","requestId"]),
+              let publicId = input["publicId"], let requestId = input["requestId"], [publicId,requestId,grantId].allSatisfy({ $0.range(of: "^[A-Za-z0-9_-]{1,150}$", options: .regularExpression) != nil }) else { finish(.failure(Failure.unavailable)); return }
+        attempted = true // Never auto-reset after ambiguous delivery.
+        let canonical = "{\"publicId\":\"\(publicId)\",\"requestId\":\"\(requestId)\"}"
+        let timestamp = String(Int64(now().timeIntervalSince1970 * 1000)), nonce = UUID().uuidString
+        func sha(_ value: String) -> String { SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined() }
+        let proof = ["soulgolf-native-proof-v1","POST","/course-once",sha(canonical),grantId,timestamp,nonce,sha(accessToken)].joined(separator: "\n")
+        guard let signature = try? key.signature(for: Data(proof.utf8)) else { finish(.failure(Failure.unavailable)); return }
+        var request = URLRequest(url: origin.appendingPathComponent("course-once"), cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: min(30, deadline.timeIntervalSince(now())))
+        request.httpMethod = "POST"; request.httpBody = Data(canonical.utf8)
+        request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization")
+        for (name,value) in ["Content-Type":"application/json","Accept":"application/json","Cache-Control":"no-store","X-SoulGolf-Time":timestamp,"X-SoulGolf-Nonce":nonce,"X-SoulGolf-Request":requestId,"X-SoulGolf-Proof":signature.base64EncodedString()] { request.setValue(value, forHTTPHeaderField: name) }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = []; config.urlCache = nil; config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCredentialStorage = nil
+        config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData; config.timeoutIntervalForRequest = 30; config.timeoutIntervalForResource = 35
+        let queue = OperationQueue(); queue.maxConcurrentOperationCount = 1
+        completion = finish; data.removeAll(keepingCapacity: false); responseHeaders = [:]
+        session = URLSession(configuration: config, delegate: self, delegateQueue: queue)
+        task = session!.dataTask(with: request); task!.resume()
+    }
+    private func scheduleExpiry(_ date: Date) {
+        expiryTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: .global(qos: .utility))
+        timer.schedule(deadline: .now() + max(0, date.timeIntervalSince(now())))
+        timer.setEventHandler { [weak self] in self?.clear() }
+        expiryTimer = timer; timer.resume()
+    }
+    func clear() {
+        lock.lock(); defer { lock.unlock() }
+        let callback = completion; completion = nil
+        expiryTimer?.cancel(); expiryTimer = nil
+        task?.cancel(); session?.invalidateAndCancel(); task = nil; session = nil
+        data.removeAll(keepingCapacity: false); responseHeaders = [:]; key = nil; origin = nil; deadline = nil
+        callback?(.failure(Failure.unavailable))
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        guard task === dataTask, let deadline, deadline > now(), let r = response as? HTTPURLResponse, r.statusCode == 200,
+              r.mimeType == "application/json", r.expectedContentLength <= 8 * 1024 * 1024,
+              r.value(forHTTPHeaderField: "Cache-Control")?.lowercased().split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces).split(separator: ";").first == "no-store" }) == true,
+              r.value(forHTTPHeaderField: "X-SoulGolf-Device-Persistence") == "disabled",
+              let fetched = Double(r.value(forHTTPHeaderField: "X-SoulGolf-Fetched-At") ?? ""), fetched.isFinite, fetched >= 0, fetched <= now().timeIntervalSince1970 * 1000,
+              let until = Double(r.value(forHTTPHeaderField: "X-SoulGolf-Display-Until") ?? ""), until.isFinite, until > now().timeIntervalSince1970 * 1000, until > fetched, until <= deadline.timeIntervalSince1970 * 1000 else { completionHandler(.cancel); return }
+        self.deadline = Date(timeIntervalSince1970: until / 1000); scheduleExpiry(self.deadline!)
+        responseHeaders = ["cache-control":"private, no-store","x-soulgolf-device-persistence":"disabled","x-soulgolf-fetched-at":String(fetched),"x-soulgolf-display-until":String(until)]
+        completionHandler(.allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        lock.lock(); defer { lock.unlock() }
+        guard task === dataTask, let deadline, now() < deadline, data.count + chunk.count <= 8 * 1024 * 1024 else { clear(); return }
+        data.append(chunk)
+    }
+    func urlSession(_ session: URLSession, task completedTask: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock(); defer { lock.unlock() }
+        guard task === completedTask else { return }
+        let callback = completion; completion = nil
+        let result: Result<(String, [String: String]), Error>
+        if error == nil, !responseHeaders.isEmpty, let deadline, now() < deadline, let body = String(data: data, encoding: .utf8) { result = .success((body,responseHeaders)) } else { result = .failure(Failure.unavailable) }
+        task = nil; session.finishTasksAndInvalidate(); self.session = nil; data.removeAll(keepingCapacity: false); responseHeaders = [:]
+        callback?(result)
+    }
+}

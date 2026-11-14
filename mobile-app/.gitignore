@@ -100,3 +100,7 @@ App.tsx.before-premium-design
 
 # Watch workout background-mode configuration, required by the embedded target.
 !/ios/SoulWalkWatch-Info.plist
+
+# Reviewed Session 3 transient HTTPS bridge source (no signing artifacts).
+!/ios/mobileapp/SoulGolfTransientModule.swift
+!/ios/mobileapp/SoulGolfTransientBridge.m

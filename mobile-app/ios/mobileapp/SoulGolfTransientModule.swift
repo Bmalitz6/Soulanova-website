@@ -1,0 +1,26 @@
+import Foundation
+import React
+@objc(SoulGolfTransientModule)
+final class SoulGolfTransientModule: NSObject {
+    private let transport = SoulGolfTransientHTTPS()
+    @objc static func requiresMainQueueSetup() -> Bool { false }
+    @objc func begin(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG
+        guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe", let origin = config["origin"] as? String, let deadline = config["until"] as? Double, deadline.isFinite else { reject("GOLF_CLOSED","Development delivery unavailable",nil); return }
+        do { let publicKey = try transport.begin(origin: origin, until: Date(timeIntervalSince1970: deadline / 1000), development: true); resolve(["installationPublicKey":publicKey]) } catch { reject("GOLF_CLOSED","Development delivery unavailable",nil) }
+        #else
+        reject("GOLF_CLOSED","Development delivery unavailable",nil)
+        #endif
+    }
+    @objc func request(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        #if DEBUG
+        guard let token = config["accessToken"] as? String, let body = config["body"] as? String, let grant = config["grantId"] as? String else { reject("GOLF_CLOSED","Delivery unavailable",nil); return }
+        transport.request(accessToken:token,body:body,grantId:grant) { result in
+            switch result { case .success(let value): resolve(["status":200,"body":value.0,"headers":value.1]); case .failure: reject("GOLF_DELIVERY","Delivery unavailable; no retry",nil) }
+        }
+        #else
+        reject("GOLF_CLOSED","Development delivery unavailable",nil)
+        #endif
+    }
+    @objc func clear(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) { transport.clear(); resolve(true) }
+}

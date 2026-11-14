@@ -266,6 +266,34 @@
     {
       "path": "mobile-app/soulgolf/canonical/src/integration/realCourseDelivery.ts",
       "sha256": "acabd37f384dd08d81bc0777ce555b3ab3617e8145fae8b8015f7121f8478ed9"
+    },
+    {
+      "path": "mobile-app/soulgolf/nativeTransientDelivery.ts",
+      "sha256": "0aa006148ec3438275234ad50ed1b485c54c465e787474e2768605ad9f6a7cca"
+    },
+    {
+      "path": "mobile-app/soulgolf/nativeTransientModule.ts",
+      "sha256": "b0258e1b8740648bac51e849c183211411184be65d9ed34f7e9c6edb4d9da01a"
+    },
+    {
+      "path": "mobile-app/soulgolf/verifiedWatchGeometry.ts",
+      "sha256": "76006eabe863b2dd0a9e9c91ee7071775e05909e9638e9564cacbdfa1f464e49"
+    },
+    {
+      "path": "mobile-app/native/SoulGolfTransientHTTPS.swift",
+      "sha256": "2712c7b7d46252bdae7f4b40c17ca9b705b8c8e9c854df93ec8bc45affcf5e00"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
+      "sha256": "87cfd950257cfbe2ae5865a740ca4132db405487823e61ffe4aefbf4a6fa6ff5"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
+      "sha256": "a91ca1066cbe7c733d5afcdce7f696f536b6416595d5b416431756ae4b1e0c1f"
+    },
+    {
+      "path": "watchos/VerifiedGolfGeometry.swift",
+      "sha256": "13ab5489e30183ec5c687d8b1f44cbd73cee5d0c21ccd11f6377aeeeaecf29d4"
     }
   ],
   "requiredHostFiles": [
@@ -555,7 +583,7 @@
     },
     {
       "path": "mobile-app/tests/strackaTransientPreparation.test.mjs",
-      "sha256": "cb6760c0be82ffe9d34d860f31d1c8e793dd07de2117348809e9c15238456246"
+      "sha256": "5789a3f37bb95e17f8a5db6fd9226b36b5c06a31af6a8545cd014a77570053f9"
     },
     {
       "path": "mobile-app/tests/yogaStudioHero.test.mjs",
@@ -564,6 +592,18 @@
     {
       "path": "mobile-app/tests/golfMiniature.swift",
       "sha256": "f337dd6630f02f3440d2b3d8a0479e894e3281402bf7411b0274ada10f32d778"
+    },
+    {
+      "path": "mobile-app/tests/secureDelivery.test.mjs",
+      "sha256": "518e3f55115aa42d448574de444fcd3c3a82bb71f71c5b569a912fd81dfc3c1f"
+    },
+    {
+      "path": "mobile-app/tests/transientNative.swift",
+      "sha256": "40fdca1719f51533166fee752da67c8a2897fbe7f02d59587f9864f10658e111"
+    },
+    {
+      "path": "mobile-app/tests/verifiedWatchGeometry.swift",
+      "sha256": "9f41f573574a2dbf58f7dd58448444a333684a673d16f3b5c263fd1fa8cb30a4"
     }
   ],
   "harness": {
