@@ -1,0 +1,32 @@
+{
+  "recordedAt": "2026-11-14T23:27:44.618330+00:00",
+  "sourceCommit": "1ec91226a5d6f3bc2c6546f468ecf93ba9290f42",
+  "oauth": "verified",
+  "accountStatus": "active",
+  "dropletLimit": 10,
+  "inventoryCount": 1,
+  "dropletId": 619343811,
+  "ipv4": "174.138.67.186",
+  "region": "nyc3",
+  "size": "s-1vcpu-1gb",
+  "monthlyUSD": 6,
+  "additionalCharges": "applicable tax and standard transfer overages",
+  "paidExtras": false,
+  "mode": "synthetic-connection-only",
+  "liveProviderDeliveryEnabled": false,
+  "runtime": "Node v24.22.3",
+  "remoteTests": {
+    "passed": 2,
+    "failed": 0,
+    "scope": "pinned file hashes; loopback TLS synthetic enrollment, signatures, replay denial, no-store 18-hole fixture and durable zero-credit accounting"
+  },
+  "publicDNS": "A record missing",
+  "publicHTTPS": "NOT READY; trusted certificate pending DNS",
+  "applicationService": "enabled but inactive pending trusted TLS",
+  "firewall": "tag-attached; SSH operator IPv4 only; HTTP/HTTPS public",
+  "admin": "non-root SSH key only; root/password/keyboard login disabled",
+  "hostKey": "TOFU pinned; not independently console-attested",
+  "phoneEnrollment": "NOT PERFORMED",
+  "nativeBuildInstall": "NOT PERFORMED",
+  "productionChanges": false
+}
