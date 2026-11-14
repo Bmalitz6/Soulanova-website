@@ -1,0 +1,101 @@
+{
+  "status": "ACCOUNT_READY_PROVISIONING_BLOCKED_ON_WRITE_CONSENT",
+  "candidate": "7d19aa6eed9b56fb602d2b65f142f4232e6fc9cf",
+  "ownerAuthorizationRetained": {
+    "droplets": 1,
+    "baseUSDPerMonth": 6,
+    "taxAndStandardTransferOverage": true,
+    "paidExtras": false
+  },
+  "accountReadiness": {
+    "account": {
+      "readSucceeded": true,
+      "format": "dict",
+      "status": "active",
+      "dropletLimit": 10,
+      "statusMessage": "",
+      "teamPresent": true
+    },
+    "droplets": {
+      "readSucceeded": true,
+      "format": "list",
+      "count": 0,
+      "matchingDevelopmentNames": []
+    },
+    "sizes": {
+      "readSucceeded": true,
+      "format": "list",
+      "plan": {
+        "slug": "s-1vcpu-1gb",
+        "memory": 1024,
+        "vcpus": 1,
+        "disk": 25,
+        "transfer": 1,
+        "price_monthly": 6,
+        "price_hourly": 0.00893,
+        "available": true
+      },
+      "nyc3Available": true
+    }
+  },
+  "verificationResolvedPriorQuotaWarning": true,
+  "currentOAuthScope": "read",
+  "sshPublicKeyRegistration": "Rejected; subsequent inventory confirms zero keys/no registration",
+  "writeConsent": {
+    "officialBrowserFlowOpened": true,
+    "requestedScopes": [
+      "read",
+      "account:read",
+      "droplet:read",
+      "droplet:create",
+      "ssh_key:read",
+      "ssh_key:create",
+      "firewall:read",
+      "firewall:create",
+      "tag:read",
+      "tag:create",
+      "regions:read",
+      "sizes:read",
+      "image:read",
+      "vpc:read",
+      "actions:read"
+    ],
+    "billingOrTierWriteScopes": false,
+    "deletionScopes": false,
+    "approvedAndVerified": false
+  },
+  "administrativePreparation": {
+    "encryptedEd25519SSHKeyCreatedLocally": true,
+    "passphraseStoredInMacOSKeychain": true,
+    "keyFileMode": "0600",
+    "isPhoneInstallationIdentity": false,
+    "firewallPrepared": "SSH only operatorIPv4/32; HTTP80 andHTTPS443 public; outbound DNS/HTTP/HTTPS/NTP",
+    "appliedToCloud": false
+  },
+  "performed": {
+    "dropletCreationRequests": 0,
+    "dropletsCreated": 0,
+    "cloudSSHKeysRegistered": 0,
+    "cloudFirewallsCreated": 0,
+    "chargesIncurred": 0,
+    "tierChanges": 0,
+    "prepayments": 0,
+    "DNSChanges": 0,
+    "certificatesIssued": 0,
+    "STRACKARequests": 0,
+    "deviceInstalls": 0,
+    "ProductionChanges": 0,
+    "MetroRestarts": 0
+  },
+  "hostname": {
+    "name": "golf-dev.soulanova.com",
+    "configured": false,
+    "httpsVerified": false,
+    "NamecheapDNSAccess": "Still unconfirmed"
+  },
+  "tests": {
+    "remoteSyntheticAcceptance": "NOT TESTED: no host",
+    "priorLocalCandidate": "417/417 JS, TS/lint/platform exports/iOS SDK checks retained for unchanged source; not rerun"
+  },
+  "ownerAction": "Approve the currently opened official DigitalOcean consent for the limited create scopes. If it expires, run the private connect-digitalocean.command launcher; no token or password in chat. Existing6USD authorization is sufficient. Confirm Namecheap DNS access for the new A record; device install remains separately authorized."
+}
