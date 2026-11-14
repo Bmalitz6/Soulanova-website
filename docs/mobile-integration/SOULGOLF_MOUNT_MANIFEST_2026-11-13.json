@@ -604,6 +604,10 @@
     {
       "path": "mobile-app/tests/verifiedWatchGeometry.swift",
       "sha256": "9f41f573574a2dbf58f7dd58448444a333684a673d16f3b5c263fd1fa8cb30a4"
+    },
+    {
+      "path": "mobile-app/tests/developmentDeliverySetup.test.mjs",
+      "sha256": "1b98a1ece1edf67086ddb43c75f282b8f00892b26b870d29e2973863e091f394"
     }
   ],
   "harness": {
