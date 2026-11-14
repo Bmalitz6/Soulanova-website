@@ -13,7 +13,7 @@
   "packageFiles": [
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaEntry.tsx",
-      "sha256": "ea6fe3bef8405391f4b0a963ab06e7b967cb07c4feba8ec5a925180220ef0be9"
+      "sha256": "38d85844490314698272326c50e19a85135b1c0204d138d44d0477345ef35c11"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaNavigator.tsx",
