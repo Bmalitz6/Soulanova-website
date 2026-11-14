@@ -93,7 +93,7 @@
     "acceptedGolfAndAppSourceUnchanged": true,
     "IOSAndroidJSExports": "PASS"
   },
-  "status": "PREPARATION_COMPLETE_OWNER_CONFIG_AND_BUILD_AUTH_PENDING",
+  "status": "DEVELOPMENT_IPHONE_AND_WATCH_INSTALLED_RUNNING_OWNER_UI_ACCEPTANCE_PENDING",
   "authorizedExecutionPreflight": {
     "authorizedCandidate": "69884989a9b7020e2630d2540fdf9fb7c9d68695",
     "initialWorktreeClean": true,
@@ -168,5 +168,45 @@
     "physicalGolfWalkYogaWatchAcceptance": "NOT TESTED",
     "nextAction": "Owner securely fill expected Golf owner field and approved project reference, leave gate false, save and close editor, confirm only completion. Revalidate stable config and existing record; continue under existing build/install authorization.",
     "noIdentityKeyOrTokenValuesRecorded": true
+  },
+  "deviceExecution20261114": {
+    "authorizedRuntimeCandidate": "69884989a9b7020e2630d2540fdf9fb7c9d68695",
+    "startingReceiptHEAD": "25c65d04e2c98cbbdd5f50f5cc106fb60e734754",
+    "configuration": {
+      "approvedDevelopmentProjectMatches": true,
+      "publishableKeyAcceptedByDevelopmentAuthHTTP": 200,
+      "ownerIdentityEvidence": "Owner verified existing Auth record through secure local entry; not independent admin API proof",
+      "mode0600": true,
+      "ignored": true,
+      "privatePreviewEnabledLocallyOnly": true,
+      "compiledExpoEnvironmentMatchesLocal": true,
+      "privateValuesRecorded": false
+    },
+    "signedDebugBuild": "PASS exit 0",
+    "phoneAndWatchSignaturesProfiles": "PASS; matching Development device/certificate/profile and HealthKit; identities withheld",
+    "iPhoneInstall": "PASS exit 0",
+    "watchInstall": "PASS exit 0",
+    "iPhoneLaunch": "PASS retry exit 0 after owner unlocked device; initial launch stopped at lock protection",
+    "watchLaunch": "PASS exit 0",
+    "actualProcessesObservedRunningBoth": true,
+    "Metro": {
+      "port": 8083,
+      "running": true,
+      "existingListenersPreserved": [
+        8081,
+        8082,
+        8093
+      ]
+    },
+    "runtimeSourceUnchangedFromAuthorizedCandidate": true,
+    "priorAutomatedEvidence": "354/354 tests; TypeScript, full-app lint, Doctor and iOS/Android exports retained; not rerun for configuration/docs-only execution",
+    "physicalOwnerLogin": "NOT TESTED independently; owner normal device sign-in required",
+    "physicalProgramsOrderAndGolfEntry": "PENDING owner observation",
+    "physicalBackSoulWalkChairYogaNavigation": "PENDING owner observation",
+    "physicalWatchConnectivity": "NOT TESTED; process launch does not prove connectivity",
+    "physicalAccountIsolation": "NOT TESTED",
+    "debugger": "Read-only automation required authorization (401); no bypass or token retrieval attempted",
+    "restrictions": "Synthetic-only; real Golf GPS, STRACKA, caching, credits, Production, SQL, billing, push, merge and public deployment unchanged/off",
+    "nextAction": "Owner confirm normal Development sign-in, Golf Beta first/Walk second, fictional course entry and Back; inspect existing Walk/Watch connection without starting/saving a workout. Physical logout/account-switch acceptance remains separate."
   }
 }
