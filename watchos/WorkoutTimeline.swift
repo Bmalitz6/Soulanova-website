@@ -78,8 +78,12 @@ struct GolfWatchPresentation {
     let fresh: Bool
     let hasObservation: Bool
     let age: TimeInterval?
+    let observedAt: Date?
+    let expiresAt: Date?
 
     init(hole: Int?, distance: Double?, source: String, reachable: Bool, observedAt: Date?, expiresAt: Date?, now: Date) {
+        self.observedAt = observedAt
+        self.expiresAt = expiresAt
         self.reachable = reachable
         self.hasObservation = observedAt != nil
         self.age = observedAt.map { now.timeIntervalSince($0) }
@@ -93,4 +97,38 @@ struct GolfWatchPresentation {
     var sourceLabel: String { source == "OSM_PREVIEW" ? "MAP PREVIEW" : "SIMULATED" }
     var distanceContext: String { source == "OSM_PREVIEW" ? "Target · virtual start" : "Simulated target" }
     var statusLabel: String { !reachable ? "iPhone disconnected" : hasObservation && !fresh ? "Refresh on iPhone" : "Connected to iPhone" }
+}
+
+
+/// Local SwiftUI preview data ONLY. No corresponding WatchConnectivity decoder or sender exists.
+/// Real-course identity, permissions and transport remain separate gates; runtime passes nil.
+struct GolfMiniature {
+    struct Point: Equatable { let x: Double; let y: Double }
+    struct Feature { let kind: String; let rings: [[Point]] }
+    let fixtureID: String
+    let hole: Int
+    let width: Double
+    let height: Double
+    let features: [Feature]
+    let observedAt: Date
+    let expiresAt: Date
+
+    func usable(for display: GolfWatchPresentation) -> Bool {
+        guard fixtureID.hasPrefix("DEMO:"), display.fresh, display.reachable,
+              display.source == "SYNTHETIC", display.hole == hole, (1...18).contains(hole),
+              display.observedAt == observedAt, let parentExpiry = display.expiresAt,
+              expiresAt > observedAt, expiresAt <= parentExpiry,
+              let age = display.age, (0...30).contains(age), observedAt.addingTimeInterval(age) < expiresAt,
+              width.isFinite, height.isFinite, width > 0, height > 0, width <= 1000000, height <= 1000000,
+              !features.isEmpty, features.count <= 64 else { return false }
+        for feature in features {
+            guard ["fairway", "green", "bunker", "water", "tee"].contains(feature.kind), !feature.rings.isEmpty, feature.rings.count <= 16 else { return false }
+            for ring in feature.rings {
+                guard (4...512).contains(ring.count), ring.first == ring.last,
+                      Set(ring.map { "\($0.x),\($0.y)" }).count >= 3,
+                      ring.allSatisfy({ $0.x.isFinite && $0.y.isFinite && (0...width).contains($0.x) && (0...height).contains($0.y) }) else { return false }
+            }
+        }
+        return true
+    }
 }

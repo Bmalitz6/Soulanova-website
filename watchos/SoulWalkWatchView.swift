@@ -660,6 +660,7 @@ enum SoulWatchStyle {
 }
 struct GolfWatchDashboardContent: View {
     let display: GolfWatchPresentation
+    var miniature: GolfMiniature? = nil
     let onSoulWalk: () -> Void
     let onDetails: () -> Void
     private let accent = SoulWatchStyle.accent
@@ -669,21 +670,25 @@ struct GolfWatchDashboardContent: View {
             ScrollView {
             VStack(spacing: 6) {
                 if let hole = display.hole {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("HOLE").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
-                        Text(String(format: "%02d", hole)).font(.system(size: 37, weight: .semibold, design: .rounded)).monospacedDigit()
-                        Spacer(minLength: 2)
-                        Text(display.sourceLabel).font(.system(size: 8, weight: .bold)).foregroundStyle(.orange)
-                    }
-                    if let distance = display.distance {
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text(String(format: "%.0f", distance)).font(.system(size: 48, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
-                            Text("yd").font(.system(size: 14)).foregroundStyle(.secondary)
+                    HStack(alignment: .center, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("HOLE").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                                Text(String(format: "%02d", hole)).font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit()
+                            }
+                            if let distance = display.distance {
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text(String(format: "%.0f", distance)).font(.system(size: 43, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
+                                    Text("yd").font(.system(size: 12)).foregroundStyle(.secondary)
+                                }
+                            } else {
+                                Text("Choose a target on your iPhone.").font(.system(size: 12))
+                            }
+                            Text(display.sourceLabel).font(.system(size: 8, weight: .bold)).foregroundStyle(.orange)
                         }.frame(maxWidth: .infinity, alignment: .leading)
-                        Text(display.distanceContext).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        Text("Choose a target on your iPhone.").font(.system(size: 14)).frame(maxWidth: .infinity, alignment: .leading)
+                        GolfMiniHoleGraphic(display: display, geometry: miniature).frame(width: 59, height: 91)
                     }
+                    Text(display.distanceContext).font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                     if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors").font(.system(size: 8)).foregroundStyle(.secondary) }
                 } else {
                     Image(systemName: "flag.circle").font(.system(size: 30, weight: .light)).foregroundStyle(accent)
@@ -703,6 +708,50 @@ struct GolfWatchDashboardContent: View {
                     Circle().fill(display.reachable ? accent : Color.orange).frame(width: 6, height: 6).accessibilityLabel(display.statusLabel)
                     Button(action: onDetails) { Image(systemName: "info.circle").font(.system(size: 15)).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Connection and source details")
                 }
+    }
+}
+
+/// This view accepts only locally validated synthetic fixtures. Runtime has no geometry transport.
+struct GolfMiniHoleGraphic: View {
+    let display: GolfWatchPresentation
+    let geometry: GolfMiniature?
+    private var approved: GolfMiniature? { geometry.flatMap { $0.usable(for: display) ? $0 : nil } }
+    var body: some View {
+        Group {
+            if let data = approved {
+                GeometryReader { box in
+                    let scale = min((box.size.width - 8) / data.width, (box.size.height - 23) / data.height)
+                    let dx = (box.size.width - data.width * scale) / 2
+                    let dy = 9 + (box.size.height - 23 - data.height * scale) / 2
+                    ZStack {
+                        ForEach(Array(data.features.enumerated()), id: \.offset) { _, feature in
+                            Path { path in
+                                for ring in feature.rings {
+                                    path.addLines(ring.map { CGPoint(x: dx + $0.x * scale, y: dy + $0.y * scale) })
+                                    path.closeSubpath()
+                                }
+                            }.fill(fill(feature.kind), style: FillStyle(eoFill: true))
+                        }
+                        VStack { HStack { Text("N").font(.system(size: 6)); Spacer() }; Spacer(); Text("DEMO").font(.system(size: 7, weight: .bold)).foregroundStyle(.orange) }.padding(4)
+                    }
+                }.accessibilityLabel("Synthetic demo hole outline, north up. Not a real course map.")
+            } else {
+                VStack(spacing: 7) {
+                    Image(systemName: "map").font(.system(size: 19, weight: .light)).foregroundStyle(.secondary)
+                    Text("Map\nunavailable").font(.system(size: 8)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                }.frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel("Hole geometry unavailable")
+            }
+        }.background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.12), lineWidth: 1))
+    }
+    private func fill(_ kind: String) -> Color {
+        switch kind {
+        case "green": return Color(red: 0.63, green: 0.78, blue: 0.52)
+        case "bunker": return Color(red: 0.85, green: 0.77, blue: 0.57)
+        case "water": return Color(red: 0.32, green: 0.56, blue: 0.66)
+        case "tee": return Color(red: 0.79, green: 0.83, blue: 0.69)
+        default: return Color(red: 0.30, green: 0.53, blue: 0.39)
+        }
     }
 }
 

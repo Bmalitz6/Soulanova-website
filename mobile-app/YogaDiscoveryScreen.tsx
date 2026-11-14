@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import {ProgramHero,StatusPill} from './design/ProgramHero';
+import {StatusPill} from './design/ProgramHero';
+import {YogaStudioHero} from './design/YogaStudioHero';
 import {colors,radii,typography} from './design/tokens';
 import {displayFont} from './design/styles';
 import {
@@ -31,7 +32,7 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
           <Ionicons name="arrow-back" size={21} color={TEAL} />
           <Text style={styles.backText}>Programs</Text>
         </TouchableOpacity>
-        <ProgramHero title="Chair Yoga with Miriam" eyebrow="SOULANOVA · FIND YOUR EVERYDAY EASE" description="36 thoughtful workouts. Find your pace, one movement at a time."/>
+        <YogaStudioHero title="Chair Yoga with Miriam" eyebrow="SOULANOVA · FIND YOUR EVERYDAY EASE" description="36 thoughtful workouts. Find your pace, one movement at a time."/>
         <StatusPill label="Videos coming soon · explore the movements"/>
 
         <View accessibilityRole="tablist" style={styles.levelTabs}>

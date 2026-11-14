@@ -1,0 +1,23 @@
+{
+  "sourceCommit": "f8febefa778c8a859c90bd608e1e83d577f45f1b",
+  "sourceBranch": "integration/stracka-course-explorer",
+  "mounted": false,
+  "backendFilesImported": false,
+  "files": [
+    {
+      "sourcePath": "src/domain/transientCourse.ts",
+      "path": "mobile-app/soulgolf/canonical/src/domain/transientCourse.ts",
+      "sha256": "ccc83aee835b5c2531ec5c66d62071b81abdf9fc0e1c74eea7147fc79842e321"
+    },
+    {
+      "sourcePath": "src/domain/transientCourseClient.ts",
+      "path": "mobile-app/soulgolf/canonical/src/domain/transientCourseClient.ts",
+      "sha256": "691b8b2dd1d629e1bf7a755b96758a028ea3b139cff841de68f87fe89677170b"
+    },
+    {
+      "sourcePath": "src/integration/realCourseDelivery.ts",
+      "path": "mobile-app/soulgolf/canonical/src/integration/realCourseDelivery.ts",
+      "sha256": "acabd37f384dd08d81bc0777ce555b3ab3617e8145fae8b8015f7121f8478ed9"
+    }
+  ]
+}
