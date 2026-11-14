@@ -1,0 +1,8 @@
+{
+  "classification": "SYNTHETIC",
+  "license": "CC0-1.0",
+  "source": "mobile-app/soulgolf/canonical/src/demo/courseGroupFixture.ts",
+  "sourceSHA256": "29c0c33836c7c3371120d39ad1218c9c8b3779d5712c81b3c569413bc32222f5",
+  "fixtureSHA256": "6e58bfba6e4198e1890b5be018b533b9f0d75b83c3ee3bdf621aea8cdaa18345",
+  "realSTRACKAData": false
+}

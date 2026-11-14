@@ -1,0 +1,55 @@
+{
+  "status": "READY_FOR_SEPARATE_DEPLOYMENT_AND_INSTALL_AUTHORIZATION",
+  "baseline": "4b799b126caa90e5095d65f913345075d85aba8c",
+  "hosting": {
+    "provider": "DigitalOcean Basic Regular",
+    "ramGiB": 1,
+    "cpu": 1,
+    "diskGiB": 25,
+    "baseUSDPerMonth": 6,
+    "taxAdditional": true,
+    "resourceCreated": false,
+    "spendingThisTask": 0,
+    "hostnameProposed": "golf-dev.soulanova.com",
+    "DNSChanged": false,
+    "certificateIssued": false,
+    "existingProductionChanged": false
+  },
+  "privateHostedConfigurationPrepared0600": true,
+  "liveProviderRuntime": "absent from initial synthetic service",
+  "providerCredentialsCopied": false,
+  "providerRequests": 0,
+  "native": {
+    "realPhoneKeyGenerationPrepared": true,
+    "pairingProofAndMemberBindingPrepared": true,
+    "hardwareAttestationClaimed": false,
+    "setupPanelDefaultOff": true,
+    "signedBuildPerformed": false,
+    "installed": false
+  },
+  "validation": {
+    "javascriptPassed": 417,
+    "javascriptFailed": 0,
+    "javascriptSkipped": 0,
+    "typescript": "PASS",
+    "eslintErrors": 0,
+    "eslintWarnings": 0,
+    "iosJavaScriptExport": "PASS",
+    "androidJavaScriptExport": "PASS",
+    "iOSSDKDEBUG": "PASS",
+    "iOSSDKRELEASE": "PASS",
+    "nativeNoNetworkAssertions": 11,
+    "fullLoopbackTLSPairingAndSyntheticCourse": "PASS",
+    "watchSourcesUnchanged": true,
+    "gpsOwnershipSourceUnchanged": true,
+    "backendPackageHashes": "PASS",
+    "shellSyntax": "PASS",
+    "remoteLinuxServiceAcceptance": "NOT TESTED: not deployed",
+    "physicalPhoneTLSAndMemberLogin": "NOT TESTED: not installed"
+  },
+  "remainingApprovals": [
+    "paid host6USD/month base plus applicable tax and new subdomain/certificate/deployment; no paid extras",
+    "one Development build/install of committed candidate, then real owner pairing and synthetic test"
+  ],
+  "liveSearchOrDetailAllowedByThisTask": false
+}

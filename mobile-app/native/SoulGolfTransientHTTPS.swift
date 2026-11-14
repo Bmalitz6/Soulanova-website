@@ -17,6 +17,7 @@ final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked
     private var responseHeaders: [String: String] = [:]
     private var completion: ((Result<(String, [String: String]), Error>) -> Void)?
     private var attempted = false
+    private var enrollmentAttempted = false
     private var expiryTimer: DispatchSourceTimer?
     private var backgroundObserver: NSObjectProtocol?
     private let now: () -> Date
@@ -35,13 +36,13 @@ final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked
         guard development, let url = URL(string: origin), url.scheme == "https", url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               url.path.isEmpty || url.path == "/", let host = url.host, !["localhost","127.0.0.1","0.0.0.0","::1","[::1]"].contains(host),
               until > now(), until.timeIntervalSince(now()) <= 600 else { throw Failure.unavailable }
-        self.origin = url; deadline = until; key = Curve25519.Signing.PrivateKey(); attempted = false
+        self.origin = url; deadline = until; key = Curve25519.Signing.PrivateKey(); attempted = false; enrollmentAttempted = false
         scheduleExpiry(until)
         return key!.publicKey.rawRepresentation.base64EncodedString() // Public enrollment proof only, not automatic authorization.
     }
     func request(accessToken: String, body: String, grantId: String, finish: @escaping (Result<(String, [String: String]), Error>) -> Void) {
         lock.lock(); defer { lock.unlock() }
-        guard !attempted, task == nil, let origin, let deadline, deadline > now(), let key, !accessToken.isEmpty, accessToken.utf8.count <= 8192,
+        guard !attempted, task == nil, origin != nil, let deadline, deadline > now(), let key, !accessToken.isEmpty, accessToken.utf8.count <= 8192,
               let bytes = body.data(using: .utf8), bytes.count <= 2048,
               let input = try? JSONSerialization.jsonObject(with: bytes) as? [String: String], Set(input.keys) == Set(["publicId","requestId"]),
               let publicId = input["publicId"], let requestId = input["requestId"], [publicId,requestId,grantId].allSatisfy({ $0.range(of: "^[A-Za-z0-9_-]{1,150}$", options: .regularExpression) != nil }) else { finish(.failure(Failure.unavailable)); return }
@@ -51,10 +52,25 @@ final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked
         func sha(_ value: String) -> String { SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined() }
         let proof = ["soulgolf-native-proof-v1","POST","/course-once",sha(canonical),grantId,timestamp,nonce,sha(accessToken)].joined(separator: "\n")
         guard let signature = try? key.signature(for: Data(proof.utf8)) else { finish(.failure(Failure.unavailable)); return }
-        var request = URLRequest(url: origin.appendingPathComponent("course-once"), cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: min(30, deadline.timeIntervalSince(now())))
-        request.httpMethod = "POST"; request.httpBody = Data(canonical.utf8)
-        request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization")
-        for (name,value) in ["Content-Type":"application/json","Accept":"application/json","Cache-Control":"no-store","X-SoulGolf-Time":timestamp,"X-SoulGolf-Nonce":nonce,"X-SoulGolf-Request":requestId,"X-SoulGolf-Proof":signature.base64EncodedString()] { request.setValue(value, forHTTPHeaderField: name) }
+        sendRequest(path: "course-once", body: canonical, headers: ["Authorization":"Bearer " + accessToken,"X-SoulGolf-Time":timestamp,"X-SoulGolf-Nonce":nonce,"X-SoulGolf-Request":requestId,"X-SoulGolf-Proof":signature.base64EncodedString()], finish: finish)
+    }
+    func enroll(accessToken: String, pairingCode: String, finish: @escaping (Result<(String, [String: String]), Error>) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        guard !enrollmentAttempted, task == nil, origin != nil, let deadline, deadline > now(), let key, !accessToken.isEmpty, accessToken.utf8.count <= 8192,
+              pairingCode.range(of: "^[A-Za-z0-9_-]{32,100}$", options: .regularExpression) != nil else { finish(.failure(Failure.unavailable)); return }
+        enrollmentAttempted = true
+        let input: [String: Any] = ["installationPublicKey":key.publicKey.rawRepresentation.base64EncodedString(),"sentAt":Int64(now().timeIntervalSince1970 * 1000),"until":Int64(deadline.timeIntervalSince1970 * 1000),"nonce":UUID().uuidString]
+        guard let data = try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]), let body = String(data: data, encoding: .utf8) else { finish(.failure(Failure.unavailable)); return }
+        func sha(_ value: String) -> String { SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined() }
+        let proof = ["soulgolf-native-enroll-v1",sha(body),sha(accessToken),sha(pairingCode)].joined(separator: "\n")
+        guard let signature = try? key.signature(for: Data(proof.utf8)) else { finish(.failure(Failure.unavailable)); return }
+        sendRequest(path:"enroll",body:body,headers:["Authorization":"Bearer " + accessToken,"X-SoulGolf-Pairing":pairingCode,"X-SoulGolf-Proof":signature.base64EncodedString()],finish:finish)
+    }
+    private func sendRequest(path: String, body: String, headers: [String: String], finish: @escaping (Result<(String, [String: String]), Error>) -> Void) {
+        guard let origin, let deadline, deadline > now(), task == nil else { finish(.failure(Failure.unavailable)); return }
+        var request = URLRequest(url: origin.appendingPathComponent(path), cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: min(30, deadline.timeIntervalSince(now())))
+        request.httpMethod = "POST"; request.httpBody = Data(body.utf8)
+        for (name,value) in headers.merging(["Content-Type":"application/json","Accept":"application/json","Cache-Control":"no-store"], uniquingKeysWith: { first,_ in first }) { request.setValue(value, forHTTPHeaderField: name) }
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = []; config.urlCache = nil; config.httpCookieStorage = nil; config.httpShouldSetCookies = false; config.urlCredentialStorage = nil
         config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData; config.timeoutIntervalForRequest = 30; config.timeoutIntervalForResource = 35

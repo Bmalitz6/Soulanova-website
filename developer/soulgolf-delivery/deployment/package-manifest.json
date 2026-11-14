@@ -1,0 +1,76 @@
+{
+  "mode": "synthetic-connection-only",
+  "status": "PREPARED_NOT_DEPLOYED",
+  "files": [
+    {
+      "path": "developer/soulgolf-delivery/owner-delivery.mjs",
+      "sha256": "fccd6cef42bc5d66ecda9adac1cd4fd717d1a8fbea7ebaffc914faca2c835a50"
+    },
+    {
+      "path": "developer/soulgolf-delivery/synthetic-connection.mjs",
+      "sha256": "8ca7b5daa795fe8a0633bfb419d8711aa325c8bec62921ba137b6a41360584fd"
+    },
+    {
+      "path": "developer/soulgolf-delivery/start-synthetic-connection.mjs",
+      "sha256": "74975534e3ce02be2c8e6c128bf4d423dc8084de43232a1ad3e640e71dbe3d57"
+    },
+    {
+      "path": "developer/soulgolf-delivery/issue-synthetic-pairing.mjs",
+      "sha256": "1b684e283b8c2daae75729d72c6205098507836884a2591c73df886d6aba784b"
+    },
+    {
+      "path": "developer/soulgolf-delivery/prepare-development-config.mjs",
+      "sha256": "d8c303fa66ad85e0f4a93ff5cdd7afe4d85b3eeee679c8ad051cc95d1d95588b"
+    },
+    {
+      "path": "developer/soulgolf-delivery/synthetic-course.json",
+      "sha256": "6e58bfba6e4198e1890b5be018b533b9f0d75b83c3ee3bdf621aea8cdaa18345"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/adapter.mjs",
+      "sha256": "e688496b029e397a4620f404182667a1ab38193432291e349ca4f209537d0b2b"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/cache-architecture.mjs",
+      "sha256": "0b83be8c29cd448556775b0ef1bc1145b667b7d669e7b20cdfcd70d914b69f43"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/transient-course-proxy.mjs",
+      "sha256": "5010ee261e63b299754621e9988f3b3fe8e76155acf1114d0bb6237ee1351c94"
+    },
+    {
+      "path": "developer/soulgolf-delivery/SESSION4_SOURCE.json",
+      "sha256": "92bd56b82667a45f51d415a0aac28402d8f41bbf5dc693c39b776cbc078d4534"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/synthetic-fixture-source.json",
+      "sha256": "eef08283764c971c0fda0fdc4a0086947d5db73dff94fc1803478ed798afb9a0"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/node-runtime-pin.json",
+      "sha256": "f7fc06d14d685cec0a4f29584ba3fa1bf603ecb9c44ada31c1f81a162f669a03"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/soulgolf-synthetic.service",
+      "sha256": "ef7d457946cbf10bdd0ec29b8b76b64ff4fb28b37c54b487a00eca943778bbac"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/install-renewed-tls.sh",
+      "sha256": "2731589c29bd5d6c1adafe0ee9869af32b259f0136507b3c573d8b51f183a1f4"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/synthetic-config.example.json",
+      "sha256": "4a320ebd985c23efec08e71760baca37f7cb57b4913e7bfa9f8bae3ea9f273ee"
+    }
+  ],
+  "forbidden": [
+    ".env",
+    "credentials.json",
+    "permission.json",
+    "owner UUID values",
+    "pairing secrets",
+    "private keys",
+    "workout media",
+    "provider datasets"
+  ]
+}

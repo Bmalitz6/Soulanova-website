@@ -1,0 +1,30 @@
+# PREPARATION ONLY: do not install/start without separate owner authorization.
+[Unit]
+Description=Soulanova synthetic-only Development connection
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=simple
+User=soulgolf-dev
+Group=soulgolf-dev
+WorkingDirectory=/opt/soulgolf-dev
+ExecStart=/opt/soulgolf-node/bin/node developer/soulgolf-delivery/start-synthetic-connection.mjs --start-owner-approved-synthetic-service /var/lib/soulgolf-dev/synthetic.json
+UMask=0077
+StateDirectory=soulgolf-dev
+StateDirectoryMode=0700
+ReadWritePaths=/var/lib/soulgolf-dev
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitCORE=0
+LimitNOFILE=256
+StandardOutput=null
+StandardError=null
+Restart=no
+[Install]
+WantedBy=multi-user.target

@@ -8,7 +8,7 @@ import type {GolfOwnerContext} from './ownerPreview';
 // No automatic initialization or request. Old installed clients and release builds fail closed.
 export function availableTransientBridge():NativeTransientBridge|null{
  const bridge=NativeModules.SoulGolfTransientModule;
- return __DEV__&&Platform.OS==='ios'&&typeof bridge?.begin==='function'&&typeof bridge?.request==='function'&&typeof bridge?.clear==='function'?bridge:null;
+ return __DEV__&&Platform.OS==='ios'&&typeof bridge?.begin==='function'&&typeof bridge?.enroll==='function'&&typeof bridge?.request==='function'&&typeof bridge?.clear==='function'?bridge:null;
 }
 
 type OwnerAuthClient=CheckpointAuthClient&{auth:{getSession():Promise<{data:{session:{access_token:string;user:{id:string;is_anonymous?:boolean}}|null};error?:unknown}>}};

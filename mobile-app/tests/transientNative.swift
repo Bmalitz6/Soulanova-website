@@ -10,6 +10,7 @@ import Foundation
   let key=try t.begin(origin:"https://fixture.invalid",until:now.addingTimeInterval(60),development:true);precondition(Data(base64Encoded:key)?.count==32);checks += 1
   var rejected=false;t.request(accessToken:"synthetic",body:"{\"memberId\":\"synthetic\"}",grantId:"DEMO-grant"){result in if case .failure = result { rejected=true }};precondition(rejected);checks += 1
   t.clear();rejected=false;t.request(accessToken:"synthetic",body:"{\"publicId\":\"DEMO-group\",\"requestId\":\"DEMO-request\"}",grantId:"DEMO-grant"){result in if case .failure = result { rejected=true }};precondition(rejected);checks += 1
+  rejected=false;t.enroll(accessToken:"synthetic",pairingCode:"short"){result in if case .failure = result { rejected=true }};precondition(rejected);checks += 1
   print("Native transient: \(checks) origin, gate, enrollment, malformed input and clearing checks PASS; no network")
  }
 }

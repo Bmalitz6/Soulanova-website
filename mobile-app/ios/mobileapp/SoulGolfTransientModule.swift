@@ -22,5 +22,15 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_CLOSED","Development delivery unavailable",nil)
         #endif
     }
+    @objc func enroll(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        #if DEBUG
+        guard let token = config["accessToken"] as? String, let pairing = config["pairingCode"] as? String else { reject("GOLF_CLOSED","Enrollment unavailable",nil); return }
+        transport.enroll(accessToken:token,pairingCode:pairing) { result in
+            switch result { case .success(let value): resolve(["status":200,"body":value.0,"headers":value.1]); case .failure: reject("GOLF_ENROLLMENT","Enrollment unavailable; no retry",nil) }
+        }
+        #else
+        reject("GOLF_CLOSED","Development enrollment unavailable",nil)
+        #endif
+    }
     @objc func clear(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) { transport.clear(); resolve(true) }
 }
