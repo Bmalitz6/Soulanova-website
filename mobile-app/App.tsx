@@ -14,6 +14,7 @@ import MeditationScreen from './MeditationScreen';
 import TaiChiScreen from './TaiChiScreen';
 import SoulStrengthScreen from './SoulStrengthScreen';
 import ChairYogaScreen from './ChairYogaScreen';
+import YogaDiscoveryScreen from './YogaDiscoveryScreen';
 import YogaProgramSelectionScreen from './YogaProgramSelectionScreen';
 import { chairYogaPreviewAccess } from './chairYogaAccess';
 import { canOpenChairYogaOwnerPreview, chairYogaOwnerUserId } from './chairYogaOwnerGate';
@@ -51,8 +52,8 @@ const golfPreviewEnabled = typeof __DEV__ !== 'undefined' && __DEV__ && process.
 const golfOwnerId = process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID ?? null;
 const golfDevelopmentProjectRef = process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF ?? null;
 
-function ProgramCard({ item, onOpen, ownerYogaPreview, ownerGolfPreview }: { item: typeof programs[number], onOpen: (title:string) => void, ownerYogaPreview: boolean, ownerGolfPreview: boolean }) {
-  const isOwnerYogaCard = item.title === 'Yoga' && ownerYogaPreview;
+function ProgramCard({ item, onOpen, ownerGolfPreview }: { item: typeof programs[number], onOpen: (title:string) => void, ownerGolfPreview: boolean }) {
+  const isYogaDiscovery = item.title === 'Yoga';
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -73,11 +74,11 @@ function ProgramCard({ item, onOpen, ownerYogaPreview, ownerGolfPreview }: { ite
           colors={['transparent', 'rgba(5,30,30,0.88)']}
           style={styles.programGradient}
         >
-          <Text style={styles.programTag}>{isOwnerYogaCard ? 'YOGA PROGRAMS' : `${item.tag}${item.screen===null?' · IN DEVELOPMENT':''}`}</Text>
+          <Text style={styles.programTag}>{isYogaDiscovery ? 'YOGA · DISCOVERY' : `${item.tag}${item.screen===null?' · IN DEVELOPMENT':''}`}</Text>
           <View style={styles.programRow}>
             <View style={{ flex: 1 }}>
               <Text style={styles.programTitle}>{item.title}</Text>
-              <Text style={styles.programSubtitle}>{isOwnerYogaCard ? 'Traditional and Chair Yoga practices' : item.screen===null?'Mobile program in development':item.subtitle}</Text>
+              <Text style={styles.programSubtitle}>{isYogaDiscovery ? '36 Chair Yoga workouts · discovery only' : item.screen===null?'Mobile program in development':item.subtitle}</Text>
             </View>
             <View style={styles.arrowCircle}>
               <Ionicons name="arrow-forward" size={19} color={TEAL} />
@@ -90,7 +91,7 @@ function ProgramCard({ item, onOpen, ownerYogaPreview, ownerGolfPreview }: { ite
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf'>('home');
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
   const [golfMemberRevision, setGolfMemberRevision] = useState(0);
@@ -163,7 +164,7 @@ export default function App() {
     }
     const program=findApprovedProgram(title);
     if(!program)return;
-    if(title==='Yoga' && chairYogaOwnerPreview){setScreen('yogaSelection');return;}
+    if(title==='Yoga'){setScreen('yogaDiscovery');return;}
     if(program.screen)setScreen(program.screen);
     else Alert.alert(program.title,'This mobile program is in development.');
   };
@@ -182,6 +183,7 @@ export default function App() {
   if (screen === 'taichi') return <TaiChiScreen onBack={() => setScreen('programs')} />;
   if (screen === 'strength') return <SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
   if (screen === 'stretching') return <SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
+  if (screen === 'yogaDiscovery' && session?.user.id) return <YogaDiscoveryScreen key={session.user.id} onBack={() => setScreen('programs')} />;
   if (screen === 'yogaSelection') return <YogaProgramSelectionScreen
     showChairYoga={chairYogaOwnerPreview}
     onBack={() => setScreen('programs')}
@@ -222,7 +224,7 @@ export default function App() {
         </View>
 
         {programs.map(item => (
-          <ProgramCard key={item.title} item={item} onOpen={openProgram} ownerYogaPreview={chairYogaOwnerPreview} ownerGolfPreview={ownerGolfPreview} />
+          <ProgramCard key={item.title} item={item} onOpen={openProgram} ownerGolfPreview={ownerGolfPreview} />
         ))}
 
         <TouchableOpacity

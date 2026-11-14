@@ -222,6 +222,18 @@
     {
       "path": "mobile-app/soulgolf/SoulGolfPhotographicHeader.tsx",
       "sha256": "59a0ba41f36742696986d5b9f1f0911b0863d045958a6dc73dbb0ad35e2d7337"
+    },
+    {
+      "path": "mobile-app/YogaDiscoveryScreen.tsx",
+      "sha256": "439f383d687469c76e3f9601479529cdb878246fb0cbb8a1994d1e532dee044b"
+    },
+    {
+      "path": "mobile-app/yogaMobileCatalog.ts",
+      "sha256": "3aa71ed98ac91c34b73c7300875fe1573f5fa8b0f94b32eea5d6adc63de4720c"
+    },
+    {
+      "path": "mobile-app/assets/yoga/yoga-mobile-catalog-contract-v1.json",
+      "sha256": "c85922b90d6d92d6eaba086bfa5218fb0f34dea22fba2386159031c6137c6bf5"
     }
   ],
   "requiredHostFiles": [
@@ -463,7 +475,7 @@
     },
     {
       "path": "mobile-app/tests/support/golfMountedHost.mjs",
-      "sha256": "24a41e28c66a4e321686a10c9f5948343fbee27e0ef096e6d787053e38e5e2ea"
+      "sha256": "6078c6341f143bcc48463cbdd5586814196cc6019893cf1a24999615d4d269a2"
     },
     {
       "path": "mobile-app/tests/support/soulgolfHostHarness.mjs",
