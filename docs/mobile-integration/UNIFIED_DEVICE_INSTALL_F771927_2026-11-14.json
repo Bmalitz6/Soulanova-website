@@ -1,0 +1,130 @@
+{
+  "recordedUTC": "2026-11-14T19:25:29.018721+00:00",
+  "authorizedAndBuiltCommit": "f7719273b615a2a002be78cf3fb713e1b5816d02",
+  "branch": "codex/session3-soulgolf-clean-host-2026-11-13",
+  "build": {
+    "exitCode": 0,
+    "configuration": "Debug Development",
+    "team": "3TYC2X852W",
+    "signingChecks": [
+      {
+        "target": "iPhone",
+        "signatureValid": true,
+        "bundleMatches": true,
+        "teamMatches": true,
+        "Development": true,
+        "unexpired": true,
+        "deviceRegistered": true,
+        "HealthKit": true
+      },
+      {
+        "target": "appleWatch",
+        "signatureValid": true,
+        "bundleMatches": true,
+        "teamMatches": true,
+        "Development": true,
+        "unexpired": true,
+        "deviceRegistered": true,
+        "HealthKit": true,
+        "companionMatches": true
+      }
+    ],
+    "existingCertificatesAndEntitlementsPreserved": true,
+    "executableSHA256": {
+      "phone": "df97bf24394b619a39b936055e215dadf16fa195533347a419c9af342e2102b1",
+      "watch": "1d725b31f1a712ca8cfccd45b0c69b8666e9d35b20278355b4c78bb98dac0935"
+    },
+    "WatchOSMAndSyntheticPayloadProtocolsCompiled": true
+  },
+  "installation": {
+    "iPhone": {
+      "installExit": 0,
+      "attemptUTC": "2026-11-14T19:22:42.554645+00:00",
+      "dataErasureRequested": false,
+      "launchExit": 0,
+      "launchAttemptUTC": "2026-11-14T19:23:25.718484+00:00"
+    },
+    "appleWatch": {
+      "installExit": 0,
+      "attemptUTC": "2026-11-14T19:23:06.860019+00:00",
+      "dataErasureRequested": false,
+      "launchExit": 0,
+      "launchAttemptUTC": "2026-11-14T19:23:27.887668+00:00"
+    }
+  },
+  "processObservations": {
+    "iPhone": [
+      {
+        "inspectionExit": 0,
+        "matchingExecutableRunning": true,
+        "observedUTC": "2026-11-14T19:24:02.551438+00:00"
+      },
+      {
+        "inspectionExit": 0,
+        "matchingExecutableRunning": true,
+        "observedUTC": "2026-11-14T19:24:34.235018+00:00"
+      }
+    ],
+    "appleWatch": [
+      {
+        "inspectionExit": 0,
+        "matchingExecutableRunning": true,
+        "observedUTC": "2026-11-14T19:24:03.646369+00:00"
+      },
+      {
+        "inspectionExit": 0,
+        "matchingExecutableRunning": true,
+        "observedUTC": "2026-11-14T19:24:40.864173+00:00"
+      }
+    ]
+  },
+  "deviceEvidenceLimit": "Launch commands and exact executable process observations at two samples 30 seconds apart do not prove foreground UI, connectivity, synchronization, GPS or continuous stability.",
+  "delivery": {
+    "MetroPort": 8083,
+    "bundleHTTP200": true,
+    "taglineYogaAndPhotoHeaderMarkersPresent": true,
+    "mapExactMatches": 18,
+    "mapCount": 18,
+    "photoHeaderExactMatch": true,
+    "listenerPIDsPreserved": true,
+    "servicesRestarted": false
+  },
+  "validation": {
+    "priorFullMobileTestsPassed": 381,
+    "priorFullTypeScriptAndLint": "PASS; 0 errors / 0 warnings",
+    "priorSwiftAndExports": "PASS; see reconciliation receipt",
+    "postBuildFocusedTestsPassed": 11,
+    "pinnedManifestFilesMatched": 78,
+    "trackedSourceUnchangedDuringBuildAndInstall": true
+  },
+  "physicalAcceptance": {
+    "Home tagline rendering": "NOT TESTED \u2014 owner observation required",
+    "Home to Course Explorer one tap": "NOT TESTED \u2014 owner observation required",
+    "Photographic header and 18 holes interactive": "NOT TESTED \u2014 owner observation required",
+    "Yoga 36 workouts with playback unavailable": "NOT TESTED \u2014 owner observation required",
+    "Watch Golf-first and active SoulWalk priority": "NOT TESTED \u2014 owner observation required",
+    "Phone-Watch connected and matching snapshot": "NOT TESTED \u2014 owner observation required",
+    "Stale expiry": "NOT TESTED \u2014 owner observation required",
+    "Disconnect state": "NOT TESTED \u2014 owner observation required",
+    "Logout clearing": "NOT TESTED \u2014 owner observation required",
+    "Account isolation": "NOT TESTED \u2014 owner observation required"
+  },
+  "privacy": {
+    "ownerConfigIgnored0600Preserved": true,
+    "privateConfigValuesAbsentFromSanitizedBuildLog": true,
+    "credentialsOrDeviceIdentifiersIncludedInReceipt": false
+  },
+  "restrictions": {
+    "appUninstalled": false,
+    "userDataDeletionRequested": false,
+    "newSigningCertificates": false,
+    "newEntitlements": false,
+    "providerRequestsInitiated": false,
+    "creditsSpent": false,
+    "ProductionChanges": false,
+    "SQLOrBillingChanges": false,
+    "TestFlightUpload": false,
+    "otherWorktreeEdits": false
+  },
+  "nextAction": "Owner visual/device acceptance of combined Development installation; no new build or service restart requested."
+}
