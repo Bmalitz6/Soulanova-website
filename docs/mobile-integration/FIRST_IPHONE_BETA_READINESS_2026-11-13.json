@@ -201,12 +201,36 @@
     "runtimeSourceUnchangedFromAuthorizedCandidate": true,
     "priorAutomatedEvidence": "354/354 tests; TypeScript, full-app lint, Doctor and iOS/Android exports retained; not rerun for configuration/docs-only execution",
     "physicalOwnerLogin": "NOT TESTED independently; owner normal device sign-in required",
-    "physicalProgramsOrderAndGolfEntry": "PENDING owner observation",
+    "physicalProgramsOrderAndGolfEntry": "OWNER-REPORTED SCREENSHOT/UI PASS; no independent screenshot inspection",
     "physicalBackSoulWalkChairYogaNavigation": "PENDING owner observation",
     "physicalWatchConnectivity": "NOT TESTED; process launch does not prove connectivity",
     "physicalAccountIsolation": "NOT TESTED",
     "debugger": "Read-only automation required authorization (401); no bypass or token retrieval attempted",
     "restrictions": "Synthetic-only; real Golf GPS, STRACKA, caching, credits, Production, SQL, billing, push, merge and public deployment unchanged/off",
     "nextAction": "Owner confirm normal Development sign-in, Golf Beta first/Walk second, fictional course entry and Back; inspect existing Walk/Watch connection without starting/saving a workout. Physical logout/account-switch acceptance remains separate."
+  },
+  "ownerScreenshotAcceptance20261114": {
+    "evidence": "Owner-reported screenshot/UI observations; images not independently inspected in this turn",
+    "passed": [
+      "Dashboard renders",
+      "Apple Health activity information displays",
+      "SoulGolf Beta first",
+      "SoulWalk second",
+      "SoulGolf Beta entry screen opens",
+      "Strength/Fuel/Tai Chi/Stretching/Meditation cards display"
+    ],
+    "openIssues": [
+      "Explore & Thrive heading clipping; cause not established",
+      "Traditional Yoga deferred to Release 2; existing development notice observed; Chair Yoga conditional nested entry not physically tested"
+    ],
+    "notTested": [
+      "Course Explorer",
+      "My Golf Bag",
+      "Watch connectivity",
+      "Physical account isolation",
+      "Conditional Chair Yoga entry"
+    ],
+    "runtimeChanged": false,
+    "MetroRestarted": false
   }
 }
