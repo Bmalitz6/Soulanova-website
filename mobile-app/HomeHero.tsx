@@ -27,13 +27,13 @@ export default function HomeHero({userId,onOpenDashboard}:{userId:string|null;on
  const today=activityDateKey(new Date())??'';
  const summary=health.data.summaries.find(item=>activityDateKey(item.date)===today)??null;
  const goals=activityRingGoals(preferences.goals,summary),snapshot=activityRingReadings(today,health.data);
- return <TouchableOpacity accessibilityRole="button" accessibilityLabel={'Feel better. Live brighter. Open My Dashboard. '+activityRingDescription(snapshot,goals)} accessibilityHint="Opens your full wellness Dashboard and health settings" activeOpacity={0.88} onPress={onOpenDashboard} style={styles.hero}>
+ return <TouchableOpacity accessibilityRole="button" accessibilityLabel={"Feel better. Live brighter. It's Good for Your Soul. Open My Dashboard. "+activityRingDescription(snapshot,goals)} accessibilityHint="Opens your full wellness Dashboard and health settings" activeOpacity={0.88} onPress={onOpenDashboard} style={styles.hero}>
   <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
    <ImageBackground source={{uri:HOME_HERO_PHOTO}} style={styles.image} imageStyle={styles.rounded}>
     <LinearGradient colors={['rgba(0,30,30,0.08)','rgba(0,35,32,0.50)','rgba(0,35,32,0.94)']} locations={[0,0.45,1]} style={styles.gradient}>
      <Text style={styles.eyebrow}>YOUR WELLNESS JOURNEY</Text>
      <Text style={styles.title}>Feel better.{'\n'}Live brighter.</Text>
-     <Text style={styles.subtitle}>Every step toward wellness matters.</Text>
+     <Text style={styles.subtitle}>{"It's Good for Your Soul."}</Text>
      <ActivityRings snapshot={snapshot} goals={goals} dark/>
      <Text style={styles.source}>{health.loading?'Refreshing Apple Health…':health.requested?'Apple Health · today':'Apple Health · connect in Dashboard'} · Tap to explore</Text>
     </LinearGradient>
@@ -46,5 +46,5 @@ const styles=StyleSheet.create({
  image:{minHeight:350},gradient:{flex:1,justifyContent:'flex-end',padding:24,paddingTop:38},
  eyebrow:{color:'#D4ECE6',fontSize:11,fontWeight:'700',letterSpacing:2,marginBottom:12},
  title:{color:'#FFFFFF',fontSize:37,lineHeight:44,fontWeight:'800',marginBottom:10},
- subtitle:{color:'#E3EEEA',fontSize:15,marginBottom:16},source:{color:'#D4ECE6',fontSize:10,lineHeight:16,marginTop:12},
+ subtitle:{color:'#FFFFFF',fontSize:15,lineHeight:22,fontWeight:'500',letterSpacing:0.2,alignSelf:'flex-start',backgroundColor:'rgba(0,35,32,0.62)',paddingHorizontal:8,paddingVertical:2,borderRadius:6,marginBottom:16},source:{color:'#D4ECE6',fontSize:10,lineHeight:16,marginTop:12},
 });
