@@ -4,7 +4,33 @@ import Combine
 import os
 
 @MainActor
-final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate {
+final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableObject {
+    @Published private(set) var golfHole: Int?
+    @Published private(set) var golfDistance: Double?
+    @Published private(set) var golfUpdatedAt: Date?
+    @Published private(set) var golfReachable = false
+    private var golfRevision = -1
+
+    private func receiveGolf(_ message: [String: Any]) -> Bool {
+        #if DEBUG
+        guard message["schema"] as? Int == 1, let revision = message["revision"] as? Int, revision > golfRevision else { return false }
+        if message["clear"] as? Bool == true {
+            golfRevision = revision; golfHole = nil; golfDistance = nil; golfUpdatedAt = nil
+            return true
+        }
+        guard message["simulated"] as? Bool == true, let hole = message["hole"] as? Int, (1...18).contains(hole),
+              let distance = message["distanceYards"] as? Double, distance.isFinite, (0...2000).contains(distance),
+              let timestamp = message["sentAt"] as? Double, timestamp.isFinite else { return false }
+        let date = Date(timeIntervalSince1970: timestamp / 1000)
+        guard (0...30).contains(Date().timeIntervalSince(date)) else { return false }
+        golfRevision = revision; golfHole = hole; golfDistance = distance; golfUpdatedAt = date
+        golfReachable = WCSession.default.isReachable
+        return true
+        #else
+        return false
+        #endif
+    }
+
     static let shared = SoulWalkWatchConnectivity()
     private let syncLogger = Logger(subsystem: "com.soulanova.wellness.watchkitapp", category: "WorkoutSync")
     private var revision = 0
@@ -231,6 +257,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate {
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "golf-demo-v1" {
+            Task { @MainActor in replyHandler(["accepted": self.receiveGolf(message)]) }; return
+        }
         guard message["type"] as? String == "command" else { replyHandler(["accepted": false]); return }
         syncLogger.info("rx command action=\(message["action"] as? String ?? "unknown", privacy: .public) sequence=\(message["sequence"] as? Int ?? 0)")
         Task { @MainActor in self.command(message, reply: replyHandler) }
@@ -244,6 +273,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate {
         if let s = applicationContext["snapshot"] as? [String: Any] { revision = max(revision, s["revision"] as? Int ?? 0) }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
+        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in publishSnapshot() }
     }

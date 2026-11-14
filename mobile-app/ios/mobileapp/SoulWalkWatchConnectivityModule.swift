@@ -57,6 +57,19 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
     override func stopObserving() { hasListeners = false }
 
+    @objc(sendGolfDemo:resolver:rejecter:)
+    func sendGolfDemo(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG
+        guard WCSession.isSupported(), payload["type"] as? String == "golf-demo-v1", payload["schema"] as? Int == 1 else { resolve(["accepted": false]); return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable else { resolve(["accepted": false, "reason": "unreachable"]); return }
+        // Message only: never replace walking applicationContext or queue retained Golf data.
+        session.sendMessage(payload, replyHandler: { reply in resolve(["accepted": reply["accepted"] as? Bool ?? false]) }, errorHandler: { _ in resolve(["accepted": false, "reason": "delivery-failed"]) })
+        #else
+        resolve(["accepted": false, "reason": "development-only"])
+        #endif
+    }
+
     @objc(status:rejecter:)
     func status(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         resolve(connectionStatus())

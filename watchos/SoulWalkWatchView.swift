@@ -497,11 +497,16 @@ extension SoulWalkWorkout: HKWorkoutSessionDelegate {
 struct SoulWalkWatchView: View {
     @StateObject private var workout = SoulWalkWorkout.shared
     @State private var showingMusic = false
+    @State private var showingGolf = false
+    @ObservedObject private var golf = SoulWalkWatchConnectivity.shared
     private let teal = Color(red: 0.15, green: 0.81, blue: 0.69)
 
     var body: some View {
         ScrollView {
             VStack(spacing: 10) {
+                #if DEBUG
+                Button("SoulGolf · DEMO") { showingGolf = true }.accessibilityHint("Read-only simulated Golf panel; does not start a workout")
+                #endif
                 Text("SOULWALK").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(teal)
                 Text(workout.state == .completed ? "Completed" : workout.state.rawValue)
                     .font(.headline)
@@ -549,6 +554,21 @@ struct SoulWalkWatchView: View {
             SoulWalkWatchConnectivity.shared.activate()
             // Establish the WatchConnectivity session before HealthKit recovery can suspend.
             await workout.recoverIfNeeded()
+        }
+        .sheet(isPresented: $showingGolf) {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let age = golf.golfUpdatedAt.map { context.date.timeIntervalSince($0) }
+                let fresh = golf.golfReachable && age.map { (0...30).contains($0) } == true
+                ScrollView { VStack(spacing: 12) {
+                    Text("SOULGOLF · BETA").font(.headline)
+                    Text("DEMO / SIMULATED").font(.caption).foregroundStyle(.orange)
+                    Text(golf.golfReachable ? "Phone reachable" : "Phone disconnected").font(.caption)
+                    Text(fresh ? "Hole \(golf.golfHole ?? 0)" : "Hole unavailable")
+                    Text(fresh ? String(format: "%.0f yd", golf.golfDistance ?? 0) : "Distance unavailable").font(.title2)
+                    Text(fresh ? "Simulated target distance" : "No fresh demo data · stale or not sent").font(.caption)
+                    Button("Back to SoulWalk") { showingGolf = false }
+                }.padding() }
+            }
         }
         .sheet(isPresented: $showingMusic) {
             NowPlayingView()
