@@ -11,6 +11,7 @@ export function createGolfNavigation(options: {
   resetCanonicalState: () => void;
   onExit: () => void;
   now?: () => number;
+  initialView?: 'courses';
 }) {
   const now = options.now ?? Date.now;
   let state: GolfNavigationSnapshot = Object.freeze({ view: 'entry', memberReady: false, busy: false, selected: null, message: '' });
@@ -37,14 +38,14 @@ export function createGolfNavigation(options: {
   function expire() {
     if (!state.selected) return;
     if (now() < state.selected.expiresAt) { timer = setTimeout(expire, state.selected.expiresAt - now()); return; }
-    revision++; cancelExpiry(); options.gps.stop(); options.resetCanonicalState(); stack = ['entry', 'courses'];
+    revision++; cancelExpiry(); options.gps.stop(); options.resetCanonicalState(); stack = options.initialView === 'courses' ? ['courses'] : ['entry', 'courses'];
     update({ view: 'courses', selected: null, busy: false, message: 'DEMO selection expired. Choose a current synthetic course; no download was made.' });
   }
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    verify() { return run(async () => {}); },
-    open(view: Exclude<GolfView, 'entry' | 'course'>) { return run(async () => { if (!['courses', 'bag', 'gps'].includes(view)) throw Error('Unsupported destination.'); if (state.view !== view) stack.push(view); update({ view }); await visible(); }); },
+    verify() { return run(async () => { if(options.initialView === 'courses' && state.view === 'entry'){stack=['courses'];update({view:'courses'});await visible();} }); },
+    open(view: Exclude<GolfView, 'entry' | 'course'>) { return run(async () => { if (!['courses', 'bag', 'gps'].includes(view)) throw Error('Unsupported destination.'); if(options.initialView === 'courses')stack=view==='courses'?['courses']:['courses',view];else if (state.view !== view) stack.push(view); update({ view }); await visible(); }); },
     selectCourse(choice: SyntheticCourseChoice) {
       return run(async () => {
         if (state.view !== 'courses' || choice.source !== 'synthetic' || !/^DEMO-[A-Za-z0-9-]{1,80}$/.test(choice.id) || !choice.name.trim() || choice.name.length > 120 || !Number.isFinite(choice.expiresAt) || choice.expiresAt <= now() || choice.expiresAt - now() > 600000) throw Error('Only current bounded synthetic selections are enabled.');

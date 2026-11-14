@@ -7,7 +7,7 @@ import { createGolfPermissionAdapter } from './permissions';
 import { createGolfNavigation } from './navigation';
 import { SoulGolfBetaNavigator } from './SoulGolfBetaNavigator';
 import { SoulGolfCourseSelection } from './SoulGolfCourseSelection';
-import { SoulGolfClubhouse } from './SoulGolfClubhouse';
+import { SoulGolfPhotographicHeader } from './SoulGolfPhotographicHeader';
 import { Bag } from './canonical/src/components/Bag';
 import type { Club } from './canonical/src/integration/courseExplorer';
 import { foregroundLocationOwnership } from '../ownedLocation';
@@ -44,7 +44,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, onBack }
     void (async () => {
       try {
         await link.boundary.verify(); if (!active) return;
-        nav = createGolfNavigation({ auth: link.boundary, gps, permission, privateBetaEnabled: () => active && currentMemberId() === memberId, resetCanonicalState() {}, onExit: onBack });
+        nav = createGolfNavigation({ initialView: 'courses', auth: link.boundary, gps, permission, privateBetaEnabled: () => active && currentMemberId() === memberId, resetCanonicalState() {}, onExit: () => { active = false; visibleSource = 'none'; clearWatch(); onBack(); } });
         stopNavigation = nav.subscribe(() => { if (nav?.getSnapshot().view !== 'courses') clearWatch(); });
         await nav.verify(); if (!active || !link.boundary.isCurrent()) return;
         await nav.visibility({ focused: true, foreground: AppState.currentState === 'active' });
@@ -55,7 +55,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, onBack }
     return () => { active = false; stopNavigation?.(); void snapshots.dispose().catch(() => {}); void osmWatch.dispose().catch(() => {}); visibility.remove(); invalidated(); nav?.dispose(); permission.dispose(); gps.dispose(); link.dispose(); };
   }, [memberId, currentMemberId, onBack]);
   return <SafeAreaView style={{ flex: 1, backgroundColor: '#F7F8F5', padding: 12 }}>{runtime ? <SoulGolfBetaNavigator controller={runtime.nav} syntheticOnly privateBetaAvailable onExit={onBack} renderers={{
-    Clubhouse: props => <SoulGolfClubhouse {...props}/>,
+    Header: () => <SoulGolfPhotographicHeader/>,
     CourseExplorer: () => <SoulGolfCourseSelection onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>,
     MyGolfBag: () => <SessionBag auth={runtime.auth}/>,
     GPS: () => <Text accessibilityLiveRegion="polite">Live GPS and STRACKA are disabled. Otterkill OSM Preview uses a virtual start; the separate fictional DEMO uses simulated observations. Neither is verified STRACKA GPS.</Text>,

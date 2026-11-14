@@ -13,15 +13,15 @@
   "packageFiles": [
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaEntry.tsx",
-      "sha256": "c6f7145b2e455bdc756cec430415940a8e6c9115e32d2c73ad0918f7734cb0b7"
+      "sha256": "d4f55d2a16aea641aaae79fee235f7bad8a4d32c0576080cbbf94c62ebfcfbe1"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaNavigator.tsx",
-      "sha256": "f0063d2537c0dfc67e04486e2d809532398f9fe316dc0636a33ea9b59b2aa2c3"
+      "sha256": "74f2ad008e9801eec14252b475554e5b79392f08ca7b4bd21cbcbc7d5401f476"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "4264f298752583d1d755be72d036589a2160d0b9e34d465f1cb0d80a78f3772c"
+      "sha256": "972e1fdc035e757bf7ed2f382f857520ede779fe06e6633be7aa5d817b3cf9ba"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -37,7 +37,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json",
-      "sha256": "a6674fd4c2b7b05eea47bb91e1069e6761171ec4da23960da76805e8bcf0d962"
+      "sha256": "b62dff6501ff191d6a1d797cc1722934ae29dc665d66c8dee74ed472dac9ca41"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/Bag.tsx",
@@ -157,7 +157,7 @@
     },
     {
       "path": "mobile-app/soulgolf/navigation.ts",
-      "sha256": "57797f3a2e5e686ee1329966b08bce6fb49b74a690041ab40876394df4f2be56"
+      "sha256": "c21cae4e716583d04f596f591951060e40d37f1d70078d91db57409513e7d568"
     },
     {
       "path": "mobile-app/soulgolf/ownerPreview.ts",
@@ -189,7 +189,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfCourseSelection.tsx",
-      "sha256": "4eeaab88bb0f63990a4c3bb24f4ab6e240eef2a99b8c95ed570d51ff4062959d"
+      "sha256": "9a90be88ff1e32e3ceaeebdc712d191c4bdf461c87ca4c1bf737f3675b3e08b4"
     },
     {
       "path": "mobile-app/soulgolf/osmWatchSnapshot.ts",
@@ -218,6 +218,10 @@
     {
       "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
       "sha256": "95e51961297f3e88b712f6c0fe1109b87c83d31b9ff53462bab393a85581e316"
+    },
+    {
+      "path": "mobile-app/soulgolf/SoulGolfPhotographicHeader.tsx",
+      "sha256": "59a0ba41f36742696986d5b9f1f0911b0863d045958a6dc73dbb0ad35e2d7337"
     }
   ],
   "requiredHostFiles": [
@@ -447,7 +451,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfNavigatorUI.test.mjs",
-      "sha256": "7256412bd571a923d08bc8404d2c05b9e32f6a0e57f9e6b96d87aafbb448e03f"
+      "sha256": "c034378348fb0e3fd543be78a11418bfafa5f8576fe9c13c43e6287173c9df4d"
     },
     {
       "path": "mobile-app/tests/soulgolfPinnedManifest.test.mjs",
@@ -459,7 +463,7 @@
     },
     {
       "path": "mobile-app/tests/support/golfMountedHost.mjs",
-      "sha256": "e2b53a09f412a46a41872a5dace5821a8195cd04957d8b004ee23c15f259f14c"
+      "sha256": "24a41e28c66a4e321686a10c9f5948343fbee27e0ef096e6d787053e38e5e2ea"
     },
     {
       "path": "mobile-app/tests/support/soulgolfHostHarness.mjs",
@@ -480,6 +484,14 @@
     {
       "path": "mobile-app/tests/golfWatchLanding.swift",
       "sha256": "0791f7162b89516dca69c87f9f412ea714755c14c68e977e2b92756bb292614d"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfDirectEntry.test.mjs",
+      "sha256": "5e33613747d8d3c700fbc007bdc0d8234b0d7336ae8cb8746957127d9a090690"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfPanelScroll.test.mjs",
+      "sha256": "8b38bc8c8b8f60b763b5f66333d0b678d4db695a443100f7658b1044c3d22a50"
     }
   ],
   "harness": {
@@ -642,5 +654,18 @@
     "phoneGPSEnabled": false,
     "presentation": "existing Clubhouse photo cards + approved OSM raster route; synthetic demo separate",
     "watch": "direct idle entry; walking priority; distinct OSM virtual-start estimate protocol, no STRACKA"
+  },
+  "directEntry": {
+    "defaultVerifiedView": "courses",
+    "entryActions": 1,
+    "headerAssetSHA256": "bc57ff0aa575e9a295ecf2b9b8f0aa372cbbdf3e8eccf30b1a9a6c629c736121",
+    "sourceClass": "decorative Clubhouse photo, not map data",
+    "compactRoutes": [
+      "courses",
+      "bag",
+      "gps"
+    ],
+    "rootBack": "Programs",
+    "secondaryBack": "Course Explorer"
   }
 }

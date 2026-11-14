@@ -259,7 +259,7 @@
       "path": "src/components/OtterkillExplorer.tsx",
       "bytes": 13263,
       "sha256": "6a3def8d69a53a5a3b46343d2f3a0d44ca6c812a5cbfe5c072936a7c9ab11e1d",
-      "integratedSha256": "a49034cd7bb022157174ce9525bec04e3c34a29a604ac097bbfd072a067388a1",
+      "integratedSha256": "081e123140a089c6abc1b0fed271dc5f4649e44a9079a61f37128470f887326d",
       "scope": "owner-approved-otterkill-restoration",
       "adaptations": [
         {
@@ -365,6 +365,10 @@
         {
           "before": "if(!p)return;if(mode==='preview'&&placingStart)",
           "after": "if(!p)return;setObservedAt(Date.now());if(mode==='preview'&&placingStart)"
+        },
+        {
+          "before": ">PREMIUM P3 \u00b7 APPROVED OTTERKILL MAPS</Text>",
+          "after": ">{previewOnly?'OTTERKILL OSM \u00b7 INTERIM PREVIEW':'PREMIUM P3 \u00b7 APPROVED OTTERKILL MAPS'}</Text>"
         }
       ]
     },

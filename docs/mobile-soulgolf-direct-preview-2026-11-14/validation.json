@@ -1,0 +1,34 @@
+{
+  "kind": "source-rendered mock-native browser previews; not physical screenshots",
+  "auth": "synthetic existing handler test, no live member sessions",
+  "oneHomeCardAction": true,
+  "initialVerifiedGolfView": "courses",
+  "intermediateLandingRendered": false,
+  "nativeGPSRequests": 0,
+  "homeHeroSourceSHA256": "c7210bea8299454fb39ef97d6c049e443f947581fac9c710d2feafac02ddbbd7",
+  "headerAssetSHA256": "bc57ff0aa575e9a295ecf2b9b8f0aa372cbbdf3e8eccf30b1a9a6c629c736121",
+  "health": "Unavailable source fixtures, no owner data",
+  "results": [
+    {
+      "width": 320,
+      "overflow": false,
+      "photo": true,
+      "holes": 18,
+      "map": true
+    },
+    {
+      "width": 390,
+      "overflow": false,
+      "photo": true,
+      "holes": 18,
+      "map": true
+    },
+    {
+      "width": 430,
+      "overflow": false,
+      "photo": true,
+      "holes": 18,
+      "map": true
+    }
+  ]
+}

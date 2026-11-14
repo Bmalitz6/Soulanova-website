@@ -1,8 +1,9 @@
 // Executes real App/HostScreen handlers with synthetic hooks/native/auth. No device/server session.
 import fs from 'node:fs';
 import path from 'node:path';
+import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
-const root=path.resolve('..','mobile-app');
+const root=fileURLToPath(new URL('../../',import.meta.url));
 export function mountedGolfHarness({development=true,enabled=true,restoredScreens=false,watchTransport=false,owner='11111111-1111-4111-8111-111111111111',user={id:'11111111-1111-4111-8111-111111111111'},projectUrl='https://abcdefghijklmnopqrst.supabase.co',projectRef='abcdefghijklmnopqrst'}={}){
  let current=user,rendering,reader=null,activeState='active';const cache=new Map(),listeners=new Set(),stateListeners=new Set();const calls={verified:0,nativeGPS:0,alerts:[],watch:[]};
  const session=()=>current?{user:current}:null;
@@ -16,8 +17,8 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
  const react={createElement:(type,props,...children)=>({type,props:{...props,children:children.length===1?children[0]:children}}),useState:hook,useRef(value){return hook(()=>({current:value}))[0];},useCallback(fn,deps){const h=rendering,i=h.index++,old=h.cells[i];if(!old||!same(old.deps,deps))h.cells[i]={deps,fn};return h.cells[i].fn;},useEffect(fn,deps){const h=rendering,i=h.index++,old=h.cells[i];if(!old||!same(old.deps,deps)){h.cells[i]={deps,cleanup:old?.cleanup};h.pending.push(()=>{h.cells[i].cleanup?.();h.cells[i].cleanup=fn();});}},useSyncExternalStore(_subscribe,snapshot){return snapshot();}};
  function same(a,b){return a&&b&&a.length===b.length&&a.every((v,i)=>v===b[i]);}
  const native={NativeModules:watchTransport?{SoulWalkWatchConnectivityModule:{async sendGolfDemo(payload){calls.watch.push(payload);return{accepted:true};}}}:{},Platform:{OS:'ios'},StyleSheet:{create:x=>x},AppState:{get currentState(){return activeState;},addEventListener(_event,fn){stateListeners.add(fn);return{remove(){stateListeners.delete(fn);}};}},Alert:{alert(...args){calls.alerts.push(args);}}};
- for(const name of ['View','Text','ScrollView','TouchableOpacity','ImageBackground','StatusBar','SafeAreaView','Pressable'])native[name]=name;
- const actual=['soulgolf/SoulGolfCourseSelection.tsx','soulgolf/SoulGolfClubhouse.tsx','soulgolf/osmWatchSnapshot.ts','soulgolf/watchDemo.ts','soulgolf/watchDemoNative.ts','soulgolf/watchSnapshot.ts','App.tsx','soulgolf/SoulGolfHostScreen.tsx','soulgolf/SoulGolfBetaNavigator.tsx','soulgolf/SoulGolfBetaEntry.tsx','soulgolf/ownerPreview.ts','soulgolf/hostCheckpoint.ts','soulgolf/integration.ts','soulgolf/navigation.ts','soulgolf/permissions.ts','soulgolf/programOrder.ts','programLineup.ts','yogaNavigation.ts','chairYogaOwnerGate.ts'];
+ for(const name of ['View','Text','ScrollView','TouchableOpacity','ImageBackground','Image','StatusBar','SafeAreaView','Pressable'])native[name]=name;
+ const actual=['soulgolf/SoulGolfPhotographicHeader.tsx','soulgolf/SoulGolfCourseSelection.tsx','soulgolf/SoulGolfClubhouse.tsx','soulgolf/osmWatchSnapshot.ts','soulgolf/watchDemo.ts','soulgolf/watchDemoNative.ts','soulgolf/watchSnapshot.ts','App.tsx','soulgolf/SoulGolfHostScreen.tsx','soulgolf/SoulGolfBetaNavigator.tsx','soulgolf/SoulGolfBetaEntry.tsx','soulgolf/ownerPreview.ts','soulgolf/hostCheckpoint.ts','soulgolf/integration.ts','soulgolf/navigation.ts','soulgolf/permissions.ts','soulgolf/programOrder.ts','programLineup.ts','yogaNavigation.ts','chairYogaOwnerGate.ts'];
  function marker(name){return Object.defineProperty(()=>null,'name',{value:name});}
  function load(file){if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);const source=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
  const require=request=>{
@@ -33,8 +34,9 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
   if(request.endsWith('ownedLocation'))return{foregroundLocationOwnership:{acquireGolfForeground(){calls.nativeGPS++;return null;}}};
   if(!restoredScreens&&request.endsWith('SoulGolfCourseSelection'))return{SoulGolfCourseSelection:marker('SoulGolfCourseSelection')};
   if(!restoredScreens&&request.endsWith('SoulGolfClubhouse'))return{SoulGolfClubhouse:marker('SoulGolfClubhouse')};
+  if(request.includes('canonical/src/components/ui'))return{editorialFont:'Georgia'};
   if(request.includes('canonical/src/components/Premium'))return{CountryClubHero:marker('CountryClubHero'),PhotoFeature:marker('PhotoFeature')};
-  if(request.includes('canonical/src/theme/assets'))return{premiumImages:{fairway:'approved-fairway',bag:'approved-bag',tee:'approved-tee'}};
+  if(request.includes('canonical/src/theme/assets'))return{brandLogo:'approved-logo',premiumImages:{hero:'approved-hero',fairway:'approved-fairway',bag:'approved-bag',tee:'approved-tee'}};
   if(request.includes('canonical/src/components/OtterkillExplorer'))return{OtterkillExplorer:marker('OtterkillExplorer')};
   if(request.includes('canonical/src/data/otterkill/course'))return{offlineOtterkill:{id:'owner-export:otterkill:10916',tees:[],holes:Array.from({length:18},(_,i)=>({number:i+1})),demo:false}};
   if(request.includes('canonical/src/integration/courseExplorerSynthetic'))return{CourseGroupDemo:marker('CourseGroupDemo')};
