@@ -491,7 +491,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfOSMRestoration.test.mjs",
-      "sha256": "c7f85abc2fd1dcdfb03fb34659ca743fadd767e1964ffe413eb85264f7d2ffae"
+      "sha256": "dad85cdb3f9634f9d1e439852c103b85ef49b702f177520d3b9ef879fad6fe81"
     },
     {
       "path": "mobile-app/tests/golfWatchLanding.swift",

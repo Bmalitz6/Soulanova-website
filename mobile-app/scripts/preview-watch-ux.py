@@ -20,9 +20,9 @@ struct LegacyWorkout {
  let activeCalories:Double?=nil
  let status="Ready to walk"
  let cleaningUp=false
- func start() async {} 
- func pause() {} 
- func resume() {} 
+ func start() async {}
+ func pause() {}
+ func resume() {}
  func finish() {}
 }
 struct LegacyGolf {

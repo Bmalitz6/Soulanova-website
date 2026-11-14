@@ -23,7 +23,7 @@ function render(n,inText=false){if(n===null||n===undefined||typeof n==='boolean'
  if(n.type==='ImageBackground')s+=`background-image:url(${uri(p.source)});background-size:cover;background-position:center;`;
  if(n.type==='LinearGradient')s+=`background-image:linear-gradient(to bottom,${p.colors.map((c,i)=>c+' '+(p.locations?.[i]??i/(p.colors.length-1))*100+'%').join(',')});`;
  s+=css(p.style);if(p.testID)attrs+=' data-testid="'+esc(p.testID)+'"';if(p.accessibilityLabel)attrs+=' aria-label="'+esc(p.accessibilityLabel)+'"';
- 
+
  if(n.type==='ScrollView'&&p.horizontal){return`<div${attrs} style="${s};flex-direction:row;overflow-x:auto;overflow-y:hidden"><div style="display:flex;flex-direction:row;${css(p.contentContainerStyle)}">${render(p.children)}</div></div>`;}
  if(n.type==='ScrollView'){attrs+=' data-scroll="true"';return`<div${attrs} style="${s};overflow-y:auto;overflow-x:hidden"><div style="display:flex;flex-direction:column;flex-shrink:0;${css(p.contentContainerStyle)}">${render(p.children)}</div></div>`;}
  return`<${tag}${attrs} style="${s}">${n.type==='Image'?'':render(p.children,n.type==='Text'||inText)}</${tag}>`;
