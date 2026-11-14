@@ -1,0 +1,76 @@
+{
+  "status": "BLOCKED_BEFORE_PROVISIONING",
+  "sourceCandidate": "d7c463d53bf7c0a0a79a0e6a53c41a25b9553f36",
+  "ownerAuthorization": {
+    "oneDropletBaseUSDPerMonth": 6,
+    "applicableTaxAndStandardTransferOverageApproved": true,
+    "paidExtrasApproved": false,
+    "syntheticOnly": true,
+    "deviceInstallApproved": false,
+    "authorizationRetained": true
+  },
+  "secureAccess": {
+    "officialDoctlVersion": "2.5.0",
+    "officialArchiveSHA256": "fffb8586febfc9abb582ac18ca1a6431f69bc282fe92ff33546e0f1b1f7fa0b8",
+    "checksumVerified": true,
+    "globalPATHChanged": false,
+    "browserOAuthSucceeded": true,
+    "context": "soulanova-development",
+    "privateConfigMode": "0600",
+    "tokensPrintedOrCommitted": false
+  },
+  "providerPreflight": {
+    "accountStatus": "warning",
+    "dropletLimit": 3,
+    "accountNotice": "Your team has created the maximum allowed number of Droplets. Please resolve this on the control panel.",
+    "sizeReadSucceeded": false,
+    "inventoryReadSucceeded": true,
+    "existingDropletCount": 0,
+    "dedicatedCandidateMatches": []
+  },
+  "pricing": {
+    "publicPublishedBaseUSDPerMonth": 6,
+    "authenticatedSizeAndRegionQuoteVerified": false,
+    "source": "https://www.digitalocean.com/pricing/droplets"
+  },
+  "DNS": {
+    "proposedHostname": "golf-dev.soulanova.com",
+    "authoritativeNameservers": [
+      "dns1.registrar-servers.com",
+      "dns2.registrar-servers.com"
+    ],
+    "provider": "Namecheap",
+    "dnsControlConfirmed": false,
+    "recordsModified": false
+  },
+  "deploymentArchive": {
+    "sha256": "f3702a3944647223f086c7e368e1b8d14166127fc1b7f52f090bcce17391f863",
+    "fileCount": 16,
+    "integrityVerified": true,
+    "privateMode": "0600",
+    "uploaded": false
+  },
+  "performed": {
+    "creationRequests": 0,
+    "resourcesCreated": 0,
+    "resourcesDeleted": 0,
+    "newCharges": 0,
+    "providerSTRACKACalls": 0,
+    "DNSChanges": 0,
+    "certificatesIssued": 0,
+    "nativeBuildsOrInstalls": 0,
+    "ProductionChanges": 0,
+    "MetroRestarts": 0
+  },
+  "remoteChecks": {
+    "health": "NOT TESTED: host not provisioned",
+    "certificateTrust": "NOT TESTED: host not provisioned",
+    "installationEnrollment": "NOT TESTED: host not provisioned",
+    "signatureValidation": "NOT TESTED: host not provisioned",
+    "replayDenial": "NOT TESTED: host not provisioned",
+    "noStore": "NOT TESTED: host not provisioned",
+    "failureHandling": "NOT TESTED: host not provisioned"
+  },
+  "priorLocalValidation": "417/417 JS, TS/lint/exports/native SDK evidence retained for unchanged runtime; not rerun",
+  "ownerAction": "Resolve the DigitalOcean Control Panel account/quota notice (warning despite zero visible Droplets), confirm correct team and account eligibility/size visibility; confirm access to Namecheap DNS. No deletion of other servers or new spending approval requested."
+}
