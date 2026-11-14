@@ -1,3 +1,4 @@
+import { premiumStyles } from './design/styles';
 import { soulSafeLocation } from './ownedLocation';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,Linking,Share,StyleSheet,Text,TouchableOpacity,View,AppState} from 'react-native';
@@ -117,4 +118,4 @@ export default function SoulSafe(){
   <Text style={styles.note}>Background sharing uses Freestyle GPS while the workout is active and not paused. Guided walks and sharing outside active Freestyle workouts currently require the screen to be open. It does NOT automatically notify contacts or detect falls. Location accuracy, internet service and battery affect updates. Do not rely on it for emergency rescue.</Text>
  </View>
 }
-const styles=StyleSheet.create({card:{backgroundColor:'#FFFFFF',borderRadius:20,borderWidth:1,borderColor:'#DCE8E2',padding:18,marginTop:16},title:{fontSize:21,fontWeight:'800',color:'#173238'},note:{color:'#697F76',fontSize:13,lineHeight:19,marginTop:10},button:{backgroundColor:TEAL,borderRadius:12,padding:15,alignItems:'center',marginTop:14},buttonText:{fontSize:15,fontWeight:'800',color:'#FFFFFF'},sos:{backgroundColor:'#9B3232'}});
+const styles=StyleSheet.create(premiumStyles({card:{backgroundColor:'#FFFFFF',borderRadius:20,borderWidth:1,borderColor:'#DCE8E2',padding:18,marginTop:16},title:{fontSize:21,fontWeight:'800',color:'#173238'},note:{color:'#697F76',fontSize:13,lineHeight:19,marginTop:10},button:{backgroundColor:TEAL,borderRadius:12,padding:15,alignItems:'center',marginTop:14},buttonText:{fontSize:15,fontWeight:'800',color:'#FFFFFF'},sos:{backgroundColor:'#9B3232'}},{"card":"surface","title":"section","note":"caption","button":"secondary","buttonText":"secondaryText"}));

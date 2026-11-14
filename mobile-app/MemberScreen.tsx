@@ -1,3 +1,4 @@
+import { premiumStyles } from './design/styles';
 import React, {useState} from 'react';
 import {ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
@@ -50,7 +51,7 @@ export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications
   </ScrollView>
  </KeyboardAvoidingView>;
 }
-const styles=StyleSheet.create({
+const styles=StyleSheet.create(premiumStyles({
  root:{flex:1,backgroundColor:'#F7F8F5'},
  content:{paddingHorizontal:24,paddingTop:Platform.OS==='ios'?78:55,paddingBottom:40},
  back:{fontSize:16,color:'#086B63',fontWeight:'700',marginBottom:26},
@@ -62,4 +63,4 @@ const styles=StyleSheet.create({
  buttonText:{color:'white',fontWeight:'800',fontSize:16},
  settingsLink:{backgroundColor:'white',borderWidth:1,borderColor:'#D9E7E1',borderRadius:12,paddingHorizontal:14,paddingVertical:13,marginBottom:16,flexDirection:'row',alignItems:'center',gap:10},
  settingsLinkText:{flex:1,color:'#086B63',fontWeight:'800',fontSize:14}
-});
+},{"heading":"title","info":"body","back":"backLink","input":"input","button":"primary","buttonText":"primaryText","settingsLink":"surface"}));

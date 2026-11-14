@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import {ProgramHero,StatusPill} from './design/ProgramHero';
+import {colors,radii,typography} from './design/tokens';
+import {displayFont} from './design/styles';
 import {
   CHAIR_YOGA_LEVELS,
   CHAIR_YOGA_PLAYBACK_AVAILABLE,
@@ -10,13 +13,15 @@ import {
 } from './yogaMobileCatalog';
 
 type Props = { onBack: () => void };
-const TEAL = '#086B63';
-const DARK = '#173238';
-const MUTED = '#52685D';
+const TEAL = colors.teal;
+const DARK = colors.ink;
+const MUTED = colors.muted;
+const levelVisual={beginner:{color:colors.teal,icon:'leaf-outline'},intermediate:{color:colors.blue,icon:'layers-outline'},advanced:{color:colors.plum,icon:'sparkles-outline'}} as const;
 
 export default function YogaDiscoveryScreen({ onBack }: Props) {
   const [selectedLevel, setSelectedLevel] = useState<YogaLevelId>('beginner');
   const [expandedWorkout, setExpandedWorkout] = useState<string | null>(null);
+  const visual=levelVisual[selectedLevel];
   const level = CHAIR_YOGA_LEVELS.find(item => item.id === selectedLevel) ?? CHAIR_YOGA_LEVELS[0];
 
   return (
@@ -26,14 +31,8 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
           <Ionicons name="arrow-back" size={21} color={TEAL} />
           <Text style={styles.backText}>Programs</Text>
         </TouchableOpacity>
-        <Text style={styles.eyebrow}>SOULANOVA YOGA</Text>
-        <Text accessibilityRole="header" style={styles.title}>Chair Yoga with Miriam</Text>
-        <Text style={styles.description}>Find your pace. Explore 36 workouts across three levels.</Text>
-
-        <View accessibilityRole="summary" style={styles.notice}>
-          <Ionicons name="information-circle-outline" size={17} color={TEAL} />
-          <Text style={styles.noticeText}>Videos coming soon · browse movements below.</Text>
-        </View>
+        <ProgramHero title="Chair Yoga with Miriam" eyebrow="SOULANOVA · FIND YOUR EVERYDAY EASE" description="36 thoughtful workouts. Find your pace, one movement at a time."/>
+        <StatusPill label="Videos coming soon · explore the movements"/>
 
         <View accessibilityRole="tablist" style={styles.levelTabs}>
           {CHAIR_YOGA_LEVELS.map(item => (
@@ -43,16 +42,17 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
               accessibilityState={{ selected: selectedLevel === item.id }}
               accessibilityLabel={`${item.name}, ${item.workouts.length} workouts`}
               onPress={() => { setSelectedLevel(item.id); setExpandedWorkout(null); }}
-              style={[styles.levelTab, selectedLevel === item.id && styles.levelTabSelected]}
+              style={[styles.levelTab, selectedLevel === item.id && {borderColor:levelVisual[item.id].color,backgroundColor:colors.mist}]}
             >
-              <Text style={[styles.levelTabText, selectedLevel === item.id && styles.levelTabTextSelected]}>{item.name}</Text>
-              <Text style={[styles.levelCount, selectedLevel === item.id && styles.levelCountSelected]}>{item.workouts.length} workouts</Text>
+              <Ionicons name={levelVisual[item.id].icon} size={19} color={levelVisual[item.id].color}/>
+              <Text style={[styles.levelTabText,{color:levelVisual[item.id].color}]}>{item.name}</Text>
+              <Text style={styles.levelCount}>{item.workouts.length} workouts</Text>
             </TouchableOpacity>
           ))}
         </View>
 
         <View style={styles.levelSummary}>
-          <Text style={styles.levelTitle}>{level.name}</Text>
+          <View style={styles.levelHeading}><View style={[styles.levelMark,{backgroundColor:visual.color}]}/><Text style={styles.levelTitle}>{level.name}</Text></View>
           <Text style={styles.levelDescription}>{levelProgressionCopy(level.id)}</Text>
           <Text style={styles.levelDetail}>12 workouts · 12 ordered movements each</Text>
         </View>
@@ -66,16 +66,16 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
               accessibilityState={{ expanded }}
               accessibilityLabel={`${index + 1}. ${workout.title}. 12 movements. ${expanded ? 'Hide' : 'Show'} movement order`}
               onPress={() => setExpandedWorkout(expanded ? null : workout.id)}
-              style={styles.workoutCard}
+              style={[styles.workoutCard,{borderLeftColor:visual.color},expanded&&styles.workoutExpanded]}
             >
               <View style={styles.workoutHeading}>
-                <View style={styles.number}><Text style={styles.numberText}>{String(index + 1).padStart(2, '0')}</Text></View>
+                <View style={[styles.number,{backgroundColor:colors.mist}]}><Text style={[styles.numberText,{color:visual.color}]}>{String(index + 1).padStart(2, '0')}</Text></View>
                 <View style={styles.workoutCopy}>
                   <Text style={styles.workoutTitle}>{workout.title}</Text>
                   <Text style={styles.workoutEmphasis}>{workout.emphasis}</Text>
-                  <Text style={styles.workoutMeta}>12 movements · {level.loopCount} loops each · playback coming soon</Text>
+                  <Text style={styles.workoutMeta}>12 movements · {level.loopCount} loops each</Text>
                 </View>
-                <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={20} color={TEAL} />
+                <View style={styles.expandIcon}><Ionicons name={expanded ? 'remove' : 'add'} size={18} color={visual.color}/></View>
               </View>
               {expanded && (
                 <View style={styles.sequence}>
@@ -106,28 +106,28 @@ const styles = StyleSheet.create({
   description: { color: MUTED, fontSize: 14, lineHeight: 21, marginTop: 6, marginBottom: 12 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#E8F2EE', marginBottom: 12 },
   noticeText: { flex: 1, color: DARK, fontSize: 13, lineHeight: 19, fontWeight: '600' },
-  levelTabs: { flexDirection: 'row', gap: 7, marginBottom: 16 },
-  levelTab: { flex: 1, minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: '#DFEAE4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  levelTabs: { flexDirection: 'row', gap: 7, marginBottom: 20 },
+  levelTab: { flex: 1, minHeight: 68, gap:4, paddingVertical:10, borderRadius: radii.control, borderWidth: 1, borderColor: '#DFEAE4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   levelTabSelected: { backgroundColor: TEAL, borderColor: TEAL },
-  levelTabText: { color: DARK, fontSize: 12, fontWeight: '800' },
+  levelTabText: { color: DARK, fontSize: 12, fontWeight: '700',textAlign:'center',maxWidth:'100%',flexShrink:1 },
   levelTabTextSelected: { color: '#FFFFFF' },
   levelCount: { color: MUTED, fontSize: 10, marginTop: 4 },
   levelCountSelected: { color: '#D9F0E9' },
   levelSummary: { marginBottom: 12, paddingHorizontal: 2 },
-  levelTitle: { color: DARK, fontSize: 18, fontWeight: '800' },
+  levelHeading:{flexDirection:'row',gap:8,alignItems:'center'},levelMark:{width:4,height:21,borderRadius:2},levelTitle: { color: DARK, fontFamily:displayFont,fontSize:23,lineHeight:29,fontWeight:'500' },
   levelDescription: { color: TEAL, fontSize: 13, lineHeight: 19, marginTop: 3 },
   levelDetail: { color: MUTED, fontSize: 11, marginTop: 4 },
-  workoutCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E0E9E3', padding: 11, marginBottom: 8 },
-  workoutHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  workoutCard: { backgroundColor: '#FFFFFF', borderRadius:radii.card,borderWidth:1,borderLeftWidth:3,borderColor:colors.line,padding:14,marginBottom:10 },
+  workoutExpanded:{backgroundColor:'#FFFEFA'},expandIcon:{width:28,height:28,borderRadius:14,backgroundColor:colors.mist,alignItems:'center',justifyContent:'center'},workoutHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   number: { width: 30, height: 30, borderRadius: 12, backgroundColor: '#E8F2EE', alignItems: 'center', justifyContent: 'center' },
   numberText: { color: TEAL, fontWeight: '800', fontSize: 12 },
   workoutCopy: { flex: 1, gap: 3 },
-  workoutTitle: { color: DARK, fontSize: 13, lineHeight: 18, fontWeight: '800' },
-  workoutEmphasis: { color: MUTED, fontSize: 11, lineHeight: 16 },
+  workoutTitle: { color: DARK, fontSize:15,lineHeight:21,fontWeight:'600' },
+  workoutEmphasis: { color: MUTED, ...typography.caption },
   workoutMeta: { color: TEAL, fontSize: 10, lineHeight: 15, fontWeight: '700' },
-  sequence: { marginTop: 12, borderTopWidth: 1, borderTopColor: '#E8EEEA', paddingTop: 6 },
-  movementRow: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: '#F0F3F0' },
+  sequence: { marginTop:14,padding:12,borderRadius:radii.control,backgroundColor:colors.mist },
+  movementRow: { minHeight:40, flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor:colors.line },
   movementNumber: { width: 24, color: TEAL, fontSize: 10, fontWeight: '800' },
-  movementName: { flex: 1, color: DARK, fontSize: 12, lineHeight: 18 },
+  movementName: { flex: 1, color: DARK, fontSize:13,lineHeight:20,paddingVertical:7 },
   footerNote: { color: MUTED, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 9, paddingHorizontal: 8 },
 });

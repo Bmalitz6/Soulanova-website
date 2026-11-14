@@ -49,5 +49,5 @@ test('Yoga selectors remain accessible and compact, with videos unavailable',asy
  const h=mountedGolfHarness();const view=h.renderer(h.module('YogaDiscoveryScreen.tsx').default,{onBack(){}});await view.flush();
  const tabs=nodes(view.tree).filter(n=>n.props?.accessibilityRole==='tab');assert.equal(tabs.length,3);
  for(const tab of tabs){assert.ok(tab.props.style[0].minHeight>=44);assert.ok(tab.props.style[0].minHeight<70);}
- assert.match(copy(view.tree),/Videos coming soon/);assert.doesNotMatch(copy(view.tree),/movement media remains under review/);view.dispose();h.app.dispose();
+ assert.match(nodes(view.tree).find(n=>n.type?.name==='StatusPill').props.label,/Videos coming soon/);assert.doesNotMatch(copy(view.tree),/movement media remains under review/);view.dispose();h.app.dispose();
 });

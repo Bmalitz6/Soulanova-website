@@ -581,11 +581,11 @@ struct SoulWalkWatchView: View {
                 case .ready:
                     Button("Start Walk") { Task { await workout.start() } }.tint(teal)
                 case .active:
-                    Button("Pause") { workout.pause() }.tint(.orange)
-                    Button("Finish") { workout.finish() }.tint(.red)
+                    SoulWatchAction(title:"Pause",symbol:"pause.fill",tint:.orange) { workout.pause() }
+                    SoulWatchAction(title:"Finish",symbol:"stop.fill",tint:.red) { workout.finish() }
                 case .paused:
-                    Button("Resume") { workout.resume() }.tint(teal)
-                    Button("Finish") { workout.finish() }.tint(.red)
+                    SoulWatchAction(title:"Resume",symbol:"play.fill",tint:teal) { workout.resume() }
+                    SoulWatchAction(title:"Finish",symbol:"stop.fill",tint:.red) { workout.finish() }
                 case .starting, .recovering, .pausing, .resuming, .finishing:
                     ProgressView().accessibilityLabel(workout.state.rawValue)
                 case .completed:
@@ -653,11 +653,16 @@ final class SoulWalkApplicationDelegate: NSObject, WKApplicationDelegate {
 
 // BEGIN SOURCE-RENDERED WATCH PRESENTATION
 // Stateless views shared with the local macOS SwiftUI screenshot renderer. No connectivity or workout side effects.
+enum SoulWatchStyle {
+    static let accent=Color(red:0.30,green:0.83,blue:0.69)
+    static let controlRadius:CGFloat=14
+    static let minimumTouch:CGFloat=46
+}
 struct GolfWatchDashboardContent: View {
     let display: GolfWatchPresentation
     let onSoulWalk: () -> Void
     let onDetails: () -> Void
-    private let accent = Color(red: 0.30, green: 0.83, blue: 0.69)
+    private let accent = SoulWatchStyle.accent
     var body: some View {
         VStack(spacing: 0) {
             brand.padding(.horizontal, 10)
@@ -686,7 +691,7 @@ struct GolfWatchDashboardContent: View {
                     Text("Choose a course on your iPhone.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     if display.hasObservation { Text(display.statusLabel).font(.system(size: 10)).foregroundStyle(.orange) }
                 }
-                Button(action: onSoulWalk) { HStack { Image(systemName: "figure.walk"); Text("SoulWalk"); Spacer(); Image(systemName: "chevron.right").font(.caption2) }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).frame(minHeight: 44).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13)) }.buttonStyle(.plain)
+                SoulWatchModePicker(golfSelected:true,onGolf:{},onWalk:onSoulWalk)
             }.padding(.horizontal, 10).padding(.bottom, 8)
             }
         }.background(Color.black).foregroundStyle(.white)
@@ -705,22 +710,70 @@ struct SoulWalkReadyContent: View {
     let onStart: () -> Void
     let onGolf: () -> Void
     let onMusic: () -> Void
-    private let accent = Color(red: 0.30, green: 0.83, blue: 0.69)
+    private let accent = SoulWatchStyle.accent
     var body: some View {
         ScrollView {
-            VStack(spacing: 10) {
-                HStack { Text("SOULWALK").font(.system(size: 12, weight: .bold)).tracking(1.4); Spacer(); Image(systemName: "figure.walk").foregroundStyle(accent) }
+            VStack(spacing: 9) {
+                HStack {
+                    Text("SOULWALK").font(.system(size: 12, weight: .bold)).tracking(1.4)
+                    Spacer()
+                    Button(action:onMusic) { Image(systemName:"music.note").font(.system(size:16)).frame(width:44,height:44) }.buttonStyle(.plain).accessibilityLabel("Music")
+                }
                 Text("Ready to walk?").font(.system(size: 20, weight: .semibold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
                 Text("Move at your own pace.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: onStart) { Label("Start Walk", systemImage: "play.fill").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 48).background(accent, in: RoundedRectangle(cornerRadius: 15)).foregroundStyle(.black) }.buttonStyle(.plain)
-                HStack(spacing: 8) {
-                    #if DEBUG
-                    Button(action: onGolf) { Label("Golf", systemImage: "flag").font(.system(size: 11)).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
-                    #endif
-                    Button(action: onMusic) { Label("Music", systemImage: "music.note").font(.system(size: 11)).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
-                }.background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
-            }.padding(.horizontal, 10).padding(.vertical, 8)
+                SoulWatchAction(title:"Start Walk",symbol:"figure.walk",tint:accent,onPress:onStart)
+                #if DEBUG
+                SoulWatchModePicker(golfSelected:false,onGolf:onGolf,onWalk:{})
+                #endif
+            }.padding(.horizontal, 10).padding(.bottom, 8)
         }.background(Color.black).foregroundStyle(.white)
+    }
+}
+
+/// Read-only mode navigation; callbacks never start workouts or acquire location.
+struct SoulWatchModePicker: View {
+    let golfSelected: Bool
+    let onGolf: () -> Void
+    let onWalk: () -> Void
+    var body: some View {
+        HStack(spacing:7) {
+            SoulWatchModeButton(title:"Golf",symbol:"flag.fill",selected:golfSelected,onPress:onGolf)
+            SoulWatchModeButton(title:"SoulWalk",symbol:"figure.walk",selected:!golfSelected,onPress:onWalk)
+        }
+    }
+}
+struct SoulWatchModeButton: View {
+    let title:String
+    let symbol:String
+    let selected:Bool
+    let onPress:()->Void
+    private let accent=SoulWatchStyle.accent
+    @ScaledMetric(relativeTo:.caption) private var labelSize:CGFloat=11
+    @ScaledMetric(relativeTo:.caption) private var iconSize:CGFloat=17
+    var body: some View {
+        Button(action:onPress) {
+            VStack(spacing:4) {
+                Image(systemName:symbol).font(.system(size:iconSize,weight:.medium))
+                Text(title).font(.system(size:labelSize,weight:.semibold)).lineLimit(1).minimumScaleFactor(0.85)
+            }.padding(.vertical,6).frame(maxWidth:.infinity,minHeight:SoulWatchStyle.minimumTouch)
+                .foregroundStyle(selected ? accent : Color.white)
+                .background(selected ? accent.opacity(0.16) : Color.white.opacity(0.07),in:RoundedRectangle(cornerRadius:SoulWatchStyle.controlRadius))
+                .overlay(RoundedRectangle(cornerRadius:SoulWatchStyle.controlRadius).stroke(selected ? accent.opacity(0.5) : Color.white.opacity(0.12),lineWidth:1))
+        }.buttonStyle(.plain).accessibilityLabel(title).accessibilityValue(selected ? "Current mode" : "Open \(title)").accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+struct SoulWatchAction: View {
+    let title:String
+    let symbol:String
+    let tint:Color
+    let onPress:()->Void
+    @ScaledMetric(relativeTo:.body) private var labelSize:CGFloat=14
+    var body: some View {
+        Button(action:onPress) {
+            Label(title,systemImage:symbol).font(.system(size:labelSize,weight:.semibold))
+                .frame(maxWidth:.infinity,minHeight:SoulWatchStyle.minimumTouch)
+                .foregroundStyle(.black).background(tint,in:RoundedRectangle(cornerRadius:15))
+        }.buttonStyle(.plain).accessibilityLabel(title)
     }
 }
 // END SOURCE-RENDERED WATCH PRESENTATION

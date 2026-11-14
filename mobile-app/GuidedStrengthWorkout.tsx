@@ -1,3 +1,4 @@
+import { premiumStyles } from './design/styles';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AppState,
@@ -996,7 +997,7 @@ function formatClock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(premiumStyles({
   safe: { flex: 1, backgroundColor: BG },
   page: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 38 },
   header: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 15 },
@@ -1075,4 +1076,4 @@ const styles = StyleSheet.create({
   summaryLabel: { color: MUTED, fontSize: 12 },
   summaryValue: { color: INK, fontSize: 13, fontWeight: '800' },
   summaryNote: { color: MUTED, fontSize: 10, lineHeight: 15, marginTop: 12 },
-});
+},{"title":"title","subtitle":"body","backButton":"back","backText":"backLabel","sectionTitle":"section","guidanceCard":"softSurface","equipmentCard":"surface","primaryButton":"primary","primaryButtonText":"primaryText","summaryCard":"surface"}));

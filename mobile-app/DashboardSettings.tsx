@@ -1,3 +1,4 @@
+import { premiumStyles } from './design/styles';
 import React,{useState} from 'react';
 import {Modal,SafeAreaView,ScrollView,StyleSheet,Switch,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import {HEALTH_CARDS,GOAL_LIMITS,defaultDashboardPreferences,moveDashboardCard,type DashboardPreferences,type DashboardGoalKey} from './dashboardPreferences';
@@ -44,7 +45,7 @@ export default function DashboardSettings({preferences,goals,onClose,onSave}:Pro
   </ScrollView></SafeAreaView>
  </Modal>;
 }
-const styles=StyleSheet.create({
+const styles=StyleSheet.create(premiumStyles({
  safe:{flex:1,backgroundColor:'#F7F8F5'},content:{padding:20,gap:12},
  title:{flex:1,color:'#173238',fontSize:22,fontWeight:'800'},heading:{color:'#173238',fontSize:17,fontWeight:'800',marginTop:12},
  row:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:6},flex:{flex:1},
@@ -53,4 +54,4 @@ const styles=StyleSheet.create({
  control:{minWidth:44,minHeight:44,justifyContent:'center',alignItems:'center'},action:{color:'#086B63',fontSize:16,fontWeight:'700'},disabled:{color:'#B4C3BA'},
  input:{width:92,borderWidth:1,borderColor:'#C6D7CA',borderRadius:10,padding:10,textAlign:'right',color:'#173238',backgroundColor:'white'},
  save:{padding:16,borderRadius:16,backgroundColor:'#086B63',alignItems:'center',marginVertical:12},saveText:{color:'white',fontWeight:'800'},
-});
+},{"title":"title","heading":"section","row":"surface","note":"caption","input":"input","save":"primary","saveText":"primaryText","unitButton":"tab","control":"tab"}));

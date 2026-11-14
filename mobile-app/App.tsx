@@ -22,6 +22,7 @@ import { visibleYogaProgramCards } from './yogaNavigation';
 import SoulStretchScreen from './SoulStretchScreen';
 import DashboardScreen from './DashboardScreen';
 import HomeHero from './HomeHero';
+import {colors as brandColors} from './design/tokens';
 import { premiumImages } from './soulgolf/canonical/src/theme/assets';
 import { editorialFont } from './soulgolf/canonical/src/components/ui';
 import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
@@ -33,9 +34,9 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 
-const TEAL = '#086B63';
-const DARK = '#173238';
-const BG = '#F7F8F5';
+const TEAL = brandColors.teal;
+const DARK = brandColors.ink;
+const BG = brandColors.canvas;
 
 const images = {
   walk: 'https://images.unsplash.com/photo-1476480862126-209bfaa8edc8?w=900&q=85',

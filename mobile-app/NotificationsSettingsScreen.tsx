@@ -1,3 +1,4 @@
+import { premiumStyles } from './design/styles';
 import React, { useEffect, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -178,7 +179,7 @@ export default function NotificationsSettingsScreen({ memberId, onBack }: { memb
   </ScrollView>;
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(premiumStyles({
   root: { flex: 1, backgroundColor: '#F7F8F5' }, content: { padding: 20, paddingTop: 58, paddingBottom: 42 },
   back: { flexDirection: 'row', alignItems: 'center', gap: 3, marginBottom: 25 }, backText: { fontSize: 15, color: TEAL, fontWeight: '700' },
   eyebrow: { fontSize: 10, letterSpacing: 1.8, fontWeight: '800', color: TEAL }, title: { color: INK, fontWeight: '800', fontSize: 29, marginTop: 8 }, intro: { fontSize: 14, lineHeight: 21, color: MUTED, marginTop: 8, marginBottom: 13 },
@@ -187,6 +188,6 @@ const styles = StyleSheet.create({
   card: { backgroundColor: 'white', borderColor: '#DFEAE4', borderWidth: 1, padding: 15, borderRadius: 16, marginBottom: 10 }, mealCard: { backgroundColor: 'white', borderColor: '#DFEAE4', borderWidth: 1, padding: 14, borderRadius: 15, marginBottom: 9 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 }, rowText: { flex: 1 }, cardTitle: { color: INK, fontSize: 15, fontWeight: '800' }, cardNote: { color: MUTED, fontSize: 12, lineHeight: 17, marginTop: 3 },
   fieldLabel: { color: INK, fontSize: 12, fontWeight: '700', marginTop: 12, marginBottom: 7 }, timeInput: { borderWidth: 1, borderColor: '#DCE7E1', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: INK, width: '100%', maxWidth: 150, backgroundColor: '#FBFCFA' },
-  days: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 }, day: { width: 34, height: 34, alignItems: 'center', justifyContent: 'center', borderRadius: 17, backgroundColor: '#EFF3F0' }, daySelected: { backgroundColor: TEAL }, dayLabel: { color: MUTED, fontSize: 12, fontWeight: '800' }, dayLabelSelected: { color: 'white' },
+  days: { flexDirection: 'row', flexWrap:'wrap', gap:6, marginTop:4 }, day: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: '#EFF3F0' }, daySelected: { backgroundColor: TEAL }, dayLabel: { color: MUTED, fontSize: 12, fontWeight: '800' }, dayLabelSelected: { color: 'white' },
   hint: { color: MUTED, fontSize: 11, marginTop: 5 }, quietRow: { flexDirection: 'row', gap: 10 }, notice: { padding: 15, borderRadius: 14, backgroundColor: '#FFF7E8', marginVertical: 9 }, footer: { color: MUTED, fontSize: 11, lineHeight: 17, marginTop: 13 }, note: { color: MUTED, padding: 20 },
-});
+},{"title":"title","intro":"body","back":"back","backText":"backLabel","card":"surface","mealCard":"surface","section":"section","cardTitle":"secondaryText","cardNote":"caption","timeInput":"input","footer":"caption"}));

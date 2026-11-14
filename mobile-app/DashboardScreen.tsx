@@ -1,3 +1,4 @@
+import { premiumStyles } from './design/styles';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   Platform, SafeAreaView, ScrollView, StyleSheet,
@@ -359,7 +360,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
   </SafeAreaView>;
 }
 
-const styles=StyleSheet.create({
+const styles=StyleSheet.create(premiumStyles({
   measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},
   quickPrograms:{flexDirection:'row',flexWrap:'wrap',gap:8},
   metricGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
@@ -425,4 +426,4 @@ const styles=StyleSheet.create({
   programsButton:{alignItems:'center',paddingVertical:15,borderRadius:16,backgroundColor:COLORS.teal},
   programsButtonText:{color:'#FFFFFF',fontSize:14,fontWeight:'800'},
   footerNote:{paddingHorizontal:5,color:'#89958B',fontSize:10,lineHeight:15,textAlign:'center'},
-});
+},{"title":"title","subtitle":"body","backButton":"back","backText":"backLabel","card":"surface","trendCard":"surface","measurementCard":"surface","cardTitle":"section","sectionTitle":"section","programsButton":"primary","programsButtonText":"primaryText","sourceNote":"caption","metricSource":"caption"}));

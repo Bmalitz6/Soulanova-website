@@ -1,0 +1,1379 @@
+{
+  "kind": "React Native JSX rendered through local HTML/CSS adapter; not physical-device screenshots",
+  "baseline": "d705717",
+  "health": "Unavailable fixtures; no invented readings",
+  "results": [
+    {
+      "phase": "before",
+      "name": "home",
+      "width": 320,
+      "height": 568,
+      "file": "before-home-320.html",
+      "overflow": false,
+      "wordmarkWidth": 236,
+      "wordmarkClipped": false,
+      "png": "before-home-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-card",
+      "width": 320,
+      "height": 220,
+      "file": "before-golf-card-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-card-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "explorer",
+      "width": 320,
+      "height": 568,
+      "file": "before-explorer-320.html",
+      "overflow": false,
+      "mapHeight": 306.71875,
+      "mapTop": 299,
+      "wordmarkClipped": false,
+      "png": "before-explorer-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga",
+      "width": 320,
+      "height": 568,
+      "file": "before-yoga-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "strength",
+      "width": 320,
+      "height": 568,
+      "file": "before-strength-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-strength-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "stretch",
+      "width": 320,
+      "height": 568,
+      "file": "before-stretch-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-stretch-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "tai-chi",
+      "width": 320,
+      "height": 568,
+      "file": "before-tai-chi-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-tai-chi-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "meditation",
+      "width": 320,
+      "height": 568,
+      "file": "before-meditation-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-meditation-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "soulwalk",
+      "width": 320,
+      "height": 568,
+      "file": "before-soulwalk-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-soulwalk-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "freestyle",
+      "width": 320,
+      "height": 568,
+      "file": "before-freestyle-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-freestyle-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "fuel",
+      "width": 320,
+      "height": 568,
+      "file": "before-fuel-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-fuel-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "dashboard",
+      "width": 320,
+      "height": 568,
+      "file": "before-dashboard-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-dashboard-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "account",
+      "width": 320,
+      "height": 568,
+      "file": "before-account-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-account-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "sign-in",
+      "width": 320,
+      "height": 568,
+      "file": "before-sign-in-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-sign-in-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "safety",
+      "width": 320,
+      "height": 568,
+      "file": "before-safety-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-safety-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "notifications",
+      "width": 320,
+      "height": 568,
+      "file": "before-notifications-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-notifications-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "progress",
+      "width": 320,
+      "height": 568,
+      "file": "before-progress-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-progress-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "guided-walk",
+      "width": 320,
+      "height": 568,
+      "file": "before-guided-walk-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-guided-walk-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "settings",
+      "width": 320,
+      "height": 568,
+      "file": "before-settings-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-settings-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga-expanded",
+      "width": 320,
+      "height": 568,
+      "file": "before-yoga-expanded-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-expanded-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-bag",
+      "width": 320,
+      "height": 568,
+      "file": "before-golf-bag-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-bag-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "home",
+      "width": 390,
+      "height": 844,
+      "file": "before-home-390.html",
+      "overflow": false,
+      "wordmarkWidth": 306,
+      "wordmarkClipped": false,
+      "png": "before-home-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-card",
+      "width": 390,
+      "height": 220,
+      "file": "before-golf-card-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-card-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "explorer",
+      "width": 390,
+      "height": 844,
+      "file": "before-explorer-390.html",
+      "overflow": false,
+      "mapHeight": 455.75,
+      "mapTop": 338,
+      "wordmarkClipped": false,
+      "png": "before-explorer-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga",
+      "width": 390,
+      "height": 844,
+      "file": "before-yoga-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "strength",
+      "width": 390,
+      "height": 844,
+      "file": "before-strength-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-strength-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "stretch",
+      "width": 390,
+      "height": 844,
+      "file": "before-stretch-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-stretch-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "tai-chi",
+      "width": 390,
+      "height": 844,
+      "file": "before-tai-chi-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-tai-chi-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "meditation",
+      "width": 390,
+      "height": 844,
+      "file": "before-meditation-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-meditation-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "soulwalk",
+      "width": 390,
+      "height": 844,
+      "file": "before-soulwalk-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-soulwalk-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "freestyle",
+      "width": 390,
+      "height": 844,
+      "file": "before-freestyle-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-freestyle-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "fuel",
+      "width": 390,
+      "height": 844,
+      "file": "before-fuel-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-fuel-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "dashboard",
+      "width": 390,
+      "height": 844,
+      "file": "before-dashboard-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-dashboard-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "account",
+      "width": 390,
+      "height": 844,
+      "file": "before-account-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-account-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "sign-in",
+      "width": 390,
+      "height": 844,
+      "file": "before-sign-in-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-sign-in-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "safety",
+      "width": 390,
+      "height": 844,
+      "file": "before-safety-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-safety-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "notifications",
+      "width": 390,
+      "height": 844,
+      "file": "before-notifications-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-notifications-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "progress",
+      "width": 390,
+      "height": 844,
+      "file": "before-progress-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-progress-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "guided-walk",
+      "width": 390,
+      "height": 844,
+      "file": "before-guided-walk-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-guided-walk-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "settings",
+      "width": 390,
+      "height": 844,
+      "file": "before-settings-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-settings-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga-expanded",
+      "width": 390,
+      "height": 844,
+      "file": "before-yoga-expanded-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-expanded-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-bag",
+      "width": 390,
+      "height": 844,
+      "file": "before-golf-bag-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-bag-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga-large-type",
+      "width": 390,
+      "height": 844,
+      "file": "before-yoga-large-type.html",
+      "largeType": true,
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-large-type.png"
+    },
+    {
+      "phase": "before",
+      "name": "settings-large-type",
+      "width": 390,
+      "height": 844,
+      "file": "before-settings-large-type.html",
+      "largeType": true,
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-settings-large-type.png"
+    },
+    {
+      "phase": "before",
+      "name": "home",
+      "width": 440,
+      "height": 956,
+      "file": "before-home-440.html",
+      "overflow": false,
+      "wordmarkWidth": 356,
+      "wordmarkClipped": false,
+      "png": "before-home-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-card",
+      "width": 440,
+      "height": 220,
+      "file": "before-golf-card-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-card-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "explorer",
+      "width": 440,
+      "height": 956,
+      "file": "before-explorer-440.html",
+      "overflow": false,
+      "mapHeight": 516.234375,
+      "mapTop": 338,
+      "wordmarkClipped": false,
+      "png": "before-explorer-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga",
+      "width": 440,
+      "height": 956,
+      "file": "before-yoga-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "strength",
+      "width": 440,
+      "height": 956,
+      "file": "before-strength-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-strength-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "stretch",
+      "width": 440,
+      "height": 956,
+      "file": "before-stretch-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-stretch-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "tai-chi",
+      "width": 440,
+      "height": 956,
+      "file": "before-tai-chi-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-tai-chi-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "meditation",
+      "width": 440,
+      "height": 956,
+      "file": "before-meditation-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-meditation-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "soulwalk",
+      "width": 440,
+      "height": 956,
+      "file": "before-soulwalk-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-soulwalk-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "freestyle",
+      "width": 440,
+      "height": 956,
+      "file": "before-freestyle-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-freestyle-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "fuel",
+      "width": 440,
+      "height": 956,
+      "file": "before-fuel-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-fuel-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "dashboard",
+      "width": 440,
+      "height": 956,
+      "file": "before-dashboard-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-dashboard-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "account",
+      "width": 440,
+      "height": 956,
+      "file": "before-account-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-account-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "sign-in",
+      "width": 440,
+      "height": 956,
+      "file": "before-sign-in-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-sign-in-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "safety",
+      "width": 440,
+      "height": 956,
+      "file": "before-safety-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-safety-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "notifications",
+      "width": 440,
+      "height": 956,
+      "file": "before-notifications-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-notifications-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "progress",
+      "width": 440,
+      "height": 956,
+      "file": "before-progress-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-progress-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "guided-walk",
+      "width": 440,
+      "height": 956,
+      "file": "before-guided-walk-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-guided-walk-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "settings",
+      "width": 440,
+      "height": 956,
+      "file": "before-settings-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-settings-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga-expanded",
+      "width": 440,
+      "height": 956,
+      "file": "before-yoga-expanded-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-expanded-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-bag",
+      "width": 440,
+      "height": 956,
+      "file": "before-golf-bag-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-bag-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "home",
+      "width": 320,
+      "height": 568,
+      "file": "after-home-320.html",
+      "overflow": false,
+      "wordmarkWidth": 236,
+      "wordmarkClipped": false,
+      "png": "after-home-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-card",
+      "width": 320,
+      "height": 220,
+      "file": "after-golf-card-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-card-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "explorer",
+      "width": 320,
+      "height": 568,
+      "file": "after-explorer-320.html",
+      "overflow": false,
+      "mapHeight": 306.71875,
+      "mapTop": 299,
+      "wordmarkClipped": false,
+      "png": "after-explorer-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga",
+      "width": 320,
+      "height": 568,
+      "file": "after-yoga-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "strength",
+      "width": 320,
+      "height": 568,
+      "file": "after-strength-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-strength-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "stretch",
+      "width": 320,
+      "height": 568,
+      "file": "after-stretch-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-stretch-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "tai-chi",
+      "width": 320,
+      "height": 568,
+      "file": "after-tai-chi-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-tai-chi-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "meditation",
+      "width": 320,
+      "height": 568,
+      "file": "after-meditation-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-meditation-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "soulwalk",
+      "width": 320,
+      "height": 568,
+      "file": "after-soulwalk-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-soulwalk-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "freestyle",
+      "width": 320,
+      "height": 568,
+      "file": "after-freestyle-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-freestyle-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "fuel",
+      "width": 320,
+      "height": 568,
+      "file": "after-fuel-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-fuel-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "dashboard",
+      "width": 320,
+      "height": 568,
+      "file": "after-dashboard-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-dashboard-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "account",
+      "width": 320,
+      "height": 568,
+      "file": "after-account-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-account-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "sign-in",
+      "width": 320,
+      "height": 568,
+      "file": "after-sign-in-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-sign-in-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "safety",
+      "width": 320,
+      "height": 568,
+      "file": "after-safety-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-safety-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "notifications",
+      "width": 320,
+      "height": 568,
+      "file": "after-notifications-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-notifications-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "progress",
+      "width": 320,
+      "height": 568,
+      "file": "after-progress-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-progress-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "guided-walk",
+      "width": 320,
+      "height": 568,
+      "file": "after-guided-walk-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-guided-walk-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "settings",
+      "width": 320,
+      "height": 568,
+      "file": "after-settings-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-settings-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga-expanded",
+      "width": 320,
+      "height": 568,
+      "file": "after-yoga-expanded-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-expanded-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-bag",
+      "width": 320,
+      "height": 568,
+      "file": "after-golf-bag-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-bag-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "home",
+      "width": 390,
+      "height": 844,
+      "file": "after-home-390.html",
+      "overflow": false,
+      "wordmarkWidth": 306,
+      "wordmarkClipped": false,
+      "png": "after-home-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-card",
+      "width": 390,
+      "height": 220,
+      "file": "after-golf-card-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-card-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "explorer",
+      "width": 390,
+      "height": 844,
+      "file": "after-explorer-390.html",
+      "overflow": false,
+      "mapHeight": 455.75,
+      "mapTop": 338,
+      "wordmarkClipped": false,
+      "png": "after-explorer-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga",
+      "width": 390,
+      "height": 844,
+      "file": "after-yoga-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "strength",
+      "width": 390,
+      "height": 844,
+      "file": "after-strength-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-strength-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "stretch",
+      "width": 390,
+      "height": 844,
+      "file": "after-stretch-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-stretch-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "tai-chi",
+      "width": 390,
+      "height": 844,
+      "file": "after-tai-chi-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-tai-chi-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "meditation",
+      "width": 390,
+      "height": 844,
+      "file": "after-meditation-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-meditation-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "soulwalk",
+      "width": 390,
+      "height": 844,
+      "file": "after-soulwalk-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-soulwalk-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "freestyle",
+      "width": 390,
+      "height": 844,
+      "file": "after-freestyle-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-freestyle-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "fuel",
+      "width": 390,
+      "height": 844,
+      "file": "after-fuel-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-fuel-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "dashboard",
+      "width": 390,
+      "height": 844,
+      "file": "after-dashboard-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-dashboard-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "account",
+      "width": 390,
+      "height": 844,
+      "file": "after-account-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-account-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "sign-in",
+      "width": 390,
+      "height": 844,
+      "file": "after-sign-in-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-sign-in-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "safety",
+      "width": 390,
+      "height": 844,
+      "file": "after-safety-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-safety-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "notifications",
+      "width": 390,
+      "height": 844,
+      "file": "after-notifications-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-notifications-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "progress",
+      "width": 390,
+      "height": 844,
+      "file": "after-progress-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-progress-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "guided-walk",
+      "width": 390,
+      "height": 844,
+      "file": "after-guided-walk-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-guided-walk-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "settings",
+      "width": 390,
+      "height": 844,
+      "file": "after-settings-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-settings-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga-expanded",
+      "width": 390,
+      "height": 844,
+      "file": "after-yoga-expanded-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-expanded-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-bag",
+      "width": 390,
+      "height": 844,
+      "file": "after-golf-bag-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-bag-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga-large-type",
+      "width": 390,
+      "height": 844,
+      "file": "after-yoga-large-type.html",
+      "largeType": true,
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-large-type.png"
+    },
+    {
+      "phase": "after",
+      "name": "settings-large-type",
+      "width": 390,
+      "height": 844,
+      "file": "after-settings-large-type.html",
+      "largeType": true,
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-settings-large-type.png"
+    },
+    {
+      "phase": "after",
+      "name": "home",
+      "width": 440,
+      "height": 956,
+      "file": "after-home-440.html",
+      "overflow": false,
+      "wordmarkWidth": 356,
+      "wordmarkClipped": false,
+      "png": "after-home-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-card",
+      "width": 440,
+      "height": 220,
+      "file": "after-golf-card-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-card-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "explorer",
+      "width": 440,
+      "height": 956,
+      "file": "after-explorer-440.html",
+      "overflow": false,
+      "mapHeight": 516.234375,
+      "mapTop": 338,
+      "wordmarkClipped": false,
+      "png": "after-explorer-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga",
+      "width": 440,
+      "height": 956,
+      "file": "after-yoga-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "strength",
+      "width": 440,
+      "height": 956,
+      "file": "after-strength-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-strength-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "stretch",
+      "width": 440,
+      "height": 956,
+      "file": "after-stretch-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-stretch-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "tai-chi",
+      "width": 440,
+      "height": 956,
+      "file": "after-tai-chi-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-tai-chi-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "meditation",
+      "width": 440,
+      "height": 956,
+      "file": "after-meditation-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-meditation-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "soulwalk",
+      "width": 440,
+      "height": 956,
+      "file": "after-soulwalk-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-soulwalk-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "freestyle",
+      "width": 440,
+      "height": 956,
+      "file": "after-freestyle-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-freestyle-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "fuel",
+      "width": 440,
+      "height": 956,
+      "file": "after-fuel-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-fuel-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "dashboard",
+      "width": 440,
+      "height": 956,
+      "file": "after-dashboard-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-dashboard-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "account",
+      "width": 440,
+      "height": 956,
+      "file": "after-account-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-account-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "sign-in",
+      "width": 440,
+      "height": 956,
+      "file": "after-sign-in-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-sign-in-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "safety",
+      "width": 440,
+      "height": 956,
+      "file": "after-safety-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-safety-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "notifications",
+      "width": 440,
+      "height": 956,
+      "file": "after-notifications-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-notifications-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "progress",
+      "width": 440,
+      "height": 956,
+      "file": "after-progress-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-progress-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "guided-walk",
+      "width": 440,
+      "height": 956,
+      "file": "after-guided-walk-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-guided-walk-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "settings",
+      "width": 440,
+      "height": 956,
+      "file": "after-settings-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-settings-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga-expanded",
+      "width": 440,
+      "height": 956,
+      "file": "after-yoga-expanded-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-expanded-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-bag",
+      "width": 440,
+      "height": 956,
+      "file": "after-golf-bag-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-bag-440.png"
+    },
+    {
+      "phase": "proposal",
+      "name": "course-graphics",
+      "width": 1000,
+      "height": 1000,
+      "file": "course-graphics-proposal/index.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "course-graphics-proposal/index.png"
+    }
+  ],
+  "approvedScreenPreservation": {
+    "home-320": true,
+    "home-390": true,
+    "home-440": true,
+    "golf-card-320": true,
+    "golf-card-390": true,
+    "golf-card-440": true
+  },
+  "finalValidation": {
+    "JavaScriptTests": {
+      "passed": 392,
+      "failed": 0,
+      "skipped": 0
+    },
+    "TypeScript": "PASS",
+    "lint": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "iOSOfflineJSExport": "PASS",
+    "AndroidOfflineJSExport": "PASS",
+    "watchOSSDKDevelopmentTypecheck": "PASS",
+    "watchOSSDKReleaseTypecheck": "PASS",
+    "WatchSwiftUIMacOSSourcePreviews": 13,
+    "nativeDeviceBuildInstall": "NOT PERFORMED",
+    "realAuthenticationOrHealthData": "NOT USED",
+    "realProviderRequests": "NONE",
+    "WatchParse": "PASS",
+    "WatchLandingAndPayloadAssertions": 26,
+    "WatchLifecycleScenarios": 8,
+    "WatchPresentationScenarios": 16,
+    "protectedSourceAndAssetChecks": 67,
+    "approvalRequired": [
+      "App-wide styling and Chair Yoga review",
+      "Watch button and screen review",
+      "Separate graphics proposal decision",
+      "Separate combined Development native build/install authorization",
+      "Physical safe-area/DynamicType/VoiceOver/playback/Watch/member-lifecycle acceptance"
+    ]
+  }
+}

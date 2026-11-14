@@ -1,3 +1,4 @@
+import { premiumStyles } from './design/styles';
 import React, { useEffect, useState } from 'react';
 import {
   Image,
@@ -291,7 +292,7 @@ function formatDuration(seconds: number) {
   return `${Math.floor(wholeSeconds / 60)}:${String(wholeSeconds % 60).padStart(2, '0')}`;
 }
 
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(premiumStyles({
   safe: { flex: 1, backgroundColor: BG },
   container: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 40 },
   detailContainer: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 36 },
@@ -359,4 +360,4 @@ const styles = StyleSheet.create({
   phaseNote: { marginTop: 22, padding: 15, borderRadius: 16, backgroundColor: '#E7F1EC' },
   phaseTitle: { color: INK, fontSize: 13, fontWeight: '800' },
   phaseBody: { color: MUTED, fontSize: 11, lineHeight: 16, marginTop: 5 },
-});
+},{"title":"title","subtitle":"body","backButton":"back","backText":"backLabel","groupTitle":"section","guidedSectionTitle":"section","planCard":"surface","exerciseCard":"surface","detailMetaCard":"softSurface","workoutOptionTitle":"section"}));

@@ -1,0 +1,38 @@
+// Source-only program renderer. Effects/media/network/storage/GPS/native services are disabled.
+import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import ts from 'typescript';
+const root=fileURLToPath(new URL('../../',import.meta.url));
+export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={}}={}){
+ const cache=new Map(),instances=new Map();let current;
+ const deny=()=>{throw Error('Side effect forbidden in source preview');};
+ const useState=initial=>{const h=current,i=h.i++;if(!(i in h.values))h.values[i]=Object.hasOwn(initialStates[h.name]??{},i)?initialStates[h.name][i]:typeof initial==='function'?initial():initial;return[h.values[i],value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;}];};
+ const React={createElement:(type,props,...children)=>({type,props:{...props,children:children.length===1?children[0]:children}}),useState,useRef:v=>useState(()=>({current:v}))[0],useEffect:()=>{},useMemo:fn=>fn(),useCallback:fn=>fn,useSyncExternalStore:(_subscribe,read)=>read()};
+ const native={StyleSheet:{create:x=>x,absoluteFill:{position:'absolute',inset:0}},Platform:{OS:'ios',select:items=>items.ios??items.default},useWindowDimensions:()=>({width,height,fontScale:1,scale:2}),AppState:{currentState:'active',addEventListener:deny},Alert:{alert:deny},Linking:{openURL:deny},Share:{share:deny},Keyboard:{dismiss:deny},NativeModules:{},NativeEventEmitter:class{addListener(){return{remove(){}}}}};
+ for(const n of ['View','Text','Image','ImageBackground','Pressable','TouchableOpacity','ScrollView','SafeAreaView','TextInput','Switch','Modal','KeyboardAvoidingView','ActivityIndicator','StatusBar'])native[n]=n;
+ const player={currentTime:0,duration:0,playing:false,status:'idle',pause:deny,play:deny,replace:deny,setActiveForLockScreen:deny,addListener:deny};
+ const health={available:false,requested:false,loading:false,refresh:deny,request:deny,data:{summaries:[],workouts:[],steps:[],heartRates:[],latestHeartRate:null,sleep:[],bloodPressure:[],weights:[]},error:null};
+ const actualBoundary={supabase:{supabase:null,supabaseProjectUrl:''},useDashboardHealth:{useDashboardHealth:()=>health},workoutAppLifecycle:{usePauseWorkoutOnAppExit:()=>{}},ownedLocation:{},freestyleGps:{},soulsafeBackground:{},watchWorkoutBridge:{},notificationReminders:{}};
+ function load(file){if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);const source=ts.transpileModule(readSource(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
+ const req=id=>{
+  if(id==='react')return{__esModule:true,default:React,...React};if(id==='react-native')return native;
+  if(id==='@expo/vector-icons')return{Ionicons:'Ionicons'};if(id==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
+  if(id==='react-native-svg')return{__esModule:true,default:'svg',Path:'path',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',ClipPath:'clipPath',G:'g'};
+  if(id==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:deny,setItem:deny,removeItem:deny}};
+  if(id==='expo-video')return{VideoView:'VideoView',VideoAirPlayButton:'VideoAirPlayButton',useVideoPlayer:(_src,configure)=>{const p={...player};configure?.(p);return p;}};
+  if(id==='expo-audio')return{useAudioPlayer:()=>({...player}),useAudioPlayerStatus:()=>({currentTime:0,duration:0,isLoaded:false,isBuffering:false,playing:false}),setAudioModeAsync:deny};
+  if(id==='expo-camera')return{CameraView:'CameraView',useCameraPermissions:()=>[null,deny]};
+  if(id==='expo-asset')return{Asset:{loadAsync:deny}};if(id==='expo-sensors')return{Pedometer:{getStepCountAsync:deny,watchStepCount:deny}};if(id==='expo-location')return{};if(id==='@appeeky/expo-healthkit')return{isAvailable:()=>false};
+  if(!id.startsWith('.'))throw Error('Unapproved external preview dependency: '+id+' in '+file);
+  const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),id)),base=path.posix.basename(target);
+  if(base in actualBoundary)return actualBoundary[base];
+  if(/\.(jpg|jpeg|png|webp|mp3|mp4|mov)$/i.test(target))return{__file:path.join(root,target)};
+  if(target.endsWith('.json'))return JSON.parse(readSource(target));
+  for(const ext of ['.ts','.tsx','.cjs','']){const name=target+ext;if(fs.existsSync(path.join(root,name))&&fs.statSync(path.join(root,name)).isFile())return load(name);}
+  throw Error('Missing source preview module '+id+' in '+file);
+ };
+ new Function('require','module','exports','__DEV__','process','fetch','setTimeout','setInterval',source)(req,module,module.exports,false,{env:{}},deny,deny,deny);return module.exports;}
+ function expand(n,key='root'){if(Array.isArray(n))return n.map((c,i)=>expand(c,key+'.'+i));if(!n||typeof n!=='object')return n;
+  if(typeof n.type==='function'){const id=key+':'+n.type.name,h=instances.get(id)??{values:[],i:0,name:n.type.name};instances.set(id,h);h.i=0;current=h;const tree=n.type(n.props);current=null;return expand(tree,id);}
+  return{type:n.type,props:{...n.props,children:[n.props?.children].flat(Infinity).map((c,i)=>expand(c,key+'.'+i))}};
+ }
+ return{load,expand,render:(name,props={})=>expand({type:load(name).default,props})};
+}
