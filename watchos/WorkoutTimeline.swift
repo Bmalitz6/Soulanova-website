@@ -68,3 +68,29 @@ struct GolfWatchPayload {
         return GolfWatchPayload(revision: next, clear: false, source: osm ? "OSM_PREVIEW" : "SYNTHETIC", hole: hole, distance: distance, observedAt: observed, expiresAt: deadline)
     }
 }
+
+/// Display-only projection; does not refresh timestamps, acquire GPS or change payload contracts.
+struct GolfWatchPresentation {
+    let hole: Int?
+    let distance: Double?
+    let source: String
+    let reachable: Bool
+    let fresh: Bool
+    let hasObservation: Bool
+    let age: TimeInterval?
+
+    init(hole: Int?, distance: Double?, source: String, reachable: Bool, observedAt: Date?, expiresAt: Date?, now: Date) {
+        self.reachable = reachable
+        self.hasObservation = observedAt != nil
+        self.age = observedAt.map { now.timeIntervalSince($0) }
+        let validSource = ["OSM_PREVIEW", "SYNTHETIC"].contains(source)
+        let current = reachable && validSource && self.age.map { (0...30).contains($0) } == true && expiresAt.map { now < $0 } == true && hole.map { (1...18).contains($0) } == true
+        self.fresh = current
+        self.source = validSource ? source : ""
+        self.hole = current ? hole : nil
+        self.distance = current ? distance.flatMap { $0.isFinite && (0...2500).contains($0) ? $0 : nil } : nil
+    }
+    var sourceLabel: String { source == "OSM_PREVIEW" ? "MAP PREVIEW" : "SIMULATED" }
+    var distanceContext: String { source == "OSM_PREVIEW" ? "Target · virtual start" : "Simulated target" }
+    var statusLabel: String { !reachable ? "iPhone disconnected" : hasObservation && !fresh ? "Refresh on iPhone" : "Connected to iPhone" }
+}

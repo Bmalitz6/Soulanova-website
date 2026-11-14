@@ -4,7 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-export function mountedGolfHarness({development=true,enabled=true,restoredScreens=false,watchTransport=false,owner='11111111-1111-4111-8111-111111111111',user={id:'11111111-1111-4111-8111-111111111111'},projectUrl='https://abcdefghijklmnopqrst.supabase.co',projectRef='abcdefghijklmnopqrst'}={}){
+export function mountedGolfHarness({development=true,enabled=true,restoredScreens=false,watchTransport=false,owner='11111111-1111-4111-8111-111111111111',user={id:'11111111-1111-4111-8111-111111111111'},projectUrl='https://abcdefghijklmnopqrst.supabase.co',projectRef='abcdefghijklmnopqrst',readSource=file=>fs.readFileSync(path.join(root,file),'utf8')}={}){
  let current=user,rendering,reader=null,activeState='active';const cache=new Map(),listeners=new Set(),stateListeners=new Set();const calls={verified:0,nativeGPS:0,alerts:[],watch:[]};
  const session=()=>current?{user:current}:null;
  const client = { auth: {
@@ -20,7 +20,7 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
  for(const name of ['View','Text','ScrollView','TouchableOpacity','ImageBackground','Image','StatusBar','SafeAreaView','Pressable'])native[name]=name;
  const actual=['YogaDiscoveryScreen.tsx','yogaMobileCatalog.ts','soulgolf/SoulGolfPhotographicHeader.tsx','soulgolf/SoulGolfCourseSelection.tsx','soulgolf/SoulGolfClubhouse.tsx','soulgolf/osmWatchSnapshot.ts','soulgolf/watchDemo.ts','soulgolf/watchDemoNative.ts','soulgolf/watchSnapshot.ts','App.tsx','soulgolf/SoulGolfHostScreen.tsx','soulgolf/SoulGolfBetaNavigator.tsx','soulgolf/SoulGolfBetaEntry.tsx','soulgolf/ownerPreview.ts','soulgolf/hostCheckpoint.ts','soulgolf/integration.ts','soulgolf/navigation.ts','soulgolf/permissions.ts','soulgolf/programOrder.ts','programLineup.ts','yogaNavigation.ts','chairYogaOwnerGate.ts'];
  function marker(name){return Object.defineProperty(()=>null,'name',{value:name});}
- function load(file){if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);const source=ts.transpileModule(fs.readFileSync(path.join(root,file),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
+ function load(file){if(cache.has(file))return cache.get(file).exports;const module={exports:{}};cache.set(file,module);const source=ts.transpileModule(readSource(file),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;
  const require=request=>{
   if(request==='./assets/yoga/yoga-mobile-catalog-contract-v1.json')return JSON.parse(fs.readFileSync(path.join(root,'assets/yoga/yoga-mobile-catalog-contract-v1.json'),'utf8'));
   if(request==='react')return{__esModule:true,default:react,...react};

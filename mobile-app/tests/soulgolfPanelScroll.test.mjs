@@ -16,7 +16,7 @@ test('Bag host retains a bounded native scroll viewport with keyboard dismissed 
   const confirmation = {control:'Confirm session-only bag'};
   let back = false;
   const panel = SoulGolfCanonicalPanel({title:'My Golf Bag',children:[...rows, confirmation],onBack:()=>{back=true;}});
-  const backButton = panel.props.children[0], heading = panel.props.children[1], scroll = panel.props.children.find(n=>n?.type==='ScrollView');
+  const backButton = panel.props.children[0].props.children[0], heading = panel.props.children[1], scroll = panel.props.children.find(n=>n?.type==='ScrollView');
   assert.equal(scroll.type, 'ScrollView');
   assert.equal(panel.props.style.flex, 1);
   assert.equal(scroll.props.style.flex, 1);

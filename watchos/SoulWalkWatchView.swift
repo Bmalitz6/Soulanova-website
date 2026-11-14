@@ -498,6 +498,7 @@ struct SoulWalkWatchView: View {
     @StateObject private var workout = SoulWalkWorkout.shared
     @State private var showingMusic = false
     @State private var showingGolf = true
+    @State private var showingGolfDetails = false
     @State private var restoredWalkingState = false
     @ObservedObject private var golf = SoulWalkWatchConnectivity.shared
     private let teal = Color(red: 0.15, green: 0.81, blue: 0.69)
@@ -528,26 +529,33 @@ struct SoulWalkWatchView: View {
     }
 
     private var golfDashboard: some View {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let age = golf.golfUpdatedAt.map { context.date.timeIntervalSince($0) }
-                let fresh = golf.golfReachable && age.map { (0...30).contains($0) } == true && golf.golfExpiresAt.map { context.date < $0 } == true
-                ScrollView { VStack(spacing: 12) {
-                    Text("SOULGOLF · BETA").font(.headline)
-                    Text(golf.golfSource == "OSM_PREVIEW" ? "OSM · MAP ESTIMATE" : golf.golfSource == "SYNTHETIC" ? "DEMO / SIMULATED" : "No course observation").font(.caption).foregroundStyle(.orange)
-                    Text(golf.golfReachable ? "Phone reachable" : "Phone not reachable").font(.caption)
-                    Text(fresh ? "Hole \(golf.golfHole ?? 0)" : "Hole unavailable").font(.title3)
-                    Text(fresh ? golf.golfDistance.map { String(format: "%.0f yd", $0) } ?? "Select target on phone" : "Distance unavailable").font(.system(size: 30, weight: .bold, design: .rounded)).minimumScaleFactor(0.65).lineLimit(1)
-                    Text(fresh ? (golf.golfSource == "OSM_PREVIEW" ? "Virtual start · not phone GPS" : "Simulated target distance") : "No fresh data · stale or not sent").font(.caption)
-                    if let age, age.isFinite, age >= 0 {
-                        Text("Updated \(Int(min(age, 86400)))s ago").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    if golf.golfSource == "OSM_PREVIEW" { Text("© OpenStreetMap contributors").font(.caption2) }
-                    Button("SoulWalk") { showingGolf = false }
-                }.padding() }
-            }
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date)
+            GolfWatchDashboardContent(display: display, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
+                .sheet(isPresented: $showingGolfDetails) {
+                    ScrollView { VStack(alignment: .leading, spacing: 10) {
+                        Text("Connection & source").font(.headline)
+                        Text(display.statusLabel).font(.callout)
+                        if display.hasObservation {
+                            Text(display.sourceLabel).font(.caption)
+                            if let age = display.age, age.isFinite, age >= 0 { Text("Updated \(Int(min(age, 86400)))s ago").font(.caption) }
+                        }
+                        Text("Distances disappear when disconnected or expired. No Golf GPS workout is started.").font(.caption)
+                        Text("Par and green front/center/back are unavailable in the current source.").font(.caption)
+                        if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors · ODbL. Virtual start, not phone GPS. Not surveyed.").font(.caption2) }
+                        else if display.source == "SYNTHETIC" { Text("Fictional demo data only; not live course yardages.").font(.caption2) }
+                        else { Text("Choose a course on your iPhone. No course data received.").font(.caption2) }
+                        Button("Done") { showingGolfDetails = false }
+                    }.padding(10) }
+                }
+        }
     }
 
     private var walkingScreen: some View {
+        Group {
+            if workout.state == .ready {
+                SoulWalkReadyContent(onStart: { Task { await workout.start() } }, onGolf: { showingGolf = true }, onMusic: { showingMusic = true })
+            } else {
         ScrollView {
             VStack(spacing: 10) {
                 #if DEBUG
@@ -598,6 +606,8 @@ struct SoulWalkWatchView: View {
                 .accessibilityHint("Opens Now Playing without changing your workout")
             }.padding(.horizontal, 8)
         }
+            }
+        }
         .sheet(isPresented: $showingMusic) {
             NowPlayingView()
         }
@@ -640,3 +650,77 @@ final class SoulWalkApplicationDelegate: NSObject, WKApplicationDelegate {
         }
     }
 }
+
+// BEGIN SOURCE-RENDERED WATCH PRESENTATION
+// Stateless views shared with the local macOS SwiftUI screenshot renderer. No connectivity or workout side effects.
+struct GolfWatchDashboardContent: View {
+    let display: GolfWatchPresentation
+    let onSoulWalk: () -> Void
+    let onDetails: () -> Void
+    private let accent = Color(red: 0.30, green: 0.83, blue: 0.69)
+    var body: some View {
+        VStack(spacing: 0) {
+            brand.padding(.horizontal, 10)
+            ScrollView {
+            VStack(spacing: 6) {
+                if let hole = display.hole {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("HOLE").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
+                        Text(String(format: "%02d", hole)).font(.system(size: 37, weight: .semibold, design: .rounded)).monospacedDigit()
+                        Spacer(minLength: 2)
+                        Text(display.sourceLabel).font(.system(size: 8, weight: .bold)).foregroundStyle(.orange)
+                    }
+                    if let distance = display.distance {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text(String(format: "%.0f", distance)).font(.system(size: 48, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
+                            Text("yd").font(.system(size: 14)).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                        Text(display.distanceContext).font(.system(size: 11)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    } else {
+                        Text("Choose a target on your iPhone.").font(.system(size: 14)).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors").font(.system(size: 8)).foregroundStyle(.secondary) }
+                } else {
+                    Image(systemName: "flag.circle").font(.system(size: 30, weight: .light)).foregroundStyle(accent)
+                    Text("Ready for your round").font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center)
+                    Text("Choose a course on your iPhone.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    if display.hasObservation { Text(display.statusLabel).font(.system(size: 10)).foregroundStyle(.orange) }
+                }
+                Button(action: onSoulWalk) { HStack { Image(systemName: "figure.walk"); Text("SoulWalk"); Spacer(); Image(systemName: "chevron.right").font(.caption2) }.font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).frame(minHeight: 44).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13)) }.buttonStyle(.plain)
+            }.padding(.horizontal, 10).padding(.bottom, 8)
+            }
+        }.background(Color.black).foregroundStyle(.white)
+    }
+    private var brand: some View {
+                HStack(spacing: 6) {
+                    Text("SOULGOLF").font(.system(size: 13, weight: .bold)).tracking(1)
+                    Spacer(minLength: 2)
+                    Circle().fill(display.reachable ? accent : Color.orange).frame(width: 6, height: 6).accessibilityLabel(display.statusLabel)
+                    Button(action: onDetails) { Image(systemName: "info.circle").font(.system(size: 15)).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Connection and source details")
+                }
+    }
+}
+
+struct SoulWalkReadyContent: View {
+    let onStart: () -> Void
+    let onGolf: () -> Void
+    let onMusic: () -> Void
+    private let accent = Color(red: 0.30, green: 0.83, blue: 0.69)
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                HStack { Text("SOULWALK").font(.system(size: 12, weight: .bold)).tracking(1.4); Spacer(); Image(systemName: "figure.walk").foregroundStyle(accent) }
+                Text("Ready to walk?").font(.system(size: 20, weight: .semibold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Move at your own pace.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Button(action: onStart) { Label("Start Walk", systemImage: "play.fill").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 48).background(accent, in: RoundedRectangle(cornerRadius: 15)).foregroundStyle(.black) }.buttonStyle(.plain)
+                HStack(spacing: 8) {
+                    #if DEBUG
+                    Button(action: onGolf) { Label("Golf", systemImage: "flag").font(.system(size: 11)).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
+                    #endif
+                    Button(action: onMusic) { Label("Music", systemImage: "music.note").font(.system(size: 11)).frame(maxWidth: .infinity, minHeight: 44) }.buttonStyle(.plain)
+                }.background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13))
+            }.padding(.horizontal, 10).padding(.vertical, 8)
+        }.background(Color.black).foregroundStyle(.white)
+    }
+}
+// END SOURCE-RENDERED WATCH PRESENTATION

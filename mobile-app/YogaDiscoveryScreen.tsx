@@ -12,7 +12,7 @@ import {
 type Props = { onBack: () => void };
 const TEAL = '#086B63';
 const DARK = '#173238';
-const MUTED = '#68827A';
+const MUTED = '#52685D';
 
 export default function YogaDiscoveryScreen({ onBack }: Props) {
   const [selectedLevel, setSelectedLevel] = useState<YogaLevelId>('beginner');
@@ -28,11 +28,11 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
         </TouchableOpacity>
         <Text style={styles.eyebrow}>SOULANOVA YOGA</Text>
         <Text accessibilityRole="header" style={styles.title}>Chair Yoga with Miriam</Text>
-        <Text style={styles.description}>Explore the approved 36-workout structure. Choose a level to browse workout emphasis and ordered movement lists.</Text>
+        <Text style={styles.description}>Find your pace. Explore 36 workouts across three levels.</Text>
 
         <View accessibilityRole="summary" style={styles.notice}>
-          <Ionicons name="information-circle-outline" size={21} color={TEAL} />
-          <Text style={styles.noticeText}>Video playback is not yet available. This is a discovery view; movement media remains under review.</Text>
+          <Ionicons name="information-circle-outline" size={17} color={TEAL} />
+          <Text style={styles.noticeText}>Videos coming soon · browse movements below.</Text>
         </View>
 
         <View accessibilityRole="tablist" style={styles.levelTabs}>
@@ -90,7 +90,7 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
             </TouchableOpacity>
           );
         })}
-        {!CHAIR_YOGA_PLAYBACK_AVAILABLE && <Text style={styles.footerNote}>Workout cards are for discovery only. Media and playback controls are intentionally unavailable.</Text>}
+        {!CHAIR_YOGA_PLAYBACK_AVAILABLE && <Text style={styles.footerNote}>Discovery only. Videos are not yet available.</Text>}
       </ScrollView>
     </SafeAreaView>
   );
@@ -98,31 +98,31 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: '#F7F8F5' },
-  content: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 36 },
-  back: { minHeight: 48, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, marginBottom: 18 },
+  content: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 36 },
+  back: { minHeight: 48, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 8, marginBottom: 10 },
   backText: { color: TEAL, fontSize: 15, fontWeight: '700' },
   eyebrow: { color: TEAL, fontSize: 11, letterSpacing: 1.8, fontWeight: '800' },
-  title: { color: DARK, fontSize: 27, lineHeight: 33, fontWeight: '800', marginTop: 7 },
-  description: { color: MUTED, fontSize: 14, lineHeight: 21, marginTop: 8, marginBottom: 16 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 9, padding: 13, borderRadius: 14, backgroundColor: '#E8F2EE', marginBottom: 20 },
+  title: { color: DARK, fontSize: 23, lineHeight: 29, fontWeight: '800', marginTop: 7 },
+  description: { color: MUTED, fontSize: 14, lineHeight: 21, marginTop: 6, marginBottom: 12 },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#E8F2EE', marginBottom: 12 },
   noticeText: { flex: 1, color: DARK, fontSize: 13, lineHeight: 19, fontWeight: '600' },
   levelTabs: { flexDirection: 'row', gap: 7, marginBottom: 16 },
-  levelTab: { flex: 1, minHeight: 70, borderRadius: 14, borderWidth: 1, borderColor: '#DFEAE4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  levelTab: { flex: 1, minHeight: 52, borderRadius: 12, borderWidth: 1, borderColor: '#DFEAE4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   levelTabSelected: { backgroundColor: TEAL, borderColor: TEAL },
   levelTabText: { color: DARK, fontSize: 12, fontWeight: '800' },
   levelTabTextSelected: { color: '#FFFFFF' },
   levelCount: { color: MUTED, fontSize: 10, marginTop: 4 },
   levelCountSelected: { color: '#D9F0E9' },
   levelSummary: { marginBottom: 12, paddingHorizontal: 2 },
-  levelTitle: { color: DARK, fontSize: 20, fontWeight: '800' },
+  levelTitle: { color: DARK, fontSize: 18, fontWeight: '800' },
   levelDescription: { color: TEAL, fontSize: 13, lineHeight: 19, marginTop: 3 },
   levelDetail: { color: MUTED, fontSize: 11, marginTop: 4 },
-  workoutCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E0E9E3', padding: 13, marginBottom: 10 },
+  workoutCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E0E9E3', padding: 11, marginBottom: 8 },
   workoutHeading: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  number: { width: 36, height: 36, borderRadius: 12, backgroundColor: '#E8F2EE', alignItems: 'center', justifyContent: 'center' },
+  number: { width: 30, height: 30, borderRadius: 12, backgroundColor: '#E8F2EE', alignItems: 'center', justifyContent: 'center' },
   numberText: { color: TEAL, fontWeight: '800', fontSize: 12 },
   workoutCopy: { flex: 1, gap: 3 },
-  workoutTitle: { color: DARK, fontSize: 14, lineHeight: 19, fontWeight: '800' },
+  workoutTitle: { color: DARK, fontSize: 13, lineHeight: 18, fontWeight: '800' },
   workoutEmphasis: { color: MUTED, fontSize: 11, lineHeight: 16 },
   workoutMeta: { color: TEAL, fontSize: 10, lineHeight: 15, fontWeight: '700' },
   sequence: { marginTop: 12, borderTopWidth: 1, borderTopColor: '#E8EEEA', paddingTop: 6 },

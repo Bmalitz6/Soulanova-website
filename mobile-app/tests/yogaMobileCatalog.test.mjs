@@ -48,5 +48,5 @@ test('Yoga card routes to authenticated discovery without opening the legacy pri
   assert.match(app, /screen === 'yogaDiscovery' && session\?\.user.id.*<YogaDiscoveryScreen/);
   const screen = createAppRequire('node:fs').readFileSync(resolve(appDir, 'YogaDiscoveryScreen.tsx'), 'utf8');
   assert.doesNotMatch(screen, /ChairYogaScreen|expo-video|expo-av|fetch\(|supabase|assets\/chair-yoga/);
-  assert.match(screen, /Media and playback controls are intentionally unavailable/);
+  assert.match(screen, /Discovery only. Videos are not yet available./);
 });

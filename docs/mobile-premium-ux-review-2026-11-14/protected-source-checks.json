@@ -1,0 +1,11 @@
+{
+  "mobile-app/HomeHero.tsx": true,
+  "mobile-app/ActivityRings.tsx": true,
+  "mobile-app/useDashboardHealth.ts": true,
+  "mobile-app/SoulWalkScreen.tsx": true,
+  "watchos/SoulWalkWatchConnectivity.swift": true,
+  "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift": true,
+  "mobile-app/assets/yoga/yoga-mobile-catalog-contract-v1.json": true,
+  "Watch HealthKit workout engine before view": true,
+  "Original timeline, save guard, landing and payload parser": true
+}

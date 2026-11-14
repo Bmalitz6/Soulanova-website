@@ -1,0 +1,290 @@
+{
+  "kind": "React Native JSX rendered through local HTML/CSS adapter; not physical-device screenshots",
+  "baseline": "46c4e2c",
+  "health": "Unavailable fixtures; no invented readings",
+  "results": [
+    {
+      "phase": "before",
+      "name": "home",
+      "width": 320,
+      "height": 568,
+      "file": "before-home-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-home-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-card",
+      "width": 320,
+      "height": 220,
+      "file": "before-golf-card-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-card-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "explorer",
+      "width": 320,
+      "height": 568,
+      "file": "before-explorer-320.html",
+      "overflow": false,
+      "mapHeight": 180,
+      "mapTop": 1023,
+      "wordmarkClipped": false,
+      "png": "before-explorer-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga",
+      "width": 320,
+      "height": 568,
+      "file": "before-yoga-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-320.png"
+    },
+    {
+      "phase": "before",
+      "name": "home",
+      "width": 390,
+      "height": 844,
+      "file": "before-home-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-home-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-card",
+      "width": 390,
+      "height": 220,
+      "file": "before-golf-card-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-card-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "explorer",
+      "width": 390,
+      "height": 844,
+      "file": "before-explorer-390.html",
+      "overflow": false,
+      "mapHeight": 323.828125,
+      "mapTop": 877,
+      "wordmarkClipped": false,
+      "png": "before-explorer-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga",
+      "width": 390,
+      "height": 844,
+      "file": "before-yoga-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-390.png"
+    },
+    {
+      "phase": "before",
+      "name": "home",
+      "width": 440,
+      "height": 956,
+      "file": "before-home-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-home-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "golf-card",
+      "width": 440,
+      "height": 220,
+      "file": "before-golf-card-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-golf-card-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "explorer",
+      "width": 440,
+      "height": 956,
+      "file": "before-explorer-440.html",
+      "overflow": false,
+      "mapHeight": 375.359375,
+      "mapTop": 865,
+      "wordmarkClipped": false,
+      "png": "before-explorer-440.png"
+    },
+    {
+      "phase": "before",
+      "name": "yoga",
+      "width": 440,
+      "height": 956,
+      "file": "before-yoga-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "before-yoga-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "home",
+      "width": 320,
+      "height": 568,
+      "file": "after-home-320.html",
+      "overflow": false,
+      "wordmarkWidth": 236,
+      "wordmarkClipped": false,
+      "png": "after-home-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-card",
+      "width": 320,
+      "height": 220,
+      "file": "after-golf-card-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-card-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "explorer",
+      "width": 320,
+      "height": 568,
+      "file": "after-explorer-320.html",
+      "overflow": false,
+      "mapHeight": 306.71875,
+      "mapTop": 299,
+      "wordmarkClipped": false,
+      "png": "after-explorer-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga",
+      "width": 320,
+      "height": 568,
+      "file": "after-yoga-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-320.png"
+    },
+    {
+      "phase": "after",
+      "name": "home",
+      "width": 390,
+      "height": 844,
+      "file": "after-home-390.html",
+      "overflow": false,
+      "wordmarkWidth": 306,
+      "wordmarkClipped": false,
+      "png": "after-home-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-card",
+      "width": 390,
+      "height": 220,
+      "file": "after-golf-card-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-card-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "explorer",
+      "width": 390,
+      "height": 844,
+      "file": "after-explorer-390.html",
+      "overflow": false,
+      "mapHeight": 455.75,
+      "mapTop": 338,
+      "wordmarkClipped": false,
+      "png": "after-explorer-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga",
+      "width": 390,
+      "height": 844,
+      "file": "after-yoga-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-390.png"
+    },
+    {
+      "phase": "after",
+      "name": "home",
+      "width": 440,
+      "height": 956,
+      "file": "after-home-440.html",
+      "overflow": false,
+      "wordmarkWidth": 356,
+      "wordmarkClipped": false,
+      "png": "after-home-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "golf-card",
+      "width": 440,
+      "height": 220,
+      "file": "after-golf-card-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-golf-card-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "explorer",
+      "width": 440,
+      "height": 956,
+      "file": "after-explorer-440.html",
+      "overflow": false,
+      "mapHeight": 516.234375,
+      "mapTop": 338,
+      "wordmarkClipped": false,
+      "png": "after-explorer-440.png"
+    },
+    {
+      "phase": "after",
+      "name": "yoga",
+      "width": 440,
+      "height": 956,
+      "file": "after-yoga-440.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "after-yoga-440.png"
+    }
+  ],
+  "finalValidation": {
+    "recordedUTC": "2026-11-14T19:54:24.730298+00:00",
+    "JavaScriptTests": {
+      "passed": 386,
+      "failed": 0,
+      "skipped": 0
+    },
+    "TypeScript": "PASS",
+    "lint": {
+      "errors": 0,
+      "warnings": 0
+    },
+    "iOSJavaScriptExport": "PASS",
+    "AndroidJavaScriptExport": "PASS",
+    "SwiftParse": "PASS",
+    "WatchLandingAndPayloadAssertions": 26,
+    "WatchLifecycleScenarios": 8,
+    "WatchPresentationScenarios": 16,
+    "WatchSwiftUILocalPreviewCompile": "PASS (macOS only; not native Watch target build)",
+    "WatchSourcePreviews": 7,
+    "WatchRasterPixels": [
+      422,
+      514
+    ],
+    "deviceInstall": "NOT PERFORMED",
+    "ownerDeviceScreenshotFiles": "Unavailable; before images rendered from committed baseline",
+    "signedNativeBuild": "NOT PERFORMED"
+  }
+}

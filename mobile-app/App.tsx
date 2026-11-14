@@ -22,6 +22,8 @@ import { visibleYogaProgramCards } from './yogaNavigation';
 import SoulStretchScreen from './SoulStretchScreen';
 import DashboardScreen from './DashboardScreen';
 import HomeHero from './HomeHero';
+import { premiumImages } from './soulgolf/canonical/src/theme/assets';
+import { editorialFont } from './soulgolf/canonical/src/components/ui';
 import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
 import {
   View, Text, ScrollView, TouchableOpacity,
@@ -65,20 +67,20 @@ function ProgramCard({ item, onOpen, ownerGolfPreview }: { item: typeof programs
       style={styles.programCard}
     >
       <ImageBackground
-        source={item.image==='golf'?undefined:item.image===null?images.stretching:item.image==='yoga'?images.yoga:{uri:images[item.image]}}
-        style={[styles.programImage, item.image === 'golf' && { backgroundColor: '#165E53' }]}
+        source={item.image==='golf'?premiumImages.hero:item.image===null?images.stretching:item.image==='yoga'?images.yoga:{uri:images[item.image]}}
+        style={styles.programImage}
         imageStyle={{ borderRadius: 20 }}
       >
-        {item.image === 'golf' && <Ionicons name="golf-outline" size={64} color="#E4C780" style={{ position: 'absolute', right: 24, top: 18 }}/> }
         <LinearGradient
-          colors={['transparent', 'rgba(5,30,30,0.88)']}
+          colors={item.title==='SoulGolf'?['rgba(0,18,16,0.04)','rgba(0,18,16,0.65)','rgba(0,18,16,0.94)']:['transparent', 'rgba(5,30,30,0.88)']}
+          locations={item.title==='SoulGolf'?[0,0.5,1]:undefined}
           style={styles.programGradient}
         >
-          <Text style={styles.programTag}>{isYogaDiscovery ? 'YOGA · DISCOVERY' : `${item.tag}${item.screen===null?' · IN DEVELOPMENT':''}`}</Text>
+          <Text style={styles.programTag}>{item.title === 'SoulGolf' ? 'EXPLORE THE COURSE' : isYogaDiscovery ? 'YOGA · DISCOVERY' : `${item.tag}${item.screen===null?' · IN DEVELOPMENT':''}`}</Text>
           <View style={styles.programRow}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.programTitle}>{item.title}</Text>
-              <Text style={styles.programSubtitle}>{isYogaDiscovery ? '36 Chair Yoga workouts · discovery only' : item.screen===null?'Mobile program in development':item.subtitle}</Text>
+              <Text style={[styles.programTitle,item.title==='SoulGolf'&&styles.golfTitle]}>{item.title}</Text>
+              <Text style={styles.programSubtitle}>{item.title === 'SoulGolf' ? 'Your next round starts here.' : isYogaDiscovery ? '36 Chair Yoga workouts · discovery only' : item.screen===null?'Mobile program in development':item.subtitle}</Text>
             </View>
             <View style={styles.arrowCircle}>
               <Ionicons name="arrow-forward" size={19} color={TEAL} />
@@ -199,11 +201,12 @@ export default function App() {
       <StatusBar barStyle="dark-content" />
       <ScrollView
         showsVerticalScrollIndicator={false}
+        contentInsetAdjustmentBehavior="never"
         contentContainerStyle={styles.container}
       >
         <View style={styles.header}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.brand}>✺ SOULANOVA</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text testID="soulanova-wordmark" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.brand}>✺ SOULANOVA</Text>
             <Text style={styles.tagline}>MOVE  •  BREATHE  •  THRIVE</Text>
           </View>
           <TouchableOpacity
@@ -258,13 +261,13 @@ const styles = StyleSheet.create({
   navigation:{backgroundColor:BG,borderTopWidth:1,borderTopColor:'#DDE8E1'},navigationRow:{flexDirection:'row'},
   navigationTab:{flex:1,minHeight:54,alignItems:'center',justifyContent:'center',gap:4},navigationLabel:{fontSize:11,color:'#74847A'},navigationSelected:{color:TEAL,fontWeight:'800'},
   safe: { flex: 1, backgroundColor: BG },
-  container: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 45 },
+  container: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 45 },
   header: {
     flexDirection: 'row', alignItems: 'center',
-    justifyContent: 'space-between', marginBottom: 25, paddingTop: 65
+    justifyContent: 'space-between', marginBottom: 16, paddingTop: 8
   },
   brand: {
-    color: TEAL, fontSize: 24, fontWeight: '800', letterSpacing: 2
+    color: TEAL, fontSize: 23, lineHeight: 32, fontWeight: '800', letterSpacing: 1.3, flexShrink: 1
   },
   tagline: {
     color: '#768C85', fontSize: 10, letterSpacing: 2, marginTop: 5
@@ -292,6 +295,7 @@ const styles = StyleSheet.create({
   programRow: {
     flexDirection: 'row', alignItems: 'center'
   },
+  golfTitle: { fontFamily: editorialFont, fontSize: 32, lineHeight: 38, fontWeight: '500' },
   programTitle: {
     color: '#FFFFFF', fontSize: 27, fontWeight: '800'
   },

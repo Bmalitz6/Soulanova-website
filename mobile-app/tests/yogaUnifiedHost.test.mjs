@@ -21,7 +21,7 @@ test('actual discovery renders three levels, twelve workouts per level and order
   const workouts=nodes(screen.tree).filter(n=>n.props?.accessibilityRole==='button'&&n.props.accessibilityLabel?.includes('Show movement order'));
   assert.equal(workouts.length,12);workouts[0].props.onPress();await screen.flush();
   assert.ok(nodes(screen.tree).some(n=>n.props?.accessibilityState?.expanded===true));
-  assert.match(text(screen.tree),/Media and playback controls are intentionally unavailable/);
+  assert.match(text(screen.tree),/Discovery only. Videos are not yet available./);
   assert.equal(nodes(screen.tree).filter(n=>['Video','VideoView','WebView'].includes(n.type)).length,0);
  }
  nodes(screen.tree).find(n=>n.props?.accessibilityLabel==='Back to programs').props.onPress();assert.equal(backed,true);
