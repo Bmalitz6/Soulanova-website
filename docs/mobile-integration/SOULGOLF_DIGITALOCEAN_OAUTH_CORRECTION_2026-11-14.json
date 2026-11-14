@@ -1,0 +1,38 @@
+{
+  "status": "NEW_COMPATIBLE_AUTHORIZATION_LINK_GENERATED",
+  "rootCause": "Previous request mixed legacy read with explicit resource:permission names",
+  "format": "explicit-permissions-only",
+  "permissions": [
+    "account:read",
+    "droplet:read",
+    "droplet:create",
+    "regions:read",
+    "sizes:read",
+    "actions:read",
+    "image:read",
+    "snapshot:read",
+    "vpc:read",
+    "ssh_key:read",
+    "ssh_key:create",
+    "firewall:read",
+    "firewall:create",
+    "tag:read",
+    "tag:create"
+  ],
+  "validation": {
+    "allPermissionsNamed": true,
+    "legacyReadWriteExcluded": true,
+    "generatedURLScopeSetMatched": true,
+    "officialHost": "cloud.digitalocean.com",
+    "pkceMethod": "S256",
+    "noAccessRefreshTokenAuthCodeOrVerifierInURL": true
+  },
+  "browserOpened": true,
+  "validityMinutes": 10,
+  "privateLauncherCorrected": true,
+  "authorizationSuccess": "NOT YET VERIFIED",
+  "resourceCreationAttempts": 0,
+  "billingOrTierChanges": 0,
+  "charges": 0,
+  "authorizationURLCommitted": false
+}
