@@ -14,6 +14,7 @@ export function distanceMeters(a: Coordinate, b: Coordinate): number {
 }
 export const inUnit = (meters: number, unit: Unit) => unit === 'yd' ? meters / 0.9144 : meters;
 export function fixIssue(fix: Fix | null, now = Date.now()): string | null {
+  if (!Number.isFinite(now)) return 'GPS clock is invalid. Waiting for a valid device time.';
   if (!fix) return 'Start GPS to get a fresh location.';
   if (!validCoordinate(fix)) return 'Invalid GPS coordinates. Waiting for a new fix.';
   if (fix.mocked) return 'Simulated GPS detected. Distances withheld.';

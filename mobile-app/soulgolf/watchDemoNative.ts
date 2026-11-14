@@ -1,6 +1,6 @@
 import { NativeModules, Platform } from 'react-native';
 import { createGolfWatchDemo } from './watchDemo';
-// Prepared, unmounted: host must bind its verified owner and Explorer callbacks and dispose on blur/logout.
+// Existing bridge only; old installed native clients fail closed until authorized rebuild.
 export function createNativeGolfWatchDemo(verifyDevelopmentOwner: () => Promise<boolean>) {
   return createGolfWatchDemo(async payload => {
     if (!__DEV__ || Platform.OS !== 'ios') return {accepted:false};

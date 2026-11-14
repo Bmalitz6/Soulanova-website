@@ -1,138 +1,258 @@
 {
-  "sourceCommit": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+  "sourceCommit": "b5bfe358f422f0246a0694554f8631ac18d1a1c0",
   "sourceBranch": "integration/stracka-course-explorer",
-  "method": "exact committed Git blobs; no active working files",
+  "method": "exact committed Git blobs; three documented host adaptations; standalone pages/imagery excluded",
   "files": [
     {
+      "path": "assets/premium/bag.webp",
+      "bytes": 47652,
+      "sha256": "78f1723dbecd65bef76c7b1a2c3bd9b6ae8731d3bf53376e5ed3884fa92465a8",
+      "scope": "core-and-demo",
+      "integratedSha256": "78f1723dbecd65bef76c7b1a2c3bd9b6ae8731d3bf53376e5ed3884fa92465a8"
+    },
+    {
+      "path": "assets/premium/fairway.webp",
+      "bytes": 63330,
+      "sha256": "f66bc265691bcf8dc2f8bceabae0cb1c48d6be0ad03914b8df2c7009425755ad",
+      "scope": "core-and-demo",
+      "integratedSha256": "f66bc265691bcf8dc2f8bceabae0cb1c48d6be0ad03914b8df2c7009425755ad"
+    },
+    {
+      "path": "assets/premium/hero.webp",
+      "bytes": 117438,
+      "sha256": "bc57ff0aa575e9a295ecf2b9b8f0aa372cbbdf3e8eccf30b1a9a6c629c736121",
+      "scope": "core-and-demo",
+      "integratedSha256": "bc57ff0aa575e9a295ecf2b9b8f0aa372cbbdf3e8eccf30b1a9a6c629c736121"
+    },
+    {
+      "path": "assets/premium/scorecard.webp",
+      "bytes": 45066,
+      "sha256": "c0b2631e6bd8187821e65d5cd1014ec7a7acfa97388288173ea6d8d27010d05e",
+      "scope": "core-and-demo",
+      "integratedSha256": "c0b2631e6bd8187821e65d5cd1014ec7a7acfa97388288173ea6d8d27010d05e"
+    },
+    {
+      "path": "assets/premium/tee.webp",
+      "bytes": 63420,
+      "sha256": "3f5706b145222c703c94acf6553c39ce260135332abc06ba1420eb3d66585732",
+      "scope": "core-and-demo",
+      "integratedSha256": "3f5706b145222c703c94acf6553c39ce260135332abc06ba1420eb3d66585732"
+    },
+    {
+      "path": "assets/soulanova-logo.png",
+      "bytes": 1268692,
+      "sha256": "3a958aa3d774331f3b86eedabcff547153dd331429d1b10a1ac2ac682964d941",
+      "scope": "core-and-demo",
+      "integratedSha256": "3a958aa3d774331f3b86eedabcff547153dd331429d1b10a1ac2ac682964d941"
+    },
+    {
       "path": "src/components/Bag.tsx",
-      "sha256": "482bfd42d0f6925704786b3d3b9e692c0c4ccee1b175b36d9ccbb10158b6733d",
       "bytes": 6022,
+      "sha256": "482bfd42d0f6925704786b3d3b9e692c0c4ccee1b175b36d9ccbb10158b6733d",
+      "scope": "core-and-demo",
       "integratedSha256": "8caba631db8cc589acacac169887c4bc20ecbc674827837280adebc4956aacb6"
     },
     {
       "path": "src/components/CourseGroupDemo.tsx",
-      "sha256": "438b630ea9bdb889b0816d56d317ebf8559724c1ee10e812616f4fbd815aeeb7",
-      "bytes": 6983,
-      "integratedSha256": "438b630ea9bdb889b0816d56d317ebf8559724c1ee10e812616f4fbd815aeeb7"
+      "bytes": 10108,
+      "sha256": "2b9b481e425309cc96b287efbd9e85b1b89c0d11f405c558dcdf5f940f710e94",
+      "scope": "core-and-demo",
+      "integratedSha256": "2b9b481e425309cc96b287efbd9e85b1b89c0d11f405c558dcdf5f940f710e94"
     },
     {
       "path": "src/components/GolfGraphics.tsx",
-      "sha256": "43fde9b9f85b5b373c7963855844f5961bb6a37f11a40625bb75a3b6998e8ec4",
       "bytes": 3690,
+      "sha256": "43fde9b9f85b5b373c7963855844f5961bb6a37f11a40625bb75a3b6998e8ec4",
+      "scope": "core-and-demo",
       "integratedSha256": "43fde9b9f85b5b373c7963855844f5961bb6a37f11a40625bb75a3b6998e8ec4"
     },
     {
+      "path": "src/components/MapChrome.tsx",
+      "bytes": 1482,
+      "sha256": "0699efcf1021cf3ef569c0fac5fec82a91d96ffb6e2eecc40ba58e1339c1d89e",
+      "scope": "core-and-demo",
+      "integratedSha256": "0699efcf1021cf3ef569c0fac5fec82a91d96ffb6e2eecc40ba58e1339c1d89e"
+    },
+    {
+      "path": "src/components/MapModeControls.tsx",
+      "bytes": 3017,
+      "sha256": "bf7f8e02ff2bac753bc876a586da2543b68f9b29509ece98af68e1b60a2b8a75",
+      "scope": "core-and-demo",
+      "integratedSha256": "bf7f8e02ff2bac753bc876a586da2543b68f9b29509ece98af68e1b60a2b8a75"
+    },
+    {
       "path": "src/components/ProviderHoleMap.tsx",
-      "sha256": "cb3a313a1ab868e1958ba373495bb2415df286f2697360cf428a2e33d302c6c3",
-      "bytes": 6379,
-      "integratedSha256": "2572c52a9f6930ff4e15409179c520cc55435b0394a537bb614ac9c98114cd27"
+      "bytes": 13995,
+      "sha256": "28ddfabec2a1433732915a3ea0a1923942694474144a270e84786958442a168c",
+      "scope": "core-and-demo",
+      "integratedSha256": "b37d799580ae41ffc5f38ade08332019f3dd9031eea02ece8d6a8b48fa9f3180"
+    },
+    {
+      "path": "src/components/ProviderMapArtwork.tsx",
+      "bytes": 3818,
+      "sha256": "cb604f63a46f63b9fbfb0160431cd3c8f94f673df61ff344162be44615a039f0",
+      "scope": "core-and-demo",
+      "integratedSha256": "cb604f63a46f63b9fbfb0160431cd3c8f94f673df61ff344162be44615a039f0"
     },
     {
       "path": "src/components/ui.tsx",
-      "sha256": "adb1585fe44114bb248c9da9f2b40d95b0b6fdffc460dac239b92048f9d9f8e8",
       "bytes": 3801,
+      "sha256": "adb1585fe44114bb248c9da9f2b40d95b0b6fdffc460dac239b92048f9d9f8e8",
+      "scope": "core-and-demo",
       "integratedSha256": "adb1585fe44114bb248c9da9f2b40d95b0b6fdffc460dac239b92048f9d9f8e8"
     },
     {
       "path": "src/demo/courseGroupFixture.ts",
-      "sha256": "295579630b67aefc6548ea234c4c19a662fd896987b3ebc0e9be7897cca2dba7",
-      "bytes": 5279,
-      "integratedSha256": "295579630b67aefc6548ea234c4c19a662fd896987b3ebc0e9be7897cca2dba7"
+      "bytes": 6206,
+      "sha256": "29c0c33836c7c3371120d39ad1218c9c8b3779d5712c81b3c569413bc32222f5",
+      "scope": "core-and-demo",
+      "integratedSha256": "29c0c33836c7c3371120d39ad1218c9c8b3779d5712c81b3c569413bc32222f5"
     },
     {
       "path": "src/demo/explorerSession.ts",
-      "sha256": "4cbf850f8c40dc63a5e7d1e5b409f728e88f135754bef2ef5c0950eb969250a2",
       "bytes": 612,
+      "sha256": "4cbf850f8c40dc63a5e7d1e5b409f728e88f135754bef2ef5c0950eb969250a2",
+      "scope": "core-and-demo",
       "integratedSha256": "4cbf850f8c40dc63a5e7d1e5b409f728e88f135754bef2ef5c0950eb969250a2"
     },
     {
       "path": "src/domain/bag.ts",
-      "sha256": "e7d916345f3598be8388ff997a20453a11e1a9b5d5f24e0a0ca70bdb72a15b37",
       "bytes": 2437,
+      "sha256": "e7d916345f3598be8388ff997a20453a11e1a9b5d5f24e0a0ca70bdb72a15b37",
+      "scope": "core-and-demo",
       "integratedSha256": "e7d916345f3598be8388ff997a20453a11e1a9b5d5f24e0a0ca70bdb72a15b37"
     },
     {
       "path": "src/domain/courseExplorerContract.ts",
-      "sha256": "0e12cf9ae7f8346adc5decdd4b93883adac0fe104239726b0f3f6633d3fd67e4",
-      "bytes": 842,
-      "integratedSha256": "0e12cf9ae7f8346adc5decdd4b93883adac0fe104239726b0f3f6633d3fd67e4"
+      "bytes": 899,
+      "sha256": "dca72b5172e6bec459d5051e10d2b406f684be542069cfe9b4cebaa58321da63",
+      "scope": "core-and-demo",
+      "integratedSha256": "dca72b5172e6bec459d5051e10d2b406f684be542069cfe9b4cebaa58321da63"
     },
     {
       "path": "src/domain/courseLibrary.ts",
-      "sha256": "24bae232d15b94205295fff23d5b2176f9f2a75be71f06a81b70fbe9ffd41d84",
       "bytes": 6553,
+      "sha256": "24bae232d15b94205295fff23d5b2176f9f2a75be71f06a81b70fbe9ffd41d84",
+      "scope": "core-and-demo",
       "integratedSha256": "fe20bfad91e2a78ca44b64897a3c5347bb7a81510852dc83df639118d54f0182"
     },
     {
+      "path": "src/domain/explorerSnapshot.ts",
+      "bytes": 2158,
+      "sha256": "69adbc27e87df7743879f7e4350ffa742c36cbf248e6509cc19b2ccdef027b9e",
+      "scope": "core-and-demo",
+      "integratedSha256": "69adbc27e87df7743879f7e4350ffa742c36cbf248e6509cc19b2ccdef027b9e"
+    },
+    {
       "path": "src/domain/golf.ts",
-      "sha256": "da59106518eae485d8848e904f23043821641de82331f8a8e4665a76a07567fe",
-      "bytes": 4672,
-      "integratedSha256": "da59106518eae485d8848e904f23043821641de82331f8a8e4665a76a07567fe"
+      "bytes": 4766,
+      "sha256": "9a251da1d70c1642a268abd062665fe393bb3836de0dc62e3e71f65e560d25ce",
+      "scope": "core-and-demo",
+      "integratedSha256": "9a251da1d70c1642a268abd062665fe393bb3836de0dc62e3e71f65e560d25ce"
     },
     {
       "path": "src/domain/holeGeometry.ts",
-      "sha256": "f85280a8f74eecbdf08db929e3c17b295a25403d259710180c7719737aa78738",
       "bytes": 8091,
+      "sha256": "f85280a8f74eecbdf08db929e3c17b295a25403d259710180c7719737aa78738",
+      "scope": "core-and-demo",
       "integratedSha256": "f85280a8f74eecbdf08db929e3c17b295a25403d259710180c7719737aa78738"
     },
     {
+      "path": "src/domain/mapArtwork.ts",
+      "bytes": 1171,
+      "sha256": "1ce9866287dfb4aa91ba445020c9f748827744e310f416c6f4e5bf7f28cd465f",
+      "scope": "core-and-demo",
+      "integratedSha256": "1ce9866287dfb4aa91ba445020c9f748827744e310f416c6f4e5bf7f28cd465f"
+    },
+    {
+      "path": "src/domain/mapMeasurement.ts",
+      "bytes": 2246,
+      "sha256": "fc88f7834bec45654a2ebb5b02f9d6b2670980b5067140fa731baf1755fa25cb",
+      "scope": "core-and-demo",
+      "integratedSha256": "fc88f7834bec45654a2ebb5b02f9d6b2670980b5067140fa731baf1755fa25cb"
+    },
+    {
       "path": "src/domain/mapProjection.ts",
-      "sha256": "97dcbcb557c909b68e1642d48eac9930edd85589f04b871ed3660c6c36de6050",
       "bytes": 4251,
+      "sha256": "97dcbcb557c909b68e1642d48eac9930edd85589f04b871ed3660c6c36de6050",
+      "scope": "core-and-demo",
       "integratedSha256": "97dcbcb557c909b68e1642d48eac9930edd85589f04b871ed3660c6c36de6050"
     },
     {
       "path": "src/domain/providerMap.ts",
-      "sha256": "f02c2a066a390092bddb71bd8e7ed04b5f454bc205949a940a0f1f7d7a4313e9",
       "bytes": 888,
+      "sha256": "f02c2a066a390092bddb71bd8e7ed04b5f454bc205949a940a0f1f7d7a4313e9",
+      "scope": "core-and-demo",
       "integratedSha256": "f02c2a066a390092bddb71bd8e7ed04b5f454bc205949a940a0f1f7d7a4313e9"
     },
     {
+      "path": "src/domain/reviewedImagery.ts",
+      "bytes": 2630,
+      "sha256": "947696bb645d9e83839e67cebb575db4de9131521d49e1ab35a50b1018b75666",
+      "scope": "core-and-demo",
+      "integratedSha256": "947696bb645d9e83839e67cebb575db4de9131521d49e1ab35a50b1018b75666"
+    },
+    {
       "path": "src/domain/strackaCourseGroup.ts",
-      "sha256": "5ffaead74340165acf0b04da2733687b194a1f6c23cda2bf03f1ce66eb605358",
       "bytes": 10488,
+      "sha256": "5ffaead74340165acf0b04da2733687b194a1f6c23cda2bf03f1ce66eb605358",
+      "scope": "core-and-demo",
       "integratedSha256": "5ffaead74340165acf0b04da2733687b194a1f6c23cda2bf03f1ce66eb605358"
     },
     {
       "path": "src/domain/strackaDocumented.ts",
-      "sha256": "e825b1c3852c0c035a535dc0c6214faf0ea49c88b73b05fe405b542cd72a3f4f",
       "bytes": 6194,
+      "sha256": "e825b1c3852c0c035a535dc0c6214faf0ea49c88b73b05fe405b542cd72a3f4f",
+      "scope": "core-and-demo",
       "integratedSha256": "e825b1c3852c0c035a535dc0c6214faf0ea49c88b73b05fe405b542cd72a3f4f"
     },
     {
       "path": "src/domain/strackaGPSType.ts",
-      "sha256": "14ed6288375a4c6fe9033b540104b20490bae221787962a84e3da89afe151413",
       "bytes": 1725,
+      "sha256": "14ed6288375a4c6fe9033b540104b20490bae221787962a84e3da89afe151413",
+      "scope": "core-and-demo",
       "integratedSha256": "14ed6288375a4c6fe9033b540104b20490bae221787962a84e3da89afe151413"
     },
     {
       "path": "src/domain/strackaShapes.ts",
-      "sha256": "810d9ab58844672a20bb720c34c2ded254990390cf5e0df0716b6d76c9e2510f",
       "bytes": 6657,
+      "sha256": "810d9ab58844672a20bb720c34c2ded254990390cf5e0df0716b6d76c9e2510f",
+      "scope": "core-and-demo",
       "integratedSha256": "810d9ab58844672a20bb720c34c2ded254990390cf5e0df0716b6d76c9e2510f"
     },
     {
       "path": "src/domain/types.ts",
-      "sha256": "92070c5f09fe4ad70b5574cedaeae501f9a7fe520b2439bff36550ac4292f1eb",
       "bytes": 2301,
+      "sha256": "92070c5f09fe4ad70b5574cedaeae501f9a7fe520b2439bff36550ac4292f1eb",
+      "scope": "core-and-demo",
       "integratedSha256": "92070c5f09fe4ad70b5574cedaeae501f9a7fe520b2439bff36550ac4292f1eb"
     },
     {
       "path": "src/integration/courseExplorer.ts",
-      "sha256": "80ce180b6fb40446478c8eb2a1972b79ede96c3110db11a5b481cb87c01c5e1b",
-      "bytes": 839,
-      "integratedSha256": "80ce180b6fb40446478c8eb2a1972b79ede96c3110db11a5b481cb87c01c5e1b"
+      "bytes": 1144,
+      "sha256": "51bd4bd4039844cea05852da396593450256ae600c5ad619adfa16ecc7206986",
+      "scope": "core-and-demo",
+      "integratedSha256": "51bd4bd4039844cea05852da396593450256ae600c5ad619adfa16ecc7206986"
     },
     {
       "path": "src/integration/courseExplorerSynthetic.ts",
-      "sha256": "9d93cf56f344ca0f45a46eb50b5884f59bbbcfc90c7818d001b3f413a38d06fa",
       "bytes": 395,
+      "sha256": "9d93cf56f344ca0f45a46eb50b5884f59bbbcfc90c7818d001b3f413a38d06fa",
+      "scope": "core-and-demo",
       "integratedSha256": "9d93cf56f344ca0f45a46eb50b5884f59bbbcfc90c7818d001b3f413a38d06fa"
     },
     {
+      "path": "src/theme/assets.ts",
+      "bytes": 412,
+      "sha256": "34bc1c139d040c80d23d7ca2ac86deb3645ee992cf79eba1467b095dff7ea169",
+      "scope": "core-and-demo",
+      "integratedSha256": "34bc1c139d040c80d23d7ca2ac86deb3645ee992cf79eba1467b095dff7ea169"
+    },
+    {
       "path": "src/theme/tokens.ts",
-      "sha256": "17abbf5381541bcf1fd113f0270c6b1d8a13f4962c69cfe7663951a5eeb95f65",
       "bytes": 404,
+      "sha256": "17abbf5381541bcf1fd113f0270c6b1d8a13f4962c69cfe7663951a5eeb95f65",
+      "scope": "core-and-demo",
       "integratedSha256": "17abbf5381541bcf1fd113f0270c6b1d8a13f4962c69cfe7663951a5eeb95f65"
     }
   ],
@@ -143,18 +263,12 @@
     "react-native-svg"
   ],
   "excludedDependencies": [
-    "assets/premium/bag.webp",
-    "assets/premium/fairway.webp",
-    "assets/premium/hero.webp",
-    "assets/premium/scorecard.webp",
-    "assets/premium/tee.webp",
-    "assets/soulanova-logo.png",
     "src/components/Clubhouse.tsx",
     "src/components/Premium.tsx",
     "src/data/otterkill/maps/hole-1.webp",
-    "src/theme/assets.ts"
+    "src/demo/strackaAdapterFixture.ts"
   ],
-  "reason": "Avoid unrelated decorative asset graph and offline real-course promotional control. Extract only canonical SectionHeading and StatusPanel; adapt two presentation imports. No domain/demo/map logic changed. One type-only Array syntax normalization in courseLibrary.ts; original source hash retained.",
+  "reason": "Exact pinned immersive layout/synthetic snapshot source; retain extracted host presentation instead of standalone pages and unrelated approved Otterkill image. Two presentation imports and one type-only Array syntax adaptation; no source geometry/measurement math changes.",
   "extractedPresentation": {
     "path": "src/components/HostPresentation.tsx",
     "sha256": "d55fcd5f3525da5525d69fbefb8172e6539d688a182b5533847e6782fe98266e",
@@ -163,7 +277,7 @@
       "src/components/Premium.tsx:StatusPanel"
     ]
   },
-  "upstreamManifestFilesVerified": 32,
+  "upstreamManifestFilesVerified": 40,
   "dependencies": {
     "expo-status-bar": "~58.0.4",
     "react": "19.3.0",
@@ -175,5 +289,7 @@
     "before": "Array<9|18>",
     "after": "(9|18)[]",
     "reason": "Host Expo array-style lint; transpiled JavaScript unchanged"
-  }
+  },
+  "sourceManifestPath": "docs/course-explorer/interactive-immersive-1/INTEGRATION-MANIFEST.json",
+  "sourceManifestSha256": "c350fd31f58f9d939be926d2f36ee399fd19dcfb846504cb53191c87543892ee"
 }

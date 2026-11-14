@@ -558,13 +558,13 @@ struct SoulWalkWatchView: View {
         .sheet(isPresented: $showingGolf) {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 let age = golf.golfUpdatedAt.map { context.date.timeIntervalSince($0) }
-                let fresh = golf.golfReachable && age.map { (0...30).contains($0) } == true
+                let fresh = golf.golfReachable && age.map { (0...30).contains($0) } == true && golf.golfExpiresAt.map { context.date < $0 } == true
                 ScrollView { VStack(spacing: 12) {
                     Text("SOULGOLF · BETA").font(.headline)
                     Text("DEMO / SIMULATED").font(.caption).foregroundStyle(.orange)
                     Text(golf.golfReachable ? "Phone reachable" : "Phone disconnected").font(.caption)
                     Text(fresh ? "Hole \(golf.golfHole ?? 0)" : "Hole unavailable")
-                    Text(fresh ? String(format: "%.0f yd", golf.golfDistance ?? 0) : "Distance unavailable").font(.title2)
+                    Text(fresh ? golf.golfDistance.map { String(format: "%.0f yd", $0) } ?? "Select target on phone" : "Distance unavailable").font(.title2)
                     Text(fresh ? "Simulated target distance" : "No fresh demo data · stale or not sent").font(.caption)
                     Button("Back to SoulWalk") { showingGolf = false }
                 }.padding() }

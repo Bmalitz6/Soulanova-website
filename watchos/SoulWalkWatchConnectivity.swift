@@ -8,6 +8,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var golfHole: Int?
     @Published private(set) var golfDistance: Double?
     @Published private(set) var golfUpdatedAt: Date?
+    @Published private(set) var golfExpiresAt: Date?
     @Published private(set) var golfReachable = false
     private var golfRevision = -1
 
@@ -15,15 +16,19 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         #if DEBUG
         guard message["schema"] as? Int == 1, let revision = message["revision"] as? Int, revision > golfRevision else { return false }
         if message["clear"] as? Bool == true {
-            golfRevision = revision; golfHole = nil; golfDistance = nil; golfUpdatedAt = nil
+            golfRevision = revision; golfHole = nil; golfDistance = nil; golfUpdatedAt = nil; golfExpiresAt = nil
             return true
         }
         guard message["simulated"] as? Bool == true, let hole = message["hole"] as? Int, (1...18).contains(hole),
-              let distance = message["distanceYards"] as? Double, distance.isFinite, (0...2000).contains(distance),
+              let expires = message["expiresAt"] as? Double, expires.isFinite,
               let timestamp = message["sentAt"] as? Double, timestamp.isFinite else { return false }
+        let distance = message["distanceYards"] as? Double
+        guard message["distanceYards"] is NSNull || distance.map({ $0.isFinite && (0...2500).contains($0) }) == true else { return false }
         let date = Date(timeIntervalSince1970: timestamp / 1000)
+        let deadline = Date(timeIntervalSince1970: min(expires, timestamp + 30000) / 1000)
+        guard deadline > Date() else { return false }
         guard (0...30).contains(Date().timeIntervalSince(date)) else { return false }
-        golfRevision = revision; golfHole = hole; golfDistance = distance; golfUpdatedAt = date
+        golfRevision = revision; golfHole = hole; golfDistance = distance; golfUpdatedAt = date; golfExpiresAt = deadline
         golfReachable = WCSession.default.isReachable
         return true
         #else
@@ -273,7 +278,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         if let s = applicationContext["snapshot"] as? [String: Any] { revision = max(revision, s["revision"] as? Int ?? 0) }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
-        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil } }
+        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in publishSnapshot() }
     }

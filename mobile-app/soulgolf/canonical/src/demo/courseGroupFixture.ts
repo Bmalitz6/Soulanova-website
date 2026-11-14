@@ -22,7 +22,14 @@ export function makeExplorerFixture(){
  const raw=makeCourseGroupFixture();raw.gpsItems=[];
  for(let i=0;i<18;i++){
   const dy=Math.floor(i/6)*.003,dx=(i%6)*.0015,holeId=1001+i;
-  for(const [gpsType,,south,north,west,east] of definitions)raw.gpsItems.push({holeId,gpsType,gpsCoordinate:null,shapes:[[{latitude:south+dy,longitude:west+dx},{latitude:south+dy,longitude:east+dx},{latitude:north+dy,longitude:east+dx},{latitude:north+dy,longitude:west+dx},{latitude:south+dy,longitude:west+dx}]]});
+  for(const [gpsType,kind,south,north,west,east] of definitions){
+   // Authored FICTIONAL silhouettes only. Original small fixture and all real OSM/provider data stay unchanged.
+   const oval=Array.from({length:24},(_,n)=>{const a=n*Math.PI/12;return[.5+.5*Math.cos(a),.5+.5*Math.sin(a)];});
+   const silhouette=kind==='fairway'?[[.12,0],[.73,.02],[.9,.18],[.81,.32],[.68,.46],[.8,.65],[1,.82],[.81,1],[.3,1],[.13,.82],[.27,.64],[.35,.48],[.2,.29],[0,.12]]:kind==='water'?[[.18,0],[.65,.02],[.93,.19],[1,.45],[.83,.65],[.91,.89],[.7,1],[.4,.92],[.21,.72],[0,.49],[.04,.18]]:kind==='tee'?[[.16,0],[.85,.02],[1,.22],[.94,.85],[.72,1],[.1,.91],[0,.18]]:oval;
+   const smooth=silhouette.flatMap((b,j)=>Array.from({length:4},(_,step)=>{const a=silhouette[(j+silhouette.length-1)%silhouette.length],c=silhouette[(j+1)%silhouette.length],d=silhouette[(j+2)%silhouette.length],t=step/4;return [0,1].map(k=>Math.max(0,Math.min(1,.5*((2*b[k])+(-a[k]+c[k])*t+(2*a[k]-5*b[k]+4*c[k]-d[k])*t*t+(-a[k]+3*b[k]-3*c[k]+d[k])*t*t*t))));}));
+   const shape=smooth.map(([x,y])=>({latitude:south+dy+y*(north-south),longitude:west+dx+(i%2?1-x:x)*(east-west)}));shape.push({...shape[0]});
+   raw.gpsItems.push({holeId,gpsType,gpsCoordinate:null,shapes:[shape]});
+  }
   for(const tee of raw.courses[0].tees){tee.holes[i].teeGPSCoordinate={latitude:35+dy+(tee.teeId===20?.00005:0),longitude:-80+dx};tee.holes[i].greenGPSCoordinate={latitude:35.00115+dy,longitude:-80+dx};}
  }
  return raw;
