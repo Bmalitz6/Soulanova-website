@@ -285,6 +285,8 @@
     ],
     "deviceInstall": "NOT PERFORMED",
     "ownerDeviceScreenshotFiles": "Unavailable; before images rendered from committed baseline",
-    "signedNativeBuild": "NOT PERFORMED"
+    "signedNativeBuild": "NOT PERFORMED",
+    "WatchOSSDKSourceTypecheck": "PASS; complete Watch source files, unsigned arm64_32/watchOS27 DEBUG typecheck; no app binary/link/sign/install",
+    "existingServiceListenerPIDsUnchanged": true
   }
 }

@@ -36,3 +36,5 @@ Both tools use local synthetic/missing fixtures and existing assets. No provider
 ## Required before release/install acceptance
 
 Owner reviews these images first. A new combined Development build/install requires separate authorization because Watch SwiftUI changed. After installation: verify wordmark/notch fit on the actual phone; photographic Golf card, one tap, all18 holes/horizontal selector/map controls; all14 Bag clubs and confirmation; compact Status/Back; Yoga levels/expansion/no playback; Watch Golf empty/fresh/stale/disconnected/logout/account switching and SoulWalk active priority. Synthetic tests and source previews do not replace physical acceptance. Do not create a walk or change owner data merely to simulate a pass.
+
+Final additional compile-time gate: complete Watch view, connectivity and timeline files pass `swiftc -typecheck -D DEBUG` against the installed watchOS27 SDK/device target. This emits no signed app or installation; physical runtime/UI acceptance remains pending. Existing Metro/media listener PIDs were verified unchanged from the prior installation receipt.
