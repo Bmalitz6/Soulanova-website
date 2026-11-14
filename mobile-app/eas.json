@@ -25,6 +25,22 @@
         "scheme": "mobileapp",
         "buildConfiguration": "Release"
       }
+    },
+    "internal-testflight": {
+      "distribution": "store",
+      "environment": "preview",
+      "ios": {
+        "scheme": "mobileapp",
+        "buildConfiguration": "Release",
+        "simulator": false
+      },
+      "env": {
+        "EXPO_PUBLIC_SOULANOVA_CHANNEL": "internal-beta",
+        "EXPO_PUBLIC_SOULGOLF_INTERNAL_BETA": "false",
+        "EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW": "false",
+        "EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_MOBILE_PREVIEW": "false",
+        "EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_OWNER_AUDIO_PREVIEW": "false"
+      }
     }
   },
   "submit": {
