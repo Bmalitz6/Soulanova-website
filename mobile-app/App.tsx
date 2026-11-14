@@ -44,7 +44,7 @@ const images = {
   stretching: require('./assets/programs/stretching-instructor-approved.png'),
 };
 
-const GOLF_CARD = { title: 'SoulGolf', subtitle: 'Fictional courses · private owner testing', tag: 'BETA · OWNER DEVELOPMENT', image: 'golf', screen: 'golf' } as const;
+const GOLF_CARD = { title: 'SoulGolf', subtitle: 'Otterkill OSM preview · private Beta', tag: 'BETA · OWNER DEVELOPMENT', image: 'golf', screen: 'golf' } as const;
 type ProgramCardItem = typeof APPROVED_PROGRAMS[number] | typeof GOLF_CARD;
 const programs = prepareSoulGolfProgramOrder<ProgramCardItem>(visibleYogaProgramCards(APPROVED_PROGRAMS), GOLF_CARD, item => item.title);
 const golfPreviewEnabled = typeof __DEV__ !== 'undefined' && __DEV__ && process.env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW === 'true';

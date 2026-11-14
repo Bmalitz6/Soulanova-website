@@ -13,15 +13,15 @@
   "packageFiles": [
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaEntry.tsx",
-      "sha256": "38d85844490314698272326c50e19a85135b1c0204d138d44d0477345ef35c11"
+      "sha256": "c6f7145b2e455bdc756cec430415940a8e6c9115e32d2c73ad0918f7734cb0b7"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaNavigator.tsx",
-      "sha256": "542b50a25fae001547e5b1ffbe6495b446669af353c129bed51fbbe10a9a2c01"
+      "sha256": "f0063d2537c0dfc67e04486e2d809532398f9fe316dc0636a33ea9b59b2aa2c3"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "b8061e7c480e4a6da2679a2d9fba95816cf4fa52c66031edebe307c595d50640"
+      "sha256": "4264f298752583d1d755be72d036589a2160d0b9e34d465f1cb0d80a78f3772c"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -37,7 +37,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json",
-      "sha256": "647916f4e5b35d530b65b983c94a428d7685c21a46408e7dbf410ae6c5686e15"
+      "sha256": "a6674fd4c2b7b05eea47bb91e1069e6761171ec4da23960da76805e8bcf0d962"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/Bag.tsx",
@@ -173,15 +173,51 @@
     },
     {
       "path": "mobile-app/soulgolf/watchDemo.ts",
-      "sha256": "e57f62138b0b7094426f83766393d0f8cc7db5d5d5210b751c9ccc437ea0a4c1"
+      "sha256": "73dbb14c64045d4768ed4bdf3ae55cb53cc44a8f54900cb200e80680117efa22"
     },
     {
       "path": "mobile-app/soulgolf/watchDemoNative.ts",
-      "sha256": "0b083d4dd317f0fedca1b1e758d4861e0b6f7b1a73ffed6b35a0b062edf0cc4f"
+      "sha256": "517774b0efc5ee950b40b61bad767a30bd5d295c4d8fe276c5b0a2a8e09e7a52"
     },
     {
       "path": "mobile-app/soulgolf/watchSnapshot.ts",
       "sha256": "ff436807609c822b395cc3381394b4c0a786b6236e9f0a75580d218a5af33090"
+    },
+    {
+      "path": "mobile-app/soulgolf/SoulGolfClubhouse.tsx",
+      "sha256": "325e6c3756a5b3c7de829da7d36aa8fa16c37f1ec4deff21be7124642a867724"
+    },
+    {
+      "path": "mobile-app/soulgolf/SoulGolfCourseSelection.tsx",
+      "sha256": "4eeaab88bb0f63990a4c3bb24f4ab6e240eef2a99b8c95ed570d51ff4062959d"
+    },
+    {
+      "path": "mobile-app/soulgolf/osmWatchSnapshot.ts",
+      "sha256": "6ca98a077c0f5219cd28f786dc24da45aee8ab8b98e0f48f21bfdb0b12c05aac"
+    },
+    {
+      "path": "mobile-app/soulgolf/otterkillViewport.ts",
+      "sha256": "515fa698c5cd4485d552d9f691fbab870c5749c64060a505d5065e7599f5d45d"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/OTTERKILL_UPSTREAM_MANIFEST.json",
+      "sha256": "353728fa84608596eb0203a50a66aa98e3fcc4508101b91752684a481b199e84"
+    },
+    {
+      "path": "watchos/WorkoutTimeline.swift",
+      "sha256": "a301bb66ef2a753443faa692c659a9fb6201aec019c48d9e3beb2dff7c17fdd5"
+    },
+    {
+      "path": "watchos/SoulWalkWatchView.swift",
+      "sha256": "44a36670e1a218a5061b9169bf74069b968878f54773883bbff8a0bb86511f1b"
+    },
+    {
+      "path": "watchos/SoulWalkWatchConnectivity.swift",
+      "sha256": "0ef321989b416ef1282e224c75b04af06a236fe414717d6252d41e4cf81fa63a"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
+      "sha256": "95e51961297f3e88b712f6c0fe1109b87c83d31b9ff53462bab393a85581e316"
     }
   ],
   "requiredHostFiles": [
@@ -367,7 +403,7 @@
   "testArtifacts": [
     {
       "path": "mobile-app/tests/soulgolfCanonicalImport.test.mjs",
-      "sha256": "2ae98630b2a01969bc21b3248478ad0993ae668d389030ba7f92c2d66bfaab39"
+      "sha256": "a53a17b336ebaad09752ef8a43a309645e637d45819e4447b83087031c03e6c6"
     },
     {
       "path": "mobile-app/tests/soulgolfCheckpointAdapters.test.mjs",
@@ -423,7 +459,7 @@
     },
     {
       "path": "mobile-app/tests/support/golfMountedHost.mjs",
-      "sha256": "cc3d81c5bb3e82e2285974b8e517cda3bf47173581a5577345c4e37d6f9bdc21"
+      "sha256": "e2b53a09f412a46a41872a5dace5821a8195cd04957d8b004ee23c15f259f14c"
     },
     {
       "path": "mobile-app/tests/support/soulgolfHostHarness.mjs",
@@ -436,6 +472,14 @@
     {
       "path": "mobile-app/tests/soulgolfWatchSnapshot.test.mjs",
       "sha256": "97e64a1af6b6c19809f77c8bc7ba7af25e77f03657026648a4e3f05d9bfcac01"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfOSMRestoration.test.mjs",
+      "sha256": "872dd46b6cb3829ba69b4c5f4f34ccf083d80739758b1f1d97a4071d88c87236"
+    },
+    {
+      "path": "mobile-app/tests/golfWatchLanding.swift",
+      "sha256": "0791f7162b89516dca69c87f9f412ea714755c14c68e977e2b92756bb292614d"
     }
   ],
   "harness": {
@@ -589,5 +633,14 @@
     "ownerConfigurationVerified": false,
     "signedBuildPerformed": false,
     "readinessReceipt": "docs/mobile-integration/FIRST_IPHONE_BETA_READINESS_2026-11-13.json"
+  },
+  "otterkillRestoration": {
+    "sourceCommit": "b5bfe358f422f0246a0694554f8631ac18d1a1c0",
+    "maps": 18,
+    "sourceClass": "OSM_PREVIEW",
+    "providerRequestsEnabled": false,
+    "phoneGPSEnabled": false,
+    "presentation": "existing Clubhouse photo cards + approved OSM raster route; synthetic demo separate",
+    "watch": "direct idle entry; walking priority; distinct OSM virtual-start estimate protocol, no STRACKA"
   }
 }

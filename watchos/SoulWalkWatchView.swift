@@ -497,15 +497,63 @@ extension SoulWalkWorkout: HKWorkoutSessionDelegate {
 struct SoulWalkWatchView: View {
     @StateObject private var workout = SoulWalkWorkout.shared
     @State private var showingMusic = false
-    @State private var showingGolf = false
+    @State private var showingGolf = true
+    @State private var restoredWalkingState = false
     @ObservedObject private var golf = SoulWalkWatchConnectivity.shared
     private let teal = Color(red: 0.15, green: 0.81, blue: 0.69)
 
     var body: some View {
+        Group {
+            #if DEBUG
+            if !restoredWalkingState {
+                ProgressView("Restoring watch state…")
+            } else if GolfWatchLanding.showGolf(restored: restoredWalkingState, requested: showingGolf, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) {
+                golfDashboard
+            } else {
+                walkingScreen
+            }
+            #else
+            walkingScreen
+            #endif
+        }
+        .task {
+            SoulWalkWatchConnectivity.shared.activate()
+            await workout.recoverIfNeeded()
+            if !GolfWatchLanding.showGolf(restored: true, requested: true, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) { showingGolf = false }
+            restoredWalkingState = true
+        }
+        .onChange(of: workout.state) { _, state in
+            if restoredWalkingState && state != .ready && state != .completed { showingGolf = false }
+        }
+    }
+
+    private var golfDashboard: some View {
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let age = golf.golfUpdatedAt.map { context.date.timeIntervalSince($0) }
+                let fresh = golf.golfReachable && age.map { (0...30).contains($0) } == true && golf.golfExpiresAt.map { context.date < $0 } == true
+                ScrollView { VStack(spacing: 12) {
+                    Text("SOULGOLF · BETA").font(.headline)
+                    Text(golf.golfSource == "OSM_PREVIEW" ? "OSM · MAP ESTIMATE" : golf.golfSource == "SYNTHETIC" ? "DEMO / SIMULATED" : "No course observation").font(.caption).foregroundStyle(.orange)
+                    Text(golf.golfReachable ? "Phone reachable" : "Phone not reachable").font(.caption)
+                    Text(fresh ? "Hole \(golf.golfHole ?? 0)" : "Hole unavailable").font(.title3)
+                    Text(fresh ? golf.golfDistance.map { String(format: "%.0f yd", $0) } ?? "Select target on phone" : "Distance unavailable").font(.system(size: 30, weight: .bold, design: .rounded)).minimumScaleFactor(0.65).lineLimit(1)
+                    Text(fresh ? (golf.golfSource == "OSM_PREVIEW" ? "Virtual start · not phone GPS" : "Simulated target distance") : "No fresh data · stale or not sent").font(.caption)
+                    if let age, age.isFinite, age >= 0 {
+                        Text("Updated \(Int(min(age, 86400)))s ago").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    if golf.golfSource == "OSM_PREVIEW" { Text("© OpenStreetMap contributors").font(.caption2) }
+                    Button("SoulWalk") { showingGolf = false }
+                }.padding() }
+            }
+    }
+
+    private var walkingScreen: some View {
         ScrollView {
             VStack(spacing: 10) {
                 #if DEBUG
-                Button("SoulGolf · DEMO") { showingGolf = true }.accessibilityHint("Read-only simulated Golf panel; does not start a workout")
+                if workout.state == .ready || workout.state == .completed {
+                    Button("SoulGolf · Beta") { showingGolf = true }.accessibilityHint("Read-only Golf dashboard; does not start a workout")
+                }
                 #endif
                 Text("SOULWALK").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(teal)
                 Text(workout.state == .completed ? "Completed" : workout.state.rawValue)
@@ -549,26 +597,6 @@ struct SoulWalkWatchView: View {
                 .controlSize(.small)
                 .accessibilityHint("Opens Now Playing without changing your workout")
             }.padding(.horizontal, 8)
-        }
-        .task {
-            SoulWalkWatchConnectivity.shared.activate()
-            // Establish the WatchConnectivity session before HealthKit recovery can suspend.
-            await workout.recoverIfNeeded()
-        }
-        .sheet(isPresented: $showingGolf) {
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let age = golf.golfUpdatedAt.map { context.date.timeIntervalSince($0) }
-                let fresh = golf.golfReachable && age.map { (0...30).contains($0) } == true && golf.golfExpiresAt.map { context.date < $0 } == true
-                ScrollView { VStack(spacing: 12) {
-                    Text("SOULGOLF · BETA").font(.headline)
-                    Text("DEMO / SIMULATED").font(.caption).foregroundStyle(.orange)
-                    Text(golf.golfReachable ? "Phone reachable" : "Phone disconnected").font(.caption)
-                    Text(fresh ? "Hole \(golf.golfHole ?? 0)" : "Hole unavailable")
-                    Text(fresh ? golf.golfDistance.map { String(format: "%.0f yd", $0) } ?? "Select target on phone" : "Distance unavailable").font(.title2)
-                    Text(fresh ? "Simulated target distance" : "No fresh demo data · stale or not sent").font(.caption)
-                    Button("Back to SoulWalk") { showingGolf = false }
-                }.padding() }
-            }
         }
         .sheet(isPresented: $showingMusic) {
             NowPlayingView()

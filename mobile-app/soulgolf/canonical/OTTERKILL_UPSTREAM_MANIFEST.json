@@ -1,0 +1,235 @@
+{
+  "sourceCommit": "b5bfe358f422f0246a0694554f8631ac18d1a1c0",
+  "files": [
+    {
+      "path": "src/components/OtterkillExplorer.tsx",
+      "sha256": "6a3def8d69a53a5a3b46343d2f3a0d44ca6c812a5cbfe5c072936a7c9ab11e1d",
+      "bytes": 13263
+    },
+    {
+      "path": "src/domain/holes.ts",
+      "sha256": "2a262428c011de747da1d84d33f2d6028225d4194cc445073abfc6680380aa79",
+      "bytes": 1382
+    },
+    {
+      "path": "src/data/courseFacts.ts",
+      "sha256": "ef5f37a2b0074ebbe1ba9aedc80594c45249c9a6bce0f1b3429b7e8d4384631e",
+      "bytes": 2065
+    },
+    {
+      "path": "src/domain/otterkill/presentation.ts",
+      "sha256": "f8dec08343ec901e113bfefdd9e59f45f3a8740592bcd1b35cbb83c77f384e94",
+      "bytes": 1834
+    },
+    {
+      "path": "src/domain/otterkill/domain.ts",
+      "sha256": "74d4d7fdceb5bb6e8601908db6d25b2dc93e4c1c15a178af07463fd3388c30c4",
+      "bytes": 3037
+    },
+    {
+      "path": "src/data/otterkill/assets.ts",
+      "sha256": "3fa1d802556bcc2c53c6ff338c4db531613d0b8d335e1338c2545557511b8907",
+      "bytes": 1701
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-1.json",
+      "sha256": "2fedcec4e6615a156fae1c7286a37c906d687b73db722400a01171ad082efa0b",
+      "bytes": 17483
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-1.webp",
+      "sha256": "9f9142fac5a864193a1cc05a850ff077f290c8f459f1187a20798920ecb112c8",
+      "bytes": 229794
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-2.json",
+      "sha256": "c226c4982637b3ebb35c143948a6d8f53abc5873e5c50479aec474e4ab6e7623",
+      "bytes": 16450
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-2.webp",
+      "sha256": "65935e1323c55c949387f03eccf15049a43c1b2af76baf90a6c749aa4b3f58c0",
+      "bytes": 101058
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-3.json",
+      "sha256": "825c5f339849fc16d45f0eb1eed1df6b89078fb0b62e2f571ca9e01cc7d64239",
+      "bytes": 6998
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-3.webp",
+      "sha256": "bd3f99b8affbd1ec08c5514fb8c1e034d3737d6cfba5d1e2a5be37d9242eb3bb",
+      "bytes": 100692
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-4.json",
+      "sha256": "694ef7aad1bb79fb71ad809d2bb160a1e253a5c768cfd502fb8d4ea6b0eae848",
+      "bytes": 14877
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-4.webp",
+      "sha256": "0fa727c1739f9ec7aaa882341a528ace98a5fae209e2788277ec896777d9db9b",
+      "bytes": 106604
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-5.json",
+      "sha256": "0f8c24e41f5cbf91e403d4c0fa2e72ce708d9d4114bd57f9bd5cac76952241e2",
+      "bytes": 22830
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-5.webp",
+      "sha256": "be927d85aa895279d0a6170e915291667a9afc9adc224d79d26bc3db2b0c6e3b",
+      "bytes": 113258
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-6.json",
+      "sha256": "0d4b0d7090b1bf2277e84c35f1ee236327291ef5c5b273e1ae47d25ba5ae13b6",
+      "bytes": 11827
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-6.webp",
+      "sha256": "c5837fd04b435321d7ad684095e9816fd0518f19f34de29d5a427c3a3a3c4c93",
+      "bytes": 99474
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-7.json",
+      "sha256": "1d81217e3a2ccca50f07d265965b9d04e7ea39f815f1c890dec0352db1493576",
+      "bytes": 17734
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-7.webp",
+      "sha256": "d6c63fe9455772cbc200fada1d8bde4b045502e854822f96448cd1da2df1842a",
+      "bytes": 101874
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-8.json",
+      "sha256": "e4813eafd877142cb2031e36d4f82981d2af3a7693f58df02dd96fdb6849d5ee",
+      "bytes": 10586
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-8.webp",
+      "sha256": "9bc26d078057d63ad5763bd346fc474baa70cc170a05805f63863e7055763c1f",
+      "bytes": 109350
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-9.json",
+      "sha256": "4a111a3cb0ab818421908ae88c805397e7853b713c102afd3a07146c8c84c9b8",
+      "bytes": 11329
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-9.webp",
+      "sha256": "7d254a9e765dc6d8f783a502d058317426db2ae4aabc60d08fccc1abedb402e4",
+      "bytes": 103888
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-10.json",
+      "sha256": "0f6074117d99c5bcf7cf8fcd8331709e08d5c6a3c060bf0ff2386b9be4cfab93",
+      "bytes": 14012
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-10.webp",
+      "sha256": "ecfce6a121b2bc8e95a9f815395f7896b5561c9661d5c1f416e44f3f5f184136",
+      "bytes": 102746
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-11.json",
+      "sha256": "a37672139cfb478bbc2219c19080789066f0fbcf4e7afe1001c0413ec8ebee77",
+      "bytes": 10185
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-11.webp",
+      "sha256": "c1b1bbab596bf7e0d2ba12d50f5e96403f23949005ce3ca0804fb28b5bf49adf",
+      "bytes": 99888
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-12.json",
+      "sha256": "58bc07cf244caae271b2dd40419d1e5b525decee9083dabfacc60e63a183f10a",
+      "bytes": 13586
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-12.webp",
+      "sha256": "86284505a2c0dbb27c918649c0f4bdbf16627889221e0de7544d2d6ce1659771",
+      "bytes": 108746
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-13.json",
+      "sha256": "84366c035e935d1eeaa38b300c97472857ebafa4defc37d89a4b67acd5090dad",
+      "bytes": 8627
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-13.webp",
+      "sha256": "ebcd6730f565e5d2a76e5507ecc2f83dde2b4adb92ae54333108a0a6007fa979",
+      "bytes": 104030
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-14.json",
+      "sha256": "550375aebf4b4f4de4eca1224faa469732a9a916d56488c0045197c699ff9b5a",
+      "bytes": 10430
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-14.webp",
+      "sha256": "87cc0523e42335037ee3307b806830d861f68c566b8c2c5586dfd06c4526dfa8",
+      "bytes": 98010
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-15.json",
+      "sha256": "712bc155bbe0e9f28926d38763c45252a912dfd3307d439c1a868cdd9a0ac659",
+      "bytes": 13346
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-15.webp",
+      "sha256": "acd3457e357f905a283f2febb0a3a4846db306ca3f57e66324983cd8af22b554",
+      "bytes": 100870
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-16.json",
+      "sha256": "a7cb537e225d32899c646621508aef66d4eb2a8fbf936cc6c033923a26503b55",
+      "bytes": 12859
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-16.webp",
+      "sha256": "c30818e4a7a5079965c95da30c6999af6b520ce9f64254b626e902402435c0f4",
+      "bytes": 107006
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-17.json",
+      "sha256": "659e5b815acc5fb3ce38cf962e23c42eba0895969c66e53d1cc6e8c38410be98",
+      "bytes": 8301
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-17.webp",
+      "sha256": "cd23a1bb0b18f287bb012f09c697c1224a4511ceea640787986219f6af9e708e",
+      "bytes": 114130
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-18.json",
+      "sha256": "436e2914cf5d67927dce8e01d7a79671ecff91fe769ba0b25ffb05bcc36ea8ab",
+      "bytes": 17841
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-18.webp",
+      "sha256": "6a246654f36452932fc71acc8581cd88e166d37913c4dde229a85f67e07ec485",
+      "bytes": 106650
+    },
+    {
+      "path": "src/domain/otterkill/navigation.ts",
+      "sha256": "bbe91a71d596d87435674de056af3eda41c4dc4c9bc5516f24871362566ee1fc",
+      "bytes": 288
+    },
+    {
+      "path": "src/components/Premium.tsx",
+      "sha256": "e77e65b8f23e53a7dcfc8b1f308928aa215142a7c85d8c2a0c489167f3e6511d",
+      "bytes": 4108
+    },
+    {
+      "path": "src/data/otterkill/course.ts",
+      "sha256": "e110c99257a40faaa704f0aba59d7bcc518db4869a74e281ce7ee98be3b9ef82",
+      "bytes": 1381
+    },
+    {
+      "path": "src/data/courseIdentity.ts",
+      "sha256": "8f7d02313b7c8f2450e2c209ae100e8de6ea839a656d4ae095ab3229b3b82048",
+      "bytes": 7080
+    }
+  ]
+}

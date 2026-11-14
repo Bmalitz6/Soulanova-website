@@ -10,25 +10,16 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var golfUpdatedAt: Date?
     @Published private(set) var golfExpiresAt: Date?
     @Published private(set) var golfReachable = false
+    @Published private(set) var golfSource = "UNAVAILABLE"
     private var golfRevision = -1
 
     private func receiveGolf(_ message: [String: Any]) -> Bool {
         #if DEBUG
-        guard message["schema"] as? Int == 1, let revision = message["revision"] as? Int, revision > golfRevision else { return false }
-        if message["clear"] as? Bool == true {
-            golfRevision = revision; golfHole = nil; golfDistance = nil; golfUpdatedAt = nil; golfExpiresAt = nil
-            return true
-        }
-        guard message["simulated"] as? Bool == true, let hole = message["hole"] as? Int, (1...18).contains(hole),
-              let expires = message["expiresAt"] as? Double, expires.isFinite,
-              let timestamp = message["sentAt"] as? Double, timestamp.isFinite else { return false }
-        let distance = message["distanceYards"] as? Double
-        guard message["distanceYards"] is NSNull || distance.map({ $0.isFinite && (0...2500).contains($0) }) == true else { return false }
-        let date = Date(timeIntervalSince1970: timestamp / 1000)
-        let deadline = Date(timeIntervalSince1970: min(expires, timestamp + 30000) / 1000)
-        guard deadline > Date() else { return false }
-        guard (0...30).contains(Date().timeIntervalSince(date)) else { return false }
-        golfRevision = revision; golfHole = hole; golfDistance = distance; golfUpdatedAt = date; golfExpiresAt = deadline
+        guard let value = GolfWatchPayload.decode(message, now: Date(), after: golfRevision) else { return false }
+        golfRevision = value.revision
+        if !value.clear { golfSource = value.source }
+        golfHole = value.hole; golfDistance = value.distance
+        golfUpdatedAt = value.observedAt; golfExpiresAt = value.expiresAt
         golfReachable = WCSession.default.isReachable
         return true
         #else
@@ -49,6 +40,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     func activate() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
+        golfReachable = session.isReachable
         session.delegate = self
         syncLogger.info("session activate requested state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         if session.activationState != .activated { session.activate() }
@@ -262,7 +254,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
-        if message["type"] as? String == "golf-demo-v1" {
+        if ["golf-demo-v1", "golf-osm-preview-v1"].contains(message["type"] as? String ?? "") {
             Task { @MainActor in replyHandler(["accepted": self.receiveGolf(message)]) }; return
         }
         guard message["type"] as? String == "command" else { replyHandler(["accepted": false]); return }

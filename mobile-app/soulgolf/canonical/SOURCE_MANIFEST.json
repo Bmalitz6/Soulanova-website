@@ -254,6 +254,434 @@
       "sha256": "17abbf5381541bcf1fd113f0270c6b1d8a13f4962c69cfe7663951a5eeb95f65",
       "scope": "core-and-demo",
       "integratedSha256": "17abbf5381541bcf1fd113f0270c6b1d8a13f4962c69cfe7663951a5eeb95f65"
+    },
+    {
+      "path": "src/components/OtterkillExplorer.tsx",
+      "bytes": 13263,
+      "sha256": "6a3def8d69a53a5a3b46343d2f3a0d44ca6c812a5cbfe5c072936a7c9ab11e1d",
+      "integratedSha256": "a49034cd7bb022157174ce9525bec04e3c34a29a604ac097bbfd072a067388a1",
+      "scope": "owner-approved-otterkill-restoration",
+      "adaptations": [
+        {
+          "before": "import React,{useState,useMemo} from 'react';",
+          "after": "import React,{useState,useMemo,useEffect} from 'react';\nimport {MapControlRail} from './MapChrome';\nimport {displayedMap,unzoomMapTap} from '../../../otterkillViewport';"
+        },
+        {
+          "before": "export type OtterkillExplorerProps={course:Course;",
+          "after": "export type OtterkillExplorerProps={previewOnly?:boolean;course:Course;"
+        },
+        {
+          "before": "function OtterkillExplorerView({mode:controlledMode,",
+          "after": "function OtterkillExplorerView({previewOnly=false,mode:controlledMode,"
+        },
+        {
+          "before": " const mode=controlledMode??localMode;",
+          "after": " const mode=previewOnly?'preview':controlledMode??localMode;\n const[zoom,setZoom]=useState(1),[pan,setPan]=useState({x:0,y:0}),[expanded,setExpanded]=useState(false);\n useEffect(()=>{setZoom(1);setPan({x:0,y:0});},[bounds.width,bounds.height]);"
+        },
+        {
+          "before": "height=Math.max(180,Math.min(mapHeight(available),available-360)),fit=imageFit(bounds.width||window.width-28,bounds.height||height,v);",
+          "after": "height=Math.max(180,Math.min(mapHeight(available),available-360)),mapWidth=Math.max(1,(bounds.width||window.width-28)-64),fit=imageFit(mapWidth,bounds.height||height,v),display=displayedMap(fit,zoom,pan);"
+        },
+        {
+          "before": " const usableFix=gpsActive&&!gpsError?fix:null;",
+          "after": " const usableFix=!previewOnly&&gpsActive&&!gpsError?fix:null;"
+        },
+        {
+          "before": "const p=fittedTap({x,y},bounds.width,bounds.height,v);",
+          "after": "if(x>=mapWidth)return;const adjusted=unzoomMapTap({x,y},fit,zoom,pan);if(!adjusted)return;const p=fittedTap(adjusted,mapWidth,bounds.height,v);"
+        },
+        {
+          "before": "select(p,shapes,12/fit.scale)",
+          "after": "select(p,shapes,12/(fit.scale*zoom))"
+        },
+        {
+          "before": " <MapModeControls mode={mode} onMode={changeMode} placingStart={placingStart} onPlacement={setPlacingStart} hasStart={virtualStart!==null}/>",
+          "after": " {previewOnly?<View style={{flexDirection:'row',gap:8}}><Pressable accessibilityRole=\"button\" style={s.details} onPress={()=>setPlacingStart(true)}><Text>Place virtual start</Text></Pressable><Pressable accessibilityRole=\"button\" style={s.details} onPress={()=>setPlacingStart(false)}><Text>Select target</Text></Pressable></View>:<MapModeControls mode={mode} onMode={changeMode} placingStart={placingStart} onPlacement={setPlacingStart} hasStart={virtualStart!==null}/>}"
+        },
+        {
+          "before": " <Pressable style={s.details} onPress={onTee} disabled={course.tees.length<2}><Text>Tee: {course.tees[teeIndex]?.name??'unavailable'}{course.tees.length>1?' \u00b7 change':''}</Text></Pressable>",
+          "after": " {course.tees.length>1?<Pressable accessibilityRole=\"button\" style={s.details} onPress={onTee}><Text>Tee: {course.tees[teeIndex]?.name??'unavailable'} \u00b7 change</Text></Pressable>:<Text>Tee: {course.tees[teeIndex]?.name??'unavailable in this source'}</Text>}"
+        },
+        {
+          "before": "style={{position:'absolute',left:fit.left,top:fit.top,width:fit.width,height:fit.height}}",
+          "after": "style={{position:'absolute',left:display.left,top:display.top,width:display.width,height:display.height}}"
+        },
+        {
+          "before": "style={{width:fit.width,height:fit.height}}",
+          "after": "style={{width:display.width,height:display.height}}"
+        },
+        {
+          "before": "width={fit.width} height={fit.height}",
+          "after": "width={display.width} height={display.height}"
+        },
+        {
+          "before": "style={StyleSheet.absoluteFill}/>\n </View>",
+          "after": "style={StyleSheet.absoluteFill}/>\n <MapControlRail onFit={()=>{setZoom(1);setPan({x:0,y:0});}} onZoomIn={()=>setZoom(z=>Math.min(4,z*1.25))} onZoomOut={()=>setZoom(z=>Math.max(1,z/1.25))} onLeft={()=>setPan(p=>({...p,x:p.x+40}))} onRight={()=>setPan(p=>({...p,x:p.x-40}))}/>\n </View>"
+        },
+        {
+          "before": " <Pressable testID=\"club-advice\"",
+          "after": " {previewOnly&&<Pressable accessibilityRole=\"button\" accessibilityState={{expanded}} style={s.details} onPress={()=>setExpanded(v=>!v)}><Text>{expanded?'Hide caddie & units':'Show caddie & units'}</Text></Pressable>}\n {(!previewOnly||expanded)&&<>\n <Pressable testID=\"club-advice\""
+        },
+        {
+          "before": " <View testID=\"map-scoring\">",
+          "after": " {!previewOnly&&<View testID=\"map-scoring\">"
+        },
+        {
+          "before": "{scoreEntry}</View>",
+          "after": "{scoreEntry}</View>}\n </>}"
+        },
+        {
+          "before": " <Text>Quick scoring and the full scorecard use the same local draft and current hole. No authenticated account storage is configured.</Text>",
+          "after": " {!previewOnly&&<Text>Quick scoring and the full scorecard use the same local draft and current hole. No authenticated account storage is configured.</Text>}"
+        },
+        {
+          "before": "import React,{useState,useMemo,useEffect} from 'react';",
+          "after": "import React,{useState,useMemo} from 'react';"
+        },
+        {
+          "before": " useEffect(()=>{setZoom(1);setPan({x:0,y:0});},[bounds.width,bounds.height]);",
+          "after": " // Fit is explicit; source-coordinate targets survive viewport size changes."
+        },
+        {
+          "before": "import React,{useState,useMemo} from 'react';",
+          "after": "import React,{useState,useMemo,useEffect,useRef} from 'react';\nimport type {OSMPreviewMeasurement} from '../../../osmWatchSnapshot';"
+        },
+        {
+          "before": "previewOnly?:boolean;course:Course;",
+          "after": "previewOnly?:boolean;onPreviewMeasurement?:(value:OSMPreviewMeasurement)=>void;course:Course;"
+        },
+        {
+          "before": "({previewOnly=false,mode:controlledMode,",
+          "after": "({previewOnly=false,onPreviewMeasurement,mode:controlledMode,"
+        },
+        {
+          "before": " const mode=previewOnly?",
+          "after": " const[mountedAt]=useState(Date.now),[observedAt,setObservedAt]=useState(0);\n const listener=useRef(onPreviewMeasurement);\n const last=useRef<OSMPreviewMeasurement>({hole:holeNumber,distanceMeters:null,observedAt:mountedAt,clear:false});\n useEffect(()=>{listener.current=onPreviewMeasurement;},[onPreviewMeasurement]);\n useEffect(()=>()=>{listener.current?.({...last.current,clear:true});},[]);\n const mode=previewOnly?"
+        },
+        {
+          "before": " const valid=!!result&&result.yards!==null;",
+          "after": " const valid=!!result&&result.yards!==null;\n const observedDistance=valid?result!.yards!*.9144:null;\n useEffect(()=>{\n  if(!previewOnly)return;\n  const event={hole:holeNumber,distanceMeters:observedDistance,observedAt:observedAt||mountedAt,clear:false};\n  last.current=event;listener.current?.(event);\n },[previewOnly,holeNumber,observedDistance,observedAt,mountedAt]);"
+        },
+        {
+          "before": "if(!p)return;if(mode==='preview'&&placingStart)",
+          "after": "if(!p)return;setObservedAt(Date.now());if(mode==='preview'&&placingStart)"
+        }
+      ]
+    },
+    {
+      "path": "src/domain/holes.ts",
+      "bytes": 1382,
+      "sha256": "2a262428c011de747da1d84d33f2d6028225d4194cc445073abfc6680380aa79",
+      "integratedSha256": "2a262428c011de747da1d84d33f2d6028225d4194cc445073abfc6680380aa79",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/courseFacts.ts",
+      "bytes": 2065,
+      "sha256": "ef5f37a2b0074ebbe1ba9aedc80594c45249c9a6bce0f1b3429b7e8d4384631e",
+      "integratedSha256": "ef5f37a2b0074ebbe1ba9aedc80594c45249c9a6bce0f1b3429b7e8d4384631e",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/domain/otterkill/presentation.ts",
+      "bytes": 1834,
+      "sha256": "f8dec08343ec901e113bfefdd9e59f45f3a8740592bcd1b35cbb83c77f384e94",
+      "integratedSha256": "f8dec08343ec901e113bfefdd9e59f45f3a8740592bcd1b35cbb83c77f384e94",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/domain/otterkill/domain.ts",
+      "bytes": 3037,
+      "sha256": "74d4d7fdceb5bb6e8601908db6d25b2dc93e4c1c15a178af07463fd3388c30c4",
+      "integratedSha256": "74d4d7fdceb5bb6e8601908db6d25b2dc93e4c1c15a178af07463fd3388c30c4",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/assets.ts",
+      "bytes": 1701,
+      "sha256": "3fa1d802556bcc2c53c6ff338c4db531613d0b8d335e1338c2545557511b8907",
+      "integratedSha256": "3fa1d802556bcc2c53c6ff338c4db531613d0b8d335e1338c2545557511b8907",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-1.json",
+      "bytes": 17483,
+      "sha256": "2fedcec4e6615a156fae1c7286a37c906d687b73db722400a01171ad082efa0b",
+      "integratedSha256": "2fedcec4e6615a156fae1c7286a37c906d687b73db722400a01171ad082efa0b",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-1.webp",
+      "bytes": 229794,
+      "sha256": "9f9142fac5a864193a1cc05a850ff077f290c8f459f1187a20798920ecb112c8",
+      "integratedSha256": "9f9142fac5a864193a1cc05a850ff077f290c8f459f1187a20798920ecb112c8",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-2.json",
+      "bytes": 16450,
+      "sha256": "c226c4982637b3ebb35c143948a6d8f53abc5873e5c50479aec474e4ab6e7623",
+      "integratedSha256": "c226c4982637b3ebb35c143948a6d8f53abc5873e5c50479aec474e4ab6e7623",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-2.webp",
+      "bytes": 101058,
+      "sha256": "65935e1323c55c949387f03eccf15049a43c1b2af76baf90a6c749aa4b3f58c0",
+      "integratedSha256": "65935e1323c55c949387f03eccf15049a43c1b2af76baf90a6c749aa4b3f58c0",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-3.json",
+      "bytes": 6998,
+      "sha256": "825c5f339849fc16d45f0eb1eed1df6b89078fb0b62e2f571ca9e01cc7d64239",
+      "integratedSha256": "825c5f339849fc16d45f0eb1eed1df6b89078fb0b62e2f571ca9e01cc7d64239",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-3.webp",
+      "bytes": 100692,
+      "sha256": "bd3f99b8affbd1ec08c5514fb8c1e034d3737d6cfba5d1e2a5be37d9242eb3bb",
+      "integratedSha256": "bd3f99b8affbd1ec08c5514fb8c1e034d3737d6cfba5d1e2a5be37d9242eb3bb",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-4.json",
+      "bytes": 14877,
+      "sha256": "694ef7aad1bb79fb71ad809d2bb160a1e253a5c768cfd502fb8d4ea6b0eae848",
+      "integratedSha256": "694ef7aad1bb79fb71ad809d2bb160a1e253a5c768cfd502fb8d4ea6b0eae848",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-4.webp",
+      "bytes": 106604,
+      "sha256": "0fa727c1739f9ec7aaa882341a528ace98a5fae209e2788277ec896777d9db9b",
+      "integratedSha256": "0fa727c1739f9ec7aaa882341a528ace98a5fae209e2788277ec896777d9db9b",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-5.json",
+      "bytes": 22830,
+      "sha256": "0f8c24e41f5cbf91e403d4c0fa2e72ce708d9d4114bd57f9bd5cac76952241e2",
+      "integratedSha256": "0f8c24e41f5cbf91e403d4c0fa2e72ce708d9d4114bd57f9bd5cac76952241e2",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-5.webp",
+      "bytes": 113258,
+      "sha256": "be927d85aa895279d0a6170e915291667a9afc9adc224d79d26bc3db2b0c6e3b",
+      "integratedSha256": "be927d85aa895279d0a6170e915291667a9afc9adc224d79d26bc3db2b0c6e3b",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-6.json",
+      "bytes": 11827,
+      "sha256": "0d4b0d7090b1bf2277e84c35f1ee236327291ef5c5b273e1ae47d25ba5ae13b6",
+      "integratedSha256": "0d4b0d7090b1bf2277e84c35f1ee236327291ef5c5b273e1ae47d25ba5ae13b6",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-6.webp",
+      "bytes": 99474,
+      "sha256": "c5837fd04b435321d7ad684095e9816fd0518f19f34de29d5a427c3a3a3c4c93",
+      "integratedSha256": "c5837fd04b435321d7ad684095e9816fd0518f19f34de29d5a427c3a3a3c4c93",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-7.json",
+      "bytes": 17734,
+      "sha256": "1d81217e3a2ccca50f07d265965b9d04e7ea39f815f1c890dec0352db1493576",
+      "integratedSha256": "1d81217e3a2ccca50f07d265965b9d04e7ea39f815f1c890dec0352db1493576",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-7.webp",
+      "bytes": 101874,
+      "sha256": "d6c63fe9455772cbc200fada1d8bde4b045502e854822f96448cd1da2df1842a",
+      "integratedSha256": "d6c63fe9455772cbc200fada1d8bde4b045502e854822f96448cd1da2df1842a",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-8.json",
+      "bytes": 10586,
+      "sha256": "e4813eafd877142cb2031e36d4f82981d2af3a7693f58df02dd96fdb6849d5ee",
+      "integratedSha256": "e4813eafd877142cb2031e36d4f82981d2af3a7693f58df02dd96fdb6849d5ee",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-8.webp",
+      "bytes": 109350,
+      "sha256": "9bc26d078057d63ad5763bd346fc474baa70cc170a05805f63863e7055763c1f",
+      "integratedSha256": "9bc26d078057d63ad5763bd346fc474baa70cc170a05805f63863e7055763c1f",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-9.json",
+      "bytes": 11329,
+      "sha256": "4a111a3cb0ab818421908ae88c805397e7853b713c102afd3a07146c8c84c9b8",
+      "integratedSha256": "4a111a3cb0ab818421908ae88c805397e7853b713c102afd3a07146c8c84c9b8",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-9.webp",
+      "bytes": 103888,
+      "sha256": "7d254a9e765dc6d8f783a502d058317426db2ae4aabc60d08fccc1abedb402e4",
+      "integratedSha256": "7d254a9e765dc6d8f783a502d058317426db2ae4aabc60d08fccc1abedb402e4",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-10.json",
+      "bytes": 14012,
+      "sha256": "0f6074117d99c5bcf7cf8fcd8331709e08d5c6a3c060bf0ff2386b9be4cfab93",
+      "integratedSha256": "0f6074117d99c5bcf7cf8fcd8331709e08d5c6a3c060bf0ff2386b9be4cfab93",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-10.webp",
+      "bytes": 102746,
+      "sha256": "ecfce6a121b2bc8e95a9f815395f7896b5561c9661d5c1f416e44f3f5f184136",
+      "integratedSha256": "ecfce6a121b2bc8e95a9f815395f7896b5561c9661d5c1f416e44f3f5f184136",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-11.json",
+      "bytes": 10185,
+      "sha256": "a37672139cfb478bbc2219c19080789066f0fbcf4e7afe1001c0413ec8ebee77",
+      "integratedSha256": "a37672139cfb478bbc2219c19080789066f0fbcf4e7afe1001c0413ec8ebee77",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-11.webp",
+      "bytes": 99888,
+      "sha256": "c1b1bbab596bf7e0d2ba12d50f5e96403f23949005ce3ca0804fb28b5bf49adf",
+      "integratedSha256": "c1b1bbab596bf7e0d2ba12d50f5e96403f23949005ce3ca0804fb28b5bf49adf",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-12.json",
+      "bytes": 13586,
+      "sha256": "58bc07cf244caae271b2dd40419d1e5b525decee9083dabfacc60e63a183f10a",
+      "integratedSha256": "58bc07cf244caae271b2dd40419d1e5b525decee9083dabfacc60e63a183f10a",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-12.webp",
+      "bytes": 108746,
+      "sha256": "86284505a2c0dbb27c918649c0f4bdbf16627889221e0de7544d2d6ce1659771",
+      "integratedSha256": "86284505a2c0dbb27c918649c0f4bdbf16627889221e0de7544d2d6ce1659771",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-13.json",
+      "bytes": 8627,
+      "sha256": "84366c035e935d1eeaa38b300c97472857ebafa4defc37d89a4b67acd5090dad",
+      "integratedSha256": "84366c035e935d1eeaa38b300c97472857ebafa4defc37d89a4b67acd5090dad",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-13.webp",
+      "bytes": 104030,
+      "sha256": "ebcd6730f565e5d2a76e5507ecc2f83dde2b4adb92ae54333108a0a6007fa979",
+      "integratedSha256": "ebcd6730f565e5d2a76e5507ecc2f83dde2b4adb92ae54333108a0a6007fa979",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-14.json",
+      "bytes": 10430,
+      "sha256": "550375aebf4b4f4de4eca1224faa469732a9a916d56488c0045197c699ff9b5a",
+      "integratedSha256": "550375aebf4b4f4de4eca1224faa469732a9a916d56488c0045197c699ff9b5a",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-14.webp",
+      "bytes": 98010,
+      "sha256": "87cc0523e42335037ee3307b806830d861f68c566b8c2c5586dfd06c4526dfa8",
+      "integratedSha256": "87cc0523e42335037ee3307b806830d861f68c566b8c2c5586dfd06c4526dfa8",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-15.json",
+      "bytes": 13346,
+      "sha256": "712bc155bbe0e9f28926d38763c45252a912dfd3307d439c1a868cdd9a0ac659",
+      "integratedSha256": "712bc155bbe0e9f28926d38763c45252a912dfd3307d439c1a868cdd9a0ac659",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-15.webp",
+      "bytes": 100870,
+      "sha256": "acd3457e357f905a283f2febb0a3a4846db306ca3f57e66324983cd8af22b554",
+      "integratedSha256": "acd3457e357f905a283f2febb0a3a4846db306ca3f57e66324983cd8af22b554",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-16.json",
+      "bytes": 12859,
+      "sha256": "a7cb537e225d32899c646621508aef66d4eb2a8fbf936cc6c033923a26503b55",
+      "integratedSha256": "a7cb537e225d32899c646621508aef66d4eb2a8fbf936cc6c033923a26503b55",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-16.webp",
+      "bytes": 107006,
+      "sha256": "c30818e4a7a5079965c95da30c6999af6b520ce9f64254b626e902402435c0f4",
+      "integratedSha256": "c30818e4a7a5079965c95da30c6999af6b520ce9f64254b626e902402435c0f4",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-17.json",
+      "bytes": 8301,
+      "sha256": "659e5b815acc5fb3ce38cf962e23c42eba0895969c66e53d1cc6e8c38410be98",
+      "integratedSha256": "659e5b815acc5fb3ce38cf962e23c42eba0895969c66e53d1cc6e8c38410be98",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-17.webp",
+      "bytes": 114130,
+      "sha256": "cd23a1bb0b18f287bb012f09c697c1224a4511ceea640787986219f6af9e708e",
+      "integratedSha256": "cd23a1bb0b18f287bb012f09c697c1224a4511ceea640787986219f6af9e708e",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-18.json",
+      "bytes": 17841,
+      "sha256": "436e2914cf5d67927dce8e01d7a79671ecff91fe769ba0b25ffb05bcc36ea8ab",
+      "integratedSha256": "436e2914cf5d67927dce8e01d7a79671ecff91fe769ba0b25ffb05bcc36ea8ab",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/maps/hole-18.webp",
+      "bytes": 106650,
+      "sha256": "6a246654f36452932fc71acc8581cd88e166d37913c4dde229a85f67e07ec485",
+      "integratedSha256": "6a246654f36452932fc71acc8581cd88e166d37913c4dde229a85f67e07ec485",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/domain/otterkill/navigation.ts",
+      "bytes": 288,
+      "sha256": "bbe91a71d596d87435674de056af3eda41c4dc4c9bc5516f24871362566ee1fc",
+      "integratedSha256": "bbe91a71d596d87435674de056af3eda41c4dc4c9bc5516f24871362566ee1fc",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/components/Premium.tsx",
+      "bytes": 4108,
+      "sha256": "e77e65b8f23e53a7dcfc8b1f308928aa215142a7c85d8c2a0c489167f3e6511d",
+      "integratedSha256": "e77e65b8f23e53a7dcfc8b1f308928aa215142a7c85d8c2a0c489167f3e6511d",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/otterkill/course.ts",
+      "bytes": 1381,
+      "sha256": "e110c99257a40faaa704f0aba59d7bcc518db4869a74e281ce7ee98be3b9ef82",
+      "integratedSha256": "e110c99257a40faaa704f0aba59d7bcc518db4869a74e281ce7ee98be3b9ef82",
+      "scope": "owner-approved-otterkill-restoration"
+    },
+    {
+      "path": "src/data/courseIdentity.ts",
+      "bytes": 7080,
+      "sha256": "8f7d02313b7c8f2450e2c209ae100e8de6ea839a656d4ae095ab3229b3b82048",
+      "integratedSha256": "8f7d02313b7c8f2450e2c209ae100e8de6ea839a656d4ae095ab3229b3b82048",
+      "scope": "owner-approved-otterkill-restoration"
     }
   ],
   "externalImports": [
@@ -264,11 +692,9 @@
   ],
   "excludedDependencies": [
     "src/components/Clubhouse.tsx",
-    "src/components/Premium.tsx",
-    "src/data/otterkill/maps/hole-1.webp",
     "src/demo/strackaAdapterFixture.ts"
   ],
-  "reason": "Exact pinned immersive layout/synthetic snapshot source; retain extracted host presentation instead of standalone pages and unrelated approved Otterkill image. Two presentation imports and one type-only Array syntax adaptation; no source geometry/measurement math changes.",
+  "reason": "Pinned premium core plus existing approved Clubhouse/Otterkill restoration. Retain leaf HostPresentation; reversible host-only patches adapt OSM Preview, screen transforms and observation callback. Original raster/geometry bytes unchanged. No standalone root storage/provider code imported.",
   "extractedPresentation": {
     "path": "src/components/HostPresentation.tsx",
     "sha256": "d55fcd5f3525da5525d69fbefb8172e6539d688a182b5533847e6782fe98266e",
@@ -291,5 +717,63 @@
     "reason": "Host Expo array-style lint; transpiled JavaScript unchanged"
   },
   "sourceManifestPath": "docs/course-explorer/interactive-immersive-1/INTEGRATION-MANIFEST.json",
-  "sourceManifestSha256": "c350fd31f58f9d939be926d2f36ee399fd19dcfb846504cb53191c87543892ee"
+  "sourceManifestSha256": "c350fd31f58f9d939be926d2f36ee399fd19dcfb846504cb53191c87543892ee",
+  "restoration": {
+    "sourceCommit": "b5bfe358f422f0246a0694554f8631ac18d1a1c0",
+    "entrypoints": [
+      "src/components/OtterkillExplorer.tsx",
+      "src/components/Premium.tsx",
+      "src/data/otterkill/course.ts"
+    ],
+    "method": "exact committed transitive import; original OSM raster/geometry assets, no provider calls",
+    "addedFiles": [
+      "src/components/OtterkillExplorer.tsx",
+      "src/domain/holes.ts",
+      "src/data/courseFacts.ts",
+      "src/domain/otterkill/presentation.ts",
+      "src/domain/otterkill/domain.ts",
+      "src/data/otterkill/assets.ts",
+      "src/data/otterkill/maps/hole-1.json",
+      "src/data/otterkill/maps/hole-1.webp",
+      "src/data/otterkill/maps/hole-2.json",
+      "src/data/otterkill/maps/hole-2.webp",
+      "src/data/otterkill/maps/hole-3.json",
+      "src/data/otterkill/maps/hole-3.webp",
+      "src/data/otterkill/maps/hole-4.json",
+      "src/data/otterkill/maps/hole-4.webp",
+      "src/data/otterkill/maps/hole-5.json",
+      "src/data/otterkill/maps/hole-5.webp",
+      "src/data/otterkill/maps/hole-6.json",
+      "src/data/otterkill/maps/hole-6.webp",
+      "src/data/otterkill/maps/hole-7.json",
+      "src/data/otterkill/maps/hole-7.webp",
+      "src/data/otterkill/maps/hole-8.json",
+      "src/data/otterkill/maps/hole-8.webp",
+      "src/data/otterkill/maps/hole-9.json",
+      "src/data/otterkill/maps/hole-9.webp",
+      "src/data/otterkill/maps/hole-10.json",
+      "src/data/otterkill/maps/hole-10.webp",
+      "src/data/otterkill/maps/hole-11.json",
+      "src/data/otterkill/maps/hole-11.webp",
+      "src/data/otterkill/maps/hole-12.json",
+      "src/data/otterkill/maps/hole-12.webp",
+      "src/data/otterkill/maps/hole-13.json",
+      "src/data/otterkill/maps/hole-13.webp",
+      "src/data/otterkill/maps/hole-14.json",
+      "src/data/otterkill/maps/hole-14.webp",
+      "src/data/otterkill/maps/hole-15.json",
+      "src/data/otterkill/maps/hole-15.webp",
+      "src/data/otterkill/maps/hole-16.json",
+      "src/data/otterkill/maps/hole-16.webp",
+      "src/data/otterkill/maps/hole-17.json",
+      "src/data/otterkill/maps/hole-17.webp",
+      "src/data/otterkill/maps/hole-18.json",
+      "src/data/otterkill/maps/hole-18.webp",
+      "src/domain/otterkill/navigation.ts",
+      "src/components/Premium.tsx",
+      "src/data/otterkill/course.ts",
+      "src/data/courseIdentity.ts"
+    ],
+    "adaptationReason": "Preview-only host boundary; no scoring/live GPS, existing OSM renderer and geographic math preserved, screen-only Fit/zoom rail and caddie collapse"
+  }
 }

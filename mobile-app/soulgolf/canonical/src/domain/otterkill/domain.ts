@@ -1,0 +1,15 @@
+import { mercatorMeters, fromMercatorMeters } from '../mapProjection.ts';
+import { distanceMeters, fixIssue, validCoordinate } from '../golf.ts';
+import type {Coordinate,Fix} from '../types.ts';
+export type Point={x:number;y:number};
+export type Frame={width:number;height:number;origin:Point;angle:number;scale:number;cx:number;cy:number};
+export type Shape={exportId:string;kind:string;rings:number[][][];candidate:boolean;index:number};
+export function toScreen(c:Coordinate,v:Frame):Point{const p=mercatorMeters(c),x=p.x-v.origin.x,y=-p.y-v.origin.y,co=Math.cos(v.angle),si=Math.sin(v.angle);return{x:v.width/2+(x*co+y*si-v.cx)*v.scale,y:v.height/2+(-x*si+y*co-v.cy)*v.scale};}
+export function toCoordinate(p:Point,v:Frame):Coordinate{const x=(p.x-v.width/2)/v.scale+v.cx,y=(p.y-v.height/2)/v.scale+v.cy,co=Math.cos(v.angle),si=Math.sin(v.angle);return fromMercatorMeters({x:v.origin.x+x*co-y*si,y:-(v.origin.y+x*si+y*co)});}
+export function tapPoint(x:number,y:number,width:number,height:number,v:Frame):Point{if(![x,y,width,height].every(Number.isFinite)||width<=0||height<=0||x<0||y<0||x>width||y>height)throw Error('Tap outside map');return{x:x/width*v.width,y:y/height*v.height};}
+function inside(p:Point,r:number[][]){let yes=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i],b=r[j];if((a[1]>p.y)!==(b[1]>p.y)&&p.x<(b[0]-a[0])*(p.y-a[1])/(b[1]-a[1])+a[0])yes=!yes;}return yes;}
+export function contains(p:Point,s:Shape){return inside(p,s.rings[0])&&!s.rings.slice(1).some(r=>inside(p,r));}
+export function select(p:Point,shapes:Shape[],tolerance:number){const candidates=shapes.filter(s=>['bunker','green','water_hazard','tee','fairway'].includes(s.kind));const exact=candidates.filter(s=>contains(p,s));if(exact.length)return exact.at(-1)!;let best:Shape|null=null,min=tolerance;for(const s of candidates)for(const r of s.rings)for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.y-a[1])*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(p.x-a[0]-t*dx,p.y-a[1]-t*dy);if(d<min){min=d;best=s;}}return best;}
+// Sample boundary segments at <=0.5m spacing. Near error <=0.25m sampling + source/GPS errors.
+export function boundaryRanges(fix:Coordinate,s:Shape,v:Frame){let near=Infinity,far=0;for(const r of s.rings)for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i],ca=toCoordinate({x:a[0],y:a[1]},v),cb=toCoordinate({x:b[0],y:b[1]},v),n=Math.max(1,Math.ceil(distanceMeters(ca,cb)/.5));for(let j=0;j<=n;j++){const t=j/n,c=toCoordinate({x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t},v),d=distanceMeters(fix,c);near=Math.min(near,d);far=Math.max(far,d);}}return{near,far};}
+export function yardage(fix:Fix|null,target:Coordinate,now=Date.now()){if(!validCoordinate(target))return{issue:'Target coordinates unavailable.',yards:null};const issue=fixIssue(fix,now);if(issue||!fix)return{issue,yards:null};const d=distanceMeters(fix,target);return d>2000?{issue:'More than 2 km from target. Travel to the course; distances withheld.',yards:null}:{issue:null,yards:d/.9144};}

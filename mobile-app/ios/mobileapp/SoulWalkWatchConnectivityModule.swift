@@ -60,7 +60,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     @objc(sendGolfDemo:resolver:rejecter:)
     func sendGolfDemo(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG
-        guard WCSession.isSupported(), payload["type"] as? String == "golf-demo-v1", payload["schema"] as? Int == 1 else { resolve(["accepted": false]); return }
+        guard WCSession.isSupported(), ["golf-demo-v1", "golf-osm-preview-v1"].contains(payload["type"] as? String ?? ""), payload["schema"] as? Int == 1 else { resolve(["accepted": false]); return }
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable else { resolve(["accepted": false, "reason": "unreachable"]); return }
         // Message only: never replace walking applicationContext or queue retained Golf data.
