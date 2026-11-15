@@ -1,0 +1,18 @@
+import React,{useState}from'react';
+import {Pressable,Text,View}from'react-native';
+import type {DeliveredSnapshot}from'./deliveredCourseState';
+import type {WatchDeliveryResult}from'./watchDemo';
+import {DeliveredCourseView}from'./DeliveredCourseView';
+import {permittedWatchFeedback}from'./watchFeedback';
+export function DeliveredCourseExplorer({received,preview,onHole,onEnd,onStatus}:{received:DeliveredSnapshot|null;preview:React.ReactNode;onHole:(hole:number,courseId:string|number,teeId:string|number)=>Promise<WatchDeliveryResult>;onEnd:()=>Promise<WatchDeliveryResult>;onStatus:()=>void}){
+ const[tab,setTab]=useState<'real'|'preview'>(received?'real':'preview'),[message,setMessage]=useState('');
+ const send=async(hole:number,courseId:string|number,teeId:string|number)=>{const reply=await onHole(hole,courseId,teeId);setMessage(permittedWatchFeedback(reply));};
+ return<View style={{flex:1,minHeight:0,gap:8}}>
+  <View style={{flexDirection:'row',gap:6}}>{(['real','preview']as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityLabel={v==='real'?'Received real STRACKA course':'Decorative preview and fictional demo'} accessibilityState={{selected:tab===v}} onPress={()=>setTab(v)} style={{minHeight:44,padding:10,flex:1,borderRadius:10,backgroundColor:tab===v?'#DDEAE2':'#FFFDF7'}}><Text>{v==='real'?'Received STRACKA':'Preview / demo'}</Text></Pressable>)}</View>
+  {tab==='preview'?<><Text>Decorative OSM preview / fictional demo. These are not received STRACKA geometry or surveyed imagery.</Text>{preview}</>:received?<>
+   <View style={{flexDirection:'row',flexWrap:'wrap'}}><Pressable accessibilityRole="button" onPress={()=>{void send(received.selection.hole,received.selection.courseId,received.selection.teeId);}} style={{minHeight:44,padding:10}}><Text>Send selected hole to Watch</Text></Pressable><Pressable accessibilityRole="button" onPress={()=>{void onEnd().then(v=>setMessage(v.accepted?'Round ended.':'Round end queued or awaiting acknowledgment.'));}} style={{minHeight:44,padding:10}}><Text>End Round</Text></Pressable></View>
+   <Text accessibilityLiveRegion="polite">{message}</Text>
+   <DeliveredCourseView group={received.group} initialSelection={received.selection} onHole={(h,c,t)=>{void send(h.number,c,t);}}/>
+  </>:<><Text>Received STRACKA data is not available in this active session. It may have expired or cleared. No decorative replacement or automatic download is shown.</Text><Pressable accessibilityRole="button" onPress={onStatus} style={{minHeight:44,padding:10}}><Text>View connection status</Text></Pressable></>}
+ </View>;
+}

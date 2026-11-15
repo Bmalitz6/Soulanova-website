@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo, useSyncExternalStore, useCallback } from 'react';
 import { AppState, Pressable, SafeAreaView, Text } from 'react-native';
 import { supabase } from '../supabase';
 import { createCheckpointGolfAuth } from './hostCheckpoint';
@@ -15,13 +15,18 @@ import { createNativeGolfWatchDemo } from './watchDemoNative';
 import { createOSMWatchAdapter } from './osmWatchSnapshot';
 import type { OSMPreviewMeasurement } from './osmWatchSnapshot';
 import { createGolfWatchSnapshotAdapter } from './watchSnapshot';
-import {sendPermittedWatchRound} from './permittedWatchRound';
+import {permittedWatchFeedback} from './watchFeedback';
+import {sendPermittedWatchRound,readPermittedWatchConnection} from './permittedWatchRound';
+import {createDeliveredCourseState} from './deliveredCourseState';
+import {DeliveredCourseExplorer} from './DeliveredCourseExplorer';
+import type {DeliveredGroup} from './realCourseOutline';
+
 import {OwnerCourseDelivery} from './OwnerCourseDelivery';
 import {SoulGolfConnectionSetup} from './SoulGolfConnectionSetup';
 import {bindDevelopmentOwnerDelivery} from './nativeTransientModule';
 import {publishSyntheticRound,endSyntheticRound} from './roundWatch';
 import {canOpenGolfOwnerPreview} from './ownerPreview';
-import type {GolfWatchObservation} from './watchDemo';
+import type {GolfWatchObservation,WatchDeliveryResult} from './watchDemo';
 import type {GolfOwnerContext} from './ownerPreview';
 import type { SnapshotListener } from './canonical/src/domain/explorerSnapshot';
 
@@ -32,6 +37,9 @@ function SessionBag({ auth }: { auth: ReturnType<typeof createCheckpointGolfAuth
 }
 export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerContext, onBack }: { memberId: string; currentMemberId: () => string | null; ownerContext?:()=>GolfOwnerContext; onBack: () => void }) {
   const [runtime, setRuntime] = useState<{ nav: Controller; auth: ReturnType<typeof createCheckpointGolfAuth>['boundary']; onSnapshot: (event:Parameters<SnapshotListener>[0])=>Promise<{accepted:boolean;reason?:string}>; onOSMMeasurement: (value:OSMPreviewMeasurement)=>void; onSourceChange: (source:'osm'|'synthetic'|'none')=>void; onConnectionObservation:(value:GolfWatchObservation)=>Promise<{accepted:boolean}> } | null>(null);
+  const delivered=useMemo(()=>createDeliveredCourseState(memberId,currentMemberId),[memberId,currentMemberId]);
+  const received=useSyncExternalStore(delivered.subscribe,delivered.getSnapshot,()=>null);
+  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s!=='active')delivered.background();});return()=>{sub.remove();delivered.clear();};},[delivered]);
   const [error, setError] = useState('Verifying your Development membership…');
   const ownerContextRef=useRef(ownerContext);
   useEffect(()=>{ownerContextRef.current=ownerContext;},[ownerContext]);
@@ -48,7 +56,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     const connectionWatch=createNativeGolfWatchDemo(async()=>{await link.boundary.verify();const context=ownerContextRef.current?.();return active&&AppState.currentState==='active'&&nav?.getSnapshot().view==='gps'&&link.boundary.isCurrent()&&!!context&&canOpenGolfOwnerPreview(context);});
     const clearWatch = () => { void snapshots.clear().catch(() => {}); void osmWatch.clear().catch(() => {}); void connectionWatch.clear().catch(()=>{}); };
     let stopNavigation: (() => void) | null = null;
-    const invalidated = link.boundary.onInvalidate(() => { clearWatch(); if (active) onBack(); });
+    const invalidated = link.boundary.onInvalidate(() => { delivered.clear();clearWatch(); if (active) onBack(); });
     // Synthetic Beta has no native GPS watcher, OS permission request or live yardage.
     const gps = createGolfGPSAdapter({ auth: link.boundary, controller: { async start() { throw Error('Live GPS is disabled in synthetic Beta.'); }, stop() {}, dispose() {} }, acquire: () => foregroundLocationOwnership.acquireGolfForeground() });
     const permission = createGolfPermissionAdapter({ auth: link.boundary, api: { current: async () => ({ status: 'denied', canAskAgain: false }), request: async () => ({ status: 'denied', canAskAgain: false }) } });
@@ -65,11 +73,21 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     })();
     const visibility = AppState.addEventListener('change', state => { if (state !== 'active') clearWatch(); void nav?.visibility({ focused: true, foreground: state === 'active' }).catch(() => {}); });
     return () => { active = false; stopNavigation?.(); void snapshots.dispose().catch(() => {}); void osmWatch.dispose().catch(() => {}); void connectionWatch.dispose().catch(()=>{}); visibility.remove(); invalidated(); nav?.dispose(); permission.dispose(); gps.dispose(); link.dispose(); };
-  }, [memberId, currentMemberId, onBack]);
+  }, [memberId, currentMemberId, onBack,delivered]);
+  const sendDelivered=async(group:DeliveredGroup,hole:number,courseId?:string|number,teeId?:string|number,isCurrentScope?:()=>boolean):Promise<WatchDeliveryResult>=>{
+    if(!runtime)return{accepted:false,reason:'member-or-lifecycle-changed'};
+    try{await runtime.auth.verify();const context=ownerContextRef.current?.();const scopeValid=isCurrentScope?isCurrentScope():delivered.getSnapshot()?.group===group;
+      if(!scopeValid||AppState.currentState!=='active'||!['gps','courses'].includes(runtime.nav.getSnapshot().view)||!context||!canOpenGolfOwnerPreview(context))return{accepted:false,reason:'member-or-lifecycle-changed'};
+      if(group.sourceClass==='STRACKA_INTERNAL'&&(courseId===undefined||teeId===undefined||!delivered.accept(group,{courseId,teeId,hole})))return{accepted:false,reason:'round-expired'};
+      return sendPermittedWatchRound(group,hole,courseId,teeId,()=>{const owner=ownerContextRef.current?.();return runtime.auth.isCurrent()&&!!owner&&canOpenGolfOwnerPreview(owner)&&(isCurrentScope?isCurrentScope():delivered.getSnapshot()?.group===group);});
+    }catch{return{accepted:false,reason:'member-or-lifecycle-changed'};}
+  };
+  const watchConnectionStatus=useCallback(async()=>{const v=await readPermittedWatchConnection();return v.ready?'Watch reachable; no new hole has been sent.':permittedWatchFeedback({accepted:false,reason:v.reason});},[]);
+  const endDelivered=async()=>{delivered.clear();return endSyntheticRound();};
   return <SafeAreaView style={{ flex: 1, backgroundColor: '#F7F8F5', padding: 12 }}>{runtime ? <SoulGolfBetaNavigator controller={runtime.nav} syntheticOnly privateBetaAvailable onExit={onBack} renderers={{
     Header: () => <SoulGolfPhotographicHeader/>,
-    CourseExplorer: () => <SoulGolfCourseSelection onEndRound={endSyntheticRound} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>,
+    CourseExplorer: () => <DeliveredCourseExplorer received={received} onHole={(h,c,t)=>received?sendDelivered(received.group,h,c,t):Promise.resolve({accepted:false,reason:'round-expired'})} onEnd={endDelivered} onStatus={()=>{void runtime.nav.open('gps');}} preview={<SoulGolfCourseSelection onEndRound={endSyntheticRound} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>}/>,
     MyGolfBag: () => <SessionBag auth={runtime.auth}/>,
-    GPS: () => <>{__DEV__&&process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'&&<OwnerCourseDelivery onGroup={async(group,hole,courseId,teeId,isCurrentScope)=>{await runtime.auth.verify();const context=ownerContextRef.current?.();if(!isCurrentScope?.()||AppState.currentState!=='active'||runtime.nav.getSnapshot().view!=='gps'||!context||!canOpenGolfOwnerPreview(context))return{accepted:false};return sendPermittedWatchRound(group,hole,courseId,teeId);}} createConnection={(sourceClass,onClear)=>{if(!supabase||!ownerContext)throw Error('Development client unavailable');return bindDevelopmentOwnerDelivery({scopeClass:sourceClass,enabled:true,separatelyApprovedSetup:true,client:supabase,context:ownerContext,focused:()=>runtime.nav.getSnapshot().view==='gps',installationCurrent:()=>currentMemberId()===memberId,approvedOrigin:process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_ORIGIN??'',approvedUntil:Date.now()+300000,grantId:'OWNER-enrollment',onClear});}}/>}<Text accessibilityLiveRegion="polite">Live GPS remains disabled. Course delivery is separate from GPS. Otterkill OSM Preview and fictional DEMO are not verified STRACKA GPS.</Text>{__DEV__&&process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true'&&process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP!=='true'&&<SoulGolfConnectionSetup onWatchObservation={runtime.onConnectionObservation} createConnection={onClear=>{if(!supabase||!ownerContext)throw Error('Development client unavailable');return bindDevelopmentOwnerDelivery({enabled:true,separatelyApprovedSetup:true,client:supabase,context:ownerContext,focused:()=>runtime.nav.getSnapshot().view==='gps',installationCurrent:()=>currentMemberId()===memberId,approvedOrigin:process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_ORIGIN??'',approvedUntil:Date.now()+300000,grantId:'DEMO-connection',onClear});}}/>}</>,
+    GPS: () => <>{__DEV__&&process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'&&<OwnerCourseDelivery readWatchStatus={watchConnectionStatus} received={received} endRound={endDelivered} onOpenExplore={()=>{void runtime.nav.open('courses');}} onGroup={sendDelivered} createConnection={(sourceClass,onClear)=>{if(!supabase||!ownerContext)throw Error('Development client unavailable');return bindDevelopmentOwnerDelivery({scopeClass:sourceClass,enabled:true,separatelyApprovedSetup:true,client:supabase,context:ownerContext,focused:()=>runtime.nav.getSnapshot().view==='gps',installationCurrent:()=>currentMemberId()===memberId,approvedOrigin:process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_ORIGIN??'',approvedUntil:Date.now()+300000,grantId:'OWNER-enrollment',onClear});}}/>}<Text accessibilityLiveRegion="polite">Live GPS remains disabled. Course delivery is separate from GPS. Otterkill OSM Preview and fictional DEMO are not verified STRACKA GPS.</Text>{__DEV__&&process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true'&&process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP!=='true'&&<SoulGolfConnectionSetup onWatchObservation={runtime.onConnectionObservation} createConnection={onClear=>{if(!supabase||!ownerContext)throw Error('Development client unavailable');return bindDevelopmentOwnerDelivery({enabled:true,separatelyApprovedSetup:true,client:supabase,context:ownerContext,focused:()=>runtime.nav.getSnapshot().view==='gps',installationCurrent:()=>currentMemberId()===memberId,approvedOrigin:process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_ORIGIN??'',approvedUntil:Date.now()+300000,grantId:'DEMO-connection',onClear});}}/>}</>,
   }}/> : <><Pressable accessibilityRole="button" accessibilityLabel="Back to Programs" onPress={onBack} style={{ minHeight: 48, justifyContent: 'center' }}><Text>← Programs</Text></Pressable><Text accessibilityLiveRegion="polite">{supabase ? error : 'Development account connection is not configured. Return to Programs.'}</Text></>}</SafeAreaView>;
 }

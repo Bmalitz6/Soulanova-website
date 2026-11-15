@@ -1,14 +1,14 @@
 {
-  "updatedAt": "2026-11-15T16:52:49.919423+00:00",
+  "updatedAt": "2026-11-15T17:42:36.164834+00:00",
   "gates": {
     "realOtterkillGeometry": {
-      "status": "IDENTITY_VERIFIED_DETAIL_READY_AWAITING_SIGNED_IPHONE_REQUEST",
+      "status": "REAL_DETAIL_DELIVERED_EXPLORE_FIX_IMPLEMENTED_PAYLOAD_EXPIRED",
       "sourceCommit": "a67ed32",
       "requestsThisTask": 2,
       "blockingConditions": [
-        "Awaiting the enrolled iPhone one-tap signed request for the existing unused combined-detail delivery; no pairing or renewed approval requested."
+        "Existing received payload expired and was disposed on Status exit. No legitimate retained geometry is available for physical acceptance of the new Explore wiring; no redownload authorized."
       ],
-      "configuration": "Dedicated Development detail-only mode ready; no search permitted; no automatic paid startup",
+      "configuration": "One paid detail consumed; no additional request permitted or performed",
       "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
       "narrowCleanup": "COMPLETE: obsolete identity file unlinked without reading; empty cache directory rmdir; credentials/permission/prior ledgers untouched",
       "preparedBoundedWrapper": "Mounted behind independent closed live gate; never executed against provider",
@@ -16,13 +16,17 @@
         "thisTaskAuthExchanges": 1,
         "thisTaskFreeSearches": 1,
         "cumulativeSearches": 2,
-        "cumulativeAuthExchanges": 2,
-        "combinedDetails": 0,
-        "detailDispatchReceipts": 0,
+        "cumulativeAuthExchanges": 3,
+        "combinedDetails": 1,
+        "detailDispatchReceipts": 1,
         "imageRequests": 0,
         "detailOnlyScopeStarted": false,
-        "creditConsumingRequests": 0,
-        "providerBillingVerified": false
+        "creditConsumingRequests": 1,
+        "providerBillingVerified": false,
+        "detailHTTPStatus": 200,
+        "detailOutcome": "DETAIL_FORWARDED",
+        "detailOnlyAuthExchanges": 1,
+        "detailOnlySearches": 0
       },
       "documentationChecked": {
         "pricingURL": "https://golfintelligence.com/api-pricing/",
@@ -47,8 +51,8 @@
         "requestsLast24HoursDisplayed": 4,
         "priorDebitBasis": "Displayed annual credits used is zero; not an independent billing transaction receipt"
       },
-      "creditEvidenceStatus": "Owner reaffirmed97 credits before execution; no post-request balance query or renewed confirmation requested",
-      "actualResponseCoverage": "Corrected search returned one active business identity. Combined detail has not yet been requested; geometry coverage UNKNOWN.",
+      "creditEvidenceStatus": "Owner last reported97. One authorized documented3-credit endpoint completed; actual posted debit/post-balance UNKNOWN, not inferred.",
+      "actualResponseCoverage": "HTTP200 fully forwarded; owner physical Status received/validated course. No per-hole geometry-type metadata retained. Payload original deadline expired; actual feature coverage UNKNOWN.",
       "searchResult": "HTTP200, one active record: Otterkill Golf & Country Club,2FYFPX7Z,100 Otter Rd,Campbell Hall,NY10916,US. Only original predicate failure ADDRESS_MISMATCH: Rd vs Road.",
       "identityResolution": {
         "providerReturnedName": "Otterkill Golf & Country Club",
@@ -62,6 +66,13 @@
         "retainedIdentityOfflineVerification": "PASS on actual retained corrected-search HTTP200 receipt",
         "freshSearchRequired": false,
         "automaticRetryPerformed": false
+      },
+      "exploreIntegration": {
+        "ownerObservedOriginalDisplay": "FAIL: decorative preview remained in Explore",
+        "confirmedRootCause": "Received normalized course lived only in Status; route unmount disposed connection/state. Explore rendered separate OSM/demo component.",
+        "fix": "Per-member RAM-only normalized display state shared by Status and Explore, original deadline unchanged; explicit real/preview tabs; same object/selection reused; logout/background/End/expiry clear; no network fetch in state or renderer",
+        "physicalFixAcceptance": "NOT TESTED: original payload expired; no redownload",
+        "tests": "PASS at320/390/430 with synthetic source fixtures, never claimed as actual geometry"
       }
     },
     "physicalActiveRoundPersistence": {
@@ -85,7 +96,7 @@
     }
   },
   "validation": {
-    "jsPassed": 453,
+    "jsPassed": 457,
     "jsFailed": 0,
     "typescript": "PASS",
     "lint": "PASS zero warnings",
@@ -124,7 +135,7 @@
     "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
     "watchProcessFollowupQueryExit": 0
   },
-  "physicalTestsThisTask": "Previous owner physical enrollment/reconnect/schema/Watch/background passes preserved. Real course detail, geometry rendering and real Watch metadata await the signed iPhone request.",
+  "physicalTestsThisTask": "Owner physical real Status receipt PASS. Real Explore original FAIL and real Watch delivery FAIL. Corrected UI source not physically accepted; data expired, no additional provider request or storage.",
   "developmentDelivery": {
     "hostname": "https://golf-dev.soulanova.com",
     "sourceCommit": "a67ed32",
@@ -153,5 +164,14 @@
     "automaticPaidDownloads": false,
     "persistsProviderData": false,
     "physicalAcceptance": "PASS_OWNER_OBSERVED: CONNECTED/schema receipt/Watch acknowledgment/reconnection without new code"
+  },
+  "actualWatchDelivery": {
+    "status": "FAIL_OWNER_OBSERVED_REAL_COURSE_NOT_ACKNOWLEDGED",
+    "oldMessage": "course received; Watch not reachable",
+    "exactPhysicalCause": "UNKNOWN: old UI discarded reasons and mislabeled all failures unreachable",
+    "confirmedUIBugFixed": "Separate activation/pairing/installation/reachability/receiver rejection/expired scope and message failure",
+    "newReadOnlyStatus": "Uses existing native status booleans; no new WCSession, pairing, GPS or provider request",
+    "resend": "Only same in-memory valid metadata, original deadline; expired data cannot resend",
+    "nativeChanges": false
   }
 }

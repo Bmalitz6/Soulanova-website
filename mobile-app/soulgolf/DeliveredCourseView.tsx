@@ -4,9 +4,9 @@ import Svg,{Polyline} from 'react-native-svg';
 import {fitCamera,project} from './canonical/src/domain/mapProjection';
 import type {DeliveredGroup,DeliveredHole} from './realCourseOutline';
 const colors:Record<string,string>={tee:'#735E94',fairway:'#33886C',green:'#167652',bunker:'#BD9255',water:'#3783A3','hole boundary':'#6E7771'};
-export function DeliveredCourseView({group,onHole}:{group:DeliveredGroup;onHole?:(hole:DeliveredHole,courseId:string|number,teeId:string|number)=>void}){
- const first=Math.max(0,group.courses.findIndex(c=>c.tees.some(t=>t.holes.length)));
- const [ci,setCI]=useState(first),[ti,setTI]=useState(Math.max(0,group.courses[first]?.tees.findIndex(t=>t.holes.length)??0)),[hi,setHI]=useState(0),[width,setWidth]=useState(300);
+export function DeliveredCourseView({group,onHole,initialSelection}:{group:DeliveredGroup;initialSelection?:{courseId:string|number;teeId:string|number;hole:number};onHole?:(hole:DeliveredHole,courseId:string|number,teeId:string|number)=>void}){
+ const requested=group.courses.findIndex(c=>c.id===initialSelection?.courseId&&c.tees.some(t=>t.holes.length));const first=requested>=0?requested:Math.max(0,group.courses.findIndex(c=>c.tees.some(t=>t.holes.length)));const requestedTee=group.courses[first]?.tees.findIndex(t=>t.id===initialSelection?.teeId)??-1;const firstTee=requestedTee>=0?requestedTee:Math.max(0,group.courses[first]?.tees.findIndex(t=>t.holes.length)??0);const firstHole=Math.max(0,group.courses[first]?.tees[firstTee]?.holes.findIndex(h=>h.number===initialSelection?.hole)??0);
+ const [ci,setCI]=useState(first),[ti,setTI]=useState(firstTee),[hi,setHI]=useState(firstHole),[width,setWidth]=useState(300);
  const course=group.courses[ci],tee=course?.tees[ti],hole=tee?.holes[hi];
  const camera=useMemo(()=>{const points=hole?.outlines.flatMap(v=>v.points)??[];return points.length&&points.length<=20000?fitCamera(points,width,360):null;},[hole,width]);
  if(!course||!tee||!hole)return<Text>No supported course/tee/hole selection. No replacement geometry is shown.</Text>;
