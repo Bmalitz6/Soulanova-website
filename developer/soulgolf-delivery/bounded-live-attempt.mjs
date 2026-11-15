@@ -12,18 +12,20 @@ async function seal(directory,name){
  const f=await open(join(target,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify({schema:1,operation:name,reservedBeforeNetwork:true,at:Date.now()}));await f.sync();}finally{await f.close();}const d=await open(target,'r');try{await d.sync();}finally{await d.close();}
 }
 const words=x=>typeof x==='string'?x.trim().replace(/&/g,' and ').replace(/\s+/g,' ').toLowerCase():'';
+// Owner-verified official identity and established alternative; locality checks remain mandatory.
+const otterkillName=x=>words(x)==='the country club at otterkill'||/^otterkill (golf )?(and )?country club$/.test(words(x));
 // Counts only: no returned names, identifiers, addresses or course records enter diagnostics.
 export function identityDiagnostics(raw){
  const rows=Array.isArray(raw?.data)?raw.data:[];const count=predicate=>rows.filter(predicate).length;
  return{dataShape:Array.isArray(raw?.data)?'array':raw?.data===null?'null':typeof raw?.data,rowCount:rows.length,
- nameMatches:count(v=>/^otterkill (golf )?(and )?country club$/.test(words(v?.name))),
+ nameMatches:count(v=>otterkillName(v?.name)),
  addressMatches:count(v=>words(v?.facility?.address?.address1)==='100 otter road'),cityMatches:count(v=>words(v?.facility?.address?.city)==='campbell hall'),
  regionMatches:count(v=>words(v?.facility?.address?.region)==='ny'),postalMatches:count(v=>/^10916(?:-\d{4})?$/.test(v?.facility?.address?.postalCode??'')),
  countryMatches:count(v=>words(v?.facility?.address?.countryCode)==='us'),activeMatches:count(v=>v?.isActive===true&&v?.facility?.isPermanantlyClosed!==true)};
 }
 export function exactOtterkillIdentity(raw){
  if(!raw||!Array.isArray(raw.data)||raw.data.length>5)throw Error('Bounded documented search schema required');
- const matches=raw.data.filter(v=>{const a=v?.facility?.address;return typeof v?.publicId==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(v.publicId)&&/^otterkill (golf )?(and )?country club$/.test(words(v.name))&&words(a?.city)==='campbell hall'&&words(a?.region)==='ny'&&/^10916(?:-\d{4})?$/.test(a?.postalCode??'')&&words(a?.address1)==='100 otter road'&&words(a?.countryCode)==='us'&&v.isActive===true&&v.facility.isPermanantlyClosed!==true;});
+ const matches=raw.data.filter(v=>{const a=v?.facility?.address;return typeof v?.publicId==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(v.publicId)&&otterkillName(v.name)&&words(a?.city)==='campbell hall'&&words(a?.region)==='ny'&&/^10916(?:-\d{4})?$/.test(a?.postalCode??'')&&words(a?.address1)==='100 otter road'&&words(a?.countryCode)==='us'&&v.isActive===true&&v.facility.isPermanantlyClosed!==true;});
  if(matches.length!==1)throw Error('Exactly one current Otterkill identity required; no paid call');
  const v=matches[0];return{publicId:v.publicId,name:v.name,city:'Campbell Hall',state:'NY',postalCode:'10916',address:'100 Otter Road',source:'searchCourseGroups',identityVerified:true};
 }

@@ -1,13 +1,12 @@
 {
-  "updatedAt": "2026-11-15T16:28:58.279237+00:00",
+  "updatedAt": "2026-11-15T16:35:01.716060+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "BLOCKED_EXACT_IDENTITY_NOT_VERIFIED",
       "sourceCommit": "db1c434",
       "requestsThisTask": 2,
       "blockingConditions": [
-        "The received search response did not satisfy exactOtterkillIdentity. No exact course was selected; detail dispatch remains0.",
-        "The first real response was discarded without retained mismatch diagnostics; do not invent which field differed or reset/retry its one-shot allowance."
+        "Provider publicId and original returned identity fields were not retained. A fresh explicitly scoped free search is required to verify the record; none performed."
       ],
       "configuration": "Actual authorized token/search executed on dedicated Development proxy. Live gate now CLOSED; no retry.",
       "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
@@ -48,7 +47,21 @@
       },
       "creditEvidenceStatus": "Owner reaffirmed97 credits before execution; no post-request balance query or renewed confirmation requested",
       "actualResponseCoverage": "No combined-detail response; real hole/feature coverage UNKNOWN",
-      "searchResult": "Successful JSON response reached exact identity validator; rejected. Exact HTTP code and mismatch field were not retained; do not infer them."
+      "searchResult": "Successful JSON response reached exact identity validator; rejected. Exact HTTP code and mismatch field were not retained; do not infer them.",
+      "identityResolution": {
+        "officialName": "The Country Club at Otterkill",
+        "alternativeName": "Otterkill Golf & Country Club",
+        "location": "100 Otter Road, Campbell Hall, NY10916, Orange County, United States",
+        "holes": 18,
+        "source": "OWNER_PROVIDED_INDEPENDENT_IDENTITY",
+        "confirmedValidatorDefect": "Original name predicate rejects the official name; candidate corrected to accept it while preserving all locality/active/unique-ID checks",
+        "actualReturnedName": "UNKNOWN \u2014 not retained",
+        "actualFailedPredicate": "UNKNOWN \u2014 original retained progress contains no per-predicate diagnostics",
+        "providerPublicId": "NOT VERIFIED",
+        "freshSearchRequired": true,
+        "automaticRetryPerformed": false,
+        "paidDetailPerformed": false
+      }
     },
     "physicalActiveRoundPersistence": {
       "status": "PASS_OWNER_REPORTED",
@@ -89,7 +102,8 @@
     "permittedRoundAssertions": 11,
     "syntheticLocalKeychainAssertions": 4,
     "persistentEnrollmentLifecycleTests": "PASS: restart/pairing-window expiry/source/JWT/replay/revoke/expiry + actual UI/offline recovery",
-    "identityFailureDiagnostics": "Added locally after failed live search; structural counts only, no raw names/IDs/addresses; not a retrospective diagnosis"
+    "identityFailureDiagnostics": "Added locally after failed live search; structural counts only, no raw names/IDs/addresses; not a retrospective diagnosis",
+    "identityAliasRegression": "PASS: official/alternative name, five wrong-locality cases, ambiguous distinct IDs denied"
   },
   "productionChanges": false,
   "realSTRACKADeliveryEnabled": false,

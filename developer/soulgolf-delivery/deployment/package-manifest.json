@@ -72,7 +72,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/bounded-live-attempt.mjs",
-      "sha256": "41cb2d46d4abaf824ff2818ab02f4bf1fd1b724535e5ffc1e41a9721adc5e74d"
+      "sha256": "86b34572934c55bcefb4db7116798a2446207d6110cb9ba2a55b74f618e89662"
     },
     {
       "path": "developer/soulgolf-delivery/persistent-enrollment.mjs",
