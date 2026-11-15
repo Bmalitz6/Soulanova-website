@@ -1,0 +1,20 @@
+{
+  "ownerAttemptTime": "2026-11-15T14:03:00-05:00",
+  "correlatedRegistryWriteUTC": "2026-11-15T19:03:22.196273+00:00",
+  "historicalHTTPResponseRetained": false,
+  "serverPreflightReason": "GOLF_GRANT_PREFLIGHT: BALANCE_EVIDENCE_EXPIRED",
+  "nativeMaskingConfirmedFromSource": true,
+  "activeGrantAtAttempt": false,
+  "newProviderDispatchRecorded": false,
+  "backendCommit": "640e00f",
+  "clientCommit": "9555256",
+  "authenticatedReadinessRequired": true,
+  "receiveDisabledWithoutActiveGrant": true,
+  "localJSTestsPassed": 475,
+  "premiumTestsReportedPassed": 295,
+  "zeroProviderTLSAuthorizationTests": "PASS",
+  "physicalUpdatedReadinessAcceptance": "NOT_TESTED",
+  "providerRequestsThisTask": 0,
+  "configurationOrBalanceEvidenceChanged": false,
+  "productionChanged": false
+}
