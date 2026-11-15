@@ -6,7 +6,7 @@ import {createPersistentEnrollment} from './persistent-enrollment.mjs';
 import {createEnrolledDelivery} from './enrolled-delivery.mjs';
 import {developmentMemberVerifier,createInstallationAuthorizer} from './owner-delivery.mjs';
 import {createTransientCourseHandler} from './session4/transient-course-proxy.mjs';
-import {prepareBoundedLiveAttempt,liveAttemptPreflight} from './bounded-live-attempt.mjs';
+import {prepareBoundedLiveAttempt,liveAttemptPreflight,OWNER_GEOMETRY_SCOPE} from './bounded-live-attempt.mjs';
 import {createReceiveGrant} from './receive-grant.mjs';
 import {identityFromRetainedSearch} from './bounded-live-attempt.mjs';
 import {readOwnerOnly} from './prepare-development-config.mjs';
@@ -27,17 +27,21 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
   return{handler:boundHandler,sourceClass:'SCHEMA_FIXTURE',grantId,publicId:sample.publicId,expiresAt};
  };
  const schema=createEnrolledDelivery({...c,sourceClass:'SCHEMA_FIXTURE',verifyMember,now,prepareScope:prepareSchemaScope});
+ const scopedApprovalValid=()=>{
+  if(c.searchAttemptId!==OWNER_GEOMETRY_SCOPE)return true;
+  const a=c.scopedOwnerAuthorization;return a?.attemptId===OWNER_GEOMETRY_SCOPE&&a.publicId==='2FYFPX7Z'&&a.operation==='combined-detail'&&a.maximumCredits===3&&a.maximumRequests===1&&a.retries===false&&a.automaticRetrieval===false&&Number.isFinite(a.ownerApprovedAt)&&a.ownerApprovedAt<=now();
+ };
  let preparedLive=null;
  const primeLive=()=>{
-  if(c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)return Promise.reject(Error('Live route not approved'));
+  if(!scopedApprovalValid()||c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)return Promise.reject(Error('Live route not approved'));
   if(!preparedLive)preparedLive=prepareBoundedLiveAttempt({directory:c.providerDirectory,approval:{ownerExecutionApproved:true},balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified===true,developmentProxy:true,attemptId:c.searchAttemptId??'owner-live-once-2026-11-14',retainIdentityDiagnostics:c.retainApprovedIdentityDiagnostics===true,detailOnlyEvidence:c.retainedSearchIdentity??null,fetcher,now,onOwnerLocalIdentity:v=>{liveIdentity=v.publicId;},onProgress:async value=>{liveProgress={...liveProgress,...value,...(value.httpStatus?{lastHTTPStatus:value.httpStatus,lastHTTPStage:value.stage}:{})};const p=join(c.directory,'live-progress.json'),t=p+'.'+randomBytes(8).toString('hex');const f=await open(t,'wx',0o600);try{await f.writeFile(JSON.stringify({...liveProgress,at:now()}));await f.sync();}finally{await f.close();}await rename(t,p);}}).then(attempt=>{const timer=setTimeout(()=>{attempt.dispose();liveIdentity=null;liveProgress={...liveProgress,tokenExpired:true};},Math.max(0,attempt.deadline()-now()));timer.unref?.();return attempt;});
   return preparedLive;
  };
  let liveIdentity=null,liveProgress={stage:'NOT_STARTED'};
  const prepareLiveScope=async b=>{
   // This path cannot enable itself from a client header, pairing code, or public request.
-  if(c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)throw Error('Live route not approved');
-  if(c.searchAttemptId==='owner-final-detail-2026-11-15-8b46313'){
+  if(!scopedApprovalValid()||c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)throw Error('Live route not approved');
+  if(['owner-final-detail-2026-11-15-8b46313',OWNER_GEOMETRY_SCOPE].includes(c.searchAttemptId)){
    // Preserve the existing credit/security preflight. Neither issue nor reconnect exchanges a provider token.
    if(!liveAttemptPreflight({ownerExecutionApproved:c.ownerLiveExecutionApproved,balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()}))throw Object.assign(Error('Receive preflight unavailable'),{code:'GOLF_GRANT_PREFLIGHT'});
    const identity=identityFromRetainedSearch(c.retainedSearchIdentity);if(identity.publicId!=='2FYFPX7Z')throw Error('Exact final scope required');
@@ -51,7 +55,7 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
  };
  const live=createEnrolledDelivery({...c,sourceClass:'STRACKA_INTERNAL',verifyMember,now,prepareScope:prepareLiveScope});
  const deliveryPreflight=async()=>{
-  if(c.searchAttemptId!=='owner-final-detail-2026-11-15-8b46313'||c.liveProviderDeliveryEnabled!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)return{eligible:false,code:'GOLF_DELIVERY_DISABLED'};
+  if(!scopedApprovalValid()||!['owner-final-detail-2026-11-15-8b46313',OWNER_GEOMETRY_SCOPE].includes(c.searchAttemptId)||c.liveProviderDeliveryEnabled!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)return{eligible:false,code:'GOLF_DELIVERY_DISABLED'};
   const e=c.balanceEvidence;if(!Number.isFinite(e?.verifiedAt)||now()-e.verifiedAt>3600000)return{eligible:false,code:'GOLF_BALANCE_EVIDENCE_EXPIRED'};
   if(!liveAttemptPreflight({ownerExecutionApproved:c.ownerLiveExecutionApproved,balanceEvidence:e,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()}))return{eligible:false,code:'GOLF_GRANT_PREFLIGHT'};
   try{const identity=identityFromRetainedSearch(c.retainedSearchIdentity);if(identity.publicId!=='2FYFPX7Z')return{eligible:false,code:'GOLF_RECEIVE_SCOPE'};}catch{return{eligible:false,code:'GOLF_RECEIVE_SCOPE'};}
@@ -69,7 +73,7 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
   const scope=req.headers['x-soulgolf-client-scope'];
   if(scope==='SCHEMA_FIXTURE')return schema(req,res);
   if(scope==='STRACKA_INTERNAL'){
-   if(c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true){res.writeHead(423,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"status":"live-delivery-closed","providerRequestMade":false}');return;}
+   if(!scopedApprovalValid()||c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true){res.writeHead(423,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"status":"live-delivery-closed","providerRequestMade":false}');return;}
    return live(req,res);
   }
   return legacy(req,res);

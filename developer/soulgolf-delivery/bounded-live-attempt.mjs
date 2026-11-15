@@ -6,6 +6,7 @@ import {privateJSON,DeveloperAdapter} from './session4/adapter.mjs';
 import {providerResponseMetadata} from './provider-response-metadata.mjs';
 import {createOwnerDeliveryHandler} from './owner-delivery.mjs';
 const HOST='https://api.golfintelligence.com';
+export const OWNER_GEOMETRY_SCOPE='owner-geometry-verification-2026-11-15-0b720fb';
 export const OTTERKILL_SEARCH=Object.freeze({keywords:'Otterkill',rows:5,offset:0});
 async function seal(directory,name,attemptId){
  const s=await lstat(directory);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077)||s.uid!==process.getuid())throw Error('Private existing accounting required');
@@ -49,11 +50,11 @@ export function liveAttemptPreflight({ownerExecutionApproved=false,balanceEviden
 }
 export async function prepareBoundedLiveAttempt({directory,approval,balanceEvidence,deviceFlowVerified=false,cleanupVerified=false,onOwnerLocalIdentity,onProgress=async()=>{},developmentProxy=false,attemptId='owner-live-once-2026-11-14',retainIdentityDiagnostics=false,detailOnlyEvidence=null,fetcher=fetch,now=Date.now}={}){
  if(!liveAttemptPreflight({ownerExecutionApproved:approval?.ownerExecutionApproved,balanceEvidence,deviceFlowVerified,cleanupVerified,now:now()})||typeof onOwnerLocalIdentity!=='function')throw Error('Exact live attempt blocked before authentication/search');
- if(!['owner-live-once-2026-11-14','owner-corrected-search-2026-11-15-0cfc759','owner-verified-detail-2026-11-15','owner-final-detail-2026-11-15-8b46313'].includes(attemptId))throw Error('Unapproved attempt scope');
+ if(!['owner-live-once-2026-11-14','owner-corrected-search-2026-11-15-0cfc759','owner-verified-detail-2026-11-15','owner-final-detail-2026-11-15-8b46313',OWNER_GEOMETRY_SCOPE].includes(attemptId))throw Error('Unapproved attempt scope');
  if(developmentProxy){const policy=await privateJSON(join(directory,'permission.json'));if(policy.developerServerCalls!==true)throw Error('Explicit owner Development proxy permission required');}
  const retainedIdentity=detailOnlyEvidence?identityFromRetainedSearch(detailOnlyEvidence):null;
- if((['owner-verified-detail-2026-11-15','owner-final-detail-2026-11-15-8b46313'].includes(attemptId))!==!!retainedIdentity)throw Error('Detail-only scope requires retained identity');
- if(attemptId==='owner-final-detail-2026-11-15-8b46313'&&retainedIdentity?.publicId!=='2FYFPX7Z')throw Error('Final authorization permits only2FYFPX7Z');
+ if((['owner-verified-detail-2026-11-15','owner-final-detail-2026-11-15-8b46313',OWNER_GEOMETRY_SCOPE].includes(attemptId))!==!!retainedIdentity)throw Error('Detail-only scope requires retained identity');
+ if(['owner-final-detail-2026-11-15-8b46313',OWNER_GEOMETRY_SCOPE].includes(attemptId)&&retainedIdentity?.publicId!=='2FYFPX7Z')throw Error('Final authorization permits only2FYFPX7Z');
  const emitProgress=value=>onProgress({...value,attemptId});
  let target=null,authCalls=0,searchCalls=0,detailCalls=0,handlerCreated=false;
  const boundedFetch=async(url,options={})=>{
