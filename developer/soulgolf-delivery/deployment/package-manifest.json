@@ -4,7 +4,7 @@
   "files": [
     {
       "path": "developer/soulgolf-delivery/owner-delivery.mjs",
-      "sha256": "fccd6cef42bc5d66ecda9adac1cd4fd717d1a8fbea7ebaffc914faca2c835a50"
+      "sha256": "43918aeace5b09f44d64eed1e7c89a75b1ffbf38702d6be6062f1dc8f955e5b6"
     },
     {
       "path": "developer/soulgolf-delivery/synthetic-connection.mjs",
@@ -64,7 +64,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
-      "sha256": "aeb7a11f23ad7d9d261efdebe9f14c94fdac15ad2f828dd266784f0fae771060"
+      "sha256": "9abbbe67e1cdef08b60f03121ae6f1978b2df9fa061d3c0f7a773c2b3671a49a"
     },
     {
       "path": "developer/soulgolf-delivery/enrolled-delivery.mjs",
@@ -72,7 +72,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/bounded-live-attempt.mjs",
-      "sha256": "5706b2a9db48ea4cbeda6726264b3c490e01b68a9a51a8bf07fd5c013fa49b3c"
+      "sha256": "6ef5044421e5872130a7ddb2883707d81a0201b85c86d1258170da98084a09d0"
     },
     {
       "path": "developer/soulgolf-delivery/persistent-enrollment.mjs",

@@ -37,13 +37,13 @@ export function createInstallationAuthorizer({ownerId,installationPublicKey,appr
   return {authorized:true,installationBound:true,installationScopeHash:digest(Buffer.from(installationPublicKey,'base64')),publicId:scope.publicId,grantId:scope.grantId,expiresAt:Math.min(member.expiresAt,approval.deliveryUntil)};
  };
 }
-export function createOwnerDeliveryHandler({developmentApproved=false,developmentProjectRef=null,approval=null,ownerId,installationPublicKey,verifyMember,adapter,now=Date.now}={}){
+export function createOwnerDeliveryHandler({developmentApproved=false,developmentProjectRef=null,approval=null,ownerId,installationPublicKey,verifyMember,adapter,account=async()=>{},now=Date.now}={}){
  approval=approval?Object.freeze({...approval}):null;
  const authorize=createInstallationAuthorizer({ownerId,installationPublicKey,approval,verifyMember,now});
  const handler=createTransientCourseHandler({approval:developmentApproved&&developmentProjectRef==='rhkaerduobytsmezllpe'?approval:null,now,
   authorize:async(req,scope)=>authorize(req,scope),
   reserve:a=>reserveDeliveryGrant(adapter.directory,a,now()),
-  forward:(id,receipt,signal)=>forwardReservedCourse(adapter,id,receipt,signal),
+  forward:(id,receipt,signal)=>forwardReservedCourse(adapter,id,receipt,signal),account,
  });
  // Bind requestId from the exact bounded body independently of the proof header.
  // Do not alter pinned Session4 streaming handler. Only the tiny request body is buffered.

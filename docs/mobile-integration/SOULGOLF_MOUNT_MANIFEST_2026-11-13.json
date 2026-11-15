@@ -667,7 +667,7 @@
     },
     {
       "path": "mobile-app/tests/strackaBoundedLiveAttempt.test.mjs",
-      "sha256": "f3ecaeacc27fe2f26c2580c138282062bae6b23ad0a81b786c25ce90f61e1a2e"
+      "sha256": "378ce456a2176f04ea25b742b45798fb99aaf8910eadade2a7d71e23797cc7fe"
     },
     {
       "path": "mobile-app/tests/realDeviceDelivery.test.mjs",
