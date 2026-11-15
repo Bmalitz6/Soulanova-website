@@ -1,7 +1,7 @@
 // Coordinated Session3 boundary: synthetic-only primitive observations, never coordinates/provider data.
 import type {MeasurementMode} from './mapMeasurement.ts';
 import type {Unit} from './types.ts';
-export type CourseExplorerSnapshot={schema:1;kind:'snapshot'|'clear';classification:'SYNTHETIC';courseId:string;teeId?:string|number;hole:number;mode:MeasurementMode;distanceMeters:number|null;unit:Unit;sampledAt:number;sourceExpiresAt:number;targetSelected:boolean;reason?:'unavailable'|'expired'|'invalid'|'transition'|'unmount'};
+export type CourseExplorerSnapshot={schema:1;kind:'snapshot'|'clear';classification:'SYNTHETIC';courseId:string;teeId?:string|number;hole:number;mode:MeasurementMode;distanceMeters:number|null;unit:Unit;sampledAt:number;sourceExpiresAt:number;targetSelected:boolean;round?:{selectionCourseId?:string|number;courseName:string;par:number|null;referenceYardage:number|null};reason?:'unavailable'|'expired'|'invalid'|'transition'|'unmount'};
 export type SnapshotListener=(event:CourseExplorerSnapshot)=>void;
 export function syntheticSnapshot(input:{demo:boolean;courseId:string;license:string;hole:number;mode:MeasurementMode;unit:Unit;now:number;sampledAt:number;sourceExpiresAt:number;targetSelected:boolean;distanceMeters:number|null;unavailable?:boolean}):CourseExplorerSnapshot|null{
  if(!input.demo||!input.courseId.startsWith('DEMO:')||input.courseId.length>512||input.license!=='CC0-1.0')return null;

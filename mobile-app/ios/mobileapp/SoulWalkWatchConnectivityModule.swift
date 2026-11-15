@@ -7,6 +7,7 @@ import os
 final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate {
     private let syncLogger = Logger(subsystem: "com.soulanova.wellness", category: "WorkoutSync")
     private var hasListeners = false
+    private var pendingGolfRoundEnd: [String: Any]?
     // Watch revisions are local to its process and can reset after a Watch app
     // restart. Compare revisions per stable workout ID, never globally.
     private var revisionsBySession: [String: Int] = [:]
@@ -60,8 +61,20 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     @objc(sendGolfDemo:resolver:rejecter:)
     func sendGolfDemo(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG
-        guard WCSession.isSupported(), ["golf-demo-v1", "golf-osm-preview-v1"].contains(payload["type"] as? String ?? ""), payload["schema"] as? Int == 1 else { resolve(["accepted": false]); return }
+        guard WCSession.isSupported(), ["golf-demo-v1", "golf-osm-preview-v1", "golf-round-v1"].contains(payload["type"] as? String ?? ""), payload["schema"] as? Int == 1 else { resolve(["accepted": false]); return }
         let session = WCSession.default
+        if payload["type"] as? String == "golf-round-v1", payload["action"] as? String == "end", payload["simulated"] as? Bool == true {
+            // Only a public-data tombstone may be queued. Never queue course data or replace walking context.
+            let tombstone: [String: Any] = ["type":"golf-round-v1", "schema":1, "simulated":true, "action":"end", "clear":true, "revision":payload["revision"] ?? 0, "sentAt":payload["sentAt"] ?? 0]
+            if session.activationState == .activated {
+                session.transferUserInfo(tombstone)
+                if session.isReachable { session.sendMessage(tombstone, replyHandler: { reply in resolve(["accepted":reply["accepted"] as? Bool ?? false]) }, errorHandler: { _ in resolve(["accepted":true,"reason":"end-queued"]) }) }
+                else { resolve(["accepted":true,"reason":"end-queued"]) }
+                return
+            }
+            pendingGolfRoundEnd = tombstone
+            session.activate(); resolve(["accepted":false,"reason":"end-awaiting-activation"]); return
+        }
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable else { resolve(["accepted": false, "reason": "unreachable"]); return }
         // Message only: never replace walking applicationContext or queue retained Golf data.
         session.sendMessage(payload, replyHandler: { reply in resolve(["accepted": reply["accepted"] as? Bool ?? false]) }, errorHandler: { _ in resolve(["accepted": false, "reason": "delivery-failed"]) })
@@ -272,6 +285,8 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         DispatchQueue.main.async { self.publishStatus() }
     }
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        if activationState == .activated, let end = pendingGolfRoundEnd { pendingGolfRoundEnd = nil; session.transferUserInfo(end) }
+
         if let error {
             let value = error as NSError
             syncLogger.error("activation failed state=\(self.activationName(activationState), privacy: .public) domain=\(value.domain, privacy: .public) code=\(value.code)")

@@ -1,0 +1,43 @@
+{
+  "updatedAt": "2026-11-15T02:32:01.337638+00:00",
+  "gates": {
+    "realOtterkillGeometry": {
+      "status": "OPEN_BLOCKED",
+      "sourceCommit": "f8febefa778c8a859c90bd608e1e83d577f45f1b",
+      "requestsThisTask": 0,
+      "blockingConditions": [
+        "Prior charge/current balance and price reconciliation in committed live-test plan",
+        "Explicit scoped legacy-artifact cleanup approval remains required; no files deleted",
+        "Exact Otterkill identity from fresh approved free search",
+        "New exact-course <=3-credit grant and current real installation binding in the live (not synthetic) no-store path"
+      ],
+      "configuration": "Separate live config reports SETUP_BLOCKED; synthetic service cannot be toggled into provider delivery"
+    },
+    "physicalActiveRoundPersistence": {
+      "status": "OPEN_DEVICE_VERIFICATION_REQUIRED",
+      "ownerObservedHole02Acknowledgment": "PASS",
+      "ownerObservedBackgroundPersistence": "FAIL; returned to empty state",
+      "confirmedCause": [
+        "iPhone lifecycle sends clear",
+        "Watch clear/reachability erased all observation fields",
+        "Watch presentation hid hole after observation expiry"
+      ],
+      "candidateFix": "Independent synthetic round metadata and End Round protocol; expired/disconnected observation cannot erase static round",
+      "retention": "Only public synthetic round metadata, locally on Watch; no protected provider data/observations/tokens stored",
+      "nativeUpdateRequired": true,
+      "physicalFixAcceptance": "NOT_TESTED"
+    }
+  },
+  "validation": {
+    "jsPassed": 433,
+    "jsFailed": 0,
+    "typescript": "PASS",
+    "lint": "PASS",
+    "watchOSSDKTypecheck": "PASS with existing native compiler warnings",
+    "swiftRoundAssertions": 20,
+    "swiftPresentationScenarios": 16,
+    "swiftLandingPayloadAssertions": 26
+  },
+  "productionChanges": false,
+  "realSTRACKADeliveryEnabled": false
+}

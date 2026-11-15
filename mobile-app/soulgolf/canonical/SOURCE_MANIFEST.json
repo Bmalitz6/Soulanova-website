@@ -65,7 +65,7 @@
       "bytes": 10108,
       "sha256": "2b9b481e425309cc96b287efbd9e85b1b89c0d11f405c558dcdf5f940f710e94",
       "scope": "core-and-demo",
-      "integratedSha256": "35b3c2496b94d2edbc3c0d1820f91f279bb5fe59ab24a382b4c99be94eb1aed8",
+      "integratedSha256": "1dd31d974d9c8466263aaee79408d6ac8e8a2899fb15b885351efd70e621b725",
       "adaptations": [
         {
           "before": "import {clearSnapshot} from '../domain/explorerSnapshot';\n",
@@ -91,6 +91,21 @@
           "before": " const record=expired?undefined:model.value?.record,group=model.value?.group,course=group?.courses.find(c=>c.courseId===selection.courseId),tee=course?.tees.find(t=>t.teeId===selection.teeId),hole=record?.course.holes.find(h=>h.number===selection.hole),sourceHole=expired?undefined:tee?.holes.find(h=>h.holeNumber===selection.hole);\n",
           "after": " const record=expired?undefined:model.value?.record,group=model.value?.group,course=group?.courses.find(c=>c.courseId===selection.courseId),tee=course?.tees.find(t=>t.teeId===selection.teeId),hole=record?.course.holes.find(h=>h.number===selection.hole),sourceHole=expired?undefined:tee?.holes.find(h=>h.holeNumber===selection.hole);\n // Explicit round selection is separate from map touches/GPS fixtures. Never refresh on clock ticks.\n const roundListener=useRef(onRoundSelection),lastRound=useRef<CourseExplorerSnapshot|null>(null);\n useEffect(()=>{roundListener.current=onRoundSelection;},[onRoundSelection]);\n useEffect(()=>{\n  if(!record||!sourceHole){if(lastRound.current)roundListener.current?.(clearSnapshot(lastRound.current,'transition'));return;}\n  const start=sourceHole.points.find(p=>p.field==='teeGPSCoordinate')?.coordinate;\n  const end=sourceHole.points.find(p=>p.field==='greenGPSCoordinate')?.coordinate;\n  const meters=start&&end?distanceMeters(start,end):null;\n  const event=syntheticSnapshot({demo:record.course.demo,courseId:record.course.id,license:record.provenance.license,hole:selection.hole,mode:'preview',unit:'m',now:observationAt,sampledAt:observationAt,sourceExpiresAt:record.provenance.expiresAt,targetSelected:meters!==null,distanceMeters:meters});\n  if(event){lastRound.current=event;roundListener.current?.(event);}\n },[record,sourceHole,observationAt,selection.hole]);\n useEffect(()=>()=>{if(lastRound.current)roundListener.current?.(clearSnapshot(lastRound.current,'unmount'));},[]);\n",
           "reason": "Session3 explicit synthetic round-selection callback; no provider/auth/GPS changes"
+        },
+        {
+          "before": "export function CourseGroupDemo({onSnapshot,onRoundSelection}:{onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener}={}){\n",
+          "after": "export function CourseGroupDemo({onSnapshot,onRoundSelection,initialSelection}:{initialSelection?:{courseId:SourceId;teeId:SourceId;hole:number};onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener}={}){\n",
+          "reason": "Session3 synthetic round metadata/selection restoration, separate from transient observations"
+        },
+        {
+          "before": " const[selection,setSelection]=useState<{courseId:SourceId;teeId:SourceId;hole:number}>({courseId:101,teeId:10,hole:1});\n",
+          "after": " const[selection,setSelection]=useState<{courseId:SourceId;teeId:SourceId;hole:number}>(initialSelection??{courseId:101,teeId:10,hole:1});\n",
+          "reason": "Session3 synthetic round metadata/selection restoration, separate from transient observations"
+        },
+        {
+          "before": "  if(event){lastRound.current=event;roundListener.current?.(event);}\n },[record,sourceHole,observationAt,selection.hole]);\n",
+          "after": "  if(event){if(event.kind==='snapshot'){event.teeId=selection.teeId;event.round={selectionCourseId:selection.courseId,courseName:record.course.name,par:sourceHole.par??null,referenceYardage:sourceHole.publishedYardage??null};}lastRound.current=event;roundListener.current?.(event);}\n },[record,sourceHole,observationAt,selection.hole,selection.courseId,selection.teeId]);\n",
+          "reason": "Session3 synthetic round metadata/selection restoration, separate from transient observations"
         }
       ]
     },
@@ -176,7 +191,14 @@
       "bytes": 2158,
       "sha256": "69adbc27e87df7743879f7e4350ffa742c36cbf248e6509cc19b2ccdef027b9e",
       "scope": "core-and-demo",
-      "integratedSha256": "69adbc27e87df7743879f7e4350ffa742c36cbf248e6509cc19b2ccdef027b9e"
+      "integratedSha256": "55d4e00fa552e00fa34847d17ab9750cb0a2c43d0bedc1092038b32638e935eb",
+      "adaptations": [
+        {
+          "before": "export type CourseExplorerSnapshot={schema:1;kind:'snapshot'|'clear';classification:'SYNTHETIC';courseId:string;teeId?:string|number;hole:number;mode:MeasurementMode;distanceMeters:number|null;unit:Unit;sampledAt:number;sourceExpiresAt:number;targetSelected:boolean;reason?:'unavailable'|'expired'|'invalid'|'transition'|'unmount'};\n",
+          "after": "export type CourseExplorerSnapshot={schema:1;kind:'snapshot'|'clear';classification:'SYNTHETIC';courseId:string;teeId?:string|number;hole:number;mode:MeasurementMode;distanceMeters:number|null;unit:Unit;sampledAt:number;sourceExpiresAt:number;targetSelected:boolean;round?:{selectionCourseId?:string|number;courseName:string;par:number|null;referenceYardage:number|null};reason?:'unavailable'|'expired'|'invalid'|'transition'|'unmount'};\n",
+          "reason": "Session3 synthetic round metadata/selection restoration, separate from transient observations"
+        }
+      ]
     },
     {
       "path": "src/domain/golf.ts",

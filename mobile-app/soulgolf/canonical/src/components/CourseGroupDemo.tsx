@@ -13,9 +13,9 @@ import type {DemoGPSState} from '../demo/explorerSession';
 import {distanceMeters,fixIssue} from '../domain/golf';
 import type {Club,Unit} from '../domain/types';
 import type {SourceId} from '../domain/strackaCourseGroup';
-export function CourseGroupDemo({onSnapshot,onRoundSelection}:{onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener}={}){
+export function CourseGroupDemo({onSnapshot,onRoundSelection,initialSelection}:{initialSelection?:{courseId:SourceId;teeId:SourceId;hole:number};onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener}={}){
  const[session]=useState(()=>({raw:makeExplorerFixture(),fetchedAt:Date.now()}));
- const[selection,setSelection]=useState<{courseId:SourceId;teeId:SourceId;hole:number}>({courseId:101,teeId:10,hole:1});
+ const[selection,setSelection]=useState<{courseId:SourceId;teeId:SourceId;hole:number}>(initialSelection??{courseId:101,teeId:10,hole:1});
  const[observationAt,setObservationAt]=useState(()=>session.fetchedAt);
  const lastSnapshot=useRef<CourseExplorerSnapshot|null>(null);
  const forwardSnapshot=useCallback<SnapshotListener>(event=>{const next={...event,teeId:selection.teeId,...(event.kind==='snapshot'&&!event.targetSelected?{sampledAt:Math.max(event.sampledAt,observationAt)}:{})};lastSnapshot.current=next;onSnapshot?.(next);},[onSnapshot,selection.teeId,observationAt]);
@@ -36,8 +36,8 @@ export function CourseGroupDemo({onSnapshot,onRoundSelection}:{onSnapshot?:Snaps
   const end=sourceHole.points.find(p=>p.field==='greenGPSCoordinate')?.coordinate;
   const meters=start&&end?distanceMeters(start,end):null;
   const event=syntheticSnapshot({demo:record.course.demo,courseId:record.course.id,license:record.provenance.license,hole:selection.hole,mode:'preview',unit:'m',now:observationAt,sampledAt:observationAt,sourceExpiresAt:record.provenance.expiresAt,targetSelected:meters!==null,distanceMeters:meters});
-  if(event){lastRound.current=event;roundListener.current?.(event);}
- },[record,sourceHole,observationAt,selection.hole]);
+  if(event){if(event.kind==='snapshot'){event.teeId=selection.teeId;event.round={selectionCourseId:selection.courseId,courseName:record.course.name,par:sourceHole.par??null,referenceYardage:sourceHole.publishedYardage??null};}lastRound.current=event;roundListener.current?.(event);}
+ },[record,sourceHole,observationAt,selection.hole,selection.courseId,selection.teeId]);
  useEffect(()=>()=>{if(lastRound.current)roundListener.current?.(clearSnapshot(lastRound.current,'unmount'));},[]);
  const fix=syntheticFix(sourceHole,gps,observationAt),markers=sourceHole?.points.map(p=>({coordinate:p.coordinate,label:(p.field==='teeGPSCoordinate'?'Gold square: ':'White square: ')+p.field.replace('GPSCoordinate',' reference')}))??[];
  return <SafeAreaView style={[s.page,Platform.OS==='android'&&{paddingTop:NativeStatusBar.currentHeight??0}]}><StatusBar style="dark"/><ScrollView testID="course-group-demo" style={{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">

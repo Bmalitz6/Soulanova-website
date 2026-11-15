@@ -530,7 +530,7 @@ struct SoulWalkWatchView: View {
 
     private var golfDashboard: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date)
+            let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date, round: golf.golfRound)
             GolfWatchDashboardContent(display: display, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
                 .sheet(isPresented: $showingGolfDetails) {
                     ScrollView { VStack(alignment: .leading, spacing: 10) {
@@ -670,6 +670,10 @@ struct GolfWatchDashboardContent: View {
             ScrollView {
             VStack(spacing: 6) {
                 if let hole = display.hole {
+                    if let round = display.round {
+                        Text(round.courseName).font(.system(size: 11, weight: .semibold)).lineLimit(2)
+                        if let par = round.par { Text("Par \(par)").font(.system(size: 10)).foregroundStyle(.secondary) }
+                    }
                     HStack(alignment: .center, spacing: 8) {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -681,6 +685,12 @@ struct GolfWatchDashboardContent: View {
                                     Text(String(format: "%.0f", distance)).font(.system(size: 43, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
                                     Text("yd").font(.system(size: 12)).foregroundStyle(.secondary)
                                 }
+                            } else if let reference = display.round?.referenceYardage {
+                                HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                    Text(String(format: "%.0f", reference)).font(.system(size: 39, weight: .semibold, design: .rounded)).monospacedDigit()
+                                    Text("yd").font(.system(size: 12)).foregroundStyle(.secondary)
+                                }
+                                Text("Scorecard reference · not live").font(.system(size: 9)).foregroundStyle(.orange)
                             } else {
                                 Text("Choose a target on your iPhone.").font(.system(size: 12))
                             }
@@ -689,6 +699,7 @@ struct GolfWatchDashboardContent: View {
                         GolfMiniHoleGraphic(display: display, geometry: miniature).frame(width: 59, height: 91)
                     }
                     Text(display.distanceContext).font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    if display.round != nil && !display.fresh { Text(display.reachable ? "Round active · observation stale" : "Round active · iPhone disconnected").font(.system(size: 9)).foregroundStyle(.orange) }
                     if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors").font(.system(size: 8)).foregroundStyle(.secondary) }
                 } else {
                     Image(systemName: "flag.circle").font(.system(size: 30, weight: .light)).foregroundStyle(accent)

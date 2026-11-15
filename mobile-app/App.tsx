@@ -1,3 +1,4 @@
+import {endSyntheticRound} from './soulgolf/roundWatch';
 import SoulGolfHostScreen from './soulgolf/SoulGolfHostScreen';
 import { canOpenGolfOwnerPreview, requestGolfOwnerEntry } from './soulgolf/ownerPreview';
 import { prepareSoulGolfProgramOrder } from './soulgolf/programOrder';
@@ -120,6 +121,7 @@ export default function App() {
       void setActiveReminderMember(nextId).catch(error => {
         if (__DEV__) console.warn('[SoulanovaReminders] Could not refresh member schedule', error instanceof Error ? error.message : 'unknown error');
       });
+      if(!nextId||memberId.current&&nextId!==memberId.current)void endSyntheticRound();
       if(nextId!==memberId.current){
         golfOpenSequence.current++;
         setGolfMemberRevision(value => value + 1);
