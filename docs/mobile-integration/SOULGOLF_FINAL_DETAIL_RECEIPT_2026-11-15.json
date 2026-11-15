@@ -23,5 +23,13 @@
   "billingConfirmed": false,
   "additionalProviderRequestsThisInvestigation": 0,
   "enrollmentOrApplicationChanged": false,
-  "productionChanged": false
+  "productionChanged": false,
+  "ownerReportedPostRequestBalance": 97,
+  "providerRequestIdRetained": false,
+  "exactRequestedEndpoint": "GET https://api.golfintelligence.com/courses/getCourseGroupDetail?PublicId=2FYFPX7Z",
+  "upstreamAndDownstreamHTTP200Distinct": true,
+  "displayWindowExpiredBefore1539ET": true,
+  "earlierLifecycleClearReason": "UNKNOWN",
+  "geometryWorksPhysically": false,
+  "normalGrantConsumptionOwnerObservedAt": "2026-11-15T15:39:00-05:00"
 }
