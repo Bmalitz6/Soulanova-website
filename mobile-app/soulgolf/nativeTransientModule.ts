@@ -24,7 +24,7 @@ export function bindDevelopmentOwnerDelivery(options:{
  const current=()=>{const c=options.context();return c.revision===start.revision&&c.memberId===start.memberId&&canOpenGolfOwnerPreview(c);};
  const link=createCheckpointGolfAuth(options.client,start.memberId,()=>current()?start.memberId:null);
  let active=true;
- const delivery=createNativeTransientDelivery({bridge,platform:Platform.OS,developmentProjectRef:start.developmentProjectRef,grantId:options.grantId,scopeClass:options.scopeClass,
+ const delivery=createNativeTransientDelivery({bridge,platform:Platform.OS,developmentProjectRef:start.developmentProjectRef,grantId:options.grantId,scopeClass:options.scopeClass,memberId:start.memberId,
   getAccessToken:async()=>{const response=await options.client.auth.getSession();const s=response.data.session;return !response.error&&active&&current()&&s?.user.id===start.memberId&&!s.user.is_anonymous?s.access_token:null;},
   host:{auth:link.boundary,development:()=>__DEV__&&current(),ownerAllowed:current,installationCurrent:options.installationCurrent,foregroundFocused:()=>active&&options.focused()&&AppState.currentState==='active',approvedOrigin:options.approvedOrigin,approvedUntil:options.approvedUntil,onClear:options.onClear},
  });

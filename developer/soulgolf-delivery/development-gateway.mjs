@@ -2,6 +2,7 @@
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:https';import {readFile,mkdir,open,lstat} from 'node:fs/promises';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
 import {createSyntheticConnectionHandler} from './synthetic-connection.mjs';
+import {createPersistentEnrollment} from './persistent-enrollment.mjs';
 import {createEnrolledDelivery} from './enrolled-delivery.mjs';
 import {developmentMemberVerifier,createInstallationAuthorizer} from './owner-delivery.mjs';
 import {createTransientCourseHandler} from './session4/transient-course-proxy.mjs';
@@ -12,8 +13,8 @@ async function metadataSeal(root,name,fields){const d=join(root,'schema-dispatch
 export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,now=Date.now}={}){
  const legacy=createSyntheticConnectionHandler({...c,mode:'synthetic-connection-only',liveProviderDeliveryEnabled:false,fixture,verifyMember,now});
  const sample=schemaFixture(fixture);
- const schema=createEnrolledDelivery({...c,sourceClass:'SCHEMA_FIXTURE',verifyMember,now,prepareScope:async b=>{
-  const grantId='DEV-schema-'+c.pairingCodeHash.slice(0,24),expiresAt=b.until;
+ const prepareSchemaScope=async b=>{
+  const grantId=b.grantId??'DEV-schema-'+c.pairingCodeHash.slice(0,24),expiresAt=b.until;
   const approval={separatelyApproved:true,usageReconciled:true,ownerLocalMethodPermitted:true,transientDeviceDisplayPermitted:true,noAITransfer:true,serverPersistence:false,devicePersistence:false,maximumCredits:3,installationScopeHash:b.installationScopeHash,grantId,publicId:sample.publicId,deliveryUntil:expiresAt};
   const authorize=createInstallationAuthorizer({...b,approval,now});
   const handler=createTransientCourseHandler({approval,authorize,now,reserve:async()=>{await metadataSeal(c.directory,grantId,{schema:1,fixtureOnly:true,creditExposure:0,at:now()});return{};},forward:async()=>new Response(JSON.stringify(sample),{headers:{'content-type':'application/json'}})});
@@ -22,20 +23,24 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
    try{let body='';for await(const chunk of req){body+=chunk;if(Buffer.byteLength(body)>2048)throw Error('Bound');}const input=JSON.parse(body);return handler({method:req.method,url:req.url,socket:req.socket,headers:req.headers,soulGolfRequestId:input?.requestId,async *[Symbol.asyncIterator](){yield Buffer.from(body);}},res);}catch{res.writeHead(400,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"status":"unavailable"}');}
   };
   return{handler:boundHandler,sourceClass:'SCHEMA_FIXTURE',grantId,publicId:sample.publicId,expiresAt};
- }});
- const live=createEnrolledDelivery({...c,sourceClass:'STRACKA_INTERNAL',verifyMember,now,prepareScope:async b=>{
+ };
+ const schema=createEnrolledDelivery({...c,sourceClass:'SCHEMA_FIXTURE',verifyMember,now,prepareScope:prepareSchemaScope});
+ const prepareLiveScope=async b=>{
   // This path cannot enable itself from a client header, pairing code, or public request.
   if(c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)throw Error('Live route not approved');
   let publicId=null;const attempt=await prepareBoundedLiveAttempt({directory:c.providerDirectory,approval:{ownerExecutionApproved:true},balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified===true,fetcher,now,onOwnerLocalIdentity:v=>{publicId=v.publicId;}});
-  const grantId='DEV-live-'+c.pairingCodeHash.slice(0,24),expiresAt=Math.min(b.until,attempt.deadline());
+  const grantId=b.grantId??'DEV-live-'+c.pairingCodeHash.slice(0,24),expiresAt=Math.min(b.until,attempt.deadline());
   const handler=attempt.createDeviceHandler({...b,grantId,deliveryUntil:expiresAt});
   return{handler,sourceClass:'STRACKA_INTERNAL',grantId,publicId,expiresAt};
- }});
+ };
+ const live=createEnrolledDelivery({...c,sourceClass:'STRACKA_INTERNAL',verifyMember,now,prepareScope:prepareLiveScope});
+ const persistent=createPersistentEnrollment(c,{verifyMember,now,prepareScope:(scope,b)=>scope==='SCHEMA_FIXTURE'?prepareSchemaScope(b):prepareLiveScope(b)});
  return(req,res)=>{
+  if(req.url?.startsWith('/device/')||String(req.headers['x-soulgolf-grant']??'').startsWith('DEV-persistent-'))return persistent(req,res);
   if(req.method==='GET'&&req.url==='/health'){
    if(req.socket?.encrypted!==true||req.headers.origin){res.writeHead(403,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"status":"closed"}');return;}
-   const enabled=c.liveProviderDeliveryEnabled===true&&c.ownerLiveExecutionApproved===true&&!!c.providerDirectory&&c.pairingUntil>now()&&liveAttemptPreflight({ownerExecutionApproved:true,balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()});
-   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({status:'running',source:'DEVELOPMENT_GATEWAY',schemaFixtureEnabled:true,providerCallsEnabled:enabled}));return;
+   const enabled=c.liveProviderDeliveryEnabled===true&&c.ownerLiveExecutionApproved===true&&!!c.providerDirectory&&liveAttemptPreflight({ownerExecutionApproved:true,balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()});
+   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({status:'running',source:'DEVELOPMENT_GATEWAY',schemaFixtureEnabled:true,persistentEnrollmentEnabled:true,providerCallsEnabled:enabled}));return;
   }
   const scope=req.headers['x-soulgolf-client-scope'];
   if(scope==='SCHEMA_FIXTURE')return schema(req,res);

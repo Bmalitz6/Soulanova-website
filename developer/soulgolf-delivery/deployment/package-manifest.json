@@ -64,7 +64,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
-      "sha256": "c9176662bf7154227bbe918e831ea556205793ff08e1b3d9693bed37c3b7ff81"
+      "sha256": "aeb7a11f23ad7d9d261efdebe9f14c94fdac15ad2f828dd266784f0fae771060"
     },
     {
       "path": "developer/soulgolf-delivery/enrolled-delivery.mjs",
@@ -73,6 +73,10 @@
     {
       "path": "developer/soulgolf-delivery/bounded-live-attempt.mjs",
       "sha256": "5706b2a9db48ea4cbeda6726264b3c490e01b68a9a51a8bf07fd5c013fa49b3c"
+    },
+    {
+      "path": "developer/soulgolf-delivery/persistent-enrollment.mjs",
+      "sha256": "5e81d5ade8da52839bfc09d0786e455f33745cd3aaf62930e3f20bf0e08bc329"
     }
   ],
   "forbidden": [

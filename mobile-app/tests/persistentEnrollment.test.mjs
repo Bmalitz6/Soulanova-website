@@ -1,0 +1,4 @@
+// The same fixture-only gateway acceptance runs in the mobile regression suite.
+import '../../developer/soulgolf-delivery/persistent-enrollment.test.mjs';
+import {test}from'node:test';import assert from'node:assert/strict';import fs from'node:fs';
+test('native identity stays in account/origin-bound non-sync device-only Keychain; transient clear/logout cannot delete enrollment',()=>{const s=fs.readFileSync('native/SoulGolfTransientHTTPS.swift','utf8');assert.match(s,/import Security/);assert.match(s,/kSecAttrAccessibleWhenUnlockedThisDeviceOnly/);assert.match(s,/kSecAttrSynchronizable as String:false/);assert.match(s,/deviceKey\(account\)/);assert.match(s,/memberId/);assert.doesNotMatch(s,/SecItemDelete|UserDefaults|write\(to:/);const clear=s.slice(s.indexOf('    func clear()'));assert.doesNotMatch(clear,/SecItemAdd|SecItemUpdate|SecItemDelete/);});

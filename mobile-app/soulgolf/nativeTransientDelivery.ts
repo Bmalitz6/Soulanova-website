@@ -2,14 +2,15 @@
 import {createTransientOwnerSession} from './transientOwnerSession';
 import type {TransientOwnerHost} from './transientOwnerSession';
 export interface NativeTransientBridge {
- begin(config:{origin:string;until:number;developmentProjectRef:string;scopeClass?:'SYNTHETIC'|'SCHEMA_FIXTURE'|'STRACKA_INTERNAL'}):Promise<{installationPublicKey:string}>;
+ begin(config:{origin:string;until:number;developmentProjectRef:string;scopeClass?:'SYNTHETIC'|'SCHEMA_FIXTURE'|'STRACKA_INTERNAL';memberId?:string}):Promise<{installationPublicKey:string}>;
  request(config:{accessToken:string;body:string;grantId:string}):Promise<{status:number;body:string;headers:Record<string,string>}>;
  enroll?(config:{accessToken:string;pairingCode:string}):Promise<{status:number;body:string;headers:Record<string,string>}>;
+ device?(config:{action:'status'|'connect'|'enroll'|'revoke';accessToken:string;pairingCode?:string}):Promise<{status:number;body:string;headers:Record<string,string>}>;
  clear():Promise<unknown>;
 }
 export function createNativeTransientDelivery(options:{
  bridge:NativeTransientBridge|null;host:Omit<TransientOwnerHost,'requestOwnerTLS'>;
- developmentProjectRef:string;platform:string;grantId:string;scopeClass?:'SYNTHETIC'|'SCHEMA_FIXTURE'|'STRACKA_INTERNAL';
+ developmentProjectRef:string;platform:string;grantId:string;memberId?:string;scopeClass?:'SYNTHETIC'|'SCHEMA_FIXTURE'|'STRACKA_INTERNAL';
  getAccessToken:()=>Promise<string|null>;
 }){
  const {host,bridge}=options;let active=true,prepared=false,generation=0,boundGrant=options.grantId;
@@ -26,9 +27,21 @@ export function createNativeTransientDelivery(options:{
    return new Response(result.body,{status:result.status,headers:result.headers});
   }finally{request.signal?.removeEventListener('abort',abort);}
  }});
+ async function device(action:'status'|'connect'|'enroll'|'revoke',pairingCode?:string){
+  if(!allowed()||!prepared||!bridge?.device)throw Object.assign(Error('Updated native enrollment required'),{code:'GOLF_UPDATE_REQUIRED'});
+  await host.auth.verify();const revision=generation,accessToken=await options.getAccessToken();if(!accessToken||!allowed()||revision!==generation)throw Object.assign(Error('Sign in required'),{code:'GOLF_SIGNED_OUT'});
+  const r=await bridge.device({action,accessToken,...(pairingCode?{pairingCode}:{})});if(!allowed()||revision!==generation||r.status!==200||r.body.length>2048)throw Error('Device connection changed');
+  const v=JSON.parse(r.body);if(v.identityVerified!==true||v.sourceClass!==options.scopeClass||!['connected','revoked'].includes(v.state)||!Number.isFinite(v.enrollmentExpiresAt)||v.enrollmentExpiresAt<=(host.now?.()??Date.now())&&action!=='revoke')throw Error('Invalid enrollment response');
+  if(action==='connect'){if(!/^[A-Za-z0-9_-]{1,150}$/.test(v.publicId??'')||!/^[A-Za-z0-9_-]{1,150}$/.test(v.grantId??'')||!Number.isFinite(v.expiresAt)||v.expiresAt<=(host.now?.()??Date.now())||v.expiresAt>host.approvedUntil!)throw Error('Invalid delivery scope');boundGrant=v.grantId;}
+  return v as {state:'connected'|'revoked';enrollmentExpiresAt:number;publicId:string;grantId:string;expiresAt:number;sourceClass:'SCHEMA_FIXTURE'|'STRACKA_INTERNAL'};
+ }
  return{
+  deviceStatus:()=>device('status'),
+  registerDevice:(code:string)=>device('enroll',code),
+  reconnect:()=>device('connect'),
+  revokeDevice:()=>device('revoke'),
   // Explicit preparation only. Public key must be owner-approved/pinned on backend out-of-band.
-  async prepareInstallation(){if(!allowed()||!host.approvedOrigin||!host.approvedUntil)throw Error('Owner Development setup unavailable');await host.auth.verify();const revision=++generation;const result=await bridge!.begin({origin:host.approvedOrigin,until:host.approvedUntil,developmentProjectRef:options.developmentProjectRef,scopeClass:options.scopeClass});if(!allowed()||revision!==generation){clearNative();throw Error('Enrollment scope changed');}prepared=true;return result;},
+  async prepareInstallation(){if(!allowed()||!host.approvedOrigin||!host.approvedUntil)throw Error('Owner Development setup unavailable');await host.auth.verify();const revision=++generation;const result=await bridge!.begin({origin:host.approvedOrigin,until:host.approvedUntil,developmentProjectRef:options.developmentProjectRef,scopeClass:options.scopeClass,memberId:options.memberId});if(!allowed()||revision!==generation){clearNative();throw Error('Enrollment scope changed');}prepared=true;return result;},
   async enrollSynthetic(pairingCode:string){
    if(!allowed()||!prepared||!bridge?.enroll||!/^[A-Za-z0-9_-]{32,100}$/.test(pairingCode))throw Error('Synthetic pairing unavailable');
    await host.auth.verify();const revision=generation,token=await options.getAccessToken();if(!token||!allowed()||revision!==generation)throw Error('Current owner required');
