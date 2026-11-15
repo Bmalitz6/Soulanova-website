@@ -81,7 +81,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       if(group.sourceClass==='STRACKA_INTERNAL'&&(courseId===undefined||teeId===undefined||!delivered.accept(group,{courseId,teeId,hole})))return{accepted:false,reason:'round-expired'};
       // The receipt was already authenticated/validated by Status. Publish before Watch I/O so navigation cannot discard it.
       await runtime.auth.verify();const latest=ownerContextRef.current?.();if(AppState.currentState!=='active'||group.expiresAt<=Date.now()||!latest||!canOpenGolfOwnerPreview(latest)||!(delivered.getSnapshot()?.group===group||isCurrentScope?.()===true))return{accepted:false,reason:'member-or-lifecycle-changed'};
-      return sendPermittedWatchRound(group,hole,courseId,teeId,()=>{const owner=ownerContextRef.current?.();return runtime.auth.isCurrent()&&!!owner&&canOpenGolfOwnerPreview(owner)&&(delivered.getSnapshot()?.group===group||isCurrentScope?.()===true);});
+      try{return await sendPermittedWatchRound(group,hole,courseId,teeId,()=>{const owner=ownerContextRef.current?.();return runtime.auth.isCurrent()&&!!owner&&canOpenGolfOwnerPreview(owner)&&(delivered.getSnapshot()?.group===group||isCurrentScope?.()===true);});}catch{return{accepted:false,reason:'message-delivery-failed'};}
     }catch{if(delivered.getSnapshot()?.group===group)delivered.clear();return{accepted:false,reason:'member-or-lifecycle-changed'};}
   };
   const watchConnectionStatus=useCallback(async()=>{const v=await readPermittedWatchConnection();return v.ready?'Watch reachable; no new hole has been sent.':permittedWatchFeedback({accepted:false,reason:v.reason});},[]);

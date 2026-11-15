@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "e74195ab197b31910ecec54bdff365174aee0d8d3cd55851aa9a3d4fdbe99f59"
+      "sha256": "4978649e7bfbe956bd848ea87683f1f8bd3a2676271ab792a28aec4f02eaf49c"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -269,7 +269,7 @@
     },
     {
       "path": "mobile-app/soulgolf/nativeTransientDelivery.ts",
-      "sha256": "9d45a86212945ce8a78fcb9a4673f93f0bee5ec5789c20220cd989a190b993d2"
+      "sha256": "c9a199d19a2951e15779c5340e39dd7f4d9e82716b7161555f45aa2a6c72928c"
     },
     {
       "path": "mobile-app/soulgolf/nativeTransientModule.ts",
@@ -317,7 +317,7 @@
     },
     {
       "path": "mobile-app/soulgolf/OwnerCourseDelivery.tsx",
-      "sha256": "dc1db201decc29a056c11c7345f7759d94c1808d4ec9a027cfe4a432c55219fc"
+      "sha256": "f972afeb99824a7b8d4e3a99c788c30c83888f2ddf8f810b371ef6408235dc0b"
     },
     {
       "path": "mobile-app/soulgolf/DeliveredCourseView.tsx",
@@ -342,6 +342,10 @@
     {
       "path": "mobile-app/soulgolf/watchFeedback.ts",
       "sha256": "ed098190476987cb4a1d33c242cfdfb7e8d324bb51e0c57018c2fb67b144028e"
+    },
+    {
+      "path": "mobile-app/soulgolf/receiveOperation.ts",
+      "sha256": "1e14eda4041609e2f54614eb385c6bb3eba1173a207d37c55bde9262fa999a1a"
     }
   ],
   "requiredHostFiles": [
@@ -631,7 +635,7 @@
     },
     {
       "path": "mobile-app/tests/strackaTransientPreparation.test.mjs",
-      "sha256": "52a1a0feaa106a24039085afed2837ff200f4c396be478e4613ca1b4eca15fad"
+      "sha256": "e4b821ca088f05eddcee3621df64d4c911debe1affb4de5aa4ff8e35da4a412f"
     },
     {
       "path": "mobile-app/tests/yogaStudioHero.test.mjs",
@@ -704,6 +708,10 @@
     {
       "path": "mobile-app/tests/deliveredExplore.test.mjs",
       "sha256": "9df31f86ad208359d5d7c387ac37fe75946c8a9c7202dab4fbeed535754087bb"
+    },
+    {
+      "path": "mobile-app/tests/receiveOperation.test.mjs",
+      "sha256": "452569ee31f386b3932f5317b834aef84f78c9faf063931ffb21c14689913efd"
     }
   ],
   "harness": {

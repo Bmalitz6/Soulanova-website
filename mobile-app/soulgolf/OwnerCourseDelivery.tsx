@@ -7,6 +7,8 @@ import {endSyntheticRound} from './roundWatch';
 import type {DeliveredSnapshot} from './deliveredCourseState';
 import type {WatchDeliveryResult} from './watchDemo';
 import {permittedWatchFeedback} from './watchFeedback';
+import {receiveFailure} from './receiveOperation';
+import type {ReceiveStage} from './receiveOperation';
 import {DeliveredCourseView} from './DeliveredCourseView';
 type Connection=ReturnType<typeof bindDevelopmentOwnerDelivery>;
 type State='checking'|'connected'|'expired'|'revoked'|'disconnected'|'enrollment-required'|'signed-out';
@@ -17,21 +19,21 @@ export function OwnerCourseDelivery({createConnection,onGroup,received,endRound,
  const current=useRef<Connection|null>(null),mounted=useRef(false),timer=useRef<ReturnType<typeof setTimeout>|null>(null),generation=useRef(0),factory=useRef(createConnection);
  useEffect(()=>{factory.current=createConnection;},[createConnection]);
  const clear=useCallback(()=>{generation.current++;const c=current.current;current.current=null;c?.dispose();if(timer.current)clearTimeout(timer.current);timer.current=null;},[]);
- const prepare=useCallback(async()=>{clear();const rev=generation.current;const c=factory.current(source,()=>{if(mounted.current&&current.current===c){setGroup(null);setState('disconnected');}});current.current=c;await c.prepareInstallation();return{c,valid:()=>mounted.current&&generation.current===rev&&current.current===c};},[clear,source]);
+ const prepare=useCallback(async()=>{clear();const rev=generation.current;const c=factory.current(source,()=>{if(mounted.current&&current.current===c){setGroup(null);setState('disconnected');setMessage('Course connection cleared. Enrollment retained; no current receipt is claimed.');}});current.current=c;await c.prepareInstallation();return{c,valid:()=>mounted.current&&generation.current===rev&&current.current===c};},[clear,source]);
  const check=useCallback(async()=>{const op=generation.current+1;try{const{c,valid}=await prepare();const v=await c.deviceStatus();const watch=readWatchStatus?await readWatchStatus():'';if(valid()){setState(v.state==='connected'?'connected':'revoked');setMessage('Secure enrollment restored. No pairing code needed. '+watch);}}catch(e){if(mounted.current&&generation.current===op){setState(stateFor(e));setMessage((e as {code?:string})?.code==='GOLF_UPDATE_REQUIRED'?'Updated Development app required for saved enrollment.':'Connection unavailable. Your enrollment is retained; reconnect when online.');}}},[prepare,readWatchStatus]);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;clear();};},[clear]);
  useEffect(()=>{if(!open)return;const tick=setTimeout(()=>{void check();},0);const sub=AppState.addEventListener('change',s=>{if(s!=='active'){clear();setCode('');setGroup(null);setBusy(false);setState('disconnected');}else void check();});return()=>{clearTimeout(tick);sub.remove();clear();};},[open,check,clear]);
  const run=async(register=false)=>{
-  const pairing=code.trim();setCode('');setBusy(true);setGroup(null);const op=generation.current+1;let valid=()=>mounted.current&&generation.current===op;
+  let stage:ReceiveStage='prepare';const pairing=code.trim();setCode('');setBusy(true);setGroup(null);setMessage('Authorizing this delivery; no new course received yet.');const op=generation.current+1;let valid=()=>mounted.current&&generation.current===op;
   try{const p=await prepare();valid=p.valid;if(register)await p.c.registerDevice(pairing);if(!valid())return;
-   const scope=await p.c.reconnect();if(!valid())return;setState('connected');
-   await p.c.session.receiveForLocalReview({executionApproved:true,publicId:scope.publicId,requestId:'OWNER-device-once'});
-   const value=await p.c.session.reviewLocally(raw=>validateDeliveredCourse(raw,{sourceClass:source,publicId:scope.publicId,expiresAt:scope.expiresAt}));if(!valid())return;
+   stage='scope';const scope=await p.c.reconnect();if(!valid())return;setState('connected');
+   stage='receive';await p.c.session.receiveForLocalReview({executionApproved:true,publicId:scope.publicId,requestId:'OWNER-device-once'});
+   stage='parse';const value=await p.c.session.reviewLocally(raw=>validateDeliveredCourse(raw,{sourceClass:source,publicId:scope.publicId,expiresAt:scope.expiresAt}));if(!valid())return;
    setGroup(value);setMessage(source==='SCHEMA_FIXTURE'?'Connected · authenticated schema test received. Generated data, not STRACKA.':'Connected · authenticated STRACKA course received.');
    timer.current=setTimeout(()=>{if(valid()){setGroup(null);setMessage('Course-data window expired. Enrollment remains connected; no automatic paid download.');clear();}},Math.max(0,scope.expiresAt-Date.now()));
    const course=value.courses.find(c=>c.tees.some(t=>t.holes.length)),tee=course?.tees.find(t=>t.holes.length),first=tee?.holes[0];
-   if(first&&onGroup){const reply=await onGroup(value,first.number,course!.id,tee!.id,valid);if(valid())setMessage('Connected · course received; '+permittedWatchFeedback(reply));}
-  }catch(e){if(valid()){setState(stateFor(e));setMessage('Connection did not complete. Enrollment is retained. No automatic provider retry.');setBusy(false);clear();}}
+   if(first&&onGroup){stage='watch';try{const reply=await onGroup(value,first.number,course!.id,tee!.id,valid);if(valid())setMessage('Connected · course received; '+permittedWatchFeedback(reply));}catch{if(valid())setMessage('Connected · course received; Watch delivery failed. No provider retry.');}}
+  }catch(e){if(valid()){clear();setState(stateFor(e));setMessage(receiveFailure(stage,e));setBusy(false);}}
   finally{if(valid())setBusy(false);}
  };
  const revoke=async()=>{const op=generation.current+1;setBusy(true);try{const{c,valid}=await prepare();await c.revokeDevice();if(!valid())return;await finishRound();if(!valid())return;setGroup(null);setState('revoked');setMessage('Device revoked. A fresh authorized enrollment is required.');setBusy(false);clear();}catch(e){if(mounted.current&&generation.current===op){setMessage('Revocation not confirmed. Connect again to revoke; no success claimed.');setState(stateFor(e));}}finally{if(mounted.current&&generation.current===op)setBusy(false);}};
