@@ -1,24 +1,26 @@
 {
-  "updatedAt": "2026-11-15T16:03:51.999278+00:00",
+  "updatedAt": "2026-11-15T16:28:58.279237+00:00",
   "gates": {
     "realOtterkillGeometry": {
-      "status": "OPEN_BLOCKED",
-      "sourceCommit": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
-      "requestsThisTask": 0,
+      "status": "BLOCKED_EXACT_IDENTITY_NOT_VERIFIED",
+      "sourceCommit": "db1c434",
+      "requestsThisTask": 2,
       "blockingConditions": [
-        "One initial real-device persistent enrollment and source-shaped receipt must be physically accepted; previous transient identities were discarded and cannot be migrated",
-        "Live provider credential/access-method configuration remains unmounted; must be securely completed after actual device verification. No fresh search/detail authorization needed."
+        "The received search response did not satisfy exactOtterkillIdentity. No exact course was selected; detail dispatch remains0.",
+        "The first real response was discarded without retained mismatch diagnostics; do not invent which field differed or reset/retry its one-shot allowance."
       ],
-      "configuration": "Persistent-enrollment Development gateway deployed. Live route closed; original provider allowance preserved.",
+      "configuration": "Actual authorized token/search executed on dedicated Development proxy. Live gate now CLOSED; no retry.",
       "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
       "narrowCleanup": "COMPLETE: obsolete identity file unlinked without reading; empty cache directory rmdir; credentials/permission/prior ledgers untouched",
       "preparedBoundedWrapper": "Mounted behind independent closed live gate; never executed against provider",
       "liveExecution": {
-        "authExchanges": 0,
-        "searches": 0,
+        "authExchanges": 1,
+        "searches": 1,
         "combinedDetails": 0,
         "imageRequests": 0,
-        "creditsSpentByThisTask": 0,
+        "detailDispatchReceipts": 0,
+        "creditConsumingRequests": 0,
+        "creditsSpentByThisTask": "NOT independently billed; zero paid requests, documented search price0",
         "providerBillingVerified": false
       },
       "documentationChecked": {
@@ -44,10 +46,12 @@
         "requestsLast24HoursDisplayed": 4,
         "priorDebitBasis": "Displayed annual credits used is zero; not an independent billing transaction receipt"
       },
-      "creditEvidenceStatus": "Owner-provided97 balance/zero annual credits used retained; no repeat credit audit"
+      "creditEvidenceStatus": "Owner reaffirmed97 credits before execution; no post-request balance query or renewed confirmation requested",
+      "actualResponseCoverage": "No combined-detail response; real hole/feature coverage UNKNOWN",
+      "searchResult": "Successful JSON response reached exact identity validator; rejected. Exact HTTP code and mismatch field were not retained; do not infer them."
     },
     "physicalActiveRoundPersistence": {
-      "status": "OPEN_DEVICE_VERIFICATION_REQUIRED",
+      "status": "PASS_OWNER_REPORTED",
       "ownerObservedHole02Acknowledgment": "PASS",
       "ownerObservedBackgroundPersistence": "FAIL; returned to empty state",
       "confirmedCause": [
@@ -58,12 +62,16 @@
       "candidateFix": "Independent public fictional round metadata plus RAM-only source-bound permitted round metadata. Observations expire without ending round. Protected fields expire at original delivery deadline; opaque active-round shell remains.",
       "retention": "Only public synthetic round persisted. Provider/schema derived metadata RAM-only until original deadline; no raw geometry or auth persisted.",
       "nativeUpdateRequired": false,
-      "physicalFixAcceptance": "NOT_TESTED on this update: both apps installed/launched; owner asked for initial saved enrollment, reopen without code,45-second lock and End Round",
-      "nativeUpdateInstalled": true
+      "physicalFixAcceptance": "PASS_OWNER_OBSERVED: prior lock/background retention confirmed; no claim of automated or independently instrumented proof",
+      "nativeUpdateInstalled": true,
+      "latestOwnerBackgroundRetention": "PASS: owner confirmed yesterday test; retained without repetition",
+      "latestOwnerSchemaReceipt": "PASS today",
+      "latestOwnerWatchSelectedHoleAcknowledgment": "PASS today",
+      "latestOwnerKeychainReconnect": "PASS today, no new code"
     }
   },
   "validation": {
-    "jsPassed": 446,
+    "jsPassed": 449,
     "jsFailed": 0,
     "typescript": "PASS",
     "lint": "PASS zero warnings",
@@ -80,7 +88,8 @@
     "remoteLinuxGatewayTLSFixtureTests": 2,
     "permittedRoundAssertions": 11,
     "syntheticLocalKeychainAssertions": 4,
-    "persistentEnrollmentLifecycleTests": "PASS: restart/pairing-window expiry/source/JWT/replay/revoke/expiry + actual UI/offline recovery"
+    "persistentEnrollmentLifecycleTests": "PASS: restart/pairing-window expiry/source/JWT/replay/revoke/expiry + actual UI/offline recovery",
+    "identityFailureDiagnostics": "Added locally after failed live search; structural counts only, no raw names/IDs/addresses; not a retrospective diagnosis"
   },
   "productionChanges": false,
   "realSTRACKADeliveryEnabled": false,
@@ -99,18 +108,18 @@
     "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
     "watchProcessFollowupQueryExit": 0
   },
-  "physicalTestsThisTask": "Signed in-place installation and launch succeeded on phone and Watch; both processes observed. Physical saved-enrollment/reopen, schema display and Watch lock/background retention remain NOT TESTED.",
+  "physicalTestsThisTask": "Owner-observed successful schema receipt, Watch acknowledgment and saved reconnect; prior Watch lock retention accepted. Actual real STRACKA geometry was not delivered to either device.",
   "developmentDelivery": {
     "hostname": "https://golf-dev.soulanova.com",
-    "sourceCommit": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
-    "mode": "Persistent device registry + schema fixture; live provider closed",
+    "sourceCommit": "db1c434",
+    "mode": "Live attempted once; now explicitly closed; saved enrollment preserved",
     "trustedHTTPS": true,
     "healthHTTP": 200,
     "browserOriginDeniedHTTP": 403,
     "liveDisabledHTTP": 423,
     "unenrolledSchemaDeniedHTTP": 423,
     "allResponsesNoStore": true,
-    "providerRequests": 0,
+    "providerRequests": 2,
     "monthlyBaseUSD": 6,
     "noAdditionalResources": true,
     "persistentEnrollmentEnabled": true,
@@ -127,6 +136,6 @@
     "automaticallyRefreshesMemberSession": "Existing Supabase autoRefreshToken; server re-verifies every fresh signed request",
     "automaticPaidDownloads": false,
     "persistsProviderData": false,
-    "physicalAcceptance": "NOT_TESTED"
+    "physicalAcceptance": "PASS_OWNER_OBSERVED: CONNECTED/schema receipt/Watch acknowledgment/reconnection without new code"
   }
 }

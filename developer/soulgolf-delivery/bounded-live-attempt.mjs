@@ -12,6 +12,15 @@ async function seal(directory,name){
  const f=await open(join(target,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify({schema:1,operation:name,reservedBeforeNetwork:true,at:Date.now()}));await f.sync();}finally{await f.close();}const d=await open(target,'r');try{await d.sync();}finally{await d.close();}
 }
 const words=x=>typeof x==='string'?x.trim().replace(/&/g,' and ').replace(/\s+/g,' ').toLowerCase():'';
+// Counts only: no returned names, identifiers, addresses or course records enter diagnostics.
+export function identityDiagnostics(raw){
+ const rows=Array.isArray(raw?.data)?raw.data:[];const count=predicate=>rows.filter(predicate).length;
+ return{dataShape:Array.isArray(raw?.data)?'array':raw?.data===null?'null':typeof raw?.data,rowCount:rows.length,
+ nameMatches:count(v=>/^otterkill (golf )?(and )?country club$/.test(words(v?.name))),
+ addressMatches:count(v=>words(v?.facility?.address?.address1)==='100 otter road'),cityMatches:count(v=>words(v?.facility?.address?.city)==='campbell hall'),
+ regionMatches:count(v=>words(v?.facility?.address?.region)==='ny'),postalMatches:count(v=>/^10916(?:-\d{4})?$/.test(v?.facility?.address?.postalCode??'')),
+ countryMatches:count(v=>words(v?.facility?.address?.countryCode)==='us'),activeMatches:count(v=>v?.isActive===true&&v?.facility?.isPermanantlyClosed!==true)};
+}
 export function exactOtterkillIdentity(raw){
  if(!raw||!Array.isArray(raw.data)||raw.data.length>5)throw Error('Bounded documented search schema required');
  const matches=raw.data.filter(v=>{const a=v?.facility?.address;return typeof v?.publicId==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(v.publicId)&&/^otterkill (golf )?(and )?country club$/.test(words(v.name))&&words(a?.city)==='campbell hall'&&words(a?.region)==='ny'&&/^10916(?:-\d{4})?$/.test(a?.postalCode??'')&&words(a?.address1)==='100 otter road'&&words(a?.countryCode)==='us'&&v.isActive===true&&v.facility.isPermanantlyClosed!==true;});
@@ -41,9 +50,10 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
   return new Response(Buffer.concat(chunks),{status:response.status,headers:response.headers});
  };
  const adapter=new DeveloperAdapter({directory,fetcher:boundedFetch,executionContext:'owner-local',now});
+ try{
  await adapter.authenticate();await onProgress({stage:'AUTHENTICATED',authCalls,searchCalls,detailCalls});
  let raw=await adapter.request('/courses/searchCourseGroups',{method:'POST',headers:{Authorization:'Bearer '+adapter.bearer,'Content-Type':'application/json'},body:JSON.stringify(OTTERKILL_SEARCH)});
- let identity;try{identity=exactOtterkillIdentity(raw);}catch{await onProgress({stage:'IDENTITY_NOT_VERIFIED',authCalls,searchCalls,detailCalls});throw Error('Exact identity not verified; no paid request');}raw=null;target=identity.publicId;
+ let identity;try{identity=exactOtterkillIdentity(raw);}catch{await onProgress({stage:'IDENTITY_NOT_VERIFIED',authCalls,searchCalls,detailCalls,identityDiagnostics:identityDiagnostics(raw)});throw Error('Exact identity not verified; no paid request');}raw=null;target=identity.publicId;
  // Only a secure owner/device consumer may receive identity. Never tool output/logs/disk.
  await onOwnerLocalIdentity(identity);identity=null;await onProgress({stage:'EXACT_OTTERKILL_VERIFIED',identityVerified:true,authCalls,searchCalls,detailCalls,tokenExpiresAt:adapter.expiresAt});
  return{
@@ -59,4 +69,5 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
   status(){return{identityVerified:true,tokenExchanges:authCalls,freeSearches:searchCalls,combinedDetailAttempts:detailCalls,billingConfirmed:false,courseDataPersisted:false};},
   dispose(){target=null;adapter.bearer=null;adapter.expiresAt=0;},
  };
+ }catch(error){adapter.bearer=null;adapter.expiresAt=0;throw error;}
 }
