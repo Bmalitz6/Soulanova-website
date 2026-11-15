@@ -1,15 +1,15 @@
 {
-  "updatedAt": "2026-11-15T15:28:04.887122+00:00",
+  "updatedAt": "2026-11-15T16:03:51.999278+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "OPEN_BLOCKED",
-      "sourceCommit": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
+      "sourceCommit": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
       "requestsThisTask": 0,
       "blockingConditions": [
-        "New source-bound actual iPhone delivery has no enrollment or dispatch evidence; pairing window expired. Complete installed Schema test and physical Watch retention check.",
-        "Live provider directory remains unconfigured; preserve closed gate until the receiving-device security check passes, then prepare existing credentials securely without consuming additional requests."
+        "One initial real-device persistent enrollment and source-shaped receipt must be physically accepted; previous transient identities were discarded and cannot be migrated",
+        "Live provider credential/access-method configuration remains unmounted; must be securely completed after actual device verification. No fresh search/detail authorization needed."
       ],
-      "configuration": "Dedicated Development gateway deployed fixture-only; live provider gate closed",
+      "configuration": "Persistent-enrollment Development gateway deployed. Live route closed; original provider allowance preserved.",
       "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
       "narrowCleanup": "COMPLETE: obsolete identity file unlinked without reading; empty cache directory rmdir; credentials/permission/prior ledgers untouched",
       "preparedBoundedWrapper": "Mounted behind independent closed live gate; never executed against provider",
@@ -44,7 +44,7 @@
         "requestsLast24HoursDisplayed": 4,
         "priorDebitBasis": "Displayed annual credits used is zero; not an independent billing transaction receipt"
       },
-      "creditEvidenceStatus": "SUPPLIED: owner console reports97 balance and0 annual credits used; no independent billing receipt claimed"
+      "creditEvidenceStatus": "Owner-provided97 balance/zero annual credits used retained; no repeat credit audit"
     },
     "physicalActiveRoundPersistence": {
       "status": "OPEN_DEVICE_VERIFICATION_REQUIRED",
@@ -58,12 +58,12 @@
       "candidateFix": "Independent public fictional round metadata plus RAM-only source-bound permitted round metadata. Observations expire without ending round. Protected fields expire at original delivery deadline; opaque active-round shell remains.",
       "retention": "Only public synthetic round persisted. Provider/schema derived metadata RAM-only until original deadline; no raw geometry or auth persisted.",
       "nativeUpdateRequired": false,
-      "physicalFixAcceptance": "NOT_TESTED: installed corrected source; owner physical schema/selected-hole background acceptance requested",
+      "physicalFixAcceptance": "NOT_TESTED on this update: both apps installed/launched; owner asked for initial saved enrollment, reopen without code,45-second lock and End Round",
       "nativeUpdateInstalled": true
     }
   },
   "validation": {
-    "jsPassed": 440,
+    "jsPassed": 446,
     "jsFailed": 0,
     "typescript": "PASS",
     "lint": "PASS zero warnings",
@@ -78,31 +78,32 @@
     "androidJavaScriptExport": "PASS",
     "localGatewayTLSFixtureTests": 2,
     "remoteLinuxGatewayTLSFixtureTests": 2,
-    "permittedRoundAssertions": 11
+    "permittedRoundAssertions": 11,
+    "syntheticLocalKeychainAssertions": 4,
+    "persistentEnrollmentLifecycleTests": "PASS: restart/pairing-window expiry/source/JWT/replay/revoke/expiry + actual UI/offline recovery"
   },
   "productionChanges": false,
   "realSTRACKADeliveryEnabled": false,
-  "candidateCommit": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
+  "candidateCommit": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
   "nativeExecution": {
     "artifactSignaturesProfiles": "PASS",
-    "authorizedSource": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
+    "authorizedSource": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
     "iPhoneInstallExit": 0,
     "appleWatchInstallExit": 0,
     "iPhoneLaunchExit": 0,
     "iPhoneLockPreventedLaunch": false,
-    "appleWatchLaunchExit": 3,
+    "appleWatchLaunchExit": 0,
     "appleWatchLockPreventedLaunch": false,
     "iPhoneProcessRunning": true,
-    "appleWatchProcessRunning": false,
+    "appleWatchProcessRunning": true,
     "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
-    "watchLaunchAutomation": "INCOMPLETE: launch CLI cancelled after 180 seconds; no app/service terminated",
     "watchProcessFollowupQueryExit": 0
   },
-  "physicalTestsThisTask": "Corrected native signed artifacts installed on phone and Watch; iPhone launch/process PASS. Schema delivery and physical Watch rendering/background persistence NOT TESTED. Watch automated launch incomplete.",
+  "physicalTestsThisTask": "Signed in-place installation and launch succeeded on phone and Watch; both processes observed. Physical saved-enrollment/reopen, schema display and Watch lock/background retention remain NOT TESTED.",
   "developmentDelivery": {
     "hostname": "https://golf-dev.soulanova.com",
-    "sourceCommit": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
-    "mode": "SCHEMA_FIXTURE plus existing synthetic; live closed",
+    "sourceCommit": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
+    "mode": "Persistent device registry + schema fixture; live provider closed",
     "trustedHTTPS": true,
     "healthHTTP": 200,
     "browserOriginDeniedHTTP": 403,
@@ -111,6 +112,21 @@
     "allResponsesNoStore": true,
     "providerRequests": 0,
     "monthlyBaseUSD": 6,
-    "noAdditionalResources": true
+    "noAdditionalResources": true,
+    "persistentEnrollmentEnabled": true,
+    "persistentEnrollmentDays": 30,
+    "deviceKeyStorage": "iOS Keychain: WhenUnlockedThisDeviceOnly, non-synchronizable, account/origin bound",
+    "pairingRequired": "Initial enrollment or genuinely expired/revoked enrollment only"
+  },
+  "persistentEnrollment": {
+    "status": "IMPLEMENTED_DEPLOYED_INSTALLED_PENDING_PHYSICAL_ACCEPTANCE",
+    "sourceCommit": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
+    "normalSessionsRequireCode": false,
+    "initialEnrollmentRequired": true,
+    "enrollmentDays": 30,
+    "automaticallyRefreshesMemberSession": "Existing Supabase autoRefreshToken; server re-verifies every fresh signed request",
+    "automaticPaidDownloads": false,
+    "persistsProviderData": false,
+    "physicalAcceptance": "NOT_TESTED"
   }
 }
