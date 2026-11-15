@@ -1,17 +1,37 @@
 {
-  "updatedAt": "2026-11-15T02:35:06.014908+00:00",
+  "updatedAt": "2026-11-15T03:02:40.847822+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "OPEN_BLOCKED",
       "sourceCommit": "f8febefa778c8a859c90bd608e1e83d577f45f1b",
       "requestsThisTask": 0,
       "blockingConditions": [
-        "Prior charge/current balance and price reconciliation in committed live-test plan",
-        "Explicit scoped legacy-artifact cleanup approval remains required; no files deleted",
-        "Exact Otterkill identity from fresh approved free search",
-        "New exact-course <=3-credit grant and current real installation binding in the live (not synthetic) no-store path"
+        "Current account balance and prior actual debit unavailable; owner console figures requested, no balance API documented",
+        "Real installation-bound live device path remains unmounted; existing public endpoint and installed connection UI are synthetic-only",
+        "Fresh exact Otterkill identity and a single immutable detail grant must be produced by that verified path; do not use legacy identity or reset old allowance"
       ],
-      "configuration": "Separate live config reports SETUP_BLOCKED; synthetic service cannot be toggled into provider delivery"
+      "configuration": "Separate live config reports SETUP_BLOCKED; synthetic service cannot be toggled into provider delivery",
+      "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
+      "narrowCleanup": "COMPLETE: obsolete identity file unlinked without reading; empty cache directory rmdir; credentials/permission/prior ledgers untouched",
+      "preparedBoundedWrapper": "developer/soulgolf-delivery/bounded-live-attempt.mjs; NOT mounted or executed against provider",
+      "liveExecution": {
+        "authExchanges": 0,
+        "searches": 0,
+        "combinedDetails": 0,
+        "imageRequests": 0,
+        "creditsSpentByThisTask": 0,
+        "providerBillingVerified": false
+      },
+      "documentationChecked": {
+        "pricingURL": "https://golfintelligence.com/api-pricing/",
+        "swaggerURL": "https://api.golfintelligence.com/swagger/v1/swagger.json",
+        "searchCredits": 0,
+        "combinedCredits": 3,
+        "slopeImageCredits": 1,
+        "elevationImageCredits": 1,
+        "OtterkillImageAvailability": "NOT_VERIFIED",
+        "aerialPhotography": "NOT_ESTABLISHED"
+      }
     },
     "physicalActiveRoundPersistence": {
       "status": "OPEN_DEVICE_VERIFICATION_REQUIRED",
@@ -30,7 +50,7 @@
     }
   },
   "validation": {
-    "jsPassed": 433,
+    "jsPassed": 437,
     "jsFailed": 0,
     "typescript": "PASS",
     "lint": "PASS",
@@ -39,7 +59,8 @@
     "swiftPresentationScenarios": 16,
     "swiftLandingPayloadAssertions": 26,
     "signedDevelopmentBuild": "PASS",
-    "signedPhoneAndWatchArtifactsIncludeRoundProtocol": true
+    "signedPhoneAndWatchArtifactsIncludeRoundProtocol": true,
+    "boundedLiveFixtureTests": 4
   },
   "productionChanges": false,
   "realSTRACKADeliveryEnabled": false,
@@ -57,5 +78,6 @@
     "appleWatchProcessRunning": true,
     "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
     "watchProcessFollowupQueryExit": 0
-  }
+  },
+  "physicalTestsThisTask": "NONE; both gates remain OPEN"
 }

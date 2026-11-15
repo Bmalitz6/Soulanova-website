@@ -1,0 +1,59 @@
+// Owner-operated bounded live-attempt composition. Importing never reads secrets or calls a provider.
+// No licensed response leaves this process except through the approved transient device callback/stream.
+import {mkdir,lstat,open} from 'node:fs/promises';
+import {join} from 'node:path';
+import {DeveloperAdapter} from './session4/adapter.mjs';
+import {createOwnerDeliveryHandler} from './owner-delivery.mjs';
+const HOST='https://api.golfintelligence.com';
+export const OTTERKILL_SEARCH=Object.freeze({keywords:'Otterkill',rows:5,offset:0});
+async function seal(directory,name){
+ const s=await lstat(directory);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077)||s.uid!==process.getuid())throw Error('Private existing accounting required');
+ const target=join(directory,'owner-live-once-2026-11-14');await mkdir(target,{mode:0o700,recursive:true});const t=await lstat(target);if(t.isSymbolicLink()||!t.isDirectory()||(t.mode&0o077))throw Error('Private attempt directory required');
+ const f=await open(join(target,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify({schema:1,operation:name,reservedBeforeNetwork:true,at:Date.now()}));await f.sync();}finally{await f.close();}
+}
+const words=x=>typeof x==='string'?x.trim().replace(/&/g,' and ').replace(/\s+/g,' ').toLowerCase():'';
+export function exactOtterkillIdentity(raw){
+ if(!raw||!Array.isArray(raw.data)||raw.data.length>5)throw Error('Bounded documented search schema required');
+ const matches=raw.data.filter(v=>{const a=v?.facility?.address;return typeof v?.publicId==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(v.publicId)&&/^otterkill (golf )?(and )?country club$/.test(words(v.name))&&words(a?.city)==='campbell hall'&&words(a?.region)==='ny'&&/^10916(?:-\d{4})?$/.test(a?.postalCode??'')&&words(a?.address1)==='100 otter road'&&words(a?.countryCode)==='us'&&v.isActive===true&&v.facility.isPermanantlyClosed!==true;});
+ if(matches.length!==1)throw Error('Exactly one current Otterkill identity required; no paid call');
+ const v=matches[0];return{publicId:v.publicId,name:v.name,city:'Campbell Hall',state:'NY',postalCode:'10916',address:'100 Otter Road',source:'searchCourseGroups',identityVerified:true};
+}
+export function liveAttemptPreflight({ownerExecutionApproved=false,balanceEvidence,deviceFlowVerified=false,cleanupVerified=false,now=Date.now()}={}){
+ const e=balanceEvidence;
+ return ownerExecutionApproved===true&&deviceFlowVerified===true&&cleanupVerified===true&&e?.source==='owner-console'&&Number.isFinite(e.verifiedAt)&&e.verifiedAt<=now&&now-e.verifiedAt<=3600000&&Number.isFinite(e.availableCredits)&&e.availableCredits>=3&&e.combinedDetailPrice===3&&Number.isFinite(e.priorAttemptDebit)&&e.priorAttemptDebit>=0&&e.priorAttemptDebit<=3;
+}
+export async function prepareBoundedLiveAttempt({directory,approval,balanceEvidence,deviceFlowVerified=false,cleanupVerified=false,onOwnerLocalIdentity,fetcher=fetch,now=Date.now}={}){
+ if(!liveAttemptPreflight({ownerExecutionApproved:approval?.ownerExecutionApproved,balanceEvidence,deviceFlowVerified,cleanupVerified,now:now()})||typeof onOwnerLocalIdentity!=='function')throw Error('Exact live attempt blocked before authentication/search');
+ let target=null,authCalls=0,searchCalls=0,detailCalls=0,handlerCreated=false;
+ const boundedFetch=async(url,options={})=>{
+  const u=new URL(url);if(u.origin!==HOST||options.redirect!=='error'||options.cache!=='no-store')throw Error('Provider route/response policy denied');
+  if(u.pathname==='/auth/authenticateToken'&&options.method==='POST'&&!u.search){if(authCalls)throw Error('Token exchange already attempted; no retry');authCalls=1;await seal(directory,'token-exchange');}
+  else if(u.pathname==='/courses/searchCourseGroups'&&options.method==='POST'&&!u.search){if(searchCalls)throw Error('Search already attempted; no pagination/retry');searchCalls=1;const b=JSON.parse(options.body);if(JSON.stringify(b)!==JSON.stringify(OTTERKILL_SEARCH))throw Error('Search scope denied');await seal(directory,'free-search');}
+  else if(u.pathname==='/courses/getCourseGroupDetail'&&options.method==='GET'&&target&&u.searchParams.size===1&&u.searchParams.get('PublicId')===target){if(detailCalls)throw Error('Combined detail already attempted; no retry');detailCalls=1;}
+  else throw Error('Unapproved provider operation denied');
+  const response=await fetcher(url,options);
+  // Course response remains a stream; never read/parse/cache it on this host.
+  if(u.pathname==='/courses/getCourseGroupDetail')return response;
+  if(!response.ok)return response;
+  let size=0;const chunks=[];for await(const chunk of response.body){size+=chunk.byteLength;if(size>128*1024){await response.body?.cancel().catch(()=>{});throw Error('Auth/search response bound exceeded');}chunks.push(chunk);}
+  return new Response(Buffer.concat(chunks),{status:response.status,headers:response.headers});
+ };
+ const adapter=new DeveloperAdapter({directory,fetcher:boundedFetch,executionContext:'owner-local',now});
+ await adapter.authenticate();
+ let raw=await adapter.request('/courses/searchCourseGroups',{method:'POST',headers:{Authorization:'Bearer '+adapter.bearer,'Content-Type':'application/json'},body:JSON.stringify(OTTERKILL_SEARCH)});
+ let identity=exactOtterkillIdentity(raw);raw=null;target=identity.publicId;
+ // Only a secure owner/device consumer may receive identity. Never tool output/logs/disk.
+ await onOwnerLocalIdentity(identity);identity=null;
+ return{
+  // Mount only after the actual installation/session verifier and exact immutable grant are supplied.
+  createDeviceHandler({ownerId,installationPublicKey,verifyMember,grantId,installationScopeHash,deliveryUntil}){
+   if(handlerCreated)throw Error('One immutable device handler only');
+   if(!/^[A-Za-z0-9_-]{1,150}$/.test(grantId??'')||!Number.isFinite(deliveryUntil)||deliveryUntil<=now()||deliveryUntil>adapter.expiresAt)throw Error('Live installation/grant unavailable or token would require another exchange');
+   handlerCreated=true;
+   const gate={separatelyApproved:true,usageReconciled:true,ownerLocalMethodPermitted:true,transientDeviceDisplayPermitted:true,noAITransfer:true,serverPersistence:false,devicePersistence:false,maximumCredits:3,installationScopeHash,grantId,publicId:target,deliveryUntil};
+   return createOwnerDeliveryHandler({developmentApproved:true,developmentProjectRef:'rhkaerduobytsmezllpe',approval:gate,ownerId,installationPublicKey,verifyMember,adapter,now});
+  },
+  status(){return{identityVerified:true,tokenExchanges:authCalls,freeSearches:searchCalls,combinedDetailAttempts:detailCalls,billingConfirmed:false,courseDataPersisted:false};},
+  dispose(){target=null;adapter.bearer=null;adapter.expiresAt=0;},
+ };
+}

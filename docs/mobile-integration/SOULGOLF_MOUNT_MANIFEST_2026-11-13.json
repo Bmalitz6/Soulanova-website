@@ -648,6 +648,10 @@
     {
       "path": "mobile-app/tests/golfActiveRound.swift",
       "sha256": "cd25dac1c1bfe75739bc6d93033862b726f1d4b385eefd1387db96869751d82b"
+    },
+    {
+      "path": "mobile-app/tests/strackaBoundedLiveAttempt.test.mjs",
+      "sha256": "f3ecaeacc27fe2f26c2580c138282062bae6b23ad0a81b786c25ce90f61e1a2e"
     }
   ],
   "harness": {
