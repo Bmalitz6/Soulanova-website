@@ -1,14 +1,13 @@
 {
-  "updatedAt": "2026-11-15T03:36:36.068988+00:00",
+  "updatedAt": "2026-11-15T15:28:04.887122+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "OPEN_BLOCKED",
       "sourceCommit": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
       "requestsThisTask": 0,
       "blockingConditions": [
-        "Current actual account credits and prior actual debit unavailable; owner console values requested once",
-        "New source-shaped authenticated device flow and rendered Watch round require physical acceptance; server/fixture/unit evidence is not a device PASS",
-        "Only after those gates: one verified exact Otterkill identity and one <=3-credit combined detail through the mounted bounded path; no retries or reset of prior accounting"
+        "New source-bound actual iPhone delivery has no enrollment or dispatch evidence; pairing window expired. Complete installed Schema test and physical Watch retention check.",
+        "Live provider directory remains unconfigured; preserve closed gate until the receiving-device security check passes, then prepare existing credentials securely without consuming additional requests."
       ],
       "configuration": "Dedicated Development gateway deployed fixture-only; live provider gate closed",
       "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
@@ -31,7 +30,21 @@
         "elevationImageCredits": 1,
         "OtterkillImageAvailability": "NOT_VERIFIED",
         "aerialPhotography": "NOT_ESTABLISHED"
-      }
+      },
+      "ownerConsoleEvidence": {
+        "source": "owner-console",
+        "verifiedAt": 1794756482605,
+        "availableCredits": 97,
+        "combinedDetailPrice": 3,
+        "priorAttemptDebit": 0,
+        "evidenceClassification": "OWNER_REPORTED_CONSOLE",
+        "balanceUpdated": "2026-11-14",
+        "annualRequests": 30,
+        "annualCreditsUsedDisplayed": 0,
+        "requestsLast24HoursDisplayed": 4,
+        "priorDebitBasis": "Displayed annual credits used is zero; not an independent billing transaction receipt"
+      },
+      "creditEvidenceStatus": "SUPPLIED: owner console reports97 balance and0 annual credits used; no independent billing receipt claimed"
     },
     "physicalActiveRoundPersistence": {
       "status": "OPEN_DEVICE_VERIFICATION_REQUIRED",
