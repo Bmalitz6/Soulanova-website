@@ -1,0 +1,52 @@
+{
+  "checkedAt": "2026-11-15T00:46:09.113605+00:00",
+  "authoritativeDNS": "both nameservers match174.138.67.186",
+  "trustedHTTPS": true,
+  "certificateExpires": "2027-02-12",
+  "service": "active",
+  "renewalTimer": "enabled",
+  "health": {
+    "status": 200,
+    "source": "SYNTHETIC",
+    "providerCallsEnabled": false
+  },
+  "unenrolledCourseStatus": 423,
+  "unopenedEnrollmentStatus": 423,
+  "browserOriginDeniedStatus": 403,
+  "cacheControl": "private, no-store",
+  "remoteFixtureTests": {
+    "passed": 2,
+    "failed": 0
+  },
+  "mobileTests": {
+    "passed": 417,
+    "failed": 0
+  },
+  "typescript": "PASS",
+  "lint": "PASS",
+  "nativeBuild": "PASS",
+  "realDeviceEnrollment": "PENDING_OWNER_ACTION",
+  "physicalWatchDisplay": "NOT_TESTED",
+  "recordedAt": "2026-11-15T00:47:27.990585+00:00",
+  "candidateCommit": "d5cbc0cfc4b03e081cc6ff5f61468c196426b44a",
+  "deviceExecution": {
+    "artifactSignaturesProfiles": "PASS",
+    "authorizedSource": "d5cbc0cfc4b03e081cc6ff5f61468c196426b44a",
+    "iPhoneInstallExit": 0,
+    "appleWatchInstallExit": 0,
+    "iPhoneLaunchExit": 0,
+    "iPhoneLockPreventedLaunch": false,
+    "appleWatchLaunchExit": 0,
+    "appleWatchLockPreventedLaunch": false,
+    "iPhoneProcessRunning": true,
+    "appleWatchProcessRunning": true,
+    "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
+    "watchProcessEvidence": "Follow-up devicectl query matched URL-encoded executable name; initial exact-path matcher missed it",
+    "visibleWatchGolfUI": "NOT_TESTED",
+    "realPhoneEnrollment": "PENDING_OWNER_ACTION"
+  },
+  "ownerPairingTerminal": "opened; code not captured in reports",
+  "liveProviderCalls": 0,
+  "existingListenerPIDsUnchanged": true,
+  "productionChanges": false
+}
