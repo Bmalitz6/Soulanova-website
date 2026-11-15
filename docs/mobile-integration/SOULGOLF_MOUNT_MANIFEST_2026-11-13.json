@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "cf083708b379fd33d6bc14ad20a96ececb054098c2cfc3bebd87415dd9ca3fb3"
+      "sha256": "f1ffcd5335584de4ff3ba91169ba88a20ee44a643873e3012a2d1e321e124a76"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -329,11 +329,11 @@
     },
     {
       "path": "mobile-app/soulgolf/permittedWatchRound.ts",
-      "sha256": "5393b0031cc85246ff34cb2f029d8c297925ed2fec70428240dd97eb7021c2b3"
+      "sha256": "12cbc94f3d3c53b72977f80c64401dfd30c8d7b3ffe32fc2a54e8a7279150896"
     },
     {
       "path": "mobile-app/soulgolf/deliveredCourseState.ts",
-      "sha256": "559627471a0e59aa7220b10ba1a4a408dfb67face358fff8c08623ad707cd56b"
+      "sha256": "52f91f36e608c010c65c2dc42f2b87efc7f6b822f387bd008f9ce5e25ea060fb"
     },
     {
       "path": "mobile-app/soulgolf/DeliveredCourseExplorer.tsx",
@@ -731,7 +731,7 @@
     },
     {
       "path": "mobile-app/tests/realGeometryVerification.test.mjs",
-      "sha256": "45f9030bcf2d8080155b28ee44794994581b3fe437087c4282a37168d7fb87a1"
+      "sha256": "53343884c28e34e7232149ab695f9787410ce70e942b90613117314ebd7d0e55"
     },
     {
       "path": "mobile-app/tests/providerResponseMetadata.test.mjs",

@@ -29,6 +29,7 @@ export function createDeliveredCourseState(memberId:string,currentMember:()=>str
   navigationFailed(){if(!current())return;diagnostic=Object.freeze({stage:'navigation-unavailable',reason:null,at:now()});notify();},
   watchStart(selection:DeliveredSelection){const v=current();if(!v||!equal(v.selection,selection))return null;const request=++sequence;value=Object.freeze({...v,watch:Object.freeze({request,hole:selection.hole,phase:'verifying',at:now()})});notify();return request;},
   watchSending(request:number){const v=current();if(!v||v.watch?.request!==request)return;value=Object.freeze({...v,watch:Object.freeze({...v.watch,phase:'pending',at:now()})});notify();},
+  isWatchCurrent(request:number){return current()?.watch?.request===request;},
   watchComplete(request:number,result:WatchDeliveryResult){const v=current();if(!v||v.watch?.request!==request)return;value=Object.freeze({...v,watch:Object.freeze({request,hole:v.selection.hole,phase:result.accepted?'acknowledged':'not-acknowledged',reason:result.reason,at:now()})});notify();},
   clear:(reason:DeliveredClearReason='end-round')=>drop(reason),background:()=>drop('background'),
   dispose(){disposed=true;drop('disposed');listeners.clear();},
