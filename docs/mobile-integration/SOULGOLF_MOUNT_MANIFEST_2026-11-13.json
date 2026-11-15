@@ -321,7 +321,7 @@
     },
     {
       "path": "mobile-app/soulgolf/DeliveredCourseView.tsx",
-      "sha256": "371e853a907a0e1f48794e1140492f478fdfa9aa84eabccc7f95d4dcb903be72"
+      "sha256": "e4f3f30fe98cdcd5116a70f734a4c490a6ae23536fa9e9e675d913423ca626af"
     },
     {
       "path": "mobile-app/soulgolf/realCourseOutline.ts",
@@ -667,7 +667,7 @@
     },
     {
       "path": "mobile-app/tests/strackaBoundedLiveAttempt.test.mjs",
-      "sha256": "ed8101dcadf771cf8f207eaf732f4fdf9e86a56e2a1dd6a6478e4059fe875645"
+      "sha256": "fa0671e82e9402e612768dd7b92eec8c3ba8bc9b465e374eaa26a00bbe98b916"
     },
     {
       "path": "mobile-app/tests/realDeviceDelivery.test.mjs",
