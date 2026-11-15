@@ -5,7 +5,7 @@ export function createReceiveGrant({binding,publicId,expiresAt,prepareAttempt,no
  if(!/^[A-Za-z0-9_-]{1,150}$/.test(publicId??'')||!Number.isFinite(expiresAt)||expiresAt<=now())throw Object.assign(Error('Receive grant expired'),{code:'GOLF_GRANT_EXPIRED'});
  const approval={publicId,grantId,deliveryUntil:expiresAt};const authorize=createInstallationAuthorizer({...binding,approval,now});let attempted=false;
  const handler=async(req,res)=>{
-  const send=(status,code)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'private, no-store','CDN-Cache-Control':'no-store','X-SoulGolf-Device-Persistence':'disabled','X-SoulGolf-Fetched-At':String(now()),'X-SoulGolf-Display-Until':String(expiresAt)});res.end(JSON.stringify({state:'connected',code,retryAllowed:false}));};
+  const send=(status,code)=>{res.soulGolfAuthorizationCode=code;res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'private, no-store','CDN-Cache-Control':'no-store','X-SoulGolf-Device-Persistence':'disabled','X-SoulGolf-Fetched-At':String(now()),'X-SoulGolf-Display-Until':String(expiresAt)});res.end(JSON.stringify({state:'connected',code,retryAllowed:false}));};
   if(expiresAt<=now())return send(410,'GOLF_GRANT_EXPIRED');
   if(attempted)return send(409,'GOLF_GRANT_CONSUMED');
   if(req.method!=='POST'||req.url!=='/course-once')return send(405,'GOLF_RECEIVE_METHOD');
