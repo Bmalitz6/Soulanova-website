@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "886b633470a4770b256ddedab157fcb70146bd9da6eda7ab0749ce5da55fa6db"
+      "sha256": "f87906eb973cdea82ad7bdab71d1c4f6361b2ddc15c9bed5d11b1e13dc0a6a88"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -297,7 +297,11 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfConnectionSetup.tsx",
-      "sha256": "62022e7b2e961733fc342acfba95da721077bb3a869fa3dbdcfeb28b81e35222"
+      "sha256": "4575dd71d5c4a661b761b631d46822a834260ed7f22cfadf9922e03fd9fa9717"
+    },
+    {
+      "path": "mobile-app/soulgolf/authenticatedFictionalWatch.ts",
+      "sha256": "97455d53564c61cab4e0ff7f3246965378e1de78e1b239e5a3125b2345900adf"
     }
   ],
   "requiredHostFiles": [
@@ -619,7 +623,7 @@
     },
     {
       "path": "mobile-app/tests/syntheticConnectionSequence.test.mjs",
-      "sha256": "bdf9510ba41e13e414267051535187f2f23b6e98c2ecb3bba0452b33e64c925e"
+      "sha256": "7c4fb9df8e77656a90a6067411237361cabdd502fe4792275301e101298a8937"
     }
   ],
   "harness": {
