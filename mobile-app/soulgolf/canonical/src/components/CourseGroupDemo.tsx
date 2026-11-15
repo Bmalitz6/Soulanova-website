@@ -1,4 +1,4 @@
-import {clearSnapshot} from '../domain/explorerSnapshot';
+import {syntheticSnapshot,clearSnapshot} from '../domain/explorerSnapshot';
 import type {CourseExplorerSnapshot,SnapshotListener} from '../domain/explorerSnapshot';
 import type {MeasurementMode} from '../domain/mapMeasurement';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
@@ -10,10 +10,10 @@ import {Bag} from './Bag';
 import {makeExplorerFixture,demoCourseGroupSelection} from '../demo/courseGroupFixture';
 import {syntheticFix} from '../demo/explorerSession';
 import type {DemoGPSState} from '../demo/explorerSession';
-import {fixIssue} from '../domain/golf';
+import {distanceMeters,fixIssue} from '../domain/golf';
 import type {Club,Unit} from '../domain/types';
 import type {SourceId} from '../domain/strackaCourseGroup';
-export function CourseGroupDemo({onSnapshot}:{onSnapshot?:SnapshotListener}={}){
+export function CourseGroupDemo({onSnapshot,onRoundSelection}:{onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener}={}){
  const[session]=useState(()=>({raw:makeExplorerFixture(),fetchedAt:Date.now()}));
  const[selection,setSelection]=useState<{courseId:SourceId;teeId:SourceId;hole:number}>({courseId:101,teeId:10,hole:1});
  const[observationAt,setObservationAt]=useState(()=>session.fetchedAt);
@@ -24,9 +24,21 @@ export function CourseGroupDemo({onSnapshot}:{onSnapshot?:SnapshotListener}={}){
  const[details,setDetails]=useState(false),[clock,setClock]=useState(Date.now),[gps,setGPS]=useState<DemoGPSState>('ready'),[mapped,setMapped]=useState(true),[unit,setUnit]=useState<Unit>('yd'),[bagOpen,setBagOpen]=useState(false),[clubs,setClubs]=useState<Club[]>([]);
  useEffect(()=>{const timer=setInterval(()=>setClock(Date.now()),1000);return()=>clearInterval(timer);},[]);
  const model=useMemo(()=>{try{return{value:demoCourseGroupSelection(session.raw,selection.courseId,selection.teeId,session.fetchedAt,session.fetchedAt,mapped)};}catch{return{error:'DEMO source expired or selection invalid. Relaunch this synthetic review; no provider request is made.'};}},[session,selection.courseId,selection.teeId,mapped]);
- const changeSelection=(next:typeof selection)=>{if(next.courseId===selection.courseId&&next.teeId===selection.teeId&&next.hole===selection.hole)return;if(lastSnapshot.current&&onSnapshot)onSnapshot(clearSnapshot(lastSnapshot.current,'transition'));setObservationAt(clock);setSelection(next);};
+ const changeSelection=(next:typeof selection)=>{if(next.courseId===selection.courseId&&next.teeId===selection.teeId&&next.hole===selection.hole)return;if(lastSnapshot.current&&onSnapshot)onSnapshot(clearSnapshot(lastSnapshot.current,'transition'));setObservationAt(Date.now());setSelection(next);};
  const expired=!!model.value&&model.value.record.provenance.expiresAt<=clock;
  const record=expired?undefined:model.value?.record,group=model.value?.group,course=group?.courses.find(c=>c.courseId===selection.courseId),tee=course?.tees.find(t=>t.teeId===selection.teeId),hole=record?.course.holes.find(h=>h.number===selection.hole),sourceHole=expired?undefined:tee?.holes.find(h=>h.holeNumber===selection.hole);
+ // Explicit round selection is separate from map touches/GPS fixtures. Never refresh on clock ticks.
+ const roundListener=useRef(onRoundSelection),lastRound=useRef<CourseExplorerSnapshot|null>(null);
+ useEffect(()=>{roundListener.current=onRoundSelection;},[onRoundSelection]);
+ useEffect(()=>{
+  if(!record||!sourceHole){if(lastRound.current)roundListener.current?.(clearSnapshot(lastRound.current,'transition'));return;}
+  const start=sourceHole.points.find(p=>p.field==='teeGPSCoordinate')?.coordinate;
+  const end=sourceHole.points.find(p=>p.field==='greenGPSCoordinate')?.coordinate;
+  const meters=start&&end?distanceMeters(start,end):null;
+  const event=syntheticSnapshot({demo:record.course.demo,courseId:record.course.id,license:record.provenance.license,hole:selection.hole,mode:'preview',unit:'m',now:observationAt,sampledAt:observationAt,sourceExpiresAt:record.provenance.expiresAt,targetSelected:meters!==null,distanceMeters:meters});
+  if(event){lastRound.current=event;roundListener.current?.(event);}
+ },[record,sourceHole,observationAt,selection.hole]);
+ useEffect(()=>()=>{if(lastRound.current)roundListener.current?.(clearSnapshot(lastRound.current,'unmount'));},[]);
  const fix=syntheticFix(sourceHole,gps,observationAt),markers=sourceHole?.points.map(p=>({coordinate:p.coordinate,label:(p.field==='teeGPSCoordinate'?'Gold square: ':'White square: ')+p.field.replace('GPSCoordinate',' reference')}))??[];
  return <SafeAreaView style={[s.page,Platform.OS==='android'&&{paddingTop:NativeStatusBar.currentHeight??0}]}><StatusBar style="dark"/><ScrollView testID="course-group-demo" style={{flex:1}} contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
   <View style={{flexDirection:'row',alignItems:'center',gap:10}}><Image accessibilityLabel="Soulanova" source={require('../../assets/soulanova-logo.png')} resizeMode="contain" style={{width:44,height:44}}/><View style={{flex:1,minWidth:0}}><Text accessibilityRole="header" style={[s.title,{fontSize:23,lineHeight:28}]}>SoulGolf</Text><Text style={s.eyebrow}>IMMERSIVE EXPLORER 1 · SIMULATED</Text></View></View>

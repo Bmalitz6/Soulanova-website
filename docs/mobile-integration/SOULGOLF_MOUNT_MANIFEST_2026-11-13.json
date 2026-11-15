@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "f87906eb973cdea82ad7bdab71d1c4f6361b2ddc15c9bed5d11b1e13dc0a6a88"
+      "sha256": "4ec22185124986d5142d7823a351903df365888031f25b791aff62ed55199ac8"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -37,7 +37,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json",
-      "sha256": "8dd1df185c76962942eef27700444a1ad9a45098ce9e3bc8780cbde3b0c391b5"
+      "sha256": "cbfae6c3f4687769561348a712b279d31a8b42ac51049c80a7b400b717a2c379"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/Bag.tsx",
@@ -45,7 +45,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/CourseGroupDemo.tsx",
-      "sha256": "2b9b481e425309cc96b287efbd9e85b1b89c0d11f405c558dcdf5f940f710e94"
+      "sha256": "35b3c2496b94d2edbc3c0d1820f91f279bb5fe59ab24a382b4c99be94eb1aed8"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/GolfGraphics.tsx",
@@ -173,15 +173,15 @@
     },
     {
       "path": "mobile-app/soulgolf/watchDemo.ts",
-      "sha256": "73dbb14c64045d4768ed4bdf3ae55cb53cc44a8f54900cb200e80680117efa22"
+      "sha256": "5b709b5615eee35466ffe1efe3f132716eaf89b31d6e4434215d01f5ee4880ec"
     },
     {
       "path": "mobile-app/soulgolf/watchDemoNative.ts",
-      "sha256": "517774b0efc5ee950b40b61bad767a30bd5d295c4d8fe276c5b0a2a8e09e7a52"
+      "sha256": "05a8853507e01568a57661407f24321d254f4eafc60b9b81ffccb670bcf7513f"
     },
     {
       "path": "mobile-app/soulgolf/watchSnapshot.ts",
-      "sha256": "ff436807609c822b395cc3381394b4c0a786b6236e9f0a75580d218a5af33090"
+      "sha256": "92adbed9c466453e48d99cd78dcbf8b1e5a6ba4c6556186f9669c783128d0000"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfClubhouse.tsx",
@@ -189,7 +189,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfCourseSelection.tsx",
-      "sha256": "67f3660de8bae6fbc6b40a0fa57092f174990ac6c0a7508528234173ecd107c4"
+      "sha256": "12ab300244711dd3b89a90c32b0078e269bc11d98a86beaecfc575fba8a83332"
     },
     {
       "path": "mobile-app/soulgolf/osmWatchSnapshot.ts",
@@ -487,7 +487,7 @@
   "testArtifacts": [
     {
       "path": "mobile-app/tests/soulgolfCanonicalImport.test.mjs",
-      "sha256": "490b3bbbc9c5e7efadeab7dbe0b7d7d16d3a0ebe3891ef8f6b2b0083c03bdc13"
+      "sha256": "cd427f497c2ba96a63bea8120f783e84470164e49ab5e36e7230308b8675ce52"
     },
     {
       "path": "mobile-app/tests/soulgolfCheckpointAdapters.test.mjs",
@@ -551,15 +551,15 @@
     },
     {
       "path": "mobile-app/tests/soulgolfWatchDemo.test.mjs",
-      "sha256": "bb3e50f5c4a79232a2932cfe646fc26116bf3d89a38f2e8bdfee095945e3a000"
+      "sha256": "90f661d109d911036f19a8a26dd69c73e7775f8ee9000a1fda054964cea187f7"
     },
     {
       "path": "mobile-app/tests/soulgolfWatchSnapshot.test.mjs",
-      "sha256": "97e64a1af6b6c19809f77c8bc7ba7af25e77f03657026648a4e3f05d9bfcac01"
+      "sha256": "d5f8dc51cd16e0a1af0e4aaa74f0a37f1ba327b5a6bdd3a215fce29dae124a15"
     },
     {
       "path": "mobile-app/tests/soulgolfOSMRestoration.test.mjs",
-      "sha256": "dad85cdb3f9634f9d1e439852c103b85ef49b702f177520d3b9ef879fad6fe81"
+      "sha256": "d47f9bcef3a7fdb50112854a1a767b6313655505d3b23ac5dc9f515be1a31d41"
     },
     {
       "path": "mobile-app/tests/golfWatchLanding.swift",
@@ -624,6 +624,10 @@
     {
       "path": "mobile-app/tests/syntheticConnectionSequence.test.mjs",
       "sha256": "7c4fb9df8e77656a90a6067411237361cabdd502fe4792275301e101298a8937"
+    },
+    {
+      "path": "mobile-app/tests/fictionalRoundSelection.test.mjs",
+      "sha256": "ad8d9878befbb5502d7cbdfc2470da88634a724eb76203405125fc758eafc748"
     }
   ],
   "harness": {

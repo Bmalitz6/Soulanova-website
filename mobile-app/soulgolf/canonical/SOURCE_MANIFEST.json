@@ -65,7 +65,34 @@
       "bytes": 10108,
       "sha256": "2b9b481e425309cc96b287efbd9e85b1b89c0d11f405c558dcdf5f940f710e94",
       "scope": "core-and-demo",
-      "integratedSha256": "2b9b481e425309cc96b287efbd9e85b1b89c0d11f405c558dcdf5f940f710e94"
+      "integratedSha256": "35b3c2496b94d2edbc3c0d1820f91f279bb5fe59ab24a382b4c99be94eb1aed8",
+      "adaptations": [
+        {
+          "before": "import {clearSnapshot} from '../domain/explorerSnapshot';\n",
+          "after": "import {syntheticSnapshot,clearSnapshot} from '../domain/explorerSnapshot';\n",
+          "reason": "Session3 explicit synthetic round-selection callback; no provider/auth/GPS changes"
+        },
+        {
+          "before": "import {fixIssue} from '../domain/golf';\n",
+          "after": "import {distanceMeters,fixIssue} from '../domain/golf';\n",
+          "reason": "Session3 explicit synthetic round-selection callback; no provider/auth/GPS changes"
+        },
+        {
+          "before": "export function CourseGroupDemo({onSnapshot}:{onSnapshot?:SnapshotListener}={}){\n",
+          "after": "export function CourseGroupDemo({onSnapshot,onRoundSelection}:{onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener}={}){\n",
+          "reason": "Session3 explicit synthetic round-selection callback; no provider/auth/GPS changes"
+        },
+        {
+          "before": " const changeSelection=(next:typeof selection)=>{if(next.courseId===selection.courseId&&next.teeId===selection.teeId&&next.hole===selection.hole)return;if(lastSnapshot.current&&onSnapshot)onSnapshot(clearSnapshot(lastSnapshot.current,'transition'));setObservationAt(clock);setSelection(next);};\n",
+          "after": " const changeSelection=(next:typeof selection)=>{if(next.courseId===selection.courseId&&next.teeId===selection.teeId&&next.hole===selection.hole)return;if(lastSnapshot.current&&onSnapshot)onSnapshot(clearSnapshot(lastSnapshot.current,'transition'));setObservationAt(Date.now());setSelection(next);};\n",
+          "reason": "Session3 explicit synthetic round-selection callback; no provider/auth/GPS changes"
+        },
+        {
+          "before": " const record=expired?undefined:model.value?.record,group=model.value?.group,course=group?.courses.find(c=>c.courseId===selection.courseId),tee=course?.tees.find(t=>t.teeId===selection.teeId),hole=record?.course.holes.find(h=>h.number===selection.hole),sourceHole=expired?undefined:tee?.holes.find(h=>h.holeNumber===selection.hole);\n",
+          "after": " const record=expired?undefined:model.value?.record,group=model.value?.group,course=group?.courses.find(c=>c.courseId===selection.courseId),tee=course?.tees.find(t=>t.teeId===selection.teeId),hole=record?.course.holes.find(h=>h.number===selection.hole),sourceHole=expired?undefined:tee?.holes.find(h=>h.holeNumber===selection.hole);\n // Explicit round selection is separate from map touches/GPS fixtures. Never refresh on clock ticks.\n const roundListener=useRef(onRoundSelection),lastRound=useRef<CourseExplorerSnapshot|null>(null);\n useEffect(()=>{roundListener.current=onRoundSelection;},[onRoundSelection]);\n useEffect(()=>{\n  if(!record||!sourceHole){if(lastRound.current)roundListener.current?.(clearSnapshot(lastRound.current,'transition'));return;}\n  const start=sourceHole.points.find(p=>p.field==='teeGPSCoordinate')?.coordinate;\n  const end=sourceHole.points.find(p=>p.field==='greenGPSCoordinate')?.coordinate;\n  const meters=start&&end?distanceMeters(start,end):null;\n  const event=syntheticSnapshot({demo:record.course.demo,courseId:record.course.id,license:record.provenance.license,hole:selection.hole,mode:'preview',unit:'m',now:observationAt,sampledAt:observationAt,sourceExpiresAt:record.provenance.expiresAt,targetSelected:meters!==null,distanceMeters:meters});\n  if(event){lastRound.current=event;roundListener.current?.(event);}\n },[record,sourceHole,observationAt,selection.hole]);\n useEffect(()=>()=>{if(lastRound.current)roundListener.current?.(clearSnapshot(lastRound.current,'unmount'));},[]);\n",
+          "reason": "Session3 explicit synthetic round-selection callback; no provider/auth/GPS changes"
+        }
+      ]
     },
     {
       "path": "src/components/GolfGraphics.tsx",

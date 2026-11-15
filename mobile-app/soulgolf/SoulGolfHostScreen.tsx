@@ -28,7 +28,7 @@ function SessionBag({ auth }: { auth: ReturnType<typeof createCheckpointGolfAuth
   return <><Text>Private Beta · bag changes are kept for this screen session only, not synced or migrated.</Text><Bag sessionOnly clubs={clubs} unit="yd" onSave={async next => { await auth.verify(); if (!auth.isCurrent()) throw Error('Member changed.'); setClubs(next); }}/></>;
 }
 export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerContext, onBack }: { memberId: string; currentMemberId: () => string | null; ownerContext?:()=>GolfOwnerContext; onBack: () => void }) {
-  const [runtime, setRuntime] = useState<{ nav: Controller; auth: ReturnType<typeof createCheckpointGolfAuth>['boundary']; onSnapshot: SnapshotListener; onOSMMeasurement: (value:OSMPreviewMeasurement)=>void; onSourceChange: (source:'osm'|'synthetic'|'none')=>void; onConnectionObservation:(value:GolfWatchObservation)=>Promise<{accepted:boolean}> } | null>(null);
+  const [runtime, setRuntime] = useState<{ nav: Controller; auth: ReturnType<typeof createCheckpointGolfAuth>['boundary']; onSnapshot: (event:Parameters<SnapshotListener>[0])=>Promise<{accepted:boolean;reason?:string}>; onOSMMeasurement: (value:OSMPreviewMeasurement)=>void; onSourceChange: (source:'osm'|'synthetic'|'none')=>void; onConnectionObservation:(value:GolfWatchObservation)=>Promise<{accepted:boolean}> } | null>(null);
   const [error, setError] = useState('Verifying your Development membership…');
   const ownerContextRef=useRef(ownerContext);
   useEffect(()=>{ownerContextRef.current=ownerContext;},[ownerContext]);
@@ -57,7 +57,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         stopNavigation = nav.subscribe(() => {const view=nav!.getSnapshot().view;if(view!=='courses'||previousView==='gps')clearWatch();previousView=view;});
         await nav.verify(); if (!active || !link.boundary.isCurrent()) return;
         await nav.visibility({ focused: true, foreground: AppState.currentState === 'active' });
-        if (active) setRuntime({ nav, auth: link.boundary, onSnapshot: event => { void snapshots.snapshot(event).catch(clearWatch); }, onOSMMeasurement: event => { void osmSnapshot(event).catch(clearWatch); }, onConnectionObservation:value=>connectionWatch.publish(value), onSourceChange: source => { if(visibleSource!==source){visibleSource = source; clearWatch();} } });
+        if (active) setRuntime({ nav, auth: link.boundary, onSnapshot: event => snapshots.snapshot(event).catch(()=>{clearWatch();return{accepted:false,reason:'message-delivery-failed'};}), onOSMMeasurement: event => { void osmSnapshot(event).catch(clearWatch); }, onConnectionObservation:value=>connectionWatch.publish(value), onSourceChange: source => { if(visibleSource!==source){visibleSource = source; clearWatch();} } });
       } catch { if (active) setError('Member verification unavailable. Return to Programs and sign in normally.'); }
     })();
     const visibility = AppState.addEventListener('change', state => { if (state !== 'active') clearWatch(); void nav?.visibility({ focused: true, foreground: state === 'active' }).catch(() => {}); });
@@ -65,7 +65,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   }, [memberId, currentMemberId, onBack]);
   return <SafeAreaView style={{ flex: 1, backgroundColor: '#F7F8F5', padding: 12 }}>{runtime ? <SoulGolfBetaNavigator controller={runtime.nav} syntheticOnly privateBetaAvailable onExit={onBack} renderers={{
     Header: () => <SoulGolfPhotographicHeader/>,
-    CourseExplorer: () => <SoulGolfCourseSelection onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>,
+    CourseExplorer: () => <SoulGolfCourseSelection onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>,
     MyGolfBag: () => <SessionBag auth={runtime.auth}/>,
     GPS: () => <><Text accessibilityLiveRegion="polite">Live GPS and STRACKA are disabled. Otterkill OSM Preview uses a virtual start; the separate fictional DEMO uses simulated observations. Neither is verified STRACKA GPS.</Text>{__DEV__&&process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true'&&<SoulGolfConnectionSetup onWatchObservation={runtime.onConnectionObservation} createConnection={onClear=>{if(!supabase||!ownerContext)throw Error('Development client unavailable');return bindDevelopmentOwnerDelivery({enabled:true,separatelyApprovedSetup:true,client:supabase,context:ownerContext,focused:()=>runtime.nav.getSnapshot().view==='gps',installationCurrent:()=>currentMemberId()===memberId,approvedOrigin:process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_ORIGIN??'',approvedUntil:Date.now()+300000,grantId:'DEMO-connection',onClear});}}/>}</>,
   }}/> : <><Pressable accessibilityRole="button" accessibilityLabel="Back to Programs" onPress={onBack} style={{ minHeight: 48, justifyContent: 'center' }}><Text>← Programs</Text></Pressable><Text accessibilityLiveRegion="polite">{supabase ? error : 'Development account connection is not configured. Return to Programs.'}</Text></>}</SafeAreaView>;
