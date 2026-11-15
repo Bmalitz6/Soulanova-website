@@ -14,7 +14,7 @@ export function createPersistentEnrollment(c,{verifyMember,prepareScope,now=Date
   try{
    if(req.socket?.encrypted!==true||req.headers.origin)return send(403,{state:'unauthorized'});
    for(const [id,g]of grants)if(g.expiresAt<=now())grants.delete(id);
-   if(req.url==='/course-once'){const g=grants.get(req.headers['x-soulgolf-grant']);if(!g||g.sourceClass!==req.headers['x-soulgolf-client-scope'])return send(423,{state:'disconnected'});const record=await read(join(await root(),g.device+'.json'));if(!record||record.revoked||record.expiresAt<=now())return send(410,{state:'revoked'});g.response=res;try{return await g.handler(req,res);}finally{delete g.response;}}
+   if(req.url==='/course-once'){const g=grants.get(req.headers['x-soulgolf-grant']);if(!g||g.sourceClass!==req.headers['x-soulgolf-client-scope'])return send(410,{state:'connected',code:'GOLF_GRANT_EXPIRED',retryAllowed:false});const record=await read(join(await root(),g.device+'.json'));if(!record||record.revoked||record.expiresAt<=now())return send(410,{state:'revoked'});g.response=res;try{return await g.handler(req,res);}finally{delete g.response;}}
    if(req.method!=='POST'||!['/device/enroll','/device/status','/device/connect','/device/revoke'].includes(req.url))return send(404,{state:'unavailable'});
    if(busy)return send(409,{state:'busy'});if(now()-windowAt>=30000){windowAt=now();attempts=0;}if(++attempts>20)return send(429,{state:'disconnected'});
    let body='';for await(const b of req){body+=b;if(Buffer.byteLength(body)>2048)return send(413,{state:'unavailable'});}const b=JSON.parse(body),scope=req.headers['x-soulgolf-client-scope'];
@@ -47,6 +47,6 @@ export function createPersistentEnrollment(c,{verifyMember,prepareScope,now=Date
     }
     return send(200,result,until);
    }finally{busy=false;}
-  }catch{if(res.headersSent)res.destroy();else send(503,{state:'disconnected',retryAllowed:false});}
+  }catch(e){if(res.headersSent)res.destroy();else if(['GOLF_GRANT_EXPIRED','GOLF_GRANT_PREFLIGHT'].includes(e?.code))send(e.code==='GOLF_GRANT_EXPIRED'?410:423,{state:'connected',code:e.code,retryAllowed:false});else send(503,{state:'disconnected',retryAllowed:false});}
  };
 }

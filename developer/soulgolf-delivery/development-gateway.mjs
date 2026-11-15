@@ -7,6 +7,8 @@ import {createEnrolledDelivery} from './enrolled-delivery.mjs';
 import {developmentMemberVerifier,createInstallationAuthorizer} from './owner-delivery.mjs';
 import {createTransientCourseHandler} from './session4/transient-course-proxy.mjs';
 import {prepareBoundedLiveAttempt,liveAttemptPreflight} from './bounded-live-attempt.mjs';
+import {createReceiveGrant} from './receive-grant.mjs';
+import {identityFromRetainedSearch} from './bounded-live-attempt.mjs';
 import {readOwnerOnly} from './prepare-development-config.mjs';
 export function schemaFixture(raw){const v=structuredClone(raw);v.publicId='SCHEMA-connection-course';v.name='Generated schema connection test';v.holes=v.holes.map(h=>({holeId:h.DEMOHoleId,holeNumber:h.DEMOHoleNumber}));for(const g of v.gpsItems)if(g.gpsType==='TeeBoxTrace')g.gpsType='TeeboxTrace';return v;}
 async function metadataSeal(root,name,fields){const d=join(root,'schema-dispatch');await mkdir(d,{mode:0o700,recursive:true});const s=await lstat(d);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077))throw Error('Private state required');const f=await open(join(d,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify(fields));await f.sync();}finally{await f.close();}}
@@ -35,7 +37,14 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
  const prepareLiveScope=async b=>{
   // This path cannot enable itself from a client header, pairing code, or public request.
   if(c.liveProviderDeliveryEnabled!==true||c.liveDeviceFlowVerified!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)throw Error('Live route not approved');
-  const attempt=await primeLive();const publicId=liveIdentity;
+  if(c.searchAttemptId==='owner-final-detail-2026-11-15-8b46313'){
+   // Preserve the existing credit/security preflight. Neither issue nor reconnect exchanges a provider token.
+   if(!liveAttemptPreflight({ownerExecutionApproved:c.ownerLiveExecutionApproved,balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()}))throw Object.assign(Error('Receive preflight unavailable'),{code:'GOLF_GRANT_PREFLIGHT'});
+   const identity=identityFromRetainedSearch(c.retainedSearchIdentity);if(identity.publicId!=='2FYFPX7Z')throw Error('Exact final scope required');
+   return createReceiveGrant({binding:b,publicId:identity.publicId,expiresAt:b.until,prepareAttempt:primeLive,now});
+  }
+  if(!liveAttemptPreflight({ownerExecutionApproved:c.ownerLiveExecutionApproved,balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()}))throw Object.assign(Error('Receive preflight unavailable'),{code:'GOLF_GRANT_PREFLIGHT'});
+  const attempt=await primeLive();if(attempt.deadline()<=now())throw Object.assign(Error('Receive grant expired'),{code:'GOLF_GRANT_EXPIRED'});const publicId=liveIdentity;
   const grantId=b.grantId??'DEV-live-'+c.pairingCodeHash.slice(0,24),expiresAt=Math.min(b.until,attempt.deadline());
   const handler=attempt.createDeviceHandler({...b,grantId,deliveryUntil:expiresAt});
   return{handler,sourceClass:'STRACKA_INTERNAL',grantId,publicId,expiresAt};
