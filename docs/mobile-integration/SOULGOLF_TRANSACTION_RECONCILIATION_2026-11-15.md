@@ -24,3 +24,7 @@ No provider, billing, console, imagery or course request was made for this recon
 7. **Only after preparation and separate owner authorization:** keep the app foreground in Received STRACKA, display counts/map immediately on receipt, read available feature evidence and Watch outcome within the existing deadline. No reload, app switch, new grant or retry to compensate for lost data. Record actual owner-observed outcomes; zero geometry is a valid possible provider result.
 
 Remaining blockers: no recoverable payload/coverage counts from this transaction; no provider billing/correlation record; unknown earlier lifecycle clear; unverified real rendering/Watch result; receipt-first UI and diagnostic instrumentation need implementation/acceptance before another request.
+
+## Implementation follow-up
+
+The receipt-first display, coverage counters, lifecycle/Watch diagnostics and allowlisted transport metadata described above are now implemented and fixture-validated in455ba9a/0b720fb. See SOULGOLF_GEOMETRY_VERIFICATION_2026-11-15.md. Historical transaction facts remain unchanged: its actual geometry and physical Watch result cannot be recovered or declared successful. The consumed allowance remains sealed.
