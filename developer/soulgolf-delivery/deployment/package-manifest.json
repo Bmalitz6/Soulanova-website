@@ -1,10 +1,10 @@
 {
   "mode": "development-gateway-live-default-closed",
-  "status": "CANDIDATE_NOT_DEPLOYED",
+  "status": "VALIDATED_DEVELOPMENT_PACKAGE",
   "files": [
     {
       "path": "developer/soulgolf-delivery/owner-delivery.mjs",
-      "sha256": "43918aeace5b09f44d64eed1e7c89a75b1ffbf38702d6be6062f1dc8f955e5b6"
+      "sha256": "288ed9dee64a9f74a92506c7c7467341a2bf9c5307f13b3aee298a5011728c71"
     },
     {
       "path": "developer/soulgolf-delivery/synthetic-connection.mjs",
@@ -64,7 +64,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
-      "sha256": "6661727383c88a30c4e0c25308c95c34a5b46da2b674dd2b3ce8812500436dd7"
+      "sha256": "c3c9bb7fe2fef2e17926482f5ad0e8d9b76284788d6c999f73d5ef40c3c1fda7"
     },
     {
       "path": "developer/soulgolf-delivery/enrolled-delivery.mjs",
@@ -72,11 +72,19 @@
     },
     {
       "path": "developer/soulgolf-delivery/bounded-live-attempt.mjs",
-      "sha256": "ece5eb64dde4111abbb8d3fd0f41562e1b0b4df0446cc5747c7496f6f4254344"
+      "sha256": "e632e4b344eb4f4ac44a2838a748dba8ac8f3cb317edefbaa2abe4bb29b563db"
     },
     {
       "path": "developer/soulgolf-delivery/persistent-enrollment.mjs",
-      "sha256": "5e81d5ade8da52839bfc09d0786e455f33745cd3aaf62930e3f20bf0e08bc329"
+      "sha256": "a827ccb3d155db84a45a9b3a96c23b6460c30b299ff8b73ed8762dfb68f6dedb"
+    },
+    {
+      "path": "developer/soulgolf-delivery/provider-response-metadata.mjs",
+      "sha256": "edf4b6e42dd8339ae0742fb396ddae00fe3e94951bc83dc4c2621f4a42def2d3"
+    },
+    {
+      "path": "developer/soulgolf-delivery/receive-grant.mjs",
+      "sha256": "b4e5d67893d905a428a663ad418a4b294b3ed2bda52e9d404aef070cabd09adf"
     }
   ],
   "forbidden": [
@@ -88,5 +96,6 @@
     "private keys",
     "workout media",
     "provider datasets"
-  ]
+  ],
+  "implementationCommit": "455ba9a"
 }
