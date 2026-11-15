@@ -3,6 +3,7 @@
 import {mkdir,lstat,open} from 'node:fs/promises';
 import {join} from 'node:path';
 import {privateJSON,DeveloperAdapter} from './session4/adapter.mjs';
+import {providerResponseMetadata} from './provider-response-metadata.mjs';
 import {createOwnerDeliveryHandler} from './owner-delivery.mjs';
 const HOST='https://api.golfintelligence.com';
 export const OTTERKILL_SEARCH=Object.freeze({keywords:'Otterkill',rows:5,offset:0});
@@ -62,7 +63,7 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
   else if(u.pathname==='/courses/getCourseGroupDetail'&&options.method==='GET'&&target&&u.searchParams.size===1&&u.searchParams.get('PublicId')===target){if(detailCalls)throw Error('Combined detail already attempted; no retry');detailCalls=1;}
   else throw Error('Unapproved provider operation denied');
   let response;try{response=await fetcher(url,options);}catch{await emitProgress({stage:u.pathname==='/auth/authenticateToken'?'TOKEN_TRANSPORT_FAILED':u.pathname==='/courses/searchCourseGroups'?'SEARCH_TRANSPORT_FAILED':'DETAIL_TRANSPORT_FAILED',authCalls,searchCalls,detailCalls});throw Error('Bounded transport failed; no retry');}
-  await emitProgress({stage:u.pathname==='/auth/authenticateToken'?'TOKEN_RESPONSE':u.pathname==='/courses/searchCourseGroups'?'SEARCH_RESPONSE':'DETAIL_RESPONSE',httpStatus:response.status,authCalls,searchCalls,detailCalls});
+  await emitProgress({stage:u.pathname==='/auth/authenticateToken'?'TOKEN_RESPONSE':u.pathname==='/courses/searchCourseGroups'?'SEARCH_RESPONSE':'DETAIL_RESPONSE',httpStatus:response.status,authCalls,searchCalls,detailCalls,...(u.pathname==='/courses/getCourseGroupDetail'?{providerResponse:providerResponseMetadata(response)}:{})});
   // Course response remains a stream; never read/parse/cache it on this host.
   if(u.pathname==='/courses/getCourseGroupDetail')return response;
   if(!response.ok)return response;
@@ -88,7 +89,7 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
    if(!/^[A-Za-z0-9_-]{1,150}$/.test(grantId??'')||!Number.isFinite(deliveryUntil)||deliveryUntil<=now()||deliveryUntil>adapter.expiresAt)throw Error('Live installation/grant unavailable or token would require another exchange');
    handlerCreated=true;
    const gate={separatelyApproved:true,usageReconciled:true,ownerLocalMethodPermitted:true,transientDeviceDisplayPermitted:true,noAITransfer:true,serverPersistence:false,devicePersistence:false,maximumCredits:3,installationScopeHash,grantId,publicId:target,deliveryUntil};
-   return createOwnerDeliveryHandler({developmentApproved:true,developmentProjectRef:'rhkaerduobytsmezllpe',approval:gate,ownerId,installationPublicKey,verifyMember,adapter,account:async event=>emitProgress({stage:event.outcome==='forwarded'?'DETAIL_FORWARDED':'DETAIL_UNCERTAIN',authCalls,searchCalls,detailCalls,billingConfirmed:false}),now});
+   return createOwnerDeliveryHandler({developmentApproved:true,developmentProjectRef:'rhkaerduobytsmezllpe',approval:gate,ownerId,installationPublicKey,verifyMember,adapter,account:async event=>emitProgress({stage:event.outcome==='forwarded'?'DETAIL_FORWARDED':'DETAIL_UNCERTAIN',authCalls,searchCalls,detailCalls,billingConfirmed:false,streamedBytes:event.streamedBytes,streamComplete:event.streamComplete}),now});
   },
   deadline(){return adapter.expiresAt;},
   status(){return{identityVerified:true,tokenExchanges:authCalls,freeSearches:searchCalls,combinedDetailAttempts:detailCalls,billingConfirmed:false,courseDataPersisted:false};},

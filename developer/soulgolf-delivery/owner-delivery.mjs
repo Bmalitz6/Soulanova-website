@@ -39,11 +39,13 @@ export function createInstallationAuthorizer({ownerId,installationPublicKey,appr
 }
 export function createOwnerDeliveryHandler({developmentApproved=false,developmentProjectRef=null,approval=null,ownerId,installationPublicKey,verifyMember,adapter,account=async()=>{},now=Date.now}={}){
  approval=approval?Object.freeze({...approval}):null;
+ let streamedBytes=0;
  const authorize=createInstallationAuthorizer({ownerId,installationPublicKey,approval,verifyMember,now});
  const handler=createTransientCourseHandler({approval:developmentApproved&&developmentProjectRef==='rhkaerduobytsmezllpe'?approval:null,now,
   authorize:async(req,scope)=>authorize(req,scope),
   reserve:a=>reserveDeliveryGrant(adapter.directory,a,now()),
-  forward:(id,receipt,signal)=>forwardReservedCourse(adapter,id,receipt,signal),account,
+  forward:async(id,receipt,signal)=>{const response=await forwardReservedCourse(adapter,id,receipt,signal);const body=response.body?.pipeThrough(new TransformStream({transform(chunk,controller){streamedBytes+=chunk.byteLength;controller.enqueue(chunk);}}));return new Response(body??null,{status:response.status,headers:response.headers});},
+  account:event=>account({...event,streamedBytes,streamComplete:event.outcome==='forwarded'}),
  });
  // Bind requestId from the exact bounded body independently of the proof header.
  // Do not alter pinned Session4 streaming handler. Only the tiny request body is buffered.

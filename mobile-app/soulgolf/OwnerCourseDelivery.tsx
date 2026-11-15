@@ -10,11 +10,12 @@ import {permittedWatchFeedback} from './watchFeedback';
 import {receiveFailure} from './receiveOperation';
 import type {DeliveryReadiness} from './nativeTransientDelivery';
 import type {ReceiveStage} from './receiveOperation';
+import {firstDisplaySelection} from './geometryCoverage';
 import {DeliveredCourseView} from './DeliveredCourseView';
 type Connection=ReturnType<typeof bindDevelopmentOwnerDelivery>;
 type State='checking'|'connected'|'expired'|'revoked'|'disconnected'|'enrollment-required'|'signed-out';
 const stateFor=(error:unknown):State=>({GOLF_BALANCE_EVIDENCE_EXPIRED:'connected',GOLF_GRANT_NOT_READY:'connected',GOLF_GRANT_NOT_ISSUED:'connected',GOLF_DELIVERY_DISABLED:'connected',GOLF_GRANT_EXPIRED:'connected',GOLF_GRANT_CONSUMED:'connected',GOLF_GRANT_PREFLIGHT:'connected',GOLF_GRANT_UNAVAILABLE:'connected',GOLF_ENROLLMENT_REQUIRED:'enrollment-required',GOLF_EXPIRED:'expired',GOLF_REVOKED:'revoked',GOLF_SIGNED_OUT:'signed-out'}as Record<string,State>)[(error as {code?:string})?.code??'']??'disconnected';
-export function OwnerCourseDelivery({createConnection,onGroup,received,endRound,onOpenExplore,readWatchStatus,initialSource='STRACKA_INTERNAL'}:{initialSource?:DeliveryClass;readWatchStatus?:()=>Promise<string>;received?:DeliveredSnapshot|null;endRound?:()=>Promise<WatchDeliveryResult>;onOpenExplore?:()=>void;createConnection:(source:DeliveryClass,onClear:()=>void)=>Connection;onGroup?:(group:DeliveredGroup,hole:number,courseId?:string|number,teeId?:string|number,isCurrentScope?:()=>boolean)=>Promise<WatchDeliveryResult>}){
+export function OwnerCourseDelivery({createConnection,onGroup,received,endRound,onOpenExplore,readWatchStatus,onReceipt,initialSource='STRACKA_INTERNAL'}:{onReceipt?:(group:DeliveredGroup,hole:number,courseId:string|number,teeId:string|number,isCurrentScope:()=>boolean)=>boolean;initialSource?:DeliveryClass;readWatchStatus?:()=>Promise<string>;received?:DeliveredSnapshot|null;endRound?:()=>Promise<WatchDeliveryResult>;onOpenExplore?:()=>void;createConnection:(source:DeliveryClass,onClear:()=>void)=>Connection;onGroup?:(group:DeliveredGroup,hole:number,courseId?:string|number,teeId?:string|number,isCurrentScope?:()=>boolean)=>Promise<WatchDeliveryResult>}){
  const [open,setOpen]=useState(false),[source,setSource]=useState<DeliveryClass>(received?.group.sourceClass??initialSource),[code,setCode]=useState(''),[busy,setBusy]=useState(false),[state,setState]=useState<State>('checking'),[message,setMessage]=useState('Checking secure device enrollment…'),[group,setGroup]=useState<DeliveredGroup|null>(null),[readyUntil,setReadyUntil]=useState(0);
  const ready=useRef<{c:Connection;scope:DeliveryReadiness}|null>(null),readyTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const visibleGroup=group??received?.group;const finishRound=endRound??endSyntheticRound;
@@ -45,8 +46,14 @@ export function OwnerCourseDelivery({createConnection,onGroup,received,endRound,
    stage='parse';const value=await p.c.session.reviewLocally(raw=>validateDeliveredCourse(raw,{sourceClass:source,publicId:scope.publicId,expiresAt:scope.expiresAt}));if(!valid())return;
    setGroup(value);setMessage(source==='SCHEMA_FIXTURE'?'Connected · authenticated schema test received. Generated data, not STRACKA.':'Connected · authenticated STRACKA course received.');
    timer.current=setTimeout(()=>{if(valid()){setGroup(null);setMessage('Course-data window expired. Enrollment remains connected; no automatic paid download.');clear();}},Math.max(0,scope.expiresAt-Date.now()));
-   const course=value.courses.find(c=>c.tees.some(t=>t.holes.length)),tee=course?.tees.find(t=>t.holes.length),first=tee?.holes[0];
-   if(first&&onGroup){stage='watch';try{const reply=await onGroup(value,first.number,course!.id,tee!.id,valid);if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; '+permittedWatchFeedback(reply));}catch{if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; Watch delivery failed. No provider retry.');}}
+   const selection=firstDisplaySelection(value);
+   if(selection&&value.sourceClass==='STRACKA_INTERNAL'&&onReceipt){
+    if(!onReceipt(value,selection.hole,selection.courseId,selection.teeId,valid)){setMessage('Course validated but real Explore publication was denied. No provider retry.');return;}
+    // The host now owns the normalized receipt and Watch outcome across this screen's unmount.
+    if(onGroup)void onGroup(value,selection.hole,selection.courseId,selection.teeId).catch(()=>{});
+    return;
+   }
+   if(selection&&onGroup){stage='watch';try{const reply=await onGroup(value,selection.hole,selection.courseId,selection.teeId,valid);if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; '+permittedWatchFeedback(reply));}catch{if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; Watch delivery failed. No provider retry.');}}
   }catch(e){if(valid()){clear();setState(stateFor(e));setMessage(receiveFailure(stage,e));setBusy(false);}}
   finally{if(valid())setBusy(false);}
  };

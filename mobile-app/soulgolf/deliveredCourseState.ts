@@ -1,21 +1,37 @@
 import type {DeliveredGroup} from './realCourseOutline';
+import type {WatchDeliveryResult} from './watchDemo';
 export type DeliveredSelection={courseId:string|number;teeId:string|number;hole:number};
-export type DeliveredSnapshot=Readonly<{group:DeliveredGroup;selection:DeliveredSelection}>;
-// Per-member display state ONLY, not a cache. No storage/fetch/serialization. Original deadline is immutable.
+export type DeliveredClearReason='expiry'|'background'|'auth-invalidated'|'account-change'|'host-exit'|'end-round'|'disposed';
+export type DeliveredDiagnostic=Readonly<{stage:'none'|'published'|'view-mounted'|'map-laid-out'|'navigation-unavailable'|'cleared';reason:DeliveredClearReason|null;at:number|null}>;
+export type DeliveredWatch=Readonly<{request:number;hole:number;phase:'verifying'|'pending'|'acknowledged'|'not-acknowledged';reason?:string;at:number}>;
+export type DeliveredSnapshot=Readonly<{group:DeliveredGroup;selection:DeliveredSelection;watch?:DeliveredWatch|null}>;
+// Per-member RAM only. Diagnostics contain enums/times, never coordinates, IDs, tokens or retained counts.
 export function createDeliveredCourseState(memberId:string,currentMember:()=>string|null,now=Date.now){
- let value:DeliveredSnapshot|null=null,disposed=false,timer:ReturnType<typeof setTimeout>|undefined;
+ let value:DeliveredSnapshot|null=null,disposed=false,timer:ReturnType<typeof setTimeout>|undefined,sequence=0;
+ let diagnostic:DeliveredDiagnostic=Object.freeze({stage:'none',reason:null,at:null});
  const listeners=new Set<()=>void>();const notify=()=>{for(const f of listeners)f();};
- const clear=()=>{if(timer)clearTimeout(timer);timer=undefined;value=null;notify();};
- const valid=()=>!disposed&&currentMember()===memberId&&!!value&&value.group.expiresAt>now();
+ const drop=(reason:DeliveredClearReason,emit=true)=>{if(timer)clearTimeout(timer);timer=undefined;if(value){value=null;sequence++;diagnostic=Object.freeze({stage:'cleared',reason,at:now()});if(emit)notify();}};
+ const current=()=>{if(value&&(disposed||currentMember()!==memberId||value.group.expiresAt<=now()))drop(disposed?'disposed':currentMember()!==memberId?'account-change':'expiry',false);return value;};
+ const equal=(a:DeliveredSelection,b:DeliveredSelection)=>a.courseId===b.courseId&&a.teeId===b.teeId&&a.hole===b.hole;
  return{
   subscribe(f:()=>void){listeners.add(f);return()=>{listeners.delete(f);};},
-  getSnapshot:()=>valid()?value:null,
+  getSnapshot:()=>current(),
+  getDiagnosticsSnapshot:()=>{current();return diagnostic;},
   accept(group:DeliveredGroup,selection:DeliveredSelection){
    if(disposed||currentMember()!==memberId||group.sourceClass!=='STRACKA_INTERNAL'||!Number.isFinite(group.expiresAt)||group.expiresAt<=now()||group.expiresAt>now()+600000)return false;
    const course=group.courses.find(c=>c.id===selection.courseId),tee=course?.tees.find(t=>t.id===selection.teeId);if(!tee?.holes.some(h=>h.number===selection.hole))return false;
-   if(timer)clearTimeout(timer);Object.freeze(group);value=Object.freeze({group,selection:Object.freeze({...selection})});timer=setTimeout(clear,Math.max(0,group.expiresAt-now()));notify();return true;
+   const previous=current(),same=previous?.group===group&&equal(previous.selection,selection);
+   if(timer)clearTimeout(timer);Object.freeze(group);value=Object.freeze({group,selection:Object.freeze({...selection}),watch:same?previous?.watch??null:null});
+   if(previous?.group!==group)diagnostic=Object.freeze({stage:'published',reason:null,at:now()});
+   timer=setTimeout(()=>drop('expiry'),Math.max(0,group.expiresAt-now()));notify();return true;
   },
-  clear,background:clear,
-  dispose(){disposed=true;clear();listeners.clear();},
+  mark(stage:'view-mounted'|'map-laid-out'){if(!current())return;const rank={'none':0,published:1,'view-mounted':2,'map-laid-out':3,'navigation-unavailable':1,cleared:0};if(rank[stage]<=rank[diagnostic.stage])return;diagnostic=Object.freeze({stage,reason:null,at:now()});notify();},
+  navigationFailed(){if(!current())return;diagnostic=Object.freeze({stage:'navigation-unavailable',reason:null,at:now()});notify();},
+  watchStart(selection:DeliveredSelection){const v=current();if(!v||!equal(v.selection,selection))return null;const request=++sequence;value=Object.freeze({...v,watch:Object.freeze({request,hole:selection.hole,phase:'verifying',at:now()})});notify();return request;},
+  watchSending(request:number){const v=current();if(!v||v.watch?.request!==request)return;value=Object.freeze({...v,watch:Object.freeze({...v.watch,phase:'pending',at:now()})});notify();},
+  watchComplete(request:number,result:WatchDeliveryResult){const v=current();if(!v||v.watch?.request!==request)return;value=Object.freeze({...v,watch:Object.freeze({request,hole:v.selection.hole,phase:result.accepted?'acknowledged':'not-acknowledged',reason:result.reason,at:now()})});notify();},
+  clear:(reason:DeliveredClearReason='end-round')=>drop(reason),background:()=>drop('background'),
+  dispose(){disposed=true;drop('disposed');listeners.clear();},
  };
 }
+export function deliveredClearMessage(d:DeliveredDiagnostic){return d.stage==='cleared'?({expiry:'Course data expired at its original deadline.',background:'Course data cleared when the app became inactive or backgrounded.','auth-invalidated':'Course data cleared at the authentication boundary.','account-change':'Course data cleared after the member account changed.','host-exit':'Course data cleared after leaving SoulGolf.','end-round':'Course data cleared by End Round.',disposed:'Course data cleared when this member view closed.'}[d.reason!]??'Course data cleared.'):'No received course in this session.';}
