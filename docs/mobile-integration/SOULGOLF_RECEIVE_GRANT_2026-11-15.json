@@ -1,0 +1,16 @@
+{
+  "implementationCommit": "e317d82",
+  "scope": "owner-final-detail-2026-11-15-8b46313",
+  "publicId": "2FYFPX7Z",
+  "maximumAuthorizedCredits": 3,
+  "providerRequestsThisTask": 0,
+  "startupPriming": false,
+  "remoteService": "running",
+  "remoteProgress": "NOT_STARTED",
+  "grantActive": false,
+  "blocker": "EXISTING_BALANCE_EVIDENCE_FRESHNESS_CHECK",
+  "balanceEvidenceModified": false,
+  "testsPassed": 470,
+  "nativeInstall": false,
+  "productionChanged": false
+}
