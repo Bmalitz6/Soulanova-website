@@ -48,10 +48,12 @@ export function liveAttemptPreflight({ownerExecutionApproved=false,balanceEviden
 }
 export async function prepareBoundedLiveAttempt({directory,approval,balanceEvidence,deviceFlowVerified=false,cleanupVerified=false,onOwnerLocalIdentity,onProgress=async()=>{},developmentProxy=false,attemptId='owner-live-once-2026-11-14',retainIdentityDiagnostics=false,detailOnlyEvidence=null,fetcher=fetch,now=Date.now}={}){
  if(!liveAttemptPreflight({ownerExecutionApproved:approval?.ownerExecutionApproved,balanceEvidence,deviceFlowVerified,cleanupVerified,now:now()})||typeof onOwnerLocalIdentity!=='function')throw Error('Exact live attempt blocked before authentication/search');
- if(!['owner-live-once-2026-11-14','owner-corrected-search-2026-11-15-0cfc759','owner-verified-detail-2026-11-15'].includes(attemptId))throw Error('Unapproved attempt scope');
+ if(!['owner-live-once-2026-11-14','owner-corrected-search-2026-11-15-0cfc759','owner-verified-detail-2026-11-15','owner-final-detail-2026-11-15-8b46313'].includes(attemptId))throw Error('Unapproved attempt scope');
  if(developmentProxy){const policy=await privateJSON(join(directory,'permission.json'));if(policy.developerServerCalls!==true)throw Error('Explicit owner Development proxy permission required');}
  const retainedIdentity=detailOnlyEvidence?identityFromRetainedSearch(detailOnlyEvidence):null;
- if((attemptId==='owner-verified-detail-2026-11-15')!==!!retainedIdentity)throw Error('Detail-only scope requires retained identity');
+ if((['owner-verified-detail-2026-11-15','owner-final-detail-2026-11-15-8b46313'].includes(attemptId))!==!!retainedIdentity)throw Error('Detail-only scope requires retained identity');
+ if(attemptId==='owner-final-detail-2026-11-15-8b46313'&&retainedIdentity?.publicId!=='2FYFPX7Z')throw Error('Final authorization permits only2FYFPX7Z');
+ const emitProgress=value=>onProgress({...value,attemptId});
  let target=null,authCalls=0,searchCalls=0,detailCalls=0,handlerCreated=false;
  const boundedFetch=async(url,options={})=>{
   const u=new URL(url);if(u.origin!==HOST||options.redirect!=='error'||options.cache!=='no-store')throw Error('Provider route/response policy denied');
@@ -59,8 +61,8 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
   else if(u.pathname==='/courses/searchCourseGroups'&&options.method==='POST'&&!u.search){if(retainedIdentity)throw Error('No search permitted in detail-only scope');if(searchCalls)throw Error('Search already attempted; no pagination/retry');searchCalls=1;const b=JSON.parse(options.body);if(JSON.stringify(b)!==JSON.stringify(OTTERKILL_SEARCH))throw Error('Search scope denied');await seal(directory,'free-search',attemptId);}
   else if(u.pathname==='/courses/getCourseGroupDetail'&&options.method==='GET'&&target&&u.searchParams.size===1&&u.searchParams.get('PublicId')===target){if(detailCalls)throw Error('Combined detail already attempted; no retry');detailCalls=1;}
   else throw Error('Unapproved provider operation denied');
-  let response;try{response=await fetcher(url,options);}catch{await onProgress({stage:u.pathname==='/auth/authenticateToken'?'TOKEN_TRANSPORT_FAILED':u.pathname==='/courses/searchCourseGroups'?'SEARCH_TRANSPORT_FAILED':'DETAIL_TRANSPORT_FAILED',authCalls,searchCalls,detailCalls});throw Error('Bounded transport failed; no retry');}
-  await onProgress({stage:u.pathname==='/auth/authenticateToken'?'TOKEN_RESPONSE':u.pathname==='/courses/searchCourseGroups'?'SEARCH_RESPONSE':'DETAIL_RESPONSE',httpStatus:response.status,authCalls,searchCalls,detailCalls});
+  let response;try{response=await fetcher(url,options);}catch{await emitProgress({stage:u.pathname==='/auth/authenticateToken'?'TOKEN_TRANSPORT_FAILED':u.pathname==='/courses/searchCourseGroups'?'SEARCH_TRANSPORT_FAILED':'DETAIL_TRANSPORT_FAILED',authCalls,searchCalls,detailCalls});throw Error('Bounded transport failed; no retry');}
+  await emitProgress({stage:u.pathname==='/auth/authenticateToken'?'TOKEN_RESPONSE':u.pathname==='/courses/searchCourseGroups'?'SEARCH_RESPONSE':'DETAIL_RESPONSE',httpStatus:response.status,authCalls,searchCalls,detailCalls});
   // Course response remains a stream; never read/parse/cache it on this host.
   if(u.pathname==='/courses/getCourseGroupDetail')return response;
   if(!response.ok)return response;
@@ -69,16 +71,16 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
  };
  const adapter=new DeveloperAdapter({directory,fetcher:boundedFetch,executionContext:'owner-local',now});
  try{
- await adapter.authenticate();await onProgress({stage:'AUTHENTICATED',authCalls,searchCalls,detailCalls});
+ await adapter.authenticate();await emitProgress({stage:'AUTHENTICATED',authCalls,searchCalls,detailCalls});
  let identity=retainedIdentity;
  if(!identity){
  let raw=await adapter.request('/courses/searchCourseGroups',{method:'POST',headers:{Authorization:'Bearer '+adapter.bearer,'Content-Type':'application/json'},body:JSON.stringify(OTTERKILL_SEARCH)});
- await onProgress({stage:'IDENTITY_REVIEW',authCalls,searchCalls,detailCalls,attemptId,identityDiagnostics:identityDiagnostics(raw,{retainIdentity:retainIdentityDiagnostics})});
- try{identity=exactOtterkillIdentity(raw);}catch{await onProgress({stage:'IDENTITY_NOT_VERIFIED',authCalls,searchCalls,detailCalls,identityDiagnostics:identityDiagnostics(raw,{retainIdentity:retainIdentityDiagnostics})});throw Error('Exact identity not verified; no paid request');}raw=null;
+ await emitProgress({stage:'IDENTITY_REVIEW',authCalls,searchCalls,detailCalls,attemptId,identityDiagnostics:identityDiagnostics(raw,{retainIdentity:retainIdentityDiagnostics})});
+ try{identity=exactOtterkillIdentity(raw);}catch{await emitProgress({stage:'IDENTITY_NOT_VERIFIED',authCalls,searchCalls,detailCalls,identityDiagnostics:identityDiagnostics(raw,{retainIdentity:retainIdentityDiagnostics})});throw Error('Exact identity not verified; no paid request');}raw=null;
  }
  target=identity.publicId;
  // Only a secure owner/device consumer may receive identity. Never tool output/logs/disk.
- await onOwnerLocalIdentity(identity);identity=null;await onProgress({stage:'EXACT_OTTERKILL_VERIFIED',identityVerified:true,authCalls,searchCalls,detailCalls,tokenExpiresAt:adapter.expiresAt});
+ await onOwnerLocalIdentity(identity);identity=null;await emitProgress({stage:'EXACT_OTTERKILL_VERIFIED',identityVerified:true,authCalls,searchCalls,detailCalls,tokenExpiresAt:adapter.expiresAt});
  return{
   // Mount only after the actual installation/session verifier and exact immutable grant are supplied.
   createDeviceHandler({ownerId,installationPublicKey,verifyMember,grantId,installationScopeHash,deliveryUntil}){
@@ -86,7 +88,7 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
    if(!/^[A-Za-z0-9_-]{1,150}$/.test(grantId??'')||!Number.isFinite(deliveryUntil)||deliveryUntil<=now()||deliveryUntil>adapter.expiresAt)throw Error('Live installation/grant unavailable or token would require another exchange');
    handlerCreated=true;
    const gate={separatelyApproved:true,usageReconciled:true,ownerLocalMethodPermitted:true,transientDeviceDisplayPermitted:true,noAITransfer:true,serverPersistence:false,devicePersistence:false,maximumCredits:3,installationScopeHash,grantId,publicId:target,deliveryUntil};
-   return createOwnerDeliveryHandler({developmentApproved:true,developmentProjectRef:'rhkaerduobytsmezllpe',approval:gate,ownerId,installationPublicKey,verifyMember,adapter,account:async event=>onProgress({stage:event.outcome==='forwarded'?'DETAIL_FORWARDED':'DETAIL_UNCERTAIN',authCalls,searchCalls,detailCalls,billingConfirmed:false}),now});
+   return createOwnerDeliveryHandler({developmentApproved:true,developmentProjectRef:'rhkaerduobytsmezllpe',approval:gate,ownerId,installationPublicKey,verifyMember,adapter,account:async event=>emitProgress({stage:event.outcome==='forwarded'?'DETAIL_FORWARDED':'DETAIL_UNCERTAIN',authCalls,searchCalls,detailCalls,billingConfirmed:false}),now});
   },
   deadline(){return adapter.expiresAt;},
   status(){return{identityVerified:true,tokenExchanges:authCalls,freeSearches:searchCalls,combinedDetailAttempts:detailCalls,billingConfirmed:false,courseDataPersisted:false};},
