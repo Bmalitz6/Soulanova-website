@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-15T02:32:01.337638+00:00",
+  "updatedAt": "2026-11-15T02:35:06.014908+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "OPEN_BLOCKED",
@@ -24,8 +24,9 @@
       ],
       "candidateFix": "Independent synthetic round metadata and End Round protocol; expired/disconnected observation cannot erase static round",
       "retention": "Only public synthetic round metadata, locally on Watch; no protected provider data/observations/tokens stored",
-      "nativeUpdateRequired": true,
-      "physicalFixAcceptance": "NOT_TESTED"
+      "nativeUpdateRequired": false,
+      "physicalFixAcceptance": "NOT_TESTED: iPhone launch blocked by lock; owner unlock required",
+      "nativeUpdateInstalled": true
     }
   },
   "validation": {
@@ -36,8 +37,25 @@
     "watchOSSDKTypecheck": "PASS with existing native compiler warnings",
     "swiftRoundAssertions": 20,
     "swiftPresentationScenarios": 16,
-    "swiftLandingPayloadAssertions": 26
+    "swiftLandingPayloadAssertions": 26,
+    "signedDevelopmentBuild": "PASS",
+    "signedPhoneAndWatchArtifactsIncludeRoundProtocol": true
   },
   "productionChanges": false,
-  "realSTRACKADeliveryEnabled": false
+  "realSTRACKADeliveryEnabled": false,
+  "candidateCommit": "e1d197381524e5957278203471108e118f7159ba",
+  "nativeExecution": {
+    "artifactSignaturesProfiles": "PASS",
+    "authorizedSource": "e1d197381524e5957278203471108e118f7159ba",
+    "iPhoneInstallExit": 0,
+    "appleWatchInstallExit": 0,
+    "iPhoneLaunchExit": 1,
+    "iPhoneLockPreventedLaunch": true,
+    "appleWatchLaunchExit": 0,
+    "appleWatchLockPreventedLaunch": false,
+    "iPhoneProcessRunning": false,
+    "appleWatchProcessRunning": true,
+    "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
+    "watchProcessFollowupQueryExit": 0
+  }
 }
