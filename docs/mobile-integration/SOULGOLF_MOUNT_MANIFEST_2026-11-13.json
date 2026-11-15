@@ -297,7 +297,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfConnectionSetup.tsx",
-      "sha256": "32a60ada66baf993289412f62778fa1fb1649770786b80a493f30d03f8c1a670"
+      "sha256": "62022e7b2e961733fc342acfba95da721077bb3a869fa3dbdcfeb28b81e35222"
     }
   ],
   "requiredHostFiles": [
@@ -587,7 +587,7 @@
     },
     {
       "path": "mobile-app/tests/strackaTransientPreparation.test.mjs",
-      "sha256": "d7edde356a7abae26cd7b0bf31823a684aec8daf7dd78866e6e6539085230dc4"
+      "sha256": "599de72140d16ee8d7e0ac763b13dc934e69a3076329257d8e46f99aa9eba6c5"
     },
     {
       "path": "mobile-app/tests/yogaStudioHero.test.mjs",
@@ -616,6 +616,10 @@
     {
       "path": "mobile-app/tests/syntheticPhysicalConnection.test.mjs",
       "sha256": "c624b20b596ac31281be6206341e0acba3fedf0b1ac87a8e1294f6a40477f000"
+    },
+    {
+      "path": "mobile-app/tests/syntheticConnectionSequence.test.mjs",
+      "sha256": "bdf9510ba41e13e414267051535187f2f23b6e98c2ecb3bba0452b33e64c925e"
     }
   ],
   "harness": {

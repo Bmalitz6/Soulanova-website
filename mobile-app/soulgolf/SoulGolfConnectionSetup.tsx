@@ -1,4 +1,4 @@
-import React,{useEffect,useRef,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {AppState,Pressable,Text,TextInput,View} from 'react-native';
 import type {bindDevelopmentOwnerDelivery} from './nativeTransientModule';
 type Connection=ReturnType<typeof bindDevelopmentOwnerDelivery>;
@@ -6,18 +6,20 @@ type Connection=ReturnType<typeof bindDevelopmentOwnerDelivery>;
 export function SoulGolfConnectionSetup({createConnection}:{createConnection:(onClear:()=>void)=>Connection}){
  const connection=useRef<Connection|null>(null),mounted=useRef(false);
  const [pairing,setPairing]=useState(''),[busy,setBusy]=useState(false),[paired,setPaired]=useState(false),[message,setMessage]=useState('Synthetic connection test · no STRACKA data or credits.');
- useEffect(()=>{mounted.current=true;const listener=AppState.addEventListener('change',state=>{if(state!=='active'){setPairing('');setPaired(false);connection.current?.dispose();connection.current=null;setMessage('Connection cleared. Pair again when the operator is ready.');}});return()=>{mounted.current=false;listener.remove();connection.current?.dispose();connection.current=null;};},[]);
+ // Detach first: expected disposal clears native secrets without replacing the result UI.
+ const disposeCurrent=useCallback(()=>{const previous=connection.current;connection.current=null;previous?.dispose();},[]);
+ useEffect(()=>{mounted.current=true;const listener=AppState.addEventListener('change',state=>{if(state!=='active'){setPairing('');setBusy(false);setPaired(false);disposeCurrent();setMessage('Connection cleared. Pair again when the operator is ready.');}});return()=>{mounted.current=false;listener.remove();disposeCurrent();};},[disposeCurrent]);
  const pair=async()=>{
   const code=pairing.trim();setPairing('');setBusy(true);setPaired(false);
-  try{connection.current?.dispose();const next=createConnection(()=>{if(mounted.current){setPaired(false);setMessage('Connection cleared. Pair again when the operator is ready.');}});connection.current=next;await next.prepareInstallation();await next.enrollSynthetic(code);if(mounted.current&&connection.current===next){setPaired(true);setMessage('Paired for this foreground test. Only fictional course data is available.');}}
-  catch{connection.current?.dispose();connection.current=null;if(mounted.current)setMessage('Pairing unavailable. Ask the operator for a fresh code; no provider request was made.');}
+  try{disposeCurrent();const next=createConnection(()=>{if(mounted.current&&connection.current===next){setPaired(false);setMessage('Connection cleared. Pair again when the operator is ready.');}});connection.current=next;await next.prepareInstallation();await next.enrollSynthetic(code);if(mounted.current&&connection.current===next){setPaired(true);setMessage('Paired for this foreground test. Only fictional course data is available.');}}
+  catch{disposeCurrent();if(mounted.current)setMessage('Pairing unavailable. Ask the operator for a fresh code; no provider request was made.');}
   finally{if(mounted.current)setBusy(false);}
  };
  const test=async()=>{
   setBusy(true);const current=connection.current;
   try{if(!current)throw Error('Closed');await current.session.receiveForLocalReview({executionApproved:true,publicId:'DEMO-course-group',requestId:'DEMO-physical-connection'});const valid=await current.session.reviewLocally(raw=>{const d=raw as {publicId?:string;courses?:{name?:string;tees?:{holes?:unknown[]}[]}[]};return d.publicId==='DEMO-course-group'&&d.courses?.[0]?.name?.startsWith('DEMO')&&d.courses[0].tees?.[0]?.holes?.length===18;});if(!valid)throw Error('Invalid fixture');if(mounted.current&&connection.current===current)setMessage('PASS · authenticated HTTPS received the fictional 18-hole course. Not a live STRACKA or Watch test.');}
-  catch{if(mounted.current)setMessage('Connection test unavailable. No retry or paid request was made.');}
-  finally{current?.dispose();connection.current=null;if(mounted.current){setBusy(false);setPaired(false);}}
+  catch{if(mounted.current&&connection.current===current)setMessage('Connection test unavailable. No retry or paid request was made.');}
+  finally{if(connection.current===current)disposeCurrent();if(mounted.current){setBusy(false);setPaired(false);}}
  };
  return <View accessibilityLabel="Private synthetic connection setup" style={{marginTop:18,padding:16,borderRadius:16,backgroundColor:'#FFFFFF',gap:12}}>
   <Text accessibilityRole="header" style={{fontSize:19,fontWeight:'600',color:'#173D35'}}>Development connection</Text>
