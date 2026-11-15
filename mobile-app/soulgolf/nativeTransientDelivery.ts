@@ -1,6 +1,7 @@
 // No global fetch, storage or provider credentials. Explicitly bound to a rebuilt native client.
 import {createTransientOwnerSession} from './transientOwnerSession';
 import type {TransientOwnerHost} from './transientOwnerSession';
+export type DeliveryReadiness={eligible:boolean;ready:boolean;code:string;publicId?:string;grantId?:string;expiresAt?:number};
 export interface NativeTransientBridge {
  begin(config:{origin:string;until:number;developmentProjectRef:string;scopeClass?:'SYNTHETIC'|'SCHEMA_FIXTURE'|'STRACKA_INTERNAL';memberId?:string}):Promise<{installationPublicKey:string}>;
  request(config:{accessToken:string;body:string;grantId:string}):Promise<{status:number;body:string;headers:Record<string,string>}>;
@@ -33,8 +34,13 @@ export function createNativeTransientDelivery(options:{
   await host.auth.verify();const revision=generation,accessToken=await options.getAccessToken();if(!accessToken||!allowed()||revision!==generation)throw Object.assign(Error('Sign in required'),{code:'GOLF_SIGNED_OUT'});
   const r=await bridge.device({action,accessToken,...(pairingCode?{pairingCode}:{})});if(!allowed()||revision!==generation)throw Object.assign(Error('Device scope changed'),{code:'GOLF_SCOPE_CHANGED'});if(r.status!==200)throw grantError(r)??Object.assign(Error('Device operation rejected'),{code:'GOLF_DEVICE_HTTP',httpStatus:r.status});if(r.body.length>2048)throw Object.assign(Error('Device response unavailable'),{code:'GOLF_DEVICE_RESPONSE'});
   const v=JSON.parse(r.body);if(v.identityVerified!==true||v.sourceClass!==options.scopeClass||!['connected','revoked'].includes(v.state)||!Number.isFinite(v.enrollmentExpiresAt)||v.enrollmentExpiresAt<=(host.now?.()??Date.now())&&action!=='revoke')throw Error('Invalid enrollment response');
+  if(options.scopeClass==='STRACKA_INTERNAL'&&['status','connect'].includes(action)){
+   const d=v.delivery;if(!d||typeof d.eligible!=='boolean'||typeof d.ready!=='boolean'||typeof d.code!=='string'||!/^GOLF_[A-Z_]{1,60}$/.test(d.code)||d.ready&&!d.eligible)throw Object.assign(Error('Delivery readiness not confirmed'),{code:'GOLF_GRANT_NOT_READY'});
+   if(d.ready){if(!/^[A-Za-z0-9_-]{1,150}$/.test(d.publicId??'')||!/^[A-Za-z0-9_-]{1,150}$/.test(d.grantId??'')||!Number.isFinite(d.expiresAt)||d.expiresAt<=(host.now?.()??Date.now())||d.expiresAt>host.approvedUntil!)throw Object.assign(Error('Delivery grant expired'),{code:'GOLF_GRANT_EXPIRED'});boundGrant=d.grantId;}
+   if(action==='connect'&&!d.ready)throw Object.assign(Error('Delivery grant not ready'),{code:d.code});
+  }
   if(action==='connect'){if(!/^[A-Za-z0-9_-]{1,150}$/.test(v.publicId??'')||!/^[A-Za-z0-9_-]{1,150}$/.test(v.grantId??'')||!Number.isFinite(v.expiresAt)||v.expiresAt<=(host.now?.()??Date.now())||v.expiresAt>host.approvedUntil!)throw Error('Invalid delivery scope');boundGrant=v.grantId;}
-  return v as {state:'connected'|'revoked';enrollmentExpiresAt:number;publicId:string;grantId:string;expiresAt:number;sourceClass:'SCHEMA_FIXTURE'|'STRACKA_INTERNAL'};
+  return v as {state:'connected'|'revoked';enrollmentExpiresAt:number;publicId:string;grantId:string;expiresAt:number;sourceClass:'SCHEMA_FIXTURE'|'STRACKA_INTERNAL';delivery?:DeliveryReadiness};
  }
  return{
   deviceStatus:()=>device('status'),

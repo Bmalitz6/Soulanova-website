@@ -269,7 +269,7 @@
     },
     {
       "path": "mobile-app/soulgolf/nativeTransientDelivery.ts",
-      "sha256": "6c3db9761f18f4893bcb7973dbf235124e6a4da40739663b6b3edbba58be7256"
+      "sha256": "6c3e8ab42c054044645bd5cc9b521f00cc6253afd51cf46f579d228592e50cf9"
     },
     {
       "path": "mobile-app/soulgolf/nativeTransientModule.ts",
@@ -317,7 +317,7 @@
     },
     {
       "path": "mobile-app/soulgolf/OwnerCourseDelivery.tsx",
-      "sha256": "a2284ed1273b2f014f287887e1baea7bbb174d4582468c81cd76a7e16df1d906"
+      "sha256": "68672ac65157a43114a1188ca34c5e03d11d9ea4a92a13681d309944cb0346d5"
     },
     {
       "path": "mobile-app/soulgolf/DeliveredCourseView.tsx",
@@ -345,7 +345,7 @@
     },
     {
       "path": "mobile-app/soulgolf/receiveOperation.ts",
-      "sha256": "f5eafe3158c72eb1e4a1b8201d14ec29816bdd5698ddb4d199f5261919e1e2c7"
+      "sha256": "97167a48a9456bbad3e2191f9c9652800cae089275f91e040f8e0f8d70c9cd70"
     }
   ],
   "requiredHostFiles": [
@@ -635,7 +635,7 @@
     },
     {
       "path": "mobile-app/tests/strackaTransientPreparation.test.mjs",
-      "sha256": "b719027c5219c33341eaf90964e95b1ddd4a6369d5f98f93ee25cb040d0c80b6"
+      "sha256": "591afb4c6d5e893ad7e23d437dc866ac274160dfe519afada1ae3ea756bdee38"
     },
     {
       "path": "mobile-app/tests/yogaStudioHero.test.mjs",
@@ -699,7 +699,7 @@
     },
     {
       "path": "mobile-app/tests/persistentConnectionUI.test.mjs",
-      "sha256": "e883fe1b09066c6c4821751b8e793814854bf0d2c983a5bd74111db0ddf296c0"
+      "sha256": "27456be2bd4b6c987b5400498b1a32c3a53a2c82f21f36855c9c0edc583d6ec7"
     },
     {
       "path": "mobile-app/tests/deviceKeychain.swift",
@@ -711,7 +711,11 @@
     },
     {
       "path": "mobile-app/tests/receiveOperation.test.mjs",
-      "sha256": "2e8f42a0c64a45e8701512b9cf3320d1b3f34f2bf515fc1826411bf5b783585c"
+      "sha256": "c3c177850a809f8792ac5cae889ec149cfd2b1b121aee0202b0c68042b4567ad"
+    },
+    {
+      "path": "mobile-app/tests/deliveryReadiness.test.mjs",
+      "sha256": "be57016b573e65cc245e8a05354d7a4184c3fa163a448b4e6a91181c0db8cb3e"
     }
   ],
   "harness": {

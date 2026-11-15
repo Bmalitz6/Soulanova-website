@@ -1,6 +1,6 @@
 // Dedicated Development gateway. Fixture route never has a provider adapter; live route is default-closed.
 import {createHash,randomBytes} from 'node:crypto';
-import {createServer} from 'node:https';import {readFile,mkdir,open,lstat,rename} from 'node:fs/promises';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
+import {createServer} from 'node:https';import {readFile,mkdir,open,lstat,rename,access} from 'node:fs/promises';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
 import {createSyntheticConnectionHandler} from './synthetic-connection.mjs';
 import {createPersistentEnrollment} from './persistent-enrollment.mjs';
 import {createEnrolledDelivery} from './enrolled-delivery.mjs';
@@ -50,7 +50,15 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
   return{handler,sourceClass:'STRACKA_INTERNAL',grantId,publicId,expiresAt};
  };
  const live=createEnrolledDelivery({...c,sourceClass:'STRACKA_INTERNAL',verifyMember,now,prepareScope:prepareLiveScope});
- const persistent=createPersistentEnrollment(c,{verifyMember,now,prepareScope:(scope,b)=>scope==='SCHEMA_FIXTURE'?prepareSchemaScope(b):prepareLiveScope(b)});
+ const deliveryPreflight=async()=>{
+  if(c.searchAttemptId!=='owner-final-detail-2026-11-15-8b46313'||c.liveProviderDeliveryEnabled!==true||c.ownerLiveExecutionApproved!==true||!c.providerDirectory)return{eligible:false,code:'GOLF_DELIVERY_DISABLED'};
+  const e=c.balanceEvidence;if(!Number.isFinite(e?.verifiedAt)||now()-e.verifiedAt>3600000)return{eligible:false,code:'GOLF_BALANCE_EVIDENCE_EXPIRED'};
+  if(!liveAttemptPreflight({ownerExecutionApproved:c.ownerLiveExecutionApproved,balanceEvidence:e,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()}))return{eligible:false,code:'GOLF_GRANT_PREFLIGHT'};
+  try{const identity=identityFromRetainedSearch(c.retainedSearchIdentity);if(identity.publicId!=='2FYFPX7Z')return{eligible:false,code:'GOLF_RECEIVE_SCOPE'};}catch{return{eligible:false,code:'GOLF_RECEIVE_SCOPE'};}
+  try{await access(join(c.providerDirectory,c.searchAttemptId,'token-exchange.json'));return{eligible:false,code:'GOLF_GRANT_CONSUMED'};}catch(e){if(e.code!=='ENOENT')return{eligible:false,code:'GOLF_GRANT_PREFLIGHT'};}
+  return{eligible:true,code:'GOLF_GRANT_NOT_ISSUED'};
+ };
+ const persistent=createPersistentEnrollment(c,{verifyMember,now,deliveryPreflight,prepareScope:(scope,b)=>scope==='SCHEMA_FIXTURE'?prepareSchemaScope(b):prepareLiveScope(b)});
  const gateway=(req,res)=>{
   if(req.url?.startsWith('/device/')||String(req.headers['x-soulgolf-grant']??'').startsWith('DEV-persistent-'))return persistent(req,res);
   if(req.method==='GET'&&req.url==='/health'){

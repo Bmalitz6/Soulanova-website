@@ -17,7 +17,7 @@ test('persistent actual-key contract survives restart and expired pairing window
   const input={publicId:scope.publicId,requestId:'FIXTURE-persistent-course'},timestamp=String(clock),nonce='FIXTURE-persistent-proof';const headers={authorization:'Bearer '+token,'x-soulgolf-grant':scope.grantId,'x-soulgolf-time':timestamp,'x-soulgolf-nonce':nonce,'x-soulgolf-request':input.requestId,'x-soulgolf-proof':sign(null,Buffer.from(proofMessage({...input,grantId:scope.grantId,timestamp,nonce,accessToken:token})),pair.privateKey).toString('base64')};
   assert.equal((await request('/course-once',JSON.stringify(input),headers)).status,200);
   assert.equal((await request('/course-once',JSON.stringify(input),headers)).status,409);
-  assert.equal((await request('/device/connect',...signed('/device/connect',{scope:'STRACKA_INTERNAL'}))).status,503);assert.equal(calls,0);
+  const closed=await request('/device/connect',...signed('/device/connect',{scope:'STRACKA_INTERNAL'}));assert.equal(closed.status,200);assert.equal(JSON.parse(closed.body).delivery.ready,false);assert.equal(JSON.parse(closed.body).state,'connected');assert.equal(calls,0);
   assert.equal((await request('/device/revoke',...signed('/device/revoke'))).status,200);gateway=make();assert.equal((await request('/device/status',...signed('/device/status'))).status,410);
   config.pairingUntil=clock+300000;gateway=make();assert.equal((await request('/device/enroll',...signed('/device/enroll',{pin:code}))).status,410,'old code cannot reverse revocation');
   const fresh=code+'NEW';config.pairingCodeHash=createHash('sha256').update(fresh).digest('hex');gateway=make();assert.equal((await request('/device/enroll',...signed('/device/enroll',{pin:fresh}))).status,200);

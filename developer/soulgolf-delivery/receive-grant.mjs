@@ -18,5 +18,5 @@ export function createReceiveGrant({binding,publicId,expiresAt,prepareAttempt,no
   attempted=true;
   try{const attempt=await prepareAttempt();if(expiresAt<=now())return send(410,'GOLF_GRANT_EXPIRED');const upstream=attempt.createDeviceHandler({...binding,grantId,deliveryUntil:Math.min(expiresAt,attempt.deadline())});return await upstream(replay(),res);}catch{if(res.headersSent)res.destroy();else send(423,'GOLF_GRANT_UNAVAILABLE');}
  };
- return{handler,sourceClass:'STRACKA_INTERNAL',grantId,publicId,expiresAt};
+ return{handler,isReady:()=>!attempted&&expiresAt>now(),sourceClass:'STRACKA_INTERNAL',grantId,publicId,expiresAt};
 }
