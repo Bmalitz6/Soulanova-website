@@ -15,7 +15,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
  const req=id=>{
   if(id==='react')return{__esModule:true,default:React,...React};if(id==='react-native')return native;
   if(id==='@expo/vector-icons')return{Ionicons:'Ionicons'};if(id==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
-  if(id==='react-native-svg')return{__esModule:true,default:'svg',Path:'path',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',ClipPath:'clipPath',G:'g'};
+  if(id==='react-native-svg')return{__esModule:true,default:'svg',Path:'path',Polyline:'polyline',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',ClipPath:'clipPath',G:'g'};
   if(id==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:deny,setItem:deny,removeItem:deny}};
   if(id==='expo-video')return{VideoView:'VideoView',VideoAirPlayButton:'VideoAirPlayButton',useVideoPlayer:(_src,configure)=>{const p={...player};configure?.(p);return p;}};
   if(id==='expo-audio')return{useAudioPlayer:()=>({...player}),useAudioPlayerStatus:()=>({currentTime:0,duration:0,isLoaded:false,isBuffering:false,playing:false}),setAudioModeAsync:deny};

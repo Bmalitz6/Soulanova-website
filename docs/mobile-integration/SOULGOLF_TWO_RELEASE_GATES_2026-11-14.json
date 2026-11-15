@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-15T17:42:36.164834+00:00",
+  "updatedAt": "2026-11-15T18:00:32.695898+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "REAL_DETAIL_DELIVERED_EXPLORE_FIX_IMPLEMENTED_PAYLOAD_EXPIRED",
@@ -73,6 +73,12 @@
         "fix": "Per-member RAM-only normalized display state shared by Status and Explore, original deadline unchanged; explicit real/preview tabs; same object/selection reused; logout/background/End/expiry clear; no network fetch in state or renderer",
         "physicalFixAcceptance": "NOT TESTED: original payload expired; no redownload",
         "tests": "PASS at320/390/430 with synthetic source fixtures, never claimed as actual geometry"
+      },
+      "latestOwnerDashboardEvidence": {
+        "classification": "OWNER_REPORTED",
+        "availableCredits": 97,
+        "annualCreditsUsedDisplayed": 0,
+        "independentBillingQueryPerformed": false
       }
     },
     "physicalActiveRoundPersistence": {
@@ -96,7 +102,7 @@
     }
   },
   "validation": {
-    "jsPassed": 457,
+    "jsPassed": 460,
     "jsFailed": 0,
     "typescript": "PASS",
     "lint": "PASS zero warnings",
@@ -173,5 +179,26 @@
     "newReadOnlyStatus": "Uses existing native status booleans; no new WCSession, pairing, GPS or provider request",
     "resend": "Only same in-memory valid metadata, original deadline; expired data cannot resend",
     "nativeChanges": false
+  },
+  "controlledRetrievalReadiness": {
+    "status": "PASS_LOCAL_VALIDATION_READY_FOR_SEPARATELY_AUTHORIZED_CONTROLLED_TEST",
+    "continuedFrom": "fc5b3d0",
+    "providerRequestsThisTask": 0,
+    "existingAllowanceConsumed": true,
+    "newAllowanceEnabled": false,
+    "mountedHostPath": "PASS: authenticated validated receipt -> same shared RAM group -> real Explore before original expiry; Status disposal does not erase it",
+    "timingRaceClosed": "Publish receipt before asynchronous Watch verification; navigation during delayed verification preserves display",
+    "originalDeadline": "Frozen on validated group; selection/navigation cannot extend it",
+    "coverageInspection": "PASS: actual source view renders per-tee hole count, per-hole tee/fairway/green/bunker/water feature labels and missing-data state in RAM only",
+    "viewports": [
+      320,
+      390,
+      430
+    ],
+    "watchDiagnostics": "PASS fixtures distinguish activation/reachability/receiver rejection; no fabricated acknowledgment",
+    "physicalWatchTestStillRequired": "One actual selected-hole acknowledgment during next controlled retrieval; no repeat enrollment, credit or background-retention test",
+    "remainingExecutionGate": "Separate owner authorization and new explicit immutable detail allowance; current paid allowance remains spent",
+    "physicalActualGeometryAcceptance": "PENDING, not inferred from fixtures",
+    "nativeBuildRequired": false
   }
 }

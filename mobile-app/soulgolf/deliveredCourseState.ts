@@ -13,7 +13,7 @@ export function createDeliveredCourseState(memberId:string,currentMember:()=>str
   accept(group:DeliveredGroup,selection:DeliveredSelection){
    if(disposed||currentMember()!==memberId||group.sourceClass!=='STRACKA_INTERNAL'||!Number.isFinite(group.expiresAt)||group.expiresAt<=now()||group.expiresAt>now()+600000)return false;
    const course=group.courses.find(c=>c.id===selection.courseId),tee=course?.tees.find(t=>t.id===selection.teeId);if(!tee?.holes.some(h=>h.number===selection.hole))return false;
-   if(timer)clearTimeout(timer);value=Object.freeze({group,selection:Object.freeze({...selection})});timer=setTimeout(clear,Math.max(0,group.expiresAt-now()));notify();return true;
+   if(timer)clearTimeout(timer);Object.freeze(group);value=Object.freeze({group,selection:Object.freeze({...selection})});timer=setTimeout(clear,Math.max(0,group.expiresAt-now()));notify();return true;
   },
   clear,background:clear,
   dispose(){disposed=true;clear();listeners.clear();},
