@@ -53,6 +53,7 @@ export async function prepareBoundedLiveAttempt({directory,approval,balanceEvide
    const gate={separatelyApproved:true,usageReconciled:true,ownerLocalMethodPermitted:true,transientDeviceDisplayPermitted:true,noAITransfer:true,serverPersistence:false,devicePersistence:false,maximumCredits:3,installationScopeHash,grantId,publicId:target,deliveryUntil};
    return createOwnerDeliveryHandler({developmentApproved:true,developmentProjectRef:'rhkaerduobytsmezllpe',approval:gate,ownerId,installationPublicKey,verifyMember,adapter,now});
   },
+  deadline(){return adapter.expiresAt;},
   status(){return{identityVerified:true,tokenExchanges:authCalls,freeSearches:searchCalls,combinedDetailAttempts:detailCalls,billingConfirmed:false,courseDataPersisted:false};},
   dispose(){target=null;adapter.bearer=null;adapter.expiresAt=0;},
  };

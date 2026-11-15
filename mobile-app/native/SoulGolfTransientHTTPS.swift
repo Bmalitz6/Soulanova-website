@@ -9,6 +9,7 @@ import UIKit
 final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let lock = NSRecursiveLock()
     private var key: Curve25519.Signing.PrivateKey?
+    private var scopeClass = "SYNTHETIC"
     private var origin: URL?
     private var deadline: Date?
     private var task: URLSessionDataTask?
@@ -30,13 +31,13 @@ final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked
         #endif
     }
     deinit { expiryTimer?.cancel(); if let observer = backgroundObserver { NotificationCenter.default.removeObserver(observer) }; task?.cancel(); session?.invalidateAndCancel() }
-    func begin(origin: String, until: Date, development: Bool) throws -> String {
+    func begin(origin: String, until: Date, development: Bool, scopeClass: String = "SYNTHETIC") throws -> String {
         lock.lock(); defer { lock.unlock() }
         clear()
-        guard development, let url = URL(string: origin), url.scheme == "https", url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+        guard ["SYNTHETIC", "SCHEMA_FIXTURE", "STRACKA_INTERNAL"].contains(scopeClass), development, let url = URL(string: origin), url.scheme == "https", url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
               url.path.isEmpty || url.path == "/", let host = url.host, !["localhost","127.0.0.1","0.0.0.0","::1","[::1]"].contains(host),
               until > now(), until.timeIntervalSince(now()) <= 600 else { throw Failure.unavailable }
-        self.origin = url; deadline = until; key = Curve25519.Signing.PrivateKey(); attempted = false; enrollmentAttempted = false
+        self.scopeClass = scopeClass; self.origin = url; deadline = until; key = Curve25519.Signing.PrivateKey(); attempted = false; enrollmentAttempted = false
         scheduleExpiry(until)
         return key!.publicKey.rawRepresentation.base64EncodedString() // Public enrollment proof only, not automatic authorization.
     }
@@ -59,7 +60,8 @@ final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked
         guard !enrollmentAttempted, task == nil, origin != nil, let deadline, deadline > now(), let key, !accessToken.isEmpty, accessToken.utf8.count <= 8192,
               pairingCode.range(of: "^[A-Za-z0-9_-]{32,100}$", options: .regularExpression) != nil else { finish(.failure(Failure.unavailable)); return }
         enrollmentAttempted = true
-        let input: [String: Any] = ["installationPublicKey":key.publicKey.rawRepresentation.base64EncodedString(),"sentAt":Int64(now().timeIntervalSince1970 * 1000),"until":Int64(deadline.timeIntervalSince1970 * 1000),"nonce":UUID().uuidString]
+        var input: [String: Any] = ["installationPublicKey":key.publicKey.rawRepresentation.base64EncodedString(),"sentAt":Int64(now().timeIntervalSince1970 * 1000),"until":Int64(deadline.timeIntervalSince1970 * 1000),"nonce":UUID().uuidString]
+        if scopeClass != "SYNTHETIC" { input["scopeClass"] = scopeClass }
         guard let data = try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]), let body = String(data: data, encoding: .utf8) else { finish(.failure(Failure.unavailable)); return }
         func sha(_ value: String) -> String { SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined() }
         let proof = ["soulgolf-native-enroll-v1",sha(body),sha(accessToken),sha(pairingCode)].joined(separator: "\n")
@@ -69,6 +71,7 @@ final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked
     private func sendRequest(path: String, body: String, headers: [String: String], finish: @escaping (Result<(String, [String: String]), Error>) -> Void) {
         guard let origin, let deadline, deadline > now(), task == nil else { finish(.failure(Failure.unavailable)); return }
         var request = URLRequest(url: origin.appendingPathComponent(path), cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: min(30, deadline.timeIntervalSince(now())))
+        request.setValue(scopeClass, forHTTPHeaderField: "X-SoulGolf-Client-Scope")
         request.httpMethod = "POST"; request.httpBody = Data(body.utf8)
         for (name,value) in headers.merging(["Content-Type":"application/json","Accept":"application/json","Cache-Control":"no-store"], uniquingKeysWith: { first,_ in first }) { request.setValue(value, forHTTPHeaderField: name) }
         let config = URLSessionConfiguration.ephemeral
@@ -91,7 +94,7 @@ final class SoulGolfTransientHTTPS: NSObject, URLSessionDataDelegate, @unchecked
         let callback = completion; completion = nil
         expiryTimer?.cancel(); expiryTimer = nil
         task?.cancel(); session?.invalidateAndCancel(); task = nil; session = nil
-        data.removeAll(keepingCapacity: false); responseHeaders = [:]; key = nil; origin = nil; deadline = nil
+        data.removeAll(keepingCapacity: false); responseHeaders = [:]; key = nil; origin = nil; deadline = nil; scopeClass = "SYNTHETIC"
         callback?(.failure(Failure.unavailable))
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }

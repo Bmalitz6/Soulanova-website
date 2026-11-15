@@ -61,7 +61,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     @objc(sendGolfDemo:resolver:rejecter:)
     func sendGolfDemo(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG
-        guard WCSession.isSupported(), ["golf-demo-v1", "golf-osm-preview-v1", "golf-round-v1"].contains(payload["type"] as? String ?? ""), payload["schema"] as? Int == 1 else { resolve(["accepted": false]); return }
+        guard WCSession.isSupported(), ["golf-demo-v1", "golf-osm-preview-v1", "golf-round-v1", "golf-permitted-round-v1"].contains(payload["type"] as? String ?? ""), payload["schema"] as? Int == 1 else { resolve(["accepted": false]); return }
         let session = WCSession.default
         if payload["type"] as? String == "golf-round-v1", payload["action"] as? String == "end", payload["simulated"] as? Bool == true {
             // Only a public-data tombstone may be queued. Never queue course data or replace walking context.

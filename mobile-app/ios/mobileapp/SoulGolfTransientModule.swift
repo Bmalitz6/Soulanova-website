@@ -7,7 +7,7 @@ final class SoulGolfTransientModule: NSObject {
     @objc func begin(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG
         guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe", let origin = config["origin"] as? String, let deadline = config["until"] as? Double, deadline.isFinite else { reject("GOLF_CLOSED","Development delivery unavailable",nil); return }
-        do { let publicKey = try transport.begin(origin: origin, until: Date(timeIntervalSince1970: deadline / 1000), development: true); resolve(["installationPublicKey":publicKey]) } catch { reject("GOLF_CLOSED","Development delivery unavailable",nil) }
+        do { let publicKey = try transport.begin(origin: origin, until: Date(timeIntervalSince1970: deadline / 1000), development: true, scopeClass: config["scopeClass"] as? String ?? "SYNTHETIC"); resolve(["installationPublicKey":publicKey]) } catch { reject("GOLF_CLOSED","Development delivery unavailable",nil) }
         #else
         reject("GOLF_CLOSED","Development delivery unavailable",nil)
         #endif

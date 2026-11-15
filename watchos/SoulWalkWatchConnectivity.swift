@@ -12,17 +12,29 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var golfReachable = false
     @Published private(set) var golfSource = "UNAVAILABLE"
     @Published private(set) var golfRound: GolfRoundMetadata?
+    @Published private(set) var golfRoundActive = false
+    private var permittedRoundExpiry: Task<Void, Never>?
     private var golfRoundRevision = -1
     private var golfRevision = -1
 
     private func receiveGolf(_ message: [String: Any]) -> Bool {
         #if DEBUG
-        if message["type"] as? String == "golf-round-v1" {
+        if ["golf-round-v1","golf-permitted-round-v1"].contains(message["type"] as? String ?? "") {
             guard let value = GolfRoundMessage.decode(message, now: Date(), after: golfRoundRevision) else { return false }
             golfRoundRevision = value.revision; golfRound = value.round; golfReachable = WCSession.default.isReachable
+            golfRoundActive = !value.ended; permittedRoundExpiry?.cancel(); permittedRoundExpiry = nil
+            if let deadline = value.round?.retainUntil {
+                let version = value.revision
+                permittedRoundExpiry = Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, deadline.timeIntervalSinceNow) * 1_000_000_000))
+                    guard !Task.isCancelled, let self, self.golfRoundRevision == version else { return }
+                    self.golfRound = nil; self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil
+                    // Only an opaque active-round shell remains. Licensed fields never outlive the grant.
+                }
+            }
             // Only validated public CC0 fictional round metadata. Never observations or STRACKA data.
             UserDefaults.standard.set(value.revision, forKey: "soulgolf.synthetic.round.revision")
-            if let round = value.round, let data = try? JSONEncoder().encode(round) { UserDefaults.standard.set(data, forKey: "soulgolf.synthetic.round") }
+            if let round = value.round, round.sourceClass == nil || round.sourceClass == "SYNTHETIC", let data = try? JSONEncoder().encode(round) { UserDefaults.standard.set(data, forKey: "soulgolf.synthetic.round") }
             else { UserDefaults.standard.removeObject(forKey: "soulgolf.synthetic.round") }
             // A different hole/source cannot inherit the prior hole's live observation.
             golfHole = nil; golfDistance = nil; golfUpdatedAt = nil; golfExpiresAt = nil
@@ -51,7 +63,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private override init() {
         super.init()
         if UserDefaults.standard.object(forKey: "soulgolf.synthetic.round.revision") != nil { golfRoundRevision = UserDefaults.standard.integer(forKey: "soulgolf.synthetic.round.revision") }
-        if let data = UserDefaults.standard.data(forKey: "soulgolf.synthetic.round") { golfRound = GolfRoundMetadata.restored(data) }
+        if let data = UserDefaults.standard.data(forKey: "soulgolf.synthetic.round") { golfRound = GolfRoundMetadata.restored(data); golfRoundActive = golfRound != nil }
     }
 
     func activate() {
@@ -271,7 +283,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
-        if ["golf-demo-v1", "golf-osm-preview-v1", "golf-round-v1"].contains(message["type"] as? String ?? "") {
+        if ["golf-demo-v1", "golf-osm-preview-v1", "golf-round-v1", "golf-permitted-round-v1"].contains(message["type"] as? String ?? "") {
             Task { @MainActor in replyHandler(["accepted": self.receiveGolf(message)]) }; return
         }
         guard message["type"] as? String == "command" else { replyHandler(["accepted": false]); return }

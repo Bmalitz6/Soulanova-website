@@ -530,7 +530,7 @@ struct SoulWalkWatchView: View {
 
     private var golfDashboard: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date, round: golf.golfRound)
+            let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date, round: golf.golfRound, roundActive: golf.golfRoundActive)
             GolfWatchDashboardContent(display: display, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
                 .sheet(isPresented: $showingGolfDetails) {
                     ScrollView { VStack(alignment: .leading, spacing: 10) {
@@ -542,6 +542,7 @@ struct SoulWalkWatchView: View {
                         }
                         Text("Distances disappear when disconnected or expired. No Golf GPS workout is started.").font(.caption)
                         Text("Par and green front/center/back are unavailable in the current source.").font(.caption)
+                        if let attribution = display.round?.attribution { Text(attribution).font(.caption2) }
                         if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors · ODbL. Virtual start, not phone GPS. Not surveyed.").font(.caption2) }
                         else if display.source == "SYNTHETIC" { Text("Fictional demo data only; not live course yardages.").font(.caption2) }
                         else { Text("Choose a course on your iPhone. No course data received.").font(.caption2) }
@@ -688,7 +689,7 @@ struct GolfWatchDashboardContent: View {
                             } else if let reference = display.round?.referenceYardage {
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
                                     Text(String(format: "%.0f", reference)).font(.system(size: 39, weight: .semibold, design: .rounded)).monospacedDigit()
-                                    Text("yd").font(.system(size: 12)).foregroundStyle(.secondary)
+                                    Text(display.round?.referenceUnit == "source" ? "source units" : "yd").font(.system(size: 10)).foregroundStyle(.secondary)
                                 }
                                 Text("Scorecard reference · not live").font(.system(size: 9)).foregroundStyle(.orange)
                             } else {
@@ -703,8 +704,8 @@ struct GolfWatchDashboardContent: View {
                     if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors").font(.system(size: 8)).foregroundStyle(.secondary) }
                 } else {
                     Image(systemName: "flag.circle").font(.system(size: 30, weight: .light)).foregroundStyle(accent)
-                    Text("Ready for your round").font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center)
-                    Text("Choose a course on your iPhone.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(display.roundActive ? "Round active" : "Ready for your round").font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center)
+                    Text(display.roundActive ? "Permitted details expired. End Round on iPhone; no automatic redownload." : "Choose a course on your iPhone.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     if display.hasObservation { Text(display.statusLabel).font(.system(size: 10)).foregroundStyle(.orange) }
                 }
                 SoulWatchModePicker(golfSelected:true,onGolf:{},onWalk:onSoulWalk)

@@ -4,6 +4,7 @@ import type {WatchDeliveryResult} from './watchDemo';
 // Public fictional round metadata only, in RAM. Never tokens, GPS, licensed geometry or disk storage.
 let revision=0,currentCourse:string|null=null,currentRound:string|null=null;
 let selection:{courseId:string|number;teeId:string|number;hole:number}|undefined;
+export function nextRoundRevision(){return revision=Math.max(revision+1,Date.now());}
 export function currentSyntheticSelection(){return selection?{...selection}:undefined;}
 export async function publishSyntheticRound(event:CourseExplorerSnapshot):Promise<WatchDeliveryResult>{
  const r=event.round,now=Date.now();
@@ -11,12 +12,12 @@ export async function publishSyntheticRound(event:CourseExplorerSnapshot):Promis
  const bridge=NativeModules.SoulWalkWatchConnectivityModule;if(typeof bridge?.sendGolfDemo!=='function')return{accepted:false,reason:'native-bridge-missing'};
  if(currentCourse!==event.courseId||!currentRound){currentCourse=event.courseId;currentRound='DEMO-round-'+Date.now()+'-'+Math.random().toString(36).slice(2,12);}
  selection={courseId:r.selectionCourseId??101,teeId:event.teeId??10,hole:event.hole};
- try{return await bridge.sendGolfDemo({type:'golf-round-v1',schema:1,simulated:true,action:'upsert',roundId:currentRound,revision:revision=Math.max(revision+1,Date.now()),sentAt:Date.now(),courseName:r.courseName,hole:event.hole,par:r.par,referenceYardage:r.referenceYardage}) as WatchDeliveryResult;}catch{return{accepted:false,reason:'message-delivery-failed'};}
+ try{return await bridge.sendGolfDemo({type:'golf-round-v1',schema:1,simulated:true,action:'upsert',roundId:currentRound,revision:nextRoundRevision(),sentAt:Date.now(),courseName:r.courseName,hole:event.hole,par:r.par,referenceYardage:r.referenceYardage}) as WatchDeliveryResult;}catch{return{accepted:false,reason:'message-delivery-failed'};}
 }
 // Explicit End Round and account invalidation only. Screen/background cleanup never calls this.
 export async function endSyntheticRound():Promise<WatchDeliveryResult>{
  currentCourse=null;currentRound=null;selection=undefined;
  const bridge=NativeModules.SoulWalkWatchConnectivityModule;
  if(!__DEV__||Platform.OS!=='ios'||typeof bridge?.sendGolfDemo!=='function')return{accepted:false};
- try{return await bridge.sendGolfDemo({type:'golf-round-v1',schema:1,simulated:true,action:'end',clear:true,revision:revision=Math.max(revision+1,Date.now()),sentAt:Date.now()}) as WatchDeliveryResult;}catch{return{accepted:false,reason:'message-delivery-failed'};}
+ try{return await bridge.sendGolfDemo({type:'golf-round-v1',schema:1,simulated:true,action:'end',clear:true,revision:nextRoundRevision(),sentAt:Date.now()}) as WatchDeliveryResult;}catch{return{accepted:false,reason:'message-delivery-failed'};}
 }

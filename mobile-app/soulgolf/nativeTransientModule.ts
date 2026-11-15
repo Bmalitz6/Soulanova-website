@@ -15,7 +15,7 @@ type OwnerAuthClient=CheckpointAuthClient&{auth:{getSession():Promise<{data:{ses
 // Actual host lifecycle/auth binding; deliberately not invoked by the current synthetic screen.
 // No new profile/client is created, and no provider request occurs during binding.
 export function bindDevelopmentOwnerDelivery(options:{
- enabled?:boolean;separatelyApprovedSetup?:boolean;client:OwnerAuthClient;
+ scopeClass?:'SCHEMA_FIXTURE'|'STRACKA_INTERNAL';enabled?:boolean;separatelyApprovedSetup?:boolean;client:OwnerAuthClient;
  context:()=>GolfOwnerContext;focused:()=>boolean;installationCurrent:()=>boolean;
  approvedOrigin:string;approvedUntil:number;grantId:string;onClear:()=>void;
 }){
@@ -24,7 +24,7 @@ export function bindDevelopmentOwnerDelivery(options:{
  const current=()=>{const c=options.context();return c.revision===start.revision&&c.memberId===start.memberId&&canOpenGolfOwnerPreview(c);};
  const link=createCheckpointGolfAuth(options.client,start.memberId,()=>current()?start.memberId:null);
  let active=true;
- const delivery=createNativeTransientDelivery({bridge,platform:Platform.OS,developmentProjectRef:start.developmentProjectRef,grantId:options.grantId,
+ const delivery=createNativeTransientDelivery({bridge,platform:Platform.OS,developmentProjectRef:start.developmentProjectRef,grantId:options.grantId,scopeClass:options.scopeClass,
   getAccessToken:async()=>{const response=await options.client.auth.getSession();const s=response.data.session;return !response.error&&active&&current()&&s?.user.id===start.memberId&&!s.user.is_anonymous?s.access_token:null;},
   host:{auth:link.boundary,development:()=>__DEV__&&current(),ownerAllowed:current,installationCurrent:options.installationCurrent,foregroundFocused:()=>active&&options.focused()&&AppState.currentState==='active',approvedOrigin:options.approvedOrigin,approvedUntil:options.approvedUntil,onClear:options.onClear},
  });

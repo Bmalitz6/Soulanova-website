@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "ee63faecf44b46f430b1dc3d117ee059dd771a55d02f31ccc256037febf99b43"
+      "sha256": "1435e5c8356a38ad5370f7c625a797717d9f2fd75f6965211e28535b59ceda8c"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -205,19 +205,19 @@
     },
     {
       "path": "watchos/WorkoutTimeline.swift",
-      "sha256": "a4d7a3734c6ab2c059024319b9f4523083c753a59804611f397b0f1dc1c05dc3"
+      "sha256": "d65a27221d40c0742f2d329b527611752607f9f61b204a0853d1d679f42f8ae4"
     },
     {
       "path": "watchos/SoulWalkWatchView.swift",
-      "sha256": "b7f42554dff4986766508dd362a81fe1566eb2e5fed7624f1eef2f630110ea5e"
+      "sha256": "d013788daa94e59ffae4f68a6121889ec3ad685120fc14c9fb604ff16f656ef1"
     },
     {
       "path": "watchos/SoulWalkWatchConnectivity.swift",
-      "sha256": "20a54356b2c1f3f193eeef5eb25ccfa48a627ba4d77408e25eddbbef981f0e82"
+      "sha256": "cde47f728a6ec98e84542b054c37a4d2b30c791e4131698e7e90f088daaadb48"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-      "sha256": "6249311a43936d2c88fc29c07de0c305a006e54b351180f129407f06384f4d56"
+      "sha256": "c6d039cf81a85b2d0f18d29c47bf66fbb68cc547d78c828b9d2dbeb3dfe5f534"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfPhotographicHeader.tsx",
@@ -269,11 +269,11 @@
     },
     {
       "path": "mobile-app/soulgolf/nativeTransientDelivery.ts",
-      "sha256": "5aec75e766f025134632743d52c862576bc8ca5eaa75d3189cb2684281ce03a0"
+      "sha256": "8c736107aaf82fe208cf949d64569cb76e64fd32c0ff4842d8d2748e3df2e6df"
     },
     {
       "path": "mobile-app/soulgolf/nativeTransientModule.ts",
-      "sha256": "814ce2ed70770a5cb1fcbc38a1343783e0b7af05e838afee30497e4fbe8f3612"
+      "sha256": "ebbe3a868fbd5e6cf0a8dd043d571d91d48d7df778d5a0ad569be41081a8fa7f"
     },
     {
       "path": "mobile-app/soulgolf/verifiedWatchGeometry.ts",
@@ -281,11 +281,11 @@
     },
     {
       "path": "mobile-app/native/SoulGolfTransientHTTPS.swift",
-      "sha256": "4a0fa47c6a57c1b913620c22fe4c5e951b55c435c51fe96f8eaf0c3e56c33ed2"
+      "sha256": "0186e4cdc547b9fbf4d85cc9e086ec03739cc52fbafa812183e69a130ac71276"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "7462b8c3b73ff882bfd7627b173fadde2f87170d5b63a5e2d1279fe6e378c17b"
+      "sha256": "855e4321bdfa355b8a4bc8d5f0b612a421e7bb949cf9559c0c141f3e5172078c"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
@@ -309,11 +309,27 @@
     },
     {
       "path": "mobile-app/soulgolf/roundWatch.ts",
-      "sha256": "759c2cc0d1f27ebd26bc786a395311187b6ce0a9bcbd6d0f601cf07194649d0f"
+      "sha256": "063fdfcf78b3a73bc2eb01bce146be0c1b0f712a834b342fa2a27125dc05171a"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/domain/explorerSnapshot.ts",
       "sha256": "55d4e00fa552e00fa34847d17ab9750cb0a2c43d0bedc1092038b32638e935eb"
+    },
+    {
+      "path": "mobile-app/soulgolf/OwnerCourseDelivery.tsx",
+      "sha256": "c3312692356639b55be19f46f009c200e346510790e366cd700f2257ad44df00"
+    },
+    {
+      "path": "mobile-app/soulgolf/DeliveredCourseView.tsx",
+      "sha256": "371e853a907a0e1f48794e1140492f478fdfa9aa84eabccc7f95d4dcb903be72"
+    },
+    {
+      "path": "mobile-app/soulgolf/realCourseOutline.ts",
+      "sha256": "ddd383620ab06646d96af453afe7138b90b5c29f4c70b8f4243bb4f8b3257a03"
+    },
+    {
+      "path": "mobile-app/soulgolf/permittedWatchRound.ts",
+      "sha256": "7bacea96791fcaaa10885a9c62cdb09e6ebe208bbfc47d05e0524474dc24c34a"
     }
   ],
   "requiredHostFiles": [
@@ -603,7 +619,7 @@
     },
     {
       "path": "mobile-app/tests/strackaTransientPreparation.test.mjs",
-      "sha256": "599de72140d16ee8d7e0ac763b13dc934e69a3076329257d8e46f99aa9eba6c5"
+      "sha256": "11771f2ef52c341ae5796eaeb5411829c6e54f2ae580925271c1806f0191c839"
     },
     {
       "path": "mobile-app/tests/yogaStudioHero.test.mjs",
@@ -652,6 +668,14 @@
     {
       "path": "mobile-app/tests/strackaBoundedLiveAttempt.test.mjs",
       "sha256": "f3ecaeacc27fe2f26c2580c138282062bae6b23ad0a81b786c25ce90f61e1a2e"
+    },
+    {
+      "path": "mobile-app/tests/realDeviceDelivery.test.mjs",
+      "sha256": "40f1fb8833c2e203ff03f7b4e70d50ec244bdc3d2a0111ad91997986c9c480e2"
+    },
+    {
+      "path": "mobile-app/tests/permittedRound.swift",
+      "sha256": "1fc7704d7db5df58de92a2c392a612835e51117505de2f1c67a5a22ca5d5c3dd"
     }
   ],
   "harness": {
@@ -693,19 +717,19 @@
   "hostAdapterFiles": [
     {
       "path": "mobile-app/App.tsx",
-      "sha256": "507d36aaa6009362b64e8b7ac4ed3d07b4bfddd033a8551effc508253d644e57"
+      "sha256": "8fe540161d5432035c0b1f3a4be5dd81eef484a0301cb0e83a8bb7338f505629"
     },
     {
       "path": "mobile-app/FreeWalkScreen.tsx",
-      "sha256": "8ae1ac698abd147c3ab17ec56a3f4c5e277cee8a57a4b4c4409561a75fd307e5"
+      "sha256": "c8287a290f39997cf9c51527184adcb275dd10e866fad33c66fb8b2ac5ae31ee"
     },
     {
       "path": "mobile-app/SoulSafe.tsx",
-      "sha256": "dff4916ce87936fff2770b11205317d3b8b01bcb85772b840a23eddebd85ac55"
+      "sha256": "34a31f030e4ddecd01d0ef13cd8022cb3b0235d351e3aa8dcfad5707bda7789c"
     },
     {
       "path": "mobile-app/SoulWalkScreen.tsx",
-      "sha256": "f52f3820fbad85b068e217cd4553fd1b6987fa166f287b0d4c2aad3b9d9af392"
+      "sha256": "4d96ba9d5d27df480e172e9a6bee29ef368cd92deaebdffbe93b1bc0c17b2805"
     },
     {
       "path": "mobile-app/docs/MOBILE_DEVELOPMENT_ENV.template",

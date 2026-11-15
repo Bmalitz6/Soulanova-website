@@ -1,6 +1,6 @@
 # PREPARATION ONLY: do not install/start without separate owner authorization.
 [Unit]
-Description=Soulanova synthetic-only Development connection
+Description=Soulanova protected Development gateway (live default closed)
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -8,7 +8,7 @@ Type=simple
 User=soulgolf-dev
 Group=soulgolf-dev
 WorkingDirectory=/opt/soulgolf-dev
-ExecStart=/opt/soulgolf-node/bin/node developer/soulgolf-delivery/start-synthetic-connection.mjs --start-owner-approved-synthetic-service /var/lib/soulgolf-dev/synthetic.json
+ExecStart=/opt/soulgolf-node/bin/node developer/soulgolf-delivery/development-gateway.mjs --start-owner-approved-development-gateway /var/lib/soulgolf-dev/synthetic.json
 UMask=0077
 StateDirectory=soulgolf-dev
 StateDirectoryMode=0700

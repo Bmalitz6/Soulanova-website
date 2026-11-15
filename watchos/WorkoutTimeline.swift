@@ -76,9 +76,13 @@ struct GolfRoundMetadata: Codable {
     let hole: Int
     let par: Int?
     let referenceYardage: Double?
+    var sourceClass: String? = nil
+    var retainUntil: Date? = nil
+    var attribution: String? = nil
+    var referenceUnit: String? = nil
     static func restored(_ data: Data) -> GolfRoundMetadata? {
         guard data.count <= 1024, let r = try? JSONDecoder().decode(Self.self, from: data),
-              r.roundID.hasPrefix("DEMO-round-"), r.roundID.count <= 100,
+              (r.sourceClass == nil || r.sourceClass == "SYNTHETIC"), r.roundID.hasPrefix("DEMO-round-"), r.roundID.count <= 100,
               r.courseName.hasPrefix("DEMO"), r.courseName.count <= 80, (1...18).contains(r.hole),
               r.par == nil || (3...6).contains(r.par!),
               r.referenceYardage == nil || r.referenceYardage!.isFinite && (0...1000).contains(r.referenceYardage!) else { return nil }
@@ -90,6 +94,21 @@ struct GolfRoundMessage {
     let ended: Bool
     let round: GolfRoundMetadata?
     static func decode(_ message: [String: Any], now: Date, after revision: Int) -> GolfRoundMessage? {
+        if message["type"] as? String == "golf-permitted-round-v1" {
+            guard message["schema"] as? Int == 1, let next = message["revision"] as? Int, next > revision,
+                  message["action"] as? String == "upsert", let source = message["sourceClass"] as? String, ["SCHEMA_FIXTURE","STRACKA_INTERNAL"].contains(source),
+                  let id = message["roundId"] as? String, id.hasPrefix("DEV-round-"), id.count <= 100,
+                  let name = message["courseName"] as? String, !name.isEmpty, name.count <= 80,
+                  let hole = message["hole"] as? Int, (1...18).contains(hole), let sent = message["sentAt"] as? Double, sent.isFinite,
+                  (0...30).contains(now.timeIntervalSince1970 - sent / 1000),
+                  let until = message["retainUntil"] as? Double, until.isFinite, until > now.timeIntervalSince1970 * 1000, until <= sent + 600000,
+                  let unit = message["referenceUnit"] as? String, ["source","yd"].contains(unit),
+                  let attribution = message["attribution"] as? String, !attribution.isEmpty, attribution.count <= 500 else { return nil }
+            let par = message["par"] as? Int, yardage = message["referenceYardage"] as? Double
+            guard message["par"] is NSNull || par.map({ (3...6).contains($0) }) == true,
+                  message["referenceYardage"] is NSNull || yardage.map({ $0.isFinite && (0...2000).contains($0) }) == true else { return nil }
+            return GolfRoundMessage(revision: next, ended: false, round: GolfRoundMetadata(roundID:id,courseName:name,hole:hole,par:par,referenceYardage:yardage,sourceClass:source,retainUntil:Date(timeIntervalSince1970:until/1000),attribution:attribution,referenceUnit:unit))
+        }
         guard message["type"] as? String == "golf-round-v1", message["schema"] as? Int == 1,
               message["simulated"] as? Bool == true, let next = message["revision"] as? Int, next > revision else { return nil }
         if message["action"] as? String == "end" { return GolfRoundMessage(revision: next, ended: true, round: nil) }
@@ -111,6 +130,7 @@ struct GolfWatchPresentation {
     let hole: Int?
     let distance: Double?
     let round: GolfRoundMetadata?
+    let roundActive: Bool
     let source: String
     let reachable: Bool
     let fresh: Bool
@@ -119,7 +139,9 @@ struct GolfWatchPresentation {
     let observedAt: Date?
     let expiresAt: Date?
 
-    init(hole: Int?, distance: Double?, source: String, reachable: Bool, observedAt: Date?, expiresAt: Date?, now: Date, round: GolfRoundMetadata? = nil) {
+    init(hole: Int?, distance: Double?, source: String, reachable: Bool, observedAt: Date?, expiresAt: Date?, now: Date, round: GolfRoundMetadata? = nil, roundActive: Bool = false) {
+        self.roundActive = roundActive || round != nil
+        let round = round.flatMap { r in r.retainUntil.map { now < $0 } == false ? nil : r }
         self.round = round
         self.observedAt = observedAt
         self.expiresAt = expiresAt
@@ -127,14 +149,14 @@ struct GolfWatchPresentation {
         self.hasObservation = observedAt != nil
         self.age = observedAt.map { now.timeIntervalSince($0) }
         let validSource = ["OSM_PREVIEW", "SYNTHETIC"].contains(source)
-        let current = (round == nil || round?.hole == hole && source == "SYNTHETIC") && reachable && validSource && self.age.map { (0...30).contains($0) } == true && expiresAt.map { now < $0 } == true && hole.map { (1...18).contains($0) } == true
+        let current = (round == nil || round?.hole == hole && source == (round?.sourceClass ?? "SYNTHETIC")) && reachable && validSource && self.age.map { (0...30).contains($0) } == true && expiresAt.map { now < $0 } == true && hole.map { (1...18).contains($0) } == true
         self.fresh = current
-        self.source = round != nil ? "SYNTHETIC" : validSource ? source : ""
+        self.source = round != nil ? round!.sourceClass ?? "SYNTHETIC" : validSource ? source : ""
         self.hole = current ? hole : round?.hole
         self.distance = current ? distance.flatMap { $0.isFinite && (0...2500).contains($0) ? $0 : nil } : nil
     }
-    var sourceLabel: String { source == "OSM_PREVIEW" ? "MAP PREVIEW" : "SIMULATED" }
-    var distanceContext: String { if !fresh, round != nil { return "Static simulated scorecard · not GPS" }; return source == "OSM_PREVIEW" ? "Target · virtual start" : "Simulated target" }
+    var sourceLabel: String { source == "OSM_PREVIEW" ? "MAP PREVIEW" : source == "STRACKA_INTERNAL" ? "STRACKA · DEVELOPMENT" : source == "SCHEMA_FIXTURE" ? "SCHEMA TEST · GENERATED" : "SIMULATED" }
+    var distanceContext: String { if !fresh, round != nil { return source == "STRACKA_INTERNAL" ? "Published scorecard · not GPS" : "Static test scorecard · not GPS" }; return source == "OSM_PREVIEW" ? "Target · virtual start" : "Simulated target" }
     var statusLabel: String { !reachable ? "iPhone disconnected" : hasObservation && !fresh ? "Refresh on iPhone" : "Connected to iPhone" }
 }
 

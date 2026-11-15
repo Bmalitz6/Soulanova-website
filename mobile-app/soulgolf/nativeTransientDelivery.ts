@@ -2,17 +2,17 @@
 import {createTransientOwnerSession} from './transientOwnerSession';
 import type {TransientOwnerHost} from './transientOwnerSession';
 export interface NativeTransientBridge {
- begin(config:{origin:string;until:number;developmentProjectRef:string}):Promise<{installationPublicKey:string}>;
+ begin(config:{origin:string;until:number;developmentProjectRef:string;scopeClass?:'SYNTHETIC'|'SCHEMA_FIXTURE'|'STRACKA_INTERNAL'}):Promise<{installationPublicKey:string}>;
  request(config:{accessToken:string;body:string;grantId:string}):Promise<{status:number;body:string;headers:Record<string,string>}>;
  enroll?(config:{accessToken:string;pairingCode:string}):Promise<{status:number;body:string;headers:Record<string,string>}>;
  clear():Promise<unknown>;
 }
 export function createNativeTransientDelivery(options:{
  bridge:NativeTransientBridge|null;host:Omit<TransientOwnerHost,'requestOwnerTLS'>;
- developmentProjectRef:string;platform:string;grantId:string;
+ developmentProjectRef:string;platform:string;grantId:string;scopeClass?:'SYNTHETIC'|'SCHEMA_FIXTURE'|'STRACKA_INTERNAL';
  getAccessToken:()=>Promise<string|null>;
 }){
- const {host,bridge}=options;let active=true,prepared=false,generation=0;
+ const {host,bridge}=options;let active=true,prepared=false,generation=0,boundGrant=options.grantId;
  const allowed=()=>active&&host.development()&&host.ownerAllowed()&&host.installationCurrent()&&host.foregroundFocused()&&host.auth.isCurrent()&&options.platform==='ios'&&options.developmentProjectRef==='rhkaerduobytsmezllpe'&&!!bridge;
  const clearNative=()=>{generation++;prepared=false;void bridge?.clear().catch(()=>{});};
  const session=createTransientOwnerSession({...host,onClear:()=>{clearNative();host.onClear();},requestOwnerTLS:async(url,request)=>{
@@ -21,14 +21,14 @@ export function createNativeTransientDelivery(options:{
   await host.auth.verify();const accessToken=await options.getAccessToken();
   if(!accessToken||!allowed()||revision!==generation||request.signal?.aborted)throw Error('Native member authorization unavailable');
   const abort=()=>clearNative();request.signal?.addEventListener('abort',abort,{once:true});
-  try{const result=await bridge!.request({accessToken,body:String(request.body),grantId:options.grantId});
+  try{const result=await bridge!.request({accessToken,body:String(request.body),grantId:boundGrant});
    if(!allowed()||revision!==generation||request.signal?.aborted)throw Error('Native scope changed');
    return new Response(result.body,{status:result.status,headers:result.headers});
   }finally{request.signal?.removeEventListener('abort',abort);}
  }});
  return{
   // Explicit preparation only. Public key must be owner-approved/pinned on backend out-of-band.
-  async prepareInstallation(){if(!allowed()||!host.approvedOrigin||!host.approvedUntil)throw Error('Owner Development setup unavailable');await host.auth.verify();const revision=++generation;const result=await bridge!.begin({origin:host.approvedOrigin,until:host.approvedUntil,developmentProjectRef:options.developmentProjectRef});if(!allowed()||revision!==generation){clearNative();throw Error('Enrollment scope changed');}prepared=true;return result;},
+  async prepareInstallation(){if(!allowed()||!host.approvedOrigin||!host.approvedUntil)throw Error('Owner Development setup unavailable');await host.auth.verify();const revision=++generation;const result=await bridge!.begin({origin:host.approvedOrigin,until:host.approvedUntil,developmentProjectRef:options.developmentProjectRef,scopeClass:options.scopeClass});if(!allowed()||revision!==generation){clearNative();throw Error('Enrollment scope changed');}prepared=true;return result;},
   async enrollSynthetic(pairingCode:string){
    if(!allowed()||!prepared||!bridge?.enroll||!/^[A-Za-z0-9_-]{32,100}$/.test(pairingCode))throw Error('Synthetic pairing unavailable');
    await host.auth.verify();const revision=generation,token=await options.getAccessToken();if(!token||!allowed()||revision!==generation)throw Error('Current owner required');
@@ -36,6 +36,15 @@ export function createNativeTransientDelivery(options:{
    let value;try{value=JSON.parse(response.body);}catch{clearNative();throw Error('Pairing unavailable');}
    if(value.source!=='SYNTHETIC'||value.publicId!=='DEMO-course-group'||value.grantId!==options.grantId||!Number.isFinite(value.expiresAt)||value.expiresAt<=(host.now?.()??Date.now())||value.expiresAt>host.approvedUntil!){clearNative();throw Error('Synthetic scope unavailable');}
    return{source:'SYNTHETIC' as const,expiresAt:value.expiresAt};
+  },
+  async enrollApprovedScope(pairingCode:string){
+   if(!allowed()||!prepared||!bridge?.enroll||!['SCHEMA_FIXTURE','STRACKA_INTERNAL'].includes(options.scopeClass??'')||!/^[A-Za-z0-9_-]{32,100}$/.test(pairingCode))throw Error('Explicit owner scope unavailable');
+   await host.auth.verify();const revision=generation,token=await options.getAccessToken();if(!token||!allowed()||revision!==generation)throw Error('Current owner required');
+   const response=await bridge.enroll({accessToken:token,pairingCode});
+   if(!allowed()||revision!==generation||response.status!==200||response.body.length>2048){clearNative();throw Error('Enrollment failed; no retry');}
+   let value;try{value=JSON.parse(response.body);}catch{clearNative();throw Error('Invalid scope');}
+   if(value.sourceClass!==options.scopeClass||value.identityVerified!==true||!/^[A-Za-z0-9_-]{1,150}$/.test(value.publicId??'')||!/^[A-Za-z0-9_-]{1,150}$/.test(value.grantId??'')||!Number.isFinite(value.expiresAt)||value.expiresAt<=(host.now?.()??Date.now())||value.expiresAt>host.approvedUntil!){clearNative();throw Error('Scope unavailable');}
+   boundGrant=value.grantId;return{publicId:value.publicId as string,grantId:boundGrant,expiresAt:value.expiresAt as number,sourceClass:options.scopeClass!};
   },
   session,
   dispose(){active=false;session.dispose();clearNative();},

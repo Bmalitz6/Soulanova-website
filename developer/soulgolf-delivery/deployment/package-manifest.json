@@ -1,6 +1,6 @@
 {
-  "mode": "synthetic-connection-only",
-  "status": "PREPARED_NOT_DEPLOYED",
+  "mode": "development-gateway-live-default-closed",
+  "status": "CANDIDATE_NOT_DEPLOYED",
   "files": [
     {
       "path": "developer/soulgolf-delivery/owner-delivery.mjs",
@@ -52,7 +52,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/deployment/soulgolf-synthetic.service",
-      "sha256": "ef7d457946cbf10bdd0ec29b8b76b64ff4fb28b37c54b487a00eca943778bbac"
+      "sha256": "318f13d45bc18ba66024fbba37af33e836b84c11cb36d17750e7fdd9a3af787e"
     },
     {
       "path": "developer/soulgolf-delivery/deployment/install-renewed-tls.sh",
@@ -61,6 +61,18 @@
     {
       "path": "developer/soulgolf-delivery/deployment/synthetic-config.example.json",
       "sha256": "4a320ebd985c23efec08e71760baca37f7cb57b4913e7bfa9f8bae3ea9f273ee"
+    },
+    {
+      "path": "developer/soulgolf-delivery/development-gateway.mjs",
+      "sha256": "c9176662bf7154227bbe918e831ea556205793ff08e1b3d9693bed37c3b7ff81"
+    },
+    {
+      "path": "developer/soulgolf-delivery/enrolled-delivery.mjs",
+      "sha256": "e3739fe639b2ce1d5099cb2262bd26fc0247d0884bce311db66ff7d25cf38480"
+    },
+    {
+      "path": "developer/soulgolf-delivery/bounded-live-attempt.mjs",
+      "sha256": "5706b2a9db48ea4cbeda6726264b3c490e01b68a9a51a8bf07fd5c013fa49b3c"
     }
   ],
   "forbidden": [
