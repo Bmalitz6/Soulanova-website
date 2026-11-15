@@ -1,25 +1,27 @@
 {
-  "updatedAt": "2026-11-15T16:35:01.716060+00:00",
+  "updatedAt": "2026-11-15T16:52:49.919423+00:00",
   "gates": {
     "realOtterkillGeometry": {
-      "status": "BLOCKED_EXACT_IDENTITY_NOT_VERIFIED",
-      "sourceCommit": "db1c434",
+      "status": "IDENTITY_VERIFIED_DETAIL_READY_AWAITING_SIGNED_IPHONE_REQUEST",
+      "sourceCommit": "a67ed32",
       "requestsThisTask": 2,
       "blockingConditions": [
-        "Provider publicId and original returned identity fields were not retained. A fresh explicitly scoped free search is required to verify the record; none performed."
+        "Awaiting the enrolled iPhone one-tap signed request for the existing unused combined-detail delivery; no pairing or renewed approval requested."
       ],
-      "configuration": "Actual authorized token/search executed on dedicated Development proxy. Live gate now CLOSED; no retry.",
+      "configuration": "Dedicated Development detail-only mode ready; no search permitted; no automatic paid startup",
       "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
       "narrowCleanup": "COMPLETE: obsolete identity file unlinked without reading; empty cache directory rmdir; credentials/permission/prior ledgers untouched",
       "preparedBoundedWrapper": "Mounted behind independent closed live gate; never executed against provider",
       "liveExecution": {
-        "authExchanges": 1,
-        "searches": 1,
+        "thisTaskAuthExchanges": 1,
+        "thisTaskFreeSearches": 1,
+        "cumulativeSearches": 2,
+        "cumulativeAuthExchanges": 2,
         "combinedDetails": 0,
-        "imageRequests": 0,
         "detailDispatchReceipts": 0,
+        "imageRequests": 0,
+        "detailOnlyScopeStarted": false,
         "creditConsumingRequests": 0,
-        "creditsSpentByThisTask": "NOT independently billed; zero paid requests, documented search price0",
         "providerBillingVerified": false
       },
       "documentationChecked": {
@@ -46,21 +48,20 @@
         "priorDebitBasis": "Displayed annual credits used is zero; not an independent billing transaction receipt"
       },
       "creditEvidenceStatus": "Owner reaffirmed97 credits before execution; no post-request balance query or renewed confirmation requested",
-      "actualResponseCoverage": "No combined-detail response; real hole/feature coverage UNKNOWN",
-      "searchResult": "Successful JSON response reached exact identity validator; rejected. Exact HTTP code and mismatch field were not retained; do not infer them.",
+      "actualResponseCoverage": "Corrected search returned one active business identity. Combined detail has not yet been requested; geometry coverage UNKNOWN.",
+      "searchResult": "HTTP200, one active record: Otterkill Golf & Country Club,2FYFPX7Z,100 Otter Rd,Campbell Hall,NY10916,US. Only original predicate failure ADDRESS_MISMATCH: Rd vs Road.",
       "identityResolution": {
-        "officialName": "The Country Club at Otterkill",
-        "alternativeName": "Otterkill Golf & Country Club",
-        "location": "100 Otter Road, Campbell Hall, NY10916, Orange County, United States",
-        "holes": 18,
-        "source": "OWNER_PROVIDED_INDEPENDENT_IDENTITY",
-        "confirmedValidatorDefect": "Original name predicate rejects the official name; candidate corrected to accept it while preserving all locality/active/unique-ID checks",
-        "actualReturnedName": "UNKNOWN \u2014 not retained",
-        "actualFailedPredicate": "UNKNOWN \u2014 original retained progress contains no per-predicate diagnostics",
-        "providerPublicId": "NOT VERIFIED",
-        "freshSearchRequired": true,
-        "automaticRetryPerformed": false,
-        "paidDetailPerformed": false
+        "providerReturnedName": "Otterkill Golf & Country Club",
+        "providerPublicId": "2FYFPX7Z",
+        "providerAddress": "100 Otter Rd, Campbell Hall, NY10916, US",
+        "providerActive": true,
+        "providerFacilityClosed": false,
+        "providerRows": 1,
+        "originalRejection": "ADDRESS_MISMATCH: Rd vs Road",
+        "fix": "Accept only the exact verified address aliases100 Otter Rd/100 Otter Road; all locality/active/unique-ID checks retained",
+        "retainedIdentityOfflineVerification": "PASS on actual retained corrected-search HTTP200 receipt",
+        "freshSearchRequired": false,
+        "automaticRetryPerformed": false
       }
     },
     "physicalActiveRoundPersistence": {
@@ -84,7 +85,7 @@
     }
   },
   "validation": {
-    "jsPassed": 449,
+    "jsPassed": 453,
     "jsFailed": 0,
     "typescript": "PASS",
     "lint": "PASS zero warnings",
@@ -103,10 +104,11 @@
     "syntheticLocalKeychainAssertions": 4,
     "persistentEnrollmentLifecycleTests": "PASS: restart/pairing-window expiry/source/JWT/replay/revoke/expiry + actual UI/offline recovery",
     "identityFailureDiagnostics": "Added locally after failed live search; structural counts only, no raw names/IDs/addresses; not a retrospective diagnosis",
-    "identityAliasRegression": "PASS: official/alternative name, five wrong-locality cases, ambiguous distinct IDs denied"
+    "identityAliasRegression": "PASS: official/alternative name, five wrong-locality cases, ambiguous distinct IDs denied",
+    "retainedIdentityValidation": "PASS using actual approved business identity diagnostics, no additional provider call"
   },
   "productionChanges": false,
-  "realSTRACKADeliveryEnabled": false,
+  "realSTRACKADeliveryEnabled": true,
   "candidateCommit": "e4374ecf1b85018598a05a0b3704d72bc8f13752",
   "nativeExecution": {
     "artifactSignaturesProfiles": "PASS",
@@ -122,18 +124,18 @@
     "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
     "watchProcessFollowupQueryExit": 0
   },
-  "physicalTestsThisTask": "Owner-observed successful schema receipt, Watch acknowledgment and saved reconnect; prior Watch lock retention accepted. Actual real STRACKA geometry was not delivered to either device.",
+  "physicalTestsThisTask": "Previous owner physical enrollment/reconnect/schema/Watch/background passes preserved. Real course detail, geometry rendering and real Watch metadata await the signed iPhone request.",
   "developmentDelivery": {
     "hostname": "https://golf-dev.soulanova.com",
-    "sourceCommit": "db1c434",
-    "mode": "Live attempted once; now explicitly closed; saved enrollment preserved",
+    "sourceCommit": "a67ed32",
+    "mode": "Verified retained identity; paid native one-shot ready, no further course search permitted",
     "trustedHTTPS": true,
     "healthHTTP": 200,
     "browserOriginDeniedHTTP": 403,
     "liveDisabledHTTP": 423,
     "unenrolledSchemaDeniedHTTP": 423,
     "allResponsesNoStore": true,
-    "providerRequests": 2,
+    "providerRequests": 4,
     "monthlyBaseUSD": 6,
     "noAdditionalResources": true,
     "persistentEnrollmentEnabled": true,
