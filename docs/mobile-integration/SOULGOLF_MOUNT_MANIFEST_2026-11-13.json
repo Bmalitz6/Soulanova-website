@@ -317,7 +317,7 @@
     },
     {
       "path": "mobile-app/soulgolf/OwnerCourseDelivery.tsx",
-      "sha256": "68672ac65157a43114a1188ca34c5e03d11d9ea4a92a13681d309944cb0346d5"
+      "sha256": "e75d7179d2c5df466721fc5a52e914a7b8bfe70d1eaf2f2f95b38275598217b2"
     },
     {
       "path": "mobile-app/soulgolf/DeliveredCourseView.tsx",
@@ -699,7 +699,7 @@
     },
     {
       "path": "mobile-app/tests/persistentConnectionUI.test.mjs",
-      "sha256": "27456be2bd4b6c987b5400498b1a32c3a53a2c82f21f36855c9c0edc583d6ec7"
+      "sha256": "395b65761907df5db214467429e61bc09082c2be210b41cb2a9edb06212be370"
     },
     {
       "path": "mobile-app/tests/deviceKeychain.swift",
@@ -711,7 +711,7 @@
     },
     {
       "path": "mobile-app/tests/receiveOperation.test.mjs",
-      "sha256": "c3c177850a809f8792ac5cae889ec149cfd2b1b121aee0202b0c68042b4567ad"
+      "sha256": "a3a3f71f471e5c582b7816b35133b14fe8fa9cb1d83531dfd8d712d42929e422"
     },
     {
       "path": "mobile-app/tests/deliveryReadiness.test.mjs",
