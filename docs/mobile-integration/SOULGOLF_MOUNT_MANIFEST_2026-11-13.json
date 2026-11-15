@@ -619,7 +619,7 @@
     },
     {
       "path": "mobile-app/tests/strackaTransientPreparation.test.mjs",
-      "sha256": "11771f2ef52c341ae5796eaeb5411829c6e54f2ae580925271c1806f0191c839"
+      "sha256": "bc85ab7f188978a593b2144f98efddba55c7bb7425985702246ca56ec22dbcd2"
     },
     {
       "path": "mobile-app/tests/yogaStudioHero.test.mjs",

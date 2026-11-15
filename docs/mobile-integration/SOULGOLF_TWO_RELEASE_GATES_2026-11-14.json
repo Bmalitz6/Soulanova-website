@@ -1,19 +1,19 @@
 {
-  "updatedAt": "2026-11-15T03:02:40.847822+00:00",
+  "updatedAt": "2026-11-15T03:36:36.068988+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "OPEN_BLOCKED",
-      "sourceCommit": "f8febefa778c8a859c90bd608e1e83d577f45f1b",
+      "sourceCommit": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
       "requestsThisTask": 0,
       "blockingConditions": [
-        "Current account balance and prior actual debit unavailable; owner console figures requested, no balance API documented",
-        "Real installation-bound live device path remains unmounted; existing public endpoint and installed connection UI are synthetic-only",
-        "Fresh exact Otterkill identity and a single immutable detail grant must be produced by that verified path; do not use legacy identity or reset old allowance"
+        "Current actual account credits and prior actual debit unavailable; owner console values requested once",
+        "New source-shaped authenticated device flow and rendered Watch round require physical acceptance; server/fixture/unit evidence is not a device PASS",
+        "Only after those gates: one verified exact Otterkill identity and one <=3-credit combined detail through the mounted bounded path; no retries or reset of prior accounting"
       ],
-      "configuration": "Separate live config reports SETUP_BLOCKED; synthetic service cannot be toggled into provider delivery",
+      "configuration": "Dedicated Development gateway deployed fixture-only; live provider gate closed",
       "renewedOwnerAuthorization": "One auth exchange/free rows5 offset0 search and one exact combined detail <=3 credits, Development only; no repeat approval requested",
       "narrowCleanup": "COMPLETE: obsolete identity file unlinked without reading; empty cache directory rmdir; credentials/permission/prior ledgers untouched",
-      "preparedBoundedWrapper": "developer/soulgolf-delivery/bounded-live-attempt.mjs; NOT mounted or executed against provider",
+      "preparedBoundedWrapper": "Mounted behind independent closed live gate; never executed against provider",
       "liveExecution": {
         "authExchanges": 0,
         "searches": 0,
@@ -42,42 +42,62 @@
         "Watch clear/reachability erased all observation fields",
         "Watch presentation hid hole after observation expiry"
       ],
-      "candidateFix": "Independent synthetic round metadata and End Round protocol; expired/disconnected observation cannot erase static round",
-      "retention": "Only public synthetic round metadata, locally on Watch; no protected provider data/observations/tokens stored",
+      "candidateFix": "Independent public fictional round metadata plus RAM-only source-bound permitted round metadata. Observations expire without ending round. Protected fields expire at original delivery deadline; opaque active-round shell remains.",
+      "retention": "Only public synthetic round persisted. Provider/schema derived metadata RAM-only until original deadline; no raw geometry or auth persisted.",
       "nativeUpdateRequired": false,
-      "physicalFixAcceptance": "NOT_TESTED: iPhone launch blocked by lock; owner unlock required",
+      "physicalFixAcceptance": "NOT_TESTED: installed corrected source; owner physical schema/selected-hole background acceptance requested",
       "nativeUpdateInstalled": true
     }
   },
   "validation": {
-    "jsPassed": 437,
+    "jsPassed": 440,
     "jsFailed": 0,
     "typescript": "PASS",
-    "lint": "PASS",
+    "lint": "PASS zero warnings",
     "watchOSSDKTypecheck": "PASS with existing native compiler warnings",
     "swiftRoundAssertions": 20,
     "swiftPresentationScenarios": 16,
     "swiftLandingPayloadAssertions": 26,
     "signedDevelopmentBuild": "PASS",
     "signedPhoneAndWatchArtifactsIncludeRoundProtocol": true,
-    "boundedLiveFixtureTests": 4
+    "boundedLiveFixtureTests": 4,
+    "iosJavaScriptExport": "PASS",
+    "androidJavaScriptExport": "PASS",
+    "localGatewayTLSFixtureTests": 2,
+    "remoteLinuxGatewayTLSFixtureTests": 2,
+    "permittedRoundAssertions": 11
   },
   "productionChanges": false,
   "realSTRACKADeliveryEnabled": false,
-  "candidateCommit": "e1d197381524e5957278203471108e118f7159ba",
+  "candidateCommit": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
   "nativeExecution": {
     "artifactSignaturesProfiles": "PASS",
-    "authorizedSource": "e1d197381524e5957278203471108e118f7159ba",
+    "authorizedSource": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
     "iPhoneInstallExit": 0,
     "appleWatchInstallExit": 0,
-    "iPhoneLaunchExit": 1,
-    "iPhoneLockPreventedLaunch": true,
-    "appleWatchLaunchExit": 0,
+    "iPhoneLaunchExit": 0,
+    "iPhoneLockPreventedLaunch": false,
+    "appleWatchLaunchExit": 3,
     "appleWatchLockPreventedLaunch": false,
-    "iPhoneProcessRunning": false,
-    "appleWatchProcessRunning": true,
+    "iPhoneProcessRunning": true,
+    "appleWatchProcessRunning": false,
     "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
+    "watchLaunchAutomation": "INCOMPLETE: launch CLI cancelled after 180 seconds; no app/service terminated",
     "watchProcessFollowupQueryExit": 0
   },
-  "physicalTestsThisTask": "NONE; both gates remain OPEN"
+  "physicalTestsThisTask": "Corrected native signed artifacts installed on phone and Watch; iPhone launch/process PASS. Schema delivery and physical Watch rendering/background persistence NOT TESTED. Watch automated launch incomplete.",
+  "developmentDelivery": {
+    "hostname": "https://golf-dev.soulanova.com",
+    "sourceCommit": "7e746bab9a710d73906f41f21c1a5e47fb9d2dd1",
+    "mode": "SCHEMA_FIXTURE plus existing synthetic; live closed",
+    "trustedHTTPS": true,
+    "healthHTTP": 200,
+    "browserOriginDeniedHTTP": 403,
+    "liveDisabledHTTP": 423,
+    "unenrolledSchemaDeniedHTTP": 423,
+    "allResponsesNoStore": true,
+    "providerRequests": 0,
+    "monthlyBaseUSD": 6,
+    "noAdditionalResources": true
+  }
 }
