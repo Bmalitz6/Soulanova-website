@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-15T18:00:32.695898+00:00",
+  "updatedAt": "2026-11-15T18:16:50.889670+00:00",
   "gates": {
     "realOtterkillGeometry": {
       "status": "REAL_DETAIL_DELIVERED_EXPLORE_FIX_IMPLEMENTED_PAYLOAD_EXPIRED",
@@ -102,7 +102,7 @@
     }
   },
   "validation": {
-    "jsPassed": 460,
+    "jsPassed": 461,
     "jsFailed": 0,
     "typescript": "PASS",
     "lint": "PASS zero warnings",
@@ -122,7 +122,8 @@
     "persistentEnrollmentLifecycleTests": "PASS: restart/pairing-window expiry/source/JWT/replay/revoke/expiry + actual UI/offline recovery",
     "identityFailureDiagnostics": "Added locally after failed live search; structural counts only, no raw names/IDs/addresses; not a retrospective diagnosis",
     "identityAliasRegression": "PASS: official/alternative name, five wrong-locality cases, ambiguous distinct IDs denied",
-    "retainedIdentityValidation": "PASS using actual approved business identity diagnostics, no additional provider call"
+    "retainedIdentityValidation": "PASS using actual approved business identity diagnostics, no additional provider call",
+    "finalScopeTLSFixtureTests": 2
   },
   "productionChanges": false,
   "realSTRACKADeliveryEnabled": true,
@@ -200,5 +201,24 @@
     "remainingExecutionGate": "Separate owner authorization and new explicit immutable detail allowance; current paid allowance remains spent",
     "physicalActualGeometryAcceptance": "PENDING, not inferred from fixtures",
     "nativeBuildRequired": false
+  },
+  "finalControlledDetailAuthorization": {
+    "ownerApproved": true,
+    "publicId": "2FYFPX7Z",
+    "maximumCredits": 3,
+    "additionalDetailsAllowed": 1,
+    "searchesAllowed": 0,
+    "retriesAllowed": 0,
+    "imageryElevationAllowed": false,
+    "mobileBaseline": "8b46313",
+    "mobileSourceChangesSinceBaseline": false,
+    "backendPreparedCommit": "227e1de",
+    "attemptScope": "owner-final-detail-2026-11-15-8b46313",
+    "status": "PREPARED_NOT_ENABLED_PENDING_RUNNING_PHONE_PREFLIGHT",
+    "providerCallsThisTask": 0,
+    "metroSourcePreflight": "PASS: real tab/coverage/Watch feedback/publish-before-Watch/deadline code present",
+    "physicalPhoneVersionPreflight": "NOT VERIFIED: zero live inspector targets; owner confirmation requested",
+    "watchForegroundReachabilityPreflight": "PENDING read-only status, no repeat retention/enrollment test",
+    "packagePreparedPrivately": true
   }
 }
