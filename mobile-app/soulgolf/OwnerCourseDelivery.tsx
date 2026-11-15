@@ -32,7 +32,7 @@ export function OwnerCourseDelivery({createConnection,onGroup,received,endRound,
    setGroup(value);setMessage(source==='SCHEMA_FIXTURE'?'Connected · authenticated schema test received. Generated data, not STRACKA.':'Connected · authenticated STRACKA course received.');
    timer.current=setTimeout(()=>{if(valid()){setGroup(null);setMessage('Course-data window expired. Enrollment remains connected; no automatic paid download.');clear();}},Math.max(0,scope.expiresAt-Date.now()));
    const course=value.courses.find(c=>c.tees.some(t=>t.holes.length)),tee=course?.tees.find(t=>t.holes.length),first=tee?.holes[0];
-   if(first&&onGroup){stage='watch';try{const reply=await onGroup(value,first.number,course!.id,tee!.id,valid);if(valid())setMessage('Connected · course received; '+permittedWatchFeedback(reply));}catch{if(valid())setMessage('Connected · course received; Watch delivery failed. No provider retry.');}}
+   if(first&&onGroup){stage='watch';try{const reply=await onGroup(value,first.number,course!.id,tee!.id,valid);if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; '+permittedWatchFeedback(reply));}catch{if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; Watch delivery failed. No provider retry.');}}
   }catch(e){if(valid()){clear();setState(stateFor(e));setMessage(receiveFailure(stage,e));setBusy(false);}}
   finally{if(valid())setBusy(false);}
  };

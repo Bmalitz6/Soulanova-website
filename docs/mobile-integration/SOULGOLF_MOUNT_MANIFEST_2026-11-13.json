@@ -317,7 +317,7 @@
     },
     {
       "path": "mobile-app/soulgolf/OwnerCourseDelivery.tsx",
-      "sha256": "f972afeb99824a7b8d4e3a99c788c30c83888f2ddf8f810b371ef6408235dc0b"
+      "sha256": "a8647b3543fc401655d2e608c85d2cf79319284467b351809e0bac73d8a70b0e"
     },
     {
       "path": "mobile-app/soulgolf/DeliveredCourseView.tsx",
@@ -711,7 +711,7 @@
     },
     {
       "path": "mobile-app/tests/receiveOperation.test.mjs",
-      "sha256": "452569ee31f386b3932f5317b834aef84f78c9faf063931ffb21c14689913efd"
+      "sha256": "a68118e3e128e104bc43a4637f95ae077cbf54315908ec65096137f32596ad3f"
     }
   ],
   "harness": {
