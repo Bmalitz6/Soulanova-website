@@ -6,7 +6,7 @@ test('booking handoff only opens exact approved URL and cannot confirm booking',
 test('actual member host exposes Tee Times and back returns to Explorer without GPS',async()=>{const {mountedGolfHarness,cards,clickCard}=await import('./support/golfMountedHost.mjs');const h=mountedGolfHarness();let host;try{await h.app.flush();clickCard(cards(h.app.tree)[0]);await h.app.flush();host=h.renderer(h.hostComponent(),h.app.tree.props);await host.flush();const n=host.tree.props.children.props;assert.equal(await n.controller.open('tee-times'),true);assert.equal(n.controller.getSnapshot().view,'tee-times');assert.equal(typeof n.renderers.TeeTimes,'function');assert.ok(n.renderers.TeeTimes());n.controller.back();assert.equal(n.controller.getSnapshot().view,'courses');assert.equal(h.calls.nativeGPS,0);}finally{host?.dispose();h.app.dispose();}});
 
 test('actual screen binds Linking; Browse never opens browser; failures classified',async()=>{
- const native={Keyboard:{dismiss(){}},Linking:{_validateURL(url){assert.match(url,/^https:/);},calls:[],async openURL(url){this._validateURL(url);this.calls.push(url);}}};
+ const native={AppState:{addEventListener:()=>({remove(){}})},Keyboard:{dismiss(){}},Linking:{_validateURL(url){assert.match(url,/^https:/);},calls:[],async openURL(url){this._validateURL(url);this.calls.push(url);}}};
  const react={createElement:(type,props,...children)=>({type,props:{...props,children}}),useEffect(){},useRef:v=>({current:v})};
  const ui=new Proxy({},{get:(_,key)=>key==='colors'?{}:key==='s'?{}:key});
  const m={exports:{}};const file='soulgolf/canonical/src/components/TeeTimesScreen.tsx';const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;new Function('require','module','exports',js)(id=>id==='react'?{__esModule:true,default:react,...react}:id==='react-native'?native:id==='./ui'?ui:load(path.resolve(path.dirname(file),id+'.ts')),m,m.exports);
@@ -20,4 +20,15 @@ test('actual screen binds Linking; Browse never opens browser; failures classifi
  native.Linking.openURL=async()=>{throw Error('private native error');};button().props.onPress();await new Promise(r=>setImmediate(r));assert.match(session.error,/could not hand this link to a browser/);assert.doesNotMatch(session.error,/private native/);
  browse();assert.equal(session.error,'');assert.equal(native.Linking.calls.length,1);
  await assert.rejects(openVerifiedBooking('otterkill','https://unapproved.invalid',async()=>{}),e=>e.stage==='validation');
+});
+
+test('actual Nearby action is tap-only, uses selected 50-mile radius and preserves city alternative',async()=>{
+ let lookups=0,searches=0,session,subscriber;
+ const native={AppState:{addEventListener:(_event,fn)=>{subscriber=fn;return{remove(){}};}},Keyboard:{dismiss(){}},Linking:{openURL:async()=>{throw Error('not a booking test');}}};
+ const react={createElement:(type,props,...children)=>({type,props:{...props,children}}),useEffect:fn=>{fn();},useRef:v=>({current:v})};
+ const ui=new Proxy({},{get:(_,key)=>key==='colors'?{}:key==='s'?{}:key});const m={exports:{}};const file='soulgolf/canonical/src/components/TeeTimesScreen.tsx';new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText)(id=>id==='react'?{__esModule:true,default:react,...react}:id==='react-native'?native:id==='./ui'?ui:load(path.resolve(path.dirname(file),id+'.ts')),m,m.exports);
+ session={...m.exports.initialTeeSession(),filters:{...initialFilters(),radiusMiles:50}};
+ const provider={...d,async searchNearby(f,origin,signal){searches++;assert.equal(f.radiusMiles,50);assert.deepEqual(origin,{latitude:40,longitude:-74});assert.equal(signal.aborted,false);return{courses:[],note:'Synthetic empty nearby result'};}};
+ const tree=m.exports.TeeTimesScreen({session,onChange:fn=>{session=fn(session);},provider,onNearby:async()=>{lookups++;subscriber('inactive');return{latitude:40,longitude:-74};},canUseCourse:()=>false,onUseCourse(){},onFindCourse(){}});
+ const nodes=n=>Array.isArray(n)?n.flatMap(nodes):!n||typeof n!=='object'?[]:[n,...nodes(n.props?.children)];assert.equal(lookups,0);assert.equal(searches,0);assert.ok(nodes(tree).find(n=>n.props?.label==='Location or ZIP'));const button=nodes(tree).find(n=>n.props?.title==='Find Courses Near Me');assert.equal(button.props.disabled,false);button.props.onPress();await new Promise(r=>setImmediate(r));assert.equal(lookups,1);assert.equal(searches,1);assert.equal(session.error,'');assert.equal(session.loading,false);assert.equal(session.courses.length,0);
 });

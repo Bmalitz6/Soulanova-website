@@ -1,0 +1,17 @@
+import * as Location from 'expo-location';
+import {AppState} from 'react-native';
+import {foregroundLocationOwnership} from '../ownedLocation';
+import {createNearbyLocation} from './nearbyLocation';
+async function requestNearbyPermission(){
+ const permission=await Location.requestForegroundPermissionsAsync();
+ // iOS permission sheets temporarily make the app inactive. Do not mistake that for leaving SoulGolf.
+ if(AppState.currentState==='inactive')await new Promise<void>(resolve=>{
+  const finish=()=>{clearTimeout(timer);subscription.remove();resolve();};
+  const subscription=AppState.addEventListener('change',state=>{if(state==='active'||state==='background')finish();});
+  const timer=setTimeout(finish,1500);
+ });
+ return permission;
+}
+export function createNativeNearbyLocation(verify:()=>Promise<unknown>,current:()=>boolean){
+ return createNearbyLocation({verify,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:()=>Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced})});
+}

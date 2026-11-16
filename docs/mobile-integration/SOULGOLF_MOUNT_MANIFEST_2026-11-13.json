@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "c9948bcf4ab9da325d87c2986450c6000af11bf27ef7b66ebaea6333704afdb3"
+      "sha256": "20141be4ca31122742755910d21f2f11d1b5e62c4ab99e3866eeee85c7e06b0b"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -358,6 +358,38 @@
     {
       "path": "mobile-app/soulgolf/watchReceipt.ts",
       "sha256": "e42d135ff2b3df4058a5af41b65b261118dec9ae2b3357920fb93f13c1ec4c7f"
+    },
+    {
+      "path": "mobile-app/soulgolf/nearbyLocation.ts",
+      "sha256": "1ac77ac797c374719b69c9d41c498d6d26fb595593e823247fca927bb9869c7b"
+    },
+    {
+      "path": "mobile-app/soulgolf/nearbyNative.ts",
+      "sha256": "886f5a483f44bf50f285049d78dee1cfff5764f921a8138e05fa8a9b9fb07cec"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/components/TeeTimesScreen.tsx",
+      "sha256": "1d45d280dec5c6820d2aa97d3316cbae52764b949391603e9749f645773e86b1"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/data/openGolf.ts",
+      "sha256": "bb26d8c369f3dfce7c1827ea4fac182b2c2d670fd6efc87009b73b48464b8dd2"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/data/zip.ts",
+      "sha256": "b23ecad14c635c77162cf4b3dca068c547f43369478a8e75fbc63ff31cf83a0d"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/data/teeTimes/discovery.ts",
+      "sha256": "a538f887f4ba571c0b26412d1a4f8663175c6a7a429745d1993770db349441a3"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/data/teeTimes/bookingLinks.ts",
+      "sha256": "5fed5b417ddb7aebddcad54c95a88a677103987a63bae3a0ab94cdd69baa70d9"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/domain/teeTimes/types.ts",
+      "sha256": "75f4b9d904fbbc5e8e45a825ae8e5890539cca7271044db4c36ed070ec19d296"
     }
   ],
   "requiredHostFiles": [
@@ -599,7 +631,7 @@
     },
     {
       "path": "mobile-app/tests/support/golfMountedHost.mjs",
-      "sha256": "5fdf02b78123cadab132906164f9890ad486cd5784920d20822336cf52b47fc6"
+      "sha256": "a2567f2d9cb209073aeda0336aa56463ddc933b458dba7f4d2fcec305e1b1fcd"
     },
     {
       "path": "mobile-app/tests/support/soulgolfHostHarness.mjs",
@@ -736,6 +768,14 @@
     {
       "path": "mobile-app/tests/providerResponseMetadata.test.mjs",
       "sha256": "66fba824f2702bfb0e1744a5e6973511810191f6489521c3bb568621f9c6037c"
+    },
+    {
+      "path": "mobile-app/tests/teeTimesNearby.test.mjs",
+      "sha256": "45daf4741754734dca903a620b222ccef190483b75fbe6d988061fc68274aaa5"
+    },
+    {
+      "path": "mobile-app/tests/teeTimesRecovery.test.mjs",
+      "sha256": "e6d6c5ec5626e6d7064e4edde4bffa7cb4bdb76ed811a5aa99272e540dd4dd13"
     }
   ],
   "harness": {
@@ -911,5 +951,17 @@
     ],
     "rootBack": "Programs",
     "secondaryBack": "Course Explorer"
+  },
+  "teeTimesRecovery": {
+    "sourceCommit": "6977686c9b2fde27cc706ca51613ff5ecc202402",
+    "originalFeatureCommit": "2d82744",
+    "adaptations": [
+      "four radii including 50 miles",
+      "one-shot location through existing foreground lease",
+      "no-store requests",
+      "no personal origin retained in result records",
+      "verified booking allowlist unchanged"
+    ],
+    "provider": "existing OpenGolfAPI course search and Zippopotam.us ZIP lookup; no STRACKA access"
   }
 }
