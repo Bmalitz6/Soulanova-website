@@ -369,7 +369,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/TeeTimesScreen.tsx",
-      "sha256": "8606a4954b88f97f11ea3c00ce91cfdc2764677b780ff8559e230614b03895ba"
+      "sha256": "50022b88249852ace8f32cd4f02f4042d11cbbc17a004c0b51c2e334a7149163"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/openGolf.ts",
@@ -393,7 +393,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/TeeTimeActions.tsx",
-      "sha256": "bad434e1dc11c1dedc02a71be70ddcd8cdac5cd3d79386ac0269d4b44f2d383d"
+      "sha256": "0f80f4978fe18d443a6f0059f60f902f4bb5bea17afa78f3d1e05ac2574d3abc"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/teeTimes/courseAccess.ts",
@@ -795,7 +795,7 @@
     },
     {
       "path": "mobile-app/tests/teeTimesCompactCards.test.mjs",
-      "sha256": "c8c1dbb61a6a91d211fb50a383b805f15413adf8d6a00b244fc3789e68287ea6"
+      "sha256": "782481e0ad951771aeec1f4e70ba668e5c5004e3bcc688e1ff98230bea4915af"
     }
   ],
   "harness": {

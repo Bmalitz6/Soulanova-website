@@ -1,5 +1,7 @@
 // Offline RN source gallery; no native/provider actions. Not a physical-device screenshot.
+import{fileURLToPath}from'node:url';
 import fs from 'node:fs';import path from 'node:path';import ts from 'typescript';import{programVisualSource}from'../tests/support/programVisualSource.mjs';
+process.chdir(fileURLToPath(new URL('../',import.meta.url)));
 function load(file){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(id=>load(path.resolve(path.dirname(file),id.replace(/\.ts$/,'')+'.ts')),m,m.exports);return m.exports;}
 const{bookingLinks}=load('soulgolf/canonical/src/data/teeTimes/bookingLinks.ts'),{classifyCourseAccess}=load('soulgolf/canonical/src/data/teeTimes/courseAccess.ts');
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));const flatten=s=>Object.assign({},...[typeof s==='function'?s({pressed:false}):s].flat(Infinity).filter(x=>x&&typeof x==='object'));

@@ -36,7 +36,7 @@ export function TeeTimesScreen({session,onChange,provider,canUseCourse,onUseCour
  {session.searched&&!session.loading&&!session.courses.length&&<View testID="tee-empty"><Text style={s.label}>No matching courses found in this result page.</Text><Note>Try another ZIP/course name, widen the radius, load another page, or browse the limited verified local directory. This does not mean tee times are sold out.</Note></View>}
  {session.courses.map(c=><Card key={c.key} testID={`tee-result-${c.key}`} style={{padding:12,gap:8}}>
  <Text accessibilityRole="header" style={{fontSize:17,lineHeight:22,fontWeight:'700',color:colors.forest}}>{c.name}</Text>
- <Text style={{fontSize:12,color:colors.muted}}>{typeof c.distanceMiles==='number'&&Number.isFinite(c.distanceMiles)&&c.distanceMiles>=0?`${c.distanceMiles.toFixed(1)} mi · approx. straight-line`:'Distance unavailable'}</Text>
+ <Text style={{fontSize:12,color:colors.muted}}>{c.city||'Location unconfirmed'}{c.state?`, ${c.state}`:''} · {typeof c.distanceMiles==='number'&&Number.isFinite(c.distanceMiles)&&c.distanceMiles>=0?`${c.distanceMiles.toFixed(1)} mi · approx. straight-line`:'Distance unavailable'}</Text>
  <TeeTimeActions course={c} onMessage={(message,error)=>onChange(s=>({...s,error:error?message:'',notice:error?'':message}))} details={canUseCourse(c)?<Button title={`Use course for a round · ${c.name}`} secondary onPress={()=>onUseCourse(c)}/>:<Button title={`Find matching course data · ${c.name}`} secondary onPress={()=>onFindCourse(c.name,c.zip)}/>}/>
  </Card>)}
  {session.nextOffset!==undefined&&<Button title="Load more courses" secondary disabled={session.loading} onPress={()=>void search(true)}/>}

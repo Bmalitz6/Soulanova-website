@@ -9,7 +9,7 @@ export function TeeTimeActions({course,onMessage,details}:{course:DiscoveryCours
  // Resolve canonical evidence, not caller-supplied phone/registration properties.
  const access=accessPresentation(course.providerAccess);
  const booking=course.booking&&bookingLinks.find(b=>b.key===course.booking?.key&&b.url===course.booking.url);
- const status=booking?.access==='members'?'Private · member booking':course.source==='course-api'&&course.providerAccess?.kind==='par3'?'Par-3 · access unconfirmed (reported)':course.source==='course-api'&&course.providerAccess?`${access.label} · provider-reported`:booking?.access==='public'?'Public listing · confirm eligibility':'Access unconfirmed';
+ const status=course.source==='course-api'&&course.providerAccess?.kind==='par3'?'Par-3 · access unconfirmed (reported)':course.source==='course-api'&&course.providerAccess?`${access.label} · provider-reported${booking?.access==='members'?' · member booking':''}`:booking?.access==='members'?'Private · member booking':booking?.access==='public'?'Public listing · confirm eligibility':'Access unconfirmed';
  async function act(action:'book'|'register'|'phone'){
   if(!booking)return;onMessage('');
   try{
@@ -29,7 +29,7 @@ export function TeeTimeActions({course,onMessage,details}:{course:DiscoveryCours
   </View>
   {booking&&!booking.registration&&<Text style={[s.note,{fontSize:12}]}>Signup link not verified.</Text>}
   <View style={{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',gap:8}}>
-   {disclosure('Account help','help')}{disclosure('Course Details','details')}
+   {disclosure('Account help','help')}{disclosure('View Course Details','details')}
   </View>
   {expanded==='help'&&<View testID="tee-account-help" style={{gap:6,borderTopWidth:1,borderColor:colors.line,paddingTop:8}}>
    <Text style={s.note}>{booking?.registration?.instructions??'No verified signup page is installed. Use the official booking portal, when available, or ask the course about registration.'}</Text>
