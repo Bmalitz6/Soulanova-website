@@ -23,3 +23,6 @@ Readiness: existing course/tee/hole selection and separate-path renderer accept 
 GO: local fixture/contract preparation. NO-GO: Release1 real mapped GPS/live yardages/real Watch acceptance. Owner-accepted STRACKA licensing/data/delivery/device gate remains open.
 Next authorized action: Session5 commits/reviews sanitized interface and validation evidence; Session3 compares/adapts that committed package locally using fixtures, preserving accepted UI/member scope/expiry. No API call, spending, deployment, native install or service restart authorized by this milestone.
 Canonical incorporation: PENDING coordinator/writer reconciliation; after incorporation append acknowledgment to this pending record rather than deleting historical evidence.
+
+
+INCORPORATED — 2026-11-16T23:06:41Z: existing milestone appended to canonical under shared lock after reconciling Session2 updates. Canonical SHA256 4e73f9c2dc8051af8570fe59ec2da57df03c2044e24a4e6a96b4e3d20f51845f, base 5a7dd0a7e8bd729f7e68a736be260ce47a4142ca6ead91d9fc1f3c444911fe3a. Previous canonical bytes preserved. Receipt history retained. No implementation or tests repeated.
