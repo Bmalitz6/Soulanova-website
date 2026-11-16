@@ -1,7 +1,8 @@
+import type{CourseAccessReport}from'../../data/teeTimes/courseAccess';
 import type{Course}from'../types.ts';
 export type TeeFilters={location:string;courseName:string;date:string;golfers:number;timeRange:'any'|'morning'|'afternoon'|'evening';radiusMiles:5|10|25|50;maxPrice?:number};
 export type BookingLink={key:string;names:string[];name:string;city:string;state:string;zip:string;url:string;officialSource:string;verifiedOn:string;access:'public'|'members';note:string;searchLocalities?:string[];registration?:{label?:'Create a Course Account'|'Create a Booking Account';url:string;kind:'direct'|'login-page';instructions:string;officialSource:string;verifiedOn:string};phone?:{e164:string;display:string;department:'pro-shop'|'club'|'course';officialSource:string;verifiedOn:string};accessNote?:string};
-export type DiscoveryCourse={key:string;name:string;city:string;state:string;zip?:string;course?:Course;booking?:BookingLink;distanceMiles?:number;source:'course-api'|'verified-directory'};
+export type DiscoveryCourse={key:string;name:string;city:string;state:string;zip?:string;providerAccess?:CourseAccessReport;course?:Course;booking?:BookingLink;distanceMiles?:number;source:'course-api'|'verified-directory'};
 export type DiscoveryResult={courses:DiscoveryCourse[];note:string;nextOffset?:number};
 export interface TeeCourseDiscoveryProvider{readonly id:string;search(filters:TeeFilters,signal?:AbortSignal,offset?:number):Promise<DiscoveryResult>;searchNearby?(filters:TeeFilters,origin:{latitude:number;longitude:number},signal?:AbortSignal):Promise<DiscoveryResult>;directory():DiscoveryResult;}
 export type TeeOffer={providerId:string;courseId:string;startsAt:string;timeZone:string;playersAvailable:number;price?:{amount:number;currency:string;basis:'per-player'|'total';feesIncluded:boolean};observedAt:string;reservationUrl:string};

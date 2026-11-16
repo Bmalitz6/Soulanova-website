@@ -1,3 +1,4 @@
+import{reportedCourseAccess}from'./courseAccess';
 import type{SearchInput,SearchResult,Coordinate}from'../../domain/types.ts';
 import type{ZipProvider}from'../zip.ts';
 import{validCoordinate}from'../../domain/golf.ts';
@@ -22,7 +23,7 @@ export class CourseBookingDiscovery implements TeeCourseDiscoveryProvider{
    const origin=nearbyOrigin??(isZip?(await this.zip.lookup(location,signal)).location:undefined);
    const response=await this.courses.search({name:name||undefined,near:origin,radiusMiles:filters.radiusMiles,city:cityMatch?.[1].trim(),state:cityMatch?.[2].toUpperCase(),offset},signal);
    if(signal?.aborted)throw Error('Search cancelled.');
-   const located=response.courses.flatMap(c=>{const distance=courseMiles(c,origin);if(c.demo||!c.name.trim()||origin&&(distance===null||distance>filters.radiusMiles))return[];return[{key:`course:${c.id}`,name:c.name,city:c.city,state:c.state,zip:c.postalCode,course:{...c,discoveryOrigin:undefined},booking:matchedBooking(c),distanceMiles:distance??undefined,source:'course-api' as const}];}).sort((a,b)=>(a.distanceMiles??Infinity)-(b.distanceMiles??Infinity)||a.name.localeCompare(b.name));
+   const located=response.courses.flatMap(c=>{const distance=courseMiles(c,origin);if(c.demo||!c.name.trim()||origin&&(distance===null||distance>filters.radiusMiles))return[];return[{key:`course:${c.id}`,name:c.name,city:c.city,state:c.state,zip:c.postalCode,providerAccess:reportedCourseAccess(c),course:{...c,discoveryOrigin:undefined},booking:matchedBooking(c),distanceMiles:distance??undefined,source:'course-api' as const}];}).sort((a,b)=>(a.distanceMiles??Infinity)-(b.distanceMiles??Infinity)||a.name.localeCompare(b.name));
    const covered=new Set(located.flatMap(c=>c.booking?[c.booking.key]:[]));const extras=offset||origin?[]:curated.filter(c=>!covered.has(c.booking!.key));
    return{courses:[...located,...extras],nextOffset:response.nextOffset,note:`Course discovery only. Date, golfers and time are preferences to confirm externally. ${origin?`Located API results filtered to ${filters.radiusMiles} miles. Distances are approximate straight-line distances to provider-supplied course locations, not driving routes or hole yardages.`:'City/name results have no verified distance or radius guarantee. Use ZIP or Find Courses Near Me for a radius search.'}${response.note?' '+response.note:''}`};
   }catch(e){if(signal?.aborted)throw Error('Search cancelled.');if(curated.length&&!offset&&!nearbyOrigin)return{courses:curated,note:`Live discovery unavailable: ${e instanceof Error?e.message:'provider error'} Showing verified directory matches only; distance/radius and live availability are unavailable.`};throw e;}

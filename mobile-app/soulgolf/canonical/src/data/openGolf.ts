@@ -1,3 +1,5 @@
+import {classifyCourseAccess} from './teeTimes/courseAccess';
+import type {AccessClassifiedCourse} from './teeTimes/courseAccess';
 import { mergeCourseFacts } from './courseFacts.ts';
 import type { Course, CourseProvider, Feature, Geometry, Hole, SearchInput, SearchResult, Tee } from '../domain/types.ts';
 import { validCoordinate } from '../domain/golf.ts';
@@ -12,7 +14,7 @@ export class ProviderError extends Error {
   retryAt?: number;
   constructor(message: string, status = 0, retryAt?: number) { super(message); this.name = 'ProviderError'; this.status = status; this.retryAt = retryAt; }
 }
-export function normalizeCourse(raw: unknown): Course {
+export function normalizeCourse(raw: unknown): AccessClassifiedCourse {
   const c = object(raw);
   if (!text(c.id) || !(text(c.course_name) || text(c.name))) throw new ProviderError('Course data has an unsupported format.');
   const coordinateNumber = (value: unknown) => typeof value === 'number' ? value : typeof value === 'string' && /^[-+]?\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : NaN;
@@ -37,7 +39,7 @@ export function normalizeCourse(raw: unknown): Course {
     return [{ number: number!, strokeIndex: Number.isInteger(stroke) && stroke! >= 1 && stroke! <= 18 ? stroke : undefined, teeYardages: Object.keys(teeYardages).length ? teeYardages : undefined, par: par && Number.isInteger(par) && par >= 3 && par <= 6 ? par : undefined, features: [] }];
   });
   const tees: Tee[] = array(c.tees).map(v => { const t = object(v); return { name: text(t.tee_name) || text(t.name) || text(t.color) || 'Unnamed tee', yardage: num(t.total_yardage) ?? num(t.yardage), rating: num(t.course_rating) ?? num(t.rating), slope: num(t.slope_rating) ?? num(t.slope) }; });
-  return { id: text(c.id), name: text(c.course_name) || text(c.name), city: text(c.city), state: text(c.state), location, locationSource: location ? 'OpenGolfAPI supplied course coordinates' : undefined, address: address || undefined, postalCode: text(c.postal_code) || text(addressObject.postcode) || undefined, website: text(c.website) || undefined, phone: text(c.phone) || undefined, osmRef, holeCount: count && Number.isInteger(count) && count > 0 && count <= 108 ? count : undefined, holes: [...new Map(holes.map(h => [h.number, h])).values()].sort((a, b) => a.number - b.number), tees, source: 'OpenGolfAPI / © OpenStreetMap contributors / ODbL-1.0', demo: false };
+  return { providerAccess:classifyCourseAccess(c), id: text(c.id), name: text(c.course_name) || text(c.name), city: text(c.city), state: text(c.state), location, locationSource: location ? 'OpenGolfAPI supplied course coordinates' : undefined, address: address || undefined, postalCode: text(c.postal_code) || text(addressObject.postcode) || undefined, website: text(c.website) || undefined, phone: text(c.phone) || undefined, osmRef, holeCount: count && Number.isInteger(count) && count > 0 && count <= 108 ? count : undefined, holes: [...new Map(holes.map(h => [h.number, h])).values()].sort((a, b) => a.number - b.number), tees, source: 'OpenGolfAPI / © OpenStreetMap contributors / ODbL-1.0', demo: false };
 }
 function geometryValid(g: Obj): g is Obj & Geometry {
   const point = (v: unknown) => Array.isArray(v) && v.length >= 2 && validCoordinate({ longitude: v[0], latitude: v[1] });

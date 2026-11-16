@@ -373,7 +373,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/openGolf.ts",
-      "sha256": "bb26d8c369f3dfce7c1827ea4fac182b2c2d670fd6efc87009b73b48464b8dd2"
+      "sha256": "6c385bc2d50bef310800c0199573ecf56ae601012340eedd6422e4691ab23416"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/zip.ts",
@@ -381,7 +381,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/teeTimes/discovery.ts",
-      "sha256": "a538f887f4ba571c0b26412d1a4f8663175c6a7a429745d1993770db349441a3"
+      "sha256": "fea4a40bc528eecf565ae9996322b74843b1cd4ffb630147b31ff05f36cd9460"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/teeTimes/bookingLinks.ts",
@@ -389,11 +389,15 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/domain/teeTimes/types.ts",
-      "sha256": "879bdc4b6b1ce49e39fc0a0107dcd9dcc68b5e9986904fe9dec0a7859ee9f4fa"
+      "sha256": "e69f24265dc1e65ea23bef23ac34bf30e611852cc96d330c88a64a5b2bd49b42"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/TeeTimeActions.tsx",
-      "sha256": "803bf19b0a0ea2820dd18429e46df748bb7573d44d4f63e6823303bf60d885d2"
+      "sha256": "dca20d3ff0d95b5273c27bc272369dde2bb4dc4e5ff67c908b3c4ce96f382ffa"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/data/teeTimes/courseAccess.ts",
+      "sha256": "8c7e92fbe141d360eaa6ed9b9c19e41db36223ef03eb4a914a77b5c8b268d760"
     }
   ],
   "requiredHostFiles": [
@@ -635,7 +639,7 @@
     },
     {
       "path": "mobile-app/tests/support/golfMountedHost.mjs",
-      "sha256": "a2567f2d9cb209073aeda0336aa56463ddc933b458dba7f4d2fcec305e1b1fcd"
+      "sha256": "6f2124d15f5aabb75cb140943943cac941f232b8c0add14eec6cf8263911e50a"
     },
     {
       "path": "mobile-app/tests/support/soulgolfHostHarness.mjs",
@@ -784,6 +788,10 @@
     {
       "path": "mobile-app/tests/teeTimesBookingActions.test.mjs",
       "sha256": "0df38752a84103f7a3d016ebcd3ef8e26b8b75a30f1bb571f4e963c06280fdc3"
+    },
+    {
+      "path": "mobile-app/tests/courseAccessClassification.test.mjs",
+      "sha256": "f637aaae52f2c201b85b6ef5b5054e84404101546bf755895f457aa63ec8b85e"
     }
   ],
   "harness": {
