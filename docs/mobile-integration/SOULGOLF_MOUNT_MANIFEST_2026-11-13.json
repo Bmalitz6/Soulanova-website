@@ -369,7 +369,7 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/components/TeeTimesScreen.tsx",
-      "sha256": "1d45d280dec5c6820d2aa97d3316cbae52764b949391603e9749f645773e86b1"
+      "sha256": "51f8599b1f95e60538376e6b7131cbc5529079d89b8bb802a37befc41d174db1"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/openGolf.ts",
@@ -385,11 +385,15 @@
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/data/teeTimes/bookingLinks.ts",
-      "sha256": "5fed5b417ddb7aebddcad54c95a88a677103987a63bae3a0ab94cdd69baa70d9"
+      "sha256": "e4e5f659708986e32ad82dda493eebe62a8559b73615dc0239e84ec506fd487e"
     },
     {
       "path": "mobile-app/soulgolf/canonical/src/domain/teeTimes/types.ts",
-      "sha256": "75f4b9d904fbbc5e8e45a825ae8e5890539cca7271044db4c36ed070ec19d296"
+      "sha256": "e0e74cac4877ac36912c8a74b141c6cd5831389768d8b34976147799ffe8c146"
+    },
+    {
+      "path": "mobile-app/soulgolf/canonical/src/components/TeeTimeActions.tsx",
+      "sha256": "ce52c528dafdb60189d4e1a726c9ba5996d83a2d2d9b1f7c30bb4cbe176dc175"
     }
   ],
   "requiredHostFiles": [
@@ -775,7 +779,11 @@
     },
     {
       "path": "mobile-app/tests/teeTimesRecovery.test.mjs",
-      "sha256": "e6d6c5ec5626e6d7064e4edde4bffa7cb4bdb76ed811a5aa99272e540dd4dd13"
+      "sha256": "c16f2014a2ef9d80397b8b4f0521795e9bbc600dbbb9b85eff2407caa3b2ae98"
+    },
+    {
+      "path": "mobile-app/tests/teeTimesBookingActions.test.mjs",
+      "sha256": "82316defa80097af882a0304b7921c09b857c9f4d49183d58ff004d78af941e0"
     }
   ],
   "harness": {

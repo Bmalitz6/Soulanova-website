@@ -1,9 +1,9 @@
 import React,{useEffect,useRef}from'react';
-import{AppState,Keyboard,Linking,Pressable,Text,View}from'react-native';
+import{AppState,Keyboard,Pressable,Text,View}from'react-native';
 import{Button,Card,colors,Field,Note,s,Title}from'./ui';
 import{localDate,initialFilters,validateFilters}from'../domain/teeTimes/types';
 import type{DiscoveryCourse,TeeCourseDiscoveryProvider,TeeFilters}from'../domain/teeTimes/types';
-import{openVerifiedBooking,BookingHandoffError}from'../data/teeTimes/bookingLinks';
+import{TeeTimeActions}from'./TeeTimeActions';
 export type TeeSession={filters:TeeFilters;courses:DiscoveryCourse[];loading:boolean;searched:boolean;notice:string;error:string;nextOffset?:number};
 export const initialTeeSession=():TeeSession=>({filters:initialFilters(),courses:[],loading:false,searched:false,notice:'',error:''});
 export function TeeTimesScreen({session,onChange,provider,canUseCourse,onUseCourse,onFindCourse,onNearby}:{onNearby?:(signal?:AbortSignal)=>Promise<{latitude:number;longitude:number}>;session:TeeSession;onChange:React.Dispatch<React.SetStateAction<TeeSession>>;provider:TeeCourseDiscoveryProvider;canUseCourse:(c:DiscoveryCourse)=>boolean;onUseCourse:(c:DiscoveryCourse)=>void;onFindCourse:(name:string,zip?:string)=>void}){
@@ -15,10 +15,9 @@ export function TeeTimesScreen({session,onChange,provider,canUseCourse,onUseCour
   catch(e){if(!controller.signal.aborted)onChange(s=>({...s,searched:true,error:e instanceof Error?e.message:'Course discovery unavailable.'}));}
   finally{if(!controller.signal.aborted)onChange(s=>({...s,loading:false}));}
  }
- async function open(course:DiscoveryCourse){if(!course.booking)return;onChange(s=>({...s,error:''}));try{await openVerifiedBooking(course.booking.key,course.booking.url,url=>Linking.openURL(url));onChange(s=>({...s,notice:'Link handed to your browser. Website loading and availability must be checked there. No booking is confirmed in SoulGolf. Enter your date, party size and time preferences on that site.'}));}catch(error){onChange(s=>({...s,error:error instanceof BookingHandoffError?error.message:'SoulGolf could not complete the browser handoff. No booking was made.'}));}}
  const choices=<T extends string|number,>(label:string,items:readonly{value:T;label:string}[],value:T,onPick:(v:T)=>void)=><View style={{gap:5}}><Text style={s.label}>{label}</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{items.map(item=><Pressable key={String(item.value)} accessibilityRole="button" accessibilityLabel={`${label}: ${item.label}`} accessibilityState={{selected:item.value===value}} onPress={()=>onPick(item.value)} style={{minHeight:44,minWidth:50,paddingHorizontal:10,alignItems:'center',justifyContent:'center',borderRadius:7,backgroundColor:value===item.value?colors.forest:'#E6EBDE'}}><Text style={{fontSize:13,color:value===item.value?'white':colors.forest,fontWeight:'600'}}>{item.label}</Text></Pressable>)}</View></View>;
  return<View testID="tee-times-screen" style={{gap:10}}>
- <Title>Find Tee Times</Title><Text style={{fontSize:13,lineHeight:18,color:colors.forest}}>Find courses and open verified reservation pages. Live tee times and prices are not connected.</Text>
+ <Title>Find Tee Times</Title><Text style={s.note}>Course booking accounts are separate from Soulanova. Enter any external credentials only on the official course website. Soulanova never collects or stores them. An online account does not guarantee booking eligibility.</Text><Text style={{fontSize:13,lineHeight:18,color:colors.forest}}>Find courses and open verified reservation pages. Live tee times and prices are not connected.</Text>
  <Button title="Find Courses Near Me" disabled={session.loading||!onNearby} onPress={()=>void search(false,true)}/>
  <Text style={s.note}>Only when tapped: use a one-time location to search OpenGolfAPI. No route tracking or saved location. Prefer not to share location? Enter a city/state or ZIP below.</Text>
  <Field label="Location or ZIP" value={session.filters.location} onChangeText={location=>edit({location})} placeholder="10916 or City, ST"/>
@@ -38,7 +37,7 @@ export function TeeTimesScreen({session,onChange,provider,canUseCourse,onUseCour
  {session.courses.map(c=><Card key={c.key} testID={`tee-result-${c.key}`} style={{padding:12,gap:8}}>
  <Text style={{fontSize:17,fontWeight:'700',color:colors.forest}}>{c.name}</Text><Text style={s.note}>{c.city||'City unavailable'}, {c.state||'State unavailable'}{c.zip?` ${c.zip}`:''}</Text>
  <Text style={{fontSize:12,color:colors.muted}}>{c.distanceMiles===undefined?'Distance unavailable · radius not verified':`${c.distanceMiles.toFixed(1)} mi · approx. straight-line course distance`}{c.source==='verified-directory'?' · Curated official-link directory':''}</Text>
- {c.booking?<><Text style={{fontSize:12,lineHeight:17,color:colors.ink}}>{c.booking.note}</Text><Text style={{fontSize:11,color:colors.muted}}>Published link checked {c.booking.verifiedOn} · {c.booking.access==='members'?'Member access':'External reservations'} · no availability supplied</Text><Button title={`Open official reservations · ${c.name}`} onPress={()=>void open(c)}/></>:<Text style={s.note}>No verified booking link is installed for this course.</Text>}
+ <TeeTimeActions course={c} onMessage={(message,error)=>onChange(s=>({...s,error:error?message:'',notice:error?'':message}))}/>
  {canUseCourse(c)?<Button title={`Use course for a round · ${c.name}`} secondary onPress={()=>onUseCourse(c)}/>:<Button title={`Find matching course data · ${c.name}`} secondary onPress={()=>onFindCourse(c.name,c.zip)}/>}
  </Card>)}
  {session.nextOffset!==undefined&&<Button title="Load more courses" secondary disabled={session.loading} onPress={()=>void search(true)}/>}
