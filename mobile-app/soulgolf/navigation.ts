@@ -1,6 +1,6 @@
 import type { createGolfAuthBoundary, createGolfGPSAdapter } from './integration';
 import type { createGolfPermissionAdapter } from './permissions';
-export type GolfView = 'entry' | 'courses' | 'course' | 'bag' | 'gps';
+export type GolfView = 'entry' | 'courses' | 'course' | 'bag' | 'gps' | 'tee-times';
 export type SyntheticCourseChoice = Readonly<{ id: string; name: string; source: 'synthetic'; expiresAt: number }>;
 export type GolfNavigationSnapshot = Readonly<{ view: GolfView; memberReady: boolean; busy: boolean; selected: SyntheticCourseChoice | null; message: string }>;
 export function createGolfNavigation(options: {
@@ -45,7 +45,7 @@ export function createGolfNavigation(options: {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     verify() { return run(async () => { if(options.initialView === 'courses' && state.view === 'entry'){stack=['courses'];update({view:'courses'});await visible();} }); },
-    open(view: Exclude<GolfView, 'entry' | 'course'>) { return run(async () => { if (!['courses', 'bag', 'gps'].includes(view)) throw Error('Unsupported destination.'); if(options.initialView === 'courses')stack=view==='courses'?['courses']:['courses',view];else if (state.view !== view) stack.push(view); update({ view }); await visible(); }); },
+    open(view: Exclude<GolfView, 'entry' | 'course'>) { return run(async () => { if (!['courses', 'bag', 'gps', 'tee-times'].includes(view)) throw Error('Unsupported destination.'); if(options.initialView === 'courses')stack=view==='courses'?['courses']:['courses',view];else if (state.view !== view) stack.push(view); update({ view }); await visible(); }); },
     selectCourse(choice: SyntheticCourseChoice) {
       return run(async () => {
         if (state.view !== 'courses' || choice.source !== 'synthetic' || !/^DEMO-[A-Za-z0-9-]{1,80}$/.test(choice.id) || !choice.name.trim() || choice.name.length > 120 || !Number.isFinite(choice.expiresAt) || choice.expiresAt <= now() || choice.expiresAt - now() > 600000) throw Error('Only current bounded synthetic selections are enabled.');
