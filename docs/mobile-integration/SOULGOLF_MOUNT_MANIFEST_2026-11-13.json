@@ -17,11 +17,11 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaNavigator.tsx",
-      "sha256": "f6650bee69e1d94c521ee37bb35ac0d7ecb69e7a6c3113d4ee2fdf59f6894996"
+      "sha256": "213e834971e25486436000b2d4226964f6634d0ed63131e71d2f5d5d62a37639"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "7bc546db9733fff53b77e7103b5847cbeba4126d07c8c773dbe4a45b0be2f7c3"
+      "sha256": "032755391d23dbf944d2800be8cd76328ba178cce51885b8befee58d4ac01ebf"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -157,7 +157,7 @@
     },
     {
       "path": "mobile-app/soulgolf/navigation.ts",
-      "sha256": "5919ca7ab5e12580fca282900f4ad7d68bacd54a4192ab3f5dc4025500a97ee6"
+      "sha256": "63e7643ad45b5ae8f141365b9284299f75d79a31be9e725e4460c84a8605f9d3"
     },
     {
       "path": "mobile-app/soulgolf/ownerPreview.ts",
@@ -185,7 +185,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfClubhouse.tsx",
-      "sha256": "493342ed2060ec2144a09b4c5c1cf8c6134b570150b225d5570c61a5677ca54f"
+      "sha256": "2c881036b4ef1298a25c07fb775fa076405b72f47d02502f136e37553b797d76"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfCourseSelection.tsx",
@@ -635,7 +635,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfNavigatorUI.test.mjs",
-      "sha256": "fa129263a92219dbe4cf4c4c2d3a3fcb6d11745911de1ded1b2380570795254d"
+      "sha256": "409e7461b313d359919899178b0bc9142ff21c2a674e0d044619605b7511ed66"
     },
     {
       "path": "mobile-app/tests/soulgolfPinnedManifest.test.mjs",
@@ -647,7 +647,7 @@
     },
     {
       "path": "mobile-app/tests/support/golfMountedHost.mjs",
-      "sha256": "66864315a41337650628f2802f3e47fa0fb73cfd7db30454517c3d42097e7af0"
+      "sha256": "ae35ba435fd8f08eaec38df2a5c1706013f8e3653ccda5b20791fb8eb0664643"
     },
     {
       "path": "mobile-app/tests/support/soulgolfHostHarness.mjs",
@@ -663,7 +663,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfOSMRestoration.test.mjs",
-      "sha256": "4fd68b6b197025431dc8fef1f864d8373d8c234c04b95b061c4ea72941013c18"
+      "sha256": "4dc72450e90cd13774c9ded90aa2a895b07a86885eb791a456d542df64829eb0"
     },
     {
       "path": "mobile-app/tests/golfWatchLanding.swift",
@@ -671,7 +671,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfDirectEntry.test.mjs",
-      "sha256": "18eedbeb912a57abeb614b07c22a008331f8bd43bc9c77336bc0178dccc8a926"
+      "sha256": "b5f0819689ffa1a9c6d2c134c9f0397e5ff8d038e96b6b6a4543946fb4b04dba"
     },
     {
       "path": "mobile-app/tests/soulgolfPanelScroll.test.mjs",
@@ -767,7 +767,7 @@
     },
     {
       "path": "mobile-app/tests/deliveredExplore.test.mjs",
-      "sha256": "214843827988285d210493e55a0c8f7577fb26aaa0bf71e11fb791c96c556a17"
+      "sha256": "2173ae2510c7663c31897f95372b050c747e9f65e476de292ab8327e2a83b141"
     },
     {
       "path": "mobile-app/tests/receiveOperation.test.mjs",
@@ -791,7 +791,7 @@
     },
     {
       "path": "mobile-app/tests/teeTimesRecovery.test.mjs",
-      "sha256": "6cd00d508593141ed3de43bec957d293b8d8984fbf4bc70eb3e740147f22bff7"
+      "sha256": "b5034ccbff243a1f702086779685eca5c754e4a4d1605f00f5169b93d3d70b5f"
     },
     {
       "path": "mobile-app/tests/teeTimesBookingActions.test.mjs",
@@ -807,7 +807,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfPremiumNavigation.test.mjs",
-      "sha256": "ea09917617cef184a52be0efee8a83b71ad1330b1249502a17f10ba0a35d5b51"
+      "sha256": "7b13b3ef32b7f349c2f8550b6cfb05a78e90edd0bcfe3dca1499d6905272de37"
     }
   ],
   "harness": {
