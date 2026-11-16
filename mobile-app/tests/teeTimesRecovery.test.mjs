@@ -8,7 +8,7 @@ test('actual member host exposes Tee Times and back returns to Explorer without 
 
 test('actual screen binds Linking; Browse never opens browser; failures classified',async()=>{
  const native={AppState:{addEventListener:()=>({remove(){}})},Keyboard:{dismiss(){}},Linking:{_validateURL(url){assert.match(url,/^https:/);},calls:[],async openURL(url){this._validateURL(url);this.calls.push(url);}}};
- const react={createElement:(type,props,...children)=>({type,props:{...props,children}}),useEffect(){},useRef:v=>({current:v})};
+ const react={useState:value=>[value,()=>{}],createElement:(type,props,...children)=>({type,props:{...props,children}}),useEffect(){},useRef:v=>({current:v})};
  const ui=new Proxy({},{get:(_,key)=>key==='colors'?{}:key==='s'?{}:key});
  const m={exports:{}};const file='soulgolf/canonical/src/components/TeeTimesScreen.tsx';const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;new Function('require','module','exports',js)(id=>id==='react'?{__esModule:true,default:react,...react}:id==='react-native'?native:id==='./ui'?ui:id==='./TeeTimeActions'?actionsModule(native,react,ui):load(path.resolve(path.dirname(file),id+'.ts')),m,m.exports);
  const {TeeTimesScreen,initialTeeSession}=m.exports;let session=initialTeeSession();const change=fn=>{session=fn(session);};const render=()=>TeeTimesScreen({session,onChange:change,provider:d,canUseCourse:()=>false,onUseCourse(){},onFindCourse(){}});
@@ -26,7 +26,7 @@ test('actual screen binds Linking; Browse never opens browser; failures classifi
 test('actual Nearby action is tap-only, uses selected 50-mile radius and preserves city alternative',async()=>{
  let lookups=0,searches=0,session,subscriber;
  const native={AppState:{addEventListener:(_event,fn)=>{subscriber=fn;return{remove(){}};}},Keyboard:{dismiss(){}},Linking:{openURL:async()=>{throw Error('not a booking test');}}};
- const react={createElement:(type,props,...children)=>({type,props:{...props,children}}),useEffect:fn=>{fn();},useRef:v=>({current:v})};
+ const react={useState:value=>[value,()=>{}],createElement:(type,props,...children)=>({type,props:{...props,children}}),useEffect:fn=>{fn();},useRef:v=>({current:v})};
  const ui=new Proxy({},{get:(_,key)=>key==='colors'?{}:key==='s'?{}:key});const m={exports:{}};const file='soulgolf/canonical/src/components/TeeTimesScreen.tsx';new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText)(id=>id==='react'?{__esModule:true,default:react,...react}:id==='react-native'?native:id==='./ui'?ui:id==='./TeeTimeActions'?actionsModule(native,react,ui):load(path.resolve(path.dirname(file),id+'.ts')),m,m.exports);
  session={...m.exports.initialTeeSession(),filters:{...initialFilters(),radiusMiles:50}};
  const provider={...d,async searchNearby(f,origin,signal){searches++;assert.equal(f.radiusMiles,50);assert.deepEqual(origin,{latitude:40,longitude:-74});assert.equal(signal.aborted,false);return{courses:[],note:'Synthetic empty nearby result'};}};
