@@ -1,7 +1,7 @@
 import {colors,radii,typography,spacing,minimumTouch} from '../design/tokens';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-export type SoulGolfSection = 'courses' | 'bag' | 'gps' | 'tee-times';
+export type SoulGolfSection = 'courses' | 'bag' | 'gps' | 'tee-times' | 'rounds' | 'stats';
 export interface SoulGolfBetaEntryProps {
   syntheticOnly?: boolean;
   clubhouse?: React.ReactNode;
@@ -22,11 +22,12 @@ export function SoulGolfBetaEntry({ memberVerified, privateBetaAvailable, onChoo
     <Text style={styles.detail}>{clubhouse?'STRACKA downloads and licensed caching are disabled. Bag changes stay in this screen session; no cloud sync.':'Real course maps, paid course downloads and licensed offline caching are not enabled. Local bag storage is not encrypted cloud storage.'}</Text>
   </ScrollView>;
 }
-export function SoulGolfCanonicalPanel({ title, children, onBack, scrollContent = true, header, navigation, backLabel = 'Back to SoulGolf Beta', backText = '← SoulGolf · Beta' }: { title: string; children: React.ReactNode; onBack: () => void; scrollContent?: boolean; header?: React.ReactNode; navigation?: React.ReactNode; backLabel?: string; backText?: string }) {
+export function SoulGolfCanonicalPanel({ title, children, onBack, scrollContent = true, header, navigation, backLabel = 'Back to SoulGolf Beta', backText = '← SoulGolf · Beta', bottomNavigation }: { title: string; children: React.ReactNode; onBack: () => void; scrollContent?: boolean; header?: React.ReactNode; navigation?: React.ReactNode; backLabel?: string; backText?: string;bottomNavigation?:React.ReactNode }) {
   return <View style={styles.panel}>
     <View style={styles.toolbar}><Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={styles.back}><Text style={styles.link}>{backText}</Text></Pressable>{navigation}</View>
     {header ?? <Text accessibilityRole="header" style={styles.cardTitle}>{title}</Text>}
     {scrollContent?<ScrollView testID="soulgolf-panel-scroll" style={styles.panelScroll} contentContainerStyle={styles.panelContent} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" nestedScrollEnabled>{children}</ScrollView>:<View style={styles.panelScroll}>{children}</View>}
+    {bottomNavigation}
   </View>;
 }
 const styles = StyleSheet.create({ page: { padding: spacing.lg, paddingBottom: 40, gap: spacing.md, backgroundColor: colors.canvas }, panelScroll: { flex: 1, minHeight: 0 }, panelContent: { paddingBottom: 48, gap: 12 }, toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, flexWrap: 'wrap' }, panel: { flex: 1, padding: spacing.sm, gap: spacing.xs, backgroundColor: colors.canvas }, heading: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12 }, title: { fontSize: 32, fontWeight: '700', color: '#173238' }, badge: { color: colors.teal, fontWeight: '700', backgroundColor: '#E1EEE9', padding: 8, borderRadius: 12 }, intro: { fontSize: 18, color: '#173238' }, notice: { fontSize: 16, lineHeight: 24, color: '#173238' }, back: { minHeight: minimumTouch, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 8 }, link: { color: colors.teal, fontSize: 12, fontWeight: '600' }, card: { padding: 20, minHeight: 96, borderRadius: radii.card, backgroundColor: colors.surface, gap: 8 }, cardTitle: { fontSize: 20, color: '#173238', fontWeight: '600' }, detail: { ...typography.body, color: colors.muted }, disabled: { opacity: 0.65 } });
