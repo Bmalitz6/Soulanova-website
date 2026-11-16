@@ -2308,3 +2308,14 @@ Validation:527/527 source JavaScript tests PASS, zero failed/skipped; TypeScript
 Actual8084 iOS bundleHTTP200 confirms full Dashboard tiles, defaultHome, active summary, bottom-navigation module and separateDevelopment gate plus compactTeeTimes markers. Same listenerPID21941; no service restart, native build/install, provider call/credits, Production, membership/billing or other-session service changes. Only scoped Golf files/tests delivered; unrelated premium dirty changes retained. Sanitized receipt `mobile-app/docs/mobile-integration/SOULGOLF_FULL_DASHBOARD_DELIVERY_2026-11-16.json`.
 
 Owner physical acceptance PENDING: Reload existing premium8084 app, return to Soulanova Programs and open SoulGolf. Confirm original photographic hero + six-tile Dashboard + bottom tabs; no STRACKA test form as default. Select existing fictional course/hole, returnHome and check honest SIMULATED active summary/Resume. End Round should clear it. No new provider request, re-pairing, booking, call or native installation is needed. Existing real-course geometry/Watch data-coverage gates remain open and unchanged.
+
+
+## Session 3 — OWNER APPROVAL: original premium SoulGolf Home — November 16, 2026
+
+**Premium Home visual acceptance: PASS — owner-observed physical iPhone verification.** Owner formally approved the restored original premium SoulGolf Home. Approved baseline: implementation `06bf62d`, premium Metro8084 delivery `df28c46`, preceding handoff `2fae396`. This owner confirmation closes the premium Home visual-acceptance item previously marked pending; it is not an automated security proof or a new GPS/Watch acceptance result.
+
+Preserve the photographic hero, six dashboard tiles, active-round summary presentation, Course Maps card, bottom navigation and owner-approved compact Tee Times experience. Future STRACKA GPS integration must retain this accepted member-facing design. Development/review/provider/credit/testing controls must remain separate from member screens and must not override the premium Home route.
+
+**Session 5 owns the independent STRACKA GPS retest.** This approval does not establish real geometry, live yardage or new Watch delivery results and does not authorize Session 3 to perform that retest. Existing source, authentication, privacy, retention, GPS ownership and provider-credit gates remain intact.
+
+Documentation-only update. No application code, media, configuration, Production, services, Metro processes or other sessions' worktrees changed. No deployment, restart, redesign or provider request performed. Prior validation evidence retained; no regression rerun needed for this additive approval record.
