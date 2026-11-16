@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 let source = fs.readFileSync(new URL('../soulgolf/SoulGolfBetaEntry.tsx', import.meta.url), 'utf8');
+source=source.replace("import {colors,radii,typography,spacing,minimumTouch} from '../design/tokens';","const colors={canvas:'#F7F8F5',teal:'#086B63',surface:'#fff',muted:'#52685D'},radii={card:20},typography={body:{fontSize:14,lineHeight:21}},spacing={lg:16,md:12,sm:8,xs:4},minimumTouch=44;");
 source = source.replace("from 'react';", `from ${JSON.stringify(pathToFileURL(require.resolve('react')).href)};`).replace("import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';", "const Pressable='Pressable', ScrollView='ScrollView', Text='Text', View='View', StyleSheet={create:x=>x};");
 const { SoulGolfCanonicalPanel } = await import('data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React}}).outputText).toString('base64'));
 test('Bag host retains a bounded native scroll viewport with keyboard dismissed and all rows/confirmation in scroll content', () => {
