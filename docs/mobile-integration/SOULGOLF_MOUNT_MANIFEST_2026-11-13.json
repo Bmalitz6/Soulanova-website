@@ -659,7 +659,7 @@
     },
     {
       "path": "mobile-app/tests/secureDelivery.test.mjs",
-      "sha256": "cab19e7ee904aee1a5ac8c11f9d420523f4feb177c224e69765663db8d5563cd"
+      "sha256": "416b951b2b0b0be2aff61367c007c9fb8316a2b58a7bc518d190020c2bb5ef41"
     },
     {
       "path": "mobile-app/tests/transientNative.swift",
@@ -731,7 +731,7 @@
     },
     {
       "path": "mobile-app/tests/realGeometryVerification.test.mjs",
-      "sha256": "53343884c28e34e7232149ab695f9787410ce70e942b90613117314ebd7d0e55"
+      "sha256": "941fe29bebd1cc4cf68d51ef245d8cec3bba112a33e65de849438ef4fe1d8e4c"
     },
     {
       "path": "mobile-app/tests/providerResponseMetadata.test.mjs",
