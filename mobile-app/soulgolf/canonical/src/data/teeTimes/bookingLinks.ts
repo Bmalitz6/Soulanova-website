@@ -14,4 +14,11 @@ export function matchedBooking(course:Course):BookingLink|undefined{
  return candidates.length===1?candidates[0]:undefined;
 }
 export function verifiedBookingURL(key:string,url:string){const record=bookingLinks.find(b=>b.key===key);if(!record||url!==record.url)throw Error('No verified reservation link is available for this course.');const u=new URL(url);if(u.protocol!=='https:'||u.username||u.password)throw Error('Invalid external reservation link.');return record.url;}
-export async function openVerifiedBooking(key:string,url:string,open:(url:string)=>Promise<unknown>){const approved=verifiedBookingURL(key,url);await open(approved);return{status:'external-page-opened' as const,bookingConfirmed:false as const};}
+export class BookingHandoffError extends Error {
+ constructor(public readonly stage:'validation'|'browser'){super(stage==='validation'?'Reservation link validation failed in SoulGolf. No browser was opened.':'Your device could not hand this link to a browser. The reservation website was not verified; this is not evidence that it is down.');this.name='BookingHandoffError';}
+}
+export async function openVerifiedBooking(key:string,url:string,open:(url:string)=>Promise<unknown>){
+ let approved:string;try{approved=verifiedBookingURL(key,url);}catch{throw new BookingHandoffError('validation');}
+ try{await open(approved);}catch{throw new BookingHandoffError('browser');}
+ return{status:'external-page-opened' as const,bookingConfirmed:false as const};
+}
