@@ -422,6 +422,10 @@
     {
       "path": "mobile-app/soulgolf/restored/Dashboard.tsx",
       "sha256": "d0864a738660fc98816647b4d5a3b0d8c9448568703f92c20e64071ea2ef4e12"
+    },
+    {
+      "path": "mobile-app/soulgolf/releaseIntegrationReadiness.ts",
+      "sha256": "21a299a354c51576637e0daad7a9983b3af22b7a012c2500a81006b4518363a3"
     }
   ],
   "requiredHostFiles": [
@@ -824,6 +828,10 @@
     {
       "path": "mobile-app/tests/soulgolfPremiumNavigation.test.mjs",
       "sha256": "9d4a6f655f6d94da6b890025045c72f886cf21aebe28068efbd87fead219836c"
+    },
+    {
+      "path": "mobile-app/tests/golfReleaseIntegration.test.mjs",
+      "sha256": "535e31a2be5e3652694adc52d6bfc2602eb782c7b8cc8c62754563828dcc88da"
     }
   ],
   "harness": {
