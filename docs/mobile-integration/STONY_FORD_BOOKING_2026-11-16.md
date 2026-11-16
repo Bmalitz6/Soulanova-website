@@ -1,0 +1,14 @@
+# Stony Ford public booking — November16, 2026
+Owner-observed Otterkill booking and phone links PASS recorded; its portal requires member login. This does not establish registration or public access there.
+
+Stony Ford added to reviewed registry: exact https://www.chronogolf.com/club/stony-ford-golf-course and county-listed telephone845-457-4949 (tel:+18454574949), labeled Book a Tee Time and Call Course. No other booking URLs changed.
+
+Sources: official county tee-time page https://www.orangecountyny.gov/1636/Stony-Ford-Hickory-Hill-Golf-Tee-Times links Stony Ford county page https://www.orangecountyny.gov/1489/Stony-Ford-Golf-Course. Owner verified the public booking destination/phone; Chronogolf's course page independently identifies Stony Ford, Campbell HallNY10916 and matching telephone. No membership requirement invented.
+
+Registration: provider help https://support.chronogolf.com/hc/en-ca/articles/360000217859-Registering-for-an-account confirms golfer Sign up menu then email verification. Create a Booking Account opens the same verified Stony Ford course portal, with instructions to use golfer Sign up, not unrelated Ad Center signup. No separate signup route, returnURL or account endpoint invented. Existing Chronogolf users can use existing login. No account created or email/password entered; physical golfer signup/form navigation remains pending. Generic Chronogolf /register page was inspected read-only but is not used as an inferred course-specific route.
+
+One bounded existing free OpenGolfAPI search verified its current Stony Ford record has exact name Stony Ford Golf Course, city Montgomery, stateNY, no postalCode. Chronogolf identifies Campbell Hall. Registry includes only this record's reviewed Montgomery locality alias alongside Campbell Hall; exact name/state and existing ZIP checks preserved. Tests reject other towns/states, conflicting ZIP, lookalike names and demo records. No fictitious coordinates or new provider integration.
+
+Tests:18 focused course/nearby/action tests passed; full508/508 JS passed; TypeScript/focused lint clean. Existing directory count becomes4; original three destinations retained. Bound iOS browser/Phone handlers unchanged, no native code/dependency changes. No STRACKA requests/credits, bookings, registrations, calls, Production or service changes.
+
+Acceptance after8084 delivery: existing premium app Reload > SoulGolf > Tee Times > search Stony Ford or Nearby (directory fallback also available). Book a Tee Time must open the Stony Ford Chronogolf page; view only, no reservation. Create a Booking Account opens same portal; inspect golfer menu Sign up and email-verification guidance without submitting. Call Course should show845-457-4949 in Phone confirmation; cancel without calling. Existing filters/results return unchanged. Physical Stony Ford acceptance NOT TESTED.

@@ -20,7 +20,7 @@ export function TeeTimeActions({course,onMessage}:{course:DiscoveryCourse;onMess
   <Text style={s.note}>{booking.accessNote??'Confirm course access and booking requirements directly.'}</Text>
   {button('Book a Tee Time','book')}
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>
-   {booking.registration&&button('Create a Course Account','register',true)}
+   {booking.registration&&button(booking.registration.label??'Create a Course Account','register',true)}
    {booking.phone&&button(booking.phone.department==='pro-shop'?'Call Pro Shop':booking.phone.department==='club'?'Call Club':'Call Course','phone',true)}
   </View>
   {booking.registration?<Text style={s.note}>{booking.registration.instructions}</Text>:<Text style={s.note}>Self-registration is not verified. Use the official booking page for account options, or ask the course.</Text>}
