@@ -11,11 +11,13 @@ Session5 confirmed directly against committed19ffb90,9270911/associationSHA48c52
 - Current normalized DTO has no authoritative par, selected-tee yardage or GPS target. All greenTargets/liveDistances/frontCenterBack capabilities remainfalse. No shape centroid, boundary edge or reference-coordinate fallback may become a target.
 - Both paid allowances remain consumed and the licensed payload expired. No existing source/grant is revived by the satellite approval. No requests or new grants are issued in this milestone.
 
-## Minimal agreed seam, awaiting Session5's committed richer contract
+## Minimal agreed seam; committed proposal is not live authority
 
 Use a separate optional facts/targets sidecar, not a relaxed HoleOutlinesV1. Bind exact publicId/source layout index+actual layout ID/source holeId+declared hole number, member/installation/grant, source identity, fetchedAt and original displayUntil. Native verified source/units/semantics and explicit capability authority are required. An unsigned JavaScript sidecar cannot lift currentfalse capabilities.
 
 Par must be an actually returned positive integer. Selected-tee yardage requires a real tee identifier, same-course/layout/hole membership and documented units; generic rawhole.yardage is insufficient. A front/center/back target requires its actual associated documented marker role, coordinate evidence and permitted freshness; source traces or arbitrary reference points are not target geometry. Missing fields remain unavailable. Existing shared GPS lease/fix validation must precede any measured distance display. No Watch polygon transport is added.
+
+Reviewed Session5 boundary proposal **5ce0a10574534081a68dfe5e3bd5b827c39f66be**, source-file SHA-256 `d0d93fbefddcda33dc6703c6ba2fe09a229b2f8fa94e0acf7654b00ad6592143`. It supplies `HoleSupplementCandidateV1` as `offline-review-only`, not a signed native capability extension, populated provider response or activation-ready live interface. No live fields are integrated on that basis.
 
 Session5 owns source interpretation/committed schema and signed native authority; Session3 consumes the reviewed interface in the approved satellite map. Session3 requested the precise committed type/contract before implementation, without live activation, another provider call, service change or policy signing. A reviewed OpenGolf discovery-record→STRACKApublicId association must be established; never guess by name/proximity. Camera fit remains original coordinate fit/north-up until actual trusted playing endpoints justify orientation. Raw source and derived source camera/facts/targets preserve the original expiry and lifecycle clearing.
 
@@ -27,4 +29,4 @@ Owner design references remain the previously supplied Golfshot/GolfLogix screen
 
 ## Next authorized action
 
-Review Session5's committed facts/target association contract, then implement only its safely validated offline integration in isolation. Do not change the approved running candidate or discovery, sign/activate a new capability, retrieve expired data or consume credits. Actual live population and physical36-hole acceptance need verified source evidence and a separately authorized fresh provider delivery. No new spending approval is requested by this document.
+The committed offline proposal has been reviewed. Await actual coordinate/marker/tee/unit evidence and a reviewed native facts/target capability contract before populating the app. Any later implementation must preserve the exact approved source baseline and existing discovery. Do not change the approved running candidate or discovery, sign/activate a new capability, retrieve expired data or consume credits. Actual live population and physical36-hole acceptance need verified source evidence and a separately authorized fresh provider delivery. No new spending approval is requested by this document.
