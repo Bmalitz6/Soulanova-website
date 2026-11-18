@@ -1,0 +1,35 @@
+{
+  "recordedAtUTC": "2026-11-18T21:45:16.268794+00:00",
+  "approvedInstalledBaseline": "4569af8a5bb687925f6392fb242c5d1dd4c11d42",
+  "status": "ISOLATED_HOLE_FIRST_UI_CANDIDATE_NOT_DELIVERED",
+  "defaultView": "individual-hole",
+  "initialHole": 1,
+  "overview": "EXPLICIT_OPTION_ONLY",
+  "teeToGreenCameraMath": "PASS_INTERNAL_CHECKS_ONLY",
+  "liveOrientationReferences": "NOT_CONNECTED; reviewed native reference pair unavailable",
+  "holeImagery": "NO LIVE SOURCE ACTIVATED",
+  "gpsParYardageClubValues": "UNAVAILABLE_NOT_FABRICATED",
+  "sourceReconciliationCommit": "4c15139",
+  "providedStonyHole1Images": "PRIVATELY_INSPECTED_IN_PLACE; not copied into app/Git/Metro",
+  "validation": {
+    "javascriptPassed": 618,
+    "javascriptFailed": 0,
+    "javascriptSkipped": 0,
+    "typescript": "PASS",
+    "lint": "PASS",
+    "iosAndroidExports": "PASS"
+  },
+  "physicalHole1Acceptance": "NOT_TESTED",
+  "twoCourse36HoleAcceptance": "OPEN",
+  "runningMetro": {
+    "port": 8086,
+    "pid": 30564,
+    "sourceCommit": "4569af8",
+    "restarted": false
+  },
+  "providerCalls": 0,
+  "creditsSpent": 0,
+  "newNativeInstall": false,
+  "productionChanges": false,
+  "watchSourceChanged": false
+}

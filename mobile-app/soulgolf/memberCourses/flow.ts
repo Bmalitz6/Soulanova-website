@@ -25,8 +25,11 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
   async preview(course:DiscoveryCourse){
    if(state.busy||!current()||!state.results.includes(course))return false;
    const revision=++generation;try{await verify();if(revision!==generation)return false;
-    const same=state.selected===course;if(!same)clearMap();
-    update({view:'satellite',selected:course,map:same?state.map:null,hidden:false,message:''});return true;
+    const same=state.selected===course;let reusable=same?state.map:null;
+    if(!same)clearMap();
+    // A course selection always starts Hole 1, even if a valid RAM session previously showed another hole.
+    if(reusable&&!reusable.selectHole(1)){clearMap();reusable=null;}
+    update({view:'satellite',selected:course,map:reusable,hidden:false,message:''});return true;
    }catch{return false;}
   },
   async open(course:DiscoveryCourse){

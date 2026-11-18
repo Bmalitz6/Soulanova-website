@@ -1,7 +1,7 @@
 import type {HoleOutlinesV1,NamedCoordinate} from '../outlinesV1/contract';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 export type MapPoint=Readonly<NamedCoordinate>;
-export type SatelliteCamera=Readonly<{center:MapPoint;zoom:number;heading:0;pitch:0;altitude:number}>;
+export type SatelliteCamera=Readonly<{center:MapPoint;zoom:number;heading:number;pitch:0;altitude:number}>;
 const valid=(p:MapPoint)=>Number.isFinite(p.latitude)&&Math.abs(p.latitude)<=85&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180;
 // Pure camera fit, not a distance or target calculation. North-up until associated tee/green evidence exists.
 export function fitSatelliteCamera(points:readonly MapPoint[],width:number,height:number):SatelliteCamera|null{
@@ -31,4 +31,21 @@ export function satelliteHole(dto:HoleOutlinesV1|null,now:number,width:number,he
  if(chains.length>2000||chains.some(c=>c.points.length<2||c.points.length>256||c.points.some(p=>!valid(p)||p.latitude<b.south||p.latitude>b.north||p.longitude<b.west||p.longitude>b.east)))return empty('Hole coordinates failed validation.');
  const camera=fitSatelliteCamera(chains.flatMap(c=>c.points),width,height);if(!camera)return empty('No supported hole outlines were supplied.');
  return{camera,chains,reason:''};
+}
+
+// Geometry math only: callers must establish actual endpoint roles, source binding and datum first.
+// No trace centroid/first/last fallback. This function grants no native target or GPS authority.
+export function fitTeeToGreenCamera(points:readonly MapPoint[],tee:MapPoint,green:MapPoint,width:number,height:number):SatelliteCamera|null{
+ if(!valid(tee)||!valid(green)||tee.latitude===green.latitude&&tee.longitude===green.longitude)return null;
+ const all=[...points,tee,green],north=fitSatelliteCamera(all,width,height);if(!north)return null;
+ const rad=Math.PI/180,merc=(lat:number)=>Math.log(Math.tan(Math.PI/4+lat*rad/2))/(2*Math.PI);
+ // Display rotation in the basemap projection, not a surveyed bearing or a measured range.
+ const heading=(Math.atan2((green.longitude-tee.longitude)/360,merc(green.latitude)-merc(tee.latitude))/rad+360)%360;
+ const cos=Math.cos(heading*rad),sin=Math.sin(heading*rad);
+ const originX=north.center.longitude/360,originY=merc(north.center.latitude);
+ let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
+ for(const p of all){const x=p.longitude/360-originX,y=merc(p.latitude)-originY,rx=x*cos-y*sin,ry=x*sin+y*cos;left=Math.min(left,rx);right=Math.max(right,rx);bottom=Math.min(bottom,ry);top=Math.max(top,ry);}
+ const rx=(left+right)/2,ry=(bottom+top)/2;
+ const zoom=Math.max(3,Math.min(20,Math.log2(Math.min((width-48)/(256*Math.max(right-left,1e-7)),(height-64)/(256*Math.max(top-bottom,1e-7))))));
+ return{center:{longitude:(originX+rx*cos+ry*sin)*360,latitude:(2*Math.atan(Math.exp((originY-rx*sin+ry*cos)*2*Math.PI))-Math.PI/2)/rad},zoom,heading,pitch:0,altitude:1000};
 }
