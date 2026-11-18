@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import {AppState} from 'react-native';
 import {foregroundLocationOwnership} from '../ownedLocation';
+import {createCourseFix} from './completeCourse/location';
 import {createNearbyLocation} from './nearbyLocation';
 async function requestNearbyPermission(){
  const permission=await Location.requestForegroundPermissionsAsync();
@@ -14,4 +15,9 @@ async function requestNearbyPermission(){
 }
 export function createNativeNearbyLocation(verify:()=>Promise<unknown>,current:()=>boolean){
  return createNearbyLocation({verify,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:()=>Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced})});
+}
+
+// Same shared lease and existing foreground permission flow, stricter fresh-fix acceptance for ranges.
+export function createNativeCourseFix(verify:()=>Promise<unknown>,current:()=>boolean){
+ return createCourseFix({verify,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:()=>Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High})});
 }

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A10500000000000000000001 /* SoulGolfCompleteCoursePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */; };
 		A10100000000000000000003 /* SoulGolfMemberCourses.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000004 /* SoulGolfMemberCourses.swift */; };
 		A10100000000000000000001 /* SoulGolfCourseGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000002 /* SoulGolfCourseGeometry.swift */; };
 		D10000000000000000000001 /* SoulWalkWatchConnectivityModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* SoulWalkWatchConnectivityModule.swift */; };
@@ -57,6 +58,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfCompleteCoursePolicy.swift"; sourceTree = SOURCE_ROOT; };
 		A10100000000000000000004 /* SoulGolfMemberCourses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfMemberCourses.swift"; sourceTree = SOURCE_ROOT; };
 		A10100000000000000000002 /* SoulGolfCourseGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfCourseGeometry.swift"; sourceTree = SOURCE_ROOT; };
 		13B07F961A680F5B00A75B9A /* mobileapp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = mobileapp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -196,6 +198,7 @@
 				A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */,
 				A10100000000000000000002 /* SoulGolfCourseGeometry.swift */,
 				A10100000000000000000004 /* SoulGolfMemberCourses.swift */,
+				A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */,
 				A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */,
 				A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */,
 				ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */,
@@ -514,6 +517,7 @@
 				A553B7000000000000000001 /* SoulGolfGPSHTTPS.swift in Sources */,
 				A10100000000000000000001 /* SoulGolfCourseGeometry.swift in Sources */,
 				A10100000000000000000003 /* SoulGolfMemberCourses.swift in Sources */,
+				A10500000000000000000001 /* SoulGolfCompleteCoursePolicy.swift in Sources */,
 				A553B7000000000000000003 /* SoulGolfGPSProvisioning.swift in Sources */,
 				7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */,
 				8E29F2E743F7458DBE161A39 /* SoulGolfTransientBridge.m in Sources */,

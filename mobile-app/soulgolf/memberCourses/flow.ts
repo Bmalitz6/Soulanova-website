@@ -1,9 +1,10 @@
 import type {DiscoveryCourse,TeeCourseDiscoveryProvider,TeeFilters} from '../canonical/src/domain/teeTimes/types';
 import {initialFilters} from '../canonical/src/domain/teeTimes/types';
+import type {CompleteCourseSession} from '../completeCourse/session';
 import type {OutlineSession} from '../outlinesV1/session';
-export type CourseMapSession={session:OutlineSession;holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
+export type CourseMapSession={session:OutlineSession;complete?:CompleteCourseSession;readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean}>;
-export interface CourseGeometryGateway{readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
+export interface CourseGeometryGateway{customerReceive?:boolean;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
 export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searched:boolean;message:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;courseOutcomes:Readonly<Record<string,string>>}>;
 // UI owns no course IDs, provider credentials or grants. Native must bind discovery -> protected policy.
 export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway}){
@@ -29,7 +30,13 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
     if(!same)clearMap();
     // A course selection always starts Hole 1, even if a valid RAM session previously showed another hole.
     if(reusable&&!reusable.selectHole(1)){clearMap();reusable=null;}
-    update({view:'satellite',selected:course,map:reusable,hidden:false,message:''});return true;
+    update({view:'satellite',selected:course,map:reusable,hidden:false,message:''});
+    if(!reusable&&options.geometry.customerReceive&&!state.courseOutcomes[course.key]){
+     update({busy:true});let receivedCandidate:CourseMapSession|null=null;try{const ready=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;
+      if(ready.ready&&ready.ticket&&!used.has(ready.ticket)){used.add(ready.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Course request started. No automatic repeat is permitted.'}});const received=await options.geometry.receive(course,ready.ticket);receivedCandidate=received;await verify();if(revision!==generation){received.dispose();return false;}update({map:received,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course received. Reopen only while the original in-memory session remains available.'}});receivedCandidate=null;}
+      else update({message:ready.reason,...(ready.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:ready.reason}}:{})});
+     }catch(error){receivedCandidate?.dispose();if(current()&&revision===generation)update({message:error instanceof Error?error.message:'Course references unavailable. No automatic retry.'});}finally{if(current()&&revision===generation)update({busy:false});}
+    }return true;
    }catch{return false;}
   },
   async open(course:DiscoveryCourse){

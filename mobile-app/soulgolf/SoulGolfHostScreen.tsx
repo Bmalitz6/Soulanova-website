@@ -1,3 +1,4 @@
+import {createCompleteGateway,type CompleteNativeBridge} from './completeCourse/nativeGateway';
 import type {NativeDiscoveryBridge} from './memberCourses/discovery';
 import {MemberCoursesScreen} from './memberCourses/MemberCoursesScreen';
 import {createMemberCourseFlow} from './memberCourses/flow';
@@ -14,7 +15,7 @@ import {TeeTimesScreen,initialTeeSession} from './canonical/src/components/TeeTi
 import {CourseBookingDiscovery} from './canonical/src/data/teeTimes/discovery';
 import {OpenGolfProvider} from './canonical/src/data/openGolf';
 import {ZippopotamusProvider} from './canonical/src/data/zip';
-import {createNativeNearbyLocation} from './nearbyNative';
+import {createNativeNearbyLocation,createNativeCourseFix} from './nearbyNative';
 import React, { useEffect, useRef, useState, useMemo, useSyncExternalStore, useCallback } from 'react';
 import { AppState, NativeModules, Platform, Pressable, SafeAreaView, Text } from 'react-native';
 import { supabase } from '../supabase';
@@ -133,10 +134,10 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [memberCourses,setMemberCourses]=useState<ReturnType<typeof createMemberCourseFlow>|null>(null);
   useEffect(()=>{
     const host={...outlineHost,foreground:()=>AppState.currentState==='active'&&['nearby','courses'].includes(runtime?.nav.getSnapshot().view??'')};
-    const native=__DEV__&&Platform.OS==='ios'?NativeModules.SoulGolfTransientModule as (MemberCourseNativeBridge&NativeDiscoveryBridge)|undefined:undefined;
+    const native=__DEV__&&Platform.OS==='ios'?NativeModules.SoulGolfTransientModule as (MemberCourseNativeBridge&NativeDiscoveryBridge&CompleteNativeBridge)|undefined:undefined;
     const compatible=native&&typeof native.gpsCoursePrepare==='function'&&typeof native.gpsCourseReceive==='function'&&typeof native.gpsCourseStatus==='function'&&typeof native.gpsCourseClear==='function'?native:null;
     let mounted=true,flow:ReturnType<typeof createMemberCourseFlow>|null=null;
-    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,nearby:createNativeNearbyLocation(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),geometry:createMemberCourseGateway(compatible,host)});
+    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,nearby:createNativeNearbyLocation(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),geometry:native&&typeof native.completeCoursePrepare==='function'&&typeof native.completeCourseReceive==='function'&&typeof native.completeCourseStatus==='function'&&typeof native.completeCourseClear==='function'?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>host.ownerAllowed()&&host.foreground())):createMemberCourseGateway(compatible,host)});
     memberCourseRef.current=flow;setMemberCourses(flow);}).catch(()=>{});return()=>{mounted=false;memberCourseRef.current=null;flow?.dispose();};
   },[outlineHost,runtime,memberId,currentMemberId,teeDiscovery]);
   const endDelivered=async()=>{setActiveRound(null);delivered.clear();return endSyntheticRound();};

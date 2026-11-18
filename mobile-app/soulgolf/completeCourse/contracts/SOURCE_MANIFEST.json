@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "13bc95a116622b545b6293caa5bfad7c95742586",
+  "status": "ADDITIVE_PENDING_NATIVE_REVIEW_NOT_ACTIVATED",
+  "files": [
+    {
+      "sourcePath": "developer/session5/complete-course-wire-v1.d.ts",
+      "localPath": "mobile-app/soulgolf/completeCourse/contracts/complete-course-wire-v1.d.ts",
+      "sha256": "da3ebe15ec250ad6f1ccf4c82e89871b8b66308dc49048dfaf4c4853dd53af98"
+    },
+    {
+      "sourcePath": "developer/session5/otterkill-course-first-wire-v1.d.ts",
+      "localPath": "mobile-app/soulgolf/completeCourse/contracts/otterkill-course-first-wire-v1.d.ts",
+      "sha256": "a4ab69d2bff71e322182e9d8cdcb25019c578fa0f8b8d02b6fc65a1cd9af5bfd"
+    }
+  ]
+}

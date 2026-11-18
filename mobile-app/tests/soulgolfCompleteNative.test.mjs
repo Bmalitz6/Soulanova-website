@@ -1,0 +1,38 @@
+import {Buffer} from 'node:buffer';import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {execFileSync} from 'node:child_process';import {pathToFileURL} from 'node:url';import {createHash,X509Certificate,sign} from 'node:crypto';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+test('pinned complete-course signer interoperates with native exact commit/source/distance/cert validation (OFFLINE)',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'session3-complete-native-'));try{
+ const archive=execFileSync('git',['archive','13bc95a','developer/session5'],{cwd:path.resolve('../..','SoulGolf-Session5-STRACKA-GPS'),maxBuffer:20*1024*1024});execFileSync('tar',['-x','-C',dir],{input:archive});
+ const {prepareCompleteCourseReview}=await import(pathToFileURL(path.join(dir,'developer/session5/complete-course-policy.mjs')));
+ execFileSync('/usr/bin/openssl',['ecparam','-name','prime256v1','-genkey','-noout','-out',path.join(dir,'ca.key')],{stdio:'ignore'});execFileSync('/usr/bin/openssl',['req','-new','-x509','-key',path.join(dir,'ca.key'),'-out',path.join(dir,'ca.crt'),'-days','1','-subj','/CN=OFFLINE-TEST-NOT-DEVICE'],{stdio:'ignore'});
+ const now=Date.now(),caPrivateKey=fs.readFileSync(path.join(dir,'ca.key')),caDER=new X509Certificate(fs.readFileSync(path.join(dir,'ca.crt'))).raw,profile={schemaVersion:'soulgolf.gps.enrollment.v2',enrollmentId:'DEV-'+'a'.repeat(64),memberScope:'TEST-MEMBER',installationScope:'TEST-INSTALL',enrollmentExpiresAt:now+86400000,clientCertificateSHA256:'c'.repeat(64),caDERBase64:caDER.toString('base64')},stableProfilePayload=Buffer.from(JSON.stringify(profile));
+ const approval={ownerApproved:true,publicId:'2XS4FGGP',endpoint:'/courses/getCourseGroupDetail',sessionId:'LOCAL-SYNTHETIC-ONLY',evidenceRef:'LOCAL-NOT-OWNER-APPROVAL',maximumRequests:1,maximumCredits:3,approvedAt:now,expiresAt:now+600000,displayUntil:now+600000,licenseUntil:now+600000,hostUntil:now+600000,pricing:{accountPriceCredits:3,priceSource:'owner-current-account-specific-confirmation',confirmedAt:now},licenseEvidenceRef:'LOCAL-ONLY',discoveryAssociation:{sourceProvider:'OpenGolf',sourceCourseId:'LOCAL-COURSE-ID',publicId:'2XS4FGGP',evidenceRef:'LOCAL-IDENTITY',reviewed:true}};
+ const nativeReview={nativeIntegrationCommit:'b'.repeat(40),associationSourceSHA256:sha(fs.readFileSync('soulgolf/completeCourse/session.ts')),cameraEvidenceRef:'LOCAL-CAMERA',membershipRule:'declared-course-tee-18-by-hole-id-v1',referenceCoordinatesAreNotTargets:true,holeImagesRequireExplicitAssociation:true,yardageUnit:'provider-unconfirmed'},packet=prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval,nativeReview,now}),providerPacket=prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval:{...approval,pricing:{accountPriceCredits:3,priceSource:'provider-account-specific-written-confirmation',evidenceRef:'RYAN-STONY-DETAIL-3CREDITS-20261117',quotedAt:1794951729000,confirmedAt:now}},nativeReview,now});
+ const signed=value=>{const b=Buffer.from(JSON.stringify(value));return{algorithm:'ECDSA-SHA256',payloadBase64:b.toString('base64'),signatureBase64:sign('sha256',b,caPrivateKey).toString('base64')};};
+ const invalid=[p=>p.review.nativeIntegrationCommit='a'.repeat(40),p=>p.coordinateReview.crs='EPSG:4326',p=>p.distanceReview.referenceCoordinateRoles.greenGPSCoordinate='green-center',p=>p.capabilities.watchTransfer=true,p=>p.maximumRequests=true,p=>p.capabilities.liveDistances=1,p=>p.pricing.accountPriceCredits=4].map(change=>{const a=structuredClone(packet);change(a.policy);a.signedPolicy=signed(a.policy);a.capability.coursePolicySHA256=sha(Buffer.from(a.signedPolicy.payloadBase64,'base64'));a.signedCapability=signed(a.capability);return a;});
+ fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify({packet,providerPacket,invalid,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},now}));
+ fs.writeFileSync(path.join(dir,'main.swift'),`import Foundation
+import Security
+let input=try JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1]))) as! [String:Any]
+let base=input["base"] as! [String:Any],packet=input["packet"] as! [String:Any],now=input["now"] as! Double
+let ca=SecCertificateCreateWithData(nil,Data(base64Encoded:base["caDERBase64"] as! String)! as CFData)!
+let commit=String(repeating:"b",count:40)
+let p=try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now,expectedNativeCommit:commit)
+precondition(p["nativePolicySHA256"] != nil)
+_ = try SoulGolfCompleteCoursePolicy.verify(input["providerPacket"] as! [String:Any],base:base,ca:ca,now:now,expectedNativeCommit:commit)
+func rejects(_ run:() throws -> Void){do{try run();fatalError("Invalid accepted")}catch{}}
+for invalid in input["invalid"] as! [[String:Any]] {rejects{_ = try SoulGolfCompleteCoursePolicy.verify(invalid,base:base,ca:ca,now:now,expectedNativeCommit:commit)}}
+rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now,expectedNativeCommit:nil)}
+rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now+1800001,expectedNativeCommit:commit)}
+var other=base;other["memberScope"]="OTHER"
+rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:other,ca:ca,now:now,expectedNativeCommit:commit)}
+precondition(SoulGolfCompleteCoursePolicy.matches(["sourceProvider":"OpenGolf","providerId":"LOCAL-COURSE-ID","name":"Stony Ford Golf Course","state":"NY"],policy:p))
+precondition(!SoulGolfCompleteCoursePolicy.matches(["sourceProvider":"OpenGolf","providerId":"WRONG","name":"Stony Ford Golf Course","state":"NY"],policy:p))
+let body=Data(#"{\"publicId\":\"2XS4FGGP\",\"courses\":[],\"holes\":[]}"#.utf8)
+let framed=try SoulGolfCompleteCoursePolicy.frame(body:body,policy:p,envelope:[:],statusUntil:now+30000)
+precondition(framed["body"] as! String==String(data:body,encoding:.utf8)!)
+print("PASS offline native exact source, scope, fixed distance roles, false bools and opaque body")
+`);
+ const bin=path.join(dir,'verify');execFileSync('xcrun',['swiftc','native/SoulGolfGPSHTTPS.swift','native/SoulGolfCourseGeometry.swift','native/SoulGolfCompleteCoursePolicy.swift',path.join(dir,'main.swift'),'-o',bin],{maxBuffer:1024*1024});assert.match(execFileSync(bin,[path.join(dir,'fixture.json')],{encoding:'utf8'}),/PASS offline native/);
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
+});
