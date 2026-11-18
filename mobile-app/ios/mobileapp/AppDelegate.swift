@@ -1,6 +1,20 @@
 internal import Expo
 import React
 import ReactAppDependencyProvider
+#if canImport(GoogleMaps)
+import GoogleMaps
+#endif
+
+enum SoulGolfGoogleMapsConfiguration {
+  static var configured = false
+  static func initialize() {
+    #if canImport(GoogleMaps)
+    guard let key = Bundle.main.object(forInfoDictionaryKey: "SoulGolfGoogleMapsAPIKey") as? String,
+      key.range(of: "^AIza[A-Za-z0-9_-]{35}$", options: .regularExpression) != nil else { return }
+    configured = GMSServices.provideAPIKey(key)
+    #endif
+  }
+}
 
 @main
 class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
@@ -13,6 +27,7 @@ class AppDelegate: ExpoAppDelegate, ExpoReactNativeFactoryProvider {
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
   ) -> Bool {
+    SoulGolfGoogleMapsConfiguration.initialize()
     // HealthKit can relaunch the companion in the background when the Watch
     // starts mirroring. Install the handler before React Native or its screens.
     if #available(iOS 17.0, *) {

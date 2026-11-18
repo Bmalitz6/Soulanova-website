@@ -1,7 +1,17 @@
 import Foundation
 import React
+#if canImport(GoogleMaps)
+import GoogleMaps
+#endif
 @objc(SoulGolfTransientModule)
 final class SoulGolfTransientModule: NSObject {
+    @objc func satelliteConfiguration(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if canImport(GoogleMaps)
+        resolve(["configured": SoulGolfGoogleMapsConfiguration.configured, "legalNotices": GMSServices.openSourceLicenseInfo()])
+        #else
+        resolve(["configured": false])
+        #endif
+    }
     private let transport = SoulGolfTransientHTTPS()
     private let gpsTransport = SoulGolfGPSHTTPS()
     private let courseTransport = SoulGolfMemberCourses()

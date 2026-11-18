@@ -4,7 +4,7 @@ import type {OutlineSession} from '../outlinesV1/session';
 export type CourseMapSession={session:OutlineSession;holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean}>;
 export interface CourseGeometryGateway{readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
-export type CourseFlowSnapshot=Readonly<{view:'results'|'map';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searched:boolean;message:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;courseOutcomes:Readonly<Record<string,string>>}>;
+export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searched:boolean;message:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;courseOutcomes:Readonly<Record<string,string>>}>;
 // UI owns no course IDs, provider credentials or grants. Native must bind discovery -> protected policy.
 export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway}){
  let disposed=false,generation=0,request:AbortController|null=null;const used=new Set<string>(),listeners=new Set<()=>void>();
@@ -22,6 +22,13 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
  const locked:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'Sign in to continue.',selected:null,map:null,courseOutcomes:{}});
  return {getSnapshot:()=>!disposed&&options.currentMember()===options.member?state:locked,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
   edit(patch:Partial<Pick<TeeFilters,'location'|'courseName'|'radiusMiles'>>){if(state.busy)return;update({filters:{...state.filters,...patch}});},searchNearby:()=>search(true),searchPlace:()=>search(false),
+  async preview(course:DiscoveryCourse){
+   if(state.busy||!current()||!state.results.includes(course))return false;
+   const revision=++generation;try{await verify();if(revision!==generation)return false;
+    const same=state.selected===course;if(!same)clearMap();
+    update({view:'satellite',selected:course,map:same?state.map:null,hidden:false,message:''});return true;
+   }catch{return false;}
+  },
   async open(course:DiscoveryCourse){
    if(state.busy||!current()||!state.results.includes(course))return false;
    if(state.selected===course&&state.map?.session.read()){update({view:'map'});return true;}

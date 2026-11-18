@@ -4,11 +4,12 @@ import {deliveredClearMessage,type DeliveredDiagnostic,type DeliveredSnapshot}fr
 import type {WatchDeliveryResult}from'./watchDemo';
 import {DeliveredCourseView}from'./DeliveredCourseView';
 import {permittedWatchFeedback}from'./watchFeedback';
-export function DeliveredCourseExplorer({received,preview,onHole,onEnd,onStatus,diagnostic,onViewMounted,onGeometryLayout,memberPresentation=false,onBack}:{onBack?:()=>void;memberPresentation?:boolean;diagnostic?:DeliveredDiagnostic;onViewMounted?:()=>void;onGeometryLayout?:()=>void;received:DeliveredSnapshot|null;preview:React.ReactNode;onHole:(hole:number,courseId:string|number,teeId:string|number)=>Promise<WatchDeliveryResult>;onEnd:()=>Promise<WatchDeliveryResult>;onStatus:()=>void}){
+export function DeliveredCourseExplorer({received,preview,onHole,onEnd,onStatus,diagnostic,onViewMounted,onGeometryLayout,memberSearch,memberPresentation=false,onBack}:{memberSearch?:React.ReactNode;onBack?:()=>void;memberPresentation?:boolean;diagnostic?:DeliveredDiagnostic;onViewMounted?:()=>void;onGeometryLayout?:()=>void;received:DeliveredSnapshot|null;preview:React.ReactNode;onHole:(hole:number,courseId:string|number,teeId:string|number)=>Promise<WatchDeliveryResult>;onEnd:()=>Promise<WatchDeliveryResult>;onStatus:()=>void}){
  const[tab,setTab]=useState<'real'|'preview'>(received?'real':'preview'),[message,setMessage]=useState('');
  const receiptGroup=received?.group;
- useEffect(()=>{if(receiptGroup&&tab==='real')onViewMounted?.();},[receiptGroup,tab,onViewMounted]);
+ useEffect(()=>{if(!memberSearch&&receiptGroup&&tab==='real')onViewMounted?.();},[receiptGroup,tab,onViewMounted,memberSearch]);
  const send=(hole:number,courseId:string|number,teeId:string|number)=>onHole(hole,courseId,teeId);
+ if(memberSearch)return memberSearch;
  return<View style={{flex:1,minHeight:0,gap:8}}>
   {(!memberPresentation||!!received)&&<View style={{flexDirection:'row',gap:6}}>{(['real','preview']as const).map(v=><Pressable key={v} accessibilityRole="button" accessibilityLabel={v==='real'?'Received real STRACKA course':'Decorative preview and fictional demo'} accessibilityState={{selected:tab===v}} onPress={()=>setTab(v)} style={{minHeight:44,padding:10,flex:1,borderRadius:10,backgroundColor:tab===v?'#DDEAE2':'#FFFDF7'}}><Text>{v==='real'?(memberPresentation?'Received course':'Received STRACKA'):'Preview / demo'}</Text></Pressable>)}</View>}
   {tab==='preview'?(memberPresentation?preview:<><Text>Decorative OSM preview / fictional demo. These are not received STRACKA geometry or surveyed imagery.</Text>{preview}</>):received?<>
