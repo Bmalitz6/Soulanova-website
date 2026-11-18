@@ -1,0 +1,9 @@
+{
+  "session": 3,
+  "timestampUTC": "2026-11-18T13:46:07.095928+00:00",
+  "implementationCommit": "1d8460dcbe69e99650502c4b1d5a9aaeed0a675e",
+  "canonicalBaseSHA256": "ff718f66b691fd6eba6487dd904abe03a6fe977f482a281abc3914ac70b08fda",
+  "canonicalSHA256": "360f70374c83ffeb9b22a65dac0720240ee6f2ae4ded51a96d1f8a5228181507",
+  "status": "OFFLINE_IMPLEMENTED_UNMOUNTED",
+  "physicalDevice": "NOT_TESTED"
+}
