@@ -33,7 +33,7 @@ export function createCourseOutlineSession(readVerifiedCourse:()=>CourseOutlineA
  const current=()=>{const a=context();if(source&&(!a||stable(a)!==authKey)){clear(deadline&&last>=deadline?'expiry':'host-change',false);return null;}return a;};
  const select=(number:number)=>{
   const a=current(),h=a?.permittedHoles.find(v=>v.selection.holeNumber===number);if(!source||!a||!h){view=null;issue='HOLE_NOT_AUTHORIZED';notify();return false;}
-  try{const next=normalizeDecodedOutlines(source,h,last);const after=current();if(!after||!source||stable(after)!==authKey){view=null;return false;}view=next;reason=null;issue=null;notify();return true;}
+  try{const next=normalizeDecodedOutlines(source,h,last,!!a.courseProof);const after=current();if(!after||!source||stable(after)!==authKey){view=null;return false;}view=next;reason=null;issue=null;notify();return true;}
   catch(error){view=null;issue=error instanceof Error&&error.message==='NO_REVIEWED_SOURCE_CHAINS'?'HOLE_GEOMETRY_UNAVAILABLE':'INVALID_GEOMETRY';notify();return false;}
  };
  return{

@@ -27,7 +27,7 @@ export function normalizeOutlines(bytes:Uint8Array,host:HostReview,now:number):H
  return normalizeDecodedOutlines(decodeGPSBytes(bytes),host,now);
 }
 // Reuses a private decoded source; reads only, never mutates its arrays or point ordering.
-export function normalizeDecodedOutlines(decoded:Readonly<ReturnType<typeof decodeGPSBytes>>,host:HostReview,now:number):HoleOutlinesV1{
+export function normalizeDecodedOutlines(decoded:Readonly<ReturnType<typeof decodeGPSBytes>>,host:HostReview,now:number,reviewedCourseLayouts=false):HoleOutlinesV1{
  if(!reviewValid(host,now))return fail('HOST_REVIEW_REQUIRED');
  const {root,items,representation}=decoded,selection=host.selection;
  if(!Array.isArray(items)||items.length>LIMITS.items)return fail('DECODED_ITEM_LIMIT');
@@ -40,7 +40,12 @@ export function normalizeDecodedOutlines(decoded:Readonly<ReturnType<typeof deco
  for(const raw of layout.holes){const h=record(raw);if(!positive(h.holeId)||!positive(h.holeNumber)||h.holeNumber>72)return fail('HOLE_IDENTITY_INVALID');if(selectedIds.has(h.holeId)||selectedNumbers.has(h.holeNumber))return fail('AMBIGUOUS_HOLE');selectedIds.set(h.holeId,h.holeNumber);selectedNumbers.add(h.holeNumber);}
  if(selectedIds.get(selection.holeId)!==selection.holeNumber)return fail('SELECTED_HOLE_MISMATCH');
  // Other valid rows may not contradict this hole identity. Invalid nonselected rows are not repaired.
- let rows=0;for(const raw of root.layouts){const other=record(raw);if(!Array.isArray(other.holes)||other.holes.length>72)return fail('HOLE_ROWS_REQUIRED');for(const rawHole of other.holes){if(++rows>2000)return fail('HOLE_ROW_LIMIT');const h=record(rawHole);if(h.holeId===selection.holeId&&h.holeNumber!==selection.holeNumber)return fail('CONFLICTING_HOLE_NUMBER');}}
+ let rows=0;for(const raw of root.layouts){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)){if(reviewedCourseLayouts)continue;return fail('HOLE_ROWS_REQUIRED');}
+  const other=record(raw);if(!Array.isArray(other.holes)){if(reviewedCourseLayouts)continue;return fail('HOLE_ROWS_REQUIRED');}if(other.holes.length>72)return fail('HOLE_ROWS_REQUIRED');
+  for(const rawHole of other.holes){if(++rows>2000)return fail('HOLE_ROW_LIMIT');if(!rawHole||typeof rawHole!=='object'||Array.isArray(rawHole)){if(reviewedCourseLayouts)continue;return fail('INVALID_OBJECT');}const h=record(rawHole);if(h.holeId===selection.holeId&&h.holeNumber!==selection.holeNumber)return fail('CONFLICTING_HOLE_NUMBER');}
+ }
+
  const outlines:SourceChainV1[]=[],quarantined:HoleOutlinesV1['quarantined'][number][]=[];let total=0,selected=0;
  const quarantine=(i:number,j:number|null,reason:string)=>quarantined.push({sourceItemIndex:i,sourceShapeIndex:j,reason});
  const bounds=host.coordinateReview.bounds;

@@ -2,13 +2,13 @@ import type {DiscoveryCourse,TeeCourseDiscoveryProvider,TeeFilters} from '../can
 import {initialFilters} from '../canonical/src/domain/teeTimes/types';
 import type {OutlineSession} from '../outlinesV1/session';
 export type CourseMapSession={session:OutlineSession;holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
-export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string}>;
+export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean}>;
 export interface CourseGeometryGateway{readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
-export type CourseFlowSnapshot=Readonly<{view:'results'|'map';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searched:boolean;message:string;selected:DiscoveryCourse|null;map:CourseMapSession|null}>;
+export type CourseFlowSnapshot=Readonly<{view:'results'|'map';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searched:boolean;message:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;courseOutcomes:Readonly<Record<string,string>>}>;
 // UI owns no course IDs, provider credentials or grants. Native must bind discovery -> protected policy.
 export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway}){
  let disposed=false,generation=0,request:AbortController|null=null;const used=new Set<string>(),listeners=new Set<()=>void>();
- let state:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'',selected:null,map:null});
+ let state:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'',selected:null,map:null,courseOutcomes:{}});
  const current=()=>!disposed&&options.currentMember()===options.member;
  const update=(patch:Partial<CourseFlowSnapshot>)=>{state=Object.freeze({...state,...patch});for(const fn of listeners)fn();};
  const clearMap=()=>{state.map?.dispose();options.geometry.clear();};
@@ -19,23 +19,24 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    await verify();if(revision!==generation||controller.signal.aborted)return false;update({results:result.courses,view:'results',searched:true,message:result.note});return true;
   }catch(e){if(current()&&revision===generation&&!controller.signal.aborted)update({searched:true,message:e instanceof Error?e.message:'Course search unavailable.'});return false;}finally{if(current()&&revision===generation)update({busy:false});}
  };
- const locked:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'Sign in to continue.',selected:null,map:null});
+ const locked:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'Sign in to continue.',selected:null,map:null,courseOutcomes:{}});
  return {getSnapshot:()=>!disposed&&options.currentMember()===options.member?state:locked,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
   edit(patch:Partial<Pick<TeeFilters,'location'|'courseName'|'radiusMiles'>>){if(state.busy)return;update({filters:{...state.filters,...patch}});},searchNearby:()=>search(true),searchPlace:()=>search(false),
   async open(course:DiscoveryCourse){
    if(state.busy||!current()||!state.results.includes(course))return false;
    if(state.selected===course&&state.map?.session.read()){update({view:'map'});return true;}
+   if(state.courseOutcomes[course.key]){update({message:state.courseOutcomes[course.key]});return false;}
    const revision=++generation;clearMap();update({busy:true,map:null,selected:course,message:''});
-   let candidate:CourseMapSession|null=null;try{await verify();const readiness=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;if(!readiness.ready||!readiness.ticket){update({message:readiness.reason||'Course maps are not available for this course.'});return false;}
+   let candidate:CourseMapSession|null=null;try{await verify();const readiness=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;if(!readiness.ready||!readiness.ticket){const message=readiness.reason||'Course maps are not available for this course.';update({message,...(readiness.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:message}}:{})});return false;}
     if(used.has(readiness.ticket)){update({message:'This course request has already been used. No automatic download was made.'});return false;}
-    used.add(readiness.ticket);const map=await options.geometry.receive(course,readiness.ticket);candidate=map;await verify();if(revision!==generation){map.dispose();return false;}if(map.holes().length!==18){map.dispose();throw Error('Complete eighteen-hole source geometry was not received. No automatic retry.');}update({view:'map',hidden:false,map,message:''});candidate=null;return true;
-   }catch(e){candidate?.dispose();if(current()&&revision===generation)update({message:e instanceof Error?e.message:'Course delivery unavailable. No automatic retry.'});return false;}finally{if(current()&&revision===generation)update({busy:false});}
+    used.add(readiness.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Course request started. No automatic repeat is permitted.'}});const map=await options.geometry.receive(course,readiness.ticket);candidate=map;await verify();if(revision!==generation){map.dispose();return false;}if(map.holes().length!==18){map.dispose();throw Error('Complete eighteen-hole source geometry was not received. No automatic retry.');}update({view:'map',hidden:false,map,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course received. Reopen only while the original in-memory session remains available.'}});candidate=null;return true;
+   }catch(e){candidate?.dispose();if(current()&&revision===generation){const message=e instanceof Error?e.message:'Course delivery unavailable. No automatic retry.';update({message,courseOutcomes:{...state.courseOutcomes,...(Object.hasOwn(state.courseOutcomes,course.key)?{[course.key]:'Course request attempted; display failed: '+message+' No repeat download will be made.'}:{})}});}return false;}finally{if(current()&&revision===generation)update({busy:false});}
   },
   back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false});},
   async visibility(next:'active'|'inactive'){if(next==='inactive'){update({hidden:true});return options.geometry.visibility?.(next)??true;}const ok=await(options.geometry.visibility?.(next)??Promise.resolve(true));if(current())update({hidden:!ok,message:ok?state.message: 'Course authorization is unavailable. Return to nearby results.'});return ok;},
   leave(){generation++;request?.abort();clearMap();update({view:'results',hidden:false,map:null,busy:false,message:'Course session ended. Nearby results are retained.'});},
   background(){generation++;request?.abort();clearMap();update({hidden:false,map:null,busy:false,message:'Course session cleared when the app entered the background.'});},
-  invalidate(){generation++;request?.abort();clearMap();update({map:null,results:[],selected:null,busy:false,message:'Member session changed. Sign in to continue.'});},
-  dispose(){if(disposed)return;disposed=true;generation++;request?.abort();clearMap();options.geometry.dispose();listeners.clear();state=Object.freeze({...state,map:null,results:[],selected:null,busy:false});},
+  invalidate(){generation++;request?.abort();clearMap();update({map:null,results:[],selected:null,busy:false,courseOutcomes:{},message:'Member session changed. Sign in to continue.'});},
+  dispose(){if(disposed)return;disposed=true;generation++;request?.abort();clearMap();options.geometry.dispose();listeners.clear();state=Object.freeze({...state,map:null,results:[],selected:null,busy:false,courseOutcomes:{}});},
  };
 }

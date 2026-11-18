@@ -71,7 +71,7 @@ final class SoulGolfTransientModule: NSObject {
     }
     @objc func gpsCourseReceive(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Course unavailable",nil);return}
-        courseTransport.receive(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_DELIVERY","Course delivery did not complete. No automatic retry.",nil)}}
+        courseTransport.receive(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure(let error):let code=(error as? SoulGolfCourseGeometry.Failure)?.rawValue ?? "GOLF_COURSE_DELIVERY";reject(code,"Course delivery did not complete at "+code+". No automatic retry.",nil)}}
     }
     @objc func gpsCourseStatus(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Status unavailable",nil);return}

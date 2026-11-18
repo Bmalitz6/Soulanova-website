@@ -4,7 +4,7 @@ import {utf8Bytes,type GPSHost} from '../outlinesV1/nativeClient';
 import {createCourseOutlineSession,type CourseOutlineAuthorization} from '../outlinesV1/courseSession';
 import {reviewValid} from '../outlinesV1/adapter';
 export interface MemberCourseNativeBridge {
- gpsCoursePrepare(config:{memberId:string;developmentProjectRef:string;accessToken:string;course:unknown}):Promise<{ready:boolean;reason?:string;ticket?:string;publicId?:string;courseName?:string;policySHA256?:string}>;
+ gpsCoursePrepare(config:{memberId:string;developmentProjectRef:string;accessToken:string;course:unknown}):Promise<{ready:boolean;reason?:string;ticket?:string;publicId?:string;courseName?:string;policySHA256?:string;requestUsed?:boolean}>;
  gpsCourseReceive(config:{memberId:string;accessToken:string;ticket:string}):Promise<{body:string;envelope:unknown;authority:CourseOutlineAuthorization;peerVerified:boolean;identityVerified:boolean;statusUntil:number;temporaryInactiveAllowed?:boolean;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]}>;
  gpsCourseStatus(config:{memberId:string;accessToken:string;ticket:string}):Promise<{active:boolean;publicId:string;policySHA256:string;validUntil:number}>;
  gpsCourseClear():Promise<unknown>;
@@ -21,7 +21,7 @@ export function createMemberCourseGateway(bridge:MemberCourseNativeBridge|null,h
    if(!bridge)return{ready:false,reason:'Secure course maps are not yet available in this installed build.'};await pendingClear;
    const revision=generation,token=await verify();const result=await bridge.gpsCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:token,course:{name:course.name,city:course.city,state:course.state,zip:course.zip,providerId:course.course?.id,address:course.course?.address,location:course.course?.location}});
    if(!allowed()||revision!==generation)return{ready:false,reason:'Your member session changed.'};
-   if(!result.ready||!result.ticket||!result.publicId||!result.courseName||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,reason:'Verified course-map delivery is not available for this course yet.'};
+   if(!result.ready||!result.ticket||!result.publicId||!result.courseName||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:typeof result.reason==='string'&&result.reason.length<=240?result.reason:'Course-map authorization could not be verified. No automatic download was made.'};
    tickets.set(result.ticket,{publicId:result.publicId,courseName:result.courseName,policySHA256:result.policySHA256,discoveryKey:course.key});return{ready:true,reason:'',ticket:result.ticket};
   },async receive(course:DiscoveryCourse,ticket:string){
    const expected=tickets.get(ticket),revision=generation;if(!bridge||!expected||expected.discoveryKey!==course.key)throw Error('Course-map authorization is unavailable.');tickets.delete(ticket);

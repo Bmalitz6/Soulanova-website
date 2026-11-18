@@ -285,7 +285,7 @@
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "21b3f13cee04b4280cd234dd17ed1e069f43b5ac7054790bac05040de1de7882"
+      "sha256": "3fd1cb34a28243eded0ff2e103736208e19fb5d268a6ddbfc0d89e27d0842151"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
@@ -445,15 +445,15 @@
     },
     {
       "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
-      "sha256": "1bcde93a1a5b3acd0fffb1e8d5aef9e04e638d49914bbc07a5f4dd6144d23c60"
+      "sha256": "4c8c481988b2ba7e0f3fe3cf113fedaca8198929c64bfa06ce3bab36ec465969"
     },
     {
       "path": "mobile-app/soulgolf/memberCourses/nativeGateway.ts",
-      "sha256": "a5bfea3c97ab1c294ba070ce07beca545bb094a96e8d501ef6d7582229003eb3"
+      "sha256": "ce393921b588c4b636402495346e5dfda6eefa166b122b98a1b21000d7c34955"
     },
     {
       "path": "mobile-app/soulgolf/memberCourses/flow.ts",
-      "sha256": "4030808ae5a49137d41ffb750b61865b37ac0f1ee7cb28b44973e1d7d55b46fa"
+      "sha256": "313fa77cfaf29f5aa2c6972cae97d9810fd2c82a2f8ffedc0eb5233a9cefd03b"
     },
     {
       "path": "mobile-app/soulgolf/memberCourses/discovery.ts",
@@ -465,19 +465,19 @@
     },
     {
       "path": "mobile-app/native/SoulGolfCourseGeometry.swift",
-      "sha256": "c2c4335755cae3c6ffbfdd4915257f7ff6973c406facd8b5a3dd62e744cea79e"
+      "sha256": "36d49b17a3e1ad0e77929133a3aecab5b2c03734534bcfd4b916462dce1245d8"
     },
     {
       "path": "mobile-app/native/SoulGolfMemberCourses.swift",
-      "sha256": "95a63ebcdb20f64c02d28fe25e5e541fcfddd566ca1851a7132bf7fba510977d"
+      "sha256": "19912038feb4f1cb53e62052410d8b7f25272b380db8859d2222713ef250b607"
     },
     {
       "path": "mobile-app/tests/soulgolfMemberCourseFlow.test.mjs",
-      "sha256": "4a27a89b5d399997227948aa2dfb6f43218582698937192622a52109ad0c0e6e"
+      "sha256": "be1d1b22ff1962fa343c3c315c530cbc3a0163797f215d72730e597e0001558f"
     },
     {
       "path": "mobile-app/tests/soulgolfNativeCourseGeometry.test.mjs",
-      "sha256": "034a68587859ae9d8e5f07213f0a5c8e45fc2a8611794b753b6106538b0a921e"
+      "sha256": "fe34590f2d4329ac3b2c4549ac4baf49c4af528071c9e13edaf67d11fff100d3"
     }
   ],
   "requiredHostFiles": [
