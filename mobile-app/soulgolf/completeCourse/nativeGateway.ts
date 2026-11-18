@@ -8,6 +8,7 @@ export interface CompleteNativeBridge {
  completeCoursePrepare(config:unknown):Promise<{ready:boolean;reason?:string;ticket?:string;publicId?:string;courseName?:string;policySHA256?:string;requestUsed?:boolean}>;
  completeCourseReceive(config:unknown):Promise<{schemaVersion:string;body:string;policy:CompleteAuthority['policy'];policySHA256:string;envelope:CompleteAuthority['envelope'];peerVerified:boolean;identityVerified:boolean;statusUntil:number;temporaryInactiveAllowed:boolean}>;
  completeCourseStatus(config:unknown):Promise<{active:boolean;publicId:string;policySHA256:string;validUntil:number}>;
+ completeCourseRecordDiagnostic?(config:unknown):Promise<unknown>;
  completeCourseClear():Promise<unknown>;
 }
 // Additive native contract only. No URL, credentials, policy or acquisition allowance is minted in JS.
@@ -34,6 +35,8 @@ export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,r
    const source=createCompleteCourseSession(()=>active&&identity()&&(host.foreground()||hidden&&temporaryInactiveAllowed)&&now()<statusUntil?authority:null,now);
    const complete={...source,read:()=>hidden||resuming?null:source.read()};
    const bytes=utf8Bytes(value.body);try{if(!complete.accept(bytes))throw Error('Course identity or source authority was rejected. No automatic retry.');}catch(error){complete.dispose();throw error;}finally{bytes.fill(0);value.body='';}
+   // Capture allowlisted counts immediately, without delaying display or retaining source in a log.
+   const snapshot=complete.diagnostic().parseSnapshot;if(snapshot&&bridge.completeCourseRecordDiagnostic)void bridge.completeCourseRecordDiagnostic({memberId:host.memberId,ticket,summary:snapshot}).catch(()=>{});
    let timer:ReturnType<typeof setTimeout>|undefined,poll:ReturnType<typeof setInterval>|undefined;const expire=()=>{clearTimeout(timer);timer=setTimeout(()=>{active=false;clearInterval(poll);complete.clear('STATUS_EXPIRED');},Math.max(0,Math.min(statusUntil,e.displayUntil)-now()));};expire();
    const renew=():Promise<boolean>=>{if(flight)return flight;const change=lifecycle;flight=(async()=>{try{const accessToken=await verify();const s=await bridge.completeCourseStatus({memberId:host.memberId,accessToken,ticket});if(!active||change!==lifecycle)return false;if(!allowed()||!s.active||s.publicId!==expected.publicId||s.policySHA256!==expected.hash||!Number.isSafeInteger(s.validUntil)||s.validUntil<=now()||s.validUntil>now()+30000)throw Error('Status unavailable');statusUntil=s.validUntil;expire();return true;}catch{if((change!==lifecycle||hidden)&&identity()&&now()<statusUntil)return false;active=false;clearInterval(poll);complete.clear('STATUS_UNAVAILABLE');return false;}finally{flight=null;}})();return flight;};
    poll=setInterval(()=>{if(active&&!hidden&&!resuming&&allowed())void renew();},15000);

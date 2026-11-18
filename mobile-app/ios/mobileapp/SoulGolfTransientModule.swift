@@ -113,6 +113,10 @@ final class SoulGolfTransientModule: NSObject {
         completeTransport.status(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_STATUS","Course status unavailable",nil)}}
         #endif
     }
+    @objc func completeCourseRecordDiagnostic(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        guard let member=config["memberId"] as? String,let ticket=config["ticket"] as? String,let summary=config["summary"] as? [String:Any] else{reject("GOLF_DIAGNOSTIC_CLOSED","Receipt unavailable",nil);return}
+        do{try completeTransport.recordDiagnostic(member:member,ticket:ticket,summary:summary);resolve(true)}catch{reject("GOLF_DIAGNOSTIC_CLOSED","Receipt unavailable",nil)}
+    }
     @objc func completeCourseClear(_ resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){completeTransport.clear();resolve(true)}
     @objc func gpsDiagnostics(_ resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         #if DEBUG

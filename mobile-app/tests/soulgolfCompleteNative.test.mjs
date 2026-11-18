@@ -31,6 +31,12 @@ precondition(!SoulGolfCompleteCoursePolicy.matches(["sourceProvider":"OpenGolf",
 let body=Data(#"{\"publicId\":\"2XS4FGGP\",\"courses\":[],\"holes\":[]}"#.utf8)
 let framed=try SoulGolfCompleteCoursePolicy.frame(body:body,policy:p,envelope:[:],statusUntil:now+30000)
 precondition(framed["body"] as! String==String(data:body,encoding:.utf8)!)
+let summary:[String:Any]=["rootHoleRows":18,"declaredCourseRows":1,"declaredTeeRows":1,"acceptedCourses":0,"acceptedTees":0,"gpsRecords":10,"quarantined":1,"overflowFields":[],"teeHoleRowCounts":["18":1],"rejectionCounts":["TEE_COURSE_CONFLICT":1],"parseIssue":"NO_COMPLETE_SCORECARD"]
+_ = try SoulGolfCompleteCoursePolicy.diagnostic(summary)
+var raw=summary;raw["latitude"]=41.5;rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(raw)}
+var text=summary;text["parseIssue"]="PRIVATE-RAW-PAYLOAD";rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(text)}
+var booleanCount=summary;booleanCount["rootHoleRows"]=true;rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(booleanCount)}
+var badKey=summary;badKey["rejectionCounts"]=["PRIVATE-RAW-VALUES":1];rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(badKey)}
 print("PASS offline native exact source, scope, fixed distance roles, false bools and opaque body")
 `);
  const bin=path.join(dir,'verify');execFileSync('xcrun',['swiftc','native/SoulGolfGPSHTTPS.swift','native/SoulGolfCourseGeometry.swift','native/SoulGolfCompleteCoursePolicy.swift',path.join(dir,'main.swift'),'-o',bin],{maxBuffer:1024*1024});assert.match(execFileSync(bin,[path.join(dir,'fixture.json')],{encoding:'utf8'}),/PASS offline native/);

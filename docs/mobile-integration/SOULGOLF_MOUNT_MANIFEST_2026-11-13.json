@@ -285,11 +285,11 @@
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "51704b8ffebf68de0152a14e57eb5c3152897a0ad28c027cba93babd4b2e0600"
+      "sha256": "03ec5141fdf3e497e87cf76efc332b8b064d2166c52fb63c5f56784b04f83be1"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
-      "sha256": "42028881c8d0e1e42b6396911e43b2d20d0e1953107ef6162272f3999ff39ae9"
+      "sha256": "a28e25f050ed81eaae224fe8a4f3d1bcbb19fe07723b751facfb833d6f5dd707"
     },
     {
       "path": "watchos/VerifiedGolfGeometry.swift",
@@ -469,7 +469,7 @@
     },
     {
       "path": "mobile-app/native/SoulGolfMemberCourses.swift",
-      "sha256": "4101889794f1b3a65ae433153942bdb7091d4dd0f026c1b18af62a635909570a"
+      "sha256": "30e16eae9b3014df8288c885dace19d12cf4d9c2ec30fbc092d6ecacaa9ad7cf"
     },
     {
       "path": "mobile-app/tests/soulgolfMemberCourseFlow.test.mjs",
@@ -569,15 +569,15 @@
     },
     {
       "path": "mobile-app/native/SoulGolfCompleteCoursePolicy.swift",
-      "sha256": "89f3f58078e55a3466e5821d8824705fa89c4be5b5e7e67c7f3e5ed57bb5f12e"
+      "sha256": "3df1327740392c13a48324551f4a24410e19d249ab52a100d0e1c9b95abb10d1"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/session.ts",
-      "sha256": "645eb12f03c4e4d16fee6f7439d985337bbd970ac6b40ee2b2036c5d9fa8f178"
+      "sha256": "bad5e41070f14c5ddca6d52d4bb5a02d37398f1953370105d2b19267d3bf2b2f"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/nativeGateway.ts",
-      "sha256": "c9868faba5248e87b2812c4b5618a0aebce1768c6e60842b47bd0db81cddd1e2"
+      "sha256": "827f63acbe80a2d63a649f57240abb7a5611ff12887e4feafd3e0987b7623fe6"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/location.ts",
@@ -1032,11 +1032,11 @@
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteCourse.test.mjs",
-      "sha256": "f9d144be625ae56d6e5520b1b681c940dfa8528c4cd9c77ec665651d600c85d2"
+      "sha256": "9a64c715e799e3e0175afed8c8dfb885a722941ec71880afd976349fe70835eb"
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteNative.test.mjs",
-      "sha256": "201b72bf6e0c1ee032a311a9bd383964c49dbe95651c28a431324ba0441fce87"
+      "sha256": "324c531ceef8aa66df661d1e91227c7a33233a12fb0e7997945dfca97b9f43ba"
     }
   ],
   "harness": {

@@ -103,6 +103,21 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   finish(.failure(Failure.closed))
   #endif
  }
+ func recordDiagnostic(member:String,ticket:String,summary:[String:Any])throws{
+  #if DEBUG && canImport(UIKit)
+  lock.lock();defer{lock.unlock()}
+  guard completeCourse,let p=policy,ticket==self.ticket,policyHash==ticket,(p["binding"] as? [String:Any])?["memberScope"] as? String==member,foreground,statusUntil>now,(p["displayUntil"] as? Double ?? 0)>now,let directory=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.closed}
+  let counts=try SoulGolfCompleteCoursePolicy.diagnostic(summary)
+  let receipt:[String:Any]=["schemaVersion":"soulgolf.complete-course-diagnostic.v1","recordedAt":now,"publicId":"2XS4FGGP","nativeIntegrationCommit":Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeIntegrationCommit") as? String ?? "","counts":counts,"rawPayloadStored":false]
+  guard policyHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else{throw Failure.closed}
+  var file=directory.appendingPathComponent("complete-course-diagnostic-"+policyHash+".json")
+  guard !FileManager.default.fileExists(atPath:file.path) else{throw Failure.closed}
+  try JSONSerialization.data(withJSONObject:receipt).write(to:file,options:[.atomic,.completeFileProtection])
+  var resources=URLResourceValues();resources.isExcludedFromBackup=true;try file.setResourceValues(resources)
+  #else
+  throw Failure.closed
+  #endif
+ }
  func clear(){lock.lock();defer{lock.unlock()};let finish=completion;completion=nil;task?.cancel();task=nil;session?.invalidateAndCancel();session=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;policy=nil;policyHash="";ticket="";statusUntil=0;requestToken="";peer=false;client=false;finish?(.failure(Failure.closed))}
  func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
  func urlSession(_ session:URLSession,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
