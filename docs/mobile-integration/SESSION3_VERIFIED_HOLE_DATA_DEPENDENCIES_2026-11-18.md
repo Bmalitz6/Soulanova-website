@@ -30,3 +30,9 @@ Owner design references remain the previously supplied Golfshot/GolfLogix screen
 ## Next authorized action
 
 The committed offline proposal has been reviewed. Await actual coordinate/marker/tee/unit evidence and a reviewed native facts/target capability contract before populating the app. Any later implementation must preserve the exact approved source baseline and existing discovery. Do not change the approved running candidate or discovery, sign/activate a new capability, retrieve expired data or consume credits. Actual live population and physical36-hole acceptance need verified source evidence and a separately authorized fresh provider delivery. No new spending approval is requested by this document.
+
+## Concrete contract imported after the boundary review
+
+Session5 committed machine-readable extension **b6aaaa6** after the initial boundary document. Session3 imported its declaration and empty unavailable JSON into `mobile-app/soulgolf/satellite/contracts/`, with upstream/local SHA-256 pins and only a documented relative type-import adaptation to existing HoleOutlinesV1. It is unmounted and has no live authority. No provider field values, fictional course or imagery were introduced.
+
+Four focused checks pass: exact source fidelity; empty/null/all-false unavailable state; TypeScript rejects capability escalation, arbitrary course IDs, unsupported units, trace targets and unconfirmed datum; approved runtime map/discovery source remains byte-identical. Project TypeScript and lint pass. This prepares the interface without claiming real hole data is integrated or changing installed4569af8/Metro8086.

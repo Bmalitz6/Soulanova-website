@@ -1,0 +1,28 @@
+{
+  "sourceCommit": "b6aaaa684aa8d4c26dd1853a9c06c89bcff05fb2",
+  "sourceBoundaryCommit": "5ce0a10",
+  "status": "OFFLINE_REVIEW_ONLY_UNMOUNTED",
+  "approvedRuntimeBaseline": "4569af8a5bb687925f6392fb242c5d1dd4c11d42",
+  "liveCapabilityExtension": false,
+  "files": [
+    {
+      "sourcePath": "developer/session5/hole-supplement-candidate-v1.d.ts",
+      "localPath": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
+      "sourceSHA256": "6749b0063913104c54db4aba7600092a1a210642d524bb15f94c82b09029d45f",
+      "localSHA256": "4df7fb840e83f084871775a9f18bcd6e14581371412a333d8670165a17bbc91d",
+      "adaptations": [
+        {
+          "before": "from './normalized-hole-outlines-v1'",
+          "after": "from '../../outlinesV1/contract'"
+        }
+      ]
+    },
+    {
+      "sourcePath": "developer/session5/hole-supplement-candidate.unavailable.json",
+      "localPath": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate.unavailable.json",
+      "sourceSHA256": "04435e8c3d2f6d8ca93733c2f251694ec3c96c81307364d53e367c6e7830d17a",
+      "localSHA256": "04435e8c3d2f6d8ca93733c2f251694ec3c96c81307364d53e367c6e7830d17a",
+      "adaptations": []
+    }
+  ]
+}
