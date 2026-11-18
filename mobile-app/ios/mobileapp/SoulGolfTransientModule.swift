@@ -3,6 +3,7 @@ import React
 @objc(SoulGolfTransientModule)
 final class SoulGolfTransientModule: NSObject {
     private let transport = SoulGolfTransientHTTPS()
+    private let gpsTransport = SoulGolfGPSHTTPS()
     @objc static func requiresMainQueueSetup() -> Bool { false }
     @objc func begin(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG
@@ -46,5 +47,16 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_CLOSED","Development connection unavailable",nil)
         #endif
     }
+    @objc func gpsPrepare(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Native GPS review unavailable", nil); return }
+        do { resolve(try gpsTransport.prepare(memberId: member, project: project)) } catch { reject("GOLF_GPS_ENROLLMENT_REQUIRED", "Native TLS enrollment and reviewed synthetic policy required", nil) }
+    }
+    @objc func gpsReceive(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let member = config["memberId"] as? String, let token = config["accessToken"] as? String, let requestId = config["requestId"] as? String else { reject("GOLF_GPS_CLOSED", "Native GPS review unavailable", nil); return }
+        gpsTransport.receive(memberId: member, accessToken: token, requestId: requestId) { result in
+            switch result { case .success(let value): resolve(value); case .failure: reject("GOLF_GPS_DELIVERY", "Synthetic delivery unavailable; no automatic retry", nil) }
+        }
+    }
+    @objc func gpsClear(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) { gpsTransport.clear(); resolve(true) }
     @objc func clear(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) { transport.clear(); resolve(true) }
 }

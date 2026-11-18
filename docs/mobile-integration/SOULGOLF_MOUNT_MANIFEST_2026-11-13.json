@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "f0e448df3a99eb3e834de291a149e941b875db9160c4c0ff26c5be2536227b4b"
+      "sha256": "a7ea2baaf642486ed37b75d7bcb419cbb923d27d793492f3f75c4caf85c89b48"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -285,11 +285,11 @@
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "7b22c74b340fdfd028105fded50ba1d8f0f6365742bbb28dbf8ef0343cdf0d48"
+      "sha256": "a17f6bd4d8605ac4310455d1910a8f71f761a0e1234a8b10194dbf434ca0d2e4"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
-      "sha256": "c54398b714d38f8b476f9ee11fb1bb89cf8ac7204f5d75a4742974bb31f945a9"
+      "sha256": "91e5358d0d23565861aa691d76855668bdc22400d81bbb08cece8928f0e2f385"
     },
     {
       "path": "watchos/VerifiedGolfGeometry.swift",
@@ -426,6 +426,18 @@
     {
       "path": "mobile-app/soulgolf/releaseIntegrationReadiness.ts",
       "sha256": "21a299a354c51576637e0daad7a9983b3af22b7a012c2500a81006b4518363a3"
+    },
+    {
+      "path": "mobile-app/native/SoulGolfGPSHTTPS.swift",
+      "sha256": "191b057d077c6e6266f4299e464e664637d58e765c9e952d1e825006b1d832f3"
+    },
+    {
+      "path": "mobile-app/soulgolf/outlinesV1/nativeClient.ts",
+      "sha256": "79212591f4a694015b27a6f77653bebb79d0f1a6147b43b3ce220276185a0695"
+    },
+    {
+      "path": "mobile-app/soulgolf/outlinesV1/NativeOutlineDevelopment.tsx",
+      "sha256": "a75ae54070e76285a1b787182026063b87c1c3d56c14c99c8bf981128e8c3bfd"
     }
   ],
   "requiredHostFiles": [
@@ -839,6 +851,10 @@
     {
       "path": "mobile-app/tests/golfReleaseIntegration.test.mjs",
       "sha256": "535e31a2be5e3652694adc52d6bfc2602eb782c7b8cc8c62754563828dcc88da"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfNativeOutlinesIntegration.test.mjs",
+      "sha256": "6d3ed144b1669f1dfdb5a748b9c34e8d3585489782aeda0b906eecbc30210bb8"
     }
   ],
   "harness": {
@@ -1026,5 +1042,22 @@
       "verified booking allowlist unchanged"
     ],
     "provider": "existing OpenGolfAPI course search and Zippopotam.us ZIP lookup; no STRACKA access"
-  }
+  },
+  "nativeOutlineIntegrationUpdates": [
+    {
+      "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
+      "previousSHA256": "f0e448df3a99eb3e834de291a149e941b875db9160c4c0ff26c5be2536227b4b",
+      "reason": "Owner-authorized additive GPS native synthetic integration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
+      "previousSHA256": "7b22c74b340fdfd028105fded50ba1d8f0f6365742bbb28dbf8ef0343cdf0d48",
+      "reason": "Owner-authorized additive GPS native synthetic integration"
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
+      "previousSHA256": "c54398b714d38f8b476f9ee11fb1bb89cf8ac7204f5d75a4742974bb31f945a9",
+      "reason": "Owner-authorized additive GPS native synthetic integration"
+    }
+  ]
 }
