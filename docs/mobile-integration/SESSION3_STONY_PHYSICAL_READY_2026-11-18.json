@@ -1,0 +1,42 @@
+{
+  "timestampUTC": "2026-11-18T22:56:58.031373+00:00",
+  "approvedNativeSource": "b8672c7db60253c2fce2b1a64a6ccd59ada8fef6",
+  "physicalIPhoneLaunch": {
+    "launch": "PASS",
+    "exitCode": 0
+  },
+  "existing8086ClientLaunch": {
+    "developmentClientLaunch": "PASS",
+    "exitCode": 0,
+    "metroPort": 8086,
+    "newMetroStarted": false
+  },
+  "protectedMetadataCopy": {
+    "signedMetadataCopied": "PASS",
+    "exitCode": 0,
+    "nativeCommitMatched": true,
+    "courseMatched": true,
+    "newEnrollment": false
+  },
+  "runtimeBundleSHA256": "276a9f36dd254b7c6fb7cf17eaeda998296604dbef8db56d834e081fd33232c3",
+  "metroPID": 30564,
+  "metroRestarted": false,
+  "nativeProcessRunning": true,
+  "physicalHermesTargetObserved": true,
+  "optionalInspectorEvaluation": "UNAVAILABLE_NOT_A_PASS",
+  "protectedNativeImport": "PENDING_NORMAL_COURSE_SELECTION",
+  "session5Existing8449CompleteMode": "ACTIVE_SESSION5_VERIFIED",
+  "session5Preflight": "ready=true;failures=[];networkRequests=0;credentialsRead=false",
+  "requestAllowance": {
+    "course": "Stony Ford Golf Course",
+    "publicId": "2XS4FGGP",
+    "maximumRequests": 1,
+    "maximumCredits": 3,
+    "automaticRetries": 0,
+    "dispatchesAtReadiness": 0
+  },
+  "physicalRealCourseDisplay": "NOT_YET_VERIFIED",
+  "physical18HoleNavigation": "NOT_YET_VERIFIED",
+  "enrollmentChanged": false,
+  "productionChanged": false
+}
