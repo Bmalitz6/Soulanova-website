@@ -1,3 +1,4 @@
+import {verifyCourseEnvelope,type CourseProof} from './courseEnvelope';
 import type {HoleOutlinesV1} from './contract';
 import {freezeDeep,normalizeDecodedOutlines,reviewValid,type HostReview} from './adapter';
 import {verifyEnvelope} from './envelope';
@@ -6,7 +7,7 @@ import type {ClearReason} from './session';
 // This authority must be minted by a separately reviewed native/course-wide host contract.
 // A Hole1 grant, response rows, or UI selection alone can NEVER create this authority.
 export type CourseOutlineAuthorization=Readonly<{
- scope:'soulgolf.course-outline-ram.v1';courseReviewEvidence:string;
+ scope:'soulgolf.course-outline-ram.v1';courseReviewEvidence:string;courseProof?:CourseProof;
  acquisition:HostReview;permittedHoles:readonly HostReview[];
 }>;
 function stable(v:unknown):string{if(Array.isArray(v))return '['+v.map(stable).join(',')+']';if(v&&typeof v==='object')return '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+stable((v as Record<string,unknown>)[k])).join(',')+'}';return JSON.stringify(v);}
@@ -33,17 +34,17 @@ export function createCourseOutlineSession(readVerifiedCourse:()=>CourseOutlineA
  const select=(number:number)=>{
   const a=current(),h=a?.permittedHoles.find(v=>v.selection.holeNumber===number);if(!source||!a||!h){view=null;issue='HOLE_NOT_AUTHORIZED';notify();return false;}
   try{const next=normalizeDecodedOutlines(source,h,last);const after=current();if(!after||!source||stable(after)!==authKey){view=null;return false;}view=next;reason=null;issue=null;notify();return true;}
-  catch{view=null;issue='HOLE_GEOMETRY_UNAVAILABLE';notify();return false;}
+  catch(error){view=null;issue=error instanceof Error&&error.message==='NO_REVIEWED_SOURCE_CHAINS'?'HOLE_GEOMETRY_UNAVAILABLE':'INVALID_GEOMETRY';notify();return false;}
  };
  return{
   subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
   read(){current();return view;},
   accept(input:Uint8Array,envelope?:unknown){
    if(sealed||disposed||input.length>LIMITS.httpBytes)return false;const a=context();if(!a)return false;
-   try{verifyEnvelope(envelope,a.acquisition,last);}catch{return false;}
+   try{if(a.courseProof)verifyCourseEnvelope(envelope,a.acquisition,a.courseProof);else verifyEnvelope(envelope,a.acquisition,last);}catch{return false;}
    sealed=true;const snapshot=freezeDeep(JSON.parse(JSON.stringify(a)) as CourseOutlineAuthorization);authKey=stable(snapshot);deadline=snapshot.acquisition.displayUntil;
    try{source=Object.freeze(decodeGPSBytes(input));decodeCount++;}catch{clear('invalid-input');return false;}
-   if(!select(snapshot.acquisition.selection.holeNumber)){clear('invalid-input');return false;}
+   if(!select(snapshot.acquisition.selection.holeNumber)&&!(snapshot.courseProof&&issue==='HOLE_GEOMETRY_UNAVAILABLE')){clear('invalid-input');return false;}
    // Scheduled once. Hole changes never renew/replace the original acquisition deadline.
    timer=setTimeout(()=>clear('expiry'),Math.min(2147483647,Math.max(0,snapshot.acquisition.displayUntil-last)));return true;
   },

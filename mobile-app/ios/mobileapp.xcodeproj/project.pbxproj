@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A10100000000000000000003 /* SoulGolfMemberCourses.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000004 /* SoulGolfMemberCourses.swift */; };
+		A10100000000000000000001 /* SoulGolfCourseGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000002 /* SoulGolfCourseGeometry.swift */; };
 		D10000000000000000000001 /* SoulWalkWatchConnectivityModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000002 /* SoulWalkWatchConnectivityModule.swift */; };
 		D10000000000000000000003 /* SoulWalkWatchConnectivityBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */; };
 		D10000000000000000000005 /* SoulWalkWatchConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */; };
@@ -55,6 +57,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A10100000000000000000004 /* SoulGolfMemberCourses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfMemberCourses.swift"; sourceTree = SOURCE_ROOT; };
+		A10100000000000000000002 /* SoulGolfCourseGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfCourseGeometry.swift"; sourceTree = SOURCE_ROOT; };
 		13B07F961A680F5B00A75B9A /* mobileapp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = mobileapp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = mobileapp/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = mobileapp/Info.plist; sourceTree = "<group>"; };
@@ -190,6 +194,8 @@
 				4B4215BF71232D4DF56C88F6 /* ExpoModulesProviders */,
 				677167D1D7F54054BA81AE5D /* SoulGolfTransientHTTPS.swift */,
 				A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */,
+				A10100000000000000000002 /* SoulGolfCourseGeometry.swift */,
+				A10100000000000000000004 /* SoulGolfMemberCourses.swift */,
 				A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */,
 				A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */,
 				ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */,
@@ -502,6 +508,8 @@
 				87DAEB05D2E0F3F7F1B7B9A4 /* ExpoModulesProvider.swift in Sources */,
 				1A43F76A18044BC690EBF197 /* SoulGolfTransientHTTPS.swift in Sources */,
 				A553B7000000000000000001 /* SoulGolfGPSHTTPS.swift in Sources */,
+				A10100000000000000000001 /* SoulGolfCourseGeometry.swift in Sources */,
+				A10100000000000000000003 /* SoulGolfMemberCourses.swift in Sources */,
 				A553B7000000000000000003 /* SoulGolfGPSProvisioning.swift in Sources */,
 				7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */,
 				8E29F2E743F7458DBE161A39 /* SoulGolfTransientBridge.m in Sources */,

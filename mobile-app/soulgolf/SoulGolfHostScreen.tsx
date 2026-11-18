@@ -1,3 +1,7 @@
+import {createNativeMemberDiscovery,type NativeDiscoveryBridge} from './memberCourses/discovery';
+import {MemberCoursesScreen} from './memberCourses/MemberCoursesScreen';
+import {createMemberCourseFlow} from './memberCourses/flow';
+import {createMemberCourseGateway,type MemberCourseNativeBridge} from './memberCourses/nativeGateway';
 import {NativeOutlineDevelopment} from './outlinesV1/NativeOutlineDevelopment';
 import type {GPSHost} from './outlinesV1/nativeClient';
 import {premiumSyntheticSummary,type PremiumRoundSummary} from './premiumRoundSummary';
@@ -12,7 +16,7 @@ import {OpenGolfProvider} from './canonical/src/data/openGolf';
 import {ZippopotamusProvider} from './canonical/src/data/zip';
 import {createNativeNearbyLocation} from './nearbyNative';
 import React, { useEffect, useRef, useState, useMemo, useSyncExternalStore, useCallback } from 'react';
-import { AppState, Pressable, SafeAreaView, Text } from 'react-native';
+import { AppState, NativeModules, Platform, Pressable, SafeAreaView, Text } from 'react-native';
 import { supabase } from '../supabase';
 import { createCheckpointGolfAuth } from './hostCheckpoint';
 import { createGolfGPSAdapter } from './integration';
@@ -50,6 +54,7 @@ function SessionBag({ auth }: { auth: ReturnType<typeof createCheckpointGolfAuth
   return <><Text style={{...typography.caption,color:colors.muted}}>Your bag stays in this screen session only. No cloud sync.</Text><Bag sessionOnly clubs={clubs} unit="yd" onSave={async next => { await auth.verify(); if (!auth.isCurrent()) throw Error('Member changed.'); setClubs(next); }}/></>;
 }
 export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerContext, onBack }: { memberId: string; currentMemberId: () => string | null; ownerContext?:()=>GolfOwnerContext; onBack: () => void }) {
+  const memberCourseRef=useRef<ReturnType<typeof createMemberCourseFlow>|null>(null);
   const [activeRound,setActiveRound]=useState<{memberId:string;value:PremiumRoundSummary}|null>(null);
   const [teeSession,setTeeSession]=useState(initialTeeSession);
   const [teeDiscovery]=useState(()=>new CourseBookingDiscovery(new OpenGolfProvider(),new ZippopotamusProvider()));
@@ -85,7 +90,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         await link.boundary.verify(); if (!active) return;
         nav = createGolfNavigation({ initialView: 'home',developmentEnabled:()=>canOpenGolfDevelopment(ownerContextRef.current?.(),__DEV__,process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'||process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true'), auth: link.boundary, gps, permission, privateBetaEnabled: () => active && currentMemberId() === memberId, resetCanonicalState() {}, onExit: () => { active = false;delivered.clear('host-exit'); visibleSource = 'none'; clearWatch(); onBack(); } });
         let previousView=nav.getSnapshot().view;
-        stopNavigation = nav.subscribe(() => {const view=nav!.getSnapshot().view;if(view!=='courses'||previousView==='development')clearWatch();previousView=view;});
+        stopNavigation = nav.subscribe(() => {const view=nav!.getSnapshot().view;if(previousView==='nearby'&&view!=='nearby')memberCourseRef.current?.leave();if(view!=='courses'||previousView==='development')clearWatch();previousView=view;});
         await nav.verify(); if (!active || !link.boundary.isCurrent()) return;
         await nav.visibility({ focused: true, foreground: AppState.currentState === 'active' });
         if (active) setRuntime({ nav, auth: link.boundary, onSnapshot: async event => {if(event.round&&event.kind==='snapshot'){await link.boundary.verify();const context=ownerContextRef.current?.();if(!active||AppState.currentState!=='active'||nav?.getSnapshot().view!=='courses'||!context||!canOpenGolfOwnerPreview(context))return{accepted:false,reason:'member-or-lifecycle-changed'};const summary=premiumSyntheticSummary(event);if(summary)setActiveRound({memberId,value:summary});const roundResult=await publishSyntheticRound(event);if(!roundResult.accepted)return roundResult;}return snapshots.snapshot(event).catch(()=>{clearWatch();return{accepted:false,reason:'message-delivery-failed'};});}, onOSMMeasurement: event => { void osmSnapshot(event).catch(clearWatch); }, onConnectionObservation:value=>connectionWatch.publish(value), onSourceChange: source => { if(visibleSource!==source){visibleSource = source; clearWatch();} } });
@@ -125,6 +130,15 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     verifyMember:async()=>{if(!runtime)throw Error('Current member required');await runtime.auth.verify();},
     accessToken:async()=>{if(!supabase)return null;const result=await supabase.auth.getSession();const session=result.data.session;return !result.error&&session?.user.id===memberId&&!session.user.is_anonymous?session.access_token:null;},
   }),[memberId,currentMemberId,runtime]);
+  const [memberCourses,setMemberCourses]=useState<ReturnType<typeof createMemberCourseFlow>|null>(null);
+  useEffect(()=>{
+    const host={...outlineHost,foreground:()=>AppState.currentState==='active'&&runtime?.nav.getSnapshot().view==='nearby'};
+    const native=__DEV__&&Platform.OS==='ios'?NativeModules.SoulGolfTransientModule as (MemberCourseNativeBridge&NativeDiscoveryBridge)|undefined:undefined;
+    const compatible=native&&typeof native.gpsCoursePrepare==='function'&&typeof native.gpsCourseReceive==='function'&&typeof native.gpsCourseStatus==='function'&&typeof native.gpsCourseClear==='function'?native:null;
+    let mounted=true,flow:ReturnType<typeof createMemberCourseFlow>|null=null;
+    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:compatible&&typeof compatible.gpsCourseDiscover==='function'?createNativeMemberDiscovery(compatible,host):teeDiscovery,nearby:createNativeNearbyLocation(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),geometry:createMemberCourseGateway(compatible,host)});
+    memberCourseRef.current=flow;setMemberCourses(flow);}).catch(()=>{});return()=>{mounted=false;memberCourseRef.current=null;flow?.dispose();};
+  },[outlineHost,runtime,memberId,currentMemberId,teeDiscovery]);
   const endDelivered=async()=>{setActiveRound(null);delivered.clear();return endSyntheticRound();};
   const deliveredRound=received?preparePermittedWatchMetadata(received.group,received.selection.hole,received.selection.courseId,received.selection.teeId):null;
   const summary:PremiumRoundSummary|null=deliveredRound?{courseName:deliveredRound.courseName,hole:deliveredRound.hole,par:deliveredRound.par,source:deliveredRound.sourceClass==='STRACKA_INTERNAL'?'STRACKA reference':'SIMULATED'}:activeRound?.memberId===memberId&&currentMemberId()===memberId?activeRound.value:null;
@@ -132,6 +146,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     Clubhouse: props => <SoulGolfClubhouse {...props} activeRound={summary}/>,
     Header: () => <SoulGolfPhotographicHeader/>,
     CourseExplorer: () => <DeliveredCourseExplorer key={received?.group.expiresAt??'no-receipt'} received={received} diagnostic={diagnostic} onViewMounted={markView} onGeometryLayout={markMap} onHole={(h,c,t)=>received?sendDelivered(received.group,h,c,t):Promise.resolve({accepted:false,reason:'round-expired'})} onEnd={endDelivered} memberPresentation onStatus={()=>{void runtime.nav.open('development');}} preview={<SoulGolfCourseSelection onEndRound={endDelivered} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>}/>,
+    NearbyCourses: () => memberCourses?<MemberCoursesScreen flow={memberCourses}/>:<Text>Preparing nearby courses…</Text>,
     TeeTimes: () => <TeeTimesScreen session={teeSession} onChange={setTeeSession} provider={teeDiscovery} onNearby={createNativeNearbyLocation(()=>runtime.auth.verify(),()=>runtime.auth.isCurrent()&&currentMemberId()===memberId&&runtime.nav.getSnapshot().view==='tee-times')} canUseCourse={()=>false} onUseCourse={()=>{}} onFindCourse={()=>{void runtime.nav.open('courses');}}/>,
     RoundOverview: statistics => <SoulGolfRoundOverview statistics={statistics} activeRound={summary} onResume={()=>{void runtime.nav.open('courses');}}/>,
     MyGolfBag: () => <SessionBag auth={runtime.auth}/>,

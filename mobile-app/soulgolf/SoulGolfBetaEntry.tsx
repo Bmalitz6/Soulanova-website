@@ -1,7 +1,7 @@
 import {colors,radii,typography,spacing,minimumTouch} from '../design/tokens';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-export type SoulGolfSection = 'courses' | 'bag' | 'gps' | 'tee-times' | 'rounds' | 'stats';
+export type SoulGolfSection = 'nearby' | 'courses' | 'bag' | 'gps' | 'tee-times' | 'rounds' | 'stats';
 export interface SoulGolfBetaEntryProps {
   syntheticOnly?: boolean;
   clubhouse?: React.ReactNode;

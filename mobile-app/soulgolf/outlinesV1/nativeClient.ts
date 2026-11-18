@@ -18,7 +18,7 @@ export interface GPSHost {
  memberId:string;currentMember:()=>string|null;ownerAllowed:()=>boolean;foreground:()=>boolean;
  verifyMember:()=>Promise<void>;accessToken:()=>Promise<string|null>;now?:()=>number;
 }
-function utf8Bytes(text:string):Uint8Array{
+export function utf8Bytes(text:string):Uint8Array{
  // Bound before allocating encoded bytes; strict surrogate handling, no Node globals.
  if(text.length>LIMITS.httpBytes)return fail('HTTP_INPUT_LIMIT');let size=0;
  for(let i=0;i<text.length;i++){const cp=text.codePointAt(i)!;if(cp>=0xd800&&cp<=0xdfff)return fail('INVALID_GEOMETRY_UTF8');size+=cp<128?1:cp<2048?2:cp<65536?3:4;if(cp>65535)i++;if(size>LIMITS.httpBytes)return fail('HTTP_INPUT_LIMIT');}

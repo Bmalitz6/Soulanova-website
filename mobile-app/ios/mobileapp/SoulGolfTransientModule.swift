@@ -4,6 +4,7 @@ import React
 final class SoulGolfTransientModule: NSObject {
     private let transport = SoulGolfTransientHTTPS()
     private let gpsTransport = SoulGolfGPSHTTPS()
+    private let courseTransport = SoulGolfMemberCourses()
     private let gpsProvisioning = SoulGolfGPSProvisioning()
     @objc static func requiresMainQueueSetup() -> Bool { false }
     @objc func begin(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
@@ -60,6 +61,23 @@ final class SoulGolfTransientModule: NSObject {
         guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Native GPS review unavailable", nil); return }
         do { resolve(try gpsTransport.prepare(memberId: member, project: project)) } catch { let code = (error as? SoulGolfGPSHTTPS.Failure) == .reviewExpired ? "GOLF_GPS_REVIEW_EXPIRED" : "GOLF_GPS_ENROLLMENT_REQUIRED"; reject(code, "Native review unavailable; device identity retained", nil) }
     }
+    @objc func gpsCoursePrepare(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",let course=config["course"] as? [String:Any] else{reject("GOLF_COURSE_CLOSED","Course unavailable",nil);return}
+        courseTransport.prepare(member:member,token:token,course:course){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_CLOSED","Secure course delivery unavailable",nil)}}
+    }
+    @objc func gpsCourseDiscover(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let query=config["query"] as? [String:Any] else{reject("GOLF_COURSE_CLOSED","Discovery unavailable",nil);return}
+        courseTransport.discover(member:member,token:token,query:query){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_DISCOVERY","Course search unavailable",nil)}}
+    }
+    @objc func gpsCourseReceive(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Course unavailable",nil);return}
+        courseTransport.receive(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_DELIVERY","Course delivery did not complete. No automatic retry.",nil)}}
+    }
+    @objc func gpsCourseStatus(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Status unavailable",nil);return}
+        courseTransport.status(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_STATUS","Course status unavailable",nil)}}
+    }
+    @objc func gpsCourseClear(_ resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){courseTransport.clear();resolve(true)}
     @objc func gpsDiagnostics(_ resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         #if DEBUG
         resolve(gpsTransport.diagnostics())
