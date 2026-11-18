@@ -1,0 +1,23 @@
+{
+  "recordedAtUTC": "2026-11-18T20:45:59.922941+00:00",
+  "evidenceSource": "OWNER_OBSERVED_PHYSICAL_IPHONE",
+  "approvedBaseline": "4569af8a5bb687925f6392fb242c5d1dd4c11d42",
+  "preservationRef": "approval/session3-google-satellite-4569af8-20261118",
+  "installReceipt": "52c520ab9e8ba266397c330f3f824f2b74c3f9ef",
+  "metroPort": 8086,
+  "otterkillSatelliteImagery": "PASS_OWNER_OBSERVED",
+  "stonyFordSatelliteImagery": "PASS_OWNER_OBSERVED",
+  "scope": "Actual native Google satellite course imagery on the physical iPhone, approved as baseline. Not proof of STRACKA per-hole overlay, verified targets, measured distances, scorecard association, Watch geometry or complete36-hole navigation.",
+  "twoCourse36HoleAcceptance": "OPEN",
+  "courseDiscovery": "PRESERVE_UNCHANGED; no repeat tests requested",
+  "premiumReferences": [
+    "Owner-supplied Golfshot screenshots",
+    "Owner-supplied GolfLogix screenshots"
+  ],
+  "referenceUse": "Visual hierarchy only, no copied proprietary imagery/design. No newly rendered imagery demonstration.",
+  "strackaRequests": 0,
+  "creditsSpent": 0,
+  "applicationChangesThisMilestone": false,
+  "metroRestarted": false,
+  "productionChanges": false
+}
