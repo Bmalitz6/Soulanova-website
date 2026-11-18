@@ -1,0 +1,24 @@
+{
+  "timestampUTC": "2026-11-18T16:03:10.025Z",
+  "candidateCommit": "cefb600028a7336315abac998661dbc3eda576d7",
+  "ownerObserved": {
+    "CAFingerprintMatchedAndProfileImported": "PASS",
+    "evidence": "Owner replied imported after exact native fingerprint comparison instructions"
+  },
+  "independentKeychainAttestation": false,
+  "CA_SHA256": "82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b",
+  "serverRegistryActivation": "SESSION5_REPORTED_PASS",
+  "syntheticListener": "READY_192.168.68.73_8449",
+  "physical18HoleRendering": "NOT_TESTED",
+  "physicalLifecycleExpiry": "NOT_TESTED",
+  "providerRequests": 0,
+  "productionChanged": false,
+  "startupSafety": "Wrong default v1 directory rejected before data dispatch; Session5 correcting scoped launcher path",
+  "listenerSourceCommit": "a1cb456",
+  "session5ScopedTests": "65/65 PASS (Session5 reported)",
+  "independentTLSPinHostname": "PASS_TLS1.3_NODE",
+  "independentUnenrolledClientRejection": "PASS",
+  "initialProbeLimitation": "System Python TLS rejected protocol version before server validation; Node TLS1.3 verified independently",
+  "listenerStartedAtUTC": "2026-11-18T16:02:17.797Z",
+  "nextOwnerAction": "Check native synthetic enrollment; if ready receive one synthetic course; browse18 while foreground"
+}
