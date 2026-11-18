@@ -433,11 +433,11 @@
     },
     {
       "path": "mobile-app/soulgolf/outlinesV1/nativeClient.ts",
-      "sha256": "41b57e04bc8ba1a8143bd4ba1a2763fb40aa5cd9fad76e14eb86a3015dfe454d"
+      "sha256": "29d40c84190063384f7cb0d0eb20980f41890adb0480a10f3863acdca8fe0f09"
     },
     {
       "path": "mobile-app/soulgolf/outlinesV1/NativeOutlineDevelopment.tsx",
-      "sha256": "443dca5859259cdec51931a87b40746cfc1623dc818bf9171a9a7bcb7ad10f98"
+      "sha256": "1eb6fc202a2b8221429a71da82e2db62ff79103066f745b370e0c20ac6c215ab"
     },
     {
       "path": "mobile-app/native/SoulGolfGPSProvisioning.swift",
@@ -858,7 +858,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfNativeOutlinesIntegration.test.mjs",
-      "sha256": "6d3ed144b1669f1dfdb5a748b9c34e8d3585489782aeda0b906eecbc30210bb8"
+      "sha256": "b9cc78928bf70ae37be42fad5e62a14bac3a3a6cad0c361fa8635179d7a76d5d"
     },
     {
       "path": "mobile-app/tests/soulgolfGPSProvisioning.test.mjs",
