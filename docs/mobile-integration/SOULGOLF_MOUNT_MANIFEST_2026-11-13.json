@@ -285,11 +285,11 @@
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "a17f6bd4d8605ac4310455d1910a8f71f761a0e1234a8b10194dbf434ca0d2e4"
+      "sha256": "89fa0e2fb9c17ec29b8d62482e8399c1de6028ba218bde1ff06b1518daf12f26"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
-      "sha256": "91e5358d0d23565861aa691d76855668bdc22400d81bbb08cece8928f0e2f385"
+      "sha256": "e3aef592c7004cdaa74198d6bb1dbf1c1d3d3bdb911be2bf192dbe647cd6cb64"
     },
     {
       "path": "watchos/VerifiedGolfGeometry.swift",
@@ -429,15 +429,19 @@
     },
     {
       "path": "mobile-app/native/SoulGolfGPSHTTPS.swift",
-      "sha256": "191b057d077c6e6266f4299e464e664637d58e765c9e952d1e825006b1d832f3"
+      "sha256": "07557b1ae1f419b8dfa5b9f3f4a777180002522f438578570658fefee15a2260"
     },
     {
       "path": "mobile-app/soulgolf/outlinesV1/nativeClient.ts",
-      "sha256": "79212591f4a694015b27a6f77653bebb79d0f1a6147b43b3ce220276185a0695"
+      "sha256": "41b57e04bc8ba1a8143bd4ba1a2763fb40aa5cd9fad76e14eb86a3015dfe454d"
     },
     {
       "path": "mobile-app/soulgolf/outlinesV1/NativeOutlineDevelopment.tsx",
-      "sha256": "a75ae54070e76285a1b787182026063b87c1c3d56c14c99c8bf981128e8c3bfd"
+      "sha256": "ef9474e6dd3dc1727cb2fbdb594d7034939ca5f9c0056fc5dbd3310248211f61"
+    },
+    {
+      "path": "mobile-app/native/SoulGolfGPSProvisioning.swift",
+      "sha256": "bbd86188a4cfaf9c31a1983f2b982958a2e811086d794cf79e29a091d1e0bc3c"
     }
   ],
   "requiredHostFiles": [
@@ -855,6 +859,10 @@
     {
       "path": "mobile-app/tests/soulgolfNativeOutlinesIntegration.test.mjs",
       "sha256": "6d3ed144b1669f1dfdb5a748b9c34e8d3585489782aeda0b906eecbc30210bb8"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfGPSProvisioning.test.mjs",
+      "sha256": "92ee140471acec8739a888cc5a614814e6acd7ac11312850d3351dde5a293b43"
     }
   ],
   "harness": {

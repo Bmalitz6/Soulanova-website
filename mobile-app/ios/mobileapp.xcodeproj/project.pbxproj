@@ -27,6 +27,7 @@
 		7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */ = {isa = PBXBuildFile; fileRef = A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */; };
 		8E29F2E743F7458DBE161A39 /* SoulGolfTransientBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */; };
 		A553B7000000000000000001 /* SoulGolfGPSHTTPS.swift in Sources */ = {isa = PBXBuildFile; fileRef = A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */; };
+		A553B7000000000000000003 /* SoulGolfGPSProvisioning.swift in Sources */ = {isa = PBXBuildFile; fileRef = A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +80,7 @@
 		A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */ = {isa = PBXFileReference; name = "SoulGolfTransientModule.swift"; path = mobileapp/SoulGolfTransientModule.swift; sourceTree = SOURCE_ROOT; fileEncoding = 4; lastKnownFileType = sourcecode.swift; };
 		ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */ = {isa = PBXFileReference; name = "SoulGolfTransientBridge.m"; path = mobileapp/SoulGolfTransientBridge.m; sourceTree = SOURCE_ROOT; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; };
 		A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */ = {isa = PBXFileReference; name = "SoulGolfGPSHTTPS.swift"; path = ../native/SoulGolfGPSHTTPS.swift; sourceTree = SOURCE_ROOT; fileEncoding = 4; lastKnownFileType = sourcecode.swift; };
+		A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */ = {isa = PBXFileReference; name = "SoulGolfGPSProvisioning.swift"; path = ../native/SoulGolfGPSProvisioning.swift; sourceTree = SOURCE_ROOT; fileEncoding = 4; lastKnownFileType = sourcecode.swift; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -188,6 +190,7 @@
 				4B4215BF71232D4DF56C88F6 /* ExpoModulesProviders */,
 				677167D1D7F54054BA81AE5D /* SoulGolfTransientHTTPS.swift */,
 				A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */,
+				A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */,
 				A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */,
 				ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */,
 			);
@@ -499,6 +502,7 @@
 				87DAEB05D2E0F3F7F1B7B9A4 /* ExpoModulesProvider.swift in Sources */,
 				1A43F76A18044BC690EBF197 /* SoulGolfTransientHTTPS.swift in Sources */,
 				A553B7000000000000000001 /* SoulGolfGPSHTTPS.swift in Sources */,
+				A553B7000000000000000003 /* SoulGolfGPSProvisioning.swift in Sources */,
 				7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */,
 				8E29F2E743F7458DBE161A39 /* SoulGolfTransientBridge.m in Sources */,
 			);

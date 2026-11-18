@@ -1,0 +1,9 @@
+# Session3 — genuine device provisioning and authorized installation
+
+Owner authorized physical Development preparation/install based on5e70052. Added on-iPhone SecureEnclave P256 key, PKCS10 CSR, public request sharing, native public certificate/profile import with pending nonce/key/CA/client/server/SAN checks and explicit owner CA-fingerprint confirmation. Device key is never exported or substituted with a Mac key. Certificates and review profile stay app-private; existing signing-key enrollment, Apple signing, Watch and approved Home remain intact. Expired review window is distinct from missing enrollment.
+
+Wire contract coordinated with Session5 issuer/listener df8d12e2930aa9e3fe6a245a9bedf27fa41c3ae8. Synthetic-only; no live provider request or raw licensed data. The owner's actual phone public CSR must arrive before issuance; synthetic test CSR is not used to enroll the device.
+
+Pre-build validation:564/564 mobile tests, TypeScript/lint, DEBUG iOS SDK Swift typecheck and CSR signature verification using a synthetic test key. Physical SecureEnclave generation/import and rendering are NOT yet tested. Build/install and physical evidence will be recorded separately.
+
+Current preparation checks: phone connected over local network, existing Development identity/team3TYC2X852W, matching Pods lock, correct Development project and0600 local config verified without exposing values.8084 was free;8081 remains untouched. Do not modify the dirty premium host. Use this explicitly approved isolated candidate for the authorized bundle, preserve existing program UI and no Watch geometry.

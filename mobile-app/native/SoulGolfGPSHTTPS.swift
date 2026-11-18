@@ -8,7 +8,7 @@ import UIKit
 // Separate GPS-only synthetic client. No provider credentials, body storage, logging, URLCache or redirects.
 // Existing signing-key enrollment is NOT an mTLS identity. Profiles have no JS writer/importer.
 final class SoulGolfGPSHTTPS: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    enum Failure: Error { case enrollmentRequired, closed, response }
+    enum Failure: Error { case enrollmentRequired, reviewExpired, closed, response }
     private let lock = NSRecursiveLock()
     private var session: URLSession?
     private var task: URLSessionDataTask?
@@ -58,6 +58,7 @@ final class SoulGolfGPSHTTPS: NSObject, URLSessionDataDelegate, @unchecked Senda
         #if DEBUG
         guard project == "rhkaerduobytsmezllpe", UUID(uuidString: memberId) != nil else { throw Failure.closed }
         let p = try loadProfile()
+        if let r = p["review"] as? [String: Any], let end = r["displayUntil"] as? Double, end <= now() { throw Failure.reviewExpired }
         guard p["developmentProjectRef"] as? String == project, let review = p["review"] as? [String: Any], review["sourceClass"] as? String == "SCHEMA_FIXTURE", (review["publicId"] as? String)?.hasPrefix("SYNTHETIC-") == true,
               let binding = review["binding"] as? [String: Any], binding["memberScope"] as? String == memberId,
               let end = review["displayUntil"] as? Double, end > now(), end - now() <= 1800000,
@@ -66,14 +67,17 @@ final class SoulGolfGPSHTTPS: NSObject, URLSessionDataDelegate, @unchecked Senda
               let caString = p["caDERBase64"] as? String, let caData = Data(base64Encoded: caString), let anchor = SecCertificateCreateWithData(nil, caData as CFData),
               let pin = p["serverCertificateSHA256"] as? String, pin.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { throw Failure.enrollmentRequired }
         var found: CFTypeRef?
-        let query: [String: Any] = [kSecClass as String: kSecClassIdentity, kSecAttrLabel as String: "com.soulanova.golf.gps.client-identity.v1", kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
-        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let found else { throw Failure.enrollmentRequired }
-        guard CFGetTypeID(found) == SecIdentityGetTypeID() else { throw Failure.enrollmentRequired }
-        let id = found as! SecIdentity
-        var certificate: SecCertificate?
-        guard SecIdentityCopyCertificate(id, &certificate) == errSecSuccess, let certificate, digest(SecCertificateCopyData(certificate) as Data) == p["clientCertificateSHA256"] as? String else { throw Failure.enrollmentRequired }
-        var privateKey: SecKey?
-        guard SecIdentityCopyPrivateKey(id, &privateKey) == errSecSuccess, let privateKey, let attributes = SecKeyCopyAttributes(privateKey) as? [String: Any], attributes[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else { throw Failure.enrollmentRequired }
+        let query: [String: Any] = [kSecClass as String: kSecClassIdentity, kSecAttrLabel as String: "com.soulanova.golf.gps.client-identity.v1", kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
+        guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess, let candidates = found as? [SecIdentity], candidates.count <= 32 else { throw Failure.enrollmentRequired }
+        var matched: SecIdentity?
+        for candidate in candidates {
+            var certificate: SecCertificate?; var privateKey: SecKey?
+            if SecIdentityCopyCertificate(candidate, &certificate) == errSecSuccess, let certificate,
+               digest(SecCertificateCopyData(certificate) as Data) == p["clientCertificateSHA256"] as? String,
+               SecIdentityCopyPrivateKey(candidate, &privateKey) == errSecSuccess, let privateKey,
+               let attributes = SecKeyCopyAttributes(privateKey) as? [String: Any], attributes[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String { matched = candidate; break }
+        }
+        guard let id = matched else { throw Failure.enrollmentRequired }
         identity = id; ca = anchor; profile = p; attempted = false
         return ["ready": true, "policy": review]
         #else

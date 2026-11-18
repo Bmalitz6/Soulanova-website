@@ -1,0 +1,155 @@
+import Foundation
+import Security
+import CryptoKit
+#if canImport(UIKit)
+import UIKit
+import UniformTypeIdentifiers
+#endif
+
+// PKCS10 encoder: no crypto/key creation here; original public point and signed bytes preserved.
+enum SoulGolfCSRDER {
+    static func value(_ tag: UInt8, _ data: Data) -> Data {
+        var length = Data(); let n = data.count
+        if n < 128 { length.append(UInt8(n)) } else { var bytes = [UInt8](); var v = n; while v > 0 { bytes.insert(UInt8(v & 255), at: 0); v >>= 8 }; length.append(128 | UInt8(bytes.count)); length.append(contentsOf: bytes) }
+        return Data([tag]) + length + data
+    }
+    static func info(point: Data, nonce: String) -> Data {
+        let subject = value(0x30, value(0x31, value(0x30, Data([0x06,0x03,0x55,0x04,0x03]) + value(0x0c, Data(nonce.utf8)))))
+        let algorithm = Data([0x30,0x13,0x06,0x07,0x2a,0x86,0x48,0xce,0x3d,0x02,0x01,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07])
+        let spki = value(0x30, algorithm + value(0x03, Data([0]) + point))
+        return value(0x30, Data([0x02,0x01,0x00]) + subject + spki + Data([0xa0,0x00]))
+    }
+    static func csr(info: Data, signature: Data) -> Data {
+        value(0x30, info + Data([0x30,0x0a,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x04,0x03,0x02]) + value(0x03, Data([0]) + signature))
+    }
+}
+
+#if canImport(UIKit)
+final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchecked Sendable {
+    enum Failure: Error { case unavailable, cancelled }
+    private let pendingService = "com.soulanova.golf.gps.pending-enrollment.v1"
+    private let profileService = "com.soulanova.golf.gps.native-review.v1"
+    private let identityLabel = "com.soulanova.golf.gps.client-identity.v1"
+    private var pickerCompletion: ((Result<Bool, Error>) -> Void)?
+    private var expectedMember: String?
+    private var exportedFile: URL?
+    private func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    private func store(service: String, account: String, data: Data) throws {
+        let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account]
+        let changes: [String: Any] = [kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let status = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
+        if status == errSecItemNotFound { guard SecItemAdd(query.merging(changes, uniquingKeysWith: { _, b in b }) as CFDictionary,nil) == errSecSuccess else { throw Failure.unavailable } }
+        else if status != errSecSuccess { throw Failure.unavailable }
+    }
+    private func pending(member: String) throws -> [String: Any] {
+        var result: CFTypeRef?
+        let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:pendingService,kSecAttrAccount as String:member,kSecReturnData as String:true]
+        guard SecItemCopyMatching(query as CFDictionary,&result) == errSecSuccess, let bytes = result as? Data, let p = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { throw Failure.unavailable }; return p
+    }
+    private func key(member: String, create: Bool) throws -> SecKey {
+        let tag = Data(("com.soulanova.golf.gps.device-key.v1." + hash(Data(member.utf8))).utf8)
+        var result: CFTypeRef?
+        let query: [String: Any] = [kSecClass as String:kSecClassKey,kSecAttrApplicationTag as String:tag,kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecReturnRef as String:true]
+        let status = SecItemCopyMatching(query as CFDictionary,&result)
+        if status == errSecSuccess, let result, CFGetTypeID(result) == SecKeyGetTypeID() {
+            let key = result as! SecKey
+            guard let a = SecKeyCopyAttributes(key) as? [String: Any], a[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else { throw Failure.unavailable }; return key
+        }
+        guard create, status == errSecItemNotFound, let access = SecAccessControlCreateWithFlags(nil,kSecAttrAccessibleWhenUnlockedThisDeviceOnly,.privateKeyUsage,nil) else { throw Failure.unavailable }
+        let attributes: [String: Any] = [kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256,kSecAttrTokenID as String:kSecAttrTokenIDSecureEnclave,kSecPrivateKeyAttrs as String:[kSecAttrIsPermanent as String:true,kSecAttrApplicationTag as String:tag,kSecAttrLabel as String:identityLabel,kSecAttrAccessControl as String:access]]
+        guard let key = SecKeyCreateRandomKey(attributes as CFDictionary,nil) else { throw Failure.unavailable }; return key
+    }
+    private func request(member: String, project: String) throws -> Data {
+        #if DEBUG && !targetEnvironment(simulator)
+        guard project == "rhkaerduobytsmezllpe", UUID(uuidString:member) != nil else { throw Failure.unavailable }
+        let privateKey = try key(member:member,create:true)
+        guard let publicKey = SecKeyCopyPublicKey(privateKey), let point = SecKeyCopyExternalRepresentation(publicKey,nil) as Data?, point.count == 65, point.first == 4 else { throw Failure.unavailable }
+        var random = Data(count:32)
+        let status = random.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault,32,$0.baseAddress!) }; guard status == errSecSuccess else { throw Failure.unavailable }
+        let nonce = random.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
+        let fingerprint = hash(point), install = "GPS-" + fingerprint.prefix(32), created = Int64(Date().timeIntervalSince1970*1000)
+        let info = SoulGolfCSRDER.info(point:point,nonce:nonce)
+        guard let signature = SecKeyCreateSignature(privateKey,.ecdsaSignatureMessageX962SHA256,info as CFData,nil) as Data? else { throw Failure.unavailable }
+        let p: [String: Any] = ["memberScope":member,"installationScope":install,"enrollmentNonce":nonce,"publicKeyX963SHA256":fingerprint,"createdAt":created]
+        try store(service:pendingService,account:member,data:JSONSerialization.data(withJSONObject:p))
+        return try JSONSerialization.data(withJSONObject:["schemaVersion":"soulgolf.synthetic-enrollment.v1","csrDERBase64":SoulGolfCSRDER.csr(info:info,signature:signature).base64EncodedString(),"publicKeyX963SHA256":fingerprint,"memberScope":member,"installationScope":install,"enrollmentNonce":nonce],options:[.sortedKeys])
+        #else
+        throw Failure.unavailable
+        #endif
+    }
+    private func presenter() -> UIViewController? {
+        var vc = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first { $0.isKeyWindow }?.rootViewController
+        while let next = vc?.presentedViewController { vc = next }; return vc
+    }
+    func share(member: String, project: String, completion: @escaping (Result<Bool,Error>) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, UIApplication.shared.applicationState == .active, let vc = self.presenter() else { completion(.failure(Failure.unavailable)); return }
+            do {
+                let bytes = try self.request(member:member,project:project)
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("SoulGolf-enrollment-"+UUID().uuidString+".json")
+                try bytes.write(to:url,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path); self.exportedFile = url
+                let sheet = UIActivityViewController(activityItems:[url],applicationActivities:nil)
+                sheet.excludedActivityTypes = [.postToFacebook,.postToTwitter,.message,.mail,.print,.copyToPasteboard,.assignToContact,.saveToCameraRoll,.addToReadingList]
+                sheet.completionWithItemsHandler = { [weak self] _,done,_,_ in try? FileManager.default.removeItem(at:url);self?.exportedFile=nil;completion(.success(done)) }
+                sheet.popoverPresentationController?.sourceView=vc.view; vc.present(sheet,animated:true)
+            } catch { completion(.failure(Failure.unavailable)) }
+        }
+    }
+    func importProfile(member: String, project: String, completion: @escaping (Result<Bool,Error>) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.pickerCompletion == nil, project == "rhkaerduobytsmezllpe", UUID(uuidString:member) != nil, UIApplication.shared.applicationState == .active, let vc=self.presenter() else { completion(.failure(Failure.unavailable));return }
+            #if DEBUG
+            self.expectedMember=member; self.pickerCompletion=completion
+            let picker=UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true);picker.delegate=self;picker.allowsMultipleSelection=false;vc.present(picker,animated:true)
+            #else
+            completion(.failure(Failure.unavailable))
+            #endif
+        }
+    }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { finish(.failure(Failure.cancelled)) }
+    private func finish(_ result: Result<Bool,Error>) { let callback=pickerCompletion;pickerCompletion=nil;expectedMember=nil;callback?(result) }
+    private func trusted(_ certificate: SecCertificate, ca: SecCertificate, host: String?) -> Bool {
+        var trust: SecTrust?;let policy=SecPolicyCreateSSL(host != nil,host as CFString?)
+        guard SecTrustCreateWithCertificates(certificate,policy,&trust)==errSecSuccess,let trust else { return false }
+        SecTrustSetAnchorCertificates(trust,[ca] as CFArray);SecTrustSetAnchorCertificatesOnly(trust,true);return SecTrustEvaluateWithError(trust,nil)
+    }
+    private func readBounded(_ url: URL) throws -> Data {
+        guard let stream=InputStream(url:url) else { throw Failure.unavailable };stream.open();defer { stream.close() };var out=Data();var buffer=[UInt8](repeating:0,count:4096)
+        while true { let count=stream.read(&buffer,maxLength:buffer.count);if count==0 { return out };guard count>0,out.count+count<=65536 else { throw Failure.unavailable };out.append(contentsOf:buffer.prefix(count)) }
+    }
+    func documentPicker(_ controller: UIDocumentPickerViewController,didPickDocumentsAt urls: [URL]) {
+        guard let member=expectedMember,let url=urls.first else { finish(.failure(Failure.unavailable));return }
+        let accessed=url.startAccessingSecurityScopedResource();defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let packageData=try readBounded(url)
+            guard let package=try JSONSerialization.jsonObject(with:packageData) as? [String:Any],package["schemaVersion"] as? String == "soulgolf.gps.provisioning.v1",let e=package["enrollment"] as? [String:Any],let profile=package["profile"] as? [String:Any],let review=profile["review"] as? [String:Any],let binding=review["binding"] as? [String:Any] else { throw Failure.unavailable }
+            let p=try pending(member:member),now=Date().timeIntervalSince1970*1000
+            guard let start=p["createdAt"] as? Double,now>=start,now-start<=1800000,
+                  ["memberScope","installationScope","enrollmentNonce","publicKeyX963SHA256"].allSatisfy({ (e[$0] as? String)==(p[$0] as? String) }),e["memberScope"] as? String==member,
+                  profile["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",review["sourceClass"] as? String=="SCHEMA_FIXTURE",review["publicId"] as? String=="SYNTHETIC-OTTERKILL",binding["memberScope"] as? String==member,binding["installationScope"] as? String==e["installationScope"] as? String,(binding["grantScope"] as? String)?.hasPrefix("SYNTHETIC-")==true,
+                  let created=package["createdAt"] as? Double,created>=start-5000,created<=now,let expires=package["expiresAt"] as? Double,expires>now,expires<=start+1800000,
+                  let until=review["displayUntil"] as? Double,until>now,until<=expires,
+                  let origin=profile["origin"] as? String,let serverURL=URL(string:origin),serverURL.scheme=="https",let host=serverURL.host,
+                  let certString=package["clientCertificateDERBase64"] as? String,let certData=Data(base64Encoded:certString),let cert=SecCertificateCreateWithData(nil,certData as CFData),
+                  let caString=profile["caDERBase64"] as? String,let caData=Data(base64Encoded:caString),let ca=SecCertificateCreateWithData(nil,caData as CFData),
+                  let serverString=package["serverCertificateDERBase64"] as? String,let serverData=Data(base64Encoded:serverString),let server=SecCertificateCreateWithData(nil,serverData as CFData),
+                  hash(certData)==profile["clientCertificateSHA256"] as? String,hash(serverData)==profile["serverCertificateSHA256"] as? String,trusted(cert,ca:ca,host:nil),trusted(server,ca:ca,host:host) else { throw Failure.unavailable }
+            let privateKey=try key(member:member,create:false)
+            guard let pub=SecKeyCopyPublicKey(privateKey),let point=SecKeyCopyExternalRepresentation(pub,nil) as Data?,hash(point)==e["publicKeyX963SHA256"] as? String,let certPub=SecCertificateCopyKey(cert),let certPoint=SecKeyCopyExternalRepresentation(certPub,nil) as Data?,point==certPoint else { throw Failure.unavailable }
+            let profileData=try JSONSerialization.data(withJSONObject:profile,options:[.sortedKeys]);guard profileData.count<=16384,presenter() != nil else { throw Failure.unavailable }
+            let alert=UIAlertController(title:"Trust synthetic Development server?",message:origin+"\n\nCompare this CA SHA-256 with the owner's private issuer Terminal:\n"+hash(caData)+"\n\nSynthetic only. No STRACKA data or Watch geometry.",preferredStyle:.alert)
+            alert.addAction(UIAlertAction(title:"Cancel",style:.cancel) { [weak self] _ in self?.finish(.failure(Failure.cancelled)) })
+            alert.addAction(UIAlertAction(title:"Fingerprint matches — Import",style:.default) { [weak self] _ in
+                guard let self,UIApplication.shared.applicationState == .active,Date().timeIntervalSince1970*1000 < expires else { self?.finish(.failure(Failure.unavailable));return }
+                do {
+                    let add: [String:Any]=[kSecClass as String:kSecClassCertificate,kSecValueRef as String:cert,kSecAttrLabel as String:self.identityLabel]
+                    let status=SecItemAdd(add as CFDictionary,nil);guard status==errSecSuccess||status==errSecDuplicateItem else { throw Failure.unavailable }
+                    try self.store(service:self.profileService,account:"rhkaerduobytsmezllpe",data:profileData)
+                    let query: [String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:self.pendingService,kSecAttrAccount as String:member];SecItemDelete(query as CFDictionary)
+                    self.finish(.success(true))
+                } catch { self.finish(.failure(Failure.unavailable)) }
+            });controller.dismiss(animated:true) { [weak self] in self?.presenter()?.present(alert,animated:true) }
+        } catch { finish(.failure(Failure.unavailable)) }
+    }
+}
+#endif

@@ -4,6 +4,7 @@ import React
 final class SoulGolfTransientModule: NSObject {
     private let transport = SoulGolfTransientHTTPS()
     private let gpsTransport = SoulGolfGPSHTTPS()
+    private let gpsProvisioning = SoulGolfGPSProvisioning()
     @objc static func requiresMainQueueSetup() -> Bool { false }
     @objc func begin(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG
@@ -47,9 +48,17 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_CLOSED","Development connection unavailable",nil)
         #endif
     }
+    @objc func gpsShareEnrollment(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Enrollment unavailable", nil); return }
+        gpsProvisioning.share(member: member, project: project) { result in switch result { case .success(let shared): resolve(shared); case .failure: reject("GOLF_GPS_ENROLLMENT", "Public enrollment request unavailable", nil) } }
+    }
+    @objc func gpsImportEnrollment(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Enrollment unavailable", nil); return }
+        gpsProvisioning.importProfile(member: member, project: project) { result in switch result { case .success(let imported): resolve(imported); case .failure: reject("GOLF_GPS_ENROLLMENT", "Public provisioning import unavailable", nil) } }
+    }
     @objc func gpsPrepare(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Native GPS review unavailable", nil); return }
-        do { resolve(try gpsTransport.prepare(memberId: member, project: project)) } catch { reject("GOLF_GPS_ENROLLMENT_REQUIRED", "Native TLS enrollment and reviewed synthetic policy required", nil) }
+        do { resolve(try gpsTransport.prepare(memberId: member, project: project)) } catch { let code = (error as? SoulGolfGPSHTTPS.Failure) == .reviewExpired ? "GOLF_GPS_REVIEW_EXPIRED" : "GOLF_GPS_ENROLLMENT_REQUIRED"; reject(code, "Native review unavailable; device identity retained", nil) }
     }
     @objc func gpsReceive(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let member = config["memberId"] as? String, let token = config["accessToken"] as? String, let requestId = config["requestId"] as? String else { reject("GOLF_GPS_CLOSED", "Native GPS review unavailable", nil); return }
