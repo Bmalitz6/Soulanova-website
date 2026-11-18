@@ -41,6 +41,29 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         if status == errSecItemNotFound { guard SecItemAdd(query.merging(changes, uniquingKeysWith: { _, b in b }) as CFDictionary,nil) == errSecSuccess else { throw Failure.unavailable } }
         else if status != errSecSuccess { throw Failure.unavailable }
     }
+    private func renewSession(_ package:[String:Any],member:String,controller:UIDocumentPickerViewController) throws {
+        var found:CFTypeRef?
+        let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:profileService,kSecAttrAccount as String:"rhkaerduobytsmezllpe",kSecReturnData as String:true,kSecReturnAttributes as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        guard SecItemCopyMatching(q as CFDictionary,&found)==errSecSuccess,let item=found as? [String:Any],item[kSecAttrAccessible as String] as? String==kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String,let bytes=item[kSecValueData as String] as? Data,bytes.count<=65536,var stored=try JSONSerialization.jsonObject(with:bytes) as? [String:Any],stored["schemaVersion"] as? String=="soulgolf.gps.enrollment.v2",let encoded=stored["caDERBase64"] as? String,let der=Data(base64Encoded:encoded),let ca=SecCertificateCreateWithData(nil,der as CFData),let session=package["sessionAuthorization"] as? [String:Any] else{throw Failure.unavailable}
+        var stable=stored;for k in ["sessionAuthorization","signedProfile","signedSession"]{stable.removeValue(forKey:k)}
+        try SoulGolfGPSV2.signed(stored["signedProfile"],expected:stable,ca:ca,limit:16384)
+        try SoulGolfGPSV2.signed(package["signedSession"],expected:session,ca:ca,limit:32768)
+        let now=Date().timeIntervalSince1970*1000
+        guard SoulGolfGPSV2.same(package["enrollmentId"],stable["enrollmentId"]),SoulGolfGPSV2.same(package["clientCertificateSHA256"],stable["clientCertificateSHA256"]),let created=package["createdAt"] as? Double,created<=now,let importBy=package["importBy"] as? Double,importBy>now,importBy-created<=1800000,!SoulGolfGPSV2.same(session["sessionId"],(stored["sessionAuthorization"] as? [String:Any])?["sessionId"]) else{throw Failure.unavailable}
+        _ = try SoulGolfGPSV2.validate(profile:stable,session:session,member:member,now:now)
+        let existingKey=try key(member:member,create:false)
+        guard let publicKey=SecKeyCopyPublicKey(existingKey),let point=SecKeyCopyExternalRepresentation(publicKey,nil) as Data?,hash(point)==stable["publicKeyX963SHA256"] as? String else{throw Failure.unavailable}
+        stored["sessionAuthorization"]=session;stored["signedSession"]=package["signedSession"]
+        let data=try JSONSerialization.data(withJSONObject:stored,options:[.sortedKeys]);guard data.count<=65536 else{throw Failure.unavailable}
+        let alert=UIAlertController(title:"Review fresh synthetic session?",message:"Reuses this iPhone's protected identity. Independent server status must still authorize access. No previous course data or consumed request is restored.",preferredStyle:.alert)
+        alert.addAction(UIAlertAction(title:"Cancel",style:.cancel){[weak self] _ in self?.finish(.failure(Failure.cancelled))})
+        alert.addAction(UIAlertAction(title:"Review session",style:.default){[weak self] _ in
+            guard let self,UIApplication.shared.applicationState == .active,Date().timeIntervalSince1970*1000<importBy else{self?.finish(.failure(Failure.unavailable));return}
+            do{try self.store(service:self.profileService,account:"rhkaerduobytsmezllpe",data:data);self.finish(.success(true))}catch{self.finish(.failure(Failure.unavailable))}
+        })
+        let show:()->Void = {[weak self] in self?.presenter()?.present(alert,animated:true)}
+        if controller.presentingViewController != nil {controller.dismiss(animated:true,completion:show)}else{show()}
+    }
     private func pending(member: String) throws -> [String: Any] {
         var result: CFTypeRef?
         let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:pendingService,kSecAttrAccount as String:member,kSecReturnData as String:true]
@@ -139,21 +162,33 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         let accessed=url.startAccessingSecurityScopedResource();defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
             let packageData=try readBounded(url)
-            guard let package=try JSONSerialization.jsonObject(with:packageData) as? [String:Any],package["schemaVersion"] as? String == "soulgolf.gps.provisioning.v1",let e=package["enrollment"] as? [String:Any],let profile=package["profile"] as? [String:Any],let review=profile["review"] as? [String:Any],let binding=review["binding"] as? [String:Any] else { throw Failure.unavailable }
+            guard var package=try JSONSerialization.jsonObject(with:packageData) as? [String:Any] else{throw Failure.unavailable}
+            if package["schemaVersion"] as? String=="soulgolf.gps.synthetic-session-package.v2" {try renewSession(package,member:member,controller:controller);return}
             let p=try pending(member:member),now=Date().timeIntervalSince1970*1000
+            let version2=package["schemaVersion"] as? String == "soulgolf.gps.provisioning.v2"
+            var stableProfile:[String:Any]?
+            if version2 {
+                guard let profile=package["profile"] as? [String:Any],let session=package["sessionAuthorization"] as? [String:Any],let caText=profile["caDERBase64"] as? String,let der=Data(base64Encoded:caText),let ca=SecCertificateCreateWithData(nil,der as CFData),let created=package["createdAt"] as? Double,let importBy=package["importBy"] as? Double,importBy>now,importBy-created<=1800000,let start=p["createdAt"] as? Double,now<start+1800000 else{throw Failure.unavailable}
+                try SoulGolfGPSV2.signed(package["signedProfile"],expected:profile,ca:ca,limit:16384)
+                try SoulGolfGPSV2.signed(package["signedSession"],expected:session,ca:ca,limit:32768)
+                let review=try SoulGolfGPSV2.validate(profile:profile,session:session,member:member,now:now)
+                var saved=profile;saved["sessionAuthorization"]=session;saved["signedProfile"]=package["signedProfile"];saved["signedSession"]=package["signedSession"];stableProfile=saved
+                var compatibility=profile;compatibility["review"]=review;package["profile"]=compatibility;package["expiresAt"]=min(importBy,start+1800000)
+            }
+            guard version2 || package["schemaVersion"] as? String == "soulgolf.gps.provisioning.v1",let e=package["enrollment"] as? [String:Any],let profile=package["profile"] as? [String:Any],let review=profile["review"] as? [String:Any],let binding=review["binding"] as? [String:Any] else { throw Failure.unavailable }
             guard let start=p["createdAt"] as? Double,now>=start,now-start<=1800000,
                   ["memberScope","installationScope","enrollmentNonce","publicKeyX963SHA256"].allSatisfy({ (e[$0] as? String)==(p[$0] as? String) }),e["memberScope"] as? String==member,
                   profile["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",review["sourceClass"] as? String=="SCHEMA_FIXTURE",review["publicId"] as? String=="SYNTHETIC-OTTERKILL",binding["memberScope"] as? String==member,binding["installationScope"] as? String==e["installationScope"] as? String,(binding["grantScope"] as? String)?.hasPrefix("SYNTHETIC-")==true,
                   let created=package["createdAt"] as? Double,created>=start-5000,created<=now,let expires=package["expiresAt"] as? Double,expires>now,expires<=start+1800000,
-                  let until=review["displayUntil"] as? Double,until>now,until<=expires,
+                  let until=review["displayUntil"] as? Double,until>now,(version2 || until<=expires),
                   let origin=profile["origin"] as? String,let serverURL=URL(string:origin),serverURL.scheme=="https",let host=serverURL.host,
                   let certString=package["clientCertificateDERBase64"] as? String,let certData=Data(base64Encoded:certString),let cert=SecCertificateCreateWithData(nil,certData as CFData),
                   let caString=profile["caDERBase64"] as? String,let caData=Data(base64Encoded:caString),let ca=SecCertificateCreateWithData(nil,caData as CFData),
                   let serverString=package["serverCertificateDERBase64"] as? String,let serverData=Data(base64Encoded:serverString),let server=SecCertificateCreateWithData(nil,serverData as CFData),
                   hash(certData)==profile["clientCertificateSHA256"] as? String,hash(serverData)==profile["serverCertificateSHA256"] as? String,trusted(cert,ca:ca,host:nil),trusted(server,ca:ca,host:host) else { throw Failure.unavailable }
             let privateKey=try key(member:member,create:false)
-            guard let pub=SecKeyCopyPublicKey(privateKey),let point=SecKeyCopyExternalRepresentation(pub,nil) as Data?,hash(point)==e["publicKeyX963SHA256"] as? String,let certPub=SecCertificateCopyKey(cert),let certPoint=SecKeyCopyExternalRepresentation(certPub,nil) as Data?,point==certPoint else { throw Failure.unavailable }
-            let profileData=try JSONSerialization.data(withJSONObject:profile,options:[.sortedKeys]);guard profileData.count<=16384,presenter() != nil else { throw Failure.unavailable }
+            guard let pub=SecKeyCopyPublicKey(privateKey),let point=SecKeyCopyExternalRepresentation(pub,nil) as Data?,hash(point)==e["publicKeyX963SHA256"] as? String,(!version2 || hash(point)==profile["publicKeyX963SHA256"] as? String),let certPub=SecCertificateCopyKey(cert),let certPoint=SecKeyCopyExternalRepresentation(certPub,nil) as Data?,point==certPoint else { throw Failure.unavailable }
+            let profileData=try JSONSerialization.data(withJSONObject:stableProfile ?? profile,options:[.sortedKeys]);guard profileData.count<=(version2 ? 65536 : 16384),presenter() != nil else { throw Failure.unavailable }
             let alert=UIAlertController(title:"Trust synthetic Development server?",message:origin+"\n\nCompare this CA SHA-256 with the owner's private issuer Terminal:\n"+hash(caData)+"\n\nSynthetic only. No STRACKA data or Watch geometry.",preferredStyle:.alert)
             alert.addAction(UIAlertAction(title:"Cancel",style:.cancel) { [weak self] _ in self?.finish(.failure(Failure.cancelled)) })
             alert.addAction(UIAlertAction(title:"Fingerprint matches — Import",style:.default) { [weak self] _ in

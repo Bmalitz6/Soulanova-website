@@ -38,3 +38,10 @@ test('explicit native course authority mounts eighteen local holes after one rec
  try{await f.client.prepare();assert.ok(await f.client.receive());assert.equal(f.client.authorizedHoleNumbers().length,18);for(let n=1;n<=18;n++){assert.ok(f.client.selectHole(n));assert.equal(f.client.session.read().selection.holeNumber,n);}assert.equal(f.calls(),1);assert.ok(notifications>=18);f.background();assert.equal(f.client.session.read(),null);assert.deepEqual(f.client.authorizedHoleNumbers(),[]);}finally{off();f.client.dispose();}
 });
 test('single-hole native review never exposes eighteen-hole navigation',async()=>{const f=fixture();try{await f.client.prepare();await f.client.receive();assert.deepEqual(f.client.authorizedHoleNumbers(),[]);assert.equal(f.client.selectHole(2),false);}finally{f.client.dispose();}});
+
+test('v2 requires independent native status before delivery and revocation clears without another data request',async()=>{
+ const f=fixture();f.bridge.gpsPrepare=async()=>({ready:true,policy:f.policy,requiresStatus:true});let active=true,statusCalls=0;
+ f.bridge.gpsStatus=async()=>{statusCalls++;return {active,validUntil:time+30000};};
+ try{await f.client.prepare();assert.equal(statusCalls,1);assert.ok(await f.client.receive());active=false;assert.equal(await f.client.refreshStatus(),false);assert.equal(f.client.session.read(),null);assert.equal(f.calls(),1);assert.ok(f.clears());}finally{f.client.dispose();}
+});
+test('v2 unavailable, expired or overlong status fails before data dispatch',async()=>{for(const status of [null,{active:false,validUntil:time+1000},{active:true,validUntil:time},{active:true,validUntil:time+30001}]){const f=fixture();f.bridge.gpsPrepare=async()=>({ready:true,policy:f.policy,requiresStatus:true});if(status)f.bridge.gpsStatus=async()=>status;try{await assert.rejects(f.client.prepare());assert.equal(f.calls(),0);assert.equal(f.client.session.read(),null);}finally{f.client.dispose();}}});
