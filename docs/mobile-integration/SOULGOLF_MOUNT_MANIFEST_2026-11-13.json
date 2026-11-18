@@ -21,7 +21,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "a7ea2baaf642486ed37b75d7bcb419cbb923d27d793492f3f75c4caf85c89b48"
+      "sha256": "ba82c1ef23c144e6e271fcb679100777586de22eb75fd31992b35932e7181a5c"
     },
     {
       "path": "mobile-app/soulgolf/canonical/MOBILE-HANDOFF-MANIFEST.json",
@@ -285,11 +285,11 @@
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "72b166e52221d663abe4376370416027098a67ce02b8bde6a923f5ecf9b252e7"
+      "sha256": "36fec7b4594f197ea6566d68d3d26d97032b98c94f55f7f1c9d44d20d39b3f0d"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
-      "sha256": "c64a56399f95b78becc34f4a9efe54d7e81a0871b3e6e17ef2802f8e4e626c47"
+      "sha256": "6fcb7a3215bf6715faf8dddcffa5a62e2013803ebce4b067b86d42f65929f5d3"
     },
     {
       "path": "watchos/VerifiedGolfGeometry.swift",
@@ -429,15 +429,15 @@
     },
     {
       "path": "mobile-app/native/SoulGolfGPSHTTPS.swift",
-      "sha256": "c3c484d57f6afaad37e38a5e095be09336cc0d9088bdd819c555038585de4c1e"
+      "sha256": "ffc48d8db0ad3f1f1a3a9c2f7209fd0f71ea14fc6eb346911bdf2971ba0d915c"
     },
     {
       "path": "mobile-app/soulgolf/outlinesV1/nativeClient.ts",
-      "sha256": "f888cd2fd32c7bfd42bb67fc0957e6b6aaa3376bfb4698f7b8b5d59cd1b66548"
+      "sha256": "561f5652ddd2cbc96ba541607154f6fc4a043ea274f85afca90fe37bbd71e1f6"
     },
     {
       "path": "mobile-app/soulgolf/outlinesV1/NativeOutlineDevelopment.tsx",
-      "sha256": "ff338abb138e888a92d6cd81e74de5c08ac374ef8ec3d461701a31afc66e4884"
+      "sha256": "b17c4f3385a525d729a95c580a0944187f6fc62ffc7035b1eed4e643fbdbd2d9"
     },
     {
       "path": "mobile-app/native/SoulGolfGPSProvisioning.swift",
@@ -858,7 +858,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfNativeOutlinesIntegration.test.mjs",
-      "sha256": "c8eafd6fc5e6cf2814e48e3afb999a1312baa9e51e99d83d7707be7b7f29abb3"
+      "sha256": "6b770365a861926ff3b0ed62427fd8880856097d3bf69f48c5b290a48738527c"
     },
     {
       "path": "mobile-app/tests/soulgolfGPSProvisioning.test.mjs",

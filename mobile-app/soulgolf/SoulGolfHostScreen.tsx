@@ -118,6 +118,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   };
   const watchConnectionStatus=useCallback(async()=>{const v=await readPermittedWatchConnection();return v.ready?'Watch reachable; no new hole has been sent.':permittedWatchFeedback({accepted:false,reason:v.reason});},[]);
   const outlineHost=useMemo<GPSHost>(()=>({
+    visibility:()=>AppState.currentState==='active'?'active':AppState.currentState==='inactive'?'inactive':AppState.currentState==='background'?'background':'unknown',
     memberId,currentMember:currentMemberId,
     ownerAllowed:()=>{const context=ownerContextRef.current?.();return __DEV__&&!!context&&canOpenGolfOwnerPreview(context)&&runtime?.auth.isCurrent()===true;},
     foreground:()=>AppState.currentState==='active'&&runtime?.nav.getSnapshot().view==='development',

@@ -60,6 +60,13 @@ final class SoulGolfTransientModule: NSObject {
         guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Native GPS review unavailable", nil); return }
         do { resolve(try gpsTransport.prepare(memberId: member, project: project)) } catch { let code = (error as? SoulGolfGPSHTTPS.Failure) == .reviewExpired ? "GOLF_GPS_REVIEW_EXPIRED" : "GOLF_GPS_ENROLLMENT_REQUIRED"; reject(code, "Native review unavailable; device identity retained", nil) }
     }
+    @objc func gpsDiagnostics(_ resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        #if DEBUG
+        resolve(gpsTransport.diagnostics())
+        #else
+        resolve([])
+        #endif
+    }
     @objc func gpsStatus(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String else{reject("GOLF_GPS_CLOSED","Status unavailable",nil);return}
         gpsTransport.status(memberId:member,accessToken:token){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_GPS_STATUS","Enrollment status unavailable",nil)}}

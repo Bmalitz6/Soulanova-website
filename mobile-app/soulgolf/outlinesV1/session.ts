@@ -2,7 +2,7 @@ import type {HoleOutlinesV1} from './contract';
 import {freezeDeep,normalizeOutlines,reviewValid,type HostReview} from './adapter';
 import {fail} from './decode';
 import {verifyEnvelope} from './envelope';
-export type ClearReason='expiry'|'background'|'logout'|'account-switch'|'revoked'|'end-round'|'host-change'|'clock'|'disposed'|'invalid-input';
+export type ClearReason='expiry'|'background'|'logout'|'account-switch'|'revoked'|'end-round'|'host-change'|'clock'|'disposed'|'invalid-input'|'status-expired'|'status-unavailable';
 // Context must be supplied by the authenticated native host, never by the response body.
 export function createOutlineSession(readVerifiedHost:()=>HostReview|null,now=Date.now){
  let value:HoleOutlinesV1|null=null,binding='',last=now(),disposed=false,timer:ReturnType<typeof setTimeout>|undefined,revision=0;

@@ -58,18 +58,31 @@ final class SoulGolfGPSHTTPS: NSObject, URLSessionDataDelegate, @unchecked Senda
     private var deadlineTimer: DispatchSourceTimer?
     private var inactive: NSObjectProtocol?
     private var activeObserver: NSObjectProtocol?
+    private var backgroundObserver: NSObjectProtocol?
+    private var screenshotObserver: NSObjectProtocol?
+    private var events: [[String:Any]] = []
     private var foreground = false
     private let now: () -> Double
     init(now: @escaping () -> Double = { Date().timeIntervalSince1970 * 1000 }) {
         self.now = now; super.init()
         #if canImport(UIKit)
         inactive = NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.setForeground(false) }
+        backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object:nil,queue:nil){[weak self] _ in self?.record("background");self?.clear()}
+        screenshotObserver = NotificationCenter.default.addObserver(forName: UIApplication.userDidTakeScreenshotNotification,object:nil,queue:nil){[weak self] _ in self?.record("screenshot-observed")}
         activeObserver = NotificationCenter.default.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil) { [weak self] _ in self?.setForeground(true) }
         DispatchQueue.main.async { [weak self] in self?.setForeground(UIApplication.shared.applicationState == .active) }
         #endif
     }
-    deinit { if let inactive { NotificationCenter.default.removeObserver(inactive) }; if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }; deadlineTimer?.cancel(); task?.cancel(); session?.invalidateAndCancel() }
-    private func setForeground(_ active: Bool) { lock.lock(); defer { lock.unlock() }; foreground = active; if !active { clear() } }
+    deinit { if let backgroundObserver {NotificationCenter.default.removeObserver(backgroundObserver)};if let screenshotObserver {NotificationCenter.default.removeObserver(screenshotObserver)};if let inactive { NotificationCenter.default.removeObserver(inactive) }; if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }; deadlineTimer?.cancel(); task?.cancel(); session?.invalidateAndCancel() }
+    private func record(_ event:String){lock.lock();defer{lock.unlock()};events.append(["event":event,"at":Int64(now())]);if events.count>16{events.removeFirst(events.count-16)}}
+    func diagnostics()->[[String:Any]]{lock.lock();defer{lock.unlock()};return events}
+    private func setForeground(_ active: Bool) {
+        lock.lock();defer{lock.unlock()};foreground=active;record(active ? "foreground" : "inactive")
+        guard !active else{return}
+        // Retain only signed synthetic policy metadata during a brief interruption. Never retain a partial body.
+        guard profile?["schemaVersion"] as? String=="soulgolf.gps.enrollment.v2",(profile?["review"] as? [String:Any])?["sourceClass"] as? String=="SCHEMA_FIXTURE",statusUntil>now() else{clear();return}
+        let finish=completion;completion=nil;deadlineTimer?.cancel();deadlineTimer=nil;task?.cancel();task=nil;session?.invalidateAndCancel();session=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;verifiedReview=nil;statusMode=false;peerVerified=false;clientVerified=false;finish?(.failure(Failure.closed))
+    }
     private func clockCurrent() -> Bool { now() >= sentAt && abs((now() - sentAt) - (ProcessInfo.processInfo.systemUptime - sentUptime) * 1000) <= 2000 }
     private func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
     private func object(_ data: Data, limit: Int) throws -> [String: Any] {
@@ -153,10 +166,10 @@ final class SoulGolfGPSHTTPS: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
     func status(memberId:String,accessToken:String,finish:@escaping(Result<[String:Any],Error>)->Void){
         lock.lock();defer{lock.unlock()};guard completion==nil,profile?["schemaVersion"] as? String=="soulgolf.gps.enrollment.v2" else{finish(.failure(Failure.closed));return};statusMode=true
-        receive(memberId:memberId,accessToken:accessToken,requestId:"native-status"){[weak self] result in if case .failure = result {self?.clear()};finish(result)}
+        receive(memberId:memberId,accessToken:accessToken,requestId:"native-status"){[weak self] result in if case .failure = result, self?.foreground == true {self?.clear()};finish(result)}
     }
     func clear() {
-        lock.lock(); defer { lock.unlock() }; let finish = completion; completion = nil; deadlineTimer?.cancel(); deadlineTimer = nil
+        lock.lock(); defer { lock.unlock() };record("clear");let finish = completion; completion = nil; deadlineTimer?.cancel(); deadlineTimer = nil
         statusMode=false;statusUntil=0;task?.cancel(); task = nil; session?.invalidateAndCancel(); session = nil; bytes.removeAll(keepingCapacity: false); envelope = nil; verifiedReview = nil; profile = nil; identity = nil; ca = nil; peerVerified = false; clientVerified = false
         finish?(.failure(Failure.closed))
     }
@@ -197,10 +210,10 @@ final class SoulGolfGPSHTTPS: NSObject, URLSessionDataDelegate, @unchecked Senda
         lock.lock(); defer { lock.unlock() }; guard session === self.session, completion != nil else { return }
         if statusMode {
             guard error==nil,clockCurrent(),peerVerified,clientVerified,let p=profile,let s=p["sessionAuthorization"] as? [String:Any],let o=try? object(bytes,limit:16384),o["schemaVersion"] as? String=="soulgolf.gps.enrollment-status.v1",o["active"] as? Bool==true,same(o["enrollmentId"],p["enrollmentId"]),same(o["sessionId"],s["sessionId"]),same(o["clientCertificateSHA256"],p["clientCertificateSHA256"]),same(o["binding"],s["binding"]),let checked=o["checkedAt"] as? Double,checked>=sentAt-5000,checked<=now(),let until=o["validUntil"] as? Double,until>now(),until<=checked+30000,let end=s["expiresAt"] as? Double,until<=end else{clear();return}
-            statusUntil=until;statusMode=false;let finish=completion;completion=nil;deadlineTimer?.cancel();deadlineTimer=nil;bytes.removeAll(keepingCapacity:false);self.task=nil;session.finishTasksAndInvalidate();self.session=nil;finish?(.success(["active":true,"validUntil":until]));return
+            record("status-pass");statusUntil=until;statusMode=false;let finish=completion;completion=nil;deadlineTimer?.cancel();deadlineTimer=nil;bytes.removeAll(keepingCapacity:false);self.task=nil;session.finishTasksAndInvalidate();self.session=nil;finish?(.success(["active":true,"validUntil":until]));return
         }
         guard error == nil, clockCurrent(), peerVerified, clientVerified, let review = verifiedReview, let end = review["displayUntil"] as? Double, end > now(), let envelope, let body = String(data: bytes, encoding: .utf8) else { clear(); return }
         let finish = completion; completion = nil; deadlineTimer?.cancel(); deadlineTimer = nil; bytes.removeAll(keepingCapacity: false); self.envelope = nil; verifiedReview = nil; self.task = nil; session.finishTasksAndInvalidate(); self.session = nil
-        finish?(.success(["body": body, "envelope": envelope, "review": review, "peerVerified": true, "identityVerified": true]))
+        record("receive-complete");finish?(.success(["body": body, "envelope": envelope, "review": review, "peerVerified": true, "identityVerified": true]))
     }
 }
