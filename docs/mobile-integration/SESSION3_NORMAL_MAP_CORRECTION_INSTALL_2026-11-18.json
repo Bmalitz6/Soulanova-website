@@ -1,0 +1,29 @@
+{
+  "timestamp": "2026-11-18T17:52:27.079857+00:00",
+  "implementationCommit": "1595afd",
+  "nativeSignature": "PASS",
+  "entitlementsUnchanged": true,
+  "iphoneInPlaceInstall": "PASS",
+  "launchRequest": "PASS",
+  "metroPort": 8086,
+  "servedBundleSHA256": "8cbc44a537bf9c9983b5f7a28536bd0f9841c0ca09469be1466dbdc134fbef44",
+  "existingPortsPreserved": true,
+  "tests": "591/591 PASS",
+  "typeScript": "PASS",
+  "lint": "PASS",
+  "signedIPhoneWatchBuild": "PASS",
+  "session5AssociationCommit": "927091113263d76eac46e9db5b2fc3e157274fb8",
+  "associationSourceSHA256": "48c5243c25bcf2634bed7307163150f8727b5baa40add99e1a4618adfacaa4f4",
+  "providerCallsDuringDiagnosis": 0,
+  "otterkill": "Already consumed HTTP200 17:35:49Z; no retry; original raw data gone; rendering UNVERIFIED",
+  "stonyFord": "Unused at last Session5 check; owner STOP-selection hold",
+  "newMatchingSignedPolicy": "PENDING_SESSION5_REVIEW; old policy intentionally rejected",
+  "exactTodaysParseFailure": "UNRECOVERABLE from retained diagnostics; known historical layout compatibility defect fixed without claiming exact causation",
+  "physicalCorrectedGeometry": "NOT_TESTED",
+  "enrollmentRepeated": false,
+  "productionChanged": false,
+  "evidenceSHA256": {
+    "session3-course-layout-install.json": "9bc9d7bb73502d6b09bba54d31e8cada4dac1b16e9a0b03ea701b5966b7482d9",
+    "session3-course-layout-launch.json": "e23c0b96414602082f8a91affe29fe3b0fe50649cbe5cda958512bb0e103ea80"
+  }
+}
