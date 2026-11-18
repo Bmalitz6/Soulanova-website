@@ -31,7 +31,7 @@ function MemberCourseMap({map,back}:{map:CourseMapSession;back:()=>void}){
  const input=useMemo<MapInput>(()=>view?fromLicensedOutlines(view):{source:map.classification==='LOCAL_TEST_FIXTURE'?'offline-design-fixture':'licensed-outlines',features:[]},[view,map.classification]);
  return <ScrollView contentContainerStyle={{paddingBottom:16,alignItems:'center'}}>
   <SoulGolfCourseMap input={input} courseName={map.courseName} hole={view?.selection.holeNumber??selected} holes={map.holes()}
-   width={Math.max(160,Math.min(600,width-32))} height={Math.max(240,Math.min(640,height-400))}
+   width={Math.max(160,Math.min(600,width-32))} height={Math.max(360,Math.min(1000,height-140))}
    onHole={n=>{map.selectHole(n);setSelected(n);}} onBack={back}/>
  </ScrollView>;
 }

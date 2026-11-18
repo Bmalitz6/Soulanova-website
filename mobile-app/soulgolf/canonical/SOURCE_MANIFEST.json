@@ -65,7 +65,7 @@
       "bytes": 10108,
       "sha256": "2b9b481e425309cc96b287efbd9e85b1b89c0d11f405c558dcdf5f940f710e94",
       "scope": "core-and-demo",
-      "integratedSha256": "1dd31d974d9c8466263aaee79408d6ac8e8a2899fb15b885351efd70e621b725",
+      "integratedSha256": "08d72dec845f23e0a8e73cfc4c7357f3d47d3605ef014a34d10da4cd71ecfd75",
       "adaptations": [
         {
           "before": "import {clearSnapshot} from '../domain/explorerSnapshot';\n",
@@ -106,6 +106,26 @@
           "before": "  if(event){lastRound.current=event;roundListener.current?.(event);}\n },[record,sourceHole,observationAt,selection.hole]);\n",
           "after": "  if(event){if(event.kind==='snapshot'){event.teeId=selection.teeId;event.round={selectionCourseId:selection.courseId,courseName:record.course.name,par:sourceHole.par??null,referenceYardage:sourceHole.publishedYardage??null};}lastRound.current=event;roundListener.current?.(event);}\n },[record,sourceHole,observationAt,selection.hole,selection.courseId,selection.teeId]);\n",
           "reason": "Session3 synthetic round metadata/selection restoration, separate from transient observations"
+        },
+        {
+          "before": "import type {Club,Unit} from '../domain/types';",
+          "after": "import type {Club,Unit,Hole} from '../domain/types';",
+          "reason": "Owner-directed actual-app optional React presentation component; default parser/selection/Watch effects preserved."
+        },
+        {
+          "before": "export function CourseGroupDemo({onSnapshot,onRoundSelection,initialSelection}:{initialSelection?:{courseId:SourceId;teeId:SourceId;hole:number};onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener}={})",
+          "after": "export type CourseGroupPresentation={hole:Hole;courseId:string;courseName:string;holeNumbers:number[];teeName:string;courseChoices:{id:SourceId;name:string}[];teeChoices:{id:SourceId;name:string}[];now:number;expiresAt:number;tools:React.ReactNode;onHole:(n:number)=>void;onTee:(id:SourceId)=>void;onCourse:(id:SourceId)=>void;onBag:()=>void};\nexport function CourseGroupDemo({onSnapshot,onRoundSelection,initialSelection,Presentation}:{initialSelection?:{courseId:SourceId;teeId:SourceId;hole:number};onSnapshot?:SnapshotListener;onRoundSelection?:SnapshotListener;Presentation?:React.ComponentType<CourseGroupPresentation>}={})",
+          "reason": "Owner-directed actual-app optional React presentation component; default parser/selection/Watch effects preserved."
+        },
+        {
+          "before": "   <ProviderVector onSnapshot={onSnapshot?forwardSnapshot:undefined} key={`${record.course.id}:${hole.number}:${mapped}`} courseId={record.course.id} fetchedAt={record.provenance.fetchedAt} expiresAt={record.provenance.expiresAt} mode={mapMode} onModeChange={setMapMode} hole={hole} source={record.provenance.attribution} license={record.provenance.license} referenceMarkers={markers} previewTees={sourceHole?.points.filter(p=>p.field==='teeGPSCoordinate').map(p=>({id:'DEMO-tee',label:tee?.teeName??'DEMO',coordinate:p.coordinate,courseId:record.course.id,hole:hole.number,verified:true as const,source:'Explicit fictional fixture tee review',license:record.provenance.license,expiresAt:record.provenance.expiresAt}))} fix={fix} now={clock} unit={unit} clubs={clubs} demo/>",
+          "after": "   {legacyMap}",
+          "reason": "Owner-directed actual-app optional React presentation component; default parser/selection/Watch effects preserved."
+        },
+        {
+          "before": " return <SafeAreaView style={[s.page",
+          "after": " const legacyMap=record&&hole?(<ProviderVector onSnapshot={onSnapshot?forwardSnapshot:undefined} key={`${record.course.id}:${hole.number}:${mapped}`} courseId={record.course.id} fetchedAt={record.provenance.fetchedAt} expiresAt={record.provenance.expiresAt} mode={mapMode} onModeChange={setMapMode} hole={hole} source={record.provenance.attribution} license={record.provenance.license} referenceMarkers={markers} previewTees={sourceHole?.points.filter(p=>p.field==='teeGPSCoordinate').map(p=>({id:'DEMO-tee',label:tee?.teeName??'DEMO',coordinate:p.coordinate,courseId:record.course.id,hole:hole.number,verified:true as const,source:'Explicit fictional fixture tee review',license:record.provenance.license,expiresAt:record.provenance.expiresAt}))} fix={fix} now={clock} unit={unit} clubs={clubs} demo/>):null;\n if(Presentation&&record&&hole&&!bagOpen)return <Presentation hole={hole} courseId={record.course.id} courseName={record.course.name} holeNumbers={tee?.holes.map(h=>h.holeNumber)??[]} teeName={tee?.teeName??'DEMO'} courseChoices={group?.courses.map(c=>({id:c.courseId,name:c.name}))??[]} teeChoices={course?.tees.map(t=>({id:t.teeId,name:t.teeName}))??[]} now={clock} expiresAt={record.provenance.expiresAt} tools={legacyMap} onHole={n=>changeSelection({...selection,hole:n})} onTee={id=>changeSelection({...selection,teeId:id,hole:1})} onCourse={id=>changeSelection({courseId:id,teeId:group?.courses.find(c=>c.courseId===id)?.tees[0]?.teeId??10,hole:1})} onBag={()=>setBagOpen(true)}/>;\n return <SafeAreaView style={[s.page",
+          "reason": "Owner-directed actual-app optional React presentation component; default parser/selection/Watch effects preserved."
         }
       ]
     },

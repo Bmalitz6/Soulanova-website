@@ -50,7 +50,7 @@ export function fromLicensedOutlines(dto:HoleOutlinesV1):MapInput{
 }
 
 const order:Record<Surface,number>={rough:0,boundary:1,water:2,fairway:3,bunker:4,green:5,tee:6,path:7};
-export function fitMap(input:MapInput,width:number,height:number,northUp=false):MapScene{
+export function fitMap(input:MapInput,width:number,height:number,northUp=false,insets={top:32,right:32,bottom:32,left:32}):MapScene{
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<160||height<160||width>1600||height>1600)throw Error('MAP_VIEWPORT');
   if(input.features.length>2000)throw Error('MAP_FEATURE_LIMIT');
   let count=0,rejected=0;
@@ -67,8 +67,9 @@ export function fitMap(input:MapInput,width:number,height:number,northUp=false):
   const rotate=(p:XY):XY=>{const x=p[0]-center[0],y=p[1]-center[1];return[x*cos-y*sin,x*sin+y*cos];};
   let west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;
   for(const point of points){const p=rotate(point);west=Math.min(west,p[0]);east=Math.max(east,p[0]);south=Math.min(south,p[1]);north=Math.max(north,p[1]);}
-  const scale=Math.min((width-64)/Math.max(east-west,1e-12),(height-64)/Math.max(north-south,1e-12));
-  const transform=(p:XY):XY=>{const r=rotate(p);return[width/2+(r[0]-(east+west)/2)*scale,height/2-(r[1]-(north+south)/2)*scale];};
+  const contentWidth=Math.max(80,width-insets.left-insets.right),contentHeight=Math.max(80,height-insets.top-insets.bottom);
+  const scale=Math.min(contentWidth/Math.max(east-west,1e-12),contentHeight/Math.max(north-south,1e-12));
+  const transform=(p:XY):XY=>{const r=rotate(p);return[insets.left+contentWidth/2+(r[0]-(east+west)/2)*scale,insets.top+contentHeight/2-(r[1]-(north+south)/2)*scale];};
   return{source:input.source,northRotation:northUp?0:-rotation*180/Math.PI,rejected,features:[...features].sort((a,b)=>order[a.kind]-order[b.kind]).map(f=>({
     id:f.id,kind:f.kind,points:f.points.map(transform),
     // Explicit original fictional area roles are permitted only in offline design tooling.

@@ -48,9 +48,9 @@ test('actual source component exposes 18 accessible holes, fit/zoom/orientation 
   const element={type:component,props:{...fixture,width:358,height:490,onHole:n=>chosen.push(n),onBack(){}}};
   let tree=source.expand(element),all=nodes(tree);
   for(let n=1;n<=18;n++){const button=all.find(x=>x.props?.accessibilityLabel==='Hole '+n&&x.type==='Pressable');assert.ok(button);button.props.onPress();}assert.deepEqual(chosen,Array.from({length:18},(_,i)=>i+1));
-  const zoom=all.find(x=>x.props?.accessibilityLabel==='Zoom in');zoom.props.onPress();tree=source.expand(element);assert.match(nodes(tree).find(x=>x.type==='g').props.transform,/scale\(1.25\)/);
+  const zoom=all.find(x=>x.props?.accessibilityLabel==='Zoom in');zoom.props.onPress();tree=source.expand(element);assert.match(nodes(tree).find(x=>x.type==='g').props.transform,/scale\(1.5\)/);
   nodes(tree).find(x=>x.props?.accessibilityLabel==='Fit entire hole').props.onPress();tree=source.expand(element);assert.match(nodes(tree).find(x=>x.type==='g').props.transform,/scale\(1\)/);
-  const text=nodes(tree).filter(n=>n.type==='Text').flatMap(n=>n.props.children).filter(x=>typeof x==='string'||typeof x==='number').join(' ');assert.match(text,/No verified live distances/);assert.doesNotMatch(text,/412/);assert.doesNotMatch(text,/GOLF_COURSE_|Enable maps|gpsItems|credit/i);
+  const text=nodes(tree).filter(n=>n.type==='Text').flatMap(n=>n.props.children).filter(x=>typeof x==='string'||typeof x==='number').join(' ');assert.match(text,/Fictional layout.*not phone GPS/);assert.doesNotMatch(text,/412/);assert.doesNotMatch(text,/GOLF_COURSE_|Enable maps|gpsItems|credit/i);
 });
 test('original map fixtures are isolated from all shipped member modules; auto-import still requires full signed approval',()=>{
   const walk=dir=>fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):[path.join(dir,e.name)]);
@@ -59,3 +59,5 @@ test('original map fixtures are isolated from all shipped member modules; auto-i
 });
 
 test('normal member copy never echoes technical codes, signature details, credentials or arbitrary server text',()=>{const {courseFeedback}=load('soulgolf/premiumMap/presentation.ts');for(const input of ['GOLF_COURSE_LAYOUT_AMBIGUOUS', 'signed policy expired', 'installation scope mismatch', 'unexpected PRIVATE-TEST-STRING']){const text=courseFeedback(input);assert.doesNotMatch(text,/GOLF_|signature|signed|scope|PRIVATE-TEST|policy/);}assert.match(courseFeedback('Location permission denied'),/city or ZIP/);assert.match(courseFeedback('Server allowance already used'),/No repeat/);});
+
+test('existing fictional map adapter uses only original normalized demo geometry, and rejects real or expired inputs',()=>{const {fromExistingFictionalHole}=load('soulgolf/premiumMap/demoPresentation.ts');const hole={number:1,features:[{type:'Feature',geometry:{type:'Polygon',coordinates:[[[10,10],[10.001,10],[10.001,10.001],[10,10.001],[10,10]]]},properties:{kind:'fairway',hole:1,source:'DEMO original',license:'CC0-1.0'}}]};const before=JSON.stringify(hole);assert.equal(fromExistingFictionalHole('REAL-COURSE',hole,1,100).features.length,0);assert.equal(fromExistingFictionalHole('DEMO:COURSE',hole,100,100).features.length,0);assert.ok(fromExistingFictionalHole('DEMO:COURSE',hole,1,100).features[0].areaReviewed);assert.equal(JSON.stringify(hole),before);const foreign={...hole,features:hole.features.map(x=>({...x,properties:{...x.properties,hole:2}}))};assert.equal(fromExistingFictionalHole('DEMO:COURSE',foreign,1,100).features.length,0);});
