@@ -1,0 +1,11 @@
+{
+  "session": 3,
+  "timestampUTC": "2026-11-18T14:34:46.628434+00:00",
+  "installedSourceCommit": "120ff8902ce7fc99ebd29c4a0e0693c460faddaa",
+  "canonicalBaseSHA256": "780b48552544aa464cf266812b954f29ec60921fd33280da85386df417794724",
+  "canonicalSHA256": "279cd6b0a6e03b3099a5c6aae772fae9bcdf52437231e87806a637a62524cd8e",
+  "physicalInstall": "PASS",
+  "physicalLaunchAPI": "PASS",
+  "genuineEnrollment": "AWAITING_OWNER_TAP",
+  "physicalRendering": "NOT_TESTED"
+}
