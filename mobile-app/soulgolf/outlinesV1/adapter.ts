@@ -24,7 +24,13 @@ export function reviewValid(h:HostReview,now:number):boolean{
 export function freezeDeep<T>(value:T):T{if(value&&typeof value==='object'&&!Object.isFrozen(value)){for(const v of Object.values(value))freezeDeep(v);Object.freeze(value);}return value;}
 export function normalizeOutlines(bytes:Uint8Array,host:HostReview,now:number):HoleOutlinesV1{
  if(!reviewValid(host,now))return fail('HOST_REVIEW_REQUIRED');
- const {root,items,representation}=decodeGPSBytes(bytes),selection=host.selection;
+ return normalizeDecodedOutlines(decodeGPSBytes(bytes),host,now);
+}
+// Reuses a private decoded source; reads only, never mutates its arrays or point ordering.
+export function normalizeDecodedOutlines(decoded:Readonly<ReturnType<typeof decodeGPSBytes>>,host:HostReview,now:number):HoleOutlinesV1{
+ if(!reviewValid(host,now))return fail('HOST_REVIEW_REQUIRED');
+ const {root,items,representation}=decoded,selection=host.selection;
+ if(!Array.isArray(items)||items.length>LIMITS.items)return fail('DECODED_ITEM_LIMIT');
  if(root.publicId!==host.publicId)return fail('COURSE_IDENTITY_MISMATCH');
  if(!Array.isArray(root.layouts)||!root.layouts.length||root.layouts.length>64)return fail('LAYOUT_REQUIRED');
  const layout=record(root.layouts[selection.sourceLayoutIndex]);
