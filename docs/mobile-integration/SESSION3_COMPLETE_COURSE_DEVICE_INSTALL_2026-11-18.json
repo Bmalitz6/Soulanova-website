@@ -1,0 +1,71 @@
+{
+  "preflight": {
+    "approvedApplicationSource": "b8672c7db60253c2fce2b1a64a6ccd59ada8fef6",
+    "trackedSourceClean": true,
+    "exactApplicationSourceMatchesApproved": true,
+    "samePairedPhoneAvailable": true,
+    "developerModeEnabled": true,
+    "tunnelState": "connected",
+    "developmentSigningIdentityAvailable": true,
+    "mapsConfigurationIgnored0600": true,
+    "nativeCommitBoundToApprovedSource": true,
+    "deviceCount": 7
+  },
+  "build": {
+    "exitCode": 0,
+    "signedBuild": "PASS",
+    "durationSeconds": 20,
+    "log": "PRIVATE_SANITIZED"
+  },
+  "verification": {
+    "appIdentifierCorrect": true,
+    "exactApprovedNativeCommit": true,
+    "entitlementsUnchanged": true,
+    "developmentTaskAllow": true,
+    "teamCorrect": true,
+    "provisioningTeamCorrect": true,
+    "phoneProvisioned": true,
+    "profileValid": true,
+    "googleKeyPreserved": true,
+    "watchEmbedded": true,
+    "watchSameTeam": true,
+    "watchDevelopmentSigned": true
+  },
+  "install": {
+    "installation": "PASS",
+    "exitCode": 0,
+    "durationSeconds": 4,
+    "inPlaceUpdate": true,
+    "appDeletionRequested": false
+  },
+  "bundle": {
+    "oldRuntimeCommit": "4569af8a5bb687925f6392fb242c5d1dd4c11d42",
+    "runtimeCommit": "b8672c7db60253c2fce2b1a64a6ccd59ada8fef6",
+    "iOSBundleHTTP": 200,
+    "bundleSHA256": "276a9f36dd254b7c6fb7cf17eaeda998296604dbef8db56d834e081fd33232c3",
+    "markers": {
+      "completeCoursePrepare": true,
+      "completeCourseReceive": true,
+      "soulgolf.complete-course-native-frame.v1": true,
+      "provider-geographic-decimal-degrees": true,
+      "Preparing Hole 1": true
+    },
+    "metroPID": 30564,
+    "metroRestarted": false,
+    "privateConfigurationPreserved": true,
+    "dependenciesChanged": false,
+    "nativePricingEvidenceBinding": true
+  },
+  "launch": {
+    "launch": "FAIL",
+    "exitCode": 1
+  },
+  "timestampUTC": "2026-11-18T22:48:28.459385+00:00",
+  "launchBlocker": "iPhone locked; iOS FBSOpenApplicationErrorDomain7",
+  "physicalCustomerDisplay": "NOT_VERIFIED",
+  "providerRequests": 0,
+  "STRACKACreditsSpent": 0,
+  "enrollmentChanged": false,
+  "productionChanged": false,
+  "signedRollbackPreserved": true
+}
