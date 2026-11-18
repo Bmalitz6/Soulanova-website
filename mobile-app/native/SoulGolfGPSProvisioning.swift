@@ -81,6 +81,18 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         var vc = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }.first { $0.isKeyWindow }?.rootViewController
         while let next = vc?.presentedViewController { vc = next }; return vc
     }
+    func createLocalRequest(member: String, project: String, completion: @escaping (Result<Bool,Error>) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, UIApplication.shared.applicationState == .active, let directory=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else { completion(.failure(Failure.unavailable));return }
+            do {
+                let data=try self.request(member:member,project:project)
+                var url=directory.appendingPathComponent("SoulGolf-GPS-enrollment-request.json")
+                try data.write(to:url,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path)
+                var values=URLResourceValues();values.isExcludedFromBackup=true;try url.setResourceValues(values)
+                completion(.success(true))
+            } catch { completion(.failure(Failure.unavailable)) }
+        }
+    }
     func share(member: String, project: String, completion: @escaping (Result<Bool,Error>) -> Void) {
         DispatchQueue.main.async { [weak self] in
             guard let self, UIApplication.shared.applicationState == .active, let vc = self.presenter() else { completion(.failure(Failure.unavailable)); return }
@@ -100,7 +112,12 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
             guard let self, self.pickerCompletion == nil, project == "rhkaerduobytsmezllpe", UUID(uuidString:member) != nil, UIApplication.shared.applicationState == .active, let vc=self.presenter() else { completion(.failure(Failure.unavailable));return }
             #if DEBUG
             self.expectedMember=member; self.pickerCompletion=completion
-            let picker=UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true);picker.delegate=self;picker.allowsMultipleSelection=false;vc.present(picker,animated:true)
+            let picker=UIDocumentPickerViewController(forOpeningContentTypes:[.json],asCopy:true);picker.delegate=self;picker.allowsMultipleSelection=false
+            if let directory=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first {
+                let staged=directory.appendingPathComponent("SoulGolf-device-provisioning.json")
+                if FileManager.default.fileExists(atPath:staged.path) { self.documentPicker(picker,didPickDocumentsAt:[staged]);return }
+            }
+            vc.present(picker,animated:true)
             #else
             completion(.failure(Failure.unavailable))
             #endif
@@ -148,7 +165,9 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
                     let query: [String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:self.pendingService,kSecAttrAccount as String:member];SecItemDelete(query as CFDictionary)
                     self.finish(.success(true))
                 } catch { self.finish(.failure(Failure.unavailable)) }
-            });controller.dismiss(animated:true) { [weak self] in self?.presenter()?.present(alert,animated:true) }
+            })
+            let show: () -> Void = { [weak self] in self?.presenter()?.present(alert,animated:true) }
+            if controller.presentingViewController != nil { controller.dismiss(animated:true,completion:show) } else { show() }
         } catch { finish(.failure(Failure.unavailable)) }
     }
 }

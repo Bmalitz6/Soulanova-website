@@ -285,7 +285,7 @@
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "89fa0e2fb9c17ec29b8d62482e8399c1de6028ba218bde1ff06b1518daf12f26"
+      "sha256": "918a3bda79aac64a756dfe0119bec8f68a47e72d43026e0cb3cbdd424ba13037"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
@@ -437,11 +437,11 @@
     },
     {
       "path": "mobile-app/soulgolf/outlinesV1/NativeOutlineDevelopment.tsx",
-      "sha256": "ef9474e6dd3dc1727cb2fbdb594d7034939ca5f9c0056fc5dbd3310248211f61"
+      "sha256": "443dca5859259cdec51931a87b40746cfc1623dc818bf9171a9a7bcb7ad10f98"
     },
     {
       "path": "mobile-app/native/SoulGolfGPSProvisioning.swift",
-      "sha256": "bbd86188a4cfaf9c31a1983f2b982958a2e811086d794cf79e29a091d1e0bc3c"
+      "sha256": "0b1d14dc437afa988c85e738c3054a07e884bfb4c5729d0fc9128d9823c32f68"
     }
   ],
   "requiredHostFiles": [

@@ -50,7 +50,7 @@ final class SoulGolfTransientModule: NSObject {
     }
     @objc func gpsShareEnrollment(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Enrollment unavailable", nil); return }
-        gpsProvisioning.share(member: member, project: project) { result in switch result { case .success(let shared): resolve(shared); case .failure: reject("GOLF_GPS_ENROLLMENT", "Public enrollment request unavailable", nil) } }
+        gpsProvisioning.createLocalRequest(member: member, project: project) { result in switch result { case .success(let shared): resolve(shared); case .failure: reject("GOLF_GPS_ENROLLMENT", "Public enrollment request unavailable", nil) } }
     }
     @objc func gpsImportEnrollment(_ config: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let member = config["memberId"] as? String, let project = config["developmentProjectRef"] as? String else { reject("GOLF_GPS_CLOSED", "Enrollment unavailable", nil); return }
