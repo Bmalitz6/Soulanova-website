@@ -1,0 +1,35 @@
+{
+  "timestampUTC": "2026-11-18T15:57:55.647577+00:00",
+  "candidateCommit": "cefb600028a7336315abac998661dbc3eda576d7",
+  "sourceIssuerCommit": "1636719c56425b4393eb3e4601e54c6bb88964d5",
+  "synthetic18Source": "ce12f71",
+  "CSR": {
+    "sha256": "44363c3f6b7fa679ae8cf317cfacd3aa5b85b90cab128d5ea14f67526fd8b26b",
+    "signatureVerified": true,
+    "newNonce": true,
+    "samePriorPublicKeyMemberInstallation": true,
+    "createdAtIncludedInPublicRequest": false,
+    "nativePendingDeadlineAuthoritative": true
+  },
+  "publicPackage": {
+    "sha256": "28f24dbd431e9e5365eb76c8c68c67ca22aa3c0437c5cd11eb744d9b6b6874b3",
+    "bytes": 61435,
+    "CA_SHA256": "82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b",
+    "bindingAndCertificatePinsVerified": true,
+    "phonePublicFileTransfer": "PASS",
+    "maximumRequests": 1,
+    "maximumCredits": 0,
+    "permittedHoles": 18,
+    "importByUTC": "2026-11-18T16:25:53.594Z",
+    "earlierNativeCSRDeadlineWins": true
+  },
+  "ownerCAConfirmation": "PENDING",
+  "profileImport": "PENDING",
+  "registryActivation": false,
+  "syntheticListenerStarted": false,
+  "physical18HoleNavigation": "NOT TESTED",
+  "physicalLifecycleExpiry": "NOT TESTED",
+  "privateKeyExportedOrReplaced": false,
+  "liveProviderRequests": 0,
+  "productionChanged": false
+}
