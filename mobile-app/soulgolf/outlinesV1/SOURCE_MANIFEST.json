@@ -1,0 +1,26 @@
+{
+  "contractCommit": "19ffb90f05d983eac16194dc87e494bcfdfe38ce",
+  "parserCommit": "cbe43755dbffd68a60da860b4db34f17d78e4e88",
+  "files": [
+    {
+      "source": "developer/session5/normalized-hole-outlines-v1.d.ts",
+      "commit": "19ffb90",
+      "local": "mobile-app/soulgolf/outlinesV1/contract.d.ts",
+      "sha256": "73a90179766fbc7cce8b258ccba2ea06f15639019a9d0b62eac5c6c175406712"
+    },
+    {
+      "source": "developer/session5/gps-response-representation.mjs",
+      "commit": "cbe4375",
+      "local": "mobile-app/tests/fixtures/outlineV1/gps-response-representation.mjs",
+      "sha256": "0b7b235ee6f22d01368b6ec8c6bde37ef054e1f9ec68914b00d42700da6909a3",
+      "upstreamSHA256": "8f1f1e1a347a779271e1fa3dbf35b05bc9205152808bf33a1fefe979f96320c5",
+      "adaptation": "Prepended explicit node:buffer import for Node-only parity test/lint; parser body unchanged"
+    },
+    {
+      "source": "developer/session5/gps-synthetic-fixtures.mjs",
+      "commit": "cbe4375",
+      "local": "mobile-app/tests/fixtures/outlineV1/gps-synthetic-fixtures.mjs",
+      "sha256": "2a41d51cda9707a7c7c7505b071fbdb9178ca342e43c1f8f498a9248dfd2fb4a"
+    }
+  ]
+}

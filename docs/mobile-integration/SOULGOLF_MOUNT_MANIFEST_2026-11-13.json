@@ -593,8 +593,8 @@
   ],
   "dependencyPins": {
     "lockfile": "mobile-app/package-lock.json",
-    "lockfileSha256": "90d84ed6f677ce0e72537dfb7b52f63dabff1b42292f98ebea47e3d43a2427a1",
-    "packageJsonSha256": "33179035a6472ade321f8e80732291c45f19daa29a916106dab7c4b51d3d6461",
+    "lockfileSha256": "67c759bb769e8d94e5eedf51b6699d4058ee6d1f55b97611c7583465c812f878",
+    "packageJsonSha256": "659e352771652436d2e60435c8b921b6710e4dac3d47b0b346e5bd7da65b9cfd",
     "exactVersions": {
       "expo": "58.0.25",
       "react": "19.3.0",
@@ -604,9 +604,16 @@
       "typescript": "6.0.3",
       "eslint": "9.39.5",
       "eslint-config-expo": "58.0.4",
-      "@types/react": "19.3.0"
+      "@types/react": "19.3.0",
+      "pako": "2.1.0",
+      "@types/pako": "2.0.4"
     },
-    "policy": "Use committed lockfile; no native dependency upgrades; installed peers checked separately. Source pin b48 remains immutable; later Session4 runtime follow-up not imported."
+    "policy": "Use committed lockfile; no native dependency upgrades; installed peers checked separately. Source pin b48 remains immutable; later Session4 runtime follow-up not imported.",
+    "previousOutlineAdapterHashes": {
+      "lockfileSha256": "90d84ed6f677ce0e72537dfb7b52f63dabff1b42292f98ebea47e3d43a2427a1",
+      "packageJsonSha256": "33179035a6472ade321f8e80732291c45f19daa29a916106dab7c4b51d3d6461"
+    },
+    "outlineAdapterUpdate": "Offline unmounted HoleOutlinesV1 adds exact pure-JS pako2.1.0 and types2.0.4; existing runtime pins unchanged"
   },
   "testArtifacts": [
     {
