@@ -1,0 +1,51 @@
+{
+  "timestampUTC": "2026-11-18T14:33:03.595097+00:00",
+  "sourceCommit": "120ff8902ce7fc99ebd29c4a0e0693c460faddaa",
+  "derivedFrom": "5e70052af9cce681917d02e383e51cea258c7bd1",
+  "tests": {
+    "mobilePassed": 564,
+    "mobileFailed": 0,
+    "typescript": "PASS",
+    "lint": "PASS",
+    "swiftDebugIOSSDK": "PASS",
+    "csrEncoderSignatureSynthetic": "PASS"
+  },
+  "signing": {
+    "team": "3TYC2X852W",
+    "bundleId": "com.soulanova.wellness",
+    "deepSignatureVerification": "PASS",
+    "newAppleCertificates": false,
+    "entitlementsChanged": false
+  },
+  "device": {
+    "physicalIPhoneConnected": "WIRED",
+    "firstWirelessInstall": "FAILED_CONNECTION_CLOSED_COREDEVICE_3002_IXREMOTE_6",
+    "usbRetryInstall": "PASS",
+    "launchAPI": "PASS",
+    "visualAppAcceptance": "NOT_TESTED",
+    "noAppDeletionRequested": true
+  },
+  "metro": {
+    "port": 8084,
+    "root": "/Users/bob/Documents/Soulanova/Soulanova-SoulGolf-Unified-Host-2026-11-13/mobile-app",
+    "initiallyFree": true,
+    "onlyTaskOwnedListenerRefreshed": true,
+    "existing8081Untouched": true,
+    "servedNativeProvisioningAndClubhouseMarkers": "PASS"
+  },
+  "provisioning": {
+    "genuineDeviceKeyCreation": "AWAITING_OWNER_BUTTON",
+    "CSRReceivedOnMac": false,
+    "certificateIssued": false,
+    "profileImported": false,
+    "syntheticPhysicalRendering": "NOT_TESTED",
+    "physicalLifecycleAndExpiry": "NOT_TESTED"
+  },
+  "liveProviderRequests": 0,
+  "watchGeometryActivation": false,
+  "productionChanged": false,
+  "evidenceSHA256": {
+    "installReport": "fac52f0601f83c500036bc3c7db5a6f3730646bfefaa23a287098e4b5c42b5d8",
+    "launchReport": "7a298204be70b4b7d9843650f7d7c8e0752a530a6a102fa50375e8e3ed6b2b42"
+  }
+}
