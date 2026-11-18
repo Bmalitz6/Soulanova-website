@@ -1,0 +1,48 @@
+{
+  "bundleStatus": 200,
+  "bundleBytes": 10088337,
+  "bundleSHA256": "8b7314c611cc91a0356b6417ae50067f4aea23f6a4c6707e8247ba3889f49a43",
+  "markers": {
+    "existing-demo-premium-map": true,
+    "DEMO SCORECARD": true,
+    "golfMaterials": true,
+    "Round tools": true
+  },
+  "assets": [
+    {
+      "name": "surround",
+      "status": 200,
+      "sha256": "be1ffa6bfa8812043cc3668b829896bb48ff72f14081a6621f1d3b6b93ed32b2"
+    },
+    {
+      "name": "fairway",
+      "status": 200,
+      "sha256": "237bc343014e6f0c7cc4c83b63f87bf36611b5edaded78c8e2f5bd1fa1ab591e"
+    },
+    {
+      "name": "green",
+      "status": 200,
+      "sha256": "d36f1b9cf8f29aa0cdb52b84e8b6d6b4d7be757f74c9dc08d5405df9c4c3eef3"
+    },
+    {
+      "name": "sand",
+      "status": 200,
+      "sha256": "8188e3201065d97cdd1e3659c7768a953d819470131f1b770270f52b8b639bc3"
+    },
+    {
+      "name": "water",
+      "status": 200,
+      "sha256": "8d79418e9c178fa3751cf61ec171a420ec4cb85f8621c90e71c3378f6ee5340e"
+    }
+  ],
+  "timestampUTC": "2026-11-18T19:14:10.780406+00:00",
+  "implementationCommit": "6ade0eb4b4761d89d9d73573302fbf5b69229ff7",
+  "metroPort": 8086,
+  "metroPID": 179,
+  "restarted": false,
+  "nativeBuildInstalled": false,
+  "physicalVisualAcceptance": "PENDING_OWNER",
+  "providerRequests": 0,
+  "creditsSpent": 0,
+  "productionChanged": false
+}
