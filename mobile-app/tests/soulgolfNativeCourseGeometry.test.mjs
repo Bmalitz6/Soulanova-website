@@ -1,4 +1,4 @@
-import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {execFileSync} from 'node:child_process';import {pathToFileURL} from 'node:url';import {X509Certificate,createHash} from 'node:crypto';import {Buffer} from 'node:buffer';import {gzipSync} from 'node:zlib';import ts from 'typescript';import {createRequire} from 'node:module';
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import os from 'node:os';import {execFileSync} from 'node:child_process';import {pathToFileURL} from 'node:url';import {X509Certificate,createHash,sign} from 'node:crypto';import {Buffer} from 'node:buffer';import {gzipSync} from 'node:zlib';import ts from 'typescript';import {createRequire} from 'node:module';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 test('committed two-course signed policies interoperate with native validation and bounded actual-ID association (LOCAL FIXTURES ONLY)',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'session3-normal-native-'));try{
@@ -11,7 +11,9 @@ test('committed two-course signed policies interoperate with native validation a
   const algorithmSourceSHA256=sha(Buffer.concat(['otterkill-runtime-association-v1.mjs','reviewed-course-registry.mjs'].map(f=>fs.readFileSync(path.join(dir,'developer/session5',f)))));assert.equal(algorithmSourceSHA256,'48c5243c25bcf2634bed7307163150f8727b5baa40add99e1a4618adfacaa4f4');
   const packet=prepareCourseSelectionReview({profile,stableProfilePayload,caPrivateKey,approval,algorithmSourceSHA256,now});
   const inputs=packet.reviews.map(r=>{const c=reviewedCourse(r.policy.publicId),lat=(c.bounds.south+c.bounds.north)/2,lon=(c.bounds.west+c.bounds.east)/2,holes=Array.from({length:18},(_,i)=>({holeId:901+i,holeNumber:i+1})).reverse(),gps=holes.map(h=>({holeId:h.holeId,gpsType:'HoleBoundry',shapes:[[{latitude:lat,longitude:lon},{latitude:lat+.001,longitude:lon+.001}]]}));return{policy:r.policy,body:JSON.stringify({publicId:c.publicId,layouts:[{holes},{holes:[{holeId:0,holeNumber:0}]}],gpsItems:null,data:gzipSync(Buffer.from(JSON.stringify(gps))).toString('base64')}),envelope:{schemaVersion:'soulgolf.gps-course-delivery.v2',sourceClass:'STRACKA_INTERNAL',publicId:c.publicId,endpoint:'/courses/getCourseGroupGPS',coursePolicySHA256:sha(Buffer.from(r.signedPolicy.payloadBase64,'base64')),binding:r.policy.binding,initialHoleNumber:1,fetchedAt:now,displayUntil:r.policy.displayUntil,contractCommit:'19ffb90f05d983eac16194dc87e494bcfdfe38ce',parserCommit:'cbe43755dbffd68a60da860b4db34f17d78e4e88',serverPersistence:false,devicePersistence:false},gps};});
-  const fixture={packet,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},inputs,now};fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify(fixture));
+  const unapproved=structuredClone(packet),signed=value=>{const payload=Buffer.from(JSON.stringify(value));return{algorithm:'ECDSA-SHA256',payloadBase64:payload.toString('base64'),signatureBase64:sign('sha256',payload,caPrivateKey).toString('base64')};};
+  for(const review of unapproved.reviews){review.policy.ownerSpendingApproval.approved=false;review.signedPolicy=signed(review.policy);review.capability.coursePolicySHA256=sha(Buffer.from(review.signedPolicy.payloadBase64,'base64'));review.signedCapability=signed(review.capability);}
+  const fixture={packet,unapproved,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},inputs,now};fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify(fixture));
   fs.writeFileSync(path.join(dir,'main.swift'),`import Foundation
 import Security
 let input=try JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1]))) as! [String:Any]
@@ -43,7 +45,8 @@ rejects{_ = try SoulGolfMemberCourses.verifyCoursePolicies(packet,base:foreign,c
 rejects{_ = try SoulGolfMemberCourses.verifyCoursePolicies(packet,base:base,ca:ca,now:now+1800001)}
 var tampered=packet,rows=packet["reviews"] as! [[String:Any]],p=rows[0]["policy"] as! [String:Any];p["maximumRequests"]=2;rows[0]["policy"]=p;tampered["reviews"]=rows
 rejects{_ = try SoulGolfMemberCourses.verifyCoursePolicies(tampered,base:base,ca:ca,now:now)}
-print("PASS LOCAL FIXTURES: two signed courses, eighteen actual-ID joins each, unchanged arrays, three policy rejections")
+rejects{_ = try SoulGolfMemberCourses.verifyCoursePolicies(input["unapproved"] as! [String:Any],base:base,ca:ca,now:now)}
+print("PASS LOCAL FIXTURES: two signed courses, eighteen actual-ID joins each, unchanged arrays, unapproved signed policy rejected")
 `);
   const bin=path.join(dir,'verify');execFileSync('xcrun',['swiftc','native/SoulGolfGPSHTTPS.swift','native/SoulGolfCourseGeometry.swift','native/SoulGolfMemberCourses.swift',path.join(dir,'main.swift'),'-o',bin],{maxBuffer:1024*1024});assert.match(execFileSync(bin,[path.join(dir,'fixture.json'),path.join(dir,'resolved.json')],{encoding:'utf8'}),/PASS LOCAL FIXTURES/);
   const resolved=JSON.parse(fs.readFileSync(path.join(dir,'resolved.json'),'utf8')),require=createRequire(import.meta.url),cache=new Map(),base=path.resolve('soulgolf');

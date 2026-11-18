@@ -1,0 +1,60 @@
+{
+  "timestamp": "2026-11-18T18:35:33.474108+00:00",
+  "baselineCommit": "1595afd9ac66f97139e9d6d43d9daa6e15e85395",
+  "reviewBaseCommit": "cb82b3021b80d6d1bc47792fe05e6d2cc5fb1121",
+  "candidateWorktree": "/Users/bob/Documents/Soulanova/Soulanova-Session3-Premium-Map-Renderer-2026-11-18",
+  "candidateBranch": "codex/session3-premium-map-renderer-2026-11-18",
+  "npmCi": "PASS:744packages,normal lifecycle scripts,own dependency directory",
+  "dependencyTreeProblems": [],
+  "lockfileSHA256": "67c759bb769e8d94e5eedf51b6699d4058ee6d1f55b97611c7583465c812f878",
+  "dependencyFilesUnchanged": true,
+  "javaScriptTests": {
+    "passed": 599,
+    "failed": 0,
+    "skipped": 0
+  },
+  "typeScript": "PASS",
+  "lint": "PASS",
+  "iosAndroidExports": "PASS",
+  "swiftIPhoneSDKDebugTypecheck": "PASS",
+  "nativeBridgeSyntax": "PASS",
+  "sourcePreviewCases": 14,
+  "horizontalOverflowCases": 0,
+  "undersizedTouchCases": 0,
+  "selectedHoleInvisibleCases": 0,
+  "previewType": "Actual React Native source via local HTML/SVG adapter; original offline fixtures, not device screenshots",
+  "release": {
+    "embeddedBundleBytes": 3515034,
+    "embeddedBundleSHA256": "a6f187a370bf28d7759a34e881e907376f83a56483f508f86b91d0efe09b217c",
+    "devFalse": true,
+    "localAssets": 154,
+    "fixturesExcludedFromBundle": true,
+    "appDelegateUsesEmbeddedBundleOutsideDebug": true,
+    "nativeReleaseArchive": "NOT_BUILT",
+    "offlinePhysicalReleaseAcceptance": "NOT_TESTED"
+  },
+  "physicalInstallThisMilestone": false,
+  "activeMetro": {
+    "port": 8086,
+    "pid": 179,
+    "installedBaselinePreserved": true,
+    "rendererCandidateServed": false
+  },
+  "providerRequests": 0,
+  "credits": 0,
+  "productionModified": false,
+  "protectedSourcesUnchanged": [
+    "Clubhouse/restored dashboard",
+    "Tee Times and booking URLs",
+    "SoulWalk/SoulSafe",
+    "Watch companion",
+    "Other approved programs/media"
+  ],
+  "remaining": [
+    "Owner design review",
+    "Current live source contract permits outlines only; filled live areas require explicit reviewed area/ring semantics",
+    "Current normalized contract has no verified par/yardage; values unavailable in live view",
+    "Reviewed native build/install and physical visual acceptance not performed",
+    "Distribution archive/offline launch and existing Release gates remain"
+  ]
+}

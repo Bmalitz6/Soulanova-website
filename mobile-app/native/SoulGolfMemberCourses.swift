@@ -51,7 +51,17 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  private func policies(member:String,finish:@escaping(Result<[[String:Any]],Error>)->Void){
   do{let p=try loadBase(member:member);if let saved=try? stored("com.soulanova.golf.course-policies.v1"),let values=try? verifiedPolicies(saved,base:p){finish(.success(values));return}
    guard let dir=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.unavailable};let url=dir.appendingPathComponent("SoulGolf-course-selection-review.json");let attr=try FileManager.default.attributesOfItem(atPath:url.path);guard (attr[.size] as? Int ?? 65537)<=65536 else{throw Failure.unavailable};let data=try boundedFile(url),packet=try JSONSerialization.jsonObject(with:data) as? [String:Any];guard let packet,let created=packet["createdAt"] as? Double,let importBy=packet["importBy"] as? Double,created<=now,importBy>now,importBy-created<=1800000 else{throw Failure.unavailable};let values=try verifiedPolicies(packet,base:p)
-   DispatchQueue.main.async{[weak self] in guard let self,UIApplication.shared.applicationState == .active,let scene=UIApplication.shared.connectedScenes.compactMap({$0 as? UIWindowScene}).first,let window=scene.windows.first(where:{$0.isKeyWindow}),var vc=window.rootViewController else{finish(.failure(Failure.closed));return};while let presented=vc.presentedViewController{vc=presented};let alert=UIAlertController(title:"Enable approved course maps?",message:"Otterkill and Stony Ford · one authorized request per course. Maps stay in this session and no additional download is automatic. Uses your existing protected iPhone identity.",preferredStyle:.alert);alert.addAction(UIAlertAction(title:"Cancel",style:.cancel){_ in finish(.failure(Failure.closed))});alert.addAction(UIAlertAction(title:"Enable maps",style:.default){_ in do{guard self.now<importBy else{throw Failure.closed};let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.soulanova.golf.course-policies.v1",kSecAttrAccount as String:"rhkaerduobytsmezllpe"];let attrs:[String:Any]=[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly];let found=SecItemUpdate(q as CFDictionary,attrs as CFDictionary);if found==errSecItemNotFound{var add=q;attrs.forEach{add[$0]=$1};guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else{throw Failure.closed}}else if found != errSecSuccess{throw Failure.closed};finish(.success(values))}catch{finish(.failure(error))}});vc.present(alert,animated:true)}
+   // Owner-authorized signed capabilities are imported behind the normal course selection.
+   // This never issues a capability or starts a download; all signature/member/device/price gates above remain.
+   DispatchQueue.main.async{[weak self] in guard let self,UIApplication.shared.applicationState == .active else{finish(.failure(Failure.closed));return};do{
+    guard self.now<importBy else{throw Failure.closed}
+    let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.soulanova.golf.course-policies.v1",kSecAttrAccount as String:"rhkaerduobytsmezllpe"]
+    let attrs:[String:Any]=[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+    let found=SecItemUpdate(q as CFDictionary,attrs as CFDictionary)
+    if found==errSecItemNotFound{var add=q;attrs.forEach{add[$0]=$1};guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else{throw Failure.closed}}else if found != errSecSuccess{throw Failure.closed}
+    finish(.success(values))
+   }catch{finish(.failure(error))}}
+
   }catch{finish(.failure(error))}
  }
  #endif
