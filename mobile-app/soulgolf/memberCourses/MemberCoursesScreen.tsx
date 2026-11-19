@@ -3,12 +3,14 @@ import {AppState,Pressable,Text,View} from 'react-native';
 import type {createMemberCourseFlow} from './flow';
 import {CourseExperience} from '../satellite/CourseExperience';
 import {CourseSelectionView} from './CourseSelectionView';
+import {ownerExportLayout} from '../satellite/ownerExportLayout';
 import {courseFeedback} from '../premiumMap/presentation';
-export function MemberCoursesScreen({flow,onBack}:{flow:ReturnType<typeof createMemberCourseFlow>;onBack?:()=>void}){
+export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false}:{ownerLayoutsAllowed?:boolean;flow:ReturnType<typeof createMemberCourseFlow>;onBack?:()=>void}){
  useEffect(()=>{void flow.searchNearbyIfPermitted?.();},[flow]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
+ useEffect(()=>{if(state.resultRevision!==undefined)flow.resultsCommitted?.(state.resultRevision);},[flow,state.resultRevision]);
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background')flow.background();else if(s==='active'||s==='inactive')void flow.visibility(s);});return()=>sub.remove();},[flow]);
- if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''}/>;
+ if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience layout={ownerExportLayout(state.selected,ownerLayoutsAllowed)} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''}/>;
  const {busy,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes}=state;
  return <CourseSelectionView state={{busy,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes}} actions={flow} onBack={onBack}/>;
 }

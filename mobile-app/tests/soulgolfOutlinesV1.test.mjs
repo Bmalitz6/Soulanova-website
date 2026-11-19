@@ -39,6 +39,7 @@ test('G11 legacy programs and Watch/location remain unchanged outside explicit c
  .replace('createNativeNearbyLocation,createNativeCourseFix,nearbyLocationAlreadyPermitted','createNativeNearbyLocation')
  .replace('createNativeNearbyLocation,createNativeCourseFix','createNativeNearbyLocation')
  .replace('AppState, NativeModules, Platform, Pressable','AppState, Pressable')
+ .replace(/^  const layoutOwner=.*\n/m,'').replaceAll(' ownerLayoutsAllowed={ownerLayoutsAllowed}','')
  .replace(/^  const memberCourseRef=.*\n/m,'')
  .replace("if(['nearby','courses'].includes(previousView)&&!['nearby','courses'].includes(view))memberCourseRef.current?.leave();",'')
  .replace(/  const \[memberCourses,setMemberCourses\][\s\S]*?  \},\[outlineHost,runtime,memberId,currentMemberId,teeDiscovery\]\);\n/,'')

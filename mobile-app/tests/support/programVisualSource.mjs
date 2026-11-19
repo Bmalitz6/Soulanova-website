@@ -36,6 +36,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
  function expand(n,key='root'){if(Array.isArray(n))return n.map((c,i)=>expand(c,key+'.'+i));if(!n||typeof n!=='object')return n;
   if(n.type==='Fragment')return expand(n.props?.children,key+'.fragment');
   if(typeof n.type==='function'){const id=key+':'+n.type.name,h=instances.get(id)??{values:[],i:0,name:n.type.name};instances.set(id,h);h.i=0;current=h;const tree=n.type(n.props);current=null;return expand(tree,id);}
+  if(n.type==='FlatList')n={...n,props:{...n.props,children:[n.props.ListHeaderComponent,...(n.props.data??[]).map((item,index)=>n.props.renderItem?.({item,index})),!(n.props.data?.length)?n.props.ListEmptyComponent:null]}};
   return{type:n.type,props:{...n.props,children:[n.props?.children].flat(Infinity).map((c,i)=>expand(c,key+'.'+i))}};
  }
  return{load,expand,render:(name,props={})=>expand({type:load(name).default,props})};
