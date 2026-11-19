@@ -1,7 +1,7 @@
 // Original b5bfe35 Dashboard. Import paths adapted; selected-round summary supplies no invented scores.
 import type {PremiumRoundSummary} from '../premiumRoundSummary';
 import React from'react';
-import{Image,Pressable,StyleSheet,Text,View}from'react-native';
+import{Pressable,StyleSheet,Text,View}from'react-native';
 import type{Round}from'../canonical/src/domain/types';
 import{roundSummary}from'../canonical/src/domain/golf';
 import{GolfIcon}from'../canonical/src/components/GolfGraphics';
@@ -9,9 +9,9 @@ import{CountryClubHero,PhotoFeature}from'../canonical/src/components/Premium';
 import{palette as c}from'../canonical/src/theme/tokens';
 import{premiumImages}from'../canonical/src/theme/assets';
 export type DashboardProps={onNearby?:()=>void;activeSelection?:PremiumRoundSummary|null;draft:Round|null;history:Round[];ready:boolean;onResume:()=>void;onNewRound:()=>void;onScorecard:()=>void;onBag:()=>void;onHistory:()=>void;onStats:()=>void;onMaps:()=>void;onTeeTimes?:()=>void};
-export function Dashboard({onNearby,activeSelection,draft,ready,onResume,onNewRound,onScorecard,onBag,onHistory,onStats,onMaps,onTeeTimes}:DashboardProps){
+export function Dashboard({activeSelection,draft,ready,onResume,onNewRound,onScorecard,onBag,onHistory,onStats,onTeeTimes}:DashboardProps){
  const summary=draft?roundSummary(draft.scores):null;
- return <View testID="dashboard" style={{gap:10}}><CountryClubHero/>{onNearby&&<Pressable testID="dashboard-nearby" accessibilityRole="button" accessibilityLabel="Courses Near Me" disabled={!ready} onPress={onNearby} style={[d.active,d.row]}><GolfIcon kind="flag" size={22}/><Text style={d.course}>Courses Near Me</Text><Text style={d.meta}>→</Text></Pressable>}
+ return <View testID="dashboard" style={{gap:10}}><CountryClubHero/>
  {draft?<View testID="active-round" style={d.active}><View style={d.row}><View style={{flex:1}}><Text style={d.eyebrow}>ACTIVE ROUND{draft.demo?' · DEMO':''}</Text><Text numberOfLines={2} style={d.course}>{draft.courseName}</Text></View><GolfIcon kind="flag" size={23}/></View><View accessibilityRole="progressbar" accessibilityLabel="Round progress" accessibilityValue={{min:0,max:draft.scores.length,now:summary!.played}} style={d.track}><View style={{height:4,width:`${summary!.played/draft.scores.length*100}%`,backgroundColor:c.gold,borderRadius:2}}/></View><View style={d.row}><Text style={d.meta}>{summary!.played}/{draft.scores.length} holes · {summary!.played?`${summary!.strokes} strokes`:'Not scored'}</Text><Pressable testID="resume-round" accessibilityRole="button" accessibilityLabel="Resume Round" disabled={!ready} onPress={onResume} style={d.resume}><Text style={{color:'white',fontSize:13,fontWeight:'700'}}>Resume Round →</Text></Pressable></View></View>:activeSelection?<View testID="active-round" style={d.active}><View style={d.row}><View style={{flex:1}}><Text style={d.eyebrow}>ACTIVE ROUND · {activeSelection.source}</Text><Text numberOfLines={2} style={d.course}>{activeSelection.courseName}</Text></View><GolfIcon kind="flag" size={23}/></View><View style={d.row}><Text style={d.meta}>Hole {activeSelection.hole}{activeSelection.par!==null?' · Par '+activeSelection.par:''} · No score recorded</Text><Pressable testID="resume-round" accessibilityRole="button" accessibilityLabel="Resume Round" disabled={!ready} onPress={onResume} style={d.resume}><Text style={{color:'white',fontSize:13,fontWeight:'700'}}>Resume Round →</Text></Pressable></View></View>:<View testID="no-active-round" style={d.empty}><GolfIcon kind="flag" size={21}/><Text style={{flex:1,color:c.forest,fontSize:13}}>Your next round starts here.</Text></View>}
  <Text style={d.eyebrow}>PLAY · PLAN · REFLECT</Text>
  <View style={d.grid}>
@@ -22,7 +22,7 @@ export function Dashboard({onNearby,activeSelection,draft,ready,onResume,onNewRo
  <PhotoFeature label="Round History" image={premiumImages.fairway} onPress={onHistory} disabled={!ready} testID="dashboard-round-history"/>
  <PhotoFeature label="Statistics" chart image={premiumImages.fairway} onPress={onStats} disabled={!ready} testID="dashboard-statistics"/>
  </View>
- <Pressable testID="dashboard-maps" accessibilityRole="button" accessibilityLabel="Explore Otterkill OSM preview maps" onPress={onMaps} style={d.maps}><Image accessible={false} source={require('../canonical/src/data/otterkill/maps/hole-1.webp')} resizeMode="contain" style={{width:66,height:72,borderRadius:8,backgroundColor:'#E9EDE0'}}/><View style={{flex:1,gap:3}}><Text style={d.course}>Course Maps</Text><Text style={d.meta}>Otterkill · 18 OSM preview layouts</Text></View><GolfIcon kind="flag" size={24}/></Pressable>
+
  <Text style={d.footer}>Soulanova · Your Active-Lifestyle Platform</Text><Text style={d.footer}>Round summaries stay in this session. No synced scoring history.</Text>
  </View>;
 }

@@ -17,7 +17,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfBetaNavigator.tsx",
-      "sha256": "8ced71a08f9925f245b75087f4363a521ebedabc1dcfb0263518a00c8fd3e27b"
+      "sha256": "365a915952bb5d32293b812c4e39f62dda16e337fb07da5b15ba5f12018da639"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
@@ -185,7 +185,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfClubhouse.tsx",
-      "sha256": "ac2ae9a8877ebe7bf328ae8f3b9a56add1b7db53d5aa343f4b7766b33ab49922"
+      "sha256": "c657b355dd8286ebf0d5b1798586281e93e366dd77620449a977bf09f439c72b"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfCourseSelection.tsx",
@@ -409,7 +409,7 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfBottomNavigation.tsx",
-      "sha256": "66ba938ae0b4d5a7d144343e3974147a5109bff1ce86f5a00c6fbef7f599493f"
+      "sha256": "e4b3406ba35d4c3c52e8ff19a3e05b1146b39972d7087ad7b47fffaa7805d7b2"
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfRoundOverview.tsx",
@@ -421,7 +421,7 @@
     },
     {
       "path": "mobile-app/soulgolf/restored/Dashboard.tsx",
-      "sha256": "0ffc9ffc501ea463972518d1a722d70bdd36ec01d2728faa0390ac6a7809ab70"
+      "sha256": "7d9d355d8d3993a26176015d31d77022bf3e6b5067f3c9a626e17542fb4b161c"
     },
     {
       "path": "mobile-app/soulgolf/releaseIntegrationReadiness.ts",
@@ -445,7 +445,7 @@
     },
     {
       "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
-      "sha256": "4f20da7774f77840bfb0446a725f6fd936014904db9a93801961050e58b7bed0"
+      "sha256": "6e9b45a2d9c3106f85490219860951d8b997ee6196cbfc1c30ab2e25aa9fb9f2"
     },
     {
       "path": "mobile-app/soulgolf/memberCourses/nativeGateway.ts",
@@ -473,7 +473,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfMemberCourseFlow.test.mjs",
-      "sha256": "934fabaea3a42ccf1d96f7814c43f35171e6d8ceae2c42019f3c33212987e03a"
+      "sha256": "ae9500fb1992b3602e93bb75baeb0bc7500d9140e0d89a8ec50b64d1be88c0ec"
     },
     {
       "path": "mobile-app/tests/soulgolfNativeCourseGeometry.test.mjs",
@@ -1060,7 +1060,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfPremiumNavigation.test.mjs",
-      "sha256": "9d4a6f655f6d94da6b890025045c72f886cf21aebe28068efbd87fead219836c"
+      "sha256": "8917198be60eb4b8d6f3aa748e1c1298367f5a874570ff5c2ce58c25d6745284"
     },
     {
       "path": "mobile-app/tests/golfReleaseIntegration.test.mjs",
@@ -1084,7 +1084,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfHoleSupplementContract.test.mjs",
-      "sha256": "85ab64168e8ea26a26d177f52228bd79509192c678377b918839ac301c19a802"
+      "sha256": "db52786d326741a50ccbc7600df7165ef6fe0e8f13ee36da8c3c239676282f29"
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteCourse.test.mjs",
