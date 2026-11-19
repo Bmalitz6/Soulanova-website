@@ -29,5 +29,5 @@ export function geographicHoleModel(layout:OwnerExportLayout|null,hole:number,wi
  const order:Record<string,number>={water_hazard:0,fairway:1,tee:2,bunker:3,green:4};
  const surfaces=context.map(s=>({...s,d:makePath(s.rings),selected:selected.has(s.key)})).sort((a,b)=>(order[a.kind]??0)-(order[b.kind]??0)||Number(a.selected)-Number(b.selected));
  if(!surfaces.some(s=>s.selected&&s.kind==='fairway')||!surfaces.some(s=>s.selected&&s.kind==='green'))return null;
- return{hole,viewport,surfaces,sourceHash:layout.sourceHash,project:(p:MapPoint,t:MapTransform=fittedTransform)=>{const q=viewport.project(p);return{x:q.x*t.scale+t.x,y:q.y*t.scale+t.y};}};
+ return{hole,viewport,surfaces,sourceHash:layout.sourceHash,unproject:(p:{x:number;y:number},t:MapTransform=fittedTransform)=>!Number.isFinite(t.scale)||t.scale<=0?null:viewport.unproject({x:(p.x-t.x)/t.scale,y:(p.y-t.y)/t.scale}),project:(p:MapPoint,t:MapTransform=fittedTransform)=>{const q=viewport.project(p);return{x:q.x*t.scale+t.x,y:q.y*t.scale+t.y};}};
 }

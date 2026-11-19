@@ -1,12 +1,14 @@
+import type {Club} from '../canonical/src/domain/types';
+import type {GolfFixReader} from './useHoleGPS';
 import React,{useState} from 'react';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {CourseMapSession} from '../memberCourses/flow';
 import {CourseHoleList} from './CourseHoleList';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {SatelliteCourseScreen} from './SatelliteCourseScreen';
-export function CourseExperience({course,map,onBack,loading=false,message='',layout=null}:{layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
+export function CourseExperience({course,map,onBack,loading=false,message='',layout=null,targetMemberScope,targetReadFix,targetClubs}:{targetMemberScope?:string;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
  const [choice,setChoice]=useState<{key:string;scope:CourseMapSession|null;panel:'list'|'hole'|'overview';hole?:number}>(()=>({key:course.key,scope:map,panel:'list'}));
  const panel=choice.key===course.key&&choice.scope===map?choice.panel:'list',choose=(value:typeof panel,hole?:number)=>setChoice({key:course.key,scope:map,panel:value,hole});
  if(panel==='list')return <CourseHoleList layout={layout} course={course} map={map} loading={loading} onBack={onBack} onOverview={()=>choose('overview')} onHole={n=>{if(map?.selectHole(n)||layout?.paths.has(n))choose('hole',n);}}/>;
- return <SatelliteCourseScreen layout={layout} initialHoleNumber={choice.hole??1} key={panel} course={course} map={map} loading={loading} message={message} initialMode={panel==='overview'?'overview':'hole'} onBack={()=>choose('list')} backLabel="Back to Hole List"/>;
+ return <SatelliteCourseScreen targetMemberScope={targetMemberScope} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={layout} initialHoleNumber={choice.hole??1} key={panel} course={course} map={map} loading={loading} message={message} initialMode={panel==='overview'?'overview':'hole'} onBack={()=>choose('list')} backLabel="Back to Hole List"/>;
 }

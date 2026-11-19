@@ -16,5 +16,6 @@ export function orientedHoleViewport(points:readonly MapPoint[],width:number,hei
  const center={longitude:(first.x+cx*c+cy*s)*360,latitude:(2*Math.atan(Math.exp((first.y-cx*s+cy*c)*2*Math.PI))-Math.PI/2)/rad};
  const project=(p:MapPoint)=>{const q=rotate(p);return{x:width/2+(q.x-cx)*scale,y:height/2-(q.y-cy)*scale};};
  const camera:SatelliteCamera={center,heading,zoom:Math.max(3,Math.min(20,Math.log2(scale/256))),pitch:0,altitude:1000};
- return{camera,project,path:points.map(project),padding};
+ const unproject=(pixel:{x:number;y:number}):MapPoint|null=>{if(!Number.isFinite(pixel.x)||!Number.isFinite(pixel.y))return null;const x=cx+(pixel.x-width/2)/scale,y=cy-(pixel.y-height/2)/scale,p={longitude:(first.x+x*c+y*s)*360,latitude:(2*Math.atan(Math.exp((first.y-x*s+y*c)*2*Math.PI))-Math.PI/2)/rad};return valid(p)?p:null;};
+ return{camera,project,unproject,path:points.map(project),padding};
 }

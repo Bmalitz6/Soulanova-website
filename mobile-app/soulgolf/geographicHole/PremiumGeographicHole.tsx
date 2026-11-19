@@ -12,14 +12,15 @@ import {createGeographicInteraction} from './interaction';
 import {fittedTransform,geographicHoleModel,type MapTransform} from './model';
 const ink:Record<string,string>={fairway:'url(#geo-fairway)',green:'url(#geo-green)',tee:'url(#geo-tee)',bunker:'url(#geo-sand)',water_hazard:'url(#geo-water)'};
 const emptyLabels:readonly MapLabel[]=[];
-export function PremiumGeographicHole({layout,hole,width,height,labels=emptyLabels,position=null,onControls}:{layout:OwnerExportLayout;hole:number;width:number;height:number;labels?:readonly MapLabel[];position?:MapPoint|null;onControls?:(controls:SatelliteControls|null)=>void}){
+export function PremiumGeographicHole({layout,hole,width,height,labels=emptyLabels,position=null,target=null,onTarget,onControls}:{layout:OwnerExportLayout;hole:number;width:number;height:number;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:SatelliteControls|null)=>void}){
  const model=useMemo(()=>geographicHoleModel(layout,hole,width,height),[layout,hole,width,height]),{fontScale}=useWindowDimensions();
  const [transform,setTransform]=useState<MapTransform>(fittedTransform);
  const interaction=useMemo(()=>createGeographicInteraction(width,height,setTransform),[width,height]);
- const responder=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:event=>interaction.begin(event.nativeEvent.touches),onPanResponderMove:(event,state)=>interaction.move(event.nativeEvent.touches,state.dx,state.dy),onPanResponderTerminationRequest:()=>true}),[interaction]);
+ const responder=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:event=>interaction.begin(event.nativeEvent.touches),onPanResponderMove:(event,state)=>interaction.move(event.nativeEvent.touches,state.dx,state.dy),onPanResponderRelease:()=>interaction.end(),onPanResponderTerminate:()=>interaction.cancel(),onPanResponderTerminationRequest:()=>true}),[interaction]);
  useEffect(()=>{onControls?.({fit:()=>interaction.fit(),zoom:async delta=>interaction.zoom(delta)});return()=>onControls?.(null);},[onControls,interaction]);
+ useEffect(()=>{interaction.configureTarget(onTarget&&model?{current:()=>target?model.project(target,interaction.read()):null,select:pixel=>{const point=model.unproject(pixel,interaction.read());if(point)onTarget(point);}}:null);return()=>interaction.configureTarget(null);},[interaction,model,target,onTarget]);
  if(!model)return <View style={{width,height,justifyContent:'center',padding:24}}><Text>Mapped hole surfaces are unavailable. Satellite imagery remains available.</Text></View>;
- const multiplier=Math.min(1.3,Math.max(1,fontScale)),anchors=placeCallouts(labels.flatMap(label=>{const p=model.project(label.point,transform);return[{key:label.key,point:p,...yardageCardSize(label,multiplier)}];}),width,height),golfer=position?model.project(position,transform):null;
+ const multiplier=Math.min(1.3,Math.max(1,fontScale)),anchors=placeCallouts(labels.flatMap(label=>{const p=model.project(label.point,transform);return[{key:label.key,point:p,...yardageCardSize(label,multiplier)}];}),width,height),golfer=position?model.project(position,transform):null,selected=target?model.project(target,transform):null;
  return <View testID="premium-geographic-hole" accessibilityLabel={'Hole '+hole+' · geographic course rendering, not aerial photography'} style={{width,height,backgroundColor:'#284734',overflow:'hidden'}}>
   <View {...responder.panHandlers} style={{width,height}}>
    <Svg pointerEvents="none" width={width} height={height} viewBox={`0 0 ${width} ${height}`} accessible={false}>
@@ -40,6 +41,7 @@ export function PremiumGeographicHole({layout,hole,width,height,labels=emptyLabe
      </G>)}
     </G>
     <Rect width={width} height={height} fill="url(#geo-grain)"/>
+    {selected&&<G><Circle cx={selected.x} cy={selected.y} r={10} fill="#AD8D4D" stroke="#FFF9E5" strokeWidth={2}/><Path d={`M${selected.x-5},${selected.y} H${selected.x+5} M${selected.x},${selected.y-5} V${selected.y+5}`} stroke="#143C33" strokeWidth={1.5}/></G>}
     {golfer&&golfer.x>=0&&golfer.x<=width&&golfer.y>=0&&golfer.y<=height&&<><Circle cx={golfer.x} cy={golfer.y} r={13} fill="#347AD4" opacity={.16}/><Circle cx={golfer.x} cy={golfer.y} r={6} fill="#2F7DE1" stroke="#FFFDF1" strokeWidth={2.5}/></>}
    </Svg>
   </View>
