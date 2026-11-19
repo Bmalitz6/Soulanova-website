@@ -2,7 +2,7 @@ import {Buffer} from 'node:buffer';import test from 'node:test';import assert fr
 const sha=b=>createHash('sha256').update(b).digest('hex');
 test('pinned complete-course signer interoperates with native exact commit/source/distance/cert validation (OFFLINE)',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'session3-complete-native-'));try{
- const archive=execFileSync('git',['archive','7c8754c','developer/session5'],{cwd:path.resolve('../..','SoulGolf-Session5-STRACKA-GPS'),maxBuffer:20*1024*1024});execFileSync('tar',['-x','-C',dir],{input:archive});
+ const archive=execFileSync('git',['archive','44b71f8','developer/session5'],{cwd:path.resolve('../..','SoulGolf-Session5-STRACKA-GPS'),maxBuffer:20*1024*1024});execFileSync('tar',['-x','-C',dir],{input:archive});
  const {prepareCompleteCourseReview}=await import(pathToFileURL(path.join(dir,'developer/session5/complete-course-policy.mjs')));
  execFileSync('/usr/bin/openssl',['ecparam','-name','prime256v1','-genkey','-noout','-out',path.join(dir,'ca.key')],{stdio:'ignore'});execFileSync('/usr/bin/openssl',['req','-new','-x509','-key',path.join(dir,'ca.key'),'-out',path.join(dir,'ca.crt'),'-days','1','-subj','/CN=OFFLINE-TEST-NOT-DEVICE'],{stdio:'ignore'});
  const now=Date.now(),caPrivateKey=fs.readFileSync(path.join(dir,'ca.key')),caDER=new X509Certificate(fs.readFileSync(path.join(dir,'ca.crt'))).raw,profile={schemaVersion:'soulgolf.gps.enrollment.v2',enrollmentId:'DEV-'+'a'.repeat(64),memberScope:'TEST-MEMBER',installationScope:'TEST-INSTALL',enrollmentExpiresAt:now+86400000,clientCertificateSHA256:'c'.repeat(64),caDERBase64:caDER.toString('base64')},stableProfilePayload=Buffer.from(JSON.stringify(profile));
@@ -10,7 +10,8 @@ test('pinned complete-course signer interoperates with native exact commit/sourc
  const nativeReview={nativeIntegrationCommit:'b'.repeat(40),associationSourceSHA256:sha(fs.readFileSync('soulgolf/completeCourse/session.ts')),cameraEvidenceRef:'LOCAL-CAMERA',membershipRule:'root-holes-geometry-partial-tee-scorecards-v2',referenceCoordinatesAreNotTargets:true,holeImagesRequireExplicitAssociation:true,yardageUnit:'provider-unconfirmed'},packet=prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval,nativeReview,now}),providerPacket=prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval:{...approval,pricing:{accountPriceCredits:3,priceSource:'provider-account-specific-written-confirmation',evidenceRef:'RYAN-STONY-DETAIL-3CREDITS-20261117',quotedAt:1794951729000,confirmedAt:now}},nativeReview,now});
  const signed=value=>{const b=Buffer.from(JSON.stringify(value));return{algorithm:'ECDSA-SHA256',payloadBase64:b.toString('base64'),signatureBase64:sign('sha256',b,caPrivateKey).toString('base64')};};
  const invalid=[p=>p.review.nativeIntegrationCommit='a'.repeat(40),p=>p.coordinateReview.crs='EPSG:4326',p=>p.distanceReview.referenceCoordinateRoles.greenGPSCoordinate='green-center',p=>p.capabilities.watchTransfer=true,p=>p.maximumRequests=true,p=>p.capabilities.liveDistances=1,p=>p.pricing.accountPriceCredits=4].map(change=>{const a=structuredClone(packet);change(a.policy);a.signedPolicy=signed(a.policy);a.capability.coursePolicySHA256=sha(Buffer.from(a.signedPolicy.payloadBase64,'base64'));a.signedCapability=signed(a.capability);return a;});
- fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify({packet,providerPacket,invalid,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},now}));
+ const multiPackets=['2XS4FGGP','2FYFPX7Z'].map(publicId=>prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval:{...approval,publicId,sessionId:'LOCAL-'+publicId,discoveryAssociation:{...approval.discoveryAssociation,publicId}},nativeReview:{...nativeReview,membershipRule:'reviewed-course-root-partial-scorecards-v3'},now}));
+ fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify({packet,providerPacket,multiPackets,invalid,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},now}));
  fs.writeFileSync(path.join(dir,'main.swift'),`import Foundation
 import Security
 let input=try JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1]))) as! [String:Any]
@@ -21,6 +22,16 @@ let p=try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now,exp
 precondition(p["nativePolicySHA256"] != nil)
 _ = try SoulGolfCompleteCoursePolicy.verify(input["providerPacket"] as! [String:Any],base:base,ca:ca,now:now,expectedNativeCommit:commit)
 func rejects(_ run:() throws -> Void){do{try run();fatalError("Invalid accepted")}catch{}}
+for packet in input["multiPackets"] as! [[String:Any]] {
+ let p=try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now,expectedNativeCommit:commit)
+ let id=p["publicId"] as! String,review=p["identityReview"] as! [String:Any]
+ let course:[String:Any]=["sourceProvider":"OpenGolf","providerId":"LOCAL-COURSE-ID","name":review["displayName"]!,"city":"Campbell Hall","state":"NY"]
+ precondition(SoulGolfCompleteCoursePolicy.matches(course,policy:p))
+ var wrong=course;wrong["city"]="WRONG";precondition(!SoulGolfCompleteCoursePolicy.matches(wrong,policy:p))
+ wrong=course;wrong["location"]=["latitude":0.0,"longitude":0.0];precondition(!SoulGolfCompleteCoursePolicy.matches(wrong,policy:p))
+ precondition(!SoulGolfCompleteCoursePolicy.pricing(["confirmedAt":now,"accountPriceCredits":3,"priceSource":"provider-account-specific-written-confirmation","evidenceRef":"RYAN-STONY-DETAIL-3CREDITS-20261117","quotedAt":1794951729000.0],now:now,publicId:"2FYFPX7Z"))
+ let body=try JSONSerialization.data(withJSONObject:["publicId":id]);_ = try SoulGolfCompleteCoursePolicy.frame(body:body,policy:p,envelope:[:],statusUntil:now+30000)
+}
 for invalid in input["invalid"] as! [[String:Any]] {rejects{_ = try SoulGolfCompleteCoursePolicy.verify(invalid,base:base,ca:ca,now:now,expectedNativeCommit:commit)}}
 rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now,expectedNativeCommit:nil)}
 rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now+1800001,expectedNativeCommit:commit)}

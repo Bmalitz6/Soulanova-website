@@ -2,12 +2,13 @@
  * Not authorization by itself; no mutation of consumed GPS policies or current baseline.
  */
 import type {SignedMetadataV1,CourseBindingV1} from './otterkill-course-first-wire-v1';
+export type CompleteCoursePublicId='2XS4FGGP'|'2FYFPX7Z';
 export interface CompleteCoursePolicyV1 {
- schemaVersion:'soulgolf.complete-course-policy.v1';publicId:'2XS4FGGP';endpoint:'/courses/getCourseGroupDetail';sourceClass:'STRACKA_INTERNAL';
+ schemaVersion:'soulgolf.complete-course-policy.v1';publicId:CompleteCoursePublicId;endpoint:'/courses/getCourseGroupDetail';sourceClass:'STRACKA_INTERNAL';
  sessionId:string;enrollmentId:string;clientCertificateSHA256:string;stableProfileSHA256:string;enrollmentExpiresAt:number;
  binding:CourseBindingV1;initialHoleNumber:1;
- discoveryAssociation:{sourceProvider:'OpenGolf';sourceCourseId:string;publicId:'2XS4FGGP';evidenceRef:string;reviewed:true};
- identityReview:{displayName:string;approvedNames:readonly string[];approvedLocalities:readonly string[];regionCode:'NY';countryCode:'US';approvedAddresses:readonly string[]};
+ discoveryAssociation:{sourceProvider:'OpenGolf';sourceCourseId:string;publicId:CompleteCoursePublicId;evidenceRef:string;reviewed:true};
+ identityReview:{displayName:string;approvedNames:readonly string[];approvedLocalities:readonly string[];regionCode:string;countryCode:string;approvedAddresses:readonly string[]};
  coordinateReview:{fieldOrder:'named-latitude-longitude';crs:'provider-geographic-decimal-degrees';providerEvidenceRef:'RYAN-WRITTEN-COORDINATES-20261118';bounds:{west:number;east:number;south:number;north:number};boundsEvidenceRef:string};
  distanceReview:CompleteCourseDistanceReviewV1;
  review:{nativeIntegrationCommit:string;associationSourceSHA256:string;cameraEvidenceRef:string;membershipRule:CompleteCourseMembershipRule;referenceCoordinatesAreNotTargets:true;holeImagesRequireExplicitAssociation:true;yardageUnit:'provider-unconfirmed'};
@@ -19,9 +20,10 @@ export interface CompleteCoursePolicyV1 {
  noAITransfer:true;serverPersistence:false;devicePersistence:false;
 }
 export interface CompleteCourseCapabilityV1 {
- schemaVersion:'soulgolf.complete-course-source-capability.v1';enrollmentId:string;clientCertificateSHA256:string;stableProfileSHA256:string;memberScope:string;installationScope:string;allowedSourceClass:'STRACKA_INTERNAL';publicId:'2XS4FGGP';endpoint:'/courses/getCourseGroupDetail';coursePolicySHA256:string;issuedAt:number;expiresAt:number;
+ schemaVersion:'soulgolf.complete-course-source-capability.v1';enrollmentId:string;clientCertificateSHA256:string;stableProfileSHA256:string;memberScope:string;installationScope:string;allowedSourceClass:'STRACKA_INTERNAL';publicId:CompleteCoursePublicId;endpoint:'/courses/getCourseGroupDetail';coursePolicySHA256:string;issuedAt:number;expiresAt:number;
 }
-/** Owner protected import filename: complete-course-review.json. <=65536 UTF8 bytes.
+/** Protected per-course imports: complete-course-review-<PublicId>.json. <=65536 UTF8 bytes.
+ * Legacy complete-course-review.json remains course-verified, never a cross-course fallback.
  * Signed policy <=32768, signed capability <=16384 decoded bytes.
  */
 export interface CompleteCourseReviewV1 {
@@ -29,17 +31,17 @@ export interface CompleteCourseReviewV1 {
  policy:CompleteCoursePolicyV1;signedPolicy:SignedMetadataV1;capability:CompleteCourseCapabilityV1;signedCapability:SignedMetadataV1;
 }
 /** POST /session5/course-detail-once; no source URL, source tee/layout or price from JS. */
-export interface CompleteCourseRequestV1 {publicId:'2XS4FGGP';requestId:string;coursePolicySHA256:string;initialHoleNumber:1}
+export interface CompleteCourseRequestV1 {publicId:CompleteCoursePublicId;requestId:string;coursePolicySHA256:string;initialHoleNumber:1}
 /** POST /session5/course-detail-status; no paid request or reservation. */
-export interface CompleteCourseStatusRequestV1 {publicId:'2XS4FGGP';coursePolicySHA256:string}
+export interface CompleteCourseStatusRequestV1 {publicId:CompleteCoursePublicId;coursePolicySHA256:string}
 export interface CompleteCourseStatusV1 {
- schemaVersion:'soulgolf.complete-course-enrollment-status.v1';deliveryReady:boolean;publicId:'2XS4FGGP';coursePolicySHA256:string;enrollmentId:string;sessionId:string;active:true;checkedAt:number;validUntil:number;clientCertificateSHA256:string;binding:CourseBindingV1;
+ schemaVersion:'soulgolf.complete-course-enrollment-status.v1';deliveryReady:boolean;publicId:CompleteCoursePublicId;coursePolicySHA256:string;enrollmentId:string;sessionId:string;active:true;checkedAt:number;validUntil:number;clientCertificateSHA256:string;binding:CourseBindingV1;
 }
 /** X-SoulGolf-Complete-Course-Envelope: Base64 JSON <=8192 chars/6144 decoded bytes.
  * Full upstream JSON (courses/tees/holes/gpsItems/data/image fields) follows unchanged.
  */
 export interface CompleteCourseEnvelopeV1 {
- schemaVersion:'soulgolf.complete-course-delivery.v1';sourceClass:'STRACKA_INTERNAL';publicId:'2XS4FGGP';endpoint:'/courses/getCourseGroupDetail';coursePolicySHA256:string;binding:CourseBindingV1;initialHoleNumber:1;fetchedAt:number;displayUntil:number;
+ schemaVersion:'soulgolf.complete-course-delivery.v1';sourceClass:'STRACKA_INTERNAL';publicId:CompleteCoursePublicId;endpoint:'/courses/getCourseGroupDetail';coursePolicySHA256:string;binding:CourseBindingV1;initialHoleNumber:1;fetchedAt:number;displayUntil:number;
  contractVersion:'soulgolf.complete-course-contract.v1';associationSourceSHA256:string;nativeIntegrationCommit:string;devicePersistence:false;serverPersistence:false;
 }
 /** Internal native RAM selection: no fabricated layout or index-based hole matching. */
@@ -65,4 +67,5 @@ export type CompleteCoursePricingV1 =
  */
 export type CompleteCourseMembershipRule=
  | 'declared-course-tee-18-by-hole-id-v1'
- | 'root-holes-geometry-partial-tee-scorecards-v2';
+ | 'root-holes-geometry-partial-tee-scorecards-v2'
+ | 'reviewed-course-root-partial-scorecards-v3';

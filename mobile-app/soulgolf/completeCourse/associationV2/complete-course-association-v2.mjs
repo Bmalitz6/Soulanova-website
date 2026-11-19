@@ -1,4 +1,5 @@
 // OFFLINE association reference only. No transport, decoder, coordinates, persistence or live authority.
+export const COMPLETE_ASSOCIATION_V3_RULE='reviewed-course-root-partial-scorecards-v3';
 export const COMPLETE_ASSOCIATION_V2_RULE='root-holes-geometry-partial-tee-scorecards-v2';
 const record=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const positive=x=>Number.isSafeInteger(x)&&x>0;
@@ -10,8 +11,8 @@ function rows(x,max,code){if(!Array.isArray(x)||x.length>max)throw Error(code);r
 /** Call only on bounded parsed JSON and an already bounded decoded gpsItems array.
  * This establishes identities/numbering, NOT usable coordinates/geometry, data currency or authorization.
  */
-export function associateCompleteCourseV2(root,items){
- if(!record(root)||root.publicId!=='2XS4FGGP')throw Error('GROUP_IDENTITY');
+export function associateCompleteCourseV2(root,items,expectedPublicId='2XS4FGGP'){
+ if(typeof expectedPublicId!=='string'||!/^[-A-Za-z0-9_]{1,150}$/.test(expectedPublicId)||!record(root)||root.publicId!==expectedPublicId)throw Error('GROUP_IDENTITY');
  const holes=rows(root.holes,500,'ROOT_HOLE_ROWS'),gps=rows(items,2000,'GPS_ITEM_ROWS');
  const rejected=[],idCounts=new Map(),rootById=new Map();
  for(const h of holes)if(record(h)&&positive(h.holeId))idCounts.set(h.holeId,(idCounts.get(h.holeId)??0)+1);
@@ -59,5 +60,10 @@ export function associateCompleteCourseV2(root,items){
    teeCards.push({sourceCourseIndex,courseId:c.courseId,sourceTeeIndex,teeId:t.teeId,declaredRows:card.length,rowRefs,canonicalHoleNumbers:covered,coversAll18RootIdentities:all18Numbered&&card.length===18&&rowRefs.length===18&&covered.length===18});
   });
  });
- return {schemaVersion:'soulgolf.complete-course-association-candidate.v2',membershipRule:COMPLETE_ASSOCIATION_V2_RULE,use:'offline-review-only',publicId:root.publicId,runtimeActivated:false,nativeAuthorization:null,rootMembership,canonicalHoles,all18Numbered,gpsAssociations,teeCards,rejected,coordinateAndGeometryValidation:'not-performed',capabilities:{liveSource:false,geometryDisplay:false,scorecardDisplay:false,targetDistances:false,frontCenterBackYardages:false,polygonFill:false,imagery:false,devicePersistence:false,serverPersistence:false,watchTransfer:false}};
+ return {schemaVersion:'soulgolf.complete-course-association-candidate.v2',membershipRule:expectedPublicId==='2XS4FGGP'?COMPLETE_ASSOCIATION_V2_RULE:COMPLETE_ASSOCIATION_V3_RULE,use:'offline-review-only',publicId:root.publicId,runtimeActivated:false,nativeAuthorization:null,rootMembership,canonicalHoles,all18Numbered,gpsAssociations,teeCards,rejected,coordinateAndGeometryValidation:'not-performed',capabilities:{liveSource:false,geometryDisplay:false,scorecardDisplay:false,targetDistances:false,frontCenterBackYardages:false,polygonFill:false,imagery:false,devicePersistence:false,serverPersistence:false,watchTransfer:false}};
+}
+/** Reusable association for an already authenticated course. No default identity for v3. */
+export function associateCompleteCourseV3(root,items,expectedPublicId){
+ if(expectedPublicId===undefined)throw Error('EXPECTED_GROUP_IDENTITY_REQUIRED');
+ return {...associateCompleteCourseV2(root,items,expectedPublicId),schemaVersion:'soulgolf.complete-course-association-candidate.v3',membershipRule:COMPLETE_ASSOCIATION_V3_RULE};
 }

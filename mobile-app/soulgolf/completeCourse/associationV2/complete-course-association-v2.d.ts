@@ -12,7 +12,7 @@ export interface PartialTeeCardAssociationV2 {
 }
 export interface CompleteCourseAssociationCandidateV2 {
  schemaVersion:'soulgolf.complete-course-association-candidate.v2';
- membershipRule:'root-holes-geometry-partial-tee-scorecards-v2';use:'offline-review-only';publicId:'2XS4FGGP';
+ membershipRule:'root-holes-geometry-partial-tee-scorecards-v2'|'reviewed-course-root-partial-scorecards-v3';use:'offline-review-only';publicId:string;
  runtimeActivated:false;nativeAuthorization:null;
  rootMembership:readonly {sourceRootHoleIndex:number;holeId:number;holeNumber:number|null;numberState:'declared'|'unavailable'|'invalid';eligibleForAssociation:boolean;numberingUsable:boolean}[];
  canonicalHoles:readonly RootHoleSelectionV2[];all18Numbered:boolean;
@@ -26,4 +26,11 @@ export interface CompleteCourseAssociationCandidateV2 {
  * A count of18 root rows does not establish18 numbered holes. Partial tee cards do not authorize gap filling.
  */
 export declare const COMPLETE_ASSOCIATION_V2_RULE:'root-holes-geometry-partial-tee-scorecards-v2';
-export declare function associateCompleteCourseV2(root:unknown,items:readonly unknown[]):CompleteCourseAssociationCandidateV2;
+export declare const COMPLETE_ASSOCIATION_V3_RULE:'reviewed-course-root-partial-scorecards-v3';
+/** expectedPublicId is trusted signed acquisition identity, never derived from response. */
+export declare function associateCompleteCourseV2(root:unknown,items:readonly unknown[],expectedPublicId?:string):CompleteCourseAssociationCandidateV2;
+export interface CompleteCourseAssociationCandidateV3 extends Omit<CompleteCourseAssociationCandidateV2,'schemaVersion'|'membershipRule'> {
+ schemaVersion:'soulgolf.complete-course-association-candidate.v3';membershipRule:'reviewed-course-root-partial-scorecards-v3';
+}
+/** expectedPublicId must come from verified acquisition metadata, not the course body. */
+export declare function associateCompleteCourseV3(root:unknown,items:readonly unknown[],expectedPublicId:string):CompleteCourseAssociationCandidateV3;

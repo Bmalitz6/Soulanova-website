@@ -1,3 +1,4 @@
+import reviewedCourses from './contracts/reviewed-course-identities.json';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {GPSHost} from '../outlinesV1/nativeClient';
 import {utf8Bytes} from '../outlinesV1/nativeClient';
@@ -18,6 +19,7 @@ export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,r
  const now=host.now??Date.now;let revision=0,disposed=false,map:CourseMapSession|null=null,visibility:((s:'active'|'inactive')=>Promise<boolean>)|null=null,pending=Promise.resolve();
  let eventPending=Promise.resolve();
  const emit=(ticket:string,event:CourseEvent)=>{eventPending=eventPending.then(()=>bridge.completeCourseRecordEvent?.({memberId:host.memberId,ticket,event})).then(()=>{},()=>{});};
+ const courseIdentity=(c:DiscoveryCourse)=>JSON.stringify([c.source,c.key,typeof c.course?.id,c.course?.id??null]);
  const tickets=new Map<string,{courseKey:string;publicId:string;hash:string;name:string}>();
  const identity=()=>!disposed&&host.ownerAllowed()&&host.currentMember()===host.memberId;
  const allowed=()=>identity()&&host.foreground();
@@ -26,10 +28,10 @@ export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,r
  return {customerReceive:true,
   async readiness(course:DiscoveryCourse){await pending;const start=revision,accessToken=await verify();const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:'OpenGolf',providerId:course.course?.id,name:course.name,city:course.city,state:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
    if(!allowed()||start!==revision)return{ready:false,reason:'Member changed.'};
-   if(!result.ready||!result.ticket||result.publicId!=='2XS4FGGP'||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
-   tickets.set(result.ticket,{courseKey:course.key,publicId:result.publicId,hash:result.policySHA256,name:result.courseName??course.name});return{ready:true,ticket:result.ticket,reason:''};
+   if(!result.ready||!result.ticket||!result.publicId||!Object.hasOwn(reviewedCourses,result.publicId)||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
+   tickets.set(result.ticket,{courseKey:courseIdentity(course),publicId:result.publicId,hash:result.policySHA256,name:result.courseName??course.name});return{ready:true,ticket:result.ticket,reason:''};
   },
-  async receive(course,ticket){const expected=tickets.get(ticket),start=revision;if(!expected||expected.courseKey!==course.key)throw Error('Course authorization unavailable.');tickets.delete(ticket);
+  async receive(course,ticket){const expected=tickets.get(ticket),start=revision;if(!expected||expected.courseKey!==courseIdentity(course))throw Error('Course authorization unavailable.');tickets.delete(ticket);
    const accessToken=await verify();emit(ticket,{stage:'receive-start',reason:'none'});const value=await bridge.completeCourseReceive({memberId:host.memberId,accessToken,ticket});await verify();
    emit(ticket,{stage:'received',reason:'none'});const p=value.policy,e=value.envelope;
    if(!allowed()||start!==revision||value.schemaVersion!=='soulgolf.complete-course-native-frame.v1'||!value.peerVerified||!value.identityVerified||value.policySHA256!==expected.hash||p?.publicId!==expected.publicId||p.binding?.memberScope!==host.memberId||e?.coursePolicySHA256!==expected.hash||!Number.isSafeInteger(value.statusUntil)||value.statusUntil<=now()||value.statusUntil>now()+30000||typeof value.body!=='string'||value.body.length>8388608)throw Error('Course delivery could not be verified. No automatic retry.');

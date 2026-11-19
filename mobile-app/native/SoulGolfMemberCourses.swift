@@ -59,8 +59,37 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  }
  private func boundedFile(_ url:URL)throws->Data{guard let stream=InputStream(url:url) else{throw Failure.unavailable};stream.open();defer{stream.close()};var out=Data(),chunk=[UInt8](repeating:0,count:4096);while true{let n=stream.read(&chunk,maxLength:chunk.count);if n==0{return out};guard n>0,out.count+n<=65536 else{throw Failure.unavailable};out.append(contentsOf:chunk.prefix(n))}}
  #if canImport(UIKit)
+ // At most two independent signed metadata imports; no licensed course data is persisted here.
+ private func completePolicies(base p:[String:Any],directory:URL,finish:@escaping(Result<[[String:Any]],Error>)->Void){
+  DispatchQueue.main.async{[weak self] in guard let self,UIApplication.shared.applicationState == .active else{finish(.failure(Failure.closed));return}
+   do{var values:[[String:Any]]=[]
+    for publicId in SoulGolfCompleteCoursePolicy.reviewedCourses.keys.sorted(){
+     let service=self.policyService+"."+publicId
+     let cached=(try? self.stored(service)).flatMap{try? self.verifiedPolicies($0,base:p)}?.first
+     let legacy=(try? self.stored(self.policyService)).flatMap{try? self.verifiedPolicies($0,base:p)}?.first
+     let previous=cached ?? (legacy?["publicId"] as? String==publicId ? legacy:nil)
+     let specific=directory.appendingPathComponent("complete-course-review-"+publicId+".json"),fallback=directory.appendingPathComponent(self.reviewFilename)
+     let url=FileManager.default.fileExists(atPath:specific.path) ? specific:fallback
+     if !FileManager.default.fileExists(atPath:url.path){if let previous{values.append(previous)};continue}
+     let attributes=try FileManager.default.attributesOfItem(atPath:url.path)
+     guard attributes[.type] as? FileAttributeType == .typeRegular,(attributes[.size] as? Int ?? 65537)<=65536 else{throw Failure.closed}
+     let data=try self.boundedFile(url)
+     guard let packet=try JSONSerialization.jsonObject(with:data) as? [String:Any],let policy=packet["policy"] as? [String:Any] else{throw Failure.closed}
+     if url==fallback && policy["publicId"] as? String != publicId{if let previous{values.append(previous)};continue}
+     guard policy["publicId"] as? String==publicId,let candidate=try self.verifiedPolicies(packet,base:p).first,candidate["publicId"] as? String==publicId else{throw Failure.closed}
+     if let previous,!Self.permittedReplacement(candidate,cached:previous){throw Failure.closed}
+     let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:"rhkaerduobytsmezllpe"]
+     let attrs:[String:Any]=[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+     let result=SecItemUpdate(query as CFDictionary,attrs as CFDictionary)
+     if result==errSecItemNotFound{var add=query;attrs.forEach{add[$0]=$1};guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else{throw Failure.closed}}else if result != errSecSuccess{throw Failure.closed}
+     try FileManager.default.removeItem(at:url);values.append(candidate)
+    }
+    guard !values.isEmpty,values.count<=2 else{throw Failure.unavailable};finish(.success(values))
+   }catch{finish(.failure(error))}
+  }
+ }
  private func policies(member:String,finish:@escaping(Result<[[String:Any]],Error>)->Void){
-  do{let p=try loadBase(member:member);let saved=(try? stored(policyService)).flatMap{try? verifiedPolicies($0,base:p)}
+  do{let p=try loadBase(member:member);if completeCourse{guard let dir=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.unavailable};completePolicies(base:p,directory:dir,finish:finish);return};let saved=(try? stored(policyService)).flatMap{try? verifiedPolicies($0,base:p)}
    if !completeCourse,let saved{finish(.success(saved));return}
    guard let dir=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.unavailable};let url=dir.appendingPathComponent(reviewFilename);if !FileManager.default.fileExists(atPath:url.path),let saved{finish(.success(saved));return};let attr=try FileManager.default.attributesOfItem(atPath:url.path);guard (attr[.size] as? Int ?? 65537)<=65536 else{throw Failure.unavailable};let data=try boundedFile(url),packet=try JSONSerialization.jsonObject(with:data) as? [String:Any];guard let packet,let created=packet["createdAt"] as? Double,let importBy=packet["importBy"] as? Double,created<=now,importBy>now,importBy-created<=1800000 else{throw Failure.unavailable};let values=try verifiedPolicies(packet,base:p)
    if completeCourse,let previous=saved?.first,let candidate=values.first,!Self.permittedReplacement(candidate,cached:previous){throw Failure.closed}
@@ -117,7 +146,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   lock.lock();defer{lock.unlock()}
   guard completeCourse,let p=policy,ticket==self.ticket,policyHash==ticket,(p["binding"] as? [String:Any])?["memberScope"] as? String==member,foreground,statusUntil>now,(p["displayUntil"] as? Double ?? 0)>now,let directory=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.closed}
   let counts=try SoulGolfCompleteCoursePolicy.diagnostic(summary)
-  let receipt:[String:Any]=["schemaVersion":"soulgolf.complete-course-diagnostic.v2","recordedAt":now,"publicId":"2XS4FGGP","nativeIntegrationCommit":Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeIntegrationCommit") as? String ?? "","counts":counts,"rawPayloadStored":false]
+  let receipt:[String:Any]=["schemaVersion":"soulgolf.complete-course-diagnostic.v2","recordedAt":now,"publicId":p["publicId"] as? String ?? "","nativeIntegrationCommit":Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeIntegrationCommit") as? String ?? "","counts":counts,"rawPayloadStored":false]
   guard policyHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else{throw Failure.closed}
   var file=directory.appendingPathComponent("complete-course-diagnostic-"+policyHash+".json")
   guard !FileManager.default.fileExists(atPath:file.path) else{throw Failure.closed}

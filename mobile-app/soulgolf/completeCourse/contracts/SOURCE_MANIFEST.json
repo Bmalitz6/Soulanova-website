@@ -1,16 +1,38 @@
 {
-  "sourceCommit": "7c8754cb3a026b1bc7f7e2c17043e3e024b0e7ee",
-  "status": "ADDITIVE_PENDING_NATIVE_REVIEW_NOT_ACTIVATED",
+  "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5",
+  "status": "OFFLINE_REVIEWED_MULTI_COURSE_PENDING_NATIVE_INSTALL_NO_LIVE_ACTIVATION",
   "files": [
-    {
-      "sourcePath": "developer/session5/complete-course-wire-v1.d.ts",
-      "localPath": "mobile-app/soulgolf/completeCourse/contracts/complete-course-wire-v1.d.ts",
-      "sha256": "99cefbc0bbea50612f5c4c6f95ed1bbeee63b96489160cd9ffdc31756da781c4"
-    },
     {
       "sourcePath": "developer/session5/otterkill-course-first-wire-v1.d.ts",
       "localPath": "mobile-app/soulgolf/completeCourse/contracts/otterkill-course-first-wire-v1.d.ts",
       "sha256": "a4ab69d2bff71e322182e9d8cdcb25019c578fa0f8b8d02b6fc65a1cd9af5bfd"
+    },
+    {
+      "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5",
+      "sourcePath": "developer/session5/complete-course-wire-v1.d.ts",
+      "localPath": "mobile-app/soulgolf/completeCourse/contracts/complete-course-wire-v1.d.ts",
+      "sha256": "0c8e0419a1dbc86cd0abccecd82ff9e2cf0f8f1ef4dc0e3bb5c05de27244bb12",
+      "sourceSHA256": "b4b1ea9733f5d700887db953e698b61aa2521260a9497370358592e210874191",
+      "adaptations": [
+        {
+          "before": "export type CompleteCoursePublicId='2XS4FGGP'|'2FYFPX7Z';\nimport type {SignedMetadataV1,CourseBindingV1} from './otterkill-course-first-wire-v1';",
+          "after": "import type {SignedMetadataV1,CourseBindingV1} from './otterkill-course-first-wire-v1';\nexport type CompleteCoursePublicId='2XS4FGGP'|'2FYFPX7Z';",
+          "reason": "Type-import ordering only for host lint; declarations unchanged"
+        }
+      ]
     }
-  ]
+  ],
+  "reviewedIdentityProjection": {
+    "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5",
+    "sourcePath": "developer/session5/reviewed-course-registry.mjs",
+    "sourceSHA256": "59b78f183aa4405f4de2b5d0ca8ccef407f5cd8be7011f47b0da66d71747866b",
+    "localPath": "mobile-app/soulgolf/completeCourse/contracts/reviewed-course-identities.json",
+    "sha256": "c6885b5e8649218a348cd2850096e37635b7550d67895f3bfa685ea6f8ebca94",
+    "fields": [
+      "identityReview",
+      "bounds",
+      "boundsEvidenceRef"
+    ],
+    "noCoursePayload": true
+  }
 }
