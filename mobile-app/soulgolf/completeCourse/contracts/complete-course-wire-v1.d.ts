@@ -10,7 +10,7 @@ export interface CompleteCoursePolicyV1 {
  identityReview:{displayName:string;approvedNames:readonly string[];approvedLocalities:readonly string[];regionCode:'NY';countryCode:'US';approvedAddresses:readonly string[]};
  coordinateReview:{fieldOrder:'named-latitude-longitude';crs:'provider-geographic-decimal-degrees';providerEvidenceRef:'RYAN-WRITTEN-COORDINATES-20261118';bounds:{west:number;east:number;south:number;north:number};boundsEvidenceRef:string};
  distanceReview:CompleteCourseDistanceReviewV1;
- review:{nativeIntegrationCommit:string;associationSourceSHA256:string;cameraEvidenceRef:string;membershipRule:'declared-course-tee-18-by-hole-id-v1';referenceCoordinatesAreNotTargets:true;holeImagesRequireExplicitAssociation:true;yardageUnit:'provider-unconfirmed'};
+ review:{nativeIntegrationCommit:string;associationSourceSHA256:string;cameraEvidenceRef:string;membershipRule:CompleteCourseMembershipRule;referenceCoordinatesAreNotTargets:true;holeImagesRequireExplicitAssociation:true;yardageUnit:'provider-unconfirmed'};
  licenseEvidenceRef:string;approvedAt:number;expiresAt:number;licenseUntil:number;hostUntil:number;displayUntil:number;
  maximumRequests:1;maximumCredits:3;ownerSpendingApproval:{approved:true;evidenceRef:string;maximumRequests:1;maximumCredits:3};
  pricing:CompleteCoursePricingV1;
@@ -58,3 +58,11 @@ export interface CompleteCourseDistanceReviewV1 {
 export type CompleteCoursePricingV1 =
  | {accountPriceCredits:1|2|3;priceSource:'owner-current-account-specific-confirmation';confirmedAt:number}
  | {accountPriceCredits:3;priceSource:'provider-account-specific-written-confirmation';evidenceRef:'RYAN-STONY-DETAIL-3CREDITS-20261117';quotedAt:1794951729000;confirmedAt:number};
+
+/** Association version is signed along with its independently reviewed native commit/source hash.
+ * V2 never changes an existing v1 signature or authorizes old legacy receiver bindings.
+ * Root identity/geometry is independent of partial tee cards; no missing9/18 composition.
+ */
+export type CompleteCourseMembershipRule=
+ | 'declared-course-tee-18-by-hole-id-v1'
+ | 'root-holes-geometry-partial-tee-scorecards-v2';

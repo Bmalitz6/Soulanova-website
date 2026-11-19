@@ -1,0 +1,17 @@
+{
+  "status": "IDENTITY_ONLY_REQUIRES_SEPARATE_VERIFIED_NATIVE_V2_AUTHORITY",
+  "files": [
+    {
+      "sourceCommit": "3a365aa003a3c90b7bc8bcc6a23c86d06816bd16",
+      "sourcePath": "developer/session5/complete-course-association-v2.mjs",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-association-v2.mjs",
+      "sha256": "ce541823e1f48c71de4c91eaf5d911057eb4ecb6391a27e9295b18aaff0d45cb"
+    },
+    {
+      "sourceCommit": "a4a53ec98c16bb78bd7d83bdc59a8339013b3d57",
+      "sourcePath": "developer/session5/complete-course-association-v2.d.ts",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-association-v2.d.ts",
+      "sha256": "efbae4ad3901c630e7144e8c8d629b79d6276fe99d3014c1abb7b1bad3761649"
+    }
+  ]
+}

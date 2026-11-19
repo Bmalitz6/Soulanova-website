@@ -1,0 +1,32 @@
+{
+  "status": "OFFLINE_VALIDATED_NOT_INSTALLED_OR_ACTIVATED",
+  "tests": {
+    "javascript": {
+      "passed": 640,
+      "failed": 0,
+      "skipped": 0
+    },
+    "focused": {
+      "passed": 21,
+      "failed": 0
+    },
+    "typescript": "PASS",
+    "lint": "PASS",
+    "iosAndroidExports": "PASS",
+    "unsignedIPhoneEmbeddedWatchSimulatorBuild": "PASS"
+  },
+  "deliveredJavascript": {
+    "implementation": "3fd96a0",
+    "runtimeDelivery": "0a28d19",
+    "port": 8086,
+    "metroPID": 30564,
+    "bundleSHA256": "f936f15ea59ae37c8e14796c256bdc3d078dd1322d2ada768a7021ec5b638d0e"
+  },
+  "installedNative": "0630fbaebe11de48f89a4c14e958641681648276",
+  "associationSourceSHA256": "0d0dbd5f4fefca9aa461d702150998fd291ef263e349e7666a80e4fb7840c757",
+  "providerRequestsInThisWork": 0,
+  "newGrants": 0,
+  "nativeInstallPerformed": false,
+  "realGeometryPhysicallyVerified": false,
+  "postedCreditDebit": "UNKNOWN"
+}

@@ -50,11 +50,19 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   }
   guard Set(out.compactMap{$0["publicId"] as? String})==Set(["2FYFPX7Z","2XS4FGGP"]),["batchId","enrollmentId","stableProfileSHA256","clientCertificateSHA256"].allSatisfy({SoulGolfGPSV2.same(out[0][$0],out[1][$0])}) else{throw Failure.unavailable};return out
  }
+ // Both policies must already pass signatures/device/member/source/expiry validation.
+ // A genuinely newer approval can replace a still-valid cached one; no attempt history is reset.
+ static func permittedReplacement(_ candidate:[String:Any],cached:[String:Any])->Bool{
+  if SoulGolfGPSV2.same(candidate["nativePolicySHA256"],cached["nativePolicySHA256"]){return true}
+  guard let newer=candidate["approvedAt"] as? Double,let older=cached["approvedAt"] as? Double,newer>older,!SoulGolfGPSV2.same(candidate["sessionId"],cached["sessionId"]),let a=candidate["ownerSpendingApproval"] as? [String:Any],let b=cached["ownerSpendingApproval"] as? [String:Any],!SoulGolfGPSV2.same(a["evidenceRef"],b["evidenceRef"]),let cb=candidate["binding"] as? [String:Any],let ob=cached["binding"] as? [String:Any],SoulGolfGPSV2.same(cb["memberScope"],ob["memberScope"]),SoulGolfGPSV2.same(cb["installationScope"],ob["installationScope"]),SoulGolfGPSV2.same(candidate["publicId"],cached["publicId"]) else{return false};return true
+ }
  private func boundedFile(_ url:URL)throws->Data{guard let stream=InputStream(url:url) else{throw Failure.unavailable};stream.open();defer{stream.close()};var out=Data(),chunk=[UInt8](repeating:0,count:4096);while true{let n=stream.read(&chunk,maxLength:chunk.count);if n==0{return out};guard n>0,out.count+n<=65536 else{throw Failure.unavailable};out.append(contentsOf:chunk.prefix(n))}}
  #if canImport(UIKit)
  private func policies(member:String,finish:@escaping(Result<[[String:Any]],Error>)->Void){
-  do{let p=try loadBase(member:member);if let saved=try? stored(policyService),let values=try? verifiedPolicies(saved,base:p){finish(.success(values));return}
-   guard let dir=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.unavailable};let url=dir.appendingPathComponent(reviewFilename);let attr=try FileManager.default.attributesOfItem(atPath:url.path);guard (attr[.size] as? Int ?? 65537)<=65536 else{throw Failure.unavailable};let data=try boundedFile(url),packet=try JSONSerialization.jsonObject(with:data) as? [String:Any];guard let packet,let created=packet["createdAt"] as? Double,let importBy=packet["importBy"] as? Double,created<=now,importBy>now,importBy-created<=1800000 else{throw Failure.unavailable};let values=try verifiedPolicies(packet,base:p)
+  do{let p=try loadBase(member:member);let saved=(try? stored(policyService)).flatMap{try? verifiedPolicies($0,base:p)}
+   if !completeCourse,let saved{finish(.success(saved));return}
+   guard let dir=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.unavailable};let url=dir.appendingPathComponent(reviewFilename);if !FileManager.default.fileExists(atPath:url.path),let saved{finish(.success(saved));return};let attr=try FileManager.default.attributesOfItem(atPath:url.path);guard (attr[.size] as? Int ?? 65537)<=65536 else{throw Failure.unavailable};let data=try boundedFile(url),packet=try JSONSerialization.jsonObject(with:data) as? [String:Any];guard let packet,let created=packet["createdAt"] as? Double,let importBy=packet["importBy"] as? Double,created<=now,importBy>now,importBy-created<=1800000 else{throw Failure.unavailable};let values=try verifiedPolicies(packet,base:p)
+   if completeCourse,let previous=saved?.first,let candidate=values.first,!Self.permittedReplacement(candidate,cached:previous){throw Failure.closed}
    // Owner-authorized signed capabilities are imported behind the normal course selection.
    // This never issues a capability or starts a download; all signature/member/device/price gates above remain.
    DispatchQueue.main.async{[weak self] in guard let self,UIApplication.shared.applicationState == .active else{finish(.failure(Failure.closed));return};do{
@@ -108,7 +116,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   lock.lock();defer{lock.unlock()}
   guard completeCourse,let p=policy,ticket==self.ticket,policyHash==ticket,(p["binding"] as? [String:Any])?["memberScope"] as? String==member,foreground,statusUntil>now,(p["displayUntil"] as? Double ?? 0)>now,let directory=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.closed}
   let counts=try SoulGolfCompleteCoursePolicy.diagnostic(summary)
-  let receipt:[String:Any]=["schemaVersion":"soulgolf.complete-course-diagnostic.v1","recordedAt":now,"publicId":"2XS4FGGP","nativeIntegrationCommit":Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeIntegrationCommit") as? String ?? "","counts":counts,"rawPayloadStored":false]
+  let receipt:[String:Any]=["schemaVersion":"soulgolf.complete-course-diagnostic.v2","recordedAt":now,"publicId":"2XS4FGGP","nativeIntegrationCommit":Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeIntegrationCommit") as? String ?? "","counts":counts,"rawPayloadStored":false]
   guard policyHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else{throw Failure.closed}
   var file=directory.appendingPathComponent("complete-course-diagnostic-"+policyHash+".json")
   guard !FileManager.default.fileExists(atPath:file.path) else{throw Failure.closed}
