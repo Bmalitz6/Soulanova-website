@@ -29,5 +29,5 @@ export function ownerLayoutCamera(layout:OwnerExportLayout|null|undefined,hole:n
  const p=layout?.paths.get(hole);if(!p||p.length<2)return null;
  if(layout?.kind==='owner-osm-layout'&&hole>3){const camera=fitTeeToGreenCamera(p,p[0],p[p.length-1],thumbnail?height*2:width,thumbnail?width*2:height);return camera&&thumbnail?{...camera,heading:(camera.heading+270)%360,zoom:Math.max(3,camera.zoom-1)}:camera;}
 
- return orientedHoleViewport(p,width,height,thumbnail?'horizontal':'vertical',thumbnail?{left:10,right:10,top:10,bottom:14}:{left:70,right:30,top:56,bottom:60})?.camera??null;
+ return orientedHoleViewport(p,width,height,thumbnail?'horizontal':'vertical',thumbnail?{left:10,right:10,top:10,bottom:14}:{left:64,right:20,top:22,bottom:34})?.camera??null;
 }
