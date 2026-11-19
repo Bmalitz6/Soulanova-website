@@ -553,7 +553,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-      "sha256": "40faa615085879525842242a5f683c9e85daa874ed01480253f46a6956e763eb"
+      "sha256": "cfa4093a00140ec6f0552b85fa96190f3e3cf93dd19ba6a802d4553b11d13f22"
     },
     {
       "path": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
@@ -621,15 +621,15 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-      "sha256": "bce52ff8d9018788840d7c0bde86bf0bfa146f5cbdf04c75b56d5082fbb6458b"
+      "sha256": "1e607501e331f9aab241ccfd5bdb5ea6b1be375d89273b3a9e27aacfbece26f9"
     },
     {
       "path": "mobile-app/soulgolf/satellite/NativeSatelliteSurface.tsx",
-      "sha256": "c89a1c9b0a27d7e5dadf61dc722b61bfabd3d720b7eee690d06c95b923edefb1"
+      "sha256": "c92db67a409167f16c91e915f43010f87765daf6a89e4f407b44eff135a94d3c"
     },
     {
       "path": "mobile-app/soulgolf/satellite/holePresentation.ts",
-      "sha256": "077c473bb6903d184f728ed51bfb9eb6daeac3261e3d56e19341234c460219ec"
+      "sha256": "91f91e4d01810b0f18e66a7ebb20a8181ffbc8af0ac269020b907a2004ac628b"
     },
     {
       "path": "mobile-app/soulgolf/satellite/useHoleGPS.ts",
@@ -637,11 +637,19 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/PremiumGolfHeader.tsx",
-      "sha256": "e7bed9c0c17f8352d4a0a9d98b74b646fbd07f30ca643f39526fd1f6c6b531ee"
+      "sha256": "99a3e7d04132191660f5c8e6718b60068f61ed3da5424c74f3c68c6551d11cfc"
     },
     {
       "path": "mobile-app/soulgolf/satellite/premiumTheme.ts",
       "sha256": "1968267fedec9a19d83d123b38882daa265eb1a8ecd8d7b2ce896224b2c93db4"
+    },
+    {
+      "path": "mobile-app/soulgolf/satellite/holeLabels.ts",
+      "sha256": "f1951cb3b468708d54a4471a4cec6a489c554b9b646deea0592b182ed750173e"
+    },
+    {
+      "path": "mobile-app/soulgolf/satellite/mapControls.ts",
+      "sha256": "aa813f55d62f4d9c5d80d750b946ec1a2e880bd3fd1cf4479ca89bfa8c0a5c56"
     }
   ],
   "requiredHostFiles": [
@@ -1080,7 +1088,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteCourse.test.mjs",
-      "sha256": "306aed0d4edba7daebe003ed150b104423ae7a42b40e6a80b5ef81bf4c1cddfc"
+      "sha256": "707fb0739f0a2151da18d7809214af7bcd17c861bf680e9106d4f5fe81a65c16"
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteNative.test.mjs",
