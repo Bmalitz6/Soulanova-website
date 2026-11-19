@@ -553,7 +553,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-      "sha256": "043337279904bf4078c9e72e8195d72ad82b6467316b3bc9547b8c5f71c07124"
+      "sha256": "e55fdf51d882f1a0c9ad3d79d39157a8eca0b91db65718a9a960af41ca9490f0"
     },
     {
       "path": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
@@ -1260,7 +1260,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfGeographicHole.test.mjs",
-      "sha256": "81c128fdd7ef3c27486cee4a1d12439bb172e3ee75abe4f7296f88a9e7f874c6"
+      "sha256": "73777bf79e1bbd8962cccfd5edc7ebe3f12483f2d2fc27a1e257f8406e4743d5"
     },
     {
       "path": "mobile-app/tests/soulgolfOwnerAcceptanceCorrections.test.mjs",
