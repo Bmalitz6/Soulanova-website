@@ -9,7 +9,7 @@ test('pinned complete-course signer interoperates with native exact commit/sourc
  const approval={ownerApproved:true,publicId:'2XS4FGGP',endpoint:'/courses/getCourseGroupDetail',sessionId:'LOCAL-SYNTHETIC-ONLY',evidenceRef:'LOCAL-NOT-OWNER-APPROVAL',maximumRequests:1,maximumCredits:3,approvedAt:now,expiresAt:now+600000,displayUntil:now+600000,licenseUntil:now+600000,hostUntil:now+600000,pricing:{accountPriceCredits:3,priceSource:'owner-current-account-specific-confirmation',confirmedAt:now},licenseEvidenceRef:'LOCAL-ONLY',discoveryAssociation:{sourceProvider:'OpenGolf',sourceCourseId:'LOCAL-COURSE-ID',publicId:'2XS4FGGP',evidenceRef:'LOCAL-IDENTITY',reviewed:true}};
  const nativeReview={nativeIntegrationCommit:'b'.repeat(40),associationSourceSHA256:sha(fs.readFileSync('soulgolf/completeCourse/session.ts')),cameraEvidenceRef:'LOCAL-CAMERA',membershipRule:'root-holes-geometry-partial-tee-scorecards-v2',referenceCoordinatesAreNotTargets:true,holeImagesRequireExplicitAssociation:true,yardageUnit:'provider-unconfirmed'},packet=prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval,nativeReview,now}),providerPacket=prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval:{...approval,pricing:{accountPriceCredits:3,priceSource:'provider-account-specific-written-confirmation',evidenceRef:'RYAN-STONY-DETAIL-3CREDITS-20261117',quotedAt:1794951729000,confirmedAt:now}},nativeReview,now});
  const signed=value=>{const b=Buffer.from(JSON.stringify(value));return{algorithm:'ECDSA-SHA256',payloadBase64:b.toString('base64'),signatureBase64:sign('sha256',b,caPrivateKey).toString('base64')};};
- const invalid=[p=>p.review.nativeIntegrationCommit='a'.repeat(40),p=>p.coordinateReview.crs='EPSG:4326',p=>p.distanceReview.referenceCoordinateRoles.greenGPSCoordinate='green-center',p=>p.capabilities.watchTransfer=true,p=>p.maximumRequests=true,p=>p.capabilities.liveDistances=1,p=>p.pricing.accountPriceCredits=4].map(change=>{const a=structuredClone(packet);change(a.policy);a.signedPolicy=signed(a.policy);a.capability.coursePolicySHA256=sha(Buffer.from(a.signedPolicy.payloadBase64,'base64'));a.signedCapability=signed(a.capability);return a;});
+ const invalid=[p=>p.review.nativeIntegrationCommit='a'.repeat(40),p=>p.coordinateReview.crs='EPSG:4326',p=>p.distanceReview.referenceCoordinateRoles.greenGPSCoordinate='green-center',p=>p.capabilities.watchTransfer=true,p=>p.maximumRequests=true,p=>p.capabilities.liveDistances=1,p=>p.pricing.accountPriceCredits=4,p=>p.coordinateReview.boundsEvidenceRef='OTHER-COURSE'].map(change=>{const a=structuredClone(packet);change(a.policy);a.signedPolicy=signed(a.policy);a.capability.coursePolicySHA256=sha(Buffer.from(a.signedPolicy.payloadBase64,'base64'));a.signedCapability=signed(a.capability);return a;});
  const multiPackets=['2XS4FGGP','2FYFPX7Z'].map(publicId=>prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval:{...approval,publicId,sessionId:'LOCAL-'+publicId,discoveryAssociation:{...approval.discoveryAssociation,publicId}},nativeReview:{...nativeReview,membershipRule:'reviewed-course-root-partial-scorecards-v3'},now}));
  fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify({packet,providerPacket,multiPackets,invalid,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},now}));
  fs.writeFileSync(path.join(dir,'main.swift'),`import Foundation
@@ -27,11 +27,17 @@ for packet in input["multiPackets"] as! [[String:Any]] {
  let id=p["publicId"] as! String,review=p["identityReview"] as! [String:Any]
  let course:[String:Any]=["sourceProvider":"OpenGolf","providerId":"LOCAL-COURSE-ID","name":review["displayName"]!,"city":"Campbell Hall","state":"NY"]
  precondition(SoulGolfCompleteCoursePolicy.matches(course,policy:p))
+ var missing=course;missing.removeValue(forKey:"city");precondition(SoulGolfCompleteCoursePolicy.matches(missing,policy:p))
  var wrong=course;wrong["city"]="WRONG";precondition(!SoulGolfCompleteCoursePolicy.matches(wrong,policy:p))
  wrong=course;wrong["location"]=["latitude":0.0,"longitude":0.0];precondition(!SoulGolfCompleteCoursePolicy.matches(wrong,policy:p))
  precondition(!SoulGolfCompleteCoursePolicy.pricing(["confirmedAt":now,"accountPriceCredits":3,"priceSource":"provider-account-specific-written-confirmation","evidenceRef":"RYAN-STONY-DETAIL-3CREDITS-20261117","quotedAt":1794951729000.0],now:now,publicId:"2FYFPX7Z"))
  let body=try JSONSerialization.data(withJSONObject:["publicId":id]);_ = try SoulGolfCompleteCoursePolicy.frame(body:body,policy:p,envelope:[:],statusUntil:now+30000)
 }
+for broken in SoulGolfCompleteCoursePolicy.reviewedCourses.keys {
+ let values=try SoulGolfCompleteCoursePolicy.isolatedPolicies{id in if id==broken{throw SoulGolfCompleteCoursePolicy.Failure.closed};return ["publicId":id]}
+ precondition(values.count==1 && values[0]["publicId"] as? String != broken)
+}
+rejects{_ = try SoulGolfCompleteCoursePolicy.isolatedPolicies{_ in throw SoulGolfCompleteCoursePolicy.Failure.closed}}
 for invalid in input["invalid"] as! [[String:Any]] {rejects{_ = try SoulGolfCompleteCoursePolicy.verify(invalid,base:base,ca:ca,now:now,expectedNativeCommit:commit)}}
 rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now,expectedNativeCommit:nil)}
 rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now+1800001,expectedNativeCommit:commit)}
@@ -48,6 +54,13 @@ let framed=try SoulGolfCompleteCoursePolicy.frame(body:body,policy:p,envelope:[:
 precondition(framed["body"] as! String==String(data:body,encoding:.utf8)!)
 let summary:[String:Any]=["rootHoleRows":18,"declaredCourseRows":1,"declaredTeeRows":1,"acceptedCourses":0,"acceptedTees":0,"gpsRecords":10,"quarantined":1,"rootNumberedHoles":0,"rootIdentities":18,"overflowFields":[],"teeHoleRowCounts":["18":1],"rejectionCounts":["TEE_COURSE_CONFLICT":1],"parseIssue":"NO_COMPLETE_SCORECARD"]
 _ = try SoulGolfCompleteCoursePolicy.diagnostic(summary)
+var detailed=summary;detailed["rejectionCounts"]=["GPS_ITEMS_UNAVAILABLE":1]
+let coverage:[String:Any]=["rootIdentities":18,"numberedHoles":18,"sourceGPSRecords":108,"associatedGPSRecords":108,"holesWithGeometry":18,"featureChainCounts":["FairwayTrace":18],"featureHoleCounts":["FairwayTrace":18],"markerCounts":["FrontMarker":18],"rootReferenceCounts":["tee":18,"approach":18,"green":18]]
+detailed["normalizedCoverage"]=coverage
+_ = try SoulGolfCompleteCoursePolicy.diagnostic(detailed)
+var badCoverage=coverage;badCoverage["latitude"]=41.5;detailed["normalizedCoverage"]=badCoverage;rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(detailed)}
+badCoverage=coverage;badCoverage["markerCounts"]=["FrontMarker":19];detailed["normalizedCoverage"]=badCoverage;rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(detailed)}
+
 let event=try SoulGolfCompleteCoursePolicy.event(["stage":"clear","reason":"expiry"],at:now)
 precondition(Set(event.keys)==Set(["at","stage","reason"]))
 rejects{_ = try SoulGolfCompleteCoursePolicy.event(["stage":"PRIVATE-ERROR","reason":"none"],at:now)}

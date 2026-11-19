@@ -469,7 +469,7 @@
     },
     {
       "path": "mobile-app/native/SoulGolfMemberCourses.swift",
-      "sha256": "0e3ab058d064c2fae468c8b5361b8100f3e18c5ec631948f1372fd547566d86b"
+      "sha256": "8d2a2aa5bc7702be1d4815b546362d1c6223fed0ff2d6deead2eb2bc1a42d33e"
     },
     {
       "path": "mobile-app/tests/soulgolfMemberCourseFlow.test.mjs",
@@ -553,7 +553,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-      "sha256": "5127d981a4f39b5c862a502169a972a400ea87d2b3bfbaeb22ddb3c8e21ce1be"
+      "sha256": "fcc9fde03adc7d1179c146dcc13d54dc2ead8bf42594495d91ef224616da5653"
     },
     {
       "path": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
@@ -569,11 +569,11 @@
     },
     {
       "path": "mobile-app/native/SoulGolfCompleteCoursePolicy.swift",
-      "sha256": "dea8022aa654b16ec474f5fb0609990cc734bb54c6e30fd5d61ab674b7a964ac"
+      "sha256": "cb7f5b7111359db5f9843d96b10ed31400e543a2bff063113ee98d923463ec7e"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/session.ts",
-      "sha256": "6ee8254e54f596e28825e59db3fc38d75e7d6424a8d3e4411fed080b8901cbe1"
+      "sha256": "1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/nativeGateway.ts",
@@ -621,7 +621,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-      "sha256": "52f328af3bb6d4b0a82c2e70fbde825d82d053449623dac2868e77078caf3479"
+      "sha256": "eb5caa7d64619cc0375102da585b38d9835db8e0f0db3aeb7a8ea031c69677e6"
     },
     {
       "path": "mobile-app/soulgolf/satellite/NativeSatelliteSurface.tsx",
@@ -1108,11 +1108,11 @@
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteCourse.test.mjs",
-      "sha256": "660f95391171ad304d17a21f970375a31613a08e15e9bc4485ced2e79ef6286e"
+      "sha256": "3730eb85593f17a70a6b8e16e10ee265e54103de0c917e3ce12d9b25d413247c"
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteNative.test.mjs",
-      "sha256": "42d27e05efed2e68ff28118e7cd6d48e9a0e2d70751e6b01d2a8e5c9caf11f95"
+      "sha256": "0a8cad213db3910dfcebd9e571bda8c71578ae987ddc0b4f62d0725112730181"
     },
     {
       "path": "mobile-app/tests/session3CourseIdentityDiagnostic.test.mjs",

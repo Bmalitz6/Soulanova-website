@@ -62,29 +62,28 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  // At most two independent signed metadata imports; no licensed course data is persisted here.
  private func completePolicies(base p:[String:Any],directory:URL,finish:@escaping(Result<[[String:Any]],Error>)->Void){
   DispatchQueue.main.async{[weak self] in guard let self,UIApplication.shared.applicationState == .active else{finish(.failure(Failure.closed));return}
-   do{var values:[[String:Any]]=[]
-    for publicId in SoulGolfCompleteCoursePolicy.reviewedCourses.keys.sorted(){
+   do{let values=try SoulGolfCompleteCoursePolicy.isolatedPolicies{publicId in
      let service=self.policyService+"."+publicId
      let cached=(try? self.stored(service)).flatMap{try? self.verifiedPolicies($0,base:p)}?.first
      let legacy=(try? self.stored(self.policyService)).flatMap{try? self.verifiedPolicies($0,base:p)}?.first
      let previous=cached ?? (legacy?["publicId"] as? String==publicId ? legacy:nil)
      let specific=directory.appendingPathComponent("complete-course-review-"+publicId+".json"),fallback=directory.appendingPathComponent(self.reviewFilename)
      let url=FileManager.default.fileExists(atPath:specific.path) ? specific:fallback
-     if !FileManager.default.fileExists(atPath:url.path){if let previous{values.append(previous)};continue}
+     if !FileManager.default.fileExists(atPath:url.path){return previous}
      let attributes=try FileManager.default.attributesOfItem(atPath:url.path)
      guard attributes[.type] as? FileAttributeType == .typeRegular,(attributes[.size] as? Int ?? 65537)<=65536 else{throw Failure.closed}
      let data=try self.boundedFile(url)
      guard let packet=try JSONSerialization.jsonObject(with:data) as? [String:Any],let policy=packet["policy"] as? [String:Any] else{throw Failure.closed}
-     if url==fallback && policy["publicId"] as? String != publicId{if let previous{values.append(previous)};continue}
+     if url==fallback && policy["publicId"] as? String != publicId{return previous}
      guard policy["publicId"] as? String==publicId,let candidate=try self.verifiedPolicies(packet,base:p).first,candidate["publicId"] as? String==publicId else{throw Failure.closed}
      if let previous,!Self.permittedReplacement(candidate,cached:previous){throw Failure.closed}
      let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:"rhkaerduobytsmezllpe"]
      let attrs:[String:Any]=[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
      let result=SecItemUpdate(query as CFDictionary,attrs as CFDictionary)
      if result==errSecItemNotFound{var add=query;attrs.forEach{add[$0]=$1};guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else{throw Failure.closed}}else if result != errSecSuccess{throw Failure.closed}
-     try FileManager.default.removeItem(at:url);values.append(candidate)
+     try FileManager.default.removeItem(at:url);return candidate
     }
-    guard !values.isEmpty,values.count<=2 else{throw Failure.unavailable};finish(.success(values))
+    finish(.success(values))
    }catch{finish(.failure(error))}
   }
  }
