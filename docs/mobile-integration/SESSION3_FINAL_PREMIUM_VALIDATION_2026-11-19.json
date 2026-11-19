@@ -1,0 +1,23 @@
+{
+  "javascript": {
+    "passed": 655,
+    "failed": 0,
+    "skipped": 0
+  },
+  "typescript": "PASS",
+  "lint": "PASS",
+  "iosAndroidExports": "PASS",
+  "approvedBaseUI": "0e04275793b1745ac7c80a11bb50154474719851",
+  "nativeUnchanged": "1a915c6fa0ec004c4e5374191ebdfc0c7c9d6ab2",
+  "parserSHA256": "aa9f26c971c27734b48725f46f26e6e8fe6515bc8b9dc71de956b97646e2ccf5",
+  "scenicAsset": "mobile-app/soulgolf/canonical/assets/premium/fairway.webp",
+  "scenicAssetSHA256": "f66bc265691bcf8dc2f8bceabae0cb1c48d6be0ad03914b8df2c7009425755ad",
+  "assetByteEqualityToApprovedBase": "PASS",
+  "designReferenceAttachments": "NOT_AVAILABLE_TO_SESSION3",
+  "exactReferenceVisualMatch": "NOT_VERIFIED",
+  "physical36HoleAcceptance": "OPEN",
+  "providerRequests": 0,
+  "newGrants": 0,
+  "nativeBuildOrInstall": false,
+  "newAppDependencies": false
+}
