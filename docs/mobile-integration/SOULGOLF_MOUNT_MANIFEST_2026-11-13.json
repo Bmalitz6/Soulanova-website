@@ -553,7 +553,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-      "sha256": "5750dd65a6397a8ee3b9d51b82cd8eb741fd1a8f43f0a014651dd66317b1a662"
+      "sha256": "6e9334189add11eb52353af753c31ed818fd2aefafd1e988e6112de69e02757a"
     },
     {
       "path": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
