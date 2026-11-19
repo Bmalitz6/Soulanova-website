@@ -569,11 +569,11 @@
     },
     {
       "path": "mobile-app/native/SoulGolfCompleteCoursePolicy.swift",
-      "sha256": "eb7976206d246480546c2070758a7e3f83aef516b20b8b8d760b4c27340294d6"
+      "sha256": "971065d425333b90fed53e4e30fa4eb440eb55d2d6e8b30ecde9fe117a28d79e"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/session.ts",
-      "sha256": "0d0dbd5f4fefca9aa461d702150998fd291ef263e349e7666a80e4fb7840c757"
+      "sha256": "aa9f26c971c27734b48725f46f26e6e8fe6515bc8b9dc71de956b97646e2ccf5"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/nativeGateway.ts",
@@ -1048,7 +1048,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteCourse.test.mjs",
-      "sha256": "2a4881854cc9705528ef4bfc5c5501478e997708f638b121c2dd9c6ee60af8e4"
+      "sha256": "01761c50c1010c3d2c474bae2765b64ad6bf1e5ac1115ac2ffb4adaf32a930bf"
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteNative.test.mjs",

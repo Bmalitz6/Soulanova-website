@@ -8,7 +8,7 @@ enum SoulGolfCompleteCoursePolicy {
  static func boolean(_ x:Any?,_ expected:Bool)->Bool{guard let n=x as? NSNumber,CFGetTypeID(n)==CFBooleanGetTypeID() else{return false};return n.boolValue==expected}
  static func integer(_ x:Any?,_ expected:Int)->Bool{guard let n=x as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID() else{return false};return n.doubleValue==Double(expected)}
  // Paired with the reviewed on-device association/RAM parser. Updated only with explicit source review.
- static let associationSourceSHA256="0d0dbd5f4fefca9aa461d702150998fd291ef263e349e7666a80e4fb7840c757"
+ static let associationSourceSHA256="aa9f26c971c27734b48725f46f26e6e8fe6515bc8b9dc71de956b97646e2ccf5"
  static func pricing(_ price:[String:Any],now:Double)->Bool{
   guard let confirmed=price["confirmedAt"] as? Double,confirmed.isFinite,confirmed.rounded()==confirmed,confirmed<=now,now-confirmed<=1800000 else{return false}
   if price["priceSource"] as? String=="owner-current-account-specific-confirmation"{return (1...3).contains(where:{integer(price["accountPriceCredits"],$0)})}
