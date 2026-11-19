@@ -1,0 +1,30 @@
+{
+  "source": "native protected per-policy sanitized receipt",
+  "receiptSHA256": "da100104f7e0f540ed64a466e5580da7a56b352c3cb61629d38f0eb02d35c86e",
+  "policySHA256": "7755cbaa945992e849ac45cfa92e9f9f74e7f9137712ad7cb26bd10bb96c9834",
+  "nativeIntegrationCommit": "0630fbaebe11de48f89a4c14e958641681648276",
+  "counts": {
+    "rejectionCounts": {
+      "TEE_CARD_NOT_18": 6
+    },
+    "acceptedCourses": 0,
+    "parseIssue": "NO_COMPLETE_SCORECARD",
+    "declaredCourseRows": 1,
+    "teeHoleRowCounts": {
+      "9": 6
+    },
+    "acceptedTees": 0,
+    "gpsRecords": 108,
+    "declaredTeeRows": 6,
+    "overflowFields": [],
+    "quarantined": 115,
+    "rootHoleRows": 18
+  },
+  "rawPayloadStored": false,
+  "providerDispatchUTC": "2026-11-18T23:45:07.116Z",
+  "providerHTTP": 200,
+  "responseBytes": 328019,
+  "actualDebit": "UNKNOWN_PENDING",
+  "allowanceConsumed": true,
+  "repeatRequestMadeBySession3": false
+}

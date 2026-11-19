@@ -1,8 +1,9 @@
 // Technical transaction details remain in the internal flow snapshot, never echoed into member copy.
 export function courseFeedback(message:string):string{
   if(!message)return '';
-  if(/GOLF_COURSE_|display failed|source outlines are unavailable|geometry/i.test(message))return 'The course map could not be displayed. No repeat download was made.';
-  if(/already used|already attempted|already been used|request started|request attempted/i.test(message))return 'This course download has already been attempted. No repeat download will be made.';
+  if(/request started/i.test(message))return 'Adding available course information. Satellite viewing remains available.';
+  if(/already used|already attempted|already been used|request attempted/i.test(message))return 'This course-data authorization has already been attempted. Satellite viewing remains available. No repeat download was made.';
+  if(/GOLF_COURSE_|display failed|source outlines are unavailable|geometry/i.test(message))return 'Supplemental hole information could not be displayed. Satellite viewing remains available.';
   if(/location|permission|GPS/i.test(message)&&!/course identities supplied/i.test(message))return 'Location is unavailable. You can search by city or ZIP instead.';
   if(/sign in|member session|member.*changed/i.test(message))return 'Sign in again to view course maps.';
   if(/course identities supplied/i.test(message))return 'Choose a course below to view its available map.';

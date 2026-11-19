@@ -29,24 +29,23 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
     const same=state.selected===course;let reusable=same?state.map:null;
     if(!same)clearMap();
     // A course selection always starts Hole 1, even if a valid RAM session previously showed another hole.
-    if(reusable&&!reusable.selectHole(1)){clearMap();reusable=null;}
+    if(reusable){if(reusable.holes().includes(1))reusable.selectHole(1);else if(!(reusable.complete?reusable.complete.read():reusable.session.read())){clearMap();reusable=null;}}
     update({view:'satellite',selected:course,map:reusable,hidden:false,message:''});
-    if(!reusable&&options.geometry.customerReceive&&!state.courseOutcomes[course.key]){
+    if(!reusable&&options.geometry.customerReceive){
      update({busy:true});let receivedCandidate:CourseMapSession|null=null;try{const ready=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;
       if(ready.ready&&ready.ticket&&!used.has(ready.ticket)){used.add(ready.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Course request started. No automatic repeat is permitted.'}});const received=await options.geometry.receive(course,ready.ticket);receivedCandidate=received;await verify();if(revision!==generation){received.dispose();return false;}update({map:received,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course received. Reopen only while the original in-memory session remains available.'}});receivedCandidate=null;}
-      else update({message:ready.reason,...(ready.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:ready.reason}}:{})});
+      else update({message:ready.ready?'This authorization was already attempted. Satellite viewing remains available.':ready.reason,...(ready.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:ready.reason}}:{})});
      }catch(error){receivedCandidate?.dispose();if(current()&&revision===generation)update({message:error instanceof Error?error.message:'Course references unavailable. No automatic retry.'});}finally{if(current()&&revision===generation)update({busy:false});}
     }return true;
    }catch{return false;}
   },
   async open(course:DiscoveryCourse){
    if(state.busy||!current()||!state.results.includes(course))return false;
-   if(state.selected===course&&state.map?.session.read()){update({view:'map'});return true;}
-   if(state.courseOutcomes[course.key]){update({message:state.courseOutcomes[course.key]});return false;}
+   if(state.selected===course&&state.map&&(state.map.complete?state.map.complete.read():state.map.session.read())){update({view:'map'});return true;}
    const revision=++generation;clearMap();update({busy:true,map:null,selected:course,message:''});
    let candidate:CourseMapSession|null=null;try{await verify();const readiness=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;if(!readiness.ready||!readiness.ticket){const message=readiness.reason||'Course maps are not available for this course.';update({message,...(readiness.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:message}}:{})});return false;}
     if(used.has(readiness.ticket)){update({message:'This course request has already been used. No automatic download was made.'});return false;}
-    used.add(readiness.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Course request started. No automatic repeat is permitted.'}});const map=await options.geometry.receive(course,readiness.ticket);candidate=map;await verify();if(revision!==generation){map.dispose();return false;}if(map.holes().length!==18){map.dispose();throw Error('Complete eighteen-hole source geometry was not received. No automatic retry.');}update({view:'map',hidden:false,map,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course received. Reopen only while the original in-memory session remains available.'}});candidate=null;return true;
+    used.add(readiness.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Course request started. No automatic repeat is permitted.'}});const map=await options.geometry.receive(course,readiness.ticket);candidate=map;await verify();if(revision!==generation){map.dispose();return false;}if(!map.complete&&map.holes().length!==18){map.dispose();throw Error('Complete eighteen-hole source geometry was not received. No automatic retry.');}update({view:'map',hidden:false,map,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course received. Reopen only while the original in-memory session remains available.'}});candidate=null;return true;
    }catch(e){candidate?.dispose();if(current()&&revision===generation){const message=e instanceof Error?e.message:'Course delivery unavailable. No automatic retry.';update({message,courseOutcomes:{...state.courseOutcomes,...(Object.hasOwn(state.courseOutcomes,course.key)?{[course.key]:'Course request attempted; display failed: '+message+' No repeat download will be made.'}:{})}});}return false;}finally{if(current()&&revision===generation)update({busy:false});}
   },
   back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false});},
