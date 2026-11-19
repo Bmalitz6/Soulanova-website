@@ -24,7 +24,14 @@
       "sourcePath": "developer/session5/complete-course-normalize.d.ts",
       "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-normalize.d.ts",
       "sha256": "aeb805db192e103aea22556178b98e3288e4bdae37d3cd17468ba0d960922ab9"
+    },
+    {
+      "sourceCommit": "e85ab4e5b2d376dff829ffca4c9e3c4e62e20984",
+      "sourcePath": "developer/session5/complete-course-discovery-bindings.mjs",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-discovery-bindings.mjs",
+      "sha256": "4780c5c00ef2652ad1fb4fbfc08271a1445374bc0ce7d4a5141da97c6144e270"
     }
   ],
-  "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5"
+  "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5",
+  "directoryContractCommit": "e85ab4e5b2d376dff829ffca4c9e3c4e62e20984"
 }

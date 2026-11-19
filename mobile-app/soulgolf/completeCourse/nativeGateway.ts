@@ -1,3 +1,4 @@
+import {reviewedDirectoryBinding} from './reviewedDirectory';
 import reviewedCourses from './contracts/reviewed-course-identities.json';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {GPSHost} from '../outlinesV1/nativeClient';
@@ -7,6 +8,7 @@ import type {CourseGeometryGateway,CourseMapSession,CourseEvent} from '../member
 import {createCompleteCourseSession,type CompleteAuthority} from './session';
 import {createCourseBrowser} from './browser';
 export interface CompleteNativeBridge {
+ supportedCompleteCourseDiscoveryProviders?:readonly string[];
  completeCoursePrepare(config:unknown):Promise<{ready:boolean;reason?:string;ticket?:string;publicId?:string;courseName?:string;policySHA256?:string;requestUsed?:boolean}>;
  completeCourseReceive(config:unknown):Promise<{schemaVersion:string;body:string;policy:CompleteAuthority['policy'];policySHA256:string;envelope:CompleteAuthority['envelope'];peerVerified:boolean;identityVerified:boolean;statusUntil:number;temporaryInactiveAllowed:boolean}>;
  completeCourseStatus(config:unknown):Promise<{active:boolean;publicId:string;policySHA256:string;validUntil:number}>;
@@ -19,16 +21,18 @@ export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,r
  const now=host.now??Date.now;let revision=0,disposed=false,map:CourseMapSession|null=null,visibility:((s:'active'|'inactive')=>Promise<boolean>)|null=null,pending=Promise.resolve();
  let eventPending=Promise.resolve();
  const emit=(ticket:string,event:CourseEvent)=>{eventPending=eventPending.then(()=>bridge.completeCourseRecordEvent?.({memberId:host.memberId,ticket,event})).then(()=>{},()=>{});};
- const courseIdentity=(c:DiscoveryCourse)=>JSON.stringify([c.source,c.key,typeof c.course?.id,c.course?.id??null]);
+ const directory=(course:DiscoveryCourse)=>bridge.supportedCompleteCourseDiscoveryProviders?.includes('SoulanovaVerifiedDirectory')?reviewedDirectoryBinding(course):null;
+ const selectionIdentity=(course:DiscoveryCourse)=>{const b=directory(course);return b?'reviewed-directory:'+b.publicId:null;};
+ const courseIdentity=(c:DiscoveryCourse)=>selectionIdentity(c)??JSON.stringify([c.source,c.key,typeof c.course?.id,c.course?.id??null]);
  const tickets=new Map<string,{courseKey:string;publicId:string;hash:string;name:string}>();
  const identity=()=>!disposed&&host.ownerAllowed()&&host.currentMember()===host.memberId;
  const allowed=()=>identity()&&host.foreground();
  const verify=async()=>{if(!allowed())throw Error('Member or foreground changed.');await host.verifyMember();if(!allowed())throw Error('Member changed.');const accessToken=await host.accessToken();if(!accessToken)throw Error('Sign in to continue.');return accessToken;};
  const clear=()=>{revision++;map?.dispose();map=null;visibility=null;tickets.clear();pending=eventPending.then(()=>bridge.completeCourseClear()).then(()=>{},()=>{});};
- return {customerReceive:true,
-  async readiness(course:DiscoveryCourse){await pending;const start=revision,accessToken=await verify();const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:'OpenGolf',providerId:course.course?.id,name:course.name,city:course.city,state:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
+ return {customerReceive:true,selectionIdentity,
+  async readiness(course:DiscoveryCourse){await pending;const start=revision,accessToken=await verify(),binding=directory(course);const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:binding?.sourceProvider??'OpenGolf',providerId:binding?.sourceCourseId??course.course?.id,name:course.name,city:course.city,state:binding?(reviewedCourses as Record<string,typeof reviewedCourses['2FYFPX7Z']>)[binding.publicId].identityReview.regionCode:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
    if(!allowed()||start!==revision)return{ready:false,reason:'Member changed.'};
-   if(!result.ready||!result.ticket||!result.publicId||!Object.hasOwn(reviewedCourses,result.publicId)||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
+   if(!result.ready||!result.ticket||!result.publicId||(binding&&binding.publicId!==result.publicId)||!Object.hasOwn(reviewedCourses,result.publicId)||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
    tickets.set(result.ticket,{courseKey:courseIdentity(course),publicId:result.publicId,hash:result.policySHA256,name:result.courseName??course.name});return{ready:true,ticket:result.ticket,reason:''};
   },
   async receive(course,ticket){const expected=tickets.get(ticket),start=revision;if(!expected||expected.courseKey!==courseIdentity(course))throw Error('Course authorization unavailable.');tickets.delete(ticket);

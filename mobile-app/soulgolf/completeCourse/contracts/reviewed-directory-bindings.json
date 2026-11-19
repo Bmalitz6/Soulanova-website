@@ -1,0 +1,16 @@
+{
+  "2FYFPX7Z": {
+    "sourceProvider": "SoulanovaVerifiedDirectory",
+    "sourceCourseId": "directory:otterkill",
+    "publicId": "2FYFPX7Z",
+    "evidenceRef": "SESSION5-OWNER-DIRECTORY-COURSE-IDENTITY-20261119",
+    "reviewed": true
+  },
+  "2XS4FGGP": {
+    "sourceProvider": "SoulanovaVerifiedDirectory",
+    "sourceCourseId": "directory:stony-ford",
+    "publicId": "2XS4FGGP",
+    "evidenceRef": "SESSION5-OWNER-DIRECTORY-COURSE-IDENTITY-20261119",
+    "reviewed": true
+  }
+}

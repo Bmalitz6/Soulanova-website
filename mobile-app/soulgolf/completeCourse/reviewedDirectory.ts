@@ -1,0 +1,19 @@
+import bindings from './contracts/reviewed-directory-bindings.json';
+import courses from './contracts/reviewed-course-identities.json';
+import {bookingLinks} from '../canonical/src/data/teeTimes/bookingLinks';
+import {identityName} from '../canonical/src/data/courseIdentity';
+import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
+export type DirectoryBinding=Readonly<{publicId:string;sourceProvider:'SoulanovaVerifiedDirectory';sourceCourseId:string;evidenceRef:string;reviewed:true}>;
+// Explicit reviewed directory-key association, not a guessed OpenGolf UUID or a live-provider claim.
+export function reviewedDirectoryBinding(course:DiscoveryCourse):DirectoryBinding|null{
+ if(course.course?.demo||!course.booking||!['verified-directory','course-api'].includes(course.source))return null;
+ const key=course.source==='verified-directory'?course.key:'directory:'+course.booking.key;
+ const entry=Object.values(bindings).find(v=>v.sourceCourseId===key),official=bookingLinks.find(v=>'directory:'+v.key===key);
+ if(!entry||!official||course.booking.key!==official.key||course.booking.url!==official.url)return null;
+ const trusted=(courses as Record<string,typeof courses['2FYFPX7Z']>)[entry.publicId];if(!trusted)return null;const review=trusted.identityReview;
+ if(!review.approvedNames.some(n=>identityName(n)===identityName(course.name))||!review.approvedLocalities.some(n=>identityName(n)===identityName(course.city))||!(identityName(course.state)===identityName(review.regionCode)||(review.regionCode==='NY'&&['newyork','usny'].includes(identityName(course.state)))))return null;
+ const zip=course.zip??course.course?.postalCode;if(zip&&zip.slice(0,5)!==official.zip)return null;
+ const address=course.course?.address;if(address&&!review.approvedAddresses.some(a=>identityName(address).startsWith(identityName(a))))return null;
+ const p=course.course?.location,b=trusted.bounds;if(p&&(!Number.isFinite(p.latitude)||!Number.isFinite(p.longitude)||p.latitude<b.south||p.latitude>b.north||p.longitude<b.west||p.longitude>b.east))return null;
+ return entry as DirectoryBinding;
+}

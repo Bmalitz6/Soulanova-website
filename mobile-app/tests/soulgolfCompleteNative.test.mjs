@@ -2,7 +2,7 @@ import {Buffer} from 'node:buffer';import test from 'node:test';import assert fr
 const sha=b=>createHash('sha256').update(b).digest('hex');
 test('pinned complete-course signer interoperates with native exact commit/source/distance/cert validation (OFFLINE)',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'session3-complete-native-'));try{
- const archive=execFileSync('git',['archive','44b71f8','developer/session5'],{cwd:path.resolve('../..','SoulGolf-Session5-STRACKA-GPS'),maxBuffer:20*1024*1024});execFileSync('tar',['-x','-C',dir],{input:archive});
+ const archive=execFileSync('git',['archive','e85ab4e','developer/session5'],{cwd:path.resolve('../..','SoulGolf-Session5-STRACKA-GPS'),maxBuffer:20*1024*1024});execFileSync('tar',['-x','-C',dir],{input:archive});
  const {prepareCompleteCourseReview}=await import(pathToFileURL(path.join(dir,'developer/session5/complete-course-policy.mjs')));
  execFileSync('/usr/bin/openssl',['ecparam','-name','prime256v1','-genkey','-noout','-out',path.join(dir,'ca.key')],{stdio:'ignore'});execFileSync('/usr/bin/openssl',['req','-new','-x509','-key',path.join(dir,'ca.key'),'-out',path.join(dir,'ca.crt'),'-days','1','-subj','/CN=OFFLINE-TEST-NOT-DEVICE'],{stdio:'ignore'});
  const now=Date.now(),caPrivateKey=fs.readFileSync(path.join(dir,'ca.key')),caDER=new X509Certificate(fs.readFileSync(path.join(dir,'ca.crt'))).raw,profile={schemaVersion:'soulgolf.gps.enrollment.v2',enrollmentId:'DEV-'+'a'.repeat(64),memberScope:'TEST-MEMBER',installationScope:'TEST-INSTALL',enrollmentExpiresAt:now+86400000,clientCertificateSHA256:'c'.repeat(64),caDERBase64:caDER.toString('base64')},stableProfilePayload=Buffer.from(JSON.stringify(profile));
@@ -11,7 +11,9 @@ test('pinned complete-course signer interoperates with native exact commit/sourc
  const signed=value=>{const b=Buffer.from(JSON.stringify(value));return{algorithm:'ECDSA-SHA256',payloadBase64:b.toString('base64'),signatureBase64:sign('sha256',b,caPrivateKey).toString('base64')};};
  const invalid=[p=>p.review.nativeIntegrationCommit='a'.repeat(40),p=>p.coordinateReview.crs='EPSG:4326',p=>p.distanceReview.referenceCoordinateRoles.greenGPSCoordinate='green-center',p=>p.capabilities.watchTransfer=true,p=>p.maximumRequests=true,p=>p.capabilities.liveDistances=1,p=>p.pricing.accountPriceCredits=4,p=>p.coordinateReview.boundsEvidenceRef='OTHER-COURSE'].map(change=>{const a=structuredClone(packet);change(a.policy);a.signedPolicy=signed(a.policy);a.capability.coursePolicySHA256=sha(Buffer.from(a.signedPolicy.payloadBase64,'base64'));a.signedCapability=signed(a.capability);return a;});
  const multiPackets=['2XS4FGGP','2FYFPX7Z'].map(publicId=>prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval:{...approval,publicId,sessionId:'LOCAL-'+publicId,discoveryAssociation:{...approval.discoveryAssociation,publicId}},nativeReview:{...nativeReview,membershipRule:'reviewed-course-root-partial-scorecards-v3'},now}));
- fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify({packet,providerPacket,multiPackets,invalid,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},now}));
+ const {COMPLETE_DIRECTORY_BINDINGS}=await import(pathToFileURL(path.join(dir,'developer/session5/complete-course-discovery-bindings.mjs')));assert.deepEqual(JSON.parse(fs.readFileSync('soulgolf/completeCourse/contracts/reviewed-directory-bindings.json')),COMPLETE_DIRECTORY_BINDINGS);
+ const directoryPackets=Object.values(COMPLETE_DIRECTORY_BINDINGS).map(discoveryAssociation=>prepareCompleteCourseReview({profile,stableProfilePayload,caPrivateKey,approval:{...approval,publicId:discoveryAssociation.publicId,discoveryAssociation},nativeReview:{...nativeReview,membershipRule:'reviewed-course-root-partial-scorecards-v3'},now}));
+ fs.writeFileSync(path.join(dir,'fixture.json'),JSON.stringify({packet,providerPacket,multiPackets,directoryPackets,invalid,base:{...profile,protectedProfileSHA256:sha(stableProfilePayload)},now}));
  fs.writeFileSync(path.join(dir,'main.swift'),`import Foundation
 import Security
 let input=try JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1]))) as! [String:Any]
@@ -32,6 +34,16 @@ for packet in input["multiPackets"] as! [[String:Any]] {
  wrong=course;wrong["location"]=["latitude":0.0,"longitude":0.0];precondition(!SoulGolfCompleteCoursePolicy.matches(wrong,policy:p))
  precondition(!SoulGolfCompleteCoursePolicy.pricing(["confirmedAt":now,"accountPriceCredits":3,"priceSource":"provider-account-specific-written-confirmation","evidenceRef":"RYAN-STONY-DETAIL-3CREDITS-20261117","quotedAt":1794951729000.0],now:now,publicId:"2FYFPX7Z"))
  let body=try JSONSerialization.data(withJSONObject:["publicId":id]);_ = try SoulGolfCompleteCoursePolicy.frame(body:body,policy:p,envelope:[:],statusUntil:now+30000)
+}
+for packet in input["directoryPackets"] as! [[String:Any]] {
+ let p=try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now,expectedNativeCommit:commit)
+ let id=p["publicId"] as! String,a=p["discoveryAssociation"] as! [String:Any],review=p["identityReview"] as! [String:Any]
+ precondition(SoulGolfGPSV2.same(a,SoulGolfCompleteCoursePolicy.directoryBindings[id]))
+ let course:[String:Any]=["sourceProvider":"SoulanovaVerifiedDirectory","providerId":a["sourceCourseId"]!,"name":review["displayName"]!,"city":"Campbell Hall","state":"NY"]
+ precondition(SoulGolfCompleteCoursePolicy.matches(course,policy:p))
+ for field in ["sourceProvider","providerId","name","city","state"] {var wrong=course;wrong[field]="WRONG";precondition(!SoulGolfCompleteCoursePolicy.matches(wrong,policy:p))}
+ for field in ["sourceProvider","sourceCourseId","publicId","evidenceRef","reviewed"] {var wrong=a;wrong[field]="WRONG";precondition(!SoulGolfCompleteCoursePolicy.discoveryAllowed(id,wrong,SoulGolfCompleteCoursePolicy.multiCourseRule))}
+ precondition(!SoulGolfCompleteCoursePolicy.discoveryAllowed(id,a,"root-holes-geometry-partial-tee-scorecards-v2"))
 }
 for broken in SoulGolfCompleteCoursePolicy.reviewedCourses.keys {
  let values=try SoulGolfCompleteCoursePolicy.isolatedPolicies{id in if id==broken{throw SoulGolfCompleteCoursePolicy.Failure.closed};return ["publicId":id]}

@@ -17,6 +17,13 @@ final class SoulGolfTransientModule: NSObject {
     private let courseTransport = SoulGolfMemberCourses()
     private let completeTransport = SoulGolfMemberCourses(completeCourse:true)
     private let gpsProvisioning = SoulGolfGPSProvisioning()
+    @objc func constantsToExport() -> [AnyHashable:Any]! {
+        #if DEBUG
+        return ["supportedCompleteCourseDiscoveryProviders":["OpenGolf","SoulanovaVerifiedDirectory"]]
+        #else
+        return [:]
+        #endif
+    }
     @objc static func requiresMainQueueSetup() -> Bool { false }
     @objc func begin(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG
