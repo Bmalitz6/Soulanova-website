@@ -4,7 +4,7 @@ import {distanceMeters,fixIssue} from '../canonical/src/domain/golf';
 import type {Fix} from '../canonical/src/domain/types';
 import {fitSatelliteCamera,fitTeeToGreenCamera} from './model';
 export function holeCamera(hole:CompleteHoleView|null,width:number,height:number){
- if(!hole)return null;const points=[...hole.chains.flatMap(c=>[...c.points]),...(hole.tee?[hole.tee]:[]),...(hole.green?[hole.green]:[])];
+ if(!hole)return null;const core=hole.chains.filter(c=>['FairwayTrace','GreenTrace','TeeboxTrace'].includes(c.kind)),points=[...(core.length?core:hole.chains).flatMap(c=>[...c.points]),...(hole.tee?[hole.tee]:[]),...(hole.green?[hole.green]:[])];
  return hole.tee&&hole.green?fitTeeToGreenCamera(points,hole.tee,hole.green,width,height):points.length>=2?fitSatelliteCamera(points,width,height):null;
 }
 export function holeDistances(hole:CompleteHoleView|null,fix:Fix|null,preview:boolean,now=Date.now()){

@@ -553,7 +553,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-      "sha256": "c3a643e41af951cf3b6b3bd644a34c6d583a82d55f571596dc039e9c7a356c74"
+      "sha256": "5750dd65a6397a8ee3b9d51b82cd8eb741fd1a8f43f0a014651dd66317b1a662"
     },
     {
       "path": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
@@ -621,15 +621,15 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-      "sha256": "8ebbbb6d77fd4082d91325cdcecafa15da80536c05ec175d92068a6f32f944f0"
+      "sha256": "12e9102a0450ba9717f57dfde80870c228ad6d1a1fad11091020e049ba1887bd"
     },
     {
       "path": "mobile-app/soulgolf/satellite/NativeSatelliteSurface.tsx",
-      "sha256": "9820f89bc402b3f22c7944d0ab0dfa71ec25ea67e460738c86d3e301fff6d05d"
+      "sha256": "4b0ebe994feaa7060a0e9d95235ffa68a51a7e67891c9557cd932d8dad889015"
     },
     {
       "path": "mobile-app/soulgolf/satellite/holePresentation.ts",
-      "sha256": "bc1e70f2ff101edce6c568c80c5ee8cc006e679c536a053d5bc323b8f219cc7b"
+      "sha256": "68e3db99f94c78cbdc179b82a144473cd8f323cff8dd54a22cb3d36743f5b5d6"
     },
     {
       "path": "mobile-app/soulgolf/satellite/useHoleGPS.ts",
@@ -693,7 +693,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/calloutLayout.ts",
-      "sha256": "b033789378cd00b721ae09b963d9bfa67fbd4f53c513f6423c5a9da8c5b4cd2a"
+      "sha256": "8ec0906dc2adc203f5063dd812c9cd5880b40b04714cca95fe559f8a56970189"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/reviewedDirectory.ts",
@@ -761,11 +761,19 @@
     },
     {
       "path": "mobile-app/soulgolf/geographicHole/PremiumGeographicHole.tsx",
-      "sha256": "827fe22a18e649185e1e4b83a485d2909cd1fd7cf59299e77500e7bd845e10c1"
+      "sha256": "de99cf3cfa5ca5e9cc4c0c47abff0637466dbbb551705103a45cd610aef0b31a"
     },
     {
       "path": "mobile-app/soulgolf/geographicHole/YardageCards.tsx",
-      "sha256": "63f586f74b35bbef08925de083b1a5df57d3197ff22f5de8388b8048797a529c"
+      "sha256": "92cf724450c818969296966e42b59b25be47595bf594c6abf915dcda6821e446"
+    },
+    {
+      "path": "mobile-app/soulgolf/presentation/teeCards.ts",
+      "sha256": "ab443eed24a087351c15de953e82a53e242f2a83b6284621544446d2d2dcc351"
+    },
+    {
+      "path": "mobile-app/soulgolf/satellite/CompactYardageCard.tsx",
+      "sha256": "127cc353f066194b374ef2b2a2ae49a427f44a1861f0fb1c0a8cfbec1611dc5d"
     }
   ],
   "requiredHostFiles": [
@@ -1232,7 +1240,11 @@
     },
     {
       "path": "mobile-app/tests/soulgolfGeographicHole.test.mjs",
-      "sha256": "fd68238db4a140d0421f1bf93974a0cd0b4d39dd54de8984a90fad8728786afa"
+      "sha256": "81c128fdd7ef3c27486cee4a1d12439bb172e3ee75abe4f7296f88a9e7f874c6"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfOwnerAcceptanceCorrections.test.mjs",
+      "sha256": "71969311a9e3e9fe045778724f31120ca096a4af19ac43cc51c385fed3526af6"
     }
   ],
   "harness": {
