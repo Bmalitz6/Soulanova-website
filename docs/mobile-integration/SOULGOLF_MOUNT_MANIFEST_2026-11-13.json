@@ -697,7 +697,7 @@
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/reviewedDirectory.ts",
-      "sha256": "98d2df31f472512ced791478f90cab740e6ce694ebf25d8e0c839bec27ba77d6"
+      "sha256": "cc66bf555f70d2466f995bb39a2f0fcff9ccdef6f9766ec9b1581f28dd9476c3"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/contracts/reviewed-directory-bindings.json",
@@ -1144,7 +1144,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteCourse.test.mjs",
-      "sha256": "a9b03441fbdd48785bd45571c2b994ebd800db4c677c291792a0c71baef95b6f"
+      "sha256": "5f12b68d8e1ca11e2cb4c3f0e415466be3218336e71fac92cfaf9f9e91f41272"
     },
     {
       "path": "mobile-app/tests/soulgolfCompleteNative.test.mjs",
