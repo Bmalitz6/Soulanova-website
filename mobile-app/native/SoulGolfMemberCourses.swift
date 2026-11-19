@@ -18,12 +18,13 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  private var peer=false,client=false,attempted=Set<String>(),sentAt=0.0,sentUptime=0.0
  private var observers:[NSObjectProtocol]=[]
  private var foreground=false
+ private var eventPolicyHash="",eventRows=[[String:Any]]()
  private var requestToken=""
  private var now:Double{Date().timeIntervalSince1970*1000}
  private func hash(_ data:Data)->String{SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()}
  override init(){super.init()
   #if canImport(UIKit)
-  observers.append(NotificationCenter.default.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:nil){[weak self] _ in self?.clear()})
+  observers.append(NotificationCenter.default.addObserver(forName:UIApplication.didEnterBackgroundNotification,object:nil,queue:nil){[weak self] _ in self?.clear(reason:"native-background")})
   observers.append(NotificationCenter.default.addObserver(forName:UIApplication.willResignActiveNotification,object:nil,queue:nil){[weak self] _ in self?.visibility(false)})
   observers.append(NotificationCenter.default.addObserver(forName:UIApplication.didBecomeActiveNotification,object:nil,queue:nil){[weak self] _ in self?.visibility(true)})
   DispatchQueue.main.async{[weak self] in self?.visibility(UIApplication.shared.applicationState == .active)}
@@ -126,7 +127,22 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   throw Failure.closed
   #endif
  }
- func clear(){lock.lock();defer{lock.unlock()};let finish=completion;completion=nil;task?.cancel();task=nil;session?.invalidateAndCancel();session=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;policy=nil;policyHash="";ticket="";statusUntil=0;requestToken="";peer=false;client=false;finish?(.failure(Failure.closed))}
+ func recordEvent(member:String,ticket:String,event:[String:Any])throws{
+  #if DEBUG && canImport(UIKit)
+  lock.lock();defer{lock.unlock()}
+  guard completeCourse,let p=policy,ticket==self.ticket,policyHash==ticket,(p["binding"] as? [String:Any])?["memberScope"] as? String==member,policyHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,let directory=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask).first else{throw Failure.closed}
+  let row=try SoulGolfCompleteCoursePolicy.event(event,at:now)
+  if eventPolicyHash != policyHash{eventPolicyHash=policyHash;eventRows=[]}
+  eventRows.append(row);if eventRows.count>128{eventRows.removeFirst(eventRows.count-128)}
+  let receipt:[String:Any]=["schemaVersion":"soulgolf.complete-course-events.v1","nativeIntegrationCommit":Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeIntegrationCommit") as? String ?? "","events":eventRows,"rawPayloadStored":false]
+  let data=try JSONSerialization.data(withJSONObject:receipt);guard data.count<=32768 else{throw Failure.closed}
+  var file=directory.appendingPathComponent("complete-course-events-"+policyHash+".json");try data.write(to:file,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
+  var resources=URLResourceValues();resources.isExcludedFromBackup=true;try file.setResourceValues(resources)
+  #else
+  throw Failure.closed
+  #endif
+ }
+ func clear(reason:String="native-clear"){lock.lock();defer{lock.unlock()};if let member=(policy?["binding"] as? [String:Any])?["memberScope"] as? String{try? recordEvent(member:member,ticket:ticket,event:["stage":"clear","reason":reason])};let finish=completion;completion=nil;task?.cancel();task=nil;session?.invalidateAndCancel();session=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;policy=nil;policyHash="";ticket="";statusUntil=0;requestToken="";peer=false;client=false;finish?(.failure(Failure.closed))}
  func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
  func urlSession(_ session:URLSession,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
   lock.lock();defer{lock.unlock()};guard session===self.session,let p=base,let url=URL(string:p["origin"] as? String ?? ""),challenge.protectionSpace.host==url.host else{completionHandler(.cancelAuthenticationChallenge,nil);return}
@@ -135,10 +151,10 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  }
  private func clockCurrent()->Bool{now>=sentAt&&abs((now-sentAt)-(ProcessInfo.processInfo.systemUptime-sentUptime)*1000)<=2000}
  func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
-  lock.lock();defer{lock.unlock()};guard session===self.session,foreground,clockCurrent(),peer,client,let http=response as? HTTPURLResponse,http.statusCode==200,http.mimeType=="application/json",http.expectedContentLength<=(mode=="course" ? 8388608:32768),http.value(forHTTPHeaderField:"Cache-Control")?.lowercased().split(separator:",").map({$0.trimmingCharacters(in:.whitespaces)}).contains("no-store")==true else{completionHandler(.cancel);clear();return}
-  if mode=="course"&&completeCourse {guard let text=http.value(forHTTPHeaderField:"X-SoulGolf-Complete-Course-Envelope"),text.count<=8192,let data=Data(base64Encoded:text),data.count<=6144,let e=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let p=policy,SoulGolfCompleteCoursePolicy.envelope(e,policy:p,policyHash:policyHash,now:now,sentAt:sentAt) else{completionHandler(.cancel);clear();return};envelope=e}else if mode=="course" {guard let text=http.value(forHTTPHeaderField:"X-SoulGolf-Course-Envelope"),text.count<=8192,let data=Data(base64Encoded:text),data.count<=6144,let e=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let p=policy,e["schemaVersion"] as? String=="soulgolf.gps-course-delivery.v2",e["selection"]==nil,e["sourceClass"] as? String=="STRACKA_INTERNAL",SoulGolfGPSV2.same(e["publicId"],p["publicId"]),e["endpoint"] as? String=="/courses/getCourseGroupGPS",e["coursePolicySHA256"] as? String==policyHash,SoulGolfGPSV2.same(e["binding"],p["binding"]),e["initialHoleNumber"] as? Int==1,e["contractCommit"] as? String=="19ffb90f05d983eac16194dc87e494bcfdfe38ce",e["parserCommit"] as? String=="cbe43755dbffd68a60da860b4db34f17d78e4e88",e["devicePersistence"] as? Bool==false,e["serverPersistence"] as? Bool==false,let fetched=e["fetchedAt"] as? Double,fetched>=sentAt-5000,fetched>=(p["approvedAt"] as? Double ?? now),fetched<=now,let end=e["displayUntil"] as? Double,end>now,end<=(p["displayUntil"] as? Double ?? 0) else{completionHandler(.cancel);clear();return};envelope=e};completionHandler(.allow)
+  lock.lock();defer{lock.unlock()};guard session===self.session,foreground,clockCurrent(),peer,client,let http=response as? HTTPURLResponse,http.statusCode==200,http.mimeType=="application/json",http.expectedContentLength<=(mode=="course" ? 8388608:32768),http.value(forHTTPHeaderField:"Cache-Control")?.lowercased().split(separator:",").map({$0.trimmingCharacters(in:.whitespaces)}).contains("no-store")==true else{completionHandler(.cancel);clear(reason:"native-response-rejected");return}
+  if mode=="course"&&completeCourse {guard let text=http.value(forHTTPHeaderField:"X-SoulGolf-Complete-Course-Envelope"),text.count<=8192,let data=Data(base64Encoded:text),data.count<=6144,let e=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let p=policy,SoulGolfCompleteCoursePolicy.envelope(e,policy:p,policyHash:policyHash,now:now,sentAt:sentAt) else{completionHandler(.cancel);clear(reason:"native-response-rejected");return};envelope=e}else if mode=="course" {guard let text=http.value(forHTTPHeaderField:"X-SoulGolf-Course-Envelope"),text.count<=8192,let data=Data(base64Encoded:text),data.count<=6144,let e=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let p=policy,e["schemaVersion"] as? String=="soulgolf.gps-course-delivery.v2",e["selection"]==nil,e["sourceClass"] as? String=="STRACKA_INTERNAL",SoulGolfGPSV2.same(e["publicId"],p["publicId"]),e["endpoint"] as? String=="/courses/getCourseGroupGPS",e["coursePolicySHA256"] as? String==policyHash,SoulGolfGPSV2.same(e["binding"],p["binding"]),e["initialHoleNumber"] as? Int==1,e["contractCommit"] as? String=="19ffb90f05d983eac16194dc87e494bcfdfe38ce",e["parserCommit"] as? String=="cbe43755dbffd68a60da860b4db34f17d78e4e88",e["devicePersistence"] as? Bool==false,e["serverPersistence"] as? Bool==false,let fetched=e["fetchedAt"] as? Double,fetched>=sentAt-5000,fetched>=(p["approvedAt"] as? Double ?? now),fetched<=now,let end=e["displayUntil"] as? Double,end>now,end<=(p["displayUntil"] as? Double ?? 0) else{completionHandler(.cancel);clear(reason:"native-response-rejected");return};envelope=e};completionHandler(.allow)
  }
- func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};let limit=mode=="course" ? 8388608:32768;guard session===self.session,foreground,clockCurrent(),data.count<=limit,bytes.count<=limit-data.count else{clear();return};bytes.append(data)}
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};let limit=mode=="course" ? 8388608:32768;guard session===self.session,foreground,clockCurrent(),data.count<=limit,bytes.count<=limit-data.count else{clear(reason:"native-response-rejected");return};bytes.append(data)}
  func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){
   lock.lock();defer{lock.unlock()};guard session===self.session,let finish=completion else{return}
   do{guard error==nil,foreground,clockCurrent(),peer,client,let p=policy else{throw Failure.closed};var result:[String:Any]
@@ -147,7 +163,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
     completion=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;self.task=nil;session.finishTasksAndInvalidate();self.session=nil
     // Recheck metadata authorization after transfer without fetching the course again.
     start(mode:"status",token:token,body:["publicId":p["publicId"]!,"coursePolicySHA256":expectedHash]){[weak self] status in
-     guard let self else{return};do{_ = try status.get();guard self.policyHash==expectedHash,self.foreground,self.statusUntil>self.now else{throw Failure.closed};var resolved=self.completeCourse ? try SoulGolfCompleteCoursePolicy.frame(body:payload,policy:p,envelope:e,statusUntil:self.statusUntil):try SoulGolfCourseGeometry.resolve(body:payload,policy:p,envelope:e,now:self.now,statusUntil:self.statusUntil);resolved["envelope"]=e;resolved["peerVerified"]=true;resolved["identityVerified"]=true;resolved["statusUntil"]=self.statusUntil;resolved["temporaryInactiveAllowed"]=true;finish(.success(resolved))}catch{finish(.failure(error))}
+     guard let self else{return};do{_ = try status.get();guard self.policyHash==expectedHash,self.foreground,self.statusUntil>self.now else{throw Failure.closed};var resolved=self.completeCourse ? try SoulGolfCompleteCoursePolicy.frame(body:payload,policy:p,envelope:e,statusUntil:self.statusUntil):try SoulGolfCourseGeometry.resolve(body:payload,policy:p,envelope:e,now:self.now,statusUntil:self.statusUntil);resolved["envelope"]=e;resolved["peerVerified"]=true;resolved["identityVerified"]=true;resolved["statusUntil"]=self.statusUntil;resolved["temporaryInactiveAllowed"]=true;finish(.success(resolved))}catch{if let member=(p["binding"] as? [String:Any])?["memberScope"] as? String{try? self.recordEvent(member:member,ticket:expectedHash,event:["stage":"clear","reason":"native-frame-rejected"])};finish(.failure(error))}
     };return
    }
    else{guard let o=try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else{throw Failure.closed}
@@ -155,6 +171,6 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
     else{guard o["schemaVersion"] as? String==(completeCourse ? "soulgolf.complete-course-enrollment-status.v1":"soulgolf.gps.course-enrollment-status.v1"),o["active"] as? Bool==true,SoulGolfGPSV2.same(o["publicId"],p["publicId"]),o["coursePolicySHA256"] as? String==policyHash,SoulGolfGPSV2.same(o["binding"],p["binding"]),SoulGolfGPSV2.same(o["enrollmentId"],p["enrollmentId"]),SoulGolfGPSV2.same(o["sessionId"],p["sessionId"]),SoulGolfGPSV2.same(o["clientCertificateSHA256"],p["clientCertificateSHA256"]),let checked=o["checkedAt"] as? Double,checked>=sentAt-5000,checked<=now,let until=o["validUntil"] as? Double,until>now,until<=checked+30000,until<=(p["displayUntil"] as? Double ?? 0) else{throw Failure.closed};statusUntil=until;result=["active":true,"deliveryReady":o["deliveryReady"] as? Bool ?? false,"publicId":p["publicId"]!,"policySHA256":policyHash,"validUntil":until]}
    }
    completion=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;self.task=nil;session.finishTasksAndInvalidate();self.session=nil;requestToken="";finish(.success(result))
-  }catch{clear()}
+  }catch{clear(reason:mode=="status" ? "native-status-rejected":"native-transport-rejected")}
  }
 }

@@ -37,6 +37,12 @@ let framed=try SoulGolfCompleteCoursePolicy.frame(body:body,policy:p,envelope:[:
 precondition(framed["body"] as! String==String(data:body,encoding:.utf8)!)
 let summary:[String:Any]=["rootHoleRows":18,"declaredCourseRows":1,"declaredTeeRows":1,"acceptedCourses":0,"acceptedTees":0,"gpsRecords":10,"quarantined":1,"rootNumberedHoles":0,"rootIdentities":18,"overflowFields":[],"teeHoleRowCounts":["18":1],"rejectionCounts":["TEE_COURSE_CONFLICT":1],"parseIssue":"NO_COMPLETE_SCORECARD"]
 _ = try SoulGolfCompleteCoursePolicy.diagnostic(summary)
+let event=try SoulGolfCompleteCoursePolicy.event(["stage":"clear","reason":"expiry"],at:now)
+precondition(Set(event.keys)==Set(["at","stage","reason"]))
+rejects{_ = try SoulGolfCompleteCoursePolicy.event(["stage":"PRIVATE-ERROR","reason":"none"],at:now)}
+rejects{_ = try SoulGolfCompleteCoursePolicy.event(["stage":"display","reason":"none","latitude":41.5],at:now)}
+rejects{_ = try SoulGolfCompleteCoursePolicy.event(["stage":"display","reason":"PRIVATE"],at:now)}
+rejects{_ = try SoulGolfCompleteCoursePolicy.event(["stage":"display","reason":"none"],at:Double.nan)}
 var raw=summary;raw["latitude"]=41.5;rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(raw)}
 var text=summary;text["parseIssue"]="PRIVATE-RAW-PAYLOAD";rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(text)}
 var booleanCount=summary;booleanCount["rootHoleRows"]=true;rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(booleanCount)}

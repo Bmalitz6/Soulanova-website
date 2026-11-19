@@ -18,6 +18,13 @@ enum SoulGolfCompleteCoursePolicy {
  static let trueCaps=["scorecardDisplay","referenceCoordinateDisplay","sourceGeometry","includedImageReferences","cameraOrientation","targetMarkers","liveDistances","frontCenterBackYardages"]
  static let falseCaps=["extraImageRequests","polygonFill","devicePersistence","serverPersistence","watchTransfer"]
  // Metadata-only receipt: fixed keys/codes and bounded counts, never licensed source values.
+ // Local lifecycle evidence only: no licensed source fields or free-form strings.
+ static func event(_ input:[String:Any],at:Double)throws->[String:Any]{
+  let stages:Set<String>=["receive-start","received","accepted","attached","display","render-ready","render-layout","render-failed","hole-selected","inactive","resumed","clear"]
+  let reasons:Set<String>=["none","course-change","background","logout","host-exit","end-round","expiry","status-expired","status-unavailable","host-changed","clock","source-rejected","disposed","hole-camera-unavailable","native-background","native-clear","native-response-rejected","native-transport-rejected","native-frame-rejected","native-status-rejected"]
+  guard Set(input.keys)==Set(["stage","reason"]),let stage=input["stage"] as? String,stages.contains(stage),let reason=input["reason"] as? String,reasons.contains(reason),at.isFinite,at>=0 else{throw Failure.closed}
+  return ["at":at,"stage":stage,"reason":reason]
+ }
  static func diagnostic(_ input:[String:Any])throws->[String:Any]{
   let fields:[String:Int]=["rootHoleRows":500,"declaredCourseRows":64,"declaredTeeRows":6400,"acceptedCourses":64,"acceptedTees":6400,"gpsRecords":5000,"quarantined":1000000,"rootNumberedHoles":18,"rootIdentities":500]
   let issues:Set<String>=["NO_COMPLETE_SCORECARD","GEOMETRY_DECODE_UNAVAILABLE","COMPLETE_ARRAY_BOUND","COMPLETE_ROOT_HOLE_CONFLICT","COMPLETE_COURSE_ID_CONFLICT","COMPLETE_SHARED_NUMBER_CONFLICT","COMPLETE_PARSE_ERROR","COMPLETE_GEOMETRY_LIMIT","ROOT_NUMBERING_UNAVAILABLE","SCORECARD_UNAVAILABLE","COMPLETE_SCHEMA_INVALID"]
