@@ -11,3 +11,6 @@ export function placeCallouts(items:readonly {key:string;point:ScreenPoint;width
   const box=candidates[0];if(box.x+box.width>width-2||box.y+box.height>safeBottom+1)return[];placed.push(box);return[{key:item.key,point:p,box,leader:{x:Math.max(box.x,Math.min(box.x+w,p.x)),y:Math.max(box.y,Math.min(box.y+h,p.y))}}];
  });
 }
+
+// Preserve React state identity for repeated empty/identical native projection callbacks.
+export function stableCallouts<T>(previous:readonly T[],next:readonly T[]):readonly T[]{return previous.length===next.length&&JSON.stringify(previous)===JSON.stringify(next)?previous:next;}

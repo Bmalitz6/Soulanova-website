@@ -16,7 +16,7 @@ export function holeDistances(hole:CompleteHoleView|null,fix:Fix|null,preview:bo
 export const targetLabel=(role:string)=>({'green-front':'Front','green-center':'Center','green-back':'Back','green-reference':'Green reference','approach':'Approach','approach-reference':'Approach'} as Record<string,string>)[role]??null;
 // Wide list preview: tee-left/green-right where verified endpoints exist, never a full-course fallback.
 export function holeThumbnailCamera(hole:CompleteHoleView|null,width:number,height:number){
- if(!hole||width<100||height<64)return null;const points=[...hole.chains.flatMap(c=>[...c.points]),...(hole.tee?[hole.tee]:[]),...(hole.green?[hole.green]:[])];
+ if(!hole||width<100||height<48)return null;const points=[...hole.chains.flatMap(c=>[...c.points]),...(hole.tee?[hole.tee]:[]),...(hole.green?[hole.green]:[])];
  if(hole.tee&&hole.green){const camera=fitTeeToGreenCamera(points,hole.tee,hole.green,height*2,width*2);return camera?{...camera,zoom:Math.max(3,camera.zoom-1),heading:(camera.heading+270)%360}:null;}
  const camera=points.length>=2?fitSatelliteCamera(points,width*2,height*2):null;return camera?{...camera,zoom:Math.max(3,camera.zoom-1)}:null;
 }
