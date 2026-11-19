@@ -1,3 +1,4 @@
+import {fullTee} from './nines';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {createNinePreferences} from './ninePreferences';
 import {decodeGPSBytes} from '../outlinesV1/decode';
@@ -19,9 +20,9 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
  const preferences=createNinePreferences(AsyncStorage,host),client=nativeCacheClient(bridge as NativeDeviceCourseCacheBridge,host),tickets=new Map<string,NativeCacheView>();
  let source:ReturnType<typeof createCacheViewSession>|null=null,map:CourseMapSession|null=null,selected:NativeCacheView|null=null,hidden=false,generation=0;
  const current=()=>host.currentMember()===host.memberId&&host.ownerAllowed();
- const restoreChoices=async(f:NativeCacheView)=>{try{const roundSelection=await preferences.read(f);return roundSelection?{...f,roundSelection}:f;}catch{return f;}};
+ const restoreChoices=async(f:NativeCacheView)=>{if(f.normalized.teeCards.some(t=>t.courseId===f.selection?.courseId&&t.teeId===f.selection?.teeId&&fullTee(t)))return f;try{const roundSelection=await preferences.read(f);return roundSelection?{...f,roundSelection}:f;}catch{return f;}};
  const bind=(f:NativeCacheView)=>{
-  const raw=createCacheViewSession(f,()=>current()?{member:host.memberId,installation:f.installationScope}:null,host.now??Date.now,selection=>{void client.select(f.publicId,selection).catch(()=>{});if(selection.courseId!==undefined&&selection.frontTeeId!==undefined&&selection.backTeeId!==undefined)void preferences.save(f,{courseId:selection.courseId,frontTeeId:selection.frontTeeId,backTeeId:selection.backTeeId}).catch(()=>{});});
+  const raw=createCacheViewSession(f,()=>current()?{member:host.memberId,installation:f.installationScope}:null,host.now??Date.now,selection=>{void client.select(f.publicId,selection).catch(()=>{});if(selection.fullTeeSelected)void preferences.clear(f).catch(()=>{});else if(selection.courseId!==undefined&&selection.frontTeeId!==undefined&&selection.backTeeId!==undefined)void preferences.save(f,{courseId:selection.courseId,frontTeeId:selection.frontTeeId,backTeeId:selection.backTeeId}).catch(()=>{});});
   source=raw;const complete=createCourseBrowser(raw,()=>!hidden),outline=createCourseOutlineSession(()=>null,host.now??Date.now);
   map={complete,session:outline,classification:'STRACKA_INTERNAL',courseName:f.normalized.name??'Course',readFix,holes:()=>[...(complete.read()?.holeNumbers??[])],selectHole:n=>!hidden&&complete.selectHole(n),clear(){complete.clear('END_ROUND');outline.clear('end-round');},dispose(){complete.dispose();outline.dispose();}};return map;
  };

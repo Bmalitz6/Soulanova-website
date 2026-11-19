@@ -13,6 +13,7 @@ export function createNinePreferences(storage:PersonalPreferenceStorage,host:GPS
  const matches=(value:Record<string,unknown>,f:NativeCacheView)=>Object.keys(value).sort().join(',')==='backTeeId,cacheExpiresAt,courseId,frontTeeId,originalFetchedAt,schemaVersion'&&value.schemaVersion==='soulgolf.personal-nines.v1'&&value.originalFetchedAt===f.originalFetchedAt&&value.cacheExpiresAt===f.cacheExpiresAt&&(typeof value.courseId==='number'||typeof value.courseId==='string')&&validNinePair(f.normalized,value.courseId,{frontTeeId:value.frontTeeId as SourceId,backTeeId:value.backTeeId as SourceId});
  return{
   async read(f:NativeCacheView):Promise<PersonalNineChoice|null>{await pending.catch(()=>{});await verify(f);const raw=await storage.getItem(key(f));await verify(f);if(!raw)return null;try{if(raw.length>4096)throw Error();const value=JSON.parse(raw) as Record<string,unknown>;if(!matches(value,f))throw Error();return{courseId:value.courseId as SourceId,frontTeeId:value.frontTeeId as SourceId,backTeeId:value.backTeeId as SourceId};}catch{await verify(f);await storage.removeItem(key(f));return null;}},
+  clear(f:NativeCacheView){const work=pending.catch(()=>{}).then(async()=>{await verify(f);await storage.removeItem(key(f));await verify(f);last='';});pending=work;return work;},
   save(f:NativeCacheView,choice:PersonalNineChoice):Promise<void>{
    if(!current(f))return Promise.reject(Error('Member preference unavailable'));
    if(!validNinePair(f.normalized,choice.courseId,choice))return Promise.resolve();
