@@ -801,7 +801,7 @@
     },
     {
       "path": "mobile-app/native/SoulGolfDeviceCourseCache.swift",
-      "sha256": "55ff1f5ec7d1e477010798548fb1983ea186b2870040fe417c7e77723ade04b7"
+      "sha256": "a2f6f64c7df5e6ce728cac2348ccce897b683d5b3ffc06766532cc8f43d74baa"
     }
   ],
   "requiredHostFiles": [

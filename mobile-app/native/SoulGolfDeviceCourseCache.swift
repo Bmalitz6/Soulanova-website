@@ -22,11 +22,12 @@ final class SoulGolfDeviceCourseCache {
   let sequence, checkedAt, validUntil: Int64
   let subscriptionActive, accountActive, memberActive: Bool
  }
- // Constructed ONLY by a reviewed native delivery/normalization adapter, never JS metadata.
- struct Acquisition {
-  let publicId, policySHA256, associationSHA256, nativeCommit: String
-  let fetchedAt, providerUpdateSequence: Int64
-  let normalized: Data
+ struct Acquisition: Codable {
+  let schemaVersion, publicId, memberScope, installationScope: String
+  let acquisitionPolicySHA256, associationSourceSHA256, nativeIntegrationCommit: String
+  let fetchedAt, expiresAt, providerUpdateSequence, issuedAt: Int64
+  let normalizedSHA256, representation, permissionSHA256, rawBodySHA256: String
+  let normalizedPayloadBytes: Int
  }
  struct Record: Codable {
   let schemaVersion, publicId, memberScope, installationScope: String
@@ -36,7 +37,7 @@ final class SoulGolfDeviceCourseCache {
   let providerUpdateSequence: Int64
   let representation: String
  }
- private struct Stored: Codable { let permission: Signed; let record: Record; let normalized: Data }
+ private struct Stored: Codable { let permission: Signed; let acquisition: Signed; let record: Record; let normalized: Data }
  private struct State: Codable {
   var minimumEntitlementSequence: Int64 = 0
   var minimumUpdateSequence: Int64 = 0
@@ -118,20 +119,29 @@ final class SoulGolfDeviceCourseCache {
   guard a.validUntil > now else { throw Failure.suspended }
  }
  private func removeFile(_ id: String) throws { let file = try url(id); if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) } }
- func commit(permission signed: Signed, access: Signed, acquisition a: Acquisition) throws {
+ private func acquisition(_ signed: Signed, permission p: Permission, signedPermission: Signed, normalized: Data) throws -> Acquisition {
+  let a = try verify(signed, Acquisition.self)
+  guard let permissionBytes = Data(base64Encoded: signedPermission.payloadBase64),
+   a.schemaVersion == "soulgolf.device-course-cache-acquisition.v1", a.publicId == p.publicId, a.memberScope == member, a.installationScope == installation,
+   a.acquisitionPolicySHA256 == p.acquisitionPolicySHA256, a.associationSourceSHA256 == p.associationSourceSHA256,
+   a.nativeIntegrationCommit == p.nativeIntegrationCommit, a.permissionSHA256 == Self.hash(permissionBytes), Self.sha(a.rawBodySHA256),
+   a.fetchedAt >= p.requestNotBefore, a.fetchedAt < p.requestNotAfter, a.expiresAt == a.fetchedAt + Self.year,
+   a.issuedAt >= a.fetchedAt, a.issuedAt < p.requestNotAfter, a.providerUpdateSequence >= 0,
+   a.representation == p.permittedRepresentation, a.normalizedPayloadBytes == normalized.count, !normalized.isEmpty,
+   normalized.count <= 16_777_216, a.normalizedSHA256 == Self.hash(normalized) else { throw Failure.closed }
+  return a
+ }
+ func commit(permission signed: Signed, access: Signed, signedAcquisition: Signed, normalized: Data) throws {
   mutex.lock(); defer { mutex.unlock() }
   guard !locked else { throw Failure.closed }
-  let p = try permission(signed), now = currentTime(); var s = try state(p.publicId)
+  let p = try permission(signed), a = try acquisition(signedAcquisition, permission: p, signedPermission: signed, normalized: normalized), now = currentTime()
+  var s = try state(p.publicId)
   try authorize(access, id: p.publicId, state: &s, now: now)
-  guard a.publicId == p.publicId, a.policySHA256 == p.acquisitionPolicySHA256, a.associationSHA256 == p.associationSourceSHA256,
-   a.nativeCommit == p.nativeIntegrationCommit, a.fetchedAt >= p.requestNotBefore, a.fetchedAt < p.requestNotAfter,
-   now >= a.fetchedAt, now < p.requestNotAfter, a.providerUpdateSequence == s.minimumUpdateSequence,
-   !a.normalized.isEmpty, a.normalized.count <= 8_388_608 else { throw Failure.closed }
-  // Native normalization adapter must have validated this representation; no JS/raw payload entry point.
+  guard now >= a.issuedAt, now < p.requestNotAfter, a.providerUpdateSequence == s.minimumUpdateSequence else { throw Failure.closed }
   let record = Record(schemaVersion: "soulgolf.course-device-cache-record.v1", publicId: p.publicId, memberScope: member, installationScope: installation,
    acquisitionPolicySHA256: p.acquisitionPolicySHA256, associationSourceSHA256: p.associationSourceSHA256, fetchedAt: a.fetchedAt, expiresAt: a.fetchedAt + Self.year,
-   normalizedSHA256: Self.hash(a.normalized), providerUpdateSequence: a.providerUpdateSequence, representation: p.permittedRepresentation)
-  let bytes = try JSONEncoder().encode(Stored(permission: signed, record: record, normalized: a.normalized))
+   normalizedSHA256: a.normalizedSHA256, providerUpdateSequence: a.providerUpdateSequence, representation: p.permittedRepresentation)
+  let bytes = try JSONEncoder().encode(Stored(permission: signed, acquisition: signedAcquisition, record: record, normalized: normalized))
   guard let sealed = try AES.GCM.seal(bytes, using: key(p.publicId, create: true), authenticating: Data(name(p.publicId).utf8)).combined else { throw Failure.storage }
   var file = try url(p.publicId); try sealed.write(to: file, options: [.atomic, .completeFileProtection])
   try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
@@ -144,14 +154,15 @@ final class SoulGolfDeviceCourseCache {
   try authorize(access, id: publicId, state: &s, now: now)
   let file = try url(publicId); guard FileManager.default.fileExists(atPath: file.path) else { return nil }
   let values = try file.resourceValues(forKeys: [.fileSizeKey, .isSymbolicLinkKey])
-  guard values.isSymbolicLink != true, (values.fileSize ?? Int.max) <= 12_000_000 else { throw Failure.closed }
+  guard values.isSymbolicLink != true, (values.fileSize ?? Int.max) <= 24_000_000 else { throw Failure.closed }
   let sealed = try AES.GCM.SealedBox(combined: Data(contentsOf: file))
   let bytes = try AES.GCM.open(sealed, using: key(publicId, create: false), authenticating: Data(name(publicId).utf8))
   let stored = try JSONDecoder().decode(Stored.self, from: bytes), p = try permission(stored.permission), r = stored.record
-  guard r.schemaVersion == "soulgolf.course-device-cache-record.v1", p.publicId == publicId, r.publicId == p.publicId,
+  let a = try acquisition(stored.acquisition, permission: p, signedPermission: stored.permission, normalized: stored.normalized)
+  guard r.schemaVersion == "soulgolf.course-device-cache-record.v1", r.fetchedAt == a.fetchedAt, r.expiresAt == a.expiresAt, r.providerUpdateSequence == a.providerUpdateSequence, p.publicId == publicId, r.publicId == p.publicId,
    r.memberScope == member, r.installationScope == installation, r.acquisitionPolicySHA256 == p.acquisitionPolicySHA256, r.associationSourceSHA256 == p.associationSourceSHA256,
    r.representation == p.permittedRepresentation, r.fetchedAt >= p.requestNotBefore, r.fetchedAt < p.requestNotAfter,
-   r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 8_388_608 else { throw Failure.closed }
+   r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 16_777_216 else { throw Failure.closed }
   guard now < r.expiresAt, r.providerUpdateSequence == s.minimumUpdateSequence else { try removeFile(publicId); throw Failure.expired }
   return stored.normalized // Native consumer only; NEVER bridge raw data to a logging/debugging/AI channel.
  }
