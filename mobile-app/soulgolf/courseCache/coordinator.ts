@@ -4,7 +4,7 @@
  */
 export type CacheBinding=Readonly<{member:string;device:string;publicId:string;revision:string;parserSHA256:string;nativeCommit:string}>;
 export type CacheContext=Readonly<{binding:CacheBinding;proofUntil:number;subscriptionUntil:number}>;
-export type VerifiedCacheEntry=Readonly<{binding:CacheBinding;handle:string;originalFetchedAt:number;cacheValidUntil:number;subscriptionUntil:number}>;
+export type VerifiedCacheEntry=Readonly<{binding:CacheBinding;handle:string;originalFetchedAt:number;cacheValidUntil:number}>;
 export type CacheResult=Readonly<{status:'hit';entry:VerifiedCacheEntry}|{status:'miss'|'blocked'|'cancelled'}>;
 export interface SecureCourseCachePort {
  /** Both methods must verify the new signed permission and current binding natively.
@@ -13,7 +13,7 @@ export interface SecureCourseCachePort {
  /** Accepts only an opaque native receipt from a newly verified cache-authorized delivery. */
  commit(context:CacheContext,receipt:string):Promise<VerifiedCacheEntry>;
  invalidate(binding:CacheBinding):Promise<void>;
- purgeMember(member:string):Promise<void>;
+ lockMember(member:string):Promise<void>;
 }
 const finite=(n:number)=>Number.isFinite(n)&&n>0;
 export function calendarYearDeadline(fetched:number){
@@ -26,7 +26,7 @@ export function calendarYearDeadline(fetched:number){
 const key=(b:CacheBinding)=>JSON.stringify([b.member,b.device,b.publicId,b.revision,b.parserSHA256,b.nativeCommit]);
 const bindingValid=(b:CacheBinding)=>Object.values(b).every(v=>typeof v==='string'&&v.length>0&&v.length<=256);
 function contextValid(c:CacheContext,now:number){return bindingValid(c.binding)&&finite(c.proofUntil)&&finite(c.subscriptionUntil)&&c.proofUntil>now&&c.subscriptionUntil>now;}
-function entryValid(e:VerifiedCacheEntry,c:CacheContext,now:number){return key(e.binding)===key(c.binding)&&typeof e.handle==='string'&&!!e.handle&&finite(e.originalFetchedAt)&&e.originalFetchedAt<=now&&finite(e.cacheValidUntil)&&finite(e.subscriptionUntil)&&e.cacheValidUntil>now&&e.cacheValidUntil<=calendarYearDeadline(e.originalFetchedAt)&&e.cacheValidUntil<=e.subscriptionUntil&&e.cacheValidUntil<=c.subscriptionUntil;}
+function entryValid(e:VerifiedCacheEntry,c:CacheContext,now:number){return key(e.binding)===key(c.binding)&&typeof e.handle==='string'&&!!e.handle&&finite(e.originalFetchedAt)&&e.originalFetchedAt<=now&&finite(e.cacheValidUntil)&&e.cacheValidUntil>now&&e.cacheValidUntil<=calendarYearDeadline(e.originalFetchedAt);}
 export function createCourseCacheCoordinator(port:SecureCourseCachePort,current:()=>Promise<CacheContext|null>,now=Date.now){
  let generation=0;const pending=new Map<string,Promise<CacheResult>>();
  async function active(expected:CacheContext,g:number){const c=await current();return g===generation&&!!c&&contextValid(c,now())&&key(c.binding)===key(expected.binding)?c:null;}
@@ -57,7 +57,7 @@ export function createCourseCacheCoordinator(port:SecureCourseCachePort,current:
   },
   /** Account/security changes invalidate in-flight restores; no background paid retry. */
   reset(){generation++;pending.clear();},
-  async logout(member:string){generation++;pending.clear();await port.purgeMember(member);},
+  async logout(member:string){generation++;pending.clear();await port.lockMember(member);},
   async invalidate(){generation++;pending.clear();const c=await current();if(c)await port.invalidate(c.binding);},
  };
 }

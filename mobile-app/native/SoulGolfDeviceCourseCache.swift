@@ -1,0 +1,170 @@
+import Foundation
+import Security
+import CryptoKit
+
+// Additive native-only cache. Not exported to JS or mounted by the legacy e66 receiver.
+// The host supplies an independently pinned certificate and authenticated member/device scope.
+// No API, acquisition, background refresh or logging is implemented here.
+final class SoulGolfDeviceCourseCache {
+ enum Failure: Error { case closed, suspended, expired, clock, storage }
+ struct Signed: Codable { let algorithm: String; let payloadBase64: String; let signatureBase64: String }
+ struct Permission: Codable {
+  let schemaVersion, publicId, memberScope, installationScope: String
+  let acquisitionPolicySHA256, associationSourceSHA256, nativeIntegrationCommit: String
+  let sourceClass, endpoint: String
+  let issuedAt, requestNotBefore, requestNotAfter, maximumRetentionMs: Int64
+  let ownerEvidenceRef, termsURL, permittedRepresentation: String
+  let devicePersistence, serverPersistence, deviceBackup, noAITransfer: Bool
+  let paidRequestsAuthorized: Int
+ }
+ struct Access: Codable {
+  let schemaVersion, publicId, memberScope, installationScope: String
+  let sequence, checkedAt, validUntil: Int64
+  let subscriptionActive, accountActive, memberActive: Bool
+ }
+ // Constructed ONLY by a reviewed native delivery/normalization adapter, never JS metadata.
+ struct Acquisition {
+  let publicId, policySHA256, associationSHA256, nativeCommit: String
+  let fetchedAt, providerUpdateSequence: Int64
+  let normalized: Data
+ }
+ struct Record: Codable {
+  let schemaVersion, publicId, memberScope, installationScope: String
+  let acquisitionPolicySHA256, associationSourceSHA256: String
+  let fetchedAt, expiresAt: Int64
+  let normalizedSHA256: String
+  let providerUpdateSequence: Int64
+  let representation: String
+ }
+ private struct Stored: Codable { let permission: Signed; let record: Record; let normalized: Data }
+ private struct State: Codable {
+  var minimumEntitlementSequence: Int64 = 0
+  var minimumUpdateSequence: Int64 = 0
+  var lastTrustedTime: Int64 = 0
+  var terminated = false
+ }
+ static let year: Int64 = 31_536_000_000
+ private let ca: SecCertificate, member: String, installation: String, directory: URL, service: String
+ private static let sharedMutex = NSLock()
+ private let mutex = SoulGolfDeviceCourseCache.sharedMutex
+ private var locked = false
+ private let currentTime: () -> Int64
+ init(ca: SecCertificate, member: String, installation: String, directory: URL, keychainService: String, now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) throws {
+  guard Self.id(member), Self.id(installation), directory.isFileURL, !keychainService.isEmpty else { throw Failure.closed }
+  self.ca = ca; self.member = member; self.installation = installation; self.directory = directory; self.service = keychainService; self.currentTime = now
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete, .posixPermissions: 0o700])
+  var root = directory; var values = URLResourceValues(); values.isExcludedFromBackup = true; try root.setResourceValues(values)
+ }
+ private static func id(_ value: String) -> Bool { value.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil }
+ private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+ private static func sha(_ value: String) -> Bool { value.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
+ private func name(_ publicId: String) throws -> String {
+  guard Self.id(publicId) else { throw Failure.closed }
+  return Self.hash(Data([member, installation, publicId].joined(separator: "\n").utf8))
+ }
+ private func url(_ id: String) throws -> URL { directory.appendingPathComponent(try name(id)).appendingPathExtension("sealed") }
+ private func query(_ account: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account, kSecAttrSynchronizable as String: false] }
+ private func readKeychain(_ account: String) throws -> Data? {
+  var q = query(account); q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+  var result: CFTypeRef?; let status = SecItemCopyMatching(q as CFDictionary, &result)
+  if status == errSecItemNotFound { return nil }
+  guard status == errSecSuccess, let data = result as? Data else { throw Failure.storage }; return data
+ }
+ private func writeKeychain(_ data: Data, _ account: String) throws {
+  let attributes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+  let status = SecItemUpdate(query(account) as CFDictionary, attributes as CFDictionary)
+  if status == errSecItemNotFound { guard SecItemAdd(query(account).merging(attributes) { _, b in b } as CFDictionary, nil) == errSecSuccess else { throw Failure.storage } }
+  else if status != errSecSuccess { throw Failure.storage }
+ }
+ private func key(_ id: String, create: Bool) throws -> SymmetricKey {
+  let account = "key-" + (try name(id))
+  if let data = try readKeychain(account) { guard data.count == 32 else { throw Failure.storage }; return SymmetricKey(data: data) }
+  guard create else { throw Failure.storage }; let key = SymmetricKey(size: .bits256)
+  try writeKeychain(key.withUnsafeBytes { Data($0) }, account); return key
+ }
+ private func state(_ id: String) throws -> State {
+  guard let bytes = try readKeychain("state-" + name(id)) else { return State() }
+  return try JSONDecoder().decode(State.self, from: bytes)
+ }
+ private func save(_ value: State, _ id: String) throws { try writeKeychain(JSONEncoder().encode(value), "state-" + name(id)) }
+ private func verify<T: Decodable>(_ signed: Signed, _: T.Type) throws -> T {
+  guard signed.algorithm == "ECDSA-SHA256", signed.payloadBase64.count <= 32768, signed.signatureBase64.count <= 256,
+   let data = Data(base64Encoded: signed.payloadBase64), data.count <= 16384, let signature = Data(base64Encoded: signed.signatureBase64),
+   let key = SecCertificateCopyKey(ca), SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, data as CFData, signature as CFData, nil) else { throw Failure.closed }
+  return try JSONDecoder().decode(T.self, from: data)
+ }
+ private func permission(_ signed: Signed) throws -> Permission {
+  let p = try verify(signed, Permission.self)
+  guard p.schemaVersion == "soulgolf.device-course-cache-permission.v1", Self.id(p.publicId), p.memberScope == member, p.installationScope == installation,
+   Self.sha(p.acquisitionPolicySHA256), Self.sha(p.associationSourceSHA256), p.nativeIntegrationCommit.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil,
+   p.sourceClass == "STRACKA_INTERNAL", p.endpoint == "/courses/getCourseGroupDetail", p.issuedAt >= 0, p.requestNotBefore >= p.issuedAt,
+   p.requestNotAfter > p.requestNotBefore, p.requestNotAfter - p.requestNotBefore <= 1_800_000, p.requestNotAfter <= 9_007_199_254_740_991 - Self.year,
+   p.maximumRetentionMs == Self.year, p.ownerEvidenceRef == "OWNER-DEVICE-CACHE-SECTION1-20261119", p.termsURL == "https://golfintelligence.com/terms-of-use/",
+   p.permittedRepresentation == "soulgolf.complete-course-normalized.v1", p.devicePersistence, !p.serverPersistence, !p.deviceBackup, p.noAITransfer, p.paidRequestsAuthorized == 0 else { throw Failure.closed }
+  return p
+ }
+ private func authorize(_ signed: Signed, id: String, state: inout State, now: Int64) throws {
+  guard now >= state.lastTrustedTime else { throw Failure.clock }
+  guard !state.terminated else { throw Failure.closed }
+  let a = try verify(signed, Access.self)
+  guard a.schemaVersion == "soulgolf.course-cache-access.v1", a.publicId == id, a.memberScope == member, a.installationScope == installation,
+   a.sequence >= state.minimumEntitlementSequence, a.sequence >= 0, a.checkedAt >= 0, a.checkedAt <= now, a.validUntil > a.checkedAt else { throw Failure.closed }
+  state.minimumEntitlementSequence = a.sequence; state.lastTrustedTime = now
+  if !a.subscriptionActive || !a.accountActive || !a.memberActive {
+   state.terminated = true; try save(state, id); try removeFile(id); throw Failure.closed
+  }
+  try save(state, id)
+  // An expired active proof suspends reading; it does not delete retained data.
+  guard a.validUntil > now else { throw Failure.suspended }
+ }
+ private func removeFile(_ id: String) throws { let file = try url(id); if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) } }
+ func commit(permission signed: Signed, access: Signed, acquisition a: Acquisition) throws {
+  mutex.lock(); defer { mutex.unlock() }
+  guard !locked else { throw Failure.closed }
+  let p = try permission(signed), now = currentTime(); var s = try state(p.publicId)
+  try authorize(access, id: p.publicId, state: &s, now: now)
+  guard a.publicId == p.publicId, a.policySHA256 == p.acquisitionPolicySHA256, a.associationSHA256 == p.associationSourceSHA256,
+   a.nativeCommit == p.nativeIntegrationCommit, a.fetchedAt >= p.requestNotBefore, a.fetchedAt < p.requestNotAfter,
+   now >= a.fetchedAt, now < p.requestNotAfter, a.providerUpdateSequence == s.minimumUpdateSequence,
+   !a.normalized.isEmpty, a.normalized.count <= 8_388_608 else { throw Failure.closed }
+  // Native normalization adapter must have validated this representation; no JS/raw payload entry point.
+  let record = Record(schemaVersion: "soulgolf.course-device-cache-record.v1", publicId: p.publicId, memberScope: member, installationScope: installation,
+   acquisitionPolicySHA256: p.acquisitionPolicySHA256, associationSourceSHA256: p.associationSourceSHA256, fetchedAt: a.fetchedAt, expiresAt: a.fetchedAt + Self.year,
+   normalizedSHA256: Self.hash(a.normalized), providerUpdateSequence: a.providerUpdateSequence, representation: p.permittedRepresentation)
+  let bytes = try JSONEncoder().encode(Stored(permission: signed, record: record, normalized: a.normalized))
+  guard let sealed = try AES.GCM.seal(bytes, using: key(p.publicId, create: true), authenticating: Data(name(p.publicId).utf8)).combined else { throw Failure.storage }
+  var file = try url(p.publicId); try sealed.write(to: file, options: [.atomic, .completeFileProtection])
+  try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+  var values = URLResourceValues(); values.isExcludedFromBackup = true; try file.setResourceValues(values)
+ }
+ func restore(publicId: String, access: Signed) throws -> Data? {
+  mutex.lock(); defer { mutex.unlock() }
+  guard !locked else { throw Failure.closed }
+  var s = try state(publicId); let now = currentTime()
+  try authorize(access, id: publicId, state: &s, now: now)
+  let file = try url(publicId); guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+  let values = try file.resourceValues(forKeys: [.fileSizeKey, .isSymbolicLinkKey])
+  guard values.isSymbolicLink != true, (values.fileSize ?? Int.max) <= 12_000_000 else { throw Failure.closed }
+  let sealed = try AES.GCM.SealedBox(combined: Data(contentsOf: file))
+  let bytes = try AES.GCM.open(sealed, using: key(publicId, create: false), authenticating: Data(name(publicId).utf8))
+  let stored = try JSONDecoder().decode(Stored.self, from: bytes), p = try permission(stored.permission), r = stored.record
+  guard r.schemaVersion == "soulgolf.course-device-cache-record.v1", p.publicId == publicId, r.publicId == p.publicId,
+   r.memberScope == member, r.installationScope == installation, r.acquisitionPolicySHA256 == p.acquisitionPolicySHA256, r.associationSourceSHA256 == p.associationSourceSHA256,
+   r.representation == p.permittedRepresentation, r.fetchedAt >= p.requestNotBefore, r.fetchedAt < p.requestNotAfter,
+   r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 8_388_608 else { throw Failure.closed }
+  guard now < r.expiresAt, r.providerUpdateSequence == s.minimumUpdateSequence else { try removeFile(publicId); throw Failure.expired }
+  return stored.normalized // Native consumer only; NEVER bridge raw data to a logging/debugging/AI channel.
+ }
+ // Called only after independently authenticated provider-update status; never an arbitrary JS sequence.
+ func providerUpdated(publicId: String, sequence: Int64) throws {
+  mutex.lock(); defer { mutex.unlock() }; var s = try state(publicId)
+  guard sequence > s.minimumUpdateSequence else { throw Failure.closed }
+  s.minimumUpdateSequence = sequence; try save(s, publicId); try removeFile(publicId)
+ }
+ func logout() {
+  mutex.lock(); defer { mutex.unlock() }; locked = true
+  // Retain the encrypted member partition; destroy its consumer/RAM in the host.
+  // A new authenticated native host instance is required to resume reads.
+  // Monotonic state survives logout: old proofs or update revisions cannot be replayed.
+ }
+}
