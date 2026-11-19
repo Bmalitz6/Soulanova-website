@@ -46,7 +46,7 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
 export function withDeviceCacheReceive(bridge:CompleteNativeBridge,host:GPSHost):CompleteNativeBridge{
  if(bridge.deviceCourseCacheVersion!=='soulgolf.device-course-cache.v1'||!bridge.deviceCacheCommit||!bridge.deviceCacheOpen||!bridge.deviceCacheClear||!bridge.deviceCacheSelect)return bridge;
  const client=nativeCacheClient(bridge as CompleteNativeBridge&NativeDeviceCourseCacheBridge,host);
- return{...bridge,async completeCourseReceive(config){const value=await bridge.completeCourseReceive(config);
+ return{...bridge,supportedCompleteCourseDiscoveryProviders:bridge.supportedCompleteCourseDiscoveryProviders,async completeCourseReceive(config){const value=await bridge.completeCourseReceive(config);
   if(value.deviceCacheAcquisition&&Object.hasOwn(reviewedCourses,value.policy.publicId)){
    const bytes=utf8Bytes(value.body);try{const decoded=decodeGPSBytes(bytes),review=reviewedCourses[value.policy.publicId as keyof typeof reviewedCourses],sourceGPS=decoded.representation==='compressed-data'?decoded.items:decoded.root.gpsItems;
     const normalized=normalizeCompleteCourse(decoded.root,Array.isArray(sourceGPS)?sourceGPS:null,{expectedPublicId:value.policy.publicId,bounds:review.bounds});
