@@ -14,7 +14,7 @@ async function requestNearbyPermission(){
  return permission;
 }
 export function createNativeNearbyLocation(verify:()=>Promise<unknown>,current:()=>boolean){
- return createNearbyLocation({verify,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:async()=>{const recent=await Location.getLastKnownPositionAsync({maxAge:30000,requiredAccuracy:250}).catch(()=>null);return recent?{...recent,discoverySource:'last-known' as const}:{...await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),discoverySource:'current' as const};}});
+ return createNearbyLocation({verify,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:async()=>{const recent=await Location.getLastKnownPositionAsync({maxAge:30000,requiredAccuracy:1000}).catch(()=>null);return recent?{...recent,discoverySource:'last-known' as const}:{...await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),discoverySource:'current' as const};}});
 }
 
 // Same shared lease and existing foreground permission flow, stricter fresh-fix acceptance for ranges.

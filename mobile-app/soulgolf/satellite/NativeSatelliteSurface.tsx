@@ -1,21 +1,29 @@
-import React,{useEffect,useMemo,useRef} from 'react';
-import {View,Text} from 'react-native';
+import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {View,Text,useWindowDimensions} from 'react-native';
+import Svg,{Circle,Line} from 'react-native-svg';
 import type {MapPoint,SatelliteCamera} from './model';
 import {createMapControls,type SatelliteControls,type MapPort} from './mapControls';
+import {placeCallouts,type ScreenPoint} from './calloutLayout';
 import {editorialFont} from '../canonical/src/components/ui';
 import {golfPremium as p} from './premiumTheme';
 export type MapLabel={key:string;point:MapPoint;label:string;yards?:number;rows?:readonly {label:string;yards?:number}[]};
+const rows=(label:MapLabel)=>label.rows??(label.yards===undefined?[]:[{label:'To',yards:label.yards}]);
+function Label({label}:{label:MapLabel}){return <View style={{backgroundColor:p.surface,borderColor:p.goldBorder,borderWidth:1,borderRadius:10,overflow:'hidden'}}><Text maxFontSizeMultiplier={1.3} style={{backgroundColor:p.forest,color:p.surface,fontFamily:editorialFont,fontSize:14,fontWeight:'700',paddingHorizontal:7,paddingVertical:3,textAlign:'center'}}>{label.label}</Text>{rows(label).map((row,i)=><View key={row.label} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:7,paddingHorizontal:8,paddingVertical:1,backgroundColor:i===1?'#E6EDCD':p.surface}}><Text maxFontSizeMultiplier={1.3} style={{fontFamily:editorialFont,color:p.forest,fontSize:12}}>{row.label}</Text><Text maxFontSizeMultiplier={1.3} style={{fontFamily:editorialFont,color:p.forest,fontWeight:'700',fontSize:20}}>{row.yards===undefined?'—':Math.round(row.yards)}</Text></View>)}</View>;}
 export function NativeSatelliteSurface({camera,chains=[],height,width,onReady=()=>{},onMapLayout=()=>{},interactive=true,labels=[],position=null,onControls}:{camera:SatelliteCamera;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;interactive?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;onControls?:(controls:SatelliteControls|null)=>void}){
- // Uses the existing installed official SDK. Never snapshots, downloads or exports imagery.
+ // Official installed SDK imagery only. No snapshots, downloaded tiles or custom imagery cache.
  // eslint-disable-next-line @typescript-eslint/no-require-imports
  const sdk=useMemo(()=>require('react-native-maps') as typeof import('react-native-maps'),[]),MapView=sdk.default,Polyline=sdk.Polyline,Marker=sdk.Marker;
- const view=useRef<MapPort|null>(null);
+ const view=useRef<(MapPort&{pointForCoordinate?:(p:MapPoint)=>Promise<ScreenPoint>})|null>(null),revision=useRef(0),[anchors,setAnchors]=useState<ReturnType<typeof placeCallouts>>([]),{fontScale}=useWindowDimensions();
+ const updateCallouts=useCallback(async()=>{const port=view.current,seq=++revision.current;if(!port?.pointForCoordinate||!labels.length){setAnchors([]);return;}try{const scale=Math.min(1.3,Math.max(1,fontScale));const points=await Promise.all(labels.slice(0,12).map(async label=>({key:label.key,point:await port.pointForCoordinate!(label.point),width:98*scale,height:(24+rows(label).length*24)*scale})));if(view.current===port&&seq===revision.current)setAnchors(placeCallouts(points,width,height));}catch{if(seq===revision.current)setAnchors([]);}},[labels,width,height,fontScale]);
  useEffect(()=>{onControls?.(createMapControls(()=>view.current,camera));return()=>{onControls?.(null);};},[camera,onControls]);
- return <MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onMapReady={onReady} onLayout={onMapLayout}
+ useEffect(()=>{const pending=revision;void updateCallouts();return()=>{pending.current++;};},[updateCallouts]);
+ return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onMapReady={()=>{onReady();void updateCallouts();}} onLayout={onMapLayout} onRegionChangeComplete={()=>{void updateCallouts();}}
   showsUserLocation={false} showsMyLocationButton={false} showsCompass={interactive} showsScale={interactive} toolbarEnabled={false}
   pitchEnabled={false} rotateEnabled={interactive} scrollEnabled={interactive} zoomEnabled={interactive} mapPadding={{top:12,left:12,right:12,bottom:12}}>
-  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={2} strokeColor={c.kind==='WaterTrace'?'#9AD8FF':c.kind==='BunkerTrace'?'#FFF0B0':'#EDFAEC'}/>)}
-  {labels.map(label=><Marker key={label.key} coordinate={{...label.point}} anchor={{x:0.5,y:1}} accessibilityLabel={label.label}><View style={{alignItems:'center'}}><View style={{minWidth:90,backgroundColor:p.surface,borderColor:p.goldBorder,borderWidth:1.5,borderRadius:12,overflow:'hidden'}}><Text style={{backgroundColor:p.forest,color:p.surface,fontFamily:editorialFont,fontSize:16,fontWeight:'700',paddingHorizontal:9,paddingVertical:4,textAlign:'center'}}>{label.label}</Text>{(label.rows??(label.yards===undefined?[]:[{label:'To',yards:label.yards}])).map((row,i)=><View key={row.label} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12,paddingHorizontal:10,paddingVertical:3,backgroundColor:i===1?'#E6EDCD':p.surface}}><Text style={{fontFamily:editorialFont,color:p.forest,fontSize:14}}>{row.label}</Text><Text style={{fontFamily:editorialFont,color:p.forest,fontWeight:'700',fontSize:22}}>{row.yards===undefined?'—':Math.round(row.yards)}</Text></View>)}</View><View style={{width:2,height:9,backgroundColor:p.surface}}/><View style={{width:5,height:5,borderRadius:3,backgroundColor:p.surface}}/></View></Marker>)}
+  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={c.kind==='OSMPlayingPath'?3:2} strokeColor={c.kind==='OSMPlayingPath'?'#EAD090B0':c.kind==='WaterTrace'?'#9AD8FF':c.kind==='BunkerTrace'?'#FFF0B0':'#EDFAEC'}/>)}
+  {!anchors.length&&labels.map(label=><Marker key={label.key} coordinate={{...label.point}} anchor={{x:.5,y:1}} accessibilityLabel={label.label}><View style={{minWidth:98}}><Label label={label}/></View></Marker>)}
   {position&&<Marker key="golfer" coordinate={{...position}} title="Your GPS position" accessibilityLabel="Your GPS position"><View style={{width:18,height:18,borderRadius:9,backgroundColor:'#2779D6',borderColor:'#FFFFFF',borderWidth:3}}/></Marker>}
- </MapView>;
+ </MapView>
+ {!!anchors.length&&<View pointerEvents="none" style={{position:'absolute',top:0,left:0,width,height}}><Svg width={width} height={height} style={{position:'absolute'}}>{anchors.map(a=><React.Fragment key={a.key}><Line x1={a.point.x} y1={a.point.y} x2={a.leader.x} y2={a.leader.y} stroke="#FAF4DD" strokeWidth={1.5}/><Circle cx={a.point.x} cy={a.point.y} r={3} fill="#FFFBEF"/></React.Fragment>)}</Svg>{anchors.map(a=>{const label=labels.find(l=>l.key===a.key);return label?<View key={a.key} accessibilityLabel={label.label} style={{position:'absolute',left:a.box.x,top:a.box.y,width:a.box.width}}><Label label={label}/></View>:null;})}</View>}
+ </View>;
 }

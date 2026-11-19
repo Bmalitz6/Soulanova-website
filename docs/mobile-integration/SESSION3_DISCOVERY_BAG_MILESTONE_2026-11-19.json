@@ -1,0 +1,34 @@
+{
+  "implementationCommit": "6ef14ac69ed41f6ff33e8d29ee40537409202e64",
+  "deliveryCommit": "20006ba7fc388b9807c91eec0678f9e6f3d358db",
+  "port": 8086,
+  "PID": 30564,
+  "HTTP": 200,
+  "bundleSHA256": "9e5d3284142cc531dcd9fedf6f4ca910c8483a6abdea4c3d60e8c06120aa70f4",
+  "markers": {
+    "Known courses": true,
+    "distance unconfirmed": true,
+    "searchRetryAt": true,
+    "owner-osm-layout": true,
+    "Recent public listing": true
+  },
+  "tests": 691,
+  "nativeInstallation": "UNCHANGED",
+  "STRACKARequests": 0,
+  "cloudBagDelivered": false,
+  "timestamp": "2026-11-19T15:41:30.424111+00:00",
+  "canonicalBaseSHA256": "a9553b887480a9f852f6af52371c504ef880e8384a1f39b11a1ae5aede467cbb",
+  "sourceCandidateTests": 701,
+  "runtimeTests": {
+    "pass": 691,
+    "total": 692,
+    "failure": "pre-existing ignored Pods Manifest.lock differs from tracked Podfile.lock"
+  },
+  "bagCommit": "1a15a26",
+  "bagSQLSHA256": "574a82681d6ce742e10fb35d11bedde46008ab36d7121d2eeccb9a143ae93dd9",
+  "bagStatus": "IMPLEMENTED_NOT_DEPLOYED",
+  "productionChanges": false,
+  "databaseChanges": false,
+  "canonicalStatus": "PENDING_SHARED_LOCK",
+  "pendingPath": "/Users/bob/Documents/Soulanova/Soulanova-Session3-Premium-Map-Renderer-2026-11-18/docs/handoff/pending/SESSION-3-20261119T154130Z-discovery-and-member-bag.md"
+}
