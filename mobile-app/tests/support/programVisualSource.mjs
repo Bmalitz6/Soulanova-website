@@ -18,7 +18,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   if(id==='pako')return{Inflate:class{constructor(){deny();}}};
   if(id==='expo-constants')return{__esModule:true,default:{expoConfig:{extra:{}}}};
   if(id==='react-native-maps')return{__esModule:true,default:'NativeGoogleMap',Polygon:'NativeGooglePolygon',Polyline:'NativeGooglePolyline',Marker:'NativeGoogleMarker',PROVIDER_GOOGLE:'google'};
-  if(id==='react-native-svg')return{__esModule:true,default:'svg',Image:'image',LinearGradient:'linearGradient',Stop:'stop',Path:'path',Polyline:'polyline',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',Pattern:'pattern',ClipPath:'clipPath',G:'g'};
+  if(id==='react-native-svg')return{__esModule:true,default:'svg',Image:'image',RadialGradient:'radialGradient',LinearGradient:'linearGradient',Stop:'stop',Path:'path',Polyline:'polyline',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',Pattern:'pattern',ClipPath:'clipPath',G:'g'};
   if(id==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:deny,setItem:deny,removeItem:deny}};
   if(id==='expo-video')return{VideoView:'VideoView',VideoAirPlayButton:'VideoAirPlayButton',useVideoPlayer:(_src,configure)=>{const p={...player};configure?.(p);return p;}};
   if(id==='expo-audio')return{useAudioPlayer:()=>({...player}),useAudioPlayerStatus:()=>({currentTime:0,duration:0,isLoaded:false,isBuffering:false,playing:false}),setAudioModeAsync:deny};
