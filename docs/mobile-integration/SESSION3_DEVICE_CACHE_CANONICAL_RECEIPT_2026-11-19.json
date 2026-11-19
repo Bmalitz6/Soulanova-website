@@ -1,0 +1,17 @@
+{
+  "session": 3,
+  "timestamp": "2026-11-19T21:27:22.260285+00:00",
+  "implementationCommit": "910b4a7",
+  "deliveryCommit": "910b4a7",
+  "documentationCommit": "3565199",
+  "nativeBuildSource": "e66c35878affb4c0843143abc8e6b0d3a66ce3c1",
+  "nativeInstallation": "PASS_IN_PLACE_ACTUAL_V3_CAPABILITY",
+  "screenshots": "ACTUAL_GEOGRAPHIC_HOLE1_PHYSICAL_REVIEW_PENDING",
+  "tests": 759,
+  "STRACKARequests": 0,
+  "cacheNativeInstallation": "SOURCE_MOUNTED_NOT_BUILT_OR_INSTALLED",
+  "canonicalStatus": "INCORPORATED_HASH_VERIFIED",
+  "canonicalBaseSHA256": "3eb341db27712a1b553b5a0c97f0540f6f96bd1d5cf999326de100dd0278fd76",
+  "canonicalSHA256": "770c9046f4a39e6b94453ad9e43d3bcf450af830619f4ba81c6fc09936cd3b1f",
+  "lockInodePreserved": true
+}
