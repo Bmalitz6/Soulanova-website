@@ -6,26 +6,27 @@ export type CourseEvent={stage:'receive-start'|'received'|'accepted'|'attached'|
 export type CourseMapSession={recordEvent?:(event:CourseEvent)=>void;session:OutlineSession;complete?:CompleteCourseSession&{readHole?:(n:number)=>import('../completeCourse/session').CompleteHoleView|null};readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean}>;
 export interface CourseGeometryGateway{customerReceive?:boolean;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
-export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searched:boolean;message:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;courseOutcomes:Readonly<Record<string,string>>}>;
+export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searched:boolean;message:string;searchError:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;courseOutcomes:Readonly<Record<string,string>>}>;
 // UI owns no course IDs, provider credentials or grants. Native must bind discovery -> protected policy.
-export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway}){
+export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway;nearbyPermitted?:()=>Promise<boolean>}){
  let selectedIdentity:string|null=null;
  const identity=(course:DiscoveryCourse)=>JSON.stringify([options.member,course.source,course.key,typeof course.course?.id,course.course?.id??null]);
+ let autoNearbyAttempted=false;
  let disposed=false,generation=0,request:AbortController|null=null;const used=new Set<string>(),listeners=new Set<()=>void>();
- let state:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'',selected:null,map:null,courseOutcomes:{}});
+ let state:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'',searchError:'',selected:null,map:null,courseOutcomes:{}});
  const current=()=>!disposed&&options.currentMember()===options.member;
  const update=(patch:Partial<CourseFlowSnapshot>)=>{state=Object.freeze({...state,...patch});for(const fn of listeners)fn();};
  const clearMap=(reason:CourseEvent['reason']='course-change')=>{state.map?.recordEvent?.({stage:'clear',reason});state.map?.dispose();options.geometry.clear();};
  const verify=async()=>{if(!current()||!options.foreground())throw Error('Sign in and return to SoulGolf.');await options.verify();if(!current()||!options.foreground())throw Error('Member or app state changed.');};
  const search=async(nearby:boolean)=>{
-  if(state.busy||!current())return false;const revision=++generation;request?.abort();const controller=new AbortController();request=controller;update({busy:true,message:''});
+  if(state.busy||!current())return false;const revision=++generation;request?.abort();const controller=new AbortController();request=controller;update({busy:true,message:'',searchError:''});
   try{await verify();const filters={...state.filters};const result=nearby?await(async()=>{if(!options.provider.searchNearby)throw Error('Nearby discovery unavailable. Use city or ZIP.');const origin=await options.nearby(controller.signal);await verify();return options.provider.searchNearby(filters,origin,controller.signal);})():await options.provider.search(filters,controller.signal);
    await verify();if(revision!==generation||controller.signal.aborted)return false;update({results:result.courses,view:'results',searched:true,message:result.note});return true;
-  }catch(e){if(current()&&revision===generation&&!controller.signal.aborted)update({searched:true,message:e instanceof Error?e.message:'Course search unavailable.'});return false;}finally{if(current()&&revision===generation)update({busy:false});}
+  }catch(e){if(current()&&revision===generation&&!controller.signal.aborted)update({searched:true,message:'',searchError:e instanceof Error?e.message:'Course search unavailable.'});return false;}finally{if(current()&&revision===generation)update({busy:false});}
  };
- const locked:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'Sign in to continue.',selected:null,map:null,courseOutcomes:{}});
+ const locked:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'Sign in to continue.',searchError:'',selected:null,map:null,courseOutcomes:{}});
  return {getSnapshot:()=>!disposed&&options.currentMember()===options.member?state:locked,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
-  edit(patch:Partial<Pick<TeeFilters,'location'|'courseName'|'radiusMiles'>>){if(state.busy)return;update({filters:{...state.filters,...patch}});},searchNearby:()=>search(true),searchPlace:()=>search(false),
+  edit(patch:Partial<Pick<TeeFilters,'location'|'courseName'|'radiusMiles'>>){if(state.busy)return;update({filters:{...state.filters,...patch}});},browseVerifiedDirectory(){if(!current()||state.busy)return;const result=options.provider.directory();update({results:result.courses,view:'results',searched:true,searchError:'',message:result.note});},async searchNearbyIfPermitted(){if(autoNearbyAttempted||state.searched||state.busy||!current()||!options.foreground()||!options.nearbyPermitted)return false;autoNearbyAttempted=true;try{if(!await options.nearbyPermitted()||!current()||!options.foreground()||state.searched||state.busy)return false;return search(true);}catch{return false;}},searchNearby:()=>search(true),searchPlace:()=>search(false),
   async preview(course:DiscoveryCourse){
    if(state.busy||!current()||!state.results.includes(course))return false;
    const revision=++generation;try{await verify();if(revision!==generation)return false;
@@ -57,7 +58,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
   async visibility(next:'active'|'inactive'){if(next==='inactive'){update({hidden:true});return options.geometry.visibility?.(next)??true;}const ok=await(options.geometry.visibility?.(next)??Promise.resolve(true));if(current())update({hidden:!ok,message:ok?state.message: 'Course authorization is unavailable. Return to nearby results.'});return ok;},
   leave(){generation++;request?.abort();clearMap('host-exit');update({view:'results',hidden:false,map:null,busy:false,message:'Course session ended. Nearby results are retained.'});},
   background(){generation++;request?.abort();clearMap('background');update({hidden:false,map:null,busy:false,message:'Course session cleared when the app entered the background.'});},
-  invalidate(){generation++;request?.abort();clearMap('logout');selectedIdentity=null;update({map:null,results:[],selected:null,busy:false,courseOutcomes:{},message:'Member session changed. Sign in to continue.'});},
+  invalidate(){generation++;request?.abort();clearMap('logout');selectedIdentity=null;update({map:null,results:[],selected:null,busy:false,courseOutcomes:{},searchError:'',message:'Member session changed. Sign in to continue.'});},
   dispose(){if(disposed)return;disposed=true;generation++;request?.abort();clearMap('host-exit');options.geometry.dispose();listeners.clear();state=Object.freeze({...state,map:null,results:[],selected:null,busy:false,courseOutcomes:{}});},
  };
 }

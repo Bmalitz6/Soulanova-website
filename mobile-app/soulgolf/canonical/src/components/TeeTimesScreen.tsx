@@ -33,7 +33,7 @@ export function TeeTimesScreen({session,onChange,provider,canUseCourse,onUseCour
  {session.loading&&<Text accessibilityRole="progressbar">Finding courses…</Text>}
  {!!session.error&&<Text accessibilityRole="alert" style={s.error}>{session.error}</Text>}
  {!!session.notice&&<Note>{session.notice}</Note>}
- {session.searched&&!session.loading&&!session.courses.length&&<View testID="tee-empty"><Text style={s.label}>No matching courses found in this result page.</Text><Note>Try another ZIP/course name, widen the radius, load another page, or browse the limited verified local directory. This does not mean tee times are sold out.</Note></View>}
+ {session.searched&&!session.loading&&!session.error&&!session.courses.length&&<View testID="tee-empty"><Text style={s.label}>No matching courses found in this result page.</Text><Note>Try another ZIP/course name, widen the radius, load another page, or browse the limited verified local directory. This does not mean tee times are sold out.</Note></View>}
  {session.courses.map(c=><Card key={c.key} testID={`tee-result-${c.key}`} style={{padding:12,gap:8}}>
  <Text accessibilityRole="header" style={{fontSize:17,lineHeight:22,fontWeight:'700',color:colors.forest}}>{c.name}</Text>
  <Text style={{fontSize:12,color:colors.muted}}>{c.city||'Location unconfirmed'}{c.state?`, ${c.state}`:''} · {typeof c.distanceMiles==='number'&&Number.isFinite(c.distanceMiles)&&c.distanceMiles>=0?`${c.distanceMiles.toFixed(1)} mi · approx. straight-line`:'Distance unavailable'}</Text>

@@ -36,6 +36,7 @@ test('G10 component source renders unfilled Polyline only with explicit fixture/
 test('G11 legacy programs and Watch/location remain unchanged outside explicit course-entry seams',()=>{for(const file of ['App.tsx','soulgolf/SoulGolfHostScreen.tsx','soulgolf/OwnerCourseDelivery.tsx','soulgolf/realCourseOutline.ts','soulgolf/DeliveredCourseView.tsx','soulgolf/DeliveredCourseExplorer.tsx','soulgolf/permittedWatchRound.ts']){let current=fs.readFileSync(file,'utf8');if(file==='soulgolf/SoulGolfHostScreen.tsx')current=current
  .replace(/^import .+ from '\.\/memberCourses\/[^']+';\n/gm,'')
  .replace("import {createCompleteGateway,type CompleteNativeBridge} from './completeCourse/nativeGateway';\n",'')
+ .replace('createNativeNearbyLocation,createNativeCourseFix,nearbyLocationAlreadyPermitted','createNativeNearbyLocation')
  .replace('createNativeNearbyLocation,createNativeCourseFix','createNativeNearbyLocation')
  .replace('AppState, NativeModules, Platform, Pressable','AppState, Pressable')
  .replace(/^  const memberCourseRef=.*\n/m,'')

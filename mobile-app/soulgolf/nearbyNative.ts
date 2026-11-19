@@ -21,3 +21,6 @@ export function createNativeNearbyLocation(verify:()=>Promise<unknown>,current:(
 export function createNativeCourseFix(verify:()=>Promise<unknown>,current:()=>boolean){
  return createCourseFix({verify,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:()=>Location.getCurrentPositionAsync({accuracy:Location.Accuracy.High})});
 }
+
+// Read-only permission check: automatic discovery must never open an OS prompt.
+export async function nearbyLocationAlreadyPermitted(){return (await Location.getForegroundPermissionsAsync()).granted===true;}

@@ -69,13 +69,13 @@ export class OpenGolfProvider implements CourseProvider {
   private base: string;
   private facts = new Map<string,{course:Course;at:number}>();
   constructor(fetcher: typeof fetch = fetch, base = 'https://api.opengolfapi.org') { this.fetcher = fetcher; this.base = base; }
-  private async get(path: string, signal?: AbortSignal): Promise<unknown> {
+  private async get(path: string, signal?: AbortSignal, timeoutMs=12000): Promise<unknown> {
     if (Date.now() < this.cooldown) throw new ProviderError('OpenGolfAPI rate limit. Wait before trying again.', 429, this.cooldown);
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     if (signal?.aborted) controller.abort();
     signal?.addEventListener('abort', onAbort);
-    const timer = setTimeout(() => controller.abort(), 12000);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await this.fetcher(this.base + path, { cache:'no-store', signal: controller.signal, headers: { Accept: 'application/json' } });
       if (response.status === 429) {
@@ -85,11 +85,12 @@ export class OpenGolfProvider implements CourseProvider {
         throw new ProviderError('OpenGolfAPI rate limit. Please wait and retry.', 429, this.cooldown);
       }
       if (!response.ok) throw new ProviderError(response.status === 404 ? 'Course or geometry is unavailable.' : response.status === 401 || response.status === 403 ? 'This data needs provider access approval. No paid access has been enabled.' : `OpenGolfAPI is unavailable (HTTP ${response.status}). Try again later.`, response.status);
-      return await response.json();
+      try{return await response.json();}catch{throw new ProviderError('OpenGolfAPI returned an unreadable response. Try again later.',502);}
     } catch (error) {
       if (error instanceof ProviderError) throw error;
       if (signal?.aborted) throw new ProviderError('Search cancelled.');
-      throw new ProviderError('Cannot reach OpenGolfAPI. Check connectivity or retry later. DEMO is available separately.');
+      if(controller.signal.aborted)throw new ProviderError('OpenGolfAPI search timed out. No results were confirmed. Try again later.',408);
+      throw new ProviderError('Cannot reach OpenGolfAPI. No results were confirmed. Check connectivity or try again later.');
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
   }
   async search(input: SearchInput & {radiusMiles?:5|10|25|50}, signal?: AbortSignal): Promise<SearchResult> {
@@ -106,7 +107,7 @@ export class OpenGolfProvider implements CourseProvider {
       params.set('radius_mi', String(radius));
     }
     // City is not a documented API query. Filter each state/name page honestly, with an explicit Load More affordance.
-    const raw = object(await this.get('/api/v1/courses/search?' + params, signal));
+    const raw = object(await this.get('/api/v1/courses/search?' + params, signal,25000));
     if (!Array.isArray(raw.courses)) throw new ProviderError('Search returned an unsupported format.');
     const parsed = raw.courses.map(normalizeCourse).map(c => input.near ? { ...c, discoveryOrigin: input.near } : c);
     const courses = input.city?.trim() ? parsed.filter(c => c.city.toLowerCase().includes(input.city!.trim().toLowerCase())) : parsed;
