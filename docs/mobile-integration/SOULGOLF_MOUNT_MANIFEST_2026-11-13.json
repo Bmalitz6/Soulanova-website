@@ -613,7 +613,7 @@
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/browser.ts",
-      "sha256": "2d9466d6d5c090a6be62f6f02f5e3006af94b6460e219975073141470128b378"
+      "sha256": "c1ec957ea6d8ee11c2170cf23bc4574a2ea1e1758b188eeeb5746756807ea6a8"
     },
     {
       "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
@@ -621,7 +621,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-      "sha256": "12e9102a0450ba9717f57dfde80870c228ad6d1a1fad11091020e049ba1887bd"
+      "sha256": "99e0bb8f6a9812216d7ef4f7c787fb6b138bbd578c952adb406ba896660bae22"
     },
     {
       "path": "mobile-app/soulgolf/satellite/NativeSatelliteSurface.tsx",
@@ -769,7 +769,7 @@
     },
     {
       "path": "mobile-app/soulgolf/presentation/teeCards.ts",
-      "sha256": "ab443eed24a087351c15de953e82a53e242f2a83b6284621544446d2d2dcc351"
+      "sha256": "b931f940b853b0d883e49dde2d1540b05ff40ab6edaff49388cee86d54a3916c"
     },
     {
       "path": "mobile-app/soulgolf/satellite/CompactYardageCard.tsx",
@@ -809,7 +809,7 @@
     },
     {
       "path": "mobile-app/soulgolf/courseCache/gateway.ts",
-      "sha256": "af291fcaf5c5bcff07998102601672c64b4047295ad599d9e9594f8d18b0485d"
+      "sha256": "9bb037603f6a6e04019a1d73e7a58ceefe3aef22d764b15638436d6b4126631c"
     },
     {
       "path": "mobile-app/soulgolf/courseCache/nativePort.ts",
@@ -817,11 +817,27 @@
     },
     {
       "path": "mobile-app/soulgolf/courseCache/session.ts",
-      "sha256": "47a6d5b8d339aa30c54a0bd9382616e9eb3162faa8ac647a6b65cc4459686818"
+      "sha256": "9fb35090c717eefd0d26b5971115e91da76af118ff9526eedeee609fe4d4bad2"
     },
     {
       "path": "mobile-app/soulgolf/courseCache/view.ts",
-      "sha256": "b55ec47230742a2afb17c8d90b7daba773d1ec0df2ab987c691612df1cfc06d0"
+      "sha256": "08488d9d59ea1f58111c064bf38ae5870d3ed8b3e534e1f734794c8dce13def0"
+    },
+    {
+      "path": "mobile-app/soulgolf/courseCache/explicitNine.mjs",
+      "sha256": "5960fc470964f6d91342e69384853104277ba36076ac12fe603b3657495b7bc7"
+    },
+    {
+      "path": "mobile-app/soulgolf/courseCache/explicitNine.d.mts",
+      "sha256": "3e40a855a6acb6cbe1652ba6f4cef51338adbcfe7a87fb164685182d9b622a8a"
+    },
+    {
+      "path": "mobile-app/soulgolf/courseCache/nines.ts",
+      "sha256": "221dbdbb58b8d13eea1895ca6eeeb8e4bfb364d080386f8c183023096a3fcb03"
+    },
+    {
+      "path": "mobile-app/soulgolf/courseCache/ninePreferences.ts",
+      "sha256": "98ee938e99f70763094d48142e140f4480a30a008f979dc6d86cd109577dbf60"
     }
   ],
   "requiredHostFiles": [
@@ -1317,6 +1333,10 @@
     {
       "path": "mobile-app/tests/native-cache/run.py",
       "sha256": "6f6c98e76d7252b1ec431a2a83c1587f92df9c0687742d7c219300195e7c1d15"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfRoundNines.test.mjs",
+      "sha256": "fb69b91143a5671568ff2fdef13769dda76063d3d1d542dd265daa843f2a8356"
     }
   ],
   "harness": {

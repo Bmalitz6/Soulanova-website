@@ -1,10 +1,11 @@
 import type {CompleteHoleView,SourceId} from '../completeCourse/session';
-type Source={read:()=>CompleteHoleView|null;readHole?:(n:number)=>CompleteHoleView|null;selectTee:(id:SourceId)=>boolean;selectHole:(n:number)=>boolean;selectCourse?:(id:SourceId)=>boolean};
+type Source={teeCoverage?:()=>readonly TeeCoverage[];read:()=>CompleteHoleView|null;readHole?:(n:number)=>CompleteHoleView|null;selectTee:(id:SourceId)=>boolean;selectHole:(n:number)=>boolean;selectCourse?:(id:SourceId)=>boolean};
 export type TeeSide='Front 9'|'Back 9'|'18 holes'|'Partial card';
 export type TeeCoverage=Readonly<{id:SourceId;side:TeeSide;associated:number}>;
 // Local projections of the already-authorized RAM session only. No name-based tee pairing or value aggregation.
 // Canonical membership must come from the existing verified per-hole source mapping, never card order/local numbering.
 export function inspectTeeCoverage(source:Source,now=Date.now()):readonly TeeCoverage[]{
+ if(source.teeCoverage)return source.teeCoverage();
  const initial=source.read();if(!initial||(initial.teeId===null&&!source.selectCourse)||initial.displayUntil<=now||!source.readHole||initial.teeChoices.length>64)return[];
  const out:TeeCoverage[]=[];
  try{for(const card of initial.teeChoices){if(!source.selectTee(card.id))continue;const current=source.read();if(!current||current.publicId!==initial.publicId||current.fetchedAt!==initial.fetchedAt||current.displayUntil!==initial.displayUntil)return[];

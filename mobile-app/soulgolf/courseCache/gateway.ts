@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {createNinePreferences} from './ninePreferences';
 import {decodeGPSBytes} from '../outlinesV1/decode';
 import {utf8Bytes} from '../outlinesV1/nativeClient';
 import {normalizeCompleteCourse} from '../completeCourse/associationV2/complete-course-normalize.mjs';
@@ -14,11 +16,12 @@ import type {NativeCacheView} from './view';
 /** Cache misses alone never authorize an acquisition: the unchanged base gateway owns that gate. */
 export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<NativeDeviceCourseCacheBridge>,host:GPSHost,base:CourseGeometryGateway,readFix?:CourseMapSession['readFix']):CourseGeometryGateway{
  if(bridge.deviceCourseCacheVersion!=='soulgolf.device-course-cache.v1'||!bridge.deviceCacheOpen||!bridge.deviceCacheCommit||!bridge.deviceCacheClear||!bridge.deviceCacheSelect)return base;
- const client=nativeCacheClient(bridge as NativeDeviceCourseCacheBridge,host),tickets=new Map<string,NativeCacheView>();
+ const preferences=createNinePreferences(AsyncStorage,host),client=nativeCacheClient(bridge as NativeDeviceCourseCacheBridge,host),tickets=new Map<string,NativeCacheView>();
  let source:ReturnType<typeof createCacheViewSession>|null=null,map:CourseMapSession|null=null,selected:NativeCacheView|null=null,hidden=false,generation=0;
  const current=()=>host.currentMember()===host.memberId&&host.ownerAllowed();
+ const restoreChoices=async(f:NativeCacheView)=>{try{const roundSelection=await preferences.read(f);return roundSelection?{...f,roundSelection}:f;}catch{return f;}};
  const bind=(f:NativeCacheView)=>{
-  const raw=createCacheViewSession(f,()=>current()?{member:host.memberId,installation:f.installationScope}:null,host.now??Date.now,selection=>{void client.select(f.publicId,selection).catch(()=>{});});
+  const raw=createCacheViewSession(f,()=>current()?{member:host.memberId,installation:f.installationScope}:null,host.now??Date.now,selection=>{void client.select(f.publicId,selection).catch(()=>{});if(selection.courseId!==undefined&&selection.frontTeeId!==undefined&&selection.backTeeId!==undefined)void preferences.save(f,{courseId:selection.courseId,frontTeeId:selection.frontTeeId,backTeeId:selection.backTeeId}).catch(()=>{});});
   source=raw;const complete=createCourseBrowser(raw,()=>!hidden),outline=createCourseOutlineSession(()=>null,host.now??Date.now);
   map={complete,session:outline,classification:'STRACKA_INTERNAL',courseName:f.normalized.name??'Course',readFix,holes:()=>[...(complete.read()?.holeNumbers??[])],selectHole:n=>!hidden&&complete.selectHole(n),clear(){complete.clear('END_ROUND');outline.clear('end-round');},dispose(){complete.dispose();outline.dispose();}};return map;
  };
@@ -27,7 +30,7 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
    try{const frame=await client.open(id);if(revision!==generation||!current())return{ready:false,reason:'Your member session changed.'};if(!frame)return base.readiness(course);const ticket='cache:'+frame.handle;tickets.set(ticket,frame);return{ready:true,ticket,reason:''};}
    catch{return{ready:false,reason:'Saved course access could not be verified. No new download was made.'};}
   },
-  async receive(course,ticket){const frame=tickets.get(ticket);if(!frame){const transient=await base.receive(course,ticket),id=reviewedDirectoryBinding(course)?.publicId;if(id)try{const saved=await client.open(id);if(saved&&current()&&host.foreground()){transient.dispose();selected=saved;hidden=false;return bind(saved);}}catch{/* Keep only the original independently valid RAM view, never retry acquisition. */}return transient;}tickets.delete(ticket);if(reviewedDirectoryBinding(course)?.publicId!==frame.publicId||!current()||!host.foreground())throw Error('Saved course binding changed.');selected=frame;hidden=false;map?.dispose();return bind(frame);},
+  async receive(course,ticket){const frame=tickets.get(ticket);if(!frame){const transient=await base.receive(course,ticket),id=reviewedDirectoryBinding(course)?.publicId;if(id)try{const saved=await client.open(id);if(saved&&current()&&host.foreground()){transient.dispose();selected=await restoreChoices(saved);hidden=false;return bind(selected);}}catch{/* Keep only the original independently valid RAM view, never retry acquisition. */}return transient;}tickets.delete(ticket);if(reviewedDirectoryBinding(course)?.publicId!==frame.publicId||!current()||!host.foreground())throw Error('Saved course binding changed.');selected=await restoreChoices(frame);hidden=false;map?.dispose();return bind(selected);},
   async visibility(state){if(!selected)return base.visibility?.(state)??true;if(state==='inactive'){hidden=true;map?.complete?.clear('BACKGROUND');return true;}const revision=generation;
    try{const frame=await client.open(selected.publicId);if(!frame||revision!==generation||!current())return false;
     const ok=source?.renew(frame)===true;hidden=!ok;return ok;
