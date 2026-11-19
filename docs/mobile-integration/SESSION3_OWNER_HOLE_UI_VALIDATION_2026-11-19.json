@@ -1,0 +1,31 @@
+{
+  "javascript": {
+    "passed": 654,
+    "failed": 0,
+    "skipped": 0
+  },
+  "typescript": "PASS",
+  "lint": "PASS",
+  "iosAndroidExports": "PASS",
+  "nativeCodeChanged": false,
+  "nativeRebuildRequired": false,
+  "pinnedParserChanged": false,
+  "installedNative": "1a915c6fa0ec004c4e5374191ebdfc0c7c9d6ab2",
+  "parserSHA256": "aa9f26c971c27734b48725f46f26e6e8fe6515bc8b9dc71de956b97646e2ccf5",
+  "providerRequests": 0,
+  "newGrants": 0,
+  "fictionalCustomerDataAdded": false,
+  "sourceRenderedWidths": [
+    320,
+    390,
+    430
+  ],
+  "sourceRenderedTextScales": [
+    1,
+    2
+  ],
+  "real36HolePhysicalAcceptance": "OPEN_NOT_PERFORMED",
+  "referenceDesignAttachments": "NOT_AVAILABLE_TO_SESSION3",
+  "otterkillCompleteReceiverContract": "PENDING_SESSION5_CF462DE_DEPENDENCY",
+  "verifiedHazardCarryRoles": "UNAVAILABLE_WITHHELD"
+}

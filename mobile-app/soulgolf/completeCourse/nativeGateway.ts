@@ -4,6 +4,7 @@ import {utf8Bytes} from '../outlinesV1/nativeClient';
 import {createCourseOutlineSession} from '../outlinesV1/courseSession';
 import type {CourseGeometryGateway,CourseMapSession,CourseEvent} from '../memberCourses/flow';
 import {createCompleteCourseSession,type CompleteAuthority} from './session';
+import {createCourseBrowser} from './browser';
 export interface CompleteNativeBridge {
  completeCoursePrepare(config:unknown):Promise<{ready:boolean;reason?:string;ticket?:string;publicId?:string;courseName?:string;policySHA256?:string;requestUsed?:boolean}>;
  completeCourseReceive(config:unknown):Promise<{schemaVersion:string;body:string;policy:CompleteAuthority['policy'];policySHA256:string;envelope:CompleteAuthority['envelope'];peerVerified:boolean;identityVerified:boolean;statusUntil:number;temporaryInactiveAllowed:boolean}>;
@@ -36,7 +37,7 @@ export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,r
    let active=true,hidden=false,resuming=false,statusUntil=value.statusUntil,lifecycle=0,flight:Promise<boolean>|null=null;
    const authority:CompleteAuthority={policy:p,policySHA256:value.policySHA256,envelope:e};
    const source=createCompleteCourseSession(()=>active&&identity()&&(host.foreground()||hidden&&temporaryInactiveAllowed)&&now()<statusUntil?authority:null,now);
-   const complete={...source,read:()=>hidden||resuming?null:source.read()};
+   const complete=createCourseBrowser(source,()=>!hidden&&!resuming);
    const recordEvent=(event:CourseEvent)=>emit(ticket,event);
    const bytes=utf8Bytes(value.body);try{if(!complete.accept(bytes))throw Error('Course identity or source authority was rejected. No automatic retry.');}catch(error){complete.dispose();throw error;}finally{bytes.fill(0);value.body='';}
    recordEvent({stage:'accepted',reason:'none'});

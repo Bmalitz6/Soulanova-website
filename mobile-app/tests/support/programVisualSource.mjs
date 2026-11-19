@@ -1,13 +1,13 @@
 // Source-only program renderer. Effects/media/network/storage/GPS/native services are disabled.
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import ts from 'typescript';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={}}={}){
+export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1}={}){
  const cache=new Map(),instances=new Map();let current;
  const deny=()=>{throw Error('Side effect forbidden in source preview');};
  const useState=initial=>{const h=current,i=h.i++;if(!(i in h.values))h.values[i]=Object.hasOwn(initialStates[h.name]??{},i)?initialStates[h.name][i]:typeof initial==='function'?initial():initial;return[h.values[i],value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;}];};
  const React={createContext:value=>({defaultValue:value,Provider:'ContextProvider'}),useContext:context=>context.defaultValue,Fragment:'Fragment',createElement:(type,props,...children)=>({type,props:{...props,children:children.length===1?children[0]:children}}),useState,useRef:v=>useState(()=>({current:v}))[0],useEffect:()=>{},useMemo:fn=>fn(),useCallback:fn=>fn,useSyncExternalStore:(_subscribe,read)=>read()};
- const native={StyleSheet:{create:x=>x,absoluteFill:{position:'absolute',inset:0}},Platform:{OS:'ios',select:items=>items.ios??items.default},useWindowDimensions:()=>({width,height,fontScale:1,scale:2}),PanResponder:{create:()=>({panHandlers:{}})},AppState:{currentState:'active',addEventListener:deny},Alert:{alert:deny},Linking:{openURL:deny},Share:{share:deny},Keyboard:{dismiss:deny},NativeModules:{},NativeEventEmitter:class{addListener(){return{remove(){}}}}};
- for(const n of ['View','Text','Image','ImageBackground','Pressable','TouchableOpacity','ScrollView','SafeAreaView','TextInput','Switch','Modal','KeyboardAvoidingView','ActivityIndicator','StatusBar'])native[n]=n;
+ const native={StyleSheet:{create:x=>x,absoluteFill:{position:'absolute',inset:0}},Platform:{OS:'ios',select:items=>items.ios??items.default},useWindowDimensions:()=>({width,height,fontScale,scale:2}),PanResponder:{create:()=>({panHandlers:{}})},AppState:{currentState:'active',addEventListener:deny},Alert:{alert:deny},Linking:{openURL:deny},Share:{share:deny},Keyboard:{dismiss:deny},NativeModules:{},NativeEventEmitter:class{addListener(){return{remove(){}}}}};
+ for(const n of ['FlatList','View','Text','Image','ImageBackground','Pressable','TouchableOpacity','ScrollView','SafeAreaView','TextInput','Switch','Modal','KeyboardAvoidingView','ActivityIndicator','StatusBar'])native[n]=n;
  const player={currentTime:0,duration:0,playing:false,status:'idle',pause:deny,play:deny,replace:deny,setActiveForLockScreen:deny,addListener:deny};
  const health={available:false,requested:false,loading:false,refresh:deny,request:deny,data:{summaries:[],workouts:[],steps:[],heartRates:[],latestHeartRate:null,sleep:[],bloodPressure:[],weights:[]},error:null};
  const actualBoundary={supabase:{supabase:null,supabaseProjectUrl:''},useDashboardHealth:{useDashboardHealth:()=>health},workoutAppLifecycle:{usePauseWorkoutOnAppExit:()=>{}},ownedLocation:{},freestyleGps:{},soulsafeBackground:{},watchWorkoutBridge:{},notificationReminders:{}};
@@ -17,7 +17,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   if(id==='@expo/vector-icons')return{Ionicons:'Ionicons'};if(id==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
   if(id==='pako')return{Inflate:class{constructor(){deny();}}};
   if(id==='expo-constants')return{__esModule:true,default:{expoConfig:{extra:{}}}};
-  if(id==='react-native-maps')return{__esModule:true,default:'NativeGoogleMap',Polyline:'NativeGooglePolyline',PROVIDER_GOOGLE:'google'};
+  if(id==='react-native-maps')return{__esModule:true,default:'NativeGoogleMap',Polyline:'NativeGooglePolyline',Marker:'NativeGoogleMarker',PROVIDER_GOOGLE:'google'};
   if(id==='react-native-svg')return{__esModule:true,default:'svg',Image:'image',LinearGradient:'linearGradient',Stop:'stop',Path:'path',Polyline:'polyline',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',Pattern:'pattern',ClipPath:'clipPath',G:'g'};
   if(id==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:deny,setItem:deny,removeItem:deny}};
   if(id==='expo-video')return{VideoView:'VideoView',VideoAirPlayButton:'VideoAirPlayButton',useVideoPlayer:(_src,configure)=>{const p={...player};configure?.(p);return p;}};

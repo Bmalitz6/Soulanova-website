@@ -1,0 +1,16 @@
+import type {CompleteHoleView} from '../completeCourse/session';
+import {completeRanges} from '../completeCourse/session';
+import {distanceMeters,fixIssue} from '../canonical/src/domain/golf';
+import type {Fix} from '../canonical/src/domain/types';
+import {fitSatelliteCamera,fitTeeToGreenCamera} from './model';
+export function holeCamera(hole:CompleteHoleView|null,width:number,height:number){
+ if(!hole)return null;const points=[...hole.chains.flatMap(c=>[...c.points]),...(hole.tee?[hole.tee]:[]),...(hole.green?[hole.green]:[])];
+ return hole.tee&&hole.green?fitTeeToGreenCamera(points,hole.tee,hole.green,width,height):points.length>=2?fitSatelliteCamera(points,width,height):null;
+}
+export function holeDistances(hole:CompleteHoleView|null,fix:Fix|null,preview:boolean,now=Date.now()){
+ if(!hole||hole.displayUntil<=now)return{mode:'unavailable' as const,ranges:[],position:null};
+ if(!preview){const usable=fix&&!fixIssue(fix,now);return{mode:usable?'live' as const:'unavailable' as const,ranges:completeRanges(hole,fix,now),position:usable?fix:null};}
+ if(!hole.tee)return{mode:'unavailable' as const,ranges:[],position:null};
+ return{mode:'preview' as const,position:hole.tee,ranges:hole.targets.filter(t=>!['tee','tee-reference'].includes(t.role)).flatMap(t=>{const meters=distanceMeters(hole.tee!,t.point);return meters<=2000?[{role:t.role,meters,yards:meters/0.9144}]:[];})};
+}
+export const targetLabel=(role:string)=>({'green-front':'Front','green-center':'Center','green-back':'Back','green-reference':'Green reference','approach':'Approach','approach-reference':'Approach'} as Record<string,string>)[role]??null;
