@@ -1,0 +1,39 @@
+import React,{useState} from 'react';
+import {Image,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
+import type {CourseFlowSnapshot} from './flow';
+import type {DiscoveryCourse,TeeFilters} from '../canonical/src/domain/teeTimes/types';
+import {colors,minimumTouch,radii,spacing,typography} from '../../design/tokens';
+import {accessPresentation} from '../canonical/src/data/teeTimes/courseAccess';
+import {golfPremium as premium} from '../satellite/premiumTheme';
+import {PremiumGolfHeader} from '../satellite/PremiumGolfHeader';
+import {premiumImages} from '../canonical/src/theme/assets';
+import {editorialFont} from '../canonical/src/components/ui';
+import {courseFeedback} from '../premiumMap/presentation';
+type SelectionState=Pick<CourseFlowSnapshot,'busy'|'filters'|'results'|'searched'|'message'|'radiusAvailable'|'courseOutcomes'>;
+export type SelectionActions={edit:(patch:Partial<Pick<TeeFilters,'location'|'courseName'|'radiusMiles'>>)=>void;searchNearby:()=>unknown;searchPlace:()=>unknown;preview:(course:DiscoveryCourse)=>unknown};
+// Presentation only. No credentials, licensed payload, provider, location or persistence implementation.
+export function CourseSelectionView({state,actions:flow,onBack}:{state:SelectionState;actions:SelectionActions;onBack?:()=>void}){
+ const [details,setDetails]=useState(false);
+ const [tab,setTab]=useState<'near'|'recent'|'browse'>('near'),[country,setCountry]=useState('United States'),[city,setCity]=useState(''),[region,setRegion]=useState(''),[zip,setZip]=useState(''),[browseError,setBrowseError]=useState('');
+ const button=(label:string,onPress:()=>void,disabled=false)=><Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={{minHeight:minimumTouch,padding:spacing.sm,backgroundColor:premium.surface,borderRadius:radii.card,borderWidth:1,borderColor:premium.goldBorder,justifyContent:'center'}}><Text maxFontSizeMultiplier={1.3} style={{...typography.body,color:colors.teal}}>{label}</Text></Pressable>;
+ return <View testID="member-course-flow" style={{flex:1,gap:spacing.sm,backgroundColor:premium.ivory,padding:spacing.md}}>
+  {<View style={{flexDirection:'row',alignItems:'center',gap:12}}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Back to SoulGolf Home" onPress={onBack} style={{minHeight:44,minWidth:44,justifyContent:'center'}}><Text style={{fontSize:28,color:colors.teal}}>‹</Text></Pressable>}<Text accessibilityRole="header" maxFontSizeMultiplier={1.15} style={{fontFamily:editorialFont,fontSize:22,lineHeight:28,color:premium.forest}}>Select a Course</Text></View>}
+  {!!state.message&&<View>{button(details?'Hide course information':'Course information',()=>setDetails(!details))}{details&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>{courseFeedback(state.message)}</Text>}</View>}
+  <PremiumGolfHeader/>
+  <View accessibilityRole="tablist" accessibilityLabel="Course selection" style={{flexDirection:'row',padding:4,borderRadius:24,backgroundColor:premium.surface,borderWidth:1,borderColor:premium.goldBorder}}>{([['near','Near Me'],['recent','Recent'],['browse','Browse']] as const).map(([value,label])=><Pressable key={value} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:tab===value}} onPress={()=>setTab(value)} style={{flex:1,minHeight:minimumTouch,alignItems:'center',justifyContent:'center',borderRadius:20,backgroundColor:tab===value?premium.forest:premium.surface}}><Text maxFontSizeMultiplier={1.3} style={{fontFamily:editorialFont,fontSize:16,color:tab===value?premium.surface:premium.forest}}>{label}</Text></Pressable>)}</View>
+  {tab==='recent'?<View style={{padding:spacing.lg,gap:8}}><Text style={typography.section}>Recently played</Text><Text style={typography.body}>No recorded rounds yet.</Text></View>:<ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{gap:spacing.sm,paddingBottom:32}}>
+   {tab==='near'&&button(state.busy?'Finding courses…':'Find Courses Near Me',()=>{void flow.searchNearby();},state.busy)}
+   {tab==='near'&&<Text style={typography.caption}>Use your location · approximate course distances</Text>}
+   {tab==='browse'&&<View style={{gap:8}}>{[['Country',country,setCountry],['State',region,setRegion],['City',city,setCity],['ZIP',zip,setZip]] .map(([label,value,change])=><TextInput key={label as string} accessibilityLabel={label as string} placeholder={label as string} value={value as string} onChangeText={change as (value:string)=>void} style={{...typography.body,minHeight:minimumTouch,padding:spacing.sm,backgroundColor:premium.surface,borderRadius:radii.control,borderWidth:1,borderColor:premium.goldBorder}}/>)}
+   <TextInput accessibilityLabel="Course name" placeholder="Course name" value={state.filters.courseName} onChangeText={courseName=>flow.edit({courseName})} style={{...typography.body,minHeight:minimumTouch,padding:spacing.sm,backgroundColor:premium.surface,borderRadius:radii.control,borderWidth:1,borderColor:premium.goldBorder}}/>
+   {button('Search courses',()=>{if(!['united states','us','usa'].includes(country.trim().toLowerCase())){setBrowseError('Country search is currently available for the United States only.');return;}if(!zip.trim()&&((city.trim()&&!/^[a-z]{2}$/i.test(region.trim()))||(!city.trim()&&region.trim()))){setBrowseError('Enter City and two-letter State, ZIP, or a course name.');return;}setBrowseError('');flow.edit({location:zip.trim()||(city.trim()?city.trim()+', '+region.trim().toUpperCase():'')});void flow.searchPlace();},state.busy)}
+   {!!browseError&&<Text accessibilityLiveRegion="polite" style={typography.caption}>{browseError}</Text>}<Text style={typography.caption}>Current discovery supports US locations. Search by ZIP, city and state, or course name.</Text></View>}
+   {tab==='near'&&state.radiusAvailable&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{([5,10,25,50] as const).map(n=><Pressable key={n} accessibilityRole="button" accessibilityLabel={n+' mile radius'} accessibilityState={{selected:state.filters.radiusMiles===n}} onPress={()=>flow.edit({radiusMiles:n})} style={{minHeight:minimumTouch,minWidth:44,padding:8,justifyContent:'center',backgroundColor:state.filters.radiusMiles===n?colors.surface:colors.canvas}}><Text>{n} mi</Text></Pressable>)}</View>}
+   {state.results.map(course=><Pressable key={course.key} accessibilityRole="button" accessibilityLabel={'View course map: '+course.name} accessibilityState={{disabled:state.busy}} disabled={state.busy} onPress={()=>{void flow.preview(course);}} style={{flexDirection:'row',gap:12,padding:10,alignItems:'center',backgroundColor:premium.surface,borderRadius:18,borderWidth:1,borderColor:premium.goldBorder,boxShadow:premium.shadow,minHeight:106}}>
+    <Image source={premiumImages.fairway} accessibilityLabel="Decorative golf photograph; not course-specific imagery" style={{width:72,height:80,borderRadius:12}}/>
+    <View style={{flex:1,minWidth:0,gap:3}}><Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={{fontFamily:editorialFont,fontSize:18,lineHeight:23,fontWeight:'600',color:premium.forest}}>{course.name}</Text><Text style={{...typography.caption,color:colors.muted}}>{[course.city,course.state].filter(Boolean).join(', ')}{course.distanceMiles!==undefined?' · approx. '+course.distanceMiles.toFixed(1)+' mi':''}</Text><Text style={{...typography.caption,color:premium.goldText}}>{accessPresentation(course.providerAccess).label}{course.providerAccess?' · provider-reported':''}</Text></View><Text accessible={false} style={{fontSize:28,color:premium.goldText}}>›</Text>
+   </Pressable>)}
+   {state.searched&&!state.busy&&!state.results.length&&<Text>No matching courses found. Try another city or radius.</Text>}
+  </ScrollView>}
+ </View>;
+}
