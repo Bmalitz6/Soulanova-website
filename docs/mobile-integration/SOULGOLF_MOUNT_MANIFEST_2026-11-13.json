@@ -794,6 +794,10 @@
     {
       "path": "mobile-app/soulgolf/presentation/courseAccessLabel.ts",
       "sha256": "29d568e744df5c6cfb2910567269208c02243067cbf59b04f854432b1b658725"
+    },
+    {
+      "path": "mobile-app/soulgolf/courseCache/coordinator.ts",
+      "sha256": "e42ea3f5670f364a9d0bda06162f658e89f461afaff01d7bb90bb4a30a97026b"
     }
   ],
   "requiredHostFiles": [
@@ -1273,6 +1277,10 @@
     {
       "path": "mobile-app/tests/soulgolfCustomerAccess.test.mjs",
       "sha256": "7dc4fc13653484d81c8622a7dc7e023b4d609674617187803c39945e2fff0d1c"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfCourseCache.test.mjs",
+      "sha256": "ca591ca429d69a274550238e16b3b9c168e3e38a6b9a723606379b1fe2e69678"
     }
   ],
   "harness": {
