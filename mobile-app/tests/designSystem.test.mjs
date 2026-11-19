@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';
 import {programVisualSource} from './support/programVisualSource.mjs';
-const files=['SoulStrengthScreen.tsx','SoulStretchScreen.tsx','MeditationScreen.tsx','TaiChiScreen.tsx','SoulWalkScreen.tsx','FreeWalkScreen.tsx','SoulSafe.tsx','DashboardScreen.tsx','DashboardSettings.tsx','MemberScreen.tsx','NotificationsSettingsScreen.tsx','SoulFuelScreen.tsx','GuidedStrengthWorkout.tsx'];
+const files=['SoulStrengthScreen.tsx','SoulStretchScreen.tsx','MeditationScreen.tsx','TaiChiMemberExperience.tsx','SoulWalkScreen.tsx','FreeWalkScreen.tsx','SoulSafe.tsx','DashboardScreen.tsx','DashboardSettings.tsx','MemberScreen.tsx','NotificationsSettingsScreen.tsx','SoulFuelScreen.tsx','GuidedStrengthWorkout.tsx'];
 const v=programVisualSource();const {colors,minimumTouch}=v.load('design/tokens.ts');const {premiumStyles,roleStyles}=v.load('design/styles.ts');
 const nodes=n=>Array.isArray(n)?n.flatMap(nodes):!n||typeof n!=='object'?[]:[n,...nodes(n.props?.children)];
 const text=n=>typeof n==='string'?n:Array.isArray(n)?n.map(text).join(''):n&&typeof n==='object'?text(n.props?.children):'';

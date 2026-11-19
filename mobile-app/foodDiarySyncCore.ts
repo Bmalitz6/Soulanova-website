@@ -1,0 +1,111 @@
+export type DiaryNutrition = Record<string, number | string | boolean | null>;
+export type LocalDiarySyncEntry = {
+  id: string;
+  name: string;
+  meal: string;
+  day: string;
+  portion: string;
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+  sugar?: number | null;
+  fiber?: number | null;
+  sodiumMg?: number | null;
+  water?: number | null;
+  source?: string;
+  nutritionStatus?: 'verified' | 'provider-reported' | 'user-supplied' | 'estimated' | 'incomplete';
+  sourceAttribution?: string | null;
+  barcode?: string | null;
+  providerRecordId?: string | null;
+  syncStatus?: 'pending' | 'synced' | 'local-only';
+  quantity?: number;
+};
+
+export type RemoteNutritionEntry = {
+  id: string;
+  consumed_at: string;
+  meal_type: string;
+  food_name: string;
+  quantity: number;
+  serving_description: string;
+  nutrients: unknown;
+  source: string;
+  barcode: string | null;
+};
+
+const MEAL_TO_DB: Record<string, string> = { Breakfast: 'breakfast', Lunch: 'lunch', Dinner: 'dinner', Snack: 'snack', Snacks: 'snack' };
+const DB_TO_MEAL: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
+const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+
+export function pendingDiaryEntries(entries: readonly LocalDiarySyncEntry[]): LocalDiarySyncEntry[] {
+  return entries.filter(entry => entry.syncStatus === 'pending');
+}
+
+export function omitTombstonedDiaryEntries(entries: readonly LocalDiarySyncEntry[], deletedIds: readonly string[]): LocalDiarySyncEntry[] {
+  const deleted = new Set(deletedIds);
+  return entries.filter(entry => !deleted.has(entry.id));
+}
+
+export function legacyLocalDiaryEntries(entries: readonly LocalDiarySyncEntry[]): LocalDiarySyncEntry[] {
+  return entries.filter(entry => !entry.syncStatus || entry.syncStatus === 'local-only');
+}
+
+export function makeRemoteDiaryPayload(entry: LocalDiarySyncEntry) {
+  const mealType = MEAL_TO_DB[entry.meal];
+  if (!mealType) throw new Error('Choose breakfast, lunch, dinner, or snack.');
+  const consumedAt = new Date(`${entry.day}T12:00:00`).toISOString();
+  const nutrients: DiaryNutrition = {
+    local_day: entry.day,
+    calories: finite(entry.calories), protein: finite(entry.protein), carbs: finite(entry.carbs),
+    fat: finite(entry.fat), total_sugar: finite(entry.sugar), fiber: finite(entry.fiber),
+    sodium_mg: finite(entry.sodiumMg), water: finite(entry.water),
+    nutrition_status: entry.nutritionStatus ?? 'incomplete',
+    source_attribution: entry.sourceAttribution ?? null,
+    provider_record_id: entry.providerRecordId ?? null,
+    portion: entry.portion,
+  };
+  const source = entry.source === 'Manual entry' ? 'manual' : entry.source === 'Open Food Facts' || entry.source === 'USDA FoodData Central' ? 'barcode' : 'custom';
+  return {
+    p_entry_id: entry.id,
+    p_consumed_at: consumedAt,
+    p_meal_type: mealType,
+    p_food_name: entry.name.trim(),
+    p_quantity: entry.quantity && entry.quantity > 0 ? entry.quantity : 1,
+    p_serving_description: entry.portion.trim() || 'serving',
+    p_nutrients: nutrients,
+    p_source: source,
+    p_barcode: entry.barcode ?? null,
+  };
+}
+
+export function normalizeRemoteDiaryEntry(row: RemoteNutritionEntry): LocalDiarySyncEntry {
+  const nutrients = row.nutrients && typeof row.nutrients === 'object' && !Array.isArray(row.nutrients)
+    ? row.nutrients as Record<string, unknown> : {};
+  const date = new Date(row.consumed_at);
+  const storedDay = typeof nutrients.local_day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(nutrients.local_day) ? nutrients.local_day : null;
+  const day = storedDay || (Number.isFinite(date.getTime()) ? [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-') : '');
+  const nutritionStatus = ['verified', 'provider-reported', 'user-supplied', 'estimated', 'incomplete'].includes(String(nutrients.nutrition_status))
+    ? nutrients.nutrition_status as LocalDiarySyncEntry['nutritionStatus'] : 'incomplete';
+  return {
+    id: row.id, name: row.food_name, meal: DB_TO_MEAL[row.meal_type] || 'Snack', day,
+    portion: row.serving_description || 'serving', quantity: finite(row.quantity) || 1, calories: finite(nutrients.calories),
+    protein: finite(nutrients.protein), carbs: finite(nutrients.carbs), fat: finite(nutrients.fat),
+    sugar: finite(nutrients.total_sugar), fiber: finite(nutrients.fiber), sodiumMg: finite(nutrients.sodium_mg),
+    water: finite(nutrients.water), source: row.source, nutritionStatus,
+    sourceAttribution: typeof nutrients.source_attribution === 'string' ? nutrients.source_attribution : null,
+    providerRecordId: typeof nutrients.provider_record_id === 'string' ? nutrients.provider_record_id : null,
+    barcode: row.barcode, syncStatus: 'synced',
+  };
+}
+
+export function mergeDiaryWithoutLegacyUpload(local: readonly LocalDiarySyncEntry[], remote: readonly LocalDiarySyncEntry[]) {
+  const byId = new Map<string, LocalDiarySyncEntry>();
+  for (const entry of remote) byId.set(entry.id, entry);
+  for (const entry of local) {
+    if (entry.syncStatus === 'pending' || !entry.syncStatus || entry.syncStatus === 'local-only') {
+      if (!byId.has(entry.id)) byId.set(entry.id, entry);
+    }
+  }
+  return [...byId.values()].sort((a, b) => `${a.day}:${a.meal}:${a.name}`.localeCompare(`${b.day}:${b.meal}:${b.name}`));
+}

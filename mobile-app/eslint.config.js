@@ -6,6 +6,6 @@ module.exports = defineConfig([
   expoConfig,
   {
     // Saved local review/preview artifacts, not application or test source.
-    ignores: ['dist/*', 'tools/video-production-engine/local/**', 'tools/video-production-engine/runs/**'],
+    ignores: ['dist/*', 'vendor/session4-tai-chi/**', 'tools/video-production-engine/local/**', 'tools/video-production-engine/runs/**'],
   },
 ]);

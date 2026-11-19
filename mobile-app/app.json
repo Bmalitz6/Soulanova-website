@@ -73,7 +73,7 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Soulanova uses your camera only when you choose to scan a food barcode.",
+          "cameraPermission": "Soulanova uses your camera only when you choose to scan a food barcode or take a meal photo.",
           "microphonePermission": false,
           "recordAudioAndroid": false,
           "barcodeScannerEnabled": true

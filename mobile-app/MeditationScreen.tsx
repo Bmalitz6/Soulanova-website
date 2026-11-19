@@ -1,10 +1,11 @@
 /* eslint react-hooks/immutability: "off" -- Expo Audio exposes imperative native player objects that must be controlled from UI/event callbacks. */
+import {ApprovedProgramHero} from './design/ApprovedProgramHero';
 import { premiumStyles } from './design/styles';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import { Ionicons } from '@expo/vector-icons';
-import { MEDITATION_SESSIONS, MeditationSession, meditationAudioUrl } from './libraryAssets';
+import { MEDITATION_SESSIONS, MeditationSession } from './libraryAssets';
 
 const TEAL = '#086B63';
 const INK = '#173238';
@@ -24,7 +25,9 @@ function LevelControl({ label, value, onChange }: { label: string; value: number
   return <View style={styles.volumeRow}><View style={{ flex: 1 }}><Text style={styles.volumeTitle}>{label}</Text><Text style={styles.volumeValue}>{value}%</Text></View><TouchableOpacity accessibilityLabel={`Lower ${label}`} style={styles.stepButton} onPress={() => onChange(Math.max(0, value - 10))}><Text style={styles.stepText}>−</Text></TouchableOpacity><TouchableOpacity accessibilityLabel={`Raise ${label}`} style={styles.stepButton} onPress={() => onChange(Math.min(100, value + 10))}><Text style={styles.stepText}>+</Text></TouchableOpacity></View>;
 }
 
-export default function MeditationScreen({ onBack }: { onBack: () => void }) {
+export type ProtectedMeditationAudio={voiceURL:string;oceanURL:string;expiresAt:number};
+export type MeditationAudioResolver=(session:MeditationSession,memberId:string)=>Promise<ProtectedMeditationAudio>;
+export default function MeditationScreen({ onBack, memberId, resolveAudio }: { onBack: () => void; memberId:string|null; resolveAudio?:MeditationAudioResolver }) {
   const [durationFilter, setDurationFilter] = useState<'All' | 10 | 20>('All');
   const [selected, setSelected] = useState<MeditationSession | null>(null);
   const [voiceOn, setVoiceOn] = useState(true);
@@ -38,6 +41,10 @@ export default function MeditationScreen({ onBack }: { onBack: () => void }) {
   const voiceStatus = useAudioPlayerStatus(voice);
   const oceanStatus = useAudioPlayerStatus(ocean);
   const hasPlayedRef = useRef(false);
+  const leaseUntil = useRef(0);
+  const requestEpoch = useRef(0);
+  const currentMember = useRef(memberId);
+  useEffect(()=>{currentMember.current=memberId;const epoch=requestEpoch;return()=>{epoch.current++;};},[memberId]);
   const userActionRef = useRef(false);
   const playingRef = useRef(false);
   const setPlaybackState = (next: boolean) => {
@@ -104,6 +111,7 @@ export default function MeditationScreen({ onBack }: { onBack: () => void }) {
   };
 
   const pause = () => {
+    requestEpoch.current++;
     userActionRef.current = true;
     voice.pause(); ocean.pause(); setPlaybackState(false);
     setNotice('Session paused. Your place is saved on this device.');
@@ -117,20 +125,28 @@ export default function MeditationScreen({ onBack }: { onBack: () => void }) {
   };
 
   const start = async (session: MeditationSession, restart = true) => {
+    if(!memberId||!resolveAudio){setNotice(memberId?'Protected member audio is being prepared.':'Sign in to enjoy guided meditation.');return;}
+    const epoch=++requestEpoch.current,expectedMember=memberId;
     setNotice('Loading approved audio…');
     try {
+      const lease=await resolveAudio(session,expectedMember);
+      if(epoch!==requestEpoch.current||currentMember.current!==expectedMember)return;
+      if(!Number.isFinite(lease.expiresAt)||lease.expiresAt<=Date.now())throw Error('MEDIA_UNAVAILABLE');
       const changingSession = selected?.id !== session.id;
-      if (changingSession) {
+      const replaceSource=changingSession||leaseUntil.current<=Date.now()+30000;
+      if (replaceSource) {
         userActionRef.current = true;
         voice.pause(); ocean.pause();
-        voice.replace(meditationAudioUrl(session.voiceFile));
-        ocean.replace(meditationAudioUrl(session.oceanFile));
+        voice.replace(lease.voiceURL);
+        ocean.replace(lease.oceanURL);
+        leaseUntil.current=lease.expiresAt;
         setSelected(session);
         hasPlayedRef.current = false;
       }
       // A newly replaced source already starts at zero; only seek a loaded session on replay.
       if (restart && !changingSession) { await voice.seekTo(0); await ocean.seekTo(0); }
       await setAudioModeAsync({ playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' });
+      if(epoch!==requestEpoch.current||currentMember.current!==expectedMember)return;
       voice.volume = voiceOn ? voiceVolume / 100 : 0;
       ocean.volume = oceanOn ? oceanVolume / 100 : 0;
       voice.setActiveForLockScreen(true, { title: session.title, artist: 'Soulanova · Benjamin', albumTitle: 'Guided Meditation' });
@@ -148,12 +164,12 @@ export default function MeditationScreen({ onBack }: { onBack: () => void }) {
 
   return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content" /><ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
     <View style={styles.header}><TouchableOpacity style={styles.back} onPress={selected ? () => { pause(); setSelected(null); } : onBack}><Ionicons name="arrow-back" size={19} color={TEAL} /><Text style={styles.backText}>{selected ? 'All sessions' : 'Home'}</Text></TouchableOpacity><Text style={styles.brand}>SOULANOVA</Text></View>
-    <Text style={styles.eyebrow}>MINDFULNESS</Text><Text style={styles.title}>{selected ? selected.title : 'Guided Meditation'}</Text><Text style={styles.subtitle}>{selected ? `${selected.subtitle} · ${selected.minutes} minutes` : 'Choose from 17 approved guided sessions.'}</Text>
+    {selected ? <><Text style={styles.eyebrow}>MINDFULNESS</Text><Text style={styles.title}>{selected.title}</Text><Text style={styles.subtitle}>{`${selected.subtitle} · ${selected.minutes} minutes`}</Text></> : <ApprovedProgramHero image={require('./assets/approved-programs/meditation-hero.png')} imageLabel="A quiet moment outdoors" eyebrow="SOULANOVA · MAKE SPACE FOR CALM" title="Guided Meditation" description="Choose from 17 approved guided sessions. Find a quiet moment for yourself."/>}
     {selected ? <>
       <View style={styles.playerCard}>
         <View style={styles.timerRing}><Text style={styles.timer}>{formatTime(remaining)}</Text><Text style={styles.timerCaption}>REMAINING</Text></View>
         <Text style={styles.elapsed}>Elapsed {formatTime(elapsed)} of {selected.minutes}:00</Text>
-        <View style={styles.actions}><Action title={playing ? 'Pause' : elapsed > 0 && remaining > 0 ? 'Resume' : 'Start session'} onPress={() => playing ? pause() : void start(selected, elapsed === 0 || remaining === 0)} /><Action title="Stop" secondary onPress={stop} disabled={!playing && elapsed === 0} /></View>
+        <View style={styles.actions}><Action title={playing ? 'Pause' : elapsed > 0 && remaining > 0 ? 'Resume' : 'Start session'} onPress={() => playing ? pause() : void start(selected, elapsed === 0 || remaining === 0)} disabled={!memberId||!resolveAudio} /><Action title="Stop" secondary onPress={stop} disabled={!playing && elapsed === 0} /></View>
         <Text accessibilityRole="text" style={styles.notice}>{voiceStatus.isBuffering ? 'Buffering approved audio…' : notice}</Text>
       </View>
       <View style={styles.card}><Text style={styles.cardTitle}>Audio mix</Text><Text style={styles.help}>Recorded Benjamin narration and ocean ambience can be adjusted independently.</Text>
@@ -165,8 +181,8 @@ export default function MeditationScreen({ onBack }: { onBack: () => void }) {
       <Text style={styles.disclaimer}>For general well-being. You can pause or stop at any time.</Text>
     </> : <>
       <View style={styles.filters}><Text style={styles.filterLabel}>DURATION</Text>{(['All', 10, 20] as const).map(value => <TouchableOpacity key={value} onPress={() => setDurationFilter(value)} style={[styles.filter, durationFilter === value && styles.filterSelected]}><Text style={[styles.filterText, durationFilter === value && styles.filterTextSelected]}>{value === 'All' ? 'All' : `${value} min`}</Text></TouchableOpacity>)}</View>
-      {sessions.map(item => <TouchableOpacity key={item.id} style={styles.sessionCard} onPress={() => { setSelected(item); void start(item); }} activeOpacity={0.82}><View style={styles.sessionIcon}><Ionicons name="leaf-outline" size={20} color={TEAL} /></View><View style={{ flex: 1 }}><Text style={styles.sessionTitle}>{item.title}</Text><Text style={styles.sessionSubtitle}>{item.subtitle}</Text></View><View style={styles.sessionTime}><Text style={styles.sessionMinutes}>{item.minutes}</Text><Text style={styles.minLabel}>MIN</Text></View><Ionicons name="play-circle" size={27} color={TEAL} /></TouchableOpacity>)}
-      <View style={styles.loadingNote}><ActivityIndicator color={TEAL} size="small" /><Text style={styles.loadingText}>Audio streams from the published Soulanova library; a network connection is required.</Text></View>
+      {sessions.map(item => <TouchableOpacity key={item.id} style={styles.sessionCard} onPress={() => { setSelected(item); void start(item); }} activeOpacity={0.82}><View style={styles.sessionIcon}><Ionicons name="leaf-outline" size={20} color={TEAL} /></View><View style={{ flex: 1 }}><Text style={styles.sessionTitle}>{item.title}</Text><Text style={styles.sessionSubtitle}>{item.subtitle}</Text></View><View style={styles.sessionTime}><Text style={styles.sessionMinutes}>{item.minutes}</Text><Text style={styles.minLabel}>MIN</Text></View><Ionicons name={resolveAudio?"play-circle":"lock-closed-outline"} size={27} color={TEAL} /></TouchableOpacity>)}
+      <View style={styles.loadingNote}><ActivityIndicator color={TEAL} size="small" /><Text style={styles.loadingText}>Member audio requires an approved private connection.</Text></View>
     </>}
   </ScrollView></SafeAreaView>;
 }

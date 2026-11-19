@@ -184,8 +184,8 @@ export default function App() {
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
   if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('programs')} />;
   if (screen === 'fuel') return <SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} />;
-  if (screen === 'meditation') return <MeditationScreen onBack={() => setScreen('programs')} />;
-  if (screen === 'taichi') return <TaiChiScreen onBack={() => setScreen('programs')} />;
+  if (screen === 'meditation') return <MeditationScreen key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} />;
+  if (screen === 'taichi') return <TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} />;
   if (screen === 'strength') return <SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
   if (screen === 'stretching') return <SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
   if (screen === 'yogaDiscovery' && session?.user.id) return <YogaDiscoveryScreen key={session.user.id} onBack={() => setScreen('programs')} />;

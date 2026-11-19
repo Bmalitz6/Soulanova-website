@@ -29,7 +29,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   if(base in actualBoundary)return actualBoundary[base];
   if(/\.(jpg|jpeg|png|webp|mp3|mp4|mov)$/i.test(target))return{__file:path.join(root,target)};
   if(target.endsWith('.json'))return JSON.parse(readSource(target));
-  for(const ext of ['.ts','.tsx','.cjs','']){const name=target+ext;if(fs.existsSync(path.join(root,name))&&fs.statSync(path.join(root,name)).isFile())return load(name);}
+  for(const ext of ['.ts','.tsx','.js','.cjs','']){const name=target+ext;if(fs.existsSync(path.join(root,name))&&fs.statSync(path.join(root,name)).isFile())return load(name);}
   throw Error('Missing source preview module '+id+' in '+file);
  };
  new Function('require','module','exports','__DEV__','process','fetch','setTimeout','setInterval',source)(req,module,module.exports,false,{env:{}},deny,timers?.setTimeout??deny,timers?.setInterval??deny);return module.exports;}

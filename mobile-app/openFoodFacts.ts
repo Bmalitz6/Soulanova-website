@@ -1,111 +1,47 @@
-import { calculateFoodScore, type FoodScoreInputs, type FoodScoreResult } from './foodScoreEngine.ts';
+import { normalizeOffFoodProduct, normalizeBarcode, type FoodDataProduct, type NormalizedBarcode } from './foodDataCore.ts';
 
-export type FoodProduct = {
-  barcode: string;
-  name: string | null;
-  brand: string | null;
-  imageUrl: string | null;
-  servingSize: string | null;
-  per100g: { caloriesKcal: number | null; proteinG: number | null; carbohydratesG: number | null; sugarsG: number | null; fiberG: number | null; saturatedFatG: number | null; sodiumMg: number | null };
-  perServing: { caloriesKcal: number | null; proteinG: number | null; carbohydratesG: number | null; sugarsG: number | null; fiberG: number | null; saturatedFatG: number | null; sodiumMg: number | null };
-  ingredients: string | null;
-  nutriScore: string | null;
-  novaGroup: number | null;
-  score: FoodScoreResult;
-  source: 'Open Food Facts';
-};
+/** Kept as a compatibility alias while the UI and tests use the provider-neutral model. */
+export type FoodProduct = FoodDataProduct;
+export { normalizeBarcode, normalizeOffFoodProduct };
 
-type RawProduct = Record<string, unknown> & { nutriments?: Record<string, unknown> };
-const numeric = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
-const str = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim() : null;
-const field = (n: Record<string, unknown>, key: string) => numeric(n[key]);
-const macro = (n: Record<string, unknown>, nutrient: string, suffix: '_100g' | '_serving') => {
-  const direct = field(n, `${nutrient}${suffix}`);
-  if (direct !== null) return direct;
-  return nutrient === 'energy-kcal' ? null : null;
-};
-
-function readNutrition(n: Record<string, unknown>, suffix: '_100g' | '_serving') {
-  const sodium = macro(n, 'sodium', suffix);
-  const salt = macro(n, 'salt', suffix);
-  let calories = macro(n, 'energy-kcal', suffix);
-  const kilojoules = macro(n, 'energy', suffix);
-  if (calories === null && kilojoules !== null) calories = kilojoules / 4.184;
-  return {
-    caloriesKcal: calories,
-    proteinG: macro(n, 'proteins', suffix),
-    carbohydratesG: macro(n, 'carbohydrates', suffix),
-    sugarsG: macro(n, 'sugars', suffix),
-    fiberG: macro(n, 'fiber', suffix),
-    saturatedFatG: macro(n, 'saturated-fat', suffix),
-    sodiumMg: sodium !== null ? sodium * 1000 : salt !== null ? salt / 2.5 * 1000 : null,
-  };
+export function normalizeOpenFoodFactsProduct(barcode: string, raw: Record<string, unknown>): FoodProduct {
+  const normalized = normalizeBarcode(barcode);
+  if (!normalized) throw new Error('Enter a valid barcode before normalizing product data.');
+  const product = normalizeOffFoodProduct(raw, normalized);
+  if (!product) throw new Error('Open Food Facts returned a different barcode. This product was not accepted.');
+  return product;
 }
 
-export function normalizeOpenFoodFactsProduct(barcode: string, raw: RawProduct): FoodProduct {
-  const n = raw.nutriments && typeof raw.nutriments === 'object' ? raw.nutriments : {};
-  const per100g = readNutrition(n, '_100g');
-  const perServing = readNutrition(n, '_serving');
-  const novaRaw = numeric(raw.nova_group);
-  const ingredientText = str(raw.ingredients_text) || str(raw.ingredients_text_en);
-  const inputs: FoodScoreInputs = {
-    caloriesKcal100g: per100g.caloriesKcal, proteinG100g: per100g.proteinG,
-    carbohydrateG100g: per100g.carbohydratesG, sugarsG100g: per100g.sugarsG,
-    fiberG100g: per100g.fiberG, saturatedFatG100g: per100g.saturatedFatG,
-    sodiumG100g: per100g.sodiumMg === null ? null : per100g.sodiumMg / 1000,
-    ingredients: ingredientText, novaGroup: novaRaw !== null && Number.isInteger(novaRaw) ? novaRaw : null,
-  };
-  return {
-    barcode: str(raw.code) || barcode,
-    name: str(raw.product_name) || str(raw.product_name_en),
-    brand: str(raw.brands), imageUrl: str(raw.image_front_url) || str(raw.image_url),
-    servingSize: str(raw.serving_size), per100g, perServing,
-    ingredients: inputs.ingredients, nutriScore: str(raw.nutriscore_grade)?.toUpperCase() ?? null,
-    novaGroup: inputs.novaGroup, score: calculateFoodScore(inputs), source: 'Open Food Facts',
-  };
-}
+export type FoodLookupFailure = 'not_found' | 'network_error' | 'provider_error' | 'not_configured' | 'unauthenticated' | 'rate_limited';
+export type FoodLookupResult = { status: 'found'; product: FoodProduct } | { status: FoodLookupFailure; message: string };
 
-export function normalizeBarcode(value: string): string | null {
-  const code = value.replace(/\s+/g, '');
-  return /^(?:\d{8}|\d{12}|\d{13}|\d{14})$/.test(code) ? code : null;
-}
-
-function isDevelopmentFoodDataEnvironment(): boolean {
-  if (typeof __DEV__ !== 'undefined' && __DEV__) return true;
-  // `expo export` is compiled with production runtime flags even when fed the
-  // Development environment. Tie offline/exported Development bundles to the
-  // configured Supabase project so they cannot silently query the public host.
-  try {
-    return new URL(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '').hostname.toLowerCase() === 'rhkaerduobytsmezllpe.supabase.co';
-  } catch {
-    return false;
+/**
+ * Resolves a provider response after the authenticated server has queried both
+ * providers. The app intentionally contains no direct provider API call or API key.
+ */
+export function validateBarcodeLookupResponse(input: string, response: unknown, kind?: Parameters<typeof normalizeBarcode>[1]): FoodLookupResult {
+  const requested = normalizeBarcode(input, kind);
+  if (!requested) throw new Error('Enter a valid barcode with a correct check digit.');
+  if (!response || typeof response !== 'object') return { status: 'provider_error', message: 'Food lookup returned an unreadable response.' };
+  const payload = response as Record<string, unknown>;
+  if (payload.status === 'not_found') return { status: 'not_found', message: 'No exact product match was found. Try searching by name or enter nutrition manually.' };
+  if (payload.status !== 'found' || !payload.product || typeof payload.product !== 'object') {
+    const status = payload.status;
+    if (status === 'network_error') return { status, message: 'Food databases could not be reached. Check your connection and try again.' };
+    if (status === 'not_configured') return { status, message: 'Food database lookup is not configured for this environment yet.' };
+    if (status === 'unauthenticated') return { status, message: 'Sign in again before looking up food.' };
+    if (status === 'rate_limited') return { status, message: 'Food lookup limit reached. Wait a moment and try again.' };
+    return { status: 'provider_error', message: 'A food data provider returned an error. Your diary has not changed.' };
   }
+  const product = payload.product as FoodProduct;
+  if (!product.name || !product.provider || !product.per100g || !product.perServing) return { status: 'provider_error', message: 'Food lookup returned incomplete product details.' };
+  if (!product.barcode || !barcodeMatches(product.barcode, requested)) {
+    return { status: 'provider_error', message: 'The provider result did not match the scanned barcode exactly. It was not accepted.' };
+  }
+  return { status: 'found', product };
 }
 
-export async function lookupFoodByBarcode(
-  barcodeInput: string,
-  fetcher: typeof fetch = fetch,
-  environment: 'development' | 'production' = isDevelopmentFoodDataEnvironment() ? 'development' : 'production',
-): Promise<FoodProduct | null> {
-  const barcode = normalizeBarcode(barcodeInput);
-  if (!barcode) throw new Error('Enter a valid 8, 12, 13, or 14 digit barcode.');
-  const fields = 'code,product_name,product_name_en,brands,image_front_url,image_url,serving_size,nutriments,ingredients_text,ingredients_text_en,nutriscore_grade,nova_group';
-  const host = environment === 'development' ? 'world.openfoodfacts.net' : 'world.openfoodfacts.org';
-  const url = `https://${host}/api/v3/product/${barcode}.json?fields=${encodeURIComponent(fields)}`;
-  const headers: Record<string, string> = { 'User-Agent': 'Soulanova-FoodScore/1.0 (https://soulanova.com/contact)' };
-  // OFF documents the public off:off Basic Auth credentials for its non-production staging API.
-  if (environment === 'development') headers.Authorization = 'Basic b2ZmOm9mZg==';
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12_000);
-  let response: Response;
-  try {
-    response = await fetcher(url, { headers, signal: controller.signal });
-  } finally {
-    clearTimeout(timeout);
-  }
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(response.status === 429 ? 'Open Food Facts rate limit reached. Please try again later.' : 'Food lookup is temporarily unavailable. Please try again.');
-  const payload = await response.json() as { status?: number | string; product?: RawProduct };
-  if (!(payload.status === 1 || payload.status === 'success') || !payload.product) return null;
-  return normalizeOpenFoodFactsProduct(barcode, payload.product);
+export function barcodeMatches(candidate: string, requested: NormalizedBarcode): boolean {
+  const normalized = normalizeBarcode(candidate);
+  return Boolean(normalized && normalized.gtin14 === requested.gtin14);
 }

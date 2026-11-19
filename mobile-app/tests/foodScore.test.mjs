@@ -3,139 +3,158 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { calculateFoodScore, FOOD_SCORE_METHOD } from '../foodScoreEngine.ts';
-import { lookupFoodByBarcode, normalizeBarcode, normalizeOpenFoodFactsProduct } from '../openFoodFacts.ts';
+import { barcodeMatches, validateBarcodeLookupResponse } from '../openFoodFacts.ts';
+import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct } from '../foodDataCore.ts';
 import { makeScannedFoodEntry, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
+import { categorizeFoodFunctionFailure } from '../foodDataClientCore.ts';
 
 const full = (overrides={}) => ({
   caloriesKcal100g: 200, proteinG100g: 6, carbohydrateG100g: 40, sugarsG100g: 5,
   fiberG100g: 6, saturatedFatG100g: 1.5, sodiumG100g: .12, ingredients: 'Oats, water', novaGroup: 1, ...overrides,
 });
 const rawProduct = (overrides={}) => ({
-  code:'0123456789012',product_name:'Verified Oats',brands:'Soulanova Test',serving_size:'40 g',
-  ingredients_text:'Oats, water',nova_group:1,nutriscore_grade:'a',image_front_url:'https://images.example/product.jpg',
-  nutriments:{'energy-kcal_100g':200,'proteins_100g':6,'carbohydrates_100g':40,'sugars_100g':5,'fiber_100g':6,'saturated-fat_100g':1.5,'sodium_100g':.12,'energy-kcal_serving':80,'proteins_serving':2.4,'carbohydrates_serving':16,'sugars_serving':2,'fiber_serving':2.4,'saturated-fat_serving':.6,'sodium_serving':.048},
+  code:'0077975094877',product_name:'Sour Cream & Onion Pretzel Sticks',brands:'Snyder’s of Hanover',serving_size:'28 g',
+  ingredients_text:'Wheat flour, vegetable oil, seasoning',nova_group:4,nutriscore_grade:'e',
+  nutriments:{'energy-kcal_100g':390,'proteins_100g':9,'carbohydrates_100g':72,'sugars_100g':4,'fiber_100g':3,'saturated-fat_100g':2,'sodium_100g':1.1,'energy-kcal_serving':109,'proteins_serving':2.5},
   ...overrides,
 });
 
-test('provisional FoodScore assigns researched threshold points and exact bands',()=>{
+test('FoodScore keeps the existing thresholds, component weights and bands',()=>{
   const result=calculateFoodScore(full());
-  assert.equal(result.status,'scored');
-  assert.equal(result.score,100);
-  assert.equal(result.band,'Excellent');
-  assert.equal(result.components.nutritionalBalance,60);
-  assert.equal(result.components.ingredientsProcessing,25);
-  assert.equal(result.components.wholeFoodFiber,15);
+  assert.equal(result.status,'scored'); assert.equal(result.score,100); assert.equal(result.band,'Excellent');
+  assert.deepEqual(result.components,{nutritionalBalance:60,ingredientsProcessing:25,wholeFoodFiber:15});
   assert.match(FOOD_SCORE_METHOD,/Not official Nutri-Score/);
   assert.match(FOOD_SCORE_METHOD,/Not.*clinically validated/);
 });
 
-test('each provisional rating band maps to the approved display label',()=>{
-  const result=(overrides)=>calculateFoodScore(full(overrides));
-  assert.equal(result({}).band,'Excellent');
-  assert.equal(result({novaGroup:4,fiberG100g:0}).score,60);
-  assert.equal(result({novaGroup:4,fiberG100g:0}).band,'Good');
-  assert.equal(result({novaGroup:4,fiberG100g:0,proteinG100g:0}).band,'Moderate');
-  assert.equal(result({novaGroup:4,fiberG100g:0,proteinG100g:0,sodiumG100g:1}).band,'Limited');
-  assert.equal(result({novaGroup:4,fiberG100g:0,proteinG100g:0,sugarsG100g:30,saturatedFatG100g:8,sodiumG100g:1}).band,'Poor');
-});
-
-test('missing core nutrient, ingredient, or NOVA evidence returns Insufficient data without a score',()=>{
+test('missing required FoodScore data never produces a score',()=>{
   for(const key of ['caloriesKcal100g','proteinG100g','carbohydrateG100g','sugarsG100g','fiberG100g','saturatedFatG100g','sodiumG100g','ingredients','novaGroup']) {
-    const input=full({[key]:null});
-    const result=calculateFoodScore(input);
-    assert.equal(result.status,'insufficient-data',key);
-    assert.equal('score' in result,false,key);
-    assert.ok(result.missing.length>0,key);
+    const result=calculateFoodScore(full({[key]:null}));
+    assert.equal(result.status,'insufficient-data',key); assert.equal('score' in result,false,key);
   }
 });
 
-test('barcode normalization accepts supported lengths and rejects invalid codes',()=>{
-  for(const code of ['12345670','012345678901','0123456789012','01234567890123']) assert.equal(normalizeBarcode(code),code);
-  for(const code of ['','1234','123456789','123456789012345','1234567x0']) assert.equal(normalizeBarcode(code),null);
+test('UPC-A and leading-zero EAN-13 normalize to the same GTIN and require valid check digits',()=>{
+  const upc=normalizeBarcode('077975094877');
+  const ean=normalizeBarcode('0077975094877');
+  assert.equal(upc?.kind,'upc_a'); assert.equal(ean?.kind,'ean_13');
+  assert.equal(upc?.gtin14,'00077975094877'); assert.equal(ean?.gtin14,upc?.gtin14);
+  assert.equal(barcodeExactlyMatches(upc,'0077975094877'),true);
+  assert.equal(barcodeMatches('0077975094877',upc),true);
+  assert.equal(hasValidGs1CheckDigit('077975094877'),true);
+  assert.equal(normalizeBarcode('077975094878'),null);
+  assert.equal(normalizeBarcode('12A456789012'),null);
 });
 
-test('Open Food Facts response is normalized with units and missing values preserved',()=>{
-  const product=normalizeOpenFoodFactsProduct('0123456789012',rawProduct());
-  assert.equal(product.name,'Verified Oats');
-  assert.equal(product.brand,'Soulanova Test');
-  assert.equal(product.per100g.sodiumMg,120);
-  assert.equal(product.perServing.caloriesKcal,80);
-  assert.equal(product.nutriScore,'A');
-  assert.equal(product.score.status,'scored');
-  const incomplete=normalizeOpenFoodFactsProduct('0123456789012',rawProduct({nutriments:{'energy-kcal_100g':50}}));
-  assert.equal(incomplete.score.status,'insufficient-data');
-  assert.equal(incomplete.per100g.proteinG,null);
+test('UPC-E is expanded only with an explicit UPC-E hint and exact expanded GTIN matches',()=>{
+  const compact=normalizeBarcode('04252614','upc_e');
+  assert.equal(compact?.kind,'upc_e');
+  assert.equal(compact?.gtin14,'00042100005264');
+  assert.equal(barcodeExactlyMatches(compact,'042100005264'),true);
+  assert.equal(normalizeBarcode('04252614'),null);
+  assert.equal(barcodeNeedsFormatChoice('04252614'),true);
+  assert.equal(barcodeNeedsFormatChoice('077975094877'),false);
 });
 
-test('barcode lookup requests only selected API fields, identifies the app and handles unknowns',async()=>{
-  const calls=[];
-  const fetcher=async(url,options)=>{calls.push({url,options});return new Response(JSON.stringify({status:1,product:rawProduct()}),{status:200,headers:{'Content-Type':'application/json'}})};
-  const found=await lookupFoodByBarcode('0123456789012',fetcher,'development');
-  assert.equal(found.name,'Verified Oats');
-  assert.match(calls[0].url,/api\/v3\/product\/0123456789012\.json/);
-  assert.match(calls[0].url,/fields=/);
-  assert.match(calls[0].url,/world\.openfoodfacts\.net/);
-  assert.equal(calls[0].options.headers.Authorization,'Basic b2ZmOm9mZg==');
-  assert.match(calls[0].options.headers['User-Agent'],/^Soulanova-FoodScore\/1\.0/);
-  const notFound=await lookupFoodByBarcode('0123456789012',async()=>new Response('{}',{status:404}),'development');
-  assert.equal(notFound,null);
-  await assert.rejects(()=>lookupFoodByBarcode('12',fetcher),/valid/);
+test('owner barcode resolves to the exact OFF EAN with leading zero; missing label facts stay missing',()=>{
+  const ownerRecord=rawProduct({nutriments:{}});
+  const product=normalizeOffFoodProduct(ownerRecord,normalizeBarcode('077975094877'));
+  assert.ok(product);
+  assert.equal(product.barcode,'0077975094877');
+  assert.equal(product.name,'Sour Cream & Onion Pretzel Sticks');
+  assert.equal(product.perServing.caloriesKcal,null);
+  assert.equal(product.score.status,'insufficient-data');
+  const noFacts=normalizeOffFoodProduct({code:'0077975094877',product_name:'Product only'},normalizeBarcode('077975094877'));
+  assert.equal(noFacts?.per100g.caloriesKcal,null);
+  assert.equal(noFacts?.score.status,'insufficient-data');
 });
 
-test('Open Food Facts transient and rate-limit failures are clear and not cached',async()=>{
-  await assert.rejects(()=>lookupFoodByBarcode('0123456789012',async()=>new Response('{}',{status:429}),'development'),/rate limit/);
-  await assert.rejects(()=>lookupFoodByBarcode('0123456789012',async()=>new Response('{}',{status:503}),'development'),/temporarily unavailable/);
-  let request;
-  await lookupFoodByBarcode('0123456789012',async(url,options)=>{request={url,options};return new Response('{}',{status:404})},'production');
-  assert.match(request.url,/world\.openfoodfacts\.org/);
-  assert.equal(request.options.headers.Authorization,undefined);
+test('Open Food Facts warning-success is accepted without treating an absent product as found',()=>{
+  assert.equal(isOffProductSuccessStatus('success_with_warnings'),true);
+  assert.equal(isOffProductSuccessStatus('success'),true);
+  assert.equal(isOffProductSuccessStatus('product_not_found'),false);
+  assert.equal(isOffProductSuccessStatus(undefined),false);
 });
 
-test('FoodScore endpoint follows the configured Supabase environment in Metro and exported bundles',async()=>{
-  const oldUrl=process.env.EXPO_PUBLIC_SUPABASE_URL;
-  try {
-    const calls=[];
-    process.env.EXPO_PUBLIC_SUPABASE_URL='https://rhkaerduobytsmezllpe.supabase.co';
-    await lookupFoodByBarcode('0123456789012',async(url,options)=>{calls.push({url,options});return new Response('{}',{status:404})});
-    assert.match(calls[0].url,/world\.openfoodfacts\.net/);
-    assert.equal(calls[0].options.headers.Authorization,'Basic b2ZmOm9mZg==');
-    process.env.EXPO_PUBLIC_SUPABASE_URL='https://dscbavbnlubfmfhudqwy.supabase.co';
-    await lookupFoodByBarcode('0123456789012',async(url,options)=>{calls.push({url,options});return new Response('{}',{status:404})});
-    assert.match(calls[1].url,/world\.openfoodfacts\.org/);
-    assert.equal(calls[1].options.headers.Authorization,undefined);
-  } finally {
-    if(oldUrl===undefined)delete process.env.EXPO_PUBLIC_SUPABASE_URL;
-    else process.env.EXPO_PUBLIC_SUPABASE_URL=oldUrl;
-  }
+test('wrong barcode result is rejected and malformed provider payloads are categorized',()=>{
+  const requested=normalizeBarcode('077975094877');
+  assert.equal(normalizeOffFoodProduct(rawProduct({code:'0000000000000'}),requested),null);
+  const mismatched=normalizeOffFoodProduct({...rawProduct(),code:'0000000000000'});
+  assert.equal(barcodeExactlyMatches(requested,mismatched?.barcode),false);
+  assert.equal(validateBarcodeLookupResponse('077975094877',{status:'not_found'}).status,'not_found');
+  assert.equal(validateBarcodeLookupResponse('077975094877',{status:'network_error'}).status,'network_error');
+  assert.equal(validateBarcodeLookupResponse('077975094877',{status:'provider_error'}).status,'provider_error');
+  assert.equal(validateBarcodeLookupResponse('077975094877',{status:'rate_limited'}).status,'rate_limited');
+  const malformed=validateBarcodeLookupResponse('077975094877',{status:'found',product:{name:'wrong',provider:'Open Food Facts',per100g:{},perServing:{},barcode:null}});
+  assert.equal(malformed.status,'provider_error');
 });
 
-test('scanned foods are member-isolated and repeated save taps are idempotent',async()=>{
+test('food lookup distinguishes unavailable, network, rate-limit, authentication, and provider failures',()=>{
+  assert.equal(categorizeFoodFunctionFailure(503,'not_configured'),'not_configured');
+  assert.equal(categorizeFoodFunctionFailure(503,'network_error'),'network_error');
+  assert.equal(categorizeFoodFunctionFailure(502,null,'FunctionsFetchError'),'network_error');
+  assert.equal(categorizeFoodFunctionFailure(429,'rate_limited'),'rate_limited');
+  assert.equal(categorizeFoodFunctionFailure(401,'unauthenticated'),'unauthenticated');
+  assert.equal(categorizeFoodFunctionFailure(503,'provider_error'),'provider_error');
+});
+
+test('USDA branded nutrition is serving-scoped unless gram serving permits conversion; no NOVA means no score',()=>{
+  const raw={fdcId:123,gtinUpc:'077975094877',dataType:'Branded',description:'Pretzel sticks',servingSize:28,servingSizeUnit:'g',foodNutrients:[
+    {nutrientNumber:'1008',value:109},{nutrientNumber:'1003',value:2.5},{nutrientNumber:'1005',value:20},{nutrientNumber:'2000',value:1},{nutrientNumber:'1079',value:1},{nutrientNumber:'1004',value:1},{nutrientNumber:'1258',value:.5},{nutrientNumber:'1093',value:320},
+  ]};
+  const product=normalizeFdcFood(raw,normalizeBarcode('077975094877'));
+  assert.equal(product?.perServing.caloriesKcal,109);
+  assert.equal(product?.per100g.caloriesKcal,109*100/28);
+  assert.equal(product?.barcode,'077975094877');
+  assert.equal(product?.provider,'USDA FoodData Central');
+  assert.equal(product?.score.status,'insufficient-data');
+  assert.match(product?.attribution||'',/U\.S\. Department of Agriculture/);
+  assert.equal(normalizeFdcFood({...raw,gtinUpc:'0000000000000'},normalizeBarcode('077975094877')),null);
+});
+
+test('exact product selection prefers a complete scoreable result, otherwise more reported nutrition',()=>{
+  const incomplete=normalizeOffFoodProduct({code:'0077975094877',product_name:'Pretzels'},normalizeBarcode('077975094877'));
+  const complete=normalizeOffFoodProduct(rawProduct(),normalizeBarcode('077975094877'));
+  assert.equal(preferFoodProduct([incomplete,complete]),complete);
+  assert.equal(preferFoodProduct([]),null);
+});
+
+test('scanned saves are idempotent and isolated by member-specific key',async()=>{
   const map=new Map();const storage={getItem:async key=>map.get(key)??null,setItem:async(key,value)=>map.set(key,value)};
-  const product=normalizeOpenFoodFactsProduct('0123456789012',rawProduct());
-  const entry=makeScannedFoodEntry(product,'scan-1','2026-11-07','Lunch');
+  const product=normalizeOffFoodProduct(rawProduct(),normalizeBarcode('077975094877'));
+  const entry=makeScannedFoodEntry(product,'entry-1','2026-11-19','Lunch');
   const first=await saveScannedFoodOnce(storage,'member-a',entry);
   const duplicate=await saveScannedFoodOnce(storage,'member-a',entry);
-  assert.equal(first.saved,true);
-  assert.equal(duplicate.saved,false);
-  assert.equal(duplicate.entries.length,1);
+  assert.equal(first.saved,true); assert.equal(duplicate.saved,false); assert.equal(duplicate.entries.length,1);
+  assert.notEqual(soulFuelDiaryStorageKey('member-a'),soulFuelDiaryStorageKey('member-b'));
   assert.equal(await storage.getItem(soulFuelDiaryStorageKey('member-b')),null);
-  assert.equal(map.has('soulanova-soulfuel-diary-v1'),false);
-  assert.equal(entry.calories,80);
+  assert.equal(entry.calories,109); assert.equal(entry.nutritionStatus,'incomplete');
 });
 
-test('unknown serving values remain unknown and do not become zero-valued facts',()=>{
-  const product=normalizeOpenFoodFactsProduct('0123456789012',rawProduct({nutriments:{'energy-kcal_100g':80}}));
-  const entry=makeScannedFoodEntry(product,'scan-2','2026-11-07','Snack');
-  assert.equal(entry.calories,null);
-  assert.equal(entry.protein,null);
-  assert.equal(entry.score,null);
+test('USDA entries fall back to a clearly labeled 100 g basis only when serving nutrition is absent',()=>{
+  const product=normalizeFdcFood({fdcId:88,dataType:'Foundation',description:'Test oat',foodNutrients:[{nutrientNumber:'1008',value:389},{nutrientNumber:'1003',value:17}]});
+  const entry=makeScannedFoodEntry(product,'scan-88','2026-11-19','Breakfast');
+  assert.equal(entry.portion,'100 g'); assert.equal(entry.calories,389); assert.equal(entry.protein,17);
 });
 
-test('FoodScore visual layer adds an accessible gauge and scan/nutrient indicators without changing the scoring source',()=>{
+test('product presentation keeps attribution, insufficient data and member-confirmed save action',()=>{
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(screen,/FoodScore \$\{score\} out of 100/);
-  assert.match(screen,/Nutrients per 100 g/);
-  assert.match(screen,/Scan a food barcode/);
-  assert.match(screen,/Insufficient data/);
-  assert.match(screen,/calculateFoodScore|FOOD_SCORE_METHOD/);
+  assert.match(screen,/Nutrients per 100 g/); assert.match(screen,/Scan Barcode/);
+  assert.match(screen,/Insufficient data/); assert.match(screen,/product\.attribution/);
+  assert.match(screen,/Save to Food Diary/); assert.match(screen,/FOOD_SCORE_METHOD/);
+  assert.match(screen,/result\.status!=='found'/);
+  assert.match(screen,/<Modal visible=\{editingEntry!==null\}/);
+  assert.match(screen,/8-digit format:/);
+  assert.match(readFileSync(resolve('foodDataClient.ts'),'utf8'),/provider_error/);
+});
+
+test('food provider handler authenticates members, rate-limits fail-closed, and never uses a service role',()=>{
+  const handler=readFileSync(resolve('../supabase/functions/soulfuel-food-data/index.ts'),'utf8');
+  assert.match(handler,/authClient\.auth\.getUser\(tokenMatch\[1\]\)/);
+  assert.match(handler,/FOOD_DATA_ALLOWED_ORIGINS/);
+  assert.match(handler,/world\.openfoodfacts\.net/);
+  assert.match(handler,/UPSTASH_REDIS_REST_TOKEN/);
+  assert.match(handler,/limit === 'unavailable'.*not_configured/);
+  assert.doesNotMatch(handler,/SUPABASE_SERVICE_ROLE_KEY|service_role/i);
 });

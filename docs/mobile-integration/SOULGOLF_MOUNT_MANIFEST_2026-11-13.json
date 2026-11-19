@@ -305,7 +305,7 @@
     },
     {
       "path": "mobile-app/App.tsx",
-      "sha256": "8fe540161d5432035c0b1f3a4be5dd81eef484a0301cb0e83a8bb7338f505629"
+      "sha256": "8fea525db29cbf35bfb27a80df901d53e832bf475ca7789d2f182083a3624d54"
     },
     {
       "path": "mobile-app/soulgolf/roundWatch.ts",
@@ -809,7 +809,7 @@
     },
     {
       "path": "mobile-app/soulgolf/courseCache/gateway.ts",
-      "sha256": "bbf29eb94aa270c19ad29837327013455f3aae5e062ccd1790d1adde5be9c844"
+      "sha256": "48ba916bc4d70dc3acf2a9fbc2b24d508a68f9513ea240ca02770e69fb07a2b2"
     },
     {
       "path": "mobile-app/soulgolf/courseCache/nativePort.ts",
@@ -1128,11 +1128,11 @@
     },
     {
       "path": "mobile-app/tests/designSystem.test.mjs",
-      "sha256": "963e8bec32daa909863f24f79710e75f34e58032428120019a5ed1495c5463b9"
+      "sha256": "639e111f10e39ce89e79ac4be18181c21c604dc973c5039f6f825794f0b6c5fb"
     },
     {
       "path": "mobile-app/tests/support/programVisualSource.mjs",
-      "sha256": "75f80b94aaed3413a8ef42a3a1c98607d6d606920591a75f8edfb0ffcb79b70a"
+      "sha256": "3b0e07a209439f9931a00ad03557819261750f4befb89dcf9482fbbb1fdbee0b"
     },
     {
       "path": "mobile-app/tests/strackaTransientPreparation.test.mjs",
@@ -1324,7 +1324,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfCacheIntegration.test.mjs",
-      "sha256": "678e1b9d81234e5072cb74168645256fc4d218fa092340ef8df2fd5767b7072b"
+      "sha256": "c8f1d50c282cbe2c9d91691e1e758250b7ad5f2509fcdab1b506a948576f99c3"
     },
     {
       "path": "mobile-app/tests/native-cache/main.swift",
@@ -1577,5 +1577,11 @@
       "path": "mobile-app/tests/soulgolfNativeCourseGeometry.test.mjs",
       "sha256": "034a68587859ae9d8e5f07213f0a5c8e45fc2a8611794b753b6106538b0a921e"
     }
-  ]
+  ],
+  "approvedHostProgramIntegration": {
+    "visualSource": "ee801474a4166bf1849c34f8a5cb6d202f52dfe9",
+    "scope": "Authenticated Tai Chi/Meditation route binding; native capability preservation509bd22; approved program integration tests",
+    "taiChiSource": "cdba5b4234d845d316324b011bdbe42c11a94140",
+    "protectedPlaybackActivation": "PENDING_VERIFIED_DEVELOPMENT_BACKENDS"
+  }
 }
