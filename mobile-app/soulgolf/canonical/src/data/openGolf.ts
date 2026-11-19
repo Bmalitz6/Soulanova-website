@@ -64,6 +64,8 @@ export function normalizeFeatures(raw: unknown, hole: number, courseId?: string)
   });
 }
 export class OpenGolfProvider implements CourseProvider {
+  readonly publicDiscovery = true;
+  private searchRetryAt = 0;
   private cooldown = 0;
   private fetcher: typeof fetch;
   private base: string;
@@ -84,6 +86,7 @@ export class OpenGolfProvider implements CourseProvider {
         this.cooldown = Date.now() + Math.max(1000, Number.isFinite(seconds) ? seconds * 1000 : 60000);
         throw new ProviderError('OpenGolfAPI rate limit. Please wait and retry.', 429, this.cooldown);
       }
+      if (response.status >= 500) {let upstream='';try{const body=await response.json();if(typeof body?.error==='string'&&/^error code:\s*522\s*$/.test(body.error))upstream=' / upstream 522';}catch{/* discard untrusted error body */}throw new ProviderError(`OpenGolfAPI is unavailable (HTTP ${response.status}${upstream}). Live discovery could not complete.`,response.status);}
       if (!response.ok) throw new ProviderError(response.status === 404 ? 'Course or geometry is unavailable.' : response.status === 401 || response.status === 403 ? 'This data needs provider access approval. No paid access has been enabled.' : `OpenGolfAPI is unavailable (HTTP ${response.status}). Try again later.`, response.status);
       try{return await response.json();}catch{throw new ProviderError('OpenGolfAPI returned an unreadable response. Try again later.',502);}
     } catch (error) {
@@ -107,7 +110,8 @@ export class OpenGolfProvider implements CourseProvider {
       params.set('radius_mi', String(radius));
     }
     // City is not a documented API query. Filter each state/name page honestly, with an explicit Load More affordance.
-    const raw = object(await this.get('/api/v1/courses/search?' + params, signal,25000));
+    if(Date.now()<this.searchRetryAt)throw new ProviderError('OpenGolfAPI live discovery is temporarily unavailable. Known courses remain accessible.',503,this.searchRetryAt);
+    let raw:Obj;try{raw=object(await this.get('/api/v1/courses/search?' + params,signal,4000));}catch(error){if(!signal?.aborted&&error instanceof ProviderError&&(error.status>=500||error.status===408||error.status===0))this.searchRetryAt=Date.now()+30000;throw error;}
     if (!Array.isArray(raw.courses)) throw new ProviderError('Search returned an unsupported format.');
     const parsed = raw.courses.map(normalizeCourse).map(c => input.near ? { ...c, discoveryOrigin: input.near } : c);
     const courses = input.city?.trim() ? parsed.filter(c => c.city.toLowerCase().includes(input.city!.trim().toLowerCase())) : parsed;

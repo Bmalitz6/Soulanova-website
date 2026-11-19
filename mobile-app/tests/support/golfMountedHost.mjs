@@ -47,7 +47,7 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
   if(request.includes('canonical/src/data/otterkill/course'))return{offlineOtterkill:{id:'owner-export:otterkill:10916',tees:[],holes:Array.from({length:18},(_,i)=>({number:i+1})),demo:false}};
   if(request.includes('canonical/src/integration/courseExplorerSynthetic'))return{CourseGroupDemo:marker('CourseGroupDemo')};
   if(request.includes('canonical/src/components/Bag'))return{Bag:marker('Bag')};
-  if(request.startsWith('.')){const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),request));for(const ext of ['.ts','.tsx'])if(actual.includes(target+ext))return load(target+ext);return{__esModule:true,default:marker(path.posix.basename(target))};}
+  if(request.startsWith('.')){const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),request.replace(/\.tsx?$/,'')));for(const ext of ['.ts','.tsx'])if(actual.includes(target+ext))return load(target+ext);return{__esModule:true,default:marker(path.posix.basename(target))};}
   throw Error('Unexpected synthetic dependency '+request);
  };
  new Function('require','module','exports','__DEV__','process',source)(require,module,module.exports,development,{env:{EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP:deliverySetup?'true':'false',EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW:enabled?'true':'false',EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID:owner,EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF:projectRef}});return module.exports;}
