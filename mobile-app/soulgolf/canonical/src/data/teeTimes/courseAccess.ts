@@ -1,7 +1,7 @@
 // Provider classification is descriptive metadata, never booking eligibility or a URL allowlist.
 import type{Course}from'../../domain/types';
 export type CourseAccessKind='public'|'private'|'municipal'|'resort'|'military'|'par3'|'unknown';
-export type CourseAccessReport={source:'OpenGolfAPI';field:'course_type'|'type'|null;kind:CourseAccessKind;status:'reported'|'missing'|'unrecognized'|'conflict';reportedValue:string|null;alternateValue?:string};
+export type CourseAccessReport={source:'OpenGolfAPI'|'FairwayMapper / OpenStreetMap';field:'course_type'|'type'|'golf:course'|'access'|null;kind:CourseAccessKind;status:'reported'|'missing'|'unrecognized'|'conflict';reportedValue:string|null;alternateValue?:string};
 export type AccessClassifiedCourse=Course & {providerAccess?:CourseAccessReport};
 const value=(raw:unknown)=>typeof raw==='string'&&raw.trim()&&raw.trim().length<=80?raw.trim():null;
 function kind(raw:string|null):CourseAccessKind{

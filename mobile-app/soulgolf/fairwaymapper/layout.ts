@@ -1,0 +1,24 @@
+import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
+import {reviewedDirectoryBinding} from '../completeCourse/reviewedDirectory';
+import {validatedLayoutContext} from '../satellite/layoutContext';
+import type {LayoutContext} from '../satellite/layoutContext';
+import type {OwnerExportLayout} from '../satellite/ownerExportLayout';
+import type {MapPoint} from '../satellite/model';
+import otterkill from './data/otterkill.json';
+import stonyFord from './data/stony-ford.json';
+const cache=new Map<string,OwnerExportLayout>();
+// Actual subscribed Overpass response: OSM source paths/closed surfaces, never surveyed targets or imagery.
+export function fairwayMapperLayout(course:DiscoveryCourse,ownerAllowed:boolean):OwnerExportLayout|null{
+ if(!ownerAllowed)return null;const binding=reviewedDirectoryBinding(course);if(!binding)return null;
+ const raw=binding.publicId==='2FYFPX7Z'?otterkill:binding.publicId==='2XS4FGGP'?stonyFord:null;if(!raw)return null;
+ if(cache.has(raw.courseKey))return cache.get(raw.courseKey)!;
+ const paths=new Map<number,readonly MapPoint[]>(),facts=new Map<number,{par?:number;allocation?:number}>(),surfaces:LayoutContext[]=[];
+ const bounds=binding.publicId==='2FYFPX7Z'?{south:41.43,north:41.49,west:-74.26,east:-74.19}:{south:41.44,north:41.51,west:-74.31,east:-74.24};
+ for(const row of raw.features){const tags=row.tags as Record<string,string|undefined>,points=row.points.map(p=>({longitude:p[0],latitude:p[1]}));
+ if(points.some(p=>!Number.isFinite(p.latitude)||!Number.isFinite(p.longitude)||p.latitude<bounds.south||p.latitude>bounds.north||p.longitude<bounds.west||p.longitude>bounds.east))continue;
+ if(tags.golf==='hole'){const n=Number(tags.ref);if(!Number.isInteger(n)||n<1||n>18||paths.has(n)||points.length<2)continue;paths.set(n,points);const par=Number(tags.par),allocation=Number(tags.handicap??tags['golf:stroke_index']);facts.set(n,{par:Number.isInteger(par)&&par>=3&&par<=6?par:undefined,allocation:Number.isInteger(allocation)&&allocation>=1&&allocation<=18?allocation:undefined});}
+ else{const kind=tags.golf==='water'||tags.natural==='water'?'water_hazard':tags.golf;const surface=validatedLayoutContext(row.type+'/'+row.id,kind??'unknown',[points],bounds);if(surface)surfaces.push(surface);}}
+ // A spatial drawing context is not a declaration of hole ownership or distance target semantics.
+ const contexts=new Map<number,readonly LayoutContext[]>();for(const [n,path]of paths){const west=Math.min(...path.map(p=>p.longitude))-.00045,east=Math.max(...path.map(p=>p.longitude))+.00045,south=Math.min(...path.map(p=>p.latitude))-.00035,north=Math.max(...path.map(p=>p.latitude))+.00035;contexts.set(n,surfaces.filter(s=>s.rings[0].some(p=>p.longitude>=west&&p.longitude<=east&&p.latitude>=south&&p.latitude<=north)));}
+ const layout:OwnerExportLayout={kind:'fairwaymapper-osm',sourceHash:raw.sourceResponseSHA256,sourceURL:raw.sourceURL,attribution:raw.attribution+' · ODbL 1.0 · mapped, not surveyed',fetchedAt:raw.fetchedAt,holeNumbers:[...paths.keys()].sort((a,b)=>a-b),paths,context:contexts,facts};cache.set(raw.courseKey,layout);return layout;
+}

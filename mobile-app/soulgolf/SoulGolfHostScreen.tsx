@@ -13,7 +13,7 @@ import {SoulGolfPlayScreen} from './SoulGolfPlayScreen';
 import {canOpenGolfDevelopment} from './developmentAccess';
 import {TeeTimesScreen,initialTeeSession} from './canonical/src/components/TeeTimesScreen';
 import {CourseBookingDiscovery} from './canonical/src/data/teeTimes/discovery';
-import {OpenGolfProvider} from './canonical/src/data/openGolf';
+import {MappedCourseDirectory} from './fairwaymapper/directory';
 import {ZippopotamusProvider} from './canonical/src/data/zip';
 import {createNativeNearbyLocation,createNativeCourseFix,nearbyLocationAlreadyPermitted} from './nearbyNative';
 import React, { useEffect, useRef, useState, useMemo, useSyncExternalStore, useCallback } from 'react';
@@ -58,7 +58,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const memberCourseRef=useRef<ReturnType<typeof createMemberCourseFlow>|null>(null);
   const [activeRound,setActiveRound]=useState<{memberId:string;value:PremiumRoundSummary}|null>(null);
   const [teeSession,setTeeSession]=useState(initialTeeSession);
-  const [teeDiscovery]=useState(()=>new CourseBookingDiscovery(new OpenGolfProvider(),new ZippopotamusProvider()));
+  const teeDiscovery=useMemo(()=>new CourseBookingDiscovery(new MappedCourseDirectory(),new ZippopotamusProvider()),[]);
   const [runtime, setRuntime] = useState<{ nav: Controller; auth: ReturnType<typeof createCheckpointGolfAuth>['boundary']; onSnapshot: (event:Parameters<SnapshotListener>[0])=>Promise<{accepted:boolean;reason?:string}>; onOSMMeasurement: (value:OSMPreviewMeasurement)=>void; onSourceChange: (source:'osm'|'synthetic'|'none')=>void; onConnectionObservation:(value:GolfWatchObservation)=>Promise<{accepted:boolean}> } | null>(null);
   const delivered=useMemo(()=>createDeliveredCourseState(memberId,currentMemberId),[memberId,currentMemberId]);
   const received=useSyncExternalStore(delivered.subscribe,delivered.getSnapshot,()=>null);

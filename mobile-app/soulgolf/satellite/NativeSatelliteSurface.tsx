@@ -2,6 +2,7 @@ import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {View,Text,useWindowDimensions} from 'react-native';
 import Svg,{Circle,Line} from 'react-native-svg';
 import type {MapPoint,SatelliteCamera} from './model';
+import {createMeasuredCameraSync} from './cameraSync';
 import {createMapControls,type SatelliteControls,type MapPort} from './mapControls';
 import {placeCallouts,type ScreenPoint} from './calloutLayout';
 import {editorialFont} from '../canonical/src/components/ui';
@@ -13,14 +14,17 @@ export function NativeSatelliteSurface({camera,chains=[],height,width,onReady=()
  // Official installed SDK imagery only. No snapshots, downloaded tiles or custom imagery cache.
  // eslint-disable-next-line @typescript-eslint/no-require-imports
  const sdk=useMemo(()=>require('react-native-maps') as typeof import('react-native-maps'),[]),MapView=sdk.default,Polyline=sdk.Polyline,Marker=sdk.Marker;
+ const [mapReady,setMapReady]=useState(false);
  const view=useRef<(MapPort&{pointForCoordinate?:(p:MapPoint)=>Promise<ScreenPoint>})|null>(null),revision=useRef(0),[anchors,setAnchors]=useState<ReturnType<typeof placeCallouts>>([]),{fontScale}=useWindowDimensions();
  const updateCallouts=useCallback(async()=>{const port=view.current,seq=++revision.current;if(!port?.pointForCoordinate||!labels.length){setAnchors([]);return;}try{const scale=Math.min(1.3,Math.max(1,fontScale));const points=await Promise.all(labels.slice(0,12).map(async label=>({key:label.key,point:await port.pointForCoordinate!(label.point),width:98*scale,height:(24+rows(label).length*24)*scale})));if(view.current===port&&seq===revision.current)setAnchors(placeCallouts(points,width,height));}catch{if(seq===revision.current)setAnchors([]);}},[labels,width,height,fontScale]);
+ const sync=useRef<ReturnType<typeof createMeasuredCameraSync>|null>(null);
+ useEffect(()=>{if(!sync.current)sync.current=createMeasuredCameraSync(()=>view.current);if(mapReady){sync.current.ready();sync.current.apply(camera,width,height);}},[camera,mapReady,width,height]);
  useEffect(()=>{onControls?.(createMapControls(()=>view.current,camera));return()=>{onControls?.(null);};},[camera,onControls]);
  useEffect(()=>{const pending=revision;void updateCallouts();return()=>{pending.current++;};},[updateCallouts]);
- return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onMapReady={()=>{onReady();void updateCallouts();}} onLayout={onMapLayout} onRegionChangeComplete={()=>{void updateCallouts();}}
+ return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onMapReady={()=>{setMapReady(true);onReady();void updateCallouts();}} onLayout={onMapLayout} onRegionChangeComplete={()=>{void updateCallouts();}}
   showsUserLocation={false} showsMyLocationButton={false} showsCompass={interactive} showsScale={interactive} toolbarEnabled={false}
   pitchEnabled={false} rotateEnabled={interactive} scrollEnabled={interactive} zoomEnabled={interactive} mapPadding={{top:12,left:12,right:12,bottom:12}}>
-  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={c.kind==='OSMPlayingPath'?3:2} strokeColor={c.kind==='OSMPlayingPath'?'#EAD090B0':c.kind==='WaterTrace'?'#9AD8FF':c.kind==='BunkerTrace'?'#FFF0B0':'#EDFAEC'}/>)}
+  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={c.kind==='OSMPlayingPath'?1.4:2} strokeColor={c.kind==='OSMPlayingPath'?'#EAD090A0':c.kind==='WaterTrace'?'#9AD8FF':c.kind==='BunkerTrace'?'#FFF0B0':'#EDFAEC'}/>)}
   {!anchors.length&&labels.map(label=><Marker key={label.key} coordinate={{...label.point}} anchor={{x:.5,y:1}} accessibilityLabel={label.label}><View style={{minWidth:98}}><Label label={label}/></View></Marker>)}
   {position&&<Marker key="golfer" coordinate={{...position}} title="Your GPS position" accessibilityLabel="Your GPS position"><View style={{width:18,height:18,borderRadius:9,backgroundColor:'#2779D6',borderColor:'#FFFFFF',borderWidth:3}}/></Marker>}
  </MapView>

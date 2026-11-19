@@ -6,7 +6,7 @@ import {fitTeeToGreenCamera} from './model';
 import {orientedHoleViewport} from './holeViewport';
 import {validatedLayoutContext,type LayoutContext} from './layoutContext';
 import type {MapPoint} from './model';
-export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
+export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
 let contexts:ReadonlyMap<number,readonly LayoutContext[]>|null=null;
 const sourceHash='ef597bffe34a15f2b4c5d1d5cd2677dde4105433177176bf47e35ad5b53ba2b3';
 // Existing owner-approved export only; no FairwayMapper service, images or private/STRACKA data.
@@ -27,6 +27,7 @@ export function ownerExportLayout(course:DiscoveryCourse,developmentOwnerAllowed
 }
 export function ownerLayoutCamera(layout:OwnerExportLayout|null|undefined,hole:number,width:number,height:number,thumbnail=false){
  const p=layout?.paths.get(hole);if(!p||p.length<2)return null;
- if(hole>3){const camera=fitTeeToGreenCamera(p,p[0],p[p.length-1],thumbnail?height*2:width,thumbnail?width*2:height);return camera&&thumbnail?{...camera,heading:(camera.heading+270)%360,zoom:Math.max(3,camera.zoom-1)}:camera;}
- return orientedHoleViewport(p,width,height,thumbnail?'horizontal':'vertical',thumbnail?{left:10,right:10,top:10,bottom:14}:{left:60,right:24,top:48,bottom:38})?.camera??null;
+ if(layout?.kind==='owner-osm-layout'&&hole>3){const camera=fitTeeToGreenCamera(p,p[0],p[p.length-1],thumbnail?height*2:width,thumbnail?width*2:height);return camera&&thumbnail?{...camera,heading:(camera.heading+270)%360,zoom:Math.max(3,camera.zoom-1)}:camera;}
+
+ return orientedHoleViewport(p,width,height,thumbnail?'horizontal':'vertical',thumbnail?{left:10,right:10,top:10,bottom:14}:{left:70,right:30,top:56,bottom:60})?.camera??null;
 }
