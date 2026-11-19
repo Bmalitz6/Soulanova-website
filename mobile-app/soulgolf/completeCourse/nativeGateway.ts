@@ -1,3 +1,5 @@
+import {withDeviceCourseCache,withDeviceCacheReceive} from '../courseCache/gateway';
+import type {NativeDeviceCourseCacheBridge} from '../courseCache/nativePort';
 import {reviewedDirectoryBinding} from './reviewedDirectory';
 import reviewedCourses from './contracts/reviewed-course-identities.json';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
@@ -7,17 +9,17 @@ import {createCourseOutlineSession} from '../outlinesV1/courseSession';
 import type {CourseGeometryGateway,CourseMapSession,CourseEvent} from '../memberCourses/flow';
 import {createCompleteCourseSession,type CompleteAuthority} from './session';
 import {createCourseBrowser} from './browser';
-export interface CompleteNativeBridge {
+export interface CompleteNativeBridge extends Partial<NativeDeviceCourseCacheBridge> {
  supportedCompleteCourseDiscoveryProviders?:readonly string[];
  completeCoursePrepare(config:unknown):Promise<{ready:boolean;reason?:string;ticket?:string;publicId?:string;courseName?:string;policySHA256?:string;requestUsed?:boolean}>;
- completeCourseReceive(config:unknown):Promise<{schemaVersion:string;body:string;policy:CompleteAuthority['policy'];policySHA256:string;envelope:CompleteAuthority['envelope'];peerVerified:boolean;identityVerified:boolean;statusUntil:number;temporaryInactiveAllowed:boolean}>;
+ completeCourseReceive(config:unknown):Promise<{schemaVersion:string;deviceCacheAcquisition?:unknown;body:string;policy:CompleteAuthority['policy'];policySHA256:string;envelope:CompleteAuthority['envelope'];peerVerified:boolean;identityVerified:boolean;statusUntil:number;temporaryInactiveAllowed:boolean}>;
  completeCourseStatus(config:unknown):Promise<{active:boolean;publicId:string;policySHA256:string;validUntil:number}>;
  completeCourseRecordEvent?(config:unknown):Promise<unknown>;
  completeCourseRecordDiagnostic?(config:unknown):Promise<unknown>;
  completeCourseClear():Promise<unknown>;
 }
 // Additive native contract only. No URL, credentials, policy or acquisition allowance is minted in JS.
-export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>):CourseGeometryGateway {
+function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>):CourseGeometryGateway {
  const now=host.now??Date.now;let revision=0,disposed=false,map:CourseMapSession|null=null,visibility:((s:'active'|'inactive')=>Promise<boolean>)|null=null,pending=Promise.resolve();
  let eventPending=Promise.resolve();
  const emit=(ticket:string,event:CourseEvent)=>{eventPending=eventPending.then(()=>bridge.completeCourseRecordEvent?.({memberId:host.memberId,ticket,event})).then(()=>{},()=>{});};
@@ -60,3 +62,5 @@ export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,r
   },visibility:state=>visibility?.(state)??Promise.resolve(true),clear,dispose(){clear();disposed=true;},
  };
 }
+
+export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix']):CourseGeometryGateway{return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host),host,readFix),readFix);}

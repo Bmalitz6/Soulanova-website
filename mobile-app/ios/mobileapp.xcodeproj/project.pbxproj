@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A19300000000000000000003 /* SoulGolfDeviceCacheAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */; };
+		A19300000000000000000001 /* SoulGolfDeviceCourseCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */; };
 		A10500000000000000000001 /* SoulGolfCompleteCoursePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */; };
 		A10100000000000000000003 /* SoulGolfMemberCourses.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000004 /* SoulGolfMemberCourses.swift */; };
 		A10100000000000000000001 /* SoulGolfCourseGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10100000000000000000002 /* SoulGolfCourseGeometry.swift */; };
@@ -58,6 +60,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfDeviceCacheAccess.swift"; sourceTree = SOURCE_ROOT; };
+		A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfDeviceCourseCache.swift"; sourceTree = SOURCE_ROOT; };
 		A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfCompleteCoursePolicy.swift"; sourceTree = SOURCE_ROOT; };
 		A10100000000000000000004 /* SoulGolfMemberCourses.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfMemberCourses.swift"; sourceTree = SOURCE_ROOT; };
 		A10100000000000000000002 /* SoulGolfCourseGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfCourseGeometry.swift"; sourceTree = SOURCE_ROOT; };
@@ -198,6 +202,8 @@
 				A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */,
 				A10100000000000000000002 /* SoulGolfCourseGeometry.swift */,
 				A10100000000000000000004 /* SoulGolfMemberCourses.swift */,
+				A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */,
+				A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */,
 				A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */,
 				A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */,
 				A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */,
@@ -517,6 +523,8 @@
 				A553B7000000000000000001 /* SoulGolfGPSHTTPS.swift in Sources */,
 				A10100000000000000000001 /* SoulGolfCourseGeometry.swift in Sources */,
 				A10100000000000000000003 /* SoulGolfMemberCourses.swift in Sources */,
+				A19300000000000000000001 /* SoulGolfDeviceCourseCache.swift in Sources */,
+				A19300000000000000000003 /* SoulGolfDeviceCacheAccess.swift in Sources */,
 				A10500000000000000000001 /* SoulGolfCompleteCoursePolicy.swift in Sources */,
 				A553B7000000000000000003 /* SoulGolfGPSProvisioning.swift in Sources */,
 				7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */,

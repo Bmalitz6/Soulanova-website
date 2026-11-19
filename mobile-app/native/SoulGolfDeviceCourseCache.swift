@@ -19,7 +19,7 @@ final class SoulGolfDeviceCourseCache {
  }
  struct Access: Codable {
   let schemaVersion, publicId, memberScope, installationScope: String
-  let sequence, checkedAt, validUntil: Int64
+  let sequence, checkedAt, validUntil, providerUpdateSequence: Int64
   let subscriptionActive, accountActive, memberActive: Bool
  }
  struct Acquisition: Codable {
@@ -46,7 +46,7 @@ final class SoulGolfDeviceCourseCache {
  }
  static let year: Int64 = 31_536_000_000
  private let ca: SecCertificate, member: String, installation: String, directory: URL, service: String
- private static let sharedMutex = NSLock()
+ private static let sharedMutex = NSRecursiveLock()
  private let mutex = SoulGolfDeviceCourseCache.sharedMutex
  private var locked = false
  private let currentTime: () -> Int64
@@ -109,16 +109,18 @@ final class SoulGolfDeviceCourseCache {
   guard !state.terminated else { throw Failure.closed }
   let a = try verify(signed, Access.self)
   guard a.schemaVersion == "soulgolf.course-cache-access.v1", a.publicId == id, a.memberScope == member, a.installationScope == installation,
-   a.sequence >= state.minimumEntitlementSequence, a.sequence >= 0, a.checkedAt >= 0, a.checkedAt <= now, a.validUntil > a.checkedAt else { throw Failure.closed }
+   a.sequence >= state.minimumEntitlementSequence, a.sequence >= 0, a.providerUpdateSequence >= state.minimumUpdateSequence, a.checkedAt >= 0, a.checkedAt <= now, a.validUntil > a.checkedAt else { throw Failure.closed }
   state.minimumEntitlementSequence = a.sequence; state.lastTrustedTime = now
+  if a.providerUpdateSequence > state.minimumUpdateSequence { state.minimumUpdateSequence = a.providerUpdateSequence; try save(state, id); try removeFile(id) }
   if !a.subscriptionActive || !a.accountActive || !a.memberActive {
    state.terminated = true; try save(state, id); try removeFile(id); throw Failure.closed
   }
   try save(state, id)
   // An expired active proof suspends reading; it does not delete retained data.
   guard a.validUntil > now else { throw Failure.suspended }
+  try writeKeychain(JSONEncoder().encode(signed),"access-" + name(id))
  }
- private func removeFile(_ id: String) throws { let file = try url(id); if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) } }
+ private func removeFile(_ id: String) throws { for file in [try url(id), try url(id).appendingPathExtension("selection")] { if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) } } }
  private func acquisition(_ signed: Signed, permission p: Permission, signedPermission: Signed, normalized: Data) throws -> Acquisition {
   let a = try verify(signed, Acquisition.self)
   guard let permissionBytes = Data(base64Encoded: signedPermission.payloadBase64),
@@ -147,7 +149,9 @@ final class SoulGolfDeviceCourseCache {
   try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
   var values = URLResourceValues(); values.isExcludedFromBackup = true; try file.setResourceValues(values)
  }
- func restore(publicId: String, access: Signed) throws -> Data? {
+ struct Selection: Codable { let courseIdJSON: String?; let teeIdJSON: String?; let holeNumber: Int }
+ struct Read { let normalized: Data; let record: Record; let permissionSHA256: String; let accessValidUntil: Int64; let selection: Selection? }
+ func restore(publicId: String, access: Signed) throws -> Read? {
   mutex.lock(); defer { mutex.unlock() }
   guard !locked else { throw Failure.closed }
   var s = try state(publicId); let now = currentTime()
@@ -164,13 +168,37 @@ final class SoulGolfDeviceCourseCache {
    r.representation == p.permittedRepresentation, r.fetchedAt >= p.requestNotBefore, r.fetchedAt < p.requestNotAfter,
    r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 16_777_216 else { throw Failure.closed }
   guard now < r.expiresAt, r.providerUpdateSequence == s.minimumUpdateSequence else { try removeFile(publicId); throw Failure.expired }
-  return stored.normalized // Native consumer only; NEVER bridge raw data to a logging/debugging/AI channel.
+  let proof = try verify(access, Access.self)
+  return Read(normalized: stored.normalized, record: r, permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: proof.validUntil, selection: try preferences(publicId, normalized: stored.normalized))
+ }
+ private func encodedID(_ value: Any) throws -> String { guard value is String || (value is NSNumber && CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID()) else { throw Failure.closed }; return String(data:try JSONSerialization.data(withJSONObject:value,options:[.fragmentsAllowed,.sortedKeys]),encoding:.utf8)! }
+ private func validSelection(_ s: Selection, normalized: Data) throws -> Bool {
+  guard let root = try JSONSerialization.jsonObject(with: normalized) as? [String:Any], let holes = root["holes"] as? [[String:Any]], holes.count <= 500, holes.contains(where:{($0["holeNumber"] as? Int)==s.holeNumber}), let cards=root["teeCards"] as? [[String:Any]], cards.count <= 6400 else { return false }
+  if let course=s.courseIdJSON { guard cards.contains(where:{(try? encodedID($0["courseId"] as Any)) == course}) else { return false } }
+  if let tee=s.teeIdJSON { guard let course=s.courseIdJSON, cards.contains(where:{(try? encodedID($0["courseId"] as Any)) == course && (try? encodedID($0["teeId"] as Any)) == tee}) else { return false } }
+  return true
+ }
+ private func preferences(_ id: String, normalized: Data) throws -> Selection? {
+  let file=try url(id).appendingPathExtension("selection");guard FileManager.default.fileExists(atPath:file.path) else{return nil}
+  do {let v=try file.resourceValues(forKeys:[.fileSizeKey,.isSymbolicLinkKey]);guard v.isSymbolicLink != true,(v.fileSize ?? Int.max)<=8192 else{throw Failure.closed}
+   let box=try AES.GCM.SealedBox(combined:Data(contentsOf:file)),data=try AES.GCM.open(box,using:key(id,create:false),authenticating:Data((try name(id)+":selection").utf8)),selection=try JSONDecoder().decode(Selection.self,from:data)
+   guard try validSelection(selection,normalized:normalized) else{throw Failure.closed};return selection
+  }catch{try FileManager.default.removeItem(at:file);return nil}
+ }
+ func select(publicId:String,access:Signed,selection:Selection)throws{
+  mutex.lock();defer{mutex.unlock()};guard let read=try restore(publicId:publicId,access:access),try validSelection(selection,normalized:read.normalized) else{throw Failure.closed}
+  let data=try JSONEncoder().encode(selection);guard data.count<=4096,let bytes=try AES.GCM.seal(data,using:key(publicId,create:false),authenticating:Data((try name(publicId)+":selection").utf8)).combined else{throw Failure.closed}
+  var file=try url(publicId).appendingPathExtension("selection");try bytes.write(to:file,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path);var values=URLResourceValues();values.isExcludedFromBackup=true;try file.setResourceValues(values)
  }
  // Called only after independently authenticated provider-update status; never an arbitrary JS sequence.
  func providerUpdated(publicId: String, sequence: Int64) throws {
   mutex.lock(); defer { mutex.unlock() }; var s = try state(publicId)
   guard sequence > s.minimumUpdateSequence else { throw Failure.closed }
   s.minimumUpdateSequence = sequence; try save(s, publicId); try removeFile(publicId)
+ }
+ func restoreAccess(publicId:String)throws->Signed?{
+  mutex.lock();defer{mutex.unlock()};guard !locked else{throw Failure.closed};guard let data=try readKeychain("access-" + name(publicId)),data.count<=32768 else{return nil}
+  let signed=try JSONDecoder().decode(Signed.self,from:data);var s=try state(publicId);try authorize(signed,id:publicId,state:&s,now:currentTime());return signed
  }
  func logout() {
   mutex.lock(); defer { mutex.unlock() }; locked = true

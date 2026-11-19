@@ -17,9 +17,37 @@ final class SoulGolfTransientModule: NSObject {
     private let courseTransport = SoulGolfMemberCourses()
     private let completeTransport = SoulGolfMemberCourses(completeCourse:true)
     private let gpsProvisioning = SoulGolfGPSProvisioning()
+    private let deviceCache = SoulGolfDeviceCacheAccess()
+    @objc func deviceCacheOpen(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        #if DEBUG
+        guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let id=config["publicId"] as? String else{reject("GOLF_CACHE_CLOSED","Saved course access unavailable",nil);return}
+        deviceCache.open(member:member,token:token,publicId:id){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_CACHE_SUSPENDED","Saved course access could not be verified. No download was made.",nil)}}
+        #else
+        reject("GOLF_CACHE_CLOSED","Development only",nil)
+        #endif
+    }
+    @objc func deviceCacheCommit(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        #if DEBUG
+        guard let member=config["memberId"] as? String,let acquisition=config["signedAcquisition"] as? [String:Any],let normalized=config["normalizedJSON"] as? String else{reject("GOLF_CACHE_CLOSED","Saved course unavailable",nil);return}
+        do{resolve(try deviceCache.commit(member:member,acquisition:acquisition,normalized:normalized))}catch{reject("GOLF_CACHE_CLOSED","Course cache provenance could not be verified",nil)}
+        #else
+        reject("GOLF_CACHE_CLOSED","Development only",nil)
+        #endif
+    }
+    @objc func deviceCacheSelect(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        #if DEBUG
+        guard let member=config["memberId"] as? String,let id=config["publicId"] as? String,let selection=config["selection"] as? [String:Any] else{reject("GOLF_CACHE_CLOSED","Selection unavailable",nil);return}
+        do{try deviceCache.select(member:member,publicId:id,selection:selection);resolve(true)}catch{reject("GOLF_CACHE_CLOSED","Selection was not saved",nil)}
+        #else
+        reject("GOLF_CACHE_CLOSED","Development only",nil)
+        #endif
+    }
+    @objc func deviceCacheClear(_ resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){deviceCache.clear();resolve(true)}
     @objc func constantsToExport() -> [AnyHashable:Any]! {
         #if DEBUG
-        return ["supportedCompleteCourseDiscoveryProviders":["OpenGolf","SoulanovaVerifiedDirectory"]]
+        var values:[AnyHashable:Any] = ["supportedCompleteCourseDiscoveryProviders":["OpenGolf","SoulanovaVerifiedDirectory"]]
+        if Bundle.main.object(forInfoDictionaryKey:"SoulGolfDeviceCacheEnabled") as? Bool == true {values["deviceCourseCacheVersion"]="soulgolf.device-course-cache.v1"}
+        return values
         #else
         return [:]
         #endif

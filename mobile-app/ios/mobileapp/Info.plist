@@ -136,5 +136,7 @@
 	<string>Light</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>
+	<key>SoulGolfDeviceCacheEnabled</key>
+	<true/>
 </dict>
 </plist>

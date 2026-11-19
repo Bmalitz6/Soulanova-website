@@ -1,0 +1,53 @@
+import {decodeGPSBytes} from '../outlinesV1/decode';
+import {utf8Bytes} from '../outlinesV1/nativeClient';
+import {normalizeCompleteCourse} from '../completeCourse/associationV2/complete-course-normalize.mjs';
+import reviewedCourses from '../completeCourse/contracts/reviewed-course-identities.json';
+import type {CompleteNativeBridge} from '../completeCourse/nativeGateway';
+import type {GPSHost} from '../outlinesV1/nativeClient';
+import {createCourseOutlineSession} from '../outlinesV1/courseSession';
+import {createCourseBrowser} from '../completeCourse/browser';
+import {reviewedDirectoryBinding} from '../completeCourse/reviewedDirectory';
+import type {CourseGeometryGateway,CourseMapSession} from '../memberCourses/flow';
+import {nativeCacheClient,type NativeDeviceCourseCacheBridge} from './nativePort';
+import {createCacheViewSession} from './session';
+import type {NativeCacheView} from './view';
+/** Cache misses alone never authorize an acquisition: the unchanged base gateway owns that gate. */
+export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<NativeDeviceCourseCacheBridge>,host:GPSHost,base:CourseGeometryGateway,readFix?:CourseMapSession['readFix']):CourseGeometryGateway{
+ if(bridge.deviceCourseCacheVersion!=='soulgolf.device-course-cache.v1'||!bridge.deviceCacheOpen||!bridge.deviceCacheCommit||!bridge.deviceCacheClear||!bridge.deviceCacheSelect)return base;
+ const client=nativeCacheClient(bridge as NativeDeviceCourseCacheBridge,host),tickets=new Map<string,NativeCacheView>();
+ let source:ReturnType<typeof createCacheViewSession>|null=null,map:CourseMapSession|null=null,selected:NativeCacheView|null=null,hidden=false,generation=0;
+ const current=()=>host.currentMember()===host.memberId&&host.ownerAllowed();
+ const bind=(f:NativeCacheView)=>{
+  const raw=createCacheViewSession(f,()=>current()?{member:host.memberId,installation:f.installationScope}:null,host.now??Date.now,selection=>{void client.select(f.publicId,selection).catch(()=>{});});
+  source=raw;const complete=createCourseBrowser(raw,()=>!hidden),outline=createCourseOutlineSession(()=>null,host.now??Date.now);
+  map={complete,session:outline,classification:'STRACKA_INTERNAL',courseName:f.normalized.name??'Course',readFix,holes:()=>[...(complete.read()?.holeNumbers??[])],selectHole:n=>!hidden&&complete.selectHole(n),clear(){complete.clear('END_ROUND');outline.clear('end-round');},dispose(){complete.dispose();outline.dispose();}};return map;
+ };
+ return{...base,
+  async readiness(course){const id=reviewedDirectoryBinding(course)?.publicId;if(!id)return base.readiness(course);const revision=generation;
+   try{const frame=await client.open(id);if(revision!==generation||!current())return{ready:false,reason:'Your member session changed.'};if(!frame)return base.readiness(course);const ticket='cache:'+frame.handle;tickets.set(ticket,frame);return{ready:true,ticket,reason:''};}
+   catch{return{ready:false,reason:'Saved course access could not be verified. No new download was made.'};}
+  },
+  async receive(course,ticket){const frame=tickets.get(ticket);if(!frame){const transient=await base.receive(course,ticket),id=reviewedDirectoryBinding(course)?.publicId;if(id)try{const saved=await client.open(id);if(saved&&current()&&host.foreground()){transient.dispose();selected=saved;hidden=false;return bind(saved);}}catch{/* Keep only the original independently valid RAM view, never retry acquisition. */}return transient;}tickets.delete(ticket);if(reviewedDirectoryBinding(course)?.publicId!==frame.publicId||!current()||!host.foreground())throw Error('Saved course binding changed.');selected=frame;hidden=false;map?.dispose();return bind(frame);},
+  async visibility(state){if(!selected)return base.visibility?.(state)??true;if(state==='inactive'){hidden=true;map?.complete?.clear('BACKGROUND');return true;}const revision=generation;
+   try{const frame=await client.open(selected.publicId);if(!frame||revision!==generation||!current())return false;
+    const ok=source?.renew(frame)===true;hidden=!ok;return ok;
+   }catch{return false;}
+  },
+  clear(){generation++;tickets.clear();map?.dispose();map=null;selected=null;hidden=false;client.clear();base.clear();},
+  dispose(){generation++;tickets.clear();map?.dispose();map=null;selected=null;client.dispose();base.dispose();},
+ };
+}
+
+/** Optional persistence failure never discards the successful transient delivery or retries it. */
+export function withDeviceCacheReceive(bridge:CompleteNativeBridge,host:GPSHost):CompleteNativeBridge{
+ if(bridge.deviceCourseCacheVersion!=='soulgolf.device-course-cache.v1'||!bridge.deviceCacheCommit||!bridge.deviceCacheOpen||!bridge.deviceCacheClear||!bridge.deviceCacheSelect)return bridge;
+ const client=nativeCacheClient(bridge as CompleteNativeBridge&NativeDeviceCourseCacheBridge,host);
+ return{...bridge,async completeCourseReceive(config){const value=await bridge.completeCourseReceive(config);
+  if(value.deviceCacheAcquisition&&Object.hasOwn(reviewedCourses,value.policy.publicId)){
+   const bytes=utf8Bytes(value.body);try{const decoded=decodeGPSBytes(bytes),review=reviewedCourses[value.policy.publicId as keyof typeof reviewedCourses],sourceGPS=decoded.representation==='compressed-data'?decoded.items:decoded.root.gpsItems;
+    const normalized=normalizeCompleteCourse(decoded.root,Array.isArray(sourceGPS)?sourceGPS:null,{expectedPublicId:value.policy.publicId,bounds:review.bounds});
+    await client.commit(value.deviceCacheAcquisition,JSON.stringify(normalized));
+   }catch{/* Native provenance/storage failure cannot charge or retry; original view still receives its valid RAM data. */}finally{bytes.fill(0);}
+  }return value;
+ }};
+}
