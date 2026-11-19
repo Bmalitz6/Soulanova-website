@@ -1,6 +1,7 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {View,Text,useWindowDimensions} from 'react-native';
 import Svg,{Circle,Line} from 'react-native-svg';
+import type {LayoutContext} from './layoutContext';
 import type {MapPoint,SatelliteCamera} from './model';
 import {createMeasuredCameraSync} from './cameraSync';
 import {createMapControls,type SatelliteControls,type MapPort} from './mapControls';
@@ -11,7 +12,7 @@ export type MapLabel={key:string;point:MapPoint;label:string;yards?:number;rows?
 const noLabels:MapLabel[]=[];
 const rows=(label:MapLabel)=>label.rows??(label.yards===undefined?[]:[{label:'To',yards:label.yards}]);
 function Label({label}:{label:MapLabel}){return <View style={{backgroundColor:p.surface,borderColor:p.goldBorder,borderWidth:1,borderRadius:10,overflow:'hidden'}}><Text maxFontSizeMultiplier={1.3} style={{backgroundColor:p.forest,color:p.surface,fontFamily:editorialFont,fontSize:14,fontWeight:'700',paddingHorizontal:7,paddingVertical:3,textAlign:'center'}}>{label.label}</Text>{rows(label).map((row,i)=><View key={row.label} style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:7,paddingHorizontal:8,paddingVertical:1,backgroundColor:i===1?'#E6EDCD':p.surface}}><Text maxFontSizeMultiplier={1.3} style={{fontFamily:editorialFont,color:p.forest,fontSize:12}}>{row.label}</Text><Text maxFontSizeMultiplier={1.3} style={{fontFamily:editorialFont,color:p.forest,fontWeight:'700',fontSize:20}}>{row.yards===undefined?'—':Math.round(row.yards)}</Text></View>)}</View>;}
-export function NativeSatelliteSurface({camera,chains=[],height,width,onReady=()=>{},onMapLayout=()=>{},interactive=true,labels=noLabels,position=null,onControls}:{camera:SatelliteCamera;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;interactive?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;onControls?:(controls:SatelliteControls|null)=>void}){
+export function NativeSatelliteSurface({camera,chains=[],highlights=[],height,width,onReady=()=>{},onMapLayout=()=>{},interactive=true,labels=noLabels,position=null,onControls}:{camera:SatelliteCamera;highlights?:readonly LayoutContext[];chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;interactive?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;onControls?:(controls:SatelliteControls|null)=>void}){
  // Official installed SDK imagery only. No snapshots, downloaded tiles or custom imagery cache.
  // eslint-disable-next-line @typescript-eslint/no-require-imports
  const sdk=useMemo(()=>require('react-native-maps') as typeof import('react-native-maps'),[]),MapView=sdk.default,Polyline=sdk.Polyline,Marker=sdk.Marker;
@@ -25,7 +26,10 @@ export function NativeSatelliteSurface({camera,chains=[],height,width,onReady=()
  return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onMapReady={()=>{setMapReady(true);onReady();void updateCallouts();}} onLayout={onMapLayout} onRegionChangeComplete={()=>{void updateCallouts();}}
   showsUserLocation={false} showsMyLocationButton={false} showsCompass={interactive} showsScale={interactive} toolbarEnabled={false}
   pitchEnabled={false} rotateEnabled={interactive} scrollEnabled={interactive} zoomEnabled={interactive} mapPadding={{top:12,left:12,right:12,bottom:12}}>
-  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={c.kind==='OSMPlayingPath'?1.4:2} strokeColor={c.kind==='OSMPlayingPath'?'#EAD090A0':c.kind==='WaterTrace'?'#9AD8FF':c.kind==='BunkerTrace'?'#FFF0B0':'#EDFAEC'}/>)}
+  {highlights.flatMap(s=>s.rings.map((ring,i)=><Polyline key={'mapped-surface-'+s.key+':'+i} coordinates={ring.map(p=>({...p}))} strokeColor="#F1D88D" strokeWidth={1.4}/>))}
+
+  {chains.filter(c=>c.kind==='MappedPlayingPath').map(c=><Polyline key={'halo-'+c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={5} strokeColor="#153D3370"/>)}
+  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={c.kind==='OSMPlayingPath'||c.kind==='MappedPlayingPath'?1.8:2} strokeColor={c.kind==='OSMPlayingPath'||c.kind==='MappedPlayingPath'?'#F4D68FD0':c.kind==='WaterTrace'?'#9AD8FF':c.kind==='BunkerTrace'?'#FFF0B0':'#EDFAEC'}/>)}
   {!anchors.length&&labels.map(label=><Marker key={label.key} coordinate={{...label.point}} anchor={{x:.5,y:1}} accessibilityLabel={label.label}><View style={{minWidth:98}}><Label label={label}/></View></Marker>)}
   {position&&<Marker key="golfer" coordinate={{...position}} title="Your GPS position" accessibilityLabel="Your GPS position"><View style={{width:18,height:18,borderRadius:9,backgroundColor:'#2779D6',borderColor:'#FFFFFF',borderWidth:3}}/></Marker>}
  </MapView>

@@ -553,7 +553,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-      "sha256": "81845e8e1068afe075597c3c9d1b659491ffc2099794e18caef1758310e13402"
+      "sha256": "ef3c6874f64f13f3d9dcb9462a60949ea5bded049248ec2a0027a4e667e5a8eb"
     },
     {
       "path": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
@@ -621,11 +621,11 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-      "sha256": "f928762c340c6d955f2069152eae9de85831fc3d7a3becfea7ad2a6cc1ca2be8"
+      "sha256": "8ebbbb6d77fd4082d91325cdcecafa15da80536c05ec175d92068a6f32f944f0"
     },
     {
       "path": "mobile-app/soulgolf/satellite/NativeSatelliteSurface.tsx",
-      "sha256": "d49353a020bd566b36fdfd99d2f40726165e5bd52355dd61a7d808614bef90ef"
+      "sha256": "bd1e76e6bac00d0383d293ba869783879510f9f292981774a1dcd209fb8cb3c3"
     },
     {
       "path": "mobile-app/soulgolf/satellite/holePresentation.ts",
@@ -677,7 +677,7 @@
     },
     {
       "path": "mobile-app/soulgolf/memberCourses/CourseThumbnail.tsx",
-      "sha256": "587b244cbcd8ae8fc63d1cb82e31f88ddfac2258ead7ecd5c2c2f735d9f9429b"
+      "sha256": "cc2ae131f70b06bd6630ca9b777a2f7bc01caf7db021467fb1dd32199ff83ab2"
     },
     {
       "path": "mobile-app/soulgolf/satellite/holeViewport.ts",
@@ -693,7 +693,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/calloutLayout.ts",
-      "sha256": "7d0e267daa8885e1677db8d51f340d3bfe9281c22ff4a4c081cd0b015b88eca1"
+      "sha256": "b033789378cd00b721ae09b963d9bfa67fbd4f53c513f6423c5a9da8c5b4cd2a"
     },
     {
       "path": "mobile-app/soulgolf/completeCourse/reviewedDirectory.ts",
@@ -713,7 +713,7 @@
     },
     {
       "path": "mobile-app/soulgolf/fairwaymapper/layout.ts",
-      "sha256": "eae50eb0531e2e979f3e4844c483845baa4316f7c18d4fdd2f213d8a5eb8a377"
+      "sha256": "7002f518a1ae2fc4382840b499134d9599bbcc0e15ac9245ed9156df1320a5c3"
     },
     {
       "path": "mobile-app/soulgolf/fairwaymapper/data/LICENSE.md",
@@ -721,11 +721,11 @@
     },
     {
       "path": "mobile-app/soulgolf/fairwaymapper/data/stony-ford.json",
-      "sha256": "377f9650916ad62038e62ce579950cda897863fbe05192724bb66094c772754a"
+      "sha256": "ef7bad7fe552777c08ae257d8c882340409f1dd2e3344ccd1e22002c3db885e9"
     },
     {
       "path": "mobile-app/soulgolf/fairwaymapper/data/otterkill.json",
-      "sha256": "f10c8d2f495c24f630cdf368016efb0885922af39756bbc8153bb6e25e0e1135"
+      "sha256": "7740852f3353780bc552e9dedc44c15f062866e985f398ebf7db26a74df6ccc2"
     },
     {
       "path": "mobile-app/soulgolf/fairwaymapper/data/directory.json",
@@ -733,11 +733,15 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/PremiumCourseThumbnail.tsx",
-      "sha256": "c2d3fac0b58540897e33f4d33c61fd1d34a3aa4efb310c025c6de56e093f15c9"
+      "sha256": "70445f557089ab8abad17f60b1587d21b3f69d0a94970247cc315ca08275fbf3"
     },
     {
       "path": "mobile-app/soulgolf/satellite/cameraSync.ts",
       "sha256": "eeb11967a02034c6499439ef71b119ac3b916a192d6308f4f02424d5532fe037"
+    },
+    {
+      "path": "mobile-app/soulgolf/satellite/thumbnailModel.ts",
+      "sha256": "fc9fb97b2d3154456b1f49bb914c8959b7f02f56179e4d348b6a983091a9a162"
     }
   ],
   "requiredHostFiles": [
@@ -1196,7 +1200,11 @@
     },
     {
       "path": "mobile-app/tests/soulgolfFairwayMapper.test.mjs",
-      "sha256": "8dfc3bc1ceb72be9721cfa7b481a8d5c7b8421fd0db93bd08e2b74f816045a4f"
+      "sha256": "f263fd2f58a5d1f8d4865852d459e9500d887a9f0f1b7b958d6f900efd7cbe27"
+    },
+    {
+      "path": "mobile-app/tests/soulgolfFairwaySecurity.test.mjs",
+      "sha256": "0a36ae321d744d4a1f827f60a827ca685bdca166d7296ce17cb2e5b7fac811e9"
     }
   ],
   "harness": {
