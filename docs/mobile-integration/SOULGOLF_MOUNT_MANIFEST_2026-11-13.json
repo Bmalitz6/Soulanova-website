@@ -489,7 +489,7 @@
     },
     {
       "path": "mobile-app/tests/soulgolfPremiumMap.test.mjs",
-      "sha256": "54829fef4efc3991f037a3dd4cfc1f7d06a775f7e7c8e43e65ddda263caaf17a"
+      "sha256": "6040ae7a57902e49e079325d6c992b745c3dc7e307fb894e8fd12e173bc73211"
     },
     {
       "path": "mobile-app/tests/fixtures/premiumMap.ts",
@@ -501,7 +501,7 @@
     },
     {
       "path": "mobile-app/soulgolf/premiumMap/presentation.ts",
-      "sha256": "78e68679d048ee9acedb18d2a52e1b9ef9929b036f7198cf2506d987561a75ba"
+      "sha256": "8e25a021af07774056a6d4827ab7b2d6402893247f66f0cc9ca59273a7bf5e57"
     },
     {
       "path": "mobile-app/soulgolf/premiumMap/ExistingDemoMap.tsx",
