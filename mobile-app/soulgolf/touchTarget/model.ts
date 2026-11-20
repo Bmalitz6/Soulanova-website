@@ -16,5 +16,6 @@ export function touchMeasurements({point,live,fix,reference,clubs,now=Date.now()
  else if(current?.tee&&validTouchPoint(current.tee)){origin=current.tee;kind='tee-preview';}else issue='A verified tee preview is unavailable.';
  if(!origin)return{...empty,toGreenReferenceYards:remaining,issue};
  const yards=distanceMeters(origin,point)/.9144;
- return{origin:kind,toTargetYards:yards,toGreenReferenceYards:remaining,club:recommend([...clubs],yards),issue};
+ const remote=kind==='live'&&!!current&&[current.tee,current.green].filter((p):p is MapPoint=>!!p&&validTouchPoint(p)).length>0&&Math.min(...[current.tee,current.green].filter((p):p is MapPoint=>!!p&&validTouchPoint(p)).map(p=>distanceMeters(origin!,p)))>2000;
+ return{origin:kind,toTargetYards:yards,toGreenReferenceYards:remaining,club:remote?null:recommend([...clubs],yards),issue:remote?'Remote GPS position · club estimate withheld.':issue};
 }

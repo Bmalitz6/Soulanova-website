@@ -8,5 +8,5 @@ export function holeMapLabels(hole:CompleteHoleView|null,ranges:readonly {role:P
  if(green)labels.push({key:'green',point:green.point,label:hasMarkers?'Green':'Green reference',rows:hasMarkers?[{label:'Back',yards:get('green-back')},{label:'Center',yards:get('green-center')},{label:'Front',yards:get('green-front')}]:[{label:'To',yards:get('green-reference')}]});
  const approach=hole.targets.find(t=>t.role==='approach')??hole.targets.find(t=>t.role==='approach-reference');if(approach)labels.push({key:'approach',point:approach.point,label:'Approach',rows:[{label:'To',yards:get(approach.role)}]});
  const remaining=get('green-center')??get('green-reference');if(!preview&&position&&remaining!==undefined&&Number.isFinite(remaining))labels.push({key:'golfer-remaining',point:position,label:'Your remaining distance',variant:'position',yards:remaining});
- if(preview&&hole.tee)labels.push({key:'tee',point:hole.tee,label:'Tee'});return labels;
+ return labels.map(label=>({...label,...(label.rows?{rows:label.rows.filter(r=>typeof r.yards==='number'&&Number.isFinite(r.yards))}:{})})).filter(label=>label.rows?label.rows.length>0:typeof label.yards==='number'&&Number.isFinite(label.yards));
 }

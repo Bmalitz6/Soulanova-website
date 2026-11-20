@@ -5,10 +5,11 @@ import {validTouchPoint} from '../touchTarget/model';
 import {MappedSurfaceHighlight} from './MappedSurfaceHighlight';
 import type {MappedHighlightSet} from './mappedHighlights';
 import type {MapPoint,SatelliteCamera} from './model';
+import {createProjectionClock} from './annotationProjection';
 import {createMeasuredCameraSync} from './cameraSync';
 import {createMapControls,type SatelliteControls,type MapPort} from './mapControls';
 import {placeCallouts,stableCallouts,type ScreenPoint} from './calloutLayout';
-import {CompactYardageCard,yardageCardSize} from './CompactYardageCard';
+import {CompactYardageCard,yardageCardSize,yardageRows} from './CompactYardageCard';
 export type MapLabel={variant?:'position';key:string;point:MapPoint;label:string;yards?:number;rows?:readonly {label:string;yards?:number}[]};
 const noLabels:MapLabel[]=[];
 export function NativeSatelliteSurface({camera,chains=[],mappedHighlights=null,height,width,onReady=()=>{},onMapLayout=()=>{},interactive=true,labels=noLabels,position=null,target=null,onTarget,onControls}:{camera:SatelliteCamera;mappedHighlights?:MappedHighlightSet|null;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;interactive?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:SatelliteControls|null)=>void}){
@@ -16,13 +17,14 @@ export function NativeSatelliteSurface({camera,chains=[],mappedHighlights=null,h
  // eslint-disable-next-line @typescript-eslint/no-require-imports
  const sdk=useMemo(()=>require('react-native-maps') as typeof import('react-native-maps'),[]),MapView=sdk.default,Polyline=sdk.Polyline,Marker=sdk.Marker;
  const [mapReady,setMapReady]=useState(false);
- const view=useRef<(MapPort&{pointForCoordinate?:(p:MapPoint)=>Promise<ScreenPoint>})|null>(null),revision=useRef(0),[anchors,setAnchors]=useState<ReturnType<typeof placeCallouts>>([]),{fontScale}=useWindowDimensions();
- const updateCallouts=useCallback(async()=>{const port=view.current,seq=++revision.current;if(!port?.pointForCoordinate||!labels.length){setAnchors(old=>old.length?[]:old);return;}try{const scale=Math.min(1.3,Math.max(1,fontScale));const points=await Promise.all(labels.slice(0,12).map(async label=>({key:label.key,point:await port.pointForCoordinate!(label.point),...yardageCardSize(label,scale)})));if(view.current===port&&seq===revision.current)setAnchors(old=>stableCallouts(old,placeCallouts(points,width,height)) as ReturnType<typeof placeCallouts>);}catch{if(seq===revision.current)setAnchors(old=>old.length?[]:old);}},[labels,width,height,fontScale]);
+ const view=useRef<(MapPort&{pointForCoordinate?:(p:MapPoint)=>Promise<ScreenPoint>})|null>(null),projection=useMemo(()=>createProjectionClock(),[]),[anchors,setAnchors]=useState<ReturnType<typeof placeCallouts>>([]),{fontScale}=useWindowDimensions();
+ const beginMotion=useCallback(()=>{projection.begin();setAnchors(old=>old.length?[]:old);},[projection]);
+ const updateCallouts=useCallback(async()=>{const seq=projection.start();if(seq===null)return;const port=view.current;if(!port?.pointForCoordinate||!labels.length){setAnchors(old=>old.length?[]:old);return;}try{const scale=Math.min(1.3,Math.max(1,fontScale));const points=await Promise.all(labels.filter(label=>yardageRows(label).length).slice(0,8).map(async label=>({key:label.key,point:await port.pointForCoordinate!(label.point),...yardageCardSize(label,scale)})));if(view.current===port&&projection.accept(seq))setAnchors(old=>stableCallouts(old,placeCallouts(points,width,height)) as ReturnType<typeof placeCallouts>);}catch{if(projection.accept(seq))setAnchors(old=>old.length?[]:old);}},[labels,width,height,fontScale,projection]);
  const sync=useRef<ReturnType<typeof createMeasuredCameraSync>|null>(null);
- useEffect(()=>{if(!sync.current)sync.current=createMeasuredCameraSync(()=>view.current);if(mapReady){sync.current.ready();sync.current.apply(camera,width,height);}},[camera,mapReady,width,height]);
+ useEffect(()=>{if(!sync.current)sync.current=createMeasuredCameraSync(()=>view.current);if(mapReady){sync.current.ready();if(sync.current.apply(camera,width,height))beginMotion();}},[camera,mapReady,width,height,beginMotion]);
  useEffect(()=>{onControls?.(createMapControls(()=>view.current,camera));return()=>{onControls?.(null);};},[camera,onControls]);
- useEffect(()=>{const pending=revision;void updateCallouts();return()=>{pending.current++;};},[updateCallouts]);
- return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onPress={event=>{if(interactive&&event.nativeEvent.action!=='marker-press'&&validTouchPoint(event.nativeEvent.coordinate))onTarget?.(event.nativeEvent.coordinate);}} onMapReady={()=>{setMapReady(true);onReady();void updateCallouts();}} onLayout={onMapLayout} onRegionChangeComplete={()=>{void updateCallouts();}}
+ useEffect(()=>{void updateCallouts();return()=>{projection.invalidate();};},[updateCallouts,projection]);
+ return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onPress={event=>{if(interactive&&event.nativeEvent.action!=='marker-press'&&validTouchPoint(event.nativeEvent.coordinate))onTarget?.(event.nativeEvent.coordinate);}} onMapReady={()=>{setMapReady(true);onReady();void updateCallouts();}} onLayout={onMapLayout} onPanDrag={beginMotion} onRegionChange={beginMotion} onRegionChangeComplete={()=>{projection.settle();void updateCallouts();}}
   showsUserLocation={false} showsMyLocationButton={false} showsCompass={interactive} showsScale={interactive} toolbarEnabled={false}
   pitchEnabled={false} rotateEnabled={interactive} scrollEnabled={interactive} zoomEnabled={interactive} mapPadding={{top:12,left:12,right:12,bottom:12}}>
   {mappedHighlights&&<MappedSurfaceHighlight source={mappedHighlights}/>}

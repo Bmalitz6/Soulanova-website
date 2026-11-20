@@ -6,7 +6,7 @@ import type {MapPoint} from '../satellite/model';
 import type {MapLabel} from '../satellite/NativeSatelliteSurface';
 import type {SatelliteControls} from '../satellite/mapControls';
 import {placeCallouts} from '../satellite/calloutLayout';
-import {yardageCardSize} from '../satellite/CompactYardageCard';
+import {yardageCardSize,yardageRows} from '../satellite/CompactYardageCard';
 import {GeographicYardageCards} from './YardageCards';
 import {createGeographicInteraction} from './interaction';
 import {fittedTransform,geographicHoleModel,type MapTransform} from './model';
@@ -20,7 +20,7 @@ export function PremiumGeographicHole({layout,hole,width,height,labels=emptyLabe
  useEffect(()=>{onControls?.({fit:()=>interaction.fit(),zoom:async delta=>interaction.zoom(delta)});return()=>onControls?.(null);},[onControls,interaction]);
  useEffect(()=>{interaction.configureTarget(onTarget&&model?{current:()=>target?model.project(target,interaction.read()):null,select:pixel=>{const point=model.unproject(pixel,interaction.read());if(point)onTarget(point);}}:null);return()=>interaction.configureTarget(null);},[interaction,model,target,onTarget]);
  if(!model)return <View style={{width,height,justifyContent:'center',padding:24}}><Text>Mapped hole surfaces are unavailable. Satellite imagery remains available.</Text></View>;
- const multiplier=Math.min(1.3,Math.max(1,fontScale)),anchors=placeCallouts(labels.flatMap(label=>{const p=model.project(label.point,transform);return[{key:label.key,point:p,...yardageCardSize(label,multiplier)}];}),width,height),golfer=position?model.project(position,transform):null,selected=target?model.project(target,transform):null;
+ const multiplier=Math.min(1.3,Math.max(1,fontScale)),anchors=placeCallouts(labels.filter(label=>yardageRows(label).length).flatMap(label=>{const p=model.project(label.point,transform);return[{key:label.key,point:p,...yardageCardSize(label,multiplier)}];}),width,height),golfer=position?model.project(position,transform):null,selected=target?model.project(target,transform):null;
  return <View testID="premium-geographic-hole" accessibilityLabel={'Hole '+hole+' · geographic course rendering, not aerial photography'} style={{width,height,backgroundColor:'#284734',overflow:'hidden'}}>
   <View {...responder.panHandlers} style={{width,height}}>
    <Svg pointerEvents="none" width={width} height={height} viewBox={`0 0 ${width} ${height}`} accessible={false}>
