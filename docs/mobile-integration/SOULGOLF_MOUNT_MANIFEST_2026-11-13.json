@@ -553,7 +553,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-      "sha256": "7dd9f1487062f3582c4d2414873db1ddfbe3d19b73fefeaa1d2ecae2e470dc8b"
+      "sha256": "1206dea7db8f6f7531c150f5611cd21770d3f9edd29a66f63c8e08d98d4f947c"
     },
     {
       "path": "mobile-app/soulgolf/satellite/contracts/hole-supplement-candidate-v1.d.ts",
@@ -625,7 +625,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/NativeSatelliteSurface.tsx",
-      "sha256": "deeeecd9d96d73ed5f3089799968244074898103d5b25d8e9e8ff4d41df69e81"
+      "sha256": "0de805fbdbcd1fc618cb423665a930c59433d309467b8616109d84fb01ba1cea"
     },
     {
       "path": "mobile-app/soulgolf/satellite/holePresentation.ts",
@@ -773,7 +773,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/CompactYardageCard.tsx",
-      "sha256": "cbb681c3c5c9df4b079738beb46bacad0b234e8df0a10ab0c53b459063297049"
+      "sha256": "a912555b9b6eda915dd1649158a64022a35f9a60a1a8274d755c05bfc0d49fbd"
     },
     {
       "path": "mobile-app/soulgolf/touchTarget/TouchTargetStatus.tsx",
@@ -841,7 +841,7 @@
     },
     {
       "path": "mobile-app/soulgolf/satellite/hazardDistances.ts",
-      "sha256": "87f621323ad060cfed38cad9b8dfcda04ba2f847f147c7123d85e75aa52dd617"
+      "sha256": "4272a6c186d58a8e4673ce1d74ba707c94b62e244098f60698735675a0097d33"
     },
     {
       "path": "mobile-app/soulgolf/satellite/annotationProjection.ts",

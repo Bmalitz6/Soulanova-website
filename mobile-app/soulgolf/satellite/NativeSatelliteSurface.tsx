@@ -10,7 +10,7 @@ import {createMeasuredCameraSync} from './cameraSync';
 import {createMapControls,type SatelliteControls,type MapPort} from './mapControls';
 import {placeCallouts,stableCallouts,type ScreenPoint} from './calloutLayout';
 import {CompactYardageCard,yardageCardSize,yardageRows} from './CompactYardageCard';
-export type MapLabel={variant?:'position';key:string;point:MapPoint;label:string;yards?:number;rows?:readonly {label:string;yards?:number}[]};
+export type MapLabel={calculated?:boolean;variant?:'position';key:string;point:MapPoint;label:string;yards?:number;rows?:readonly {label:string;yards?:number}[]};
 const noLabels:MapLabel[]=[];
 export function NativeSatelliteSurface({camera,chains=[],mappedHighlights=null,height,width,onReady=()=>{},onMapLayout=()=>{},interactive=true,labels=noLabels,position=null,target=null,onTarget,onControls}:{camera:SatelliteCamera;mappedHighlights?:MappedHighlightSet|null;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;interactive?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:SatelliteControls|null)=>void}){
  // Official installed SDK imagery only. No snapshots, downloaded tiles or custom imagery cache.

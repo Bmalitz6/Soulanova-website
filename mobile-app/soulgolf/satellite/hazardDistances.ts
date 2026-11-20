@@ -35,7 +35,7 @@ export function hazardMapLabels(hole:CompleteHoleView|null,origin:MapPoint|null,
   if(!near){let best=Infinity;for(let i=0;i<points.length-1;i++){const p=points[i],v=sub(points[i+1],p),den=dot(v,v);if(den<1e-6)continue;const t=Math.max(0,Math.min(1,-dot(p,v)/den)),q={x:p.x+t*v.x,y:p.y+t*v.y},along=dot(q,d),side=Math.abs(cross(q,d)),meters=Math.hypot(q.x,q.y);if(along>0&&along<=limit&&side<=45&&meters<best){best=meters;near=q;}}}
   if(!near)continue;const point=unproject(near),meters=distanceMeters(origin,point);if(meters<1||meters>2000)continue;
   const name=chain.kind==='WaterTrace'?'Water':'Bunker',rows=[{label:far?'Near':'To',yards:meters/.9144},...(far?[{label:'Carry',yards:distanceMeters(origin,unproject(far))/.9144}]:[])];
-  result.push({kind:chain.kind,meters,label:{key:'hazard:'+chain.key,point,label:name,rows}});
+  result.push({kind:chain.kind,meters,label:{calculated:true,key:'hazard:'+chain.key,point,label:name,rows}});
  }
  result.sort((a,b)=>a.meters-b.meters);const selected:typeof result=[];
  for(const r of result){if(selected.filter(v=>v.kind===r.kind).length>=2||selected.some(v=>v.kind===r.kind&&distanceMeters(v.label.point,r.label.point)<3))continue;selected.push(r);}
