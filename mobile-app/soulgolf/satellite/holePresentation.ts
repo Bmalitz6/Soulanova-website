@@ -1,3 +1,4 @@
+import type {MapPoint} from './model';
 import type {CompleteHoleView} from '../completeCourse/session';
 import {completeRanges} from '../completeCourse/session';
 import {distanceMeters,fixIssue} from '../canonical/src/domain/golf';
@@ -6,6 +7,11 @@ import {fitSatelliteCamera,fitTeeToGreenCamera} from './model';
 export function holeCamera(hole:CompleteHoleView|null,width:number,height:number){
  if(!hole)return null;const core=hole.chains.filter(c=>['FairwayTrace','GreenTrace','TeeboxTrace'].includes(c.kind)),points=[...(core.length?core:hole.chains).flatMap(c=>[...c.points]),...(hole.tee?[hole.tee]:[]),...(hole.green?[hole.green]:[])];
  return hole.tee&&hole.green?fitTeeToGreenCamera(points,hole.tee,hole.green,width,height):points.length>=2?fitSatelliteCamera(points,width,height):null;
+}
+// Shared local measurement engine: origin is explicit and must retain its UI provenance.
+export function holePointDistances(hole:CompleteHoleView|null,position:MapPoint|null,now=Date.now()){
+ if(!hole||hole.displayUntil<=now||!position||!Number.isFinite(position.latitude)||!Number.isFinite(position.longitude)||!hole.targets.length)return[];
+ return hole.targets.filter(t=>!['tee','tee-reference'].includes(t.role)).flatMap(t=>{const meters=distanceMeters(position,t.point);return meters<=2000?[{role:t.role,meters,yards:meters/0.9144}]:[];});
 }
 export function holeDistances(hole:CompleteHoleView|null,fix:Fix|null,preview:boolean,now=Date.now()){
  if(!hole||hole.displayUntil<=now)return{mode:'unavailable' as const,ranges:[],position:null};

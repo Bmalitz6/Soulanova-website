@@ -63,14 +63,14 @@ struct SoulGolfRoundPages<GPS: View>: View {
                 Text("Included in total strokes.").font(.caption2).foregroundStyle(.secondary)
                 save
             }.tag(4)
-        }.tabViewStyle(.page(indexDisplayMode: .always)).background(Color.black).foregroundStyle(.white)
+        }.tabViewStyle(.page(indexDisplayMode: .always)).background(Color.black).foregroundStyle(Color(red: 248/255, green: 245/255, blue: 237/255))
             .task(id: "\(roundId ?? "none"):\(hole)") { draft = initial; notice = "" }
     }
     private func sheet<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        ScrollView { VStack(spacing: 9) { Label(title, systemImage: symbol).font(.headline).foregroundStyle(Color(red: 0.83, green: 0.73, blue: 0.47)); Text("Hole \(hole)").font(.caption); if roundAvailable { content() } else { Text("Choose a round on your iPhone.").font(.callout) }; if !notice.isEmpty { Text(notice).font(.caption2) } }.padding(.horizontal, 8).padding(.bottom, 20) }
+        ScrollView { VStack(spacing: 9) { Label(title, systemImage: symbol).font(.headline).foregroundStyle(Color(red: 197/255, green: 165/255, blue: 104/255)); Text("Hole \(hole)").font(.caption); if roundAvailable { content() } else { Text("Choose a round on your iPhone.").font(.callout) }; if !notice.isEmpty { Text(notice).font(.caption2) } }.padding(.horizontal, 8).padding(.bottom, 20) }
     }
     private func counter(_ title: String, value: Binding<Int>) -> some View {
-        VStack(spacing: 3) { Text(title).font(.caption); HStack { Button { value.wrappedValue = max(0, value.wrappedValue - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }; Text("\(value.wrappedValue)").font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit().frame(maxWidth: .infinity); Button { value.wrappedValue = min(30, value.wrappedValue + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 44) } }.buttonStyle(.plain) }
+        VStack(spacing: 3) { Text(title).font(.caption); HStack { Button { value.wrappedValue = max(0, value.wrappedValue - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }; Text("\(value.wrappedValue)").font(.system(size: 32, weight: .semibold, design: .serif)).monospacedDigit().frame(maxWidth: .infinity); Button { value.wrappedValue = min(30, value.wrappedValue + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 44) } }.buttonStyle(.plain) }
     }
     private var save: some View {
         Button { guard !saving else { return }; saving = true; Task { do { let score = try draft.validated(); notice = ""; try await saveAndNext(score); saving = false; page = 0 } catch { saving = false; notice = "Not saved. Check score and connection." } } } label: { Label(saving ? "Saving…" : "Save & Next Hole", systemImage: "checkmark.circle.fill").font(.caption).frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Color(red: 0.12, green: 0.39, blue: 0.29)).disabled(!roundAvailable || saving)

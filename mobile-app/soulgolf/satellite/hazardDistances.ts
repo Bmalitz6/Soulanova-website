@@ -19,7 +19,7 @@ export function hazardMapLabels(hole:CompleteHoleView|null,origin:MapPoint|null,
  const sx=111195*Math.cos(origin.latitude*Math.PI/180),sy=111195;
  const project=(p:MapPoint):P=>({x:(p.longitude-origin.longitude)*sx,y:(p.latitude-origin.latitude)*sy});
  const unproject=(p:P):MapPoint=>({longitude:origin.longitude+p.x/sx,latitude:origin.latitude+p.y/sy});
- const a=project(aim),length=Math.hypot(a.x,a.y);if(length<1||length>2000)return[];const d={x:a.x/length,y:a.y/length},limit=Math.min(2000,length+80);
+ const a=project(aim),length=Math.hypot(a.x,a.y);if(length<1||length>2000)return[];const d={x:a.x/length,y:a.y/length},course=hole.green?project(hole.green):a,courseLength=Math.hypot(course.x,course.y),axis=courseLength>1?{x:course.x/courseLength,y:course.y/courseLength}:d,limit=Math.min(2000,Math.max(length,courseLength)+80);
  const result:{label:MapLabel;meters:number;kind:string}[]=[];
  for(const chain of hole.chains){if(!['WaterTrace','BunkerTrace'].includes(chain.kind)||chain.points.length<2||chain.points.length>1024||!chain.points.every(validTouchPoint))continue;
   const points=chain.points.map(project);if(points.some(p=>Math.hypot(p.x,p.y)>3000))continue;
@@ -32,12 +32,13 @@ export function hazardMapLabels(hole:CompleteHoleView|null,origin:MapPoint|null,
    if(hits.length){near={x:d.x*hits[0],y:d.y*hits[0]};if(!ambiguous&&hits.length===2&&inside({x:d.x*(hits[0]+hits[1])/2,y:d.y*(hits[0]+hits[1])/2},points))far={x:d.x*hits[1],y:d.y*hits[1]};}
   }
   // An open trace supplies only an exact nearest mapped-segment point, never a carry/area claim.
-  if(!near){let best=Infinity;for(let i=0;i<points.length-1;i++){const p=points[i],v=sub(points[i+1],p),den=dot(v,v);if(den<1e-6)continue;const t=Math.max(0,Math.min(1,-dot(p,v)/den)),q={x:p.x+t*v.x,y:p.y+t*v.y},along=dot(q,d),side=Math.abs(cross(q,d)),meters=Math.hypot(q.x,q.y);if(along>0&&along<=limit&&side<=45&&meters<best){best=meters;near=q;}}}
+  if(!near){let best=Infinity;for(let i=0;i<points.length-1;i++){const p=points[i],v=sub(points[i+1],p),den=dot(v,v);if(den<1e-6)continue;const t=Math.max(0,Math.min(1,-dot(p,v)/den)),q={x:p.x+t*v.x,y:p.y+t*v.y},along=dot(q,axis),side=Math.abs(cross(q,axis)),meters=Math.hypot(q.x,q.y);if(along>0&&along<=limit&&side<=60&&meters<best){best=meters;near=q;}}}
   if(!near)continue;const point=unproject(near),meters=distanceMeters(origin,point);if(meters<1||meters>2000)continue;
   const name=chain.kind==='WaterTrace'?'Water':'Bunker',rows=[{label:far?'Near':'To',yards:meters/.9144},...(far?[{label:'Carry',yards:distanceMeters(origin,unproject(far))/.9144}]:[])];
-  result.push({kind:chain.kind,meters,label:{calculated:true,key:'hazard:'+chain.key,point,label:name,rows}});
+  const lateral=points.reduce((n,p)=>n+cross(d,p),0)/points.length,side=Math.abs(lateral)<1?undefined:lateral>0?'Left' as const:'Right' as const;
+  result.push({kind:chain.kind,meters,label:{side,calculated:true,key:'hazard:'+chain.key,point,label:name,rows}});
  }
  result.sort((a,b)=>a.meters-b.meters);const selected:typeof result=[];
- for(const r of result){if(selected.filter(v=>v.kind===r.kind).length>=2||selected.some(v=>v.kind===r.kind&&distanceMeters(v.label.point,r.label.point)<3))continue;selected.push(r);}
+ for(const r of result){if(selected.filter(v=>v.kind===r.kind).length>=4||selected.some(v=>v.kind===r.kind&&distanceMeters(v.label.point,r.label.point)<3))continue;selected.push(r);}
  return selected.map(r=>r.label);
 }

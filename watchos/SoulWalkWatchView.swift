@@ -664,7 +664,7 @@ struct GolfWatchDashboardContent: View {
     var miniature: GolfMiniature? = nil
     let onSoulWalk: () -> Void
     let onDetails: () -> Void
-    private let accent = SoulWatchStyle.accent
+    private let accent = Color(red:197/255,green:165/255,blue:104/255)
     var body: some View {
         VStack(spacing: 0) {
             brand.padding(.horizontal, 10)
@@ -679,16 +679,16 @@ struct GolfWatchDashboardContent: View {
                         VStack(alignment: .leading, spacing: 5) {
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text("HOLE").font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
-                                Text(String(format: "%02d", hole)).font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit()
+                                Text(String(format: "%02d", hole)).font(.system(size: 32, weight: .semibold, design: .serif)).monospacedDigit()
                             }
                             if let distance = display.distance {
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text(String(format: "%.0f", distance)).font(.system(size: 43, weight: .semibold, design: .rounded)).monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
+                                    Text(String(format: "%.0f", distance)).font(.system(size: 40, weight: .medium, design: .serif)).monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
                                     Text("yd").font(.system(size: 12)).foregroundStyle(.secondary)
                                 }
                             } else if let reference = display.round?.referenceYardage {
                                 HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                    Text(String(format: "%.0f", reference)).font(.system(size: 39, weight: .semibold, design: .rounded)).monospacedDigit()
+                                    Text(String(format: "%.0f", reference)).font(.system(size: 37, weight: .medium, design: .serif)).monospacedDigit()
                                     Text(display.round?.referenceUnit == "source" ? "source units" : "yd").font(.system(size: 10)).foregroundStyle(.secondary)
                                 }
                                 Text("Scorecard reference · not live").font(.system(size: 9)).foregroundStyle(.orange)
@@ -711,7 +711,7 @@ struct GolfWatchDashboardContent: View {
                 SoulWatchModePicker(golfSelected:true,onGolf:{},onWalk:onSoulWalk)
             }.padding(.horizontal, 10).padding(.bottom, 8)
             }
-        }.background(Color.black).foregroundStyle(.white)
+        }.background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
     }
     private var brand: some View {
                 HStack(spacing: 6) {
