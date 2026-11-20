@@ -1,0 +1,46 @@
+{
+  "implementationCommit": "1a2f3d1e1c2e90a5c1535ff087d7d26e54b73e83",
+  "metroPort": 8086,
+  "servedHTTP": 200,
+  "servedBundleSHA256": "068f68ba5f0f438542a48409c43649346c887c7d6f0568362605126493e86215",
+  "servedFeatures": {
+    "serifYardagePanel": true,
+    "cameraLockDuringTargetDrag": true,
+    "reset": true,
+    "ownerReviewedStonyYards": true
+  },
+  "tests": {
+    "javascript": {
+      "passed": 810,
+      "failed": 0
+    },
+    "typescript": "PASS",
+    "lint": "PASS",
+    "iOSJavaScriptExport": "PASS",
+    "AndroidJavaScriptExport": "PASS",
+    "iOSDeviceSDKTypecheck": "PASS",
+    "watchOSDeviceSDKTypecheck": "PASS, existing SoulWalk warnings"
+  },
+  "physicalEvidence": {
+    "nativeEncryptedCache": "HIT",
+    "originalSourceUnchanged": true,
+    "actualHoleCount": 18,
+    "actualNineTeeCards": 6,
+    "uniqueColorPairs": 3,
+    "allThreeNumericCardAnd18HoleTotalsMatchOwner": true,
+    "allThreeTotalParsMatchOwner73": true,
+    "actualNativeSDKDragCameraLockAndRestoration": "PASS via instrumented real SDK, not owner finger acceptance",
+    "ownerVisualDirection": "Owner reports close at20:29ET; final serif/tee finishing acceptance pending"
+  },
+  "providerRequests": 0,
+  "nativeBuildInstall": false,
+  "productionChanges": false,
+  "watchNativePreparationCommit": "325db0f",
+  "memberBagAdapterCommit": "a2fa6a6",
+  "remaining": [
+    "Owner physical review of latest individual-hole serif finish and all3 combined tee choices",
+    "Permanent bag schema/memberRPC acceptance fromSession4; adapter remains unmounted",
+    "Session5 native Watch bootstrap/context and selected-hole transport mounting; five scoring pages/shared-round controller not mounted",
+    "One reviewed native batch and actual physical Watch acceptance"
+  ]
+}
