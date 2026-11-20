@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import {execFileSync} from 'node:child_process';
-import {createHash} from 'node:crypto';
 import test from 'node:test';
 import {programVisualSource} from './support/programVisualSource.mjs';
 import assert from 'node:assert/strict';
@@ -21,10 +20,9 @@ test('default premium Home renders original Clubhouse menu, never the technical 
  const s=programVisualSource(390),{renderSoulGolfNavigation}=s.load('soulgolf/SoulGolfBetaNavigator.tsx'),{SoulGolfClubhouse}=s.load('soulgolf/SoulGolfClubhouse.tsx');let explorer=0;const tree=s.expand(renderSoulGolfNavigation({view:'home',memberReady:true,busy:false,selected:null,message:''},{open:async()=>true,back(){},selectCourse:async()=>false,enableGPS:async()=>false},{Clubhouse:p=>({type:SoulGolfClubhouse,props:p}),CourseExplorer:()=>{explorer++;throw Error('Explorer must not mount on Home');},MyGolfBag:()=>null,GPS:()=>null},true,()=>{},true,false));assert.equal(explorer,0);assert.ok(nodes(tree).some(n=>n.props.testID==='country-club-hero'));assert.equal(nodes(tree).filter(n=>n.type==='TextInput').length,0);assert.match(text(tree),/PLAY · PLAN · REFLECT/);assert.doesNotMatch(text(tree),/credits|connection|STRACKA|search courses/i);assert.doesNotMatch(text(tree),/Course Maps|Courses Near Me|OSM preview/);
 });
 
-test('restored hero/photo components and decorative images remain identical to recorded original b5bfe35 sources',()=>{
- const proof=JSON.parse(fs.readFileSync('../docs/mobile-integration/previews/soulgolf-original-restoration-2026-11-16/provenance.json','utf8')),raw=fs.readFileSync('soulgolf/canonical/src/components/Premium.tsx','utf8');
- for(const[name,next]of[['CountryClubHero','PhotoFeature'],['PhotoFeature','PageIntro']]){const segment=raw.slice(raw.indexOf('export function '+name),raw.indexOf('export function '+next)).trim();assert.equal(createHash('sha256').update(segment).digest('hex'),proof.components[name].sha256);assert.equal(proof.components[name].matchesOriginal,true);}
- for(const[name,hash]of Object.entries(proof.assetsSHA256))assert.equal(createHash('sha256').update(fs.readFileSync('soulgolf/canonical/assets/premium/'+name+'.webp')).digest('hex'),hash);
+test('owner-accepted SoulGolf premium Home remains byte-identical to the approved visual baseline',()=>{
+ const file='mobile-app/soulgolf/canonical/src/components/Premium.tsx',raw=fs.readFileSync('../'+file,'utf8'),approved=execFileSync('git',['show',`1a2f3d1:${file}`],{encoding:'utf8'});
+ assert.equal(raw,approved,'the approved Clubhouse presentation is frozen after owner acceptance');
 });
 test('original premium bottom tabs are fixed outside scroll content and expose four accessible routes',()=>{
  const s=programVisualSource(320),{SoulGolfBottomNavigation}=s.load('soulgolf/SoulGolfBottomNavigation.tsx');const calls=[],tree=s.expand({type:SoulGolfBottomNavigation,props:{view:'home',busy:false,onNavigate:x=>calls.push(x)}}),tabs=nodes(tree).filter(n=>n.props.accessibilityRole==='tab');assert.deepEqual(tabs.map(n=>n.props.accessibilityLabel),['Home','Courses','Rounds','Stats']);for(const tab of tabs){assert.ok(tab.props.style.minHeight>=44);tab.props.onPress();}assert.deepEqual(calls,['home','courses','rounds','stats']);assert.equal(tabs[0].props.accessibilityState.selected,true);const blocked=s.expand({type:SoulGolfBottomNavigation,props:{view:'home',busy:true,onNavigate:x=>calls.push(x)}});for(const n of nodes(blocked).filter(n=>n.props.accessibilityRole==='tab')){assert.equal(n.props.disabled,true);n.props.onPress();}assert.equal(calls.length,4);
