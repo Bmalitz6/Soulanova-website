@@ -61,14 +61,14 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   var result:[String:Any] = ["status": "hit", "schemaVersion": "soulgolf.device-course-cache-view.v1", "handle": UUID().uuidString, "memberScope": loadedMember, "installationScope": profile["installationScope"]!, "publicId": course, "originalFetchedAt": read.record.fetchedAt, "cacheExpiresAt": read.record.expiresAt, "accessValidUntil": read.accessValidUntil, "normalized": try JSONSerialization.jsonObject(with: read.normalized)]
   if let selected=read.selection {var value:[String:Any] = ["holeNumber":selected.holeNumber];if let c=selected.courseIdJSON{value["courseId"]=try JSONSerialization.jsonObject(with:Data(c.utf8),options:[.fragmentsAllowed])};if let t=selected.teeIdJSON{value["teeId"]=try JSONSerialization.jsonObject(with:Data(t.utf8),options:[.fragmentsAllowed])};result["selection"]=value};return result
  }
- func open(member: String, token: String, publicId: String, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+ func open(member: String, token: String, publicId: String, forceRefresh: Bool = false, completion: @escaping (Result<[String: Any], Error>) -> Void) {
   lock.lock(); defer { lock.unlock() }
   do {
    guard finish == nil, publicId.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
    try load(member)
    if expectedCourse != publicId { signedAccess=nil;signedPermission=nil;proofUntil=0;expectedCourse=publicId }
    if signedAccess == nil,let cache,let saved=try? cache.restoreAccess(publicId:publicId) {let a: SoulGolfDeviceCourseCache.Access=try verified(saved,SoulGolfDeviceCourseCache.Access.self);signedAccess=saved;proofUntil=a.validUntil}
-   if signedAccess != nil,proofUntil > Int64(Date().timeIntervalSince1970 * 1000) {let result=try frame(publicId);if result["status"] as? String == "hit" {completion(.success(result));return}}
+   if !forceRefresh,signedAccess != nil,proofUntil > Int64(Date().timeIntervalSince1970 * 1000) {let result=try frame(publicId);if result["status"] as? String == "hit" {completion(.success(result));return}}
 
    guard !token.isEmpty, token.utf8.count <= 16384, !token.contains("\r"), !token.contains("\n"), let origin = profile["origin"] as? String, let base = URL(string: origin), base.scheme == "https", base.host != nil, base.user == nil, base.password == nil, base.query == nil, base.fragment == nil, base.path.isEmpty || base.path == "/", let url = URL(string: origin.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/session5/course-cache-access") else { throw Failure.closed }
    expectedMember = member; expectedCourse = publicId; peer = false; client = false; bytes = Data(); finish = completion
@@ -77,6 +77,17 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    let config = URLSessionConfiguration.ephemeral; config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil; config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
    let session = URLSession(configuration: config, delegate: self, delegateQueue: nil); self.session = session; task = session.dataTask(with: request); task?.resume()
   } catch { completion(.failure(error)) }
+ }
+ func watchBinding(member:String,token:String,publicId:String,hole:Int,roundId:String,sequence:Int,completion:@escaping(Result<[String:Any],Error>)->Void){
+  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? Bool == true else{completion(.failure(Failure.closed));return}
+  // A fresh authenticated access request proves the current member; a historical saved access hit is insufficient.
+  open(member:member,token:token,publicId:publicId,forceRefresh:true){[weak self] result in
+   guard let self else{completion(.failure(Failure.closed));return};self.lock.lock();defer{self.lock.unlock()}
+   do{let value=try result.get();guard value["status"] as? String=="hit",self.loadedMember==member,self.expectedCourse==publicId,let cache=self.cache,let access=self.signedAccess,let permission=self.signedPermission,let identity=self.identity,let read=try cache.restore(publicId:publicId,access:access) else{throw Failure.closed}
+    let a:SoulGolfDeviceCourseCache.Access=try self.verified(access,SoulGolfDeviceCourseCache.Access.self),p:SoulGolfDeviceCourseCache.Permission=try self.verified(permission,SoulGolfDeviceCourseCache.Permission.self)
+    completion(.success(try SoulGolfDerivedWatchBinding.make(read:read,access:a,sourcePermission:p,profile:self.profile,identity:identity,holeNumber:hole,roundId:roundId,sequence:sequence,now:Int64(Date().timeIntervalSince1970*1000))))
+   }catch{completion(.failure(error))}
+  }
  }
  func commit(member: String, acquisition: [String: Any], normalized: String) throws -> [String: Any] {
   lock.lock(); defer { lock.unlock() }; try load(member)

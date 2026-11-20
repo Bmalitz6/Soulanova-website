@@ -26,6 +26,14 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_CACHE_CLOSED","Development only",nil)
         #endif
     }
+    @objc func deviceCacheWatchBinding(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        #if DEBUG
+        guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let id=config["publicId"] as? String,let hole=config["holeNumber"] as? Int,let round=config["roundId"] as? String,let sequence=config["sequence"] as? Int else{reject("GOLF_WATCH_BINDING_CLOSED","Watch source binding unavailable",nil);return}
+        deviceCache.watchBinding(member:member,token:token,publicId:id,hole:hole,roundId:round,sequence:sequence){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_WATCH_BINDING_CLOSED","Verified paired Watch source is unavailable",nil)}}
+        #else
+        reject("GOLF_WATCH_BINDING_CLOSED","Development only",nil)
+        #endif
+    }
     @objc func deviceCacheCommit(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         #if DEBUG
         guard let member=config["memberId"] as? String,let acquisition=config["signedAcquisition"] as? [String:Any],let normalized=config["normalizedJSON"] as? String else{reject("GOLF_CACHE_CLOSED","Saved course unavailable",nil);return}

@@ -1,0 +1,29 @@
+{
+  "sourceCommit": "0b4e2fe",
+  "sourcePath": "developer/session5/native/SoulGolfDerivedWatchPermission.swift",
+  "destination": "mobile-app/native/SoulGolfDerivedWatchPermission.swift",
+  "sha256": "5d08bea4cb6f2d2bedea31b3a4e2d6c701791f85c32f9f26702cb8bbac5a0281",
+  "status": "EXACT_SOURCE_IMPORTED_NOT_ACTIVATED",
+  "providerRequests": 0,
+  "nativeBuild": false,
+  "nativePreparation": {
+    "currentPair": "WCSession metadata observation only; not a complete trust bootstrap",
+    "watchIdentity": "Watch-generated Keychain UUID and fresh Watch-generated challenge",
+    "phoneBinding": "existing Secure Enclave signs source/member/current-pair proof from reverified native cache; no JS geometry or verification flags",
+    "views": "five SwiftUI pages compile, not mounted to a shared-round controller",
+    "enabled": false,
+    "remaining": [
+      "independently verified metadata bootstrap and protected receiver Context",
+      "selected-hole strict decoder and permission issuance/native review",
+      "paired user-owned score event persistence/sync and view mounting",
+      "one reviewed native build after iPhone acceptance",
+      "physical Watch acceptance"
+    ]
+  },
+  "validation": {
+    "iOSDeviceSDKTypecheck": "PASS",
+    "watchOSDeviceSDKTypecheck": "PASS with existing SoulWalk warnings",
+    "nativeBuildInstall": false,
+    "physicalWatchAcceptance": "NOT TESTED"
+  }
+}

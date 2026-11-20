@@ -268,6 +268,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return true
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf-watch-installation-v1" { replyHandler(["accepted": SoulGolfPairedWatch.receive(message, session: session)]); return }
         guard message["type"] as? String == "snapshot" else { replyHandler(["accepted": false, "reason": "unsupported-message"]); return }
         Task { @MainActor in
             let accepted = self.receive(message, transport: "message")
@@ -295,6 +296,6 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         }
         DispatchQueue.main.async { self.publishStatus() }
     }
-    func sessionDidBecomeInactive(_ session: WCSession) { syncLogger.info("session became inactive") }
-    func sessionDidDeactivate(_ session: WCSession) { syncLogger.info("session deactivated; reactivating"); session.activate() }
+    func sessionDidBecomeInactive(_ session: WCSession) { SoulGolfPairedWatch.clear(); syncLogger.info("session became inactive") }
+    func sessionDidDeactivate(_ session: WCSession) { SoulGolfPairedWatch.clear(); syncLogger.info("session deactivated; reactivating"); session.activate() }
 }

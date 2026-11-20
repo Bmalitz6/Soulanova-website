@@ -7,6 +7,12 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		49181964514B05163223ED49 /* SoulGolfDerivedWatchPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29FCF9341CAE6A9F00298B45 /* SoulGolfDerivedWatchPermission.swift */; };
+		A00893E3FC5A757C22C9C9A4 /* SoulGolfDerivedWatchPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29FCF9341CAE6A9F00298B45 /* SoulGolfDerivedWatchPermission.swift */; };
+		D67F8D622CD65E3F5117F146 /* SoulGolfRoundPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4794B901A49BFEDE2658D0 /* SoulGolfRoundPages.swift */; };
+		5BD32E839AAA1ABD022DBCDC /* SoulGolfWatchInstallation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72351132F27952C6BF3BFA55 /* SoulGolfWatchInstallation.swift */; };
+		19CF60DF8461040D47D6BAA3 /* SoulGolfDerivedWatchBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EDA05C039304176A53098AD /* SoulGolfDerivedWatchBinding.swift */; };
+		276DEB12641F54700A7C2748 /* SoulGolfPairedWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = A56425E8179ABF9859A3D29B /* SoulGolfPairedWatch.swift */; };
 		A19300000000000000000003 /* SoulGolfDeviceCacheAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */; };
 		A19300000000000000000001 /* SoulGolfDeviceCourseCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */; };
 		A10500000000000000000001 /* SoulGolfCompleteCoursePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */; };
@@ -60,6 +66,11 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		29FCF9341CAE6A9F00298B45 /* SoulGolfDerivedWatchPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfDerivedWatchPermission.swift"; sourceTree = SOURCE_ROOT; };
+		7E4794B901A49BFEDE2658D0 /* SoulGolfRoundPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../watchos/SoulGolfRoundPages.swift"; sourceTree = SOURCE_ROOT; };
+		72351132F27952C6BF3BFA55 /* SoulGolfWatchInstallation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../watchos/SoulGolfWatchInstallation.swift"; sourceTree = SOURCE_ROOT; };
+		1EDA05C039304176A53098AD /* SoulGolfDerivedWatchBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfDerivedWatchBinding.swift"; sourceTree = SOURCE_ROOT; };
+		A56425E8179ABF9859A3D29B /* SoulGolfPairedWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfPairedWatch.swift"; sourceTree = SOURCE_ROOT; };
 		A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfDeviceCacheAccess.swift"; sourceTree = SOURCE_ROOT; };
 		A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfDeviceCourseCache.swift"; sourceTree = SOURCE_ROOT; };
 		A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../native/SoulGolfCompleteCoursePolicy.swift"; sourceTree = SOURCE_ROOT; };
@@ -191,6 +202,11 @@
 				13B07FAE1A68108700A75B9A /* mobileapp */,
 				832341AE1AAA6A7D00B99B32 /* Libraries */,
 				C4FAC94C30953D6A0077AFBE /* SoulwalkWatch Watch App */,
+				A56425E8179ABF9859A3D29B /* SoulGolfPairedWatch.swift */,
+				1EDA05C039304176A53098AD /* SoulGolfDerivedWatchBinding.swift */,
+				72351132F27952C6BF3BFA55 /* SoulGolfWatchInstallation.swift */,
+				7E4794B901A49BFEDE2658D0 /* SoulGolfRoundPages.swift */,
+				29FCF9341CAE6A9F00298B45 /* SoulGolfDerivedWatchPermission.swift */,
 				A50100000000000000000002 /* SoulWalkWatchView.swift */,
 				A50100000000000000000004 /* WorkoutTimeline.swift */,
 				D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */,
@@ -513,6 +529,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				276DEB12641F54700A7C2748 /* SoulGolfPairedWatch.swift in Sources */,
+				19CF60DF8461040D47D6BAA3 /* SoulGolfDerivedWatchBinding.swift in Sources */,
+				A00893E3FC5A757C22C9C9A4 /* SoulGolfDerivedWatchPermission.swift in Sources */,
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
 				D10000000000000000000001 /* SoulWalkWatchConnectivityModule.swift in Sources */,
 				D20000000000000000000001 /* SoulWalkWorkoutMirror.swift in Sources */,
@@ -536,6 +555,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5BD32E839AAA1ABD022DBCDC /* SoulGolfWatchInstallation.swift in Sources */,
+				D67F8D622CD65E3F5117F146 /* SoulGolfRoundPages.swift in Sources */,
+				49181964514B05163223ED49 /* SoulGolfDerivedWatchPermission.swift in Sources */,
 				A50100000000000000000001 /* SoulWalkWatchView.swift in Sources */,
 				A50100000000000000000003 /* WorkoutTimeline.swift in Sources */,
 				D10000000000000000000005 /* SoulWalkWatchConnectivity.swift in Sources */,

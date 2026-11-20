@@ -301,11 +301,13 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         if let s = applicationContext["snapshot"] as? [String: Any] { revision = max(revision, s["revision"] as? Int ?? 0) }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
+        SoulGolfWatchInstallation.announce(session)
         Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in publishSnapshot() }
     }
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        if activationState == .activated { SoulGolfWatchInstallation.announce(session) }
         if let error {
             let value = error as NSError
             syncLogger.error("activation failed state=\(self.activationName(activationState), privacy: .public) domain=\(value.domain, privacy: .public) code=\(value.code)")
