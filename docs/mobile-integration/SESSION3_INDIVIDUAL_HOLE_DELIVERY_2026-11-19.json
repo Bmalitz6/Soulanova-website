@@ -1,0 +1,45 @@
+{
+  "implementationCommit": "c4e2ae8",
+  "dependencies": [
+    "10078c1",
+    "62d2f62"
+  ],
+  "metroPort": 8086,
+  "httpStatus": 200,
+  "bundleSHA256": "d3c03ae916c248545f9a0684df8e379b16910aa73ac30db379f8235a229849b4",
+  "checks": {
+    "cameraEpoch": true,
+    "hideDuringMotion": true,
+    "coordinateIdentityGuard": true,
+    "nativeDragStart": true,
+    "hazardCalculator": true,
+    "calculatedDisclosure": true,
+    "remoteProtection": true
+  },
+  "tests": 789,
+  "typeScript": "PASS",
+  "lint": "PASS",
+  "iosExport": "PASS",
+  "androidExport": "PASS",
+  "providerRequests": 0,
+  "nativeRebuild": false,
+  "productionChanged": false,
+  "physicalSDKMotion": {
+    "pan": "PASS",
+    "zoom": "PASS",
+    "rotation": "PASS",
+    "maximumProjectedAnchorErrorPixels": 0
+  },
+  "physicalStonyHole1": {
+    "waterLabelsVisible": 1,
+    "bunkerLabelsVisible": 2,
+    "calculatedFarIntersectionLabels": 1
+  },
+  "physicalTouchTarget": {
+    "dragHandler": "PASS",
+    "actualMemberClubsLoaded": 12,
+    "remoteGPSRecommendationWithheld": true,
+    "explicitTeePreviewRecommendationAvailable": true
+  },
+  "finalOwnerFingerVisualAcceptance": "PENDING"
+}
