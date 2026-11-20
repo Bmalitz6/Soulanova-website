@@ -1,4 +1,6 @@
 import { premiumStyles } from './design/styles';
+import {Ionicons} from '@expo/vector-icons';
+import {PremiumHeader,PremiumHero,PremiumIconBadge,PREMIUM} from './PremiumUI';
 import { guidedLocation } from './ownedLocation';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
@@ -20,6 +22,7 @@ import type { Session } from '@supabase/supabase-js';
 import { Alert, AppState, ScrollView, StyleSheet, Text, TouchableOpacity, View, StatusBar, Platform, TextInput, Switch } from 'react-native';
 
 const teal='#086B63', dark='#173238';
+function WalkNavTile({icon,title,subtitle,onPress,disabled=false}:{icon:React.ComponentProps<typeof Ionicons>['name'];title:string;subtitle:string;onPress:()=>void;disabled?:boolean}){return <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${title}. ${subtitle}`} accessibilityState={{disabled}} disabled={disabled} activeOpacity={0.84} onPress={onPress} style={styles.navTile}><PremiumIconBadge icon={icon}/><View style={{flex:1}}><Text style={styles.navTitle}>{title}</Text><Text style={styles.navSubtitle}>{subtitle}</Text></View><View style={styles.navArrow}><Ionicons name="arrow-forward" size={18} color={PREMIUM.paper}/></View></TouchableOpacity>}
 const accountWritesEnabled=false;
 const isolatedTestWritesEnabled=isIsolatedSoulWalkTestWritesEnabled({
   development:__DEV__,
@@ -475,9 +478,9 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
   const voiceControl=<View style={styles.voiceRow}><Text style={styles.voiceLabel}>Voice Guide</Text><Switch value={coaching} onValueChange={setCoaching} trackColor={{true:teal}} accessibilityLabel="Voice Guide"/></View>;
   if(showFree)return <FreeWalkScreen onBack={()=>setShowFree(false)}/>;
   return <ScrollView style={styles.page} contentContainerStyle={styles.container}>
-    <TouchableOpacity accessibilityRole="button" onPress={()=>{void pause();onBack()}}><Text style={styles.back}>‹ Back to Soulanova</Text></TouchableOpacity>
-    <Text style={styles.title}>SoulWalk</Text>
-    <Text style={styles.subtitle}>Choose a guided workout or move at your own pace.</Text>
+    <PremiumHeader onBack={()=>{void pause();onBack()}} backLabel="Programs" />
+    {section==='home'&&<PremiumHero source={require('./assets/premium/approved-reference/hero-photo-crops/soulwalk-approved-hero.png')} title="SoulWalk" eyebrow="MOVE WITH PURPOSE" subtitle="Choose a guided workout or move at your own pace." height={216}/>}
+    {section!=='home'&&<><Text style={styles.title}>{section==='guided'?'Guided SoulWalk':section==='history'?'Walking History':'SoulSafe'}</Text><Text style={styles.subtitle}>Your walking journey, supported with care.</Text></>}
     {watchSnapshot&&isLiveWatchWorkout(watchSnapshot)&&<View style={styles.card}>
       <Text style={styles.todayTitle}>Apple Watch workout · {watchSnapshot.state}</Text>
       <Text style={styles.notice}>{watchSnapshot.seconds===null?'—':clock(watchSnapshot.seconds)} · {watchSnapshot.miles===null?'—':watchSnapshot.miles.toFixed(2)+' mi'} · {watchSnapshot.steps===null?'—':watchSnapshot.steps+' steps'} · {watchSnapshot.heartRate===null?'—':Math.round(watchSnapshot.heartRate)+' bpm'}</Text>
@@ -502,10 +505,10 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
       {action(healthBusy?'Refreshing…':'Refresh Today’s Activity',()=>{void connectHealth();},healthBusy)}
       <Text style={styles.notice}>Daily totals are separate from your guided and Freestyle workouts.</Text>
     </View>
-      <TouchableOpacity accessibilityRole="button" onPress={()=>setShowFree(true)} disabled={running} style={styles.navTile}><Text style={styles.navTitle}>🚶 Walk / Run Freestyle  →</Text><Text style={styles.navSubtitle}>GPS, music and your own pace</Text></TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" onPress={()=>setSection('guided')} style={styles.navTile}><Text style={styles.navTitle}>🎧 Guided SoulWalk  →</Text><Text style={styles.navSubtitle}>12-week coached program · Week {week+1}</Text></TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" onPress={()=>setSection('safety')} style={styles.navTile}><Text style={styles.navTitle}>🛡️ SoulSafe  →</Text><Text style={styles.navSubtitle}>Location sharing and emergency shortcut</Text></TouchableOpacity>
-      <TouchableOpacity accessibilityRole="button" onPress={()=>setSection('history')} style={styles.navTile}><Text style={styles.navTitle}>📊 Walking History  →</Text><Text style={styles.navSubtitle}>Your saved activities and progress</Text></TouchableOpacity>
+      <WalkNavTile icon="walk-outline" title="Walk / Run Freestyle" subtitle="GPS, music and your own pace" onPress={()=>setShowFree(true)} disabled={running}/>
+      <WalkNavTile icon="headset-outline" title="Guided SoulWalk" subtitle={`12-week coached program · Week ${week+1}`} onPress={()=>setSection('guided')}/>
+      <WalkNavTile icon="shield-checkmark-outline" title="SoulSafe" subtitle="Location sharing and emergency shortcut" onPress={()=>setSection('safety')}/>
+      <WalkNavTile icon="stats-chart-outline" title="Walking History" subtitle="Your saved activities and progress" onPress={()=>setSection('history')}/>
       {running&&<Text style={styles.notice}>Guided walk in progress. Open Guided SoulWalk to pause or finish.</Text>}
     </>}
     {section!=='home'&&<TouchableOpacity accessibilityRole="button" onPress={()=>setSection('home')} style={styles.sectionBack}><Text style={styles.back}>‹ SoulWalk Home</Text></TouchableOpacity>}
@@ -583,7 +586,7 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
     </>}
   </ScrollView>;
 }
-const styles=StyleSheet.create(premiumStyles({navTile:{backgroundColor:'#FFFFFF',borderRadius:18,borderWidth:1,borderColor:'#DCE8E2',padding:20,marginTop:13},navTitle:{fontSize:19,fontWeight:'800',color:'#173238'},navSubtitle:{fontSize:13,color:'#6A8079',marginTop:8},sectionBack:{marginTop:12,marginBottom:4},todayTitle:{fontSize:22,fontWeight:'800',color:'#173238'},todaySource:{fontSize:12,color:'#6A8079',marginTop:4},todayRow:{flexDirection:'row',gap:10,marginTop:15},todayMetric:{flex:1,backgroundColor:'#EAF4F0',borderRadius:12,padding:14},todayLabel:{fontSize:11,fontWeight:'800',color:'#617C72'},todayNumber:{fontSize:24,fontWeight:'800',color:'#086B63',marginTop:4},
+const styles=StyleSheet.create(premiumStyles({navTile:{backgroundColor:PREMIUM.paper,borderRadius:22,borderWidth:1,borderColor:PREMIUM.line,padding:15,marginTop:13,minHeight:84,flexDirection:'row',alignItems:'center',gap:13,shadowColor:PREMIUM.emeraldDeep,shadowOpacity:.06,shadowRadius:12,elevation:2},navArrow:{width:42,height:42,borderRadius:15,alignItems:'center',justifyContent:'center',backgroundColor:PREMIUM.emerald,borderColor:PREMIUM.gold,borderWidth:1},navTitle:{fontSize:18,fontWeight:'700',fontFamily:'Georgia',color:PREMIUM.ink},navSubtitle:{fontSize:13,color:PREMIUM.muted,marginTop:5},sectionBack:{marginTop:12,marginBottom:4},todayTitle:{fontSize:22,fontWeight:'800',color:'#173238'},todaySource:{fontSize:12,color:'#6A8079',marginTop:4},todayRow:{flexDirection:'row',gap:10,marginTop:15},todayMetric:{flex:1,backgroundColor:'#EAF4F0',borderRadius:12,padding:14},todayLabel:{fontSize:11,fontWeight:'800',color:'#617C72'},todayNumber:{fontSize:24,fontWeight:'800',color:'#086B63',marginTop:4},
  page:{flex:1,backgroundColor:'#F7F8F5'},container:{padding:22,paddingTop:Platform.OS==='android' ? (StatusBar.currentHeight ?? 24)+20 : 76,paddingBottom:45},
  back:{color:teal,fontSize:16,fontWeight:'700',marginBottom:16},title:{color:dark,fontSize:32,fontWeight:'800'},subtitle:{color:'#6A8079',fontSize:16,marginTop:5,marginBottom:16},
  card:{backgroundColor:'white',borderRadius:22,padding:17,borderWidth:1,borderColor:'#DCE8E2'},

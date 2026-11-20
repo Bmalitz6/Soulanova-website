@@ -10,7 +10,7 @@ import {defaultDashboardPreferences,loadDashboardPreferences} from './dashboardP
 
 export const HOME_HERO_PHOTO='https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1100&q=85';
 export default function HomeHero({userId,onOpenDashboard}:{userId:string|null;onOpenDashboard:()=>void}){
- const health=useDashboardHealth();
+ const health=useDashboardHealth(userId,process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID??null);
  const [preferences,setPreferences]=useState(defaultDashboardPreferences);
  useEffect(()=>{
   let active=true;

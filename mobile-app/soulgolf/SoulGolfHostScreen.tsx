@@ -148,7 +148,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const endDelivered=async()=>{setActiveRound(null);delivered.clear();return endSyntheticRound();};
   const deliveredRound=received?preparePermittedWatchMetadata(received.group,received.selection.hole,received.selection.courseId,received.selection.teeId):null;
   const summary:PremiumRoundSummary|null=deliveredRound?{courseName:deliveredRound.courseName,hole:deliveredRound.hole,par:deliveredRound.par,source:deliveredRound.sourceClass==='STRACKA_INTERNAL'?'STRACKA reference':'SIMULATED'}:activeRound?.memberId===memberId&&currentMemberId()===memberId?activeRound.value:null;
-  const layoutOwner=ownerContext?.(),ownerLayoutsAllowed=__DEV__&&!!layoutOwner&&canOpenGolfOwnerPreview(layoutOwner)&&runtime?.auth.isCurrent()===true&&currentMemberId()===memberId;
+  const layoutOwner=ownerContext?.(),ownerLayoutsAllowed=(__DEV__||process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST==='true')&&!!layoutOwner&&canOpenGolfOwnerPreview(layoutOwner)&&runtime?.auth.isCurrent()===true&&currentMemberId()===memberId;
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas, padding: spacing.sm }}>{runtime ? <SoulGolfBetaNavigator controller={runtime.nav} developmentAvailable={canOpenGolfDevelopment(ownerContext?.(),__DEV__,process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'||process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true')} syntheticOnly privateBetaAvailable onExit={onBack} renderers={{
     Clubhouse: props => <SoulGolfClubhouse {...props} activeRound={summary}/>,
     Header: () => <SoulGolfPhotographicHeader/>,
