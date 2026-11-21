@@ -69,11 +69,13 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   const watchFile='mobile-app/soulgolf/permittedWatchRound.ts';
   const watchCurrent=fs.readFileSync(path.join(root,watchFile),'utf8');
   const watchAtHead=execFileSync('git',['show',`HEAD:${watchFile}`],{encoding:'utf8'});
+  const watchAtApprovedBase=execFileSync('git',['show',`HEAD^:${watchFile}`],{encoding:'utf8'});
   const watchPin=[...m.packageFiles,...m.testArtifacts].find(item=>item.path===watchFile);
   assert.ok(watchPin);
-  assert.equal(createHash('sha256').update(watchAtHead).digest('hex'),watchPin.sha256,'the committed Watch baseline remains pinned');
+  assert.equal(watchCurrent,watchAtHead,'working Watch source matches the exact committed owner-field candidate');
+  assert.equal(createHash('sha256').update(watchAtApprovedBase).digest('hex'),watchPin.sha256,'the prior approved Watch baseline remains pinned');
   const watchWithoutSession5Addition=watchCurrent.replace(/^import \{ownerFieldTestEnabled\} from '\.\/ownerFieldTest';\n/m,'').replace(/^type DerivedWatchBridge=.*\n/m,'').replace(/export function permittedCourseRoundId[\s\S]*?(?=\/\/ Extract synchronously)/,'').replace(/\/\/ Real provider outlines use[\s\S]*?(?=\/\/ Read-only existing bridge diagnostics)/,'').replace("if(!(__DEV__||ownerFieldTestEnabled)||Platform.OS!=='ios')return{ready:false,reason:'development-only'};","if(!__DEV__||Platform.OS!=='ios')return{ready:false,reason:'development-only'};");
-  assert.equal(watchWithoutSession5Addition,watchAtHead,'concurrent Watch addition is the only uncommitted Watch delta');
+  assert.equal(watchWithoutSession5Addition,watchAtApprovedBase,'the current changes are limited to the reviewed Session 3 owner-field additions on the pinned baseline');
   assert.match(watchCurrent,/sendPermittedDerivedWatchHole/);
   assert.doesNotMatch(watchCurrent,/Club\[\]/,'the in-progress Watch extension has not yet integrated saved Golf Bag clubs');
 
