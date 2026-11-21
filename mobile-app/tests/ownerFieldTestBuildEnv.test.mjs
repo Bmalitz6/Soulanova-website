@@ -58,7 +58,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1'));
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
-  assert.ok(settings.includes('CURRENT_PROJECT_VERSION=17'));
+  assert.ok(settings.includes('CURRENT_PROJECT_VERSION=18'));
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
 });
 

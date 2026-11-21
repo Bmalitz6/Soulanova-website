@@ -290,9 +290,10 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    if challengeStatus == 403 || authorizeStatus == 403 {self.lastDiagnostic["serverMemberSession"]="authenticated_but_binding_denied"}
    do {
     let signed=try result.get()
-    try self.verifyCloudDecisionSignature(signed,pins:pins)
+    do { try self.verifyCloudDecisionSignature(signed,pins:pins) }
+    catch { self.lastDiagnostic["developmentPinVerification"]="rejected";self.lastDiagnostic["failureStage"]="development_pin_verification";throw error }
     self.lastDiagnostic["developmentPinVerification"]="verified"
-    guard try cache.applyCloudDecision(publicId:"2XS4FGGP",signed:signed,pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash) else{throw Failure.closed}
+    guard try cache.applyCloudDecision(publicId:"2XS4FGGP",signed:signed,pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash) else{self.lastDiagnostic["deviceCourseAuthorization"]="rejected";self.lastDiagnostic["failureStage"]="device_course_authorization";throw Failure.closed}
     self.lastDiagnostic["deviceCourseAuthorization"]="accepted"
     self.cloudMode=true;self.signedAccess=nil
     let payload=try cache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash)
@@ -302,10 +303,9 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
     self.lastDiagnostic["encryptedCache"]=(value["status"] as? String)=="hit" ? "opened" : "not_found"
     completion(.success(value))
    } catch {
-    if self.lastDiagnostic["developmentPinVerification"] as? String != "verified" {self.lastDiagnostic["developmentPinVerification"]="rejected"}
-    if self.lastDiagnostic["deviceCourseAuthorization"] as? String != "accepted" {self.lastDiagnostic["deviceCourseAuthorization"]="rejected"}
     if self.lastDiagnostic["failureStage"] as? String == "none" {
-     if self.lastDiagnostic["developmentPinVerification"] as? String != "verified" {self.lastDiagnostic["failureStage"]="development_pin_verification"}
+     if self.lastDiagnostic["signedDecision"] as? String != "received" {self.lastDiagnostic["failureStage"]="signed_decision_receive"}
+     else if self.lastDiagnostic["developmentPinVerification"] as? String != "verified" {self.lastDiagnostic["failureStage"]="development_pin_verification"}
      else if self.lastDiagnostic["deviceCourseAuthorization"] as? String != "accepted" {self.lastDiagnostic["failureStage"]="device_course_authorization"}
      else {self.lastDiagnostic["failureStage"]="encrypted_cache_open"}
     }

@@ -20,6 +20,9 @@ test('diagnostic captures V2 challenge, signature, decision, signer, authorizati
  for(const field of ['challengeHTTPStatus','secureEnclaveSignature','authorizeHTTPStatus','signedDecision','developmentPinVerification','deviceCourseAuthorization','encryptedCache','courseFieldMapping','parFieldCount','distanceFieldCount']) assert.ok(access.includes(field),field);
  assert.match(access,/trace\[stage == "challenge" \? "challengeHTTPStatus" : "authorizeHTTPStatus"\] = http\.statusCode/);
  assert.match(access,/verifyCloudDecisionSignature\(signed,pins:pins\)/);
+ assert.ok(access.includes('self.lastDiagnostic["signedDecision"] as? String != "received"'));
+ assert.ok(access.includes('self.lastDiagnostic["developmentPinVerification"]="rejected"'));
+ assert.ok(access.includes('self.lastDiagnostic["deviceCourseAuthorization"]="rejected"'));
  assert.match(access,/"opened_with_existing_lease"/);
  assert.match(access,/private func verifyCloudDecisionSignature/);
 });
