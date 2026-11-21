@@ -22,6 +22,19 @@ final class SoulGolfDeviceCourseCache {
   let sequence, checkedAt, validUntil, providerUpdateSequence: Int64
   let subscriptionActive, accountActive, memberActive: Bool
  }
+ struct CloudDecision: Codable {
+  let schemaVersion, decision: String
+  let purge: Bool
+  let signerKeyId, publicId, memberScope, installationScope, sourcePermissionSHA256: String
+  let devicePublicKeyX963SHA256, clientCertificateSHA256, normalizedSHA256: String
+  let checkedAt, courseFetchedAt, courseExpiresAt: Int64
+  let providerUpdateSequence: Int64
+  let providerStatusActive, memberActive, accountActive, deviceActive: Bool
+  let providerStatusRevision, memberEntitlementRevision, decisionSequence: Int64
+  let validUntil: Int64?
+  let providerRequests: Int
+  let serverCoursePayloadPersistence: Bool
+ }
  struct Acquisition: Codable {
   let schemaVersion, publicId, memberScope, installationScope: String
   let acquisitionPolicySHA256, associationSourceSHA256, nativeIntegrationCommit: String
@@ -41,8 +54,25 @@ final class SoulGolfDeviceCourseCache {
  private struct State: Codable {
   var minimumEntitlementSequence: Int64 = 0
   var minimumUpdateSequence: Int64 = 0
+  var minimumMemberEntitlementRevision: Int64 = 0
+  var minimumProviderStatusRevision: Int64 = 0
+  var minimumCloudDecisionSequence: Int64 = 0
+  var lastCloudCheckedAt: Int64 = 0
   var lastTrustedTime: Int64 = 0
   var terminated = false
+  init() {}
+  private enum CodingKeys: String, CodingKey { case minimumEntitlementSequence, minimumUpdateSequence, minimumMemberEntitlementRevision, minimumProviderStatusRevision, minimumCloudDecisionSequence, lastCloudCheckedAt, lastTrustedTime, terminated }
+  init(from decoder: Decoder) throws {
+   let values = try decoder.container(keyedBy: CodingKeys.self)
+   minimumEntitlementSequence = try values.decodeIfPresent(Int64.self, forKey: .minimumEntitlementSequence) ?? 0
+   minimumUpdateSequence = try values.decodeIfPresent(Int64.self, forKey: .minimumUpdateSequence) ?? 0
+   minimumMemberEntitlementRevision = try values.decodeIfPresent(Int64.self, forKey: .minimumMemberEntitlementRevision) ?? 0
+   minimumProviderStatusRevision = try values.decodeIfPresent(Int64.self, forKey: .minimumProviderStatusRevision) ?? 0
+   minimumCloudDecisionSequence = try values.decodeIfPresent(Int64.self, forKey: .minimumCloudDecisionSequence) ?? 0
+   lastCloudCheckedAt = try values.decodeIfPresent(Int64.self, forKey: .lastCloudCheckedAt) ?? 0
+   lastTrustedTime = try values.decodeIfPresent(Int64.self, forKey: .lastTrustedTime) ?? 0
+   terminated = try values.decodeIfPresent(Bool.self, forKey: .terminated) ?? false
+  }
  }
  static let year: Int64 = 31_536_000_000
  private let ca: SecCertificate, member: String, installation: String, directory: URL, service: String
@@ -57,6 +87,7 @@ final class SoulGolfDeviceCourseCache {
   var root = directory; var values = URLResourceValues(); values.isExcludedFromBackup = true; try root.setResourceValues(values)
  }
  private static func id(_ value: String) -> Bool { value.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil }
+ private static func uuid(_ value:String)->Bool { value.range(of:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",options:.regularExpression) != nil }
  private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
  private static func sha(_ value: String) -> Bool { value.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
  private func name(_ publicId: String) throws -> String {
@@ -71,11 +102,61 @@ final class SoulGolfDeviceCourseCache {
   if status == errSecItemNotFound { return nil }
   guard status == errSecSuccess, let data = result as? Data else { throw Failure.storage }; return data
  }
+ private func deleteKeychain(_ account:String)throws{
+  let status=SecItemDelete(query(account) as CFDictionary)
+  guard status==errSecSuccess || status==errSecItemNotFound else{throw Failure.storage}
+ }
  private func writeKeychain(_ data: Data, _ account: String) throws {
   let attributes: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
   let status = SecItemUpdate(query(account) as CFDictionary, attributes as CFDictionary)
   if status == errSecItemNotFound { guard SecItemAdd(query(account).merging(attributes) { _, b in b } as CFDictionary, nil) == errSecSuccess else { throw Failure.storage } }
   else if status != errSecSuccess { throw Failure.storage }
+ }
+ static func cloudSignerKey(x963Base64: String?) -> SecKey? {
+  guard let value = x963Base64, let data = Data(base64Encoded: value), data.count == 65, data.first == 0x04 else { return nil }
+  let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass as String: kSecAttrKeyClassPublic, kSecAttrKeySizeInBits as String: 256]
+  return SecKeyCreateWithData(data as CFData, attributes as CFDictionary, nil)
+ }
+ struct CloudSignerPin { let keyId:String; let key:SecKey }
+ static func trustedCloudSignerPins(_ entries:Any?, environment:Any?) -> [CloudSignerPin] {
+  #if SOULGOLF_OWNER_FIELD_TEST
+  guard environment as? String == "development-owner-field-test" else { return [] }
+  return cloudSignerPins(entries)
+  #else
+  return []
+  #endif
+ }
+ static func cloudSignerPins(_ entries:Any?) -> [CloudSignerPin] {
+  guard let entries=entries as? [[String:Any]],entries.count<=4 else{return []}
+  return entries.compactMap { entry in
+   guard let id=entry["keyId"] as? String,id.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+    let key=cloudSignerKey(x963Base64:entry["publicKeyX963Base64"] as? String), (try? signerKeyId(key))==id else{return nil}
+   return CloudSignerPin(keyId:id,key:key)
+  }
+ }
+ static func signerKeyId(_ key:SecKey)throws->String {
+  guard let point=SecKeyCopyExternalRepresentation(key,nil) as Data?,point.count==65,point.first==0x04 else{throw Failure.closed}
+  // DER SubjectPublicKeyInfo prefix for id-ecPublicKey / prime256v1.
+  let prefix=Data([0x30,0x59,0x30,0x13,0x06,0x07,0x2a,0x86,0x48,0xce,0x3d,0x02,0x01,0x06,0x08,0x2a,0x86,0x48,0xce,0x3d,0x03,0x01,0x07,0x03,0x42,0x00])
+  return hash(prefix+point)
+ }
+ static func challengeMessage(nonce: String, member: String, installation: String, publicId: String, issuedAt: Int64) throws -> Data {
+  let base64=nonce.replacingOccurrences(of:"-",with:"+").replacingOccurrences(of:"_",with:"/")
+  guard nonce.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil,
+   let nonceBytes=Data(base64Encoded:base64+"="),nonceBytes.count==32,
+   uuid(member), id(installation), publicId == "2XS4FGGP", issuedAt >= 0 else { throw Failure.closed }
+  return Data("soulgolf.device-cache-access-proof.v1\n\(nonce)\n\(member)\n\(installation)\n\(publicId)\n\(issuedAt)".utf8)
+ }
+ static func signChallenge(nonce: String, member: String, installation: String, publicId: String, issuedAt: Int64, identity: SecIdentity) throws -> String {
+  let message = try challengeMessage(nonce: nonce, member: member, installation: installation, publicId: publicId, issuedAt: issuedAt)
+  var privateKey: SecKey?
+  guard SecIdentityCopyPrivateKey(identity, &privateKey) == errSecSuccess, let privateKey else { throw Failure.closed }
+  return try signChallengeMessage(message,privateKey:privateKey)
+ }
+ static func signChallengeMessage(_ message:Data,privateKey:SecKey)throws->String{
+  guard SecKeyIsAlgorithmSupported(privateKey, .sign, .ecdsaSignatureMessageX962SHA256),
+   let signature = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256, message as CFData, nil) as Data? else { throw Failure.closed }
+  return signature.base64EncodedString()
  }
  private func key(_ id: String, create: Bool) throws -> SymmetricKey {
   let account = "key-" + (try name(id))
@@ -88,6 +169,22 @@ final class SoulGolfDeviceCourseCache {
   return try JSONDecoder().decode(State.self, from: bytes)
  }
  private func save(_ value: State, _ id: String) throws { try writeKeychain(JSONEncoder().encode(value), "state-" + name(id)) }
+ private func cloudStored(_ id: String) throws -> Stored? {
+  let file = try url(id)
+  guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+  let values = try file.resourceValues(forKeys: [.fileSizeKey, .isSymbolicLinkKey])
+  guard values.isSymbolicLink != true, (values.fileSize ?? Int.max) <= 24_000_000 else { throw Failure.closed }
+  let box = try AES.GCM.SealedBox(combined: Data(contentsOf: file))
+  let bytes = try AES.GCM.open(box, using: key(id, create: false), authenticating: Data(name(id).utf8))
+  let stored = try JSONDecoder().decode(Stored.self, from: bytes), p = try permission(stored.permission), r = stored.record
+  let a = try acquisition(stored.acquisition, permission: p, signedPermission: stored.permission, normalized: stored.normalized)
+  guard r.schemaVersion == "soulgolf.course-device-cache-record.v1", r.fetchedAt == a.fetchedAt, r.expiresAt == a.expiresAt, r.providerUpdateSequence == a.providerUpdateSequence,
+   p.publicId == id, r.publicId == id, r.memberScope == member, r.installationScope == installation,
+   r.acquisitionPolicySHA256 == p.acquisitionPolicySHA256, r.associationSourceSHA256 == p.associationSourceSHA256,
+   r.representation == p.permittedRepresentation, r.fetchedAt >= p.requestNotBefore, r.fetchedAt < p.requestNotAfter,
+   r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 16_777_216 else { throw Failure.closed }
+  return stored
+ }
  private func verify<T: Decodable>(_ signed: Signed, _: T.Type) throws -> T {
   guard signed.algorithm == "ECDSA-SHA256", signed.payloadBase64.count <= 32768, signed.signatureBase64.count <= 256,
    let data = Data(base64Encoded: signed.payloadBase64), data.count <= 16384, let signature = Data(base64Encoded: signed.signatureBase64),
@@ -171,11 +268,100 @@ final class SoulGolfDeviceCourseCache {
   let proof = try verify(access, Access.self)
   return Read(normalized: stored.normalized, record: r, permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: proof.validUntil, selection: try preferences(publicId, normalized: stored.normalized))
  }
+ // Cloud V2 decisions are separately signed by the Development function key. They
+ // authorize reads of an existing encrypted record only; they never rewrite its
+ // source payload, fetched timestamp, or one-year expiry.
+ func applyCloudDecision(publicId: String, signed: Signed, pinnedSigners: [CloudSignerPin], devicePublicKeyX963SHA256:String, clientCertificateSHA256:String) throws -> Bool {
+  mutex.lock(); defer { mutex.unlock() }
+  guard !locked, publicId == "2XS4FGGP" else { throw Failure.closed }
+  let (_,decision)=try verifyCloudPayload(signed,pins:pinnedSigners), now = currentTime()
+  var s = try state(publicId)
+  guard decision.schemaVersion == "soulgolf.course-cache-access.v2", decision.publicId == publicId,
+   decision.memberScope == member, decision.installationScope == installation, Self.sha(decision.sourcePermissionSHA256),
+   Self.sha(decision.devicePublicKeyX963SHA256),Self.sha(decision.clientCertificateSHA256),Self.sha(decision.normalizedSHA256),
+   decision.devicePublicKeyX963SHA256==devicePublicKeyX963SHA256,decision.clientCertificateSHA256==clientCertificateSHA256,
+   decision.checkedAt >= 0, decision.checkedAt <= now, decision.courseFetchedAt >= 0,
+   decision.courseFetchedAt <= Int64.max-Self.year,decision.courseExpiresAt == decision.courseFetchedAt + Self.year,
+   decision.providerUpdateSequence >= 0,decision.providerStatusRevision >= 0, decision.memberEntitlementRevision >= 0,decision.decisionSequence>0,
+   decision.providerRequests == 0, !decision.serverCoursePayloadPersistence else { throw Failure.closed }
+  guard now >= s.lastTrustedTime,decision.checkedAt>=s.lastCloudCheckedAt,
+   decision.decisionSequence>s.minimumCloudDecisionSequence else { throw Failure.clock }
+  guard !s.terminated, decision.memberEntitlementRevision >= s.minimumMemberEntitlementRevision,
+   decision.providerStatusRevision >= s.minimumProviderStatusRevision else { throw Failure.closed }
+  guard let stored = try cloudStored(publicId),
+   stored.record.fetchedAt == decision.courseFetchedAt, stored.record.expiresAt == decision.courseExpiresAt,
+   stored.record.providerUpdateSequence==decision.providerUpdateSequence,stored.record.normalizedSHA256==decision.normalizedSHA256,
+   Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!) == decision.sourcePermissionSHA256 else { throw Failure.closed }
+  if decision.purge {
+   guard decision.decision == "purge", (!decision.providerStatusActive || !decision.memberActive || !decision.accountActive || !decision.deviceActive || now >= decision.courseExpiresAt) else { throw Failure.closed }
+   s.minimumMemberEntitlementRevision = decision.memberEntitlementRevision
+   s.minimumProviderStatusRevision = decision.providerStatusRevision
+   s.minimumCloudDecisionSequence=decision.decisionSequence;s.lastCloudCheckedAt=decision.checkedAt
+   s.lastTrustedTime = now; s.terminated = true
+   try save(s, publicId); try removeFile(publicId)
+   try deleteKeychain("cloud-access-" + (try name(publicId)))
+   try deleteKeychain("key-" + (try name(publicId)))
+   return false
+  }
+  guard decision.decision == "allow", decision.providerStatusActive, decision.memberActive, decision.accountActive, decision.deviceActive,
+   let validUntil = decision.validUntil, validUntil > now, validUntil > decision.checkedAt,
+   validUntil - decision.checkedAt <= 2_592_000_000,
+   validUntil <= decision.courseExpiresAt else { throw Failure.closed }
+  s.minimumMemberEntitlementRevision = decision.memberEntitlementRevision
+  s.minimumProviderStatusRevision = decision.providerStatusRevision
+  s.minimumCloudDecisionSequence=decision.decisionSequence;s.lastCloudCheckedAt=decision.checkedAt
+  s.lastTrustedTime = now
+  try save(s, publicId)
+  try writeKeychain(JSONEncoder().encode(signed), "cloud-access-" + (try name(publicId)))
+  return true
+ }
+ func restoreCloud(publicId: String, pinnedSigners: [CloudSignerPin],devicePublicKeyX963SHA256:String,clientCertificateSHA256:String) throws -> Read? {
+  mutex.lock(); defer { mutex.unlock() }
+  guard !locked, publicId == "2XS4FGGP" else { throw Failure.closed }
+  if let stored=try cloudStored(publicId),currentTime()>=stored.record.expiresAt {
+   var s=try state(publicId);s.terminated=true;s.lastTrustedTime=max(s.lastTrustedTime,currentTime());try save(s,publicId);try removeFile(publicId)
+   try deleteKeychain("cloud-access-" + (try name(publicId)));try deleteKeychain("key-" + (try name(publicId)));throw Failure.expired
+  }
+  guard let data = try readKeychain("cloud-access-" + (try name(publicId))),data.count<=32768 else{throw Failure.suspended}
+  let proof=try JSONDecoder().decode(Signed.self,from:data)
+  let (_,decision)=try verifyCloudPayload(proof,pins:pinnedSigners)
+  let s=try state(publicId),now=currentTime()
+  guard decision.schemaVersion=="soulgolf.course-cache-access.v2",decision.decision=="allow",!decision.purge,
+   decision.publicId==publicId,decision.memberScope==member,decision.installationScope==installation,
+   decision.devicePublicKeyX963SHA256==devicePublicKeyX963SHA256,decision.clientCertificateSHA256==clientCertificateSHA256,
+   decision.decisionSequence>0,decision.decisionSequence==s.minimumCloudDecisionSequence,decision.memberEntitlementRevision==s.minimumMemberEntitlementRevision,
+   decision.providerStatusRevision==s.minimumProviderStatusRevision,decision.checkedAt==s.lastCloudCheckedAt,
+   now>=s.lastTrustedTime,decision.checkedAt<=now,decision.providerStatusActive,decision.memberActive,decision.accountActive,decision.deviceActive,
+   decision.providerStatusRevision>=0,decision.memberEntitlementRevision>=0,decision.providerUpdateSequence>=0,
+   Self.sha(decision.sourcePermissionSHA256),Self.sha(decision.normalizedSHA256),Self.sha(decision.devicePublicKeyX963SHA256),Self.sha(decision.clientCertificateSHA256),
+   decision.providerRequests==0,!decision.serverCoursePayloadPersistence else{throw Failure.closed}
+  guard let stored = try cloudStored(publicId), currentTime() < stored.record.expiresAt else { throw Failure.expired }
+  guard decision.courseFetchedAt<=Int64.max-Self.year,decision.courseExpiresAt==decision.courseFetchedAt+Self.year,
+   decision.sourcePermissionSHA256==Self.hash(Data(base64Encoded:stored.permission.payloadBase64)!),
+   decision.courseFetchedAt==stored.record.fetchedAt,decision.courseExpiresAt==stored.record.expiresAt,
+   decision.providerUpdateSequence==stored.record.providerUpdateSequence,decision.normalizedSHA256==stored.record.normalizedSHA256,
+   let validUntil = decision.validUntil, validUntil > currentTime(),validUntil<=decision.courseExpiresAt,
+   validUntil-decision.checkedAt<=2_592_000_000 else { throw Failure.suspended }
+  return Read(normalized: stored.normalized, record: stored.record,
+   permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: validUntil,
+   selection: try preferences(publicId, normalized: stored.normalized))
+ }
+ private func verifyCloudPayload(_ signed: Signed,pins:[CloudSignerPin])throws->(Data,CloudDecision) {
+  guard signed.algorithm=="ECDSA-SHA256",let bytes=Data(base64Encoded:signed.payloadBase64),bytes.count<=16384,
+   let signature=Data(base64Encoded:signed.signatureBase64),signature.count<=256,!pins.isEmpty else{throw Failure.closed}
+  for pin in pins where SecKeyVerifySignature(pin.key,.ecdsaSignatureMessageX962SHA256,bytes as CFData,signature as CFData,nil) {
+   let decision=try JSONDecoder().decode(CloudDecision.self,from:bytes)
+   guard decision.signerKeyId==pin.keyId,(try Self.signerKeyId(pin.key))==decision.signerKeyId else{throw Failure.closed}
+   return(bytes,decision)
+  }
+  throw Failure.closed
+ }
  private func encodedID(_ value: Any) throws -> String { guard value is String || (value is NSNumber && CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID()) else { throw Failure.closed }; return String(data:try JSONSerialization.data(withJSONObject:value,options:[.fragmentsAllowed,.sortedKeys]),encoding:.utf8)! }
  private func validSelection(_ s: Selection, normalized: Data) throws -> Bool {
   guard let root = try JSONSerialization.jsonObject(with: normalized) as? [String:Any], let holes = root["holes"] as? [[String:Any]], holes.count <= 500, holes.contains(where:{($0["holeNumber"] as? Int)==s.holeNumber}), let cards=root["teeCards"] as? [[String:Any]], cards.count <= 6400 else { return false }
   if let course=s.courseIdJSON { guard cards.contains(where:{(try? encodedID($0["courseId"] as Any)) == course}) else { return false } }
   if let tee=s.teeIdJSON { guard let course=s.courseIdJSON, cards.contains(where:{(try? encodedID($0["courseId"] as Any)) == course && (try? encodedID($0["teeId"] as Any)) == tee}) else { return false } }
+
   return true
  }
  private func preferences(_ id: String, normalized: Data) throws -> Selection? {
@@ -189,6 +375,14 @@ final class SoulGolfDeviceCourseCache {
   mutex.lock();defer{mutex.unlock()};guard let read=try restore(publicId:publicId,access:access),try validSelection(selection,normalized:read.normalized) else{throw Failure.closed}
   let data=try JSONEncoder().encode(selection);guard data.count<=4096,let bytes=try AES.GCM.seal(data,using:key(publicId,create:false),authenticating:Data((try name(publicId)+":selection").utf8)).combined else{throw Failure.closed}
   var file=try url(publicId).appendingPathExtension("selection");try bytes.write(to:file,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path);var values=URLResourceValues();values.isExcludedFromBackup=true;try file.setResourceValues(values)
+ }
+ func selectCloud(publicId:String,pinnedSigners:[CloudSignerPin],devicePublicKeyX963SHA256:String,clientCertificateSHA256:String,selection:Selection)throws{
+  mutex.lock();defer{mutex.unlock()}
+  guard let read=try restoreCloud(publicId:publicId,pinnedSigners:pinnedSigners,devicePublicKeyX963SHA256:devicePublicKeyX963SHA256,clientCertificateSHA256:clientCertificateSHA256),try validSelection(selection,normalized:read.normalized) else{throw Failure.closed}
+  let data=try JSONEncoder().encode(selection)
+  guard data.count<=4096,let bytes=try AES.GCM.seal(data,using:key(publicId,create:false),authenticating:Data((try name(publicId)+":selection").utf8)).combined else{throw Failure.closed}
+  var file=try url(publicId).appendingPathExtension("selection");try bytes.write(to:file,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
+  var values=URLResourceValues();values.isExcludedFromBackup=true;try file.setResourceValues(values)
  }
  // Called only after independently authenticated provider-update status; never an arbitrary JS sequence.
  func providerUpdated(publicId: String, sequence: Int64) throws {

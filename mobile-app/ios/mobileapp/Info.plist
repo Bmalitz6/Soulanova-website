@@ -4,6 +4,17 @@
 <dict>
 	<key>SoulGolfNativeIntegrationCommit</key>
 	<string>$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)</string>
+	<key>SoulGolfCacheAccessSignerEnvironment</key>
+	<string>$(SOULGOLF_CACHE_SIGNER_ENV)</string>
+	<key>SoulGolfCacheAccessSignerPins</key>
+	<array>
+		<dict>
+			<key>keyId</key>
+			<string>$(SOULGOLF_CACHE_SIGNER_KEY_ID)</string>
+			<key>publicKeyX963Base64</key>
+			<string>$(SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963)</string>
+		</dict>
+	</array>
 	<key>SoulGolfGoogleMapsAPIKey</key>
 	<string>$(SOULGOLF_GOOGLE_MAPS_IOS_KEY)</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>

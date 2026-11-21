@@ -8,12 +8,76 @@ import UIKit
 // Read-only authenticated cache proof transport. No course/API/download URL exists here.
 final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchecked Sendable {
  enum Failure: Error { case closed }
+ private enum CloudFailure: Error { case network, denied, invalid }
+ private final class CloudTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+  private struct Challenge: Decodable { let schemaVersion, nonce, publicId, installationScope: String; let issuedAt, expiresAt: Int64 }
+  private struct Envelope: Decodable { let schemaVersion: String; let providerRequests: Int; let signedDecision: SoulGolfDeviceCourseCache.Signed }
+  private let endpoint = URL(string: "https://rhkaerduobytsmezllpe.supabase.co/functions/v1/soulgolf-course-cache-access")!
+  private let member, installation, token, apiKey: String
+  private let identity: SecIdentity
+  private let callback: (Result<SoulGolfDeviceCourseCache.Signed, Error>) -> Void
+  private var session: URLSession?, task: URLSessionDataTask?, responseOK = false, responseStatus = 0, body = Data(), stage = "challenge", completed = false
+  init(member:String, installation:String, token:String, apiKey:String, identity:SecIdentity, callback:@escaping(Result<SoulGolfDeviceCourseCache.Signed,Error>)->Void) {
+   self.member=member;self.installation=installation;self.token=token;self.apiKey=apiKey;self.identity=identity;self.callback=callback
+  }
+  func start() {
+   guard endpoint.host == "rhkaerduobytsmezllpe.supabase.co", token.utf8.count <= 16384, !token.isEmpty,
+    apiKey.utf8.count <= 512, !apiKey.isEmpty, !token.contains("\r"), !token.contains("\n"), !apiKey.contains("\r"), !apiKey.contains("\n") else { finish(.failure(Failure.closed)); return }
+   let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.httpCookieStorage=nil;config.urlCredentialStorage=nil;config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+   let session=URLSession(configuration:config,delegate:self,delegateQueue:nil);self.session=session
+   post(["action":"challenge","publicId":"2XS4FGGP","installationScope":installation])
+  }
+  func cancel(){task?.cancel();session?.invalidateAndCancel();finish(.failure(Failure.closed))}
+  private func post(_ value:[String:Any]) {
+   guard let session, !completed, let data=try? JSONSerialization.data(withJSONObject:value,options:[.sortedKeys]) else { finish(.failure(Failure.closed)); return }
+   var request=URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalAndRemoteCacheData,timeoutInterval:20);request.httpMethod="POST";request.httpBody=data
+   request.setValue(apiKey,forHTTPHeaderField:"apikey");request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization");request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("no-store",forHTTPHeaderField:"Cache-Control")
+   body.removeAll(keepingCapacity:false);responseOK=false;responseStatus=0;task=session.dataTask(with:request);task?.resume()
+  }
+  func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
+  func urlSession(_ session:URLSession,task:URLSessionTask,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
+   guard session === self.session,challenge.protectionSpace.host==endpoint.host,challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+   completionHandler(.performDefaultHandling,nil)
+  }
+  func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
+   guard session === self.session,let http=response as? HTTPURLResponse else{completionHandler(.cancel);return}
+   responseStatus=http.statusCode
+   let cacheControl=(http.value(forHTTPHeaderField:"Cache-Control") ?? "").lowercased()
+   guard http.statusCode==200,cacheControl.contains("private"),cacheControl.contains("no-store"),cacheControl.contains("max-age=0") else{completionHandler(.cancel);return}
+   responseOK=true;completionHandler(.allow)
+  }
+  func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){guard session === self.session,body.count+data.count<=65536 else{dataTask.cancel();return};body.append(data)}
+  func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){
+   guard session === self.session,!completed else{return}
+   do {
+    guard error==nil,responseOK else{if let error=error as NSError?,error.domain==NSURLErrorDomain{throw CloudFailure.network};if responseStatus==401 || responseStatus==403{throw CloudFailure.denied};throw CloudFailure.invalid}
+    if stage=="challenge" {
+     let challenge=try JSONDecoder().decode(Challenge.self,from:body),now=Int64(Date().timeIntervalSince1970*1000)
+     guard challenge.schemaVersion=="soulgolf.device-cache-challenge.v1",challenge.publicId=="2XS4FGGP",challenge.installationScope==installation,
+      challenge.issuedAt>=0,challenge.expiresAt==challenge.issuedAt+120_000,now>=challenge.issuedAt,now<challenge.expiresAt else{throw Failure.closed}
+     let signature=try SoulGolfDeviceCourseCache.signChallenge(nonce:challenge.nonce,member:member,installation:installation,publicId:challenge.publicId,issuedAt:challenge.issuedAt,identity:identity)
+     stage="authorize"
+     post(["action":"authorize","publicId":challenge.publicId,"installationScope":installation,"issuedAt":challenge.issuedAt,"nonce":challenge.nonce,"signatureDerBase64":signature])
+    } else {
+     let envelope=try JSONDecoder().decode(Envelope.self,from:body)
+     guard envelope.schemaVersion=="soulgolf.course-cache-access-response.v2",envelope.providerRequests==0,
+      envelope.signedDecision.algorithm=="ECDSA-SHA256",Data(base64Encoded:envelope.signedDecision.payloadBase64) != nil,
+      Data(base64Encoded:envelope.signedDecision.signatureBase64) != nil else{throw Failure.closed}
+     finish(.success(envelope.signedDecision))
+    }
+   } catch { finish(.failure(error)) }
+  }
+  private func finish(_ result:Result<SoulGolfDeviceCourseCache.Signed,Error>){guard !completed else{return};completed=true;task=nil;session?.finishTasksAndInvalidate();session=nil;callback(result)}
+ }
  private let lock = NSRecursiveLock()
  private var session: URLSession?, task: URLSessionDataTask?, finish: ((Result<[String: Any], Error>) -> Void)?
  private var bytes = Data(), anchor: SecCertificate?, identity: SecIdentity?, profile: [String: Any] = [:]
  private var peer = false, client = false, expectedMember = "", expectedCourse = ""
  private var cache: SoulGolfDeviceCourseCache?
  private var signedPermission: SoulGolfDeviceCourseCache.Signed?, signedAccess: SoulGolfDeviceCourseCache.Signed?
+ private var cloudTransport:CloudTransport?
+ private var cloudMode=false
+ private var cloudGeneration=0
  private var proofUntil: Int64 = 0, generation = 0, loadedMember = ""
  private var observers:[NSObjectProtocol]=[]
  override init(){super.init()
@@ -26,7 +90,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  private func load(_ member: String) throws {
   guard member.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
   if loadedMember == member, cache != nil { return }
-  cache?.logout(); cache = nil; signedAccess = nil; signedPermission = nil; proofUntil = 0
+  cache?.logout(); cache = nil; signedAccess = nil; signedPermission = nil; cloudMode=false; proofUntil = 0
   var result: CFTypeRef?
   let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.soulanova.golf.gps.native-review.v1", kSecAttrAccount as String: "rhkaerduobytsmezllpe", kSecReturnData as String: true, kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
   guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let item = result as? [String: Any],
@@ -57,26 +121,66 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   return try JSONDecoder().decode(T.self, from: data)
  }
  private func frame(_ course: String) throws -> [String: Any] {
-  guard let cache, let access = signedAccess, let read = try cache.restore(publicId: course, access: access) else { return ["status": "miss"] }
+  guard let cache else{return ["status":"miss"]}
+  let read:SoulGolfDeviceCourseCache.Read?
+  if course=="2XS4FGGP" {
+   let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
+   guard !pins.isEmpty,let deviceHash=profile["publicKeyX963SHA256"] as? String,let certHash=profile["clientCertificateSHA256"] as? String else{throw Failure.closed}
+   read=try cache.restoreCloud(publicId:course,pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash)
+  } else { guard let access=signedAccess else{return ["status":"miss"]};read=try cache.restore(publicId:course,access:access) }
+  guard let read else { return ["status": "miss"] }
   var result:[String:Any] = ["status": "hit", "schemaVersion": "soulgolf.device-course-cache-view.v1", "handle": UUID().uuidString, "memberScope": loadedMember, "installationScope": profile["installationScope"]!, "publicId": course, "originalFetchedAt": read.record.fetchedAt, "cacheExpiresAt": read.record.expiresAt, "accessValidUntil": read.accessValidUntil, "normalized": try JSONSerialization.jsonObject(with: read.normalized)]
   if let selected=read.selection {var value:[String:Any] = ["holeNumber":selected.holeNumber];if let c=selected.courseIdJSON{value["courseId"]=try JSONSerialization.jsonObject(with:Data(c.utf8),options:[.fragmentsAllowed])};if let t=selected.teeIdJSON{value["teeId"]=try JSONSerialization.jsonObject(with:Data(t.utf8),options:[.fragmentsAllowed])};result["selection"]=value};return result
  }
- func open(member: String, token: String, publicId: String, forceRefresh: Bool = false, completion: @escaping (Result<[String: Any], Error>) -> Void) {
+ func open(member: String, token: String, publicId: String, apiKey:String = "", forceRefresh: Bool = false, completion: @escaping (Result<[String: Any], Error>) -> Void) {
   lock.lock(); defer { lock.unlock() }
   do {
-   guard finish == nil, publicId.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
+   guard finish == nil, (publicId != "2XS4FGGP" || cloudTransport == nil), publicId.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
    try load(member)
+   if publicId == "2XS4FGGP" {
+    try openCloud(member:member,token:token,apiKey:apiKey,completion:completion)
+    return
+   }
    if expectedCourse != publicId { signedAccess=nil;signedPermission=nil;proofUntil=0;expectedCourse=publicId }
    if signedAccess == nil,let cache,let saved=try? cache.restoreAccess(publicId:publicId) {let a: SoulGolfDeviceCourseCache.Access=try verified(saved,SoulGolfDeviceCourseCache.Access.self);signedAccess=saved;proofUntil=a.validUntil}
    if !forceRefresh,signedAccess != nil,proofUntil > Int64(Date().timeIntervalSince1970 * 1000) {let result=try frame(publicId);if result["status"] as? String == "hit" {completion(.success(result));return}}
 
-   guard !token.isEmpty, token.utf8.count <= 16384, !token.contains("\r"), !token.contains("\n"), let origin = profile["origin"] as? String, let base = URL(string: origin), base.scheme == "https", base.host != nil, base.user == nil, base.password == nil, base.query == nil, base.fragment == nil, base.path.isEmpty || base.path == "/", let url = URL(string: origin.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/session5/course-cache-access") else { throw Failure.closed }
+   cloudMode=false
+   guard !token.isEmpty, token.utf8.count <= 16384, !token.contains("\r"), !token.contains("\n"), let origin = profile["origin"] as? String, let base = URL(string: origin), base.scheme == "https", base.host != nil, base.user == nil, base.password == nil, base.query == nil, base.fragment == nil, (base.path.isEmpty || base.path == "/"), let url = URL(string: origin.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/session5/course-cache-access") else { throw Failure.closed }
    expectedMember = member; expectedCourse = publicId; peer = false; client = false; bytes = Data(); finish = completion
    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30)
    request.httpMethod = "POST"; request.httpBody = try JSONSerialization.data(withJSONObject: ["publicId": publicId]); request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization"); request.setValue("application/json", forHTTPHeaderField: "Content-Type"); request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
    let config = URLSessionConfiguration.ephemeral; config.urlCache = nil; config.httpCookieStorage = nil; config.urlCredentialStorage = nil; config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
    let session = URLSession(configuration: config, delegate: self, delegateQueue: nil); self.session = session; task = session.dataTask(with: request); task?.resume()
   } catch { completion(.failure(error)) }
+ }
+ private func openCloud(member:String,token:String,apiKey:String,completion:@escaping(Result<[String:Any],Error>)->Void)throws{
+  guard let cache,loadedMember==member,let identity,let installation=profile["installationScope"] as? String,
+   UUID(uuidString:member) != nil,
+   let deviceHash=profile["publicKeyX963SHA256"] as? String,let certHash=profile["clientCertificateSHA256"] as? String,
+   !token.isEmpty else{throw Failure.closed}
+  let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
+  guard !pins.isEmpty else{throw Failure.closed}
+  let lifecycleGeneration=generation;cloudGeneration+=1;let cloudRequestGeneration=cloudGeneration
+  let transport=CloudTransport(member:member,installation:installation,token:token,apiKey:apiKey,identity:identity){[weak self] result in
+   guard let self else{return};self.lock.lock();defer{self.lock.unlock()}
+   guard self.generation==lifecycleGeneration,self.cloudGeneration==cloudRequestGeneration,self.loadedMember==member,self.expectedCourse=="2XS4FGGP" else{completion(.failure(Failure.closed));return}
+   do {
+    let signed=try result.get()
+    guard try cache.applyCloudDecision(publicId:"2XS4FGGP",signed:signed,pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash) else{throw Failure.closed}
+    self.cloudMode=true;self.signedAccess=nil
+    let payload=try cache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash)
+    guard let payload, payload.accessValidUntil > Int64(Date().timeIntervalSince1970*1000) else{throw Failure.closed}
+    self.proofUntil=payload.accessValidUntil;self.cloudTransport=nil
+    completion(.success(try self.frame("2XS4FGGP")))
+   } catch {
+    // Offline use is bounded by the last server-signed lease and the original
+    // 365-day source expiry. Unsigned errors never trigger deletion.
+    do { self.cloudMode=true;self.signedAccess=nil;let value=try self.frame("2XS4FGGP");guard value["status"] as? String=="hit" else{throw Failure.closed};self.cloudTransport=nil;completion(.success(value)) }
+    catch { self.cloudTransport=nil;completion(.failure(Failure.closed)) }
+   }
+  }
+  expectedMember=member;expectedCourse="2XS4FGGP";cloudMode=true;cloudTransport=transport;transport.start()
  }
  func watchBinding(member:String,token:String,publicId:String,hole:Int,roundId:String,sequence:Int,completion:@escaping(Result<[String:Any],Error>)->Void){
   guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? Bool == true else{completion(.failure(Failure.closed));return}
@@ -96,19 +200,29 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   return try frame(expectedCourse)
  }
  func select(member:String,publicId:String,selection:[String:Any])throws{
-  lock.lock();defer{lock.unlock()};try load(member);guard let cache,let proof=signedAccess,publicId==expectedCourse,let hole=selection["holeNumber"] as? Int else{throw Failure.closed}
+  lock.lock();defer{lock.unlock()};try load(member);guard let cache,publicId==expectedCourse,let hole=selection["holeNumber"] as? Int else{throw Failure.closed}
   func encoded(_ value:Any?)throws->String?{guard let value,!(value is NSNull) else{return nil};return String(data:try JSONSerialization.data(withJSONObject:value,options:[.fragmentsAllowed,.sortedKeys]),encoding:.utf8)}
-  try cache.select(publicId:publicId,access:proof,selection:SoulGolfDeviceCourseCache.Selection(courseIdJSON:encoded(selection["courseId"]),teeIdJSON:encoded(selection["teeId"]),holeNumber:hole))
+  let value=SoulGolfDeviceCourseCache.Selection(courseIdJSON:encoded(selection["courseId"]),teeIdJSON:encoded(selection["teeId"]),holeNumber:hole)
+  if publicId=="2XS4FGGP" {
+   let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
+   guard let deviceHash=profile["publicKeyX963SHA256"] as? String,let certHash=profile["clientCertificateSHA256"] as? String else{throw Failure.closed}
+   try cache.selectCloud(publicId:publicId,pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash,selection:value)
+  } else { guard let proof=signedAccess else{throw Failure.closed};try cache.select(publicId:publicId,access:proof,selection:value) }
  }
  func clear() {
-  lock.lock(); defer { lock.unlock() }; generation += 1; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil; proofUntil = 0; profile = [:]; identity = nil; anchor = nil
+  lock.lock(); defer { lock.unlock() }; generation += 1;cloudGeneration+=1;cloudTransport?.cancel();cloudTransport=nil; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil;cloudMode=false; proofUntil = 0; profile = [:]; identity = nil; anchor = nil
   let done = finish; finish = nil; task?.cancel(); task = nil; session?.invalidateAndCancel(); session = nil; bytes.removeAll(keepingCapacity: false); done?(.failure(Failure.closed))
  }
  private func complete(_ result: Result<[String: Any], Error>) { let done = finish; finish = nil; task = nil; session?.finishTasksAndInvalidate(); session = nil; bytes.removeAll(keepingCapacity: false); done?(result) }
  func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
  func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge, completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
   lock.lock(); defer { lock.unlock() }
-  guard session === self.session, let host = URL(string: profile["origin"] as? String ?? "")?.host, challenge.protectionSpace.host == host else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+  guard session === self.session else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+  if cloudMode {
+   guard challenge.protectionSpace.host=="rhkaerduobytsmezllpe.supabase.co",challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+   completionHandler(.performDefaultHandling,nil);return
+  }
+  guard let host = URL(string: profile["origin"] as? String ?? "")?.host, challenge.protectionSpace.host == host else { completionHandler(.cancelAuthenticationChallenge, nil); return }
   if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust, let trust = challenge.protectionSpace.serverTrust, let ca = anchor {
    SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, host as CFString)); SecTrustSetAnchorCertificates(trust, [ca] as CFArray); SecTrustSetAnchorCertificatesOnly(trust, true)
    guard SecTrustEvaluateWithError(trust, nil), let cert = (SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first, hash(SecCertificateCopyData(cert) as Data) == profile["serverCertificateSHA256"] as? String else { completionHandler(.cancelAuthenticationChallenge, nil); return }

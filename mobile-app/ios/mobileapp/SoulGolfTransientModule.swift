@@ -18,13 +18,22 @@ final class SoulGolfTransientModule: NSObject {
     private let completeTransport = SoulGolfMemberCourses(completeCourse:true)
     private let gpsProvisioning = SoulGolfGPSProvisioning()
     private let deviceCache = SoulGolfDeviceCacheAccess()
+    private var ownerFieldTestCacheEnabled: Bool {
+        #if SOULGOLF_OWNER_FIELD_TEST
+        true
+        #else
+        false
+        #endif
+    }
     @objc func deviceCacheOpen(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         #if DEBUG
-        guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let id=config["publicId"] as? String else{reject("GOLF_CACHE_CLOSED","Saved course access unavailable",nil);return}
-        deviceCache.open(member:member,token:token,publicId:id){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_CACHE_SUSPENDED","Saved course access could not be verified. No download was made.",nil)}}
+        let cacheAccessEnabled = true
         #else
-        reject("GOLF_CACHE_CLOSED","Development only",nil)
+        let cacheAccessEnabled = ownerFieldTestCacheEnabled
         #endif
+        guard cacheAccessEnabled, config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let id=config["publicId"] as? String else{reject("GOLF_CACHE_CLOSED","Saved course access unavailable",nil);return}
+        let publishableKey=config["publishableKey"] as? String ?? ""
+        deviceCache.open(member:member,token:token,publicId:id,apiKey:publishableKey){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_CACHE_SUSPENDED","Saved course access could not be verified. No download was made.",nil)}}
     }
     @objc func deviceCacheWatchBinding(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         #if DEBUG
@@ -44,11 +53,13 @@ final class SoulGolfTransientModule: NSObject {
     }
     @objc func deviceCacheSelect(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         #if DEBUG
+        let cacheAccessEnabled = true
+        #else
+        let cacheAccessEnabled = ownerFieldTestCacheEnabled
+        #endif
+        guard cacheAccessEnabled else{reject("GOLF_CACHE_CLOSED","Saved course access unavailable",nil);return}
         guard let member=config["memberId"] as? String,let id=config["publicId"] as? String,let selection=config["selection"] as? [String:Any] else{reject("GOLF_CACHE_CLOSED","Selection unavailable",nil);return}
         do{try deviceCache.select(member:member,publicId:id,selection:selection);resolve(true)}catch{reject("GOLF_CACHE_CLOSED","Selection was not saved",nil)}
-        #else
-        reject("GOLF_CACHE_CLOSED","Development only",nil)
-        #endif
     }
     @objc func deviceCacheClear(_ resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){deviceCache.clear();resolve(true)}
     @objc func constantsToExport() -> [AnyHashable:Any]! {
@@ -57,7 +68,7 @@ final class SoulGolfTransientModule: NSObject {
         if Bundle.main.object(forInfoDictionaryKey:"SoulGolfDeviceCacheEnabled") as? Bool == true {values["deviceCourseCacheVersion"]="soulgolf.device-course-cache.v1"}
         return values
         #else
-        return [:]
+        return ownerFieldTestCacheEnabled && Bundle.main.object(forInfoDictionaryKey:"SoulGolfDeviceCacheEnabled") as? Bool == true ? ["deviceCourseCacheVersion":"soulgolf.device-course-cache.v1"] : [:]
         #endif
     }
     @objc static func requiresMainQueueSetup() -> Bool { false }

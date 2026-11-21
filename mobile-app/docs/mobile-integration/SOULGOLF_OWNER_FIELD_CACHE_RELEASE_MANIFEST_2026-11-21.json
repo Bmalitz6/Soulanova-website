@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "status": "PREPARED_FOR_OWNER_REVIEW",
+  "historicalBaseline": {
+    "commit": "325db0f",
+    "moduleSha256": "12e6462a25d34146e84182f35b2066b725c9efa92075e2afef4737c72017fb4d"
+  },
+  "implementationParent": "c4b5c8068b83d56be372e0b87d51d6acfd9a2c8c",
+  "scope": "Development-only iPhone owner-field Release access to the existing authenticated encrypted Stony Ford cache using the approved pinned V2 signer. No provider acquisition or Watch course transfer.",
+  "releaseGates": {
+    "ownerFieldCompileCondition": "SOULGOLF_OWNER_FIELD_TEST",
+    "signerEnvironment": "development-owner-field-test",
+    "developmentProjectRef": "rhkaerduobytsmezllpe",
+    "productionSignerPin": "excluded",
+    "watchCourseTransfer": "excluded-from-this-candidate"
+  },
+  "watchWorkPreservedOutsideCandidate": "Uncommitted Watch transfer source remains untouched in the existing worktree for later review; this candidate contains no deviceCacheSendWatch or issueWatchPacket path.",
+  "files": [
+    {
+      "path": "mobile-app/ios/mobileapp/Info.plist",
+      "sha256": "2c1abb780dc59890846045c62f8016fb8f33dc8d665b170185ac789e5ae2fc75",
+      "purpose": "Build-setting placeholders for owner-field-only signer environment and public pin."
+    },
+    {
+      "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
+      "sha256": "e96d5b060dbf0703ca4fdf86543bc7bd3f42e087783cc0c53f0bbf26eac58460",
+      "purpose": "Development owner-field Release cache open/select/capability gate; Watch sender excluded."
+    },
+    {
+      "path": "mobile-app/native/SoulGolfDeviceCacheAccess.swift",
+      "sha256": "59d1012e0c9988f7523540ae0197df4659e8b98a11a49114cfa973e58efb59b5",
+      "purpose": "Authenticated V2 challenge, signed decision verification, bounded cache restore/selection; Watch transfer helpers excluded."
+    },
+    {
+      "path": "mobile-app/native/SoulGolfDeviceCourseCache.swift",
+      "sha256": "78f35a9552e3f13f22582b41bd7b635e637ecee407d7d6174de92b35eac58991",
+      "purpose": "Pinned signer verification, decision/revision/binding validation, signed purge, encrypted cache preservation."
+    },
+    {
+      "path": "mobile-app/soulgolf/courseCache/nativePort.ts",
+      "sha256": "9bce868ef21332be62b62fd489add27b8c1d9d29b59d73657e490cf23671ad9b",
+      "purpose": "Pass Development publishable key only for the pinned Stony Ford cache authorization call."
+    },
+    {
+      "path": "mobile-app/tests/native-cache/main.swift",
+      "sha256": "a2869655de5f9ccfd115d92baed479ee8f242b1e53fdbb7c51e62ccf8880ba09",
+      "purpose": "Native V1/V2 cache cryptographic, binding, expiry, purge and signer tests."
+    },
+    {
+      "path": "mobile-app/tests/native-cache/run.py",
+      "sha256": "dd16b11d7e1c6eb9dc91cc182b7eaab5eb3550c749c8745ba13bce0d1e14d504",
+      "purpose": "Run synthetic Development owner-field Release and ordinary commercial Release variants."
+    },
+    {
+      "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
+      "sha256": "41b433ae218ffc8dde732a13de6fd5da7651cdfa814c0dfb2a362125f1c40617",
+      "purpose": "Synthetic build configuration and signer validation regressions."
+    },
+    {
+      "path": "mobile-app/tests/soulgolfNativeCachePort.test.mjs",
+      "sha256": "24f66743f15327a04e2b89bb8bb17bda4f39bc0528646b5d1772014fac28625a",
+      "purpose": "Synthetic assertion that only Stony Ford receives the public key."
+    },
+    {
+      "path": "mobile-app/tests/soulgolfOwnerFieldTest.test.mjs",
+      "sha256": "dfe7479fad2b8f6719668a56684631f01370118975234bdf756de758315f0c95",
+      "purpose": "Owner-only cache access and fail-closed Release guard regressions."
+    },
+    {
+      "path": "mobile-app/tools/owner-field-test-build-env.mjs",
+      "sha256": "eb04f756e503caf973ab44d0d124cf5fc302e0a56936569d7a07adbdee5179fe",
+      "purpose": "Validate Development owner configuration and public pin; inject only into explicit owner-field mobileapp Release archive."
+    }
+  ],
+  "validation": [
+    "Native cache harness in owner-field Release and ordinary commercial Release",
+    "Owner-field configuration tests",
+    "Pinned Stony Ford publishable-key routing test",
+    "Focused SoulGolf mounted/cache integration tests"
+  ],
+  "limitations": [
+    "No signed archive or installation",
+    "Development device enrollment and authenticated V2 decision remain unverified",
+    "No authenticated round-sync two-account evidence",
+    "No physical iPhone acceptance"
+  ]
+}

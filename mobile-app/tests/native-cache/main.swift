@@ -6,9 +6,19 @@ let root=URL(fileURLWithPath:CommandLine.arguments[1]),service="com.soulanova.sy
 // Only this new test namespace is removed; never enrollment/member production services.
 defer { SecItemDelete([kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service] as CFDictionary) }
 let der=try Data(contentsOf:root.appendingPathComponent("certificate.der")),ca=SecCertificateCreateWithData(nil,der as CFData)!
+let appInfo=try PropertyListSerialization.propertyList(from:Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[2])),options:[],format:nil) as! [String:Any]
+let configuredPins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(appInfo["SoulGolfCacheAccessSignerPins"],environment:appInfo["SoulGolfCacheAccessSignerEnvironment"])
+#if SOULGOLF_OWNER_FIELD_TEST
+try check(configuredPins.count==1 && configuredPins[0].keyId=="1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109","DEVELOPMENT_SIGNER_PIN_CONFIG")
+try check(SoulGolfDeviceCourseCache.trustedCloudSignerPins(appInfo["SoulGolfCacheAccessSignerPins"],environment:"production").isEmpty,"WRONG_SIGNER_ENVIRONMENT_FAILS_CLOSED")
+try check(SoulGolfDeviceCourseCache.trustedCloudSignerPins([["keyId":String(repeating:"0",count:64),"publicKeyX963Base64":"BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow="]],environment:appInfo["SoulGolfCacheAccessSignerEnvironment"]).isEmpty,"MISMATCHED_SIGNER_FAILS_CLOSED")
+#else
+try check(configuredPins.isEmpty,"RELEASE_EXCLUDES_DEVELOPMENT_SIGNER")
+#endif
 let signing=try P256.Signing.PrivateKey(pemRepresentation:String(contentsOf:root.appendingPathComponent("signer.pem"),encoding:.utf8))
 func sha(_ d:Data)->String{SHA256.hash(data:d).map{String(format:"%02x",$0)}.joined()}
 func sign(_ value:[String:Any])throws->SoulGolfDeviceCourseCache.Signed{let data=try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys]);return SoulGolfDeviceCourseCache.Signed(algorithm:"ECDSA-SHA256",payloadBase64:data.base64EncodedString(),signatureBase64:try signing.signature(for:data).derRepresentation.base64EncodedString())}
+func signCloud(_ value:[String:Any])throws->SoulGolfDeviceCourseCache.Signed{try sign(value)}
 func check(_ v:Bool,_ message:String)throws{if !v{throw NSError(domain:"SYNTHETIC_TEST_"+message,code:1)}}
 func rejects(_ body:()throws->Void)throws{do{try body()}catch{return};throw NSError(domain:"SYNTHETIC_EXPECTED_REJECTION",code:1)}
 var now:Int64=1800000000000
@@ -19,6 +29,8 @@ var access:[String:Any] = ["schemaVersion":"soulgolf.course-cache-access.v1","pu
 let proof=try sign(access)
 let receipt:[String:Any] = ["schemaVersion":"soulgolf.device-course-cache-acquisition.v1","publicId":course,"memberScope":member,"installationScope":device,"acquisitionPolicySHA256":h,"associationSourceSHA256":h,"nativeIntegrationCommit":commit,"fetchedAt":fetched,"expiresAt":fetched+SoulGolfDeviceCourseCache.year,"providerUpdateSequence":0,"issuedAt":now-100,"normalizedSHA256":sha(payload),"representation":"soulgolf.complete-course-normalized.v1","permissionSHA256":sha(Data(base64Encoded:permission.payloadBase64)!),"rawBodySHA256":h,"normalizedPayloadBytes":payload.count]
 let acquisition=try sign(receipt)
+let pinnedCloudKey=SoulGolfDeviceCourseCache.cloudSignerKey(x963Base64: signing.publicKey.x963Representation.base64EncodedString())!
+let pinnedCloud=SoulGolfDeviceCourseCache.CloudSignerPin(keyId:try SoulGolfDeviceCourseCache.signerKeyId(pinnedCloudKey),key:pinnedCloudKey)
 func store(_ m:String=member)throws->SoulGolfDeviceCourseCache{try SoulGolfDeviceCourseCache(ca:ca,member:m,installation:device,directory:root.appendingPathComponent("encrypted",isDirectory:true),keychainService:service,now:{now})}
 let first=try store();try first.commit(permission:permission,access:proof,signedAcquisition:acquisition,normalized:payload)
 let second=try store();let savedProof=try second.restoreAccess(publicId:course);try check(savedProof != nil,"SIGNED_PROOF_RESTART");try check(try second.restore(publicId:course,access:savedProof!)?.normalized==payload,"RESTART")
@@ -50,6 +62,65 @@ func isolated(_ label:String,_ operation:(SoulGolfDeviceCourseCache,()->SoulGolf
 try isolated("retention"){value,_ in now=fetched+SoulGolfDeviceCourseCache.year;var a=access;a["providerUpdateSequence"]=0;a["sequence"]=10;a["checkedAt"]=now-1;a["validUntil"]=now+1000;try rejects{_ = try value.restore(publicId:course,access:sign(a))}}
 try isolated("termination"){value,_ in var a=access;a["providerUpdateSequence"]=0;a["sequence"]=10;a["subscriptionActive"]=false;try rejects{_ = try value.restore(publicId:course,access:sign(a))};a["subscriptionActive"]=true;a["sequence"]=11;try rejects{_ = try value.restore(publicId:course,access:sign(a))}}
 try isolated("clock"){value,_ in now-=1;try rejects{_ = try value.restore(publicId:course,access:proof)}}
-print("PASS native encrypted restart/selection, digest/signature/AES tamper, isolation/logout, proof suspend/renewal, retention/termination/update/clock")
 
-} catch { print("FAIL native synthetic cache: \(error)"); exit(1) }
+func cloudFixture(_ label:String)throws->(SoulGolfDeviceCourseCache,SoulGolfDeviceCourseCache.Signed,String,String,Int64,Int64){
+ let scoped=service+".cloud."+label;now=1800000000000
+ let cache=try SoulGolfDeviceCourseCache(ca:ca,member:member,installation:device,directory:root.appendingPathComponent("cloud-"+label),keychainService:scoped,now:{now})
+ var p=permit;p["publicId"]="2XS4FGGP";let pp=try sign(p)
+ let stonyPayload=Data("{\"schemaVersion\":\"soulgolf.complete-course-normalized.v1\",\"publicId\":\"2XS4FGGP\",\"name\":\"STONY SYNTHETIC\",\"holes\":[{\"holeNumber\":1}],\"teeCards\":[]}".utf8)
+ let fetched=now-500
+ var r=receipt;r["publicId"]="2XS4FGGP";r["fetchedAt"]=fetched;r["expiresAt"]=fetched+SoulGolfDeviceCourseCache.year;r["normalizedSHA256"]=sha(stonyPayload);r["normalizedPayloadBytes"]=stonyPayload.count;r["permissionSHA256"]=sha(Data(base64Encoded:pp.payloadBase64)!)
+ let acq=try sign(r);var old=access;old["publicId"]="2XS4FGGP";old["sequence"]=0;old["providerUpdateSequence"]=0;old["subscriptionActive"]=true;old["accountActive"]=true;old["memberActive"]=true;old["checkedAt"]=now-100;old["validUntil"]=now+5000
+ try cache.commit(permission:pp,access:sign(old),signedAcquisition:acq,normalized:stonyPayload)
+ return(cache,pp,sha(Data(base64Encoded:pp.payloadBase64)!),sha(stonyPayload),fetched,fetched+SoulGolfDeviceCourseCache.year)
+}
+func cloudPayload(_ source:String,_ normalized:String,_ fetched:Int64,_ expires:Int64,_ overrides:[String:Any]=[:])->[String:Any]{
+ var v:[String:Any] = ["schemaVersion":"soulgolf.course-cache-access.v2","decision":"allow","purge":false,"signerKeyId":pinnedCloud.keyId,"decisionSequence":10,"publicId":"2XS4FGGP","memberScope":member,"installationScope":device,"devicePublicKeyX963SHA256":h,"clientCertificateSHA256":h,"sourcePermissionSHA256":source,"normalizedSHA256":normalized,"providerUpdateSequence":0,"checkedAt":now,"courseFetchedAt":fetched,"courseExpiresAt":expires,"providerStatusActive":true,"providerStatusRevision":3,"memberActive":true,"accountActive":true,"deviceActive":true,"memberEntitlementRevision":7,"validUntil":now+2_592_000_000,"renewal":"on-authenticated-foreground-or-online-refresh","providerRequests":0,"serverCoursePayloadPersistence":false]
+ overrides.forEach{v[$0.key]=$0.value};return v
+}
+let (cloudCache,_,sourceHash,stonyHash,stonyFetched,stonyExpiry)=try cloudFixture("allow")
+let cloudAllow=try signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry))
+try check(try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:cloudAllow,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"CLOUD_ALLOW")
+let cloudRead=try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(cloudRead?.record.fetchedAt==stonyFetched && cloudRead?.record.expiresAt==stonyExpiry && cloudRead?.accessValidUntil==now+2_592_000_000,"CLOUD_ALLOW_BINDINGS")
+now+=1000
+try check(try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)?.record.expiresAt==stonyExpiry,"CLOUD_OFFLINE_LEASE")
+try rejects{_ = try cloudCache.restore(publicId:"2XS4FGGP",access:proof)}
+let cloudBad=SoulGolfDeviceCourseCache.Signed(algorithm:cloudAllow.algorithm,payloadBase64:cloudAllow.payloadBase64,signatureBase64:Data(repeating:0,count:70).base64EncodedString())
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:cloudBad,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["installationScope":"OTHER-DEVICE"])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(String(repeating:"0",count:64),stonyHash,stonyFetched,stonyExpiry)),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"OTHER-COURSE",signed:cloudAllow,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["validUntil":now+2_592_000_001])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["providerRequests":1])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["memberScope":"OTHER-MEMBER"])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["memberEntitlementRevision":6])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["providerStatusRevision":2])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["decisionSequence":9])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["devicePublicKeyX963SHA256":"0"])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["clientCertificateSHA256":"0"])),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(sourceHash,String(repeating:"1",count:64),stonyFetched,stonyExpiry)),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+let expiredCloud=try signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["validUntil":now-1,"checkedAt":now-100,"decisionSequence":11]))
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:expiredCloud,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+let (purgeCache,_,purgeSource,purgeNormalized,purgeFetched,purgeExpiry)=try cloudFixture("purge")
+let signedPurge=try signCloud(cloudPayload(purgeSource,purgeNormalized,purgeFetched,purgeExpiry,["decision":"purge","purge":true,"decisionSequence":11,"providerStatusActive":false,"memberActive":false,"validUntil":NSNull(),"reason":"provider-inactive"]))
+try check(!(try purgeCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signedPurge,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)),"SIGNED_PURGE")
+try rejects{_ = try purgeCache.restore(publicId:"2XS4FGGP",access:proof)}
+let (wrongSignerCache,_,wrongSource,wrongNormalized,wrongFetched,wrongExpiry)=try cloudFixture("wrong-signer")
+let otherSigner=P256.Signing.PrivateKey()
+let badPin=SoulGolfDeviceCourseCache.cloudSignerKey(x963Base64:otherSigner.publicKey.x963Representation.base64EncodedString())!
+let wrongKeyPin=SoulGolfDeviceCourseCache.CloudSignerPin(keyId:try SoulGolfDeviceCourseCache.signerKeyId(badPin),key:badPin)
+try rejects{_ = try wrongSignerCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(wrongSource,wrongNormalized,wrongFetched,wrongExpiry)),pinnedSigners:[wrongKeyPin],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+let nonce=String(repeating:"A",count:43),memberUUID="a1b2c3d4-e5f6-4789-8123-123456789abc",message=try SoulGolfDeviceCourseCache.challengeMessage(nonce:nonce,member:memberUUID,installation:device,publicId:"2XS4FGGP",issuedAt:now)
+try check(String(data:message,encoding:.utf8)=="soulgolf.device-cache-access-proof.v1\n\(nonce)\n\(memberUUID)\n\(device)\n2XS4FGGP\n\(now)","CHALLENGE_CANONICAL_BYTES")
+let privateAttributes:[String:Any]=[kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256,kSecPrivateKeyAttrs as String:[kSecAttrIsPermanent as String:false]]
+let challengePrivate=SecKeyCreateRandomKey(privateAttributes as CFDictionary,nil)!
+let challengePublic=SecKeyCopyPublicKey(challengePrivate)!
+let deviceSignature=Data(base64Encoded:try SoulGolfDeviceCourseCache.signChallengeMessage(message,privateKey:challengePrivate))!
+try check(SecKeyVerifySignature(challengePublic,.ecdsaSignatureMessageX962SHA256,message as CFData,deviceSignature as CFData,nil),"DEVICE_CHALLENGE_SIGNATURE")
+try rejects{_ = try SoulGolfDeviceCourseCache.challengeMessage(nonce:"bad",member:member,installation:device,publicId:"2XS4FGGP",issuedAt:now)}
+try rejects{_ = try SoulGolfDeviceCourseCache.challengeMessage(nonce:nonce,member:"NOT-A-UUID",installation:device,publicId:"2XS4FGGP",issuedAt:now)}
+try check(SoulGolfDeviceCourseCache.cloudSignerKey(x963Base64:nil)==nil,"MISSING_PIN_FAILS_CLOSED")
+print("PASS cache restart/encryption/member isolation; V1 proof renew/retention; V2 exact challenge signing, pin and signature verification, binding/revision/high-water checks, bounded lease/offline restore, signed purge and missing-pin fail-closed")
+
+} catch { print("FAIL native synthetic cache: \(String(reflecting:error))"); exit(1) }

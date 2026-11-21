@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment } from '../tools/owner-field-test-build-env.mjs';
+
+const valid = {
+  EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
+  EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_synthetic_test_value',
+  EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW: 'true',
+  EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID: '11111111-2222-4333-8444-555555555555',
+  EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF: DEV_PROJECT_REF,
+};
+const envText = [...Object.entries(valid).map(([key, value]) => `${key}="${value}"`), 'EXPO_PUBLIC_OTHER_FEATURE="development-only"'].join('\n');
+const pinText = 'algorithm: P-256 ECDSA-SHA256\nkeyId: 1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109\npublicKeyX963Base64: BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow=\n';
+
+test('owner Release config forwards Development public values and enables only the owner field-test flag', () => {
+  const env = prepareOwnerFieldTestEnvironment(envText, { EXPO_PUBLIC_UNRELATED: 'must-not-forward', KEEP_EXISTING: 'yes' });
+  assert.equal(env.EXPO_PUBLIC_SUPABASE_URL, DEV_SUPABASE_URL);
+  assert.equal(env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, valid.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID);
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF, DEV_PROJECT_REF);
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST, 'true');
+  assert.equal(env.EXPO_PUBLIC_UNRELATED, undefined);
+  assert.equal(env.EXPO_PUBLIC_OTHER_FEATURE, 'development-only');
+  assert.equal(env.KEEP_EXISTING, 'yes');
+});
+
+test('owner build fails closed when the Supabase publishable key is absent', () => {
+  const withoutKey = envText.replace(/^EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=.*\n/m, '');
+  assert.throws(() => prepareOwnerFieldTestEnvironment(withoutKey), /EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
+});
+
+test('owner build rejects Production Supabase config', () => {
+  const production = envText.replace(DEV_SUPABASE_URL, 'https://production.invalid');
+  assert.throws(() => prepareOwnerFieldTestEnvironment(production), /must target the verified Development project/);
+});
+
+test('owner build rejects owner preview disabled or an invalid owner UUID', () => {
+  assert.throws(() => prepareOwnerFieldTestEnvironment(envText.replace('EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW="true"', 'EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW="false"')), /must be explicitly enabled/);
+  assert.throws(() => prepareOwnerFieldTestEnvironment(envText.replace(valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, 'not-a-uuid')), /valid owner UUID/);
+});
+
+test('owner build does not accept inherited Production settings over a missing Development file value', () => {
+  const noUrl = envText.replace(`EXPO_PUBLIC_SUPABASE_URL="${DEV_SUPABASE_URL}"\n`, '');
+  assert.throws(() => prepareOwnerFieldTestEnvironment(noUrl, { EXPO_PUBLIC_SUPABASE_URL: 'https://production.invalid' }), /Missing required Development owner-build configuration: EXPO_PUBLIC_SUPABASE_URL/);
+});
+
+test('Development Release archive accepts only the approved public signer identity and injects owner-field compiler marker', () => {
+  const pin = parseApprovedDevelopmentSignerPin(pinText);
+  assert.equal(pin.keyId, APPROVED_DEV_SIGNER_KEY_ID);
+  const settings = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText);
+  assert.ok(settings.includes('SOULGOLF_CACHE_SIGNER_ENV=development-owner-field-test'));
+  assert.ok(settings.includes('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST'));
+  assert.ok(settings.some(value => value.startsWith('SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963=')));
+});
+
+test('Development signer settings reject wrong key, malformed public point, and non-archive or non-Release commands', () => {
+  assert.throws(() => parseApprovedDevelopmentSignerPin(pinText.replace(APPROVED_DEV_SIGNER_KEY_ID, '0'.repeat(64))), /does not match/);
+  assert.throws(() => parseApprovedDevelopmentSignerPin(pinText.replace('BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow=', 'AQ==')), /65-byte/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'build'], pinText), /only for an explicit mobileapp Xcode Release archive/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Debug', '-scheme', 'mobileapp', 'archive'], pinText), /only for an explicit mobileapp Xcode Release archive/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'other-app', 'archive'], pinText), /only for an explicit mobileapp Xcode Release archive/);
+});

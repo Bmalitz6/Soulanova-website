@@ -1,0 +1,115 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createHash, createPublicKey } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+export const DEV_PROJECT_REF = 'rhkaerduobytsmezllpe';
+export const DEV_SUPABASE_URL = `https://${DEV_PROJECT_REF}.supabase.co`;
+export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
+  'EXPO_PUBLIC_SUPABASE_URL',
+  'EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
+  'EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW',
+  'EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID',
+  'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
+]);
+export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
+
+export function parseApprovedDevelopmentSignerPin(text) {
+  const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
+    const index = line.indexOf(':');
+    return index < 0 ? ['', ''] : [line.slice(0, index).trim(), line.slice(index + 1).trim()];
+  }).filter(([key]) => key));
+  if (values.algorithm !== 'P-256 ECDSA-SHA256' || values.keyId !== APPROVED_DEV_SIGNER_KEY_ID) {
+    throw new Error('Development signer pin is missing or does not match the approved key identity.');
+  }
+  const point = Buffer.from(values.publicKeyX963Base64 || '', 'base64');
+  if (point.length !== 65 || point[0] !== 4 || point.toString('base64') !== values.publicKeyX963Base64) {
+    throw new Error('Development signer pin must contain a canonical 65-byte uncompressed P-256 public point.');
+  }
+  try {
+    const publicKey = createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: point.subarray(1, 33).toString('base64url'), y: point.subarray(33, 65).toString('base64url') }, format: 'jwk' });
+    const computed = createHash('sha256').update(publicKey.export({ type: 'spki', format: 'der' })).digest('hex');
+    if (computed !== values.keyId) throw new Error('key identity mismatch');
+  } catch {
+    throw new Error('Development signer public key failed cryptographic identity validation.');
+  }
+  return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
+}
+
+export function ownerFieldArchiveBuildSettings(command, args, pinText) {
+  const executable = path.basename(command);
+  const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
+  const schemeIndex = xcodeArgs.indexOf('-scheme');
+  if (!['xcodebuild', 'xcrun'].includes(executable) || !xcodeArgs.includes('archive') || !xcodeArgs.includes('-configuration') || xcodeArgs[xcodeArgs.indexOf('-configuration') + 1] !== 'Release' || schemeIndex < 0 || xcodeArgs[schemeIndex + 1] !== 'mobileapp') {
+    throw new Error('Development owner signer settings are allowed only for an explicit mobileapp Xcode Release archive.');
+  }
+  const pin = parseApprovedDevelopmentSignerPin(pinText);
+  return [
+    `SOULGOLF_CACHE_SIGNER_ENV=development-owner-field-test`,
+    `SOULGOLF_CACHE_SIGNER_KEY_ID=${pin.keyId}`,
+    `SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963=${pin.publicKeyX963Base64}`,
+    'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
+  ];
+}
+
+// Parse the simple KEY=value / quoted KEY="value" format used by Expo env files.
+// Never return non-public values; only EXPO_PUBLIC_* entries can reach the bundle.
+export function parseOwnerFieldEnv(text) {
+  const parsed = Object.create(null);
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*(EXPO_PUBLIC_[A-Z0-9_]+)\s*=\s*(.*?)\s*$/);
+    if (!match) continue;
+    let value = match[2];
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    } else {
+      value = value.replace(/\s+#.*$/, '').trim();
+    }
+    parsed[match[1]] = value;
+  }
+  return parsed;
+}
+
+export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
+  const file = parseOwnerFieldEnv(envFileText);
+  const config = Object.fromEntries(REQUIRED_OWNER_FIELD_KEYS.map(key => [key, file[key] || '']));
+  const missing = REQUIRED_OWNER_FIELD_KEYS.filter(key => !config[key]);
+  if (missing.length) throw new Error(`Missing required Development owner-build configuration: ${missing.join(', ')}`);
+  if (config.EXPO_PUBLIC_SUPABASE_URL !== DEV_SUPABASE_URL) throw new Error('Owner field-test Supabase URL must target the verified Development project.');
+  if (config.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF !== DEV_PROJECT_REF) throw new Error('Owner field-test project reference must match the verified Development project.');
+  if (config.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW !== 'true') throw new Error('Owner-only SoulGolf Preview must be explicitly enabled for this signed owner build.');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(config.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID)) {
+    throw new Error('Owner field-test configuration must contain a valid owner UUID.');
+  }
+  const safeInherited = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
+  return { ...safeInherited, ...file, ...config, EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true' };
+}
+
+async function main() {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const appRoot = path.resolve(here, '..');
+  const envPath = path.join(appRoot, '.env.development.local');
+  if (!fs.existsSync(envPath)) throw new Error('Development owner configuration file is unavailable.');
+  const env = prepareOwnerFieldTestEnvironment(fs.readFileSync(envPath, 'utf8'), process.env);
+  const pinPath = '/Users/bob/Library/Application Support/Soulanova/secure/soulgolf-cache-signer-dev-2026-11/native-pin.txt';
+  if (!fs.existsSync(pinPath)) throw new Error('Approved Development public signer pin is unavailable. No archive command was run.');
+  const pinText = fs.readFileSync(pinPath, 'utf8');
+  parseApprovedDevelopmentSignerPin(pinText);
+  const childArgs = process.argv.slice(2);
+  if (childArgs.length === 0 || (childArgs.length === 1 && childArgs[0] === '--check')) {
+    console.log(`Owner field-test configuration validated for Development (${DEV_PROJECT_REF}); values withheld.`);
+    return;
+  }
+  if (childArgs[0] !== '--') throw new Error('Pass the archive command after --; no command was executed.');
+  const [command, ...args] = childArgs.slice(1);
+  if (!command) throw new Error('Archive command is missing.');
+  const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText);
+  const child = spawn(command, [...args, ...buildSettings], { cwd: appRoot, env, stdio: 'inherit' });
+  child.on('error', error => { console.error(`Owner field-test archive command failed to start: ${error.message}`); process.exitCode = 1; });
+  child.on('exit', (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
