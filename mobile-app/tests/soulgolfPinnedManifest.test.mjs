@@ -69,7 +69,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   const watchFile='mobile-app/soulgolf/permittedWatchRound.ts';
   const watchCurrent=fs.readFileSync(path.join(root,watchFile),'utf8');
   const watchAtHead=execFileSync('git',['show',`HEAD:${watchFile}`],{encoding:'utf8'});
-  const watchAtApprovedBase=execFileSync('git',['show',`HEAD^:${watchFile}`],{encoding:'utf8'});
+  const watchAtApprovedBase=execFileSync('git',['show',`59667f65b79470f8a23f318d549a0ef5c3759abc:${watchFile}`],{encoding:'utf8'});
   const watchPin=[...m.packageFiles,...m.testArtifacts].find(item=>item.path===watchFile);
   assert.ok(watchPin);
   assert.equal(watchCurrent,watchAtHead,'working Watch source matches the exact committed owner-field candidate');
