@@ -1,5 +1,5 @@
 import type {CourseExplorerSnapshot} from './canonical/src/domain/explorerSnapshot';
-export type PremiumRoundSummary=Readonly<{courseName:string;hole:number;par:number|null;source:string}>;
+export type PremiumRoundSummary=Readonly<{courseName:string;hole:number;par:number|null;source:string;roundId?:string}>;
 // Retain only public fictional selected-round metadata. No geometry, live observations, scores or credentials.
 export function premiumSyntheticSummary(event:CourseExplorerSnapshot):PremiumRoundSummary|null{
  const r=event.round,now=Date.now();

@@ -50,7 +50,6 @@ export function OwnerCourseDelivery({createConnection,onGroup,received,endRound,
    if(selection&&value.sourceClass==='STRACKA_INTERNAL'&&onReceipt){
     if(!onReceipt(value,selection.hole,selection.courseId,selection.teeId,valid)){setMessage('Course validated but real Explore publication was denied. No provider retry.');return;}
     // The host now owns the normalized receipt and Watch outcome across this screen's unmount.
-    if(onGroup)void onGroup(value,selection.hole,selection.courseId,selection.teeId).catch(()=>{});
     return;
    }
    if(selection&&onGroup){stage='watch';try{const reply=await onGroup(value,selection.hole,selection.courseId,selection.teeId,valid);if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; '+permittedWatchFeedback(reply));}catch{if(valid())setMessage('Connected · '+(value.sourceClass==='STRACKA_INTERNAL'?'STRACKA course':'generated schema fixture')+' received; Watch delivery failed. No provider retry.');}}

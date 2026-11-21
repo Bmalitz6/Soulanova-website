@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { Buffer } from 'node:buffer';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';

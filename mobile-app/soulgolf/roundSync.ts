@@ -1,0 +1,122 @@
+import type {FieldRound} from './fieldRound';
+
+export type PhoneRoundEvent=Readonly<{
+ schemaVersion:1;id:string;roundId:string;publicId:'2XS4FGGP'|'2FYFPX7Z';sequence:number;
+ kind:'score'|'endRound';hole:number|null;strokes:number|null;putts:number|null;puttFeet:number[];
+ teeClubId:string;fairway:'hit'|'left'|'right'|'na'|null;bunkerShots:number;penalties:number;occurredAt:number;
+}>;
+export type RoundSyncResult=Readonly<{ok:boolean;revision?:number;acceptedEvents?:number;reason?:'not-configured'|'account-changed'|'unauthorized'|'conflict'|'unavailable'|'invalid-response'}>;
+export type CloudRoundResult=Readonly<{
+ round:Readonly<{roundId:string;selection:Readonly<{publicId:string;courseId:string;teeId:string}>;startedAt:string;completedAt:string|null;currentHole:number;status:'in_progress'|'completed';revision:number}>;
+ scores:readonly Readonly<{hole:number;strokes:number;putts:number|null;puttFeet:readonly number[];teeClubId:string;fairway:'hit'|'left'|'right'|'na'|null;bunkerShots:number;penalties:number}>[];
+ statistics:Readonly<{holesScored:number;totalStrokes:number;totalPutts:number;penalties:number}>;
+}>;
+export type CloudRoundHistory=Readonly<{rounds:readonly CloudRoundResult[];statistics:Readonly<{roundCount:number;completedRounds:number;holesScored:number;totalStrokes:number;totalPutts:number;totalPenalties:number}>}>;
+type RoundSyncResponse={round?:{roundId?:unknown;selection?:unknown;revision?:unknown;currentHole?:unknown};acceptedEvents?:unknown};
+type FetchLike=(input:string|URL,init?:RequestInit)=>Promise<Response>;
+
+const PUBLIC_IDS=new Set(['2XS4FGGP','2FYFPX7Z']);
+const uuid=()=>{const bytes=Array.from({length:16},()=>Math.floor(Math.random()*256));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const hex=bytes.map(n=>n.toString(16).padStart(2,'0')).join('');return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;};
+export function makePhoneRoundEvent(round:FieldRound,holeNumber:number,kind:'score'|'endRound'='score',now=Date.now(),sequence=round.nextSequence??2):PhoneRoundEvent|null{
+ if(!PUBLIC_IDS.has(String(round.publicId))||!Number.isSafeInteger(now)||now<1||!Number.isInteger(holeNumber)||holeNumber<1||holeNumber>18)return null;
+ const hole=round.holes[holeNumber-1];
+ if(!hole||!Number.isSafeInteger(sequence)||sequence<2||sequence%2!==0||sequence>Number.MAX_SAFE_INTEGER)return null;
+ const common={schemaVersion:1 as const,id:uuid(),roundId:round.id,publicId:round.publicId as PhoneRoundEvent['publicId'],sequence,puttFeet:[] as number[],occurredAt:now};
+ if(kind==='endRound')return Object.freeze({...common,kind,hole:null,strokes:null,putts:null,teeClubId:'',fairway:null,bunkerShots:0,penalties:0});
+ if(hole.strokes===null||!Number.isInteger(hole.strokes)||hole.strokes<1||hole.strokes>30||hole.putts!==null&&(!Number.isInteger(hole.putts)||hole.putts<0||hole.putts>hole.strokes)||hole.bunkerShots>hole.strokes||hole.penalties>hole.strokes)return null;
+ const puttFeet=hole.puttFeet??[];if(!Array.isArray(puttFeet)||puttFeet.length>10||puttFeet.some(n=>!Number.isFinite(n)||n<0||n>300))return null;
+ return Object.freeze({...common,puttFeet:[...puttFeet],kind,hole:holeNumber,strokes:hole.strokes,putts:hole.putts,teeClubId:hole.teeClubId,fairway:hole.fairway,bunkerShots:hole.bunkerShots,penalties:hole.penalties});
+}
+export function queuePhoneRoundEvent(round:FieldRound,event:PhoneRoundEvent):FieldRound{
+ if(event.roundId!==round.id||event.publicId!==round.publicId||event.sequence%2!==0)throw Error('Round event binding changed.');
+ const byId=new Map((round.pendingEvents??[]).map(value=>[value.id,value]));const prior=byId.get(event.id);if(prior){if(JSON.stringify(prior)!==JSON.stringify(event))throw Error('Conflicting duplicate round event.');return round;}byId.set(event.id,event);
+ const pending=[...byId.values()].sort((a,b)=>a.sequence-b.sequence);if(pending.length>4096||new Set(pending.map(e=>e.sequence)).size!==pending.length)throw Error('Round sync queue is full or contains a sequence collision.');
+ return{...round,pendingEvents:pending,nextSequence:Math.max(round.nextSequence??2,...pending.filter(e=>e.sequence%2===0).map(e=>e.sequence))+2,sync:'pending'};
+}
+export function reconcileAcceptedPhoneEvents(round:FieldRound,acceptedCount:number,revision:number):FieldRound{const pending=round.pendingEvents??[];if(!Number.isInteger(acceptedCount)||acceptedCount<0||acceptedCount>Math.min(64,pending.length)||!Number.isSafeInteger(revision)||revision<(round.serverRevision??0))throw Error('Invalid server round acknowledgement.');const synced=[...(round.syncedEventIds??[]),...pending.slice(0,acceptedCount).map(e=>e.id)];return{...round,pendingEvents:pending.slice(acceptedCount),syncedEventIds:[...new Set(synced)].slice(-4096),serverRevision:revision,sync:pending.length===acceptedCount?'saved':'pending'};}
+
+const ROUND_SYNC_ORIGIN='https://rhkaerduobytsmezllpe.supabase.co';
+const ROUND_SYNC_PATH='/functions/v1/soulgolf-round-sync';
+export function developmentRoundSyncAllowed(input:{development:boolean;ownerFieldTest:boolean;supabaseUrl:string|null|undefined}):boolean{
+ if(!input.development&&!input.ownerFieldTest||!input.supabaseUrl)return false;
+ try{const value=new URL(input.supabaseUrl);return value.protocol==='https:'&&value.origin===ROUND_SYNC_ORIGIN&&!value.username&&!value.password&&!value.search&&!value.hash;}catch{return false;}
+}
+function allowedOrigin(value:string){try{const u=new URL(value);return u.origin===ROUND_SYNC_ORIGIN&&u.pathname==='/'&&!u.username&&!u.password&&!u.search&&!u.hash?u.origin:null;}catch{return null;}}
+function sameSelection(a:unknown,b:Readonly<{publicId:string;courseId:string;teeId:string}>):boolean{
+ if(!a||typeof a!=='object'||Array.isArray(a))return false;
+ const value=a as Record<string,unknown>;
+ return Object.keys(value).length===3&&value.publicId===b.publicId&&String(value.courseId)===b.courseId&&String(value.teeId)===b.teeId;
+}
+function parseRoundResult(value:unknown):CloudRoundResult|null{
+ if(!value||typeof value!=='object'||Array.isArray(value))return null;
+ const v=value as Record<string,unknown>,r=v.round as Record<string,unknown>|null,s=v.statistics as Record<string,unknown>|null;
+ if(!r||typeof r!=='object'||!s||typeof s!=='object'||typeof r.roundId!=='string'||r.roundId.length>150||
+   !r.selection||typeof r.selection!=='object'||Array.isArray(r.selection)||
+   !['2XS4FGGP','2FYFPX7Z'].includes(String((r.selection as Record<string,unknown>).publicId))||
+   !/^[A-Za-z0-9_-]{1,150}$/.test(String((r.selection as Record<string,unknown>).courseId))||
+   !/^[A-Za-z0-9_-]{1,150}$/.test(String((r.selection as Record<string,unknown>).teeId))||
+   typeof r.startedAt!=='string'||!Number.isFinite(Date.parse(r.startedAt))||
+   !(r.completedAt===null||typeof r.completedAt==='string'&&Number.isFinite(Date.parse(r.completedAt)))||
+   !Number.isInteger(r.currentHole)||Number(r.currentHole)<1||Number(r.currentHole)>18||
+   !['in_progress','completed'].includes(String(r.status))||!Number.isSafeInteger(r.revision)||Number(r.revision)<0||!Array.isArray(v.scores)||v.scores.length>18)return null;
+ const seen=new Set<number>(),scores=[] as CloudRoundResult['scores'][number][];
+ for(const raw of v.scores){
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return null;
+  const x=raw as Record<string,unknown>;
+  if(!Number.isInteger(x.hole)||Number(x.hole)<1||Number(x.hole)>18||seen.has(Number(x.hole))||
+   !Number.isInteger(x.strokes)||Number(x.strokes)<1||Number(x.strokes)>30||
+   !(x.putts===null||Number.isInteger(x.putts)&&Number(x.putts)>=0&&Number(x.putts)<=Number(x.strokes))||
+   !Array.isArray(x.puttFeet)||x.puttFeet.length>10||x.puttFeet.some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0||n>300)||
+   typeof x.teeClubId!=='string'||x.teeClubId.length>100||
+   !(x.fairway===null||['hit','left','right','na'].includes(String(x.fairway)))||
+   !Number.isInteger(x.bunkerShots)||Number(x.bunkerShots)<0||Number(x.bunkerShots)>30||
+   !Number.isInteger(x.penalties)||Number(x.penalties)<0||Number(x.penalties)>30)return null;
+  seen.add(Number(x.hole));scores.push(Object.freeze({hole:Number(x.hole),strokes:Number(x.strokes),putts:x.putts===null?null:Number(x.putts),puttFeet:Object.freeze([...(x.puttFeet as number[])]),teeClubId:x.teeClubId,fairway:x.fairway as CloudRoundResult['scores'][number]['fairway'],bunkerShots:Number(x.bunkerShots),penalties:Number(x.penalties)}));
+ }
+ const stats=['holesScored','totalStrokes','totalPutts','penalties'];
+ if(stats.some(k=>!Number.isSafeInteger(s[k])||Number(s[k])<0)||Number(s.holesScored)!==scores.length)return null;
+ const selection=r.selection as Record<string,unknown>;
+ return Object.freeze({round:Object.freeze({roundId:r.roundId,selection:Object.freeze({publicId:String(selection.publicId),courseId:String(selection.courseId),teeId:String(selection.teeId)}),startedAt:r.startedAt,completedAt:r.completedAt as string|null,currentHole:Number(r.currentHole),status:r.status as 'in_progress'|'completed',revision:Number(r.revision)}),scores:Object.freeze(scores),statistics:Object.freeze({holesScored:Number(s.holesScored),totalStrokes:Number(s.totalStrokes),totalPutts:Number(s.totalPutts),penalties:Number(s.penalties)})});
+}
+export function createPhoneRoundSyncClient(options:{origin:string;enabled:boolean;memberId:string;currentMember:()=>string|null;publishableKey:string;accessToken:()=>Promise<{token:string;memberId:string;anonymous:boolean}|null>;fetcher?:FetchLike}){
+ const origin=allowedOrigin(options.origin),fetcher=options.fetcher??fetch;
+ const authenticatedFetch=async(path:string,init:RequestInit)=>{
+  if(!options.enabled||!origin||!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(options.publishableKey))return{ok:false as const,reason:'not-configured' as const};
+  if(options.currentMember()!==options.memberId)return{ok:false as const,reason:'account-changed' as const};
+  const session=await options.accessToken();
+  if(!session||session.anonymous||session.memberId!==options.memberId||options.currentMember()!==options.memberId)return{ok:false as const,reason:'account-changed' as const};
+  if(!/^[A-Za-z0-9._~+/-]+=*$/.test(session.token)||session.token.length>8192)return{ok:false as const,reason:'unauthorized' as const};
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+  try{const response=await fetcher(new URL(ROUND_SYNC_PATH,origin),{...init,signal:controller.signal,cache:'no-store',redirect:'error',headers:{apikey:options.publishableKey,authorization:`Bearer ${session.token}`,accept:'application/json',...(init.headers??{})}});if(options.currentMember()!==options.memberId)return{ok:false as const,reason:'account-changed' as const};if(response.status===401||response.status===403)return{ok:false as const,reason:'unauthorized' as const};return{ok:true as const,response};}catch{return{ok:false as const,reason:'unavailable' as const};}finally{clearTimeout(timer);}
+ };
+ return{async history():Promise<{ok:true;value:CloudRoundHistory}|{ok:false;reason:RoundSyncResult['reason']}>{
+  const result=await authenticatedFetch(ROUND_SYNC_PATH,{method:'GET'});if(!result.ok)return result;
+  const {response}=result;if(!response.ok)return{ok:false,reason:'unavailable'};
+  if(!response.headers.get('cache-control')?.toLowerCase().includes('no-store'))return{ok:false,reason:'invalid-response'};
+  try{const raw=await response.json() as Record<string,unknown>;if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};const summary=raw?.statistics as Record<string,unknown>|null;if(!Array.isArray(raw?.rounds)||raw.rounds.length>50||!summary||typeof summary!=='object')return{ok:false,reason:'invalid-response'};
+   const rounds:CloudRoundResult[]=[];for(const item of raw.rounds){const parsed=parseRoundResult(item);if(!parsed)return{ok:false,reason:'invalid-response'};rounds.push(parsed);}
+   const keys=['roundCount','completedRounds','holesScored','totalStrokes','totalPutts','totalPenalties'];if(keys.some(k=>!Number.isSafeInteger(summary[k])||Number(summary[k])<0)||Number(summary.roundCount)<rounds.length||Number(summary.completedRounds)<rounds.filter(r=>r.round.status==='completed').length)return{ok:false,reason:'invalid-response'};
+   return{ok:true,value:Object.freeze({rounds:Object.freeze(rounds),statistics:Object.freeze({roundCount:Number(summary.roundCount),completedRounds:Number(summary.completedRounds),holesScored:Number(summary.holesScored),totalStrokes:Number(summary.totalStrokes),totalPutts:Number(summary.totalPutts),totalPenalties:Number(summary.totalPenalties)})})};
+  }catch{return{ok:false,reason:'invalid-response'};}
+ },async sync(round:FieldRound,currentHole:number):Promise<RoundSyncResult>{
+  if(!options.enabled||!origin)return{ok:false,reason:'not-configured'};
+  if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
+  if(!round.publicId||!PUBLIC_IDS.has(round.publicId)||round.memberId!==options.memberId||round.pendingEvents?.length===0)return{ok:false,reason:'invalid-response'};
+  const events=(round.pendingEvents??[]).slice(0,64);if(!events.length)return{ok:false,reason:'invalid-response'};
+  const selection={publicId:round.publicId,courseId:String(round.courseId),teeId:String(round.teeId)};
+  if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.courseId)||!/^[A-Za-z0-9_-]{1,150}$/.test(selection.teeId))return{ok:false,reason:'invalid-response'};
+  try{
+   const initial=await authenticatedFetch(ROUND_SYNC_PATH,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({roundId:round.id,selection,currentHole,expectedRevision:round.serverRevision??0,events})});if(!initial.ok)return{ok:false,reason:initial.reason};let response=initial.response;
+   if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
+   if(response.status===401||response.status===403)return{ok:false,reason:'unauthorized'};
+   if(response.status===409){let conflict:{error?:string}|null=null;try{conflict=await response.json() as {error?:string};}catch{}if(conflict?.error!=='ROUND_REVISION_CONFLICT')return{ok:false,reason:'conflict'};const read=await authenticatedFetch(ROUND_SYNC_PATH,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'get',roundId:round.id})});if(!read.ok)return{ok:false,reason:'conflict'};if(!read.response.ok||!read.response.headers.get('cache-control')?.toLowerCase().includes('no-store'))return{ok:false,reason:'conflict'};let value:RoundSyncResponse;try{value=await read.response.json() as RoundSyncResponse;}catch{return{ok:false,reason:'conflict'};}const remote=value?.round,revision=remote?.revision;if(remote?.roundId!==round.id||!sameSelection(remote.selection,selection)||!Number.isSafeInteger(revision)||Number(revision)<(round.serverRevision??0))return{ok:false,reason:'conflict'};const retry=await authenticatedFetch(ROUND_SYNC_PATH,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({roundId:round.id,selection,currentHole,expectedRevision:Number(revision),events})});if(!retry.ok)return{ok:false,reason:retry.reason};response=retry.response;if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};if(response.status===409)return{ok:false,reason:'conflict'};}
+   if(!response.ok)return{ok:false,reason:'unavailable'};
+   if(!response.headers.get('cache-control')?.toLowerCase().includes('no-store'))return{ok:false,reason:'invalid-response'};
+   const value=await response.json() as RoundSyncResponse,remote=value?.round,rev=remote?.revision;
+   if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
+   if(remote?.roundId!==round.id||!Number.isSafeInteger(rev)||Number(rev)<(round.serverRevision??0)||!sameSelection(remote.selection,selection))return{ok:false,reason:'invalid-response'};
+   const accepted=value.acceptedEvents===undefined?events.length:value.acceptedEvents;if(!Number.isSafeInteger(accepted)||Number(accepted)<0||Number(accepted)>events.length)return{ok:false,reason:'invalid-response'};
+   return{ok:true,revision:Number(rev),acceptedEvents:Number(accepted)};
+  }catch{return{ok:false,reason:'unavailable'};}
+ }};
+}

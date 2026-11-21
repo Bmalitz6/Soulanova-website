@@ -145,7 +145,7 @@ test('dashboard progress details are accessible, collapsible, and retain the sev
  assert.match(source,/accessibilityState=\{\{expanded:progressExpanded\}\}/);
  assert.match(source,/onPress=\{\(\)=>setProgressExpanded\(value=>!value\)\}/);
  assert.match(source,/\{progressExpanded&&<>[\s\S]*?programs\.map\(program=>/);
- assert.match(source,/<TrendChart trend=\{trend\}\/>/);
+ assert.match(source,/<TrendChart trend=\{trend\} provider=\{healthProvider\}\/>/);
 });
 
 test('dashboard reads both Guided and Freestyle history for the current member',()=>{

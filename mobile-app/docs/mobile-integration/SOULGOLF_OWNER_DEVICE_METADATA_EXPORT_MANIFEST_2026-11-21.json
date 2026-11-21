@@ -8,19 +8,19 @@
   "files": [
     {
       "path": "mobile-app/native/SoulGolfDeviceCourseCache.swift",
-      "sha256": "fad5cf7dd5cf37c1df13efc53d49ddb3c12d4853cdcc84cfc01464e21c74ecdc"
+      "sha256": "1e58a8a9f4f883edf56c43989f83d28caee29956eb2fb3c83368ec999095b7ba"
     },
     {
       "path": "mobile-app/native/SoulGolfDeviceCacheAccess.swift",
-      "sha256": "148bc81dd9d382de4f536bfcc3f9c9c4861f7079cb2c99aa4f4923b75349c6a1"
+      "sha256": "64c62b932ba01569796b135383dc9326e11f82d242dd328dfe167e5e51ae1e9f"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-      "sha256": "a81b669f712f632379d2e5b553f3a3fb4ee1bf716df5219c76aa44d627c96ec1"
+      "sha256": "9898b6237fd985ddb4fd3ef126abebe43ab9647e4835d682442bfdf801a4ffc3"
     },
     {
       "path": "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m",
-      "sha256": "0eb1cdeebe03575196b54eac2ca0dbf7125b3e1ddbbd86602aa798e15c473182"
+      "sha256": "871ac9d6239055fd715320cb5398653e8716ab15743461676562b730320ac861"
     },
     {
       "path": "mobile-app/ios/mobileapp/Info.plist",
@@ -28,7 +28,7 @@
     },
     {
       "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-      "sha256": "d44156a0ea14f096a784b34b18c696d95d1a27cd5ae8501e1ba2fc767ad0df2b"
+      "sha256": "8b1b3f970569933ed88741a58454ce16b2bf678b1f52d23cd1f59801be05474c"
     },
     {
       "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
@@ -36,7 +36,7 @@
     },
     {
       "path": "mobile-app/tests/native-cache/main.swift",
-      "sha256": "548767d7944b549bdddbc81660057827e84edba18d2ccacfbca7dedbb81ceea1"
+      "sha256": "1df042224bac5e96b726c7118fac11a00977d78a56e69661b977fc01a86f76a8"
     },
     {
       "path": "mobile-app/tests/soulgolfOwnerMetadataExport.test.mjs",
@@ -48,25 +48,49 @@
     },
     {
       "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-      "sha256": "9f68af33f4a6df6f8991edc44b24c1087b489cc4d0ccc38511e1daa642d00a29"
+      "sha256": "fab682955e6bb9967a78b8ca5f7316dc394f3c6b0f752d87958897c8b2589235"
     }
   ],
   "validation": {
-    "focusedNodeTests": "13/13 passed in clean source candidate; 19/19 passed in current integration worktree",
-    "nativeCacheHarness": "Development owner-field-test and commercial Release configurations passed",
-    "infoPlist": "passed",
-    "typescript": "current integration worktree passed",
-    "expoLint": "current changed TSX and regression test passed",
-    "xcodeBuild": "blocked by existing Watch App asset catalog: no applicable AppIcon content; failed before validating complete app target",
-    "physicalRecords": "not tested; real device export requires owner-authorized installation and actual Keychain/cache records"
+    "focusedNodeTests": "45/45 passed after updating owner-field Release gate, Watch-scope guard, and SoulWalk guidance assertions",
+    "nativeCacheHarness": "PASS in owner-field Release and commercial Release; encryption, member isolation, V1/V2 proof, expiry and fail-closed checks",
+    "ownerFieldBuildConfig": "PASS; Development owner Release includes only public pin/config; ordinary commercial Release excludes owner flag and Development pin",
+    "typescript": "PASS",
+    "expoLint": "PASS",
+    "xcodeBuild": "Previous exact Build 14 archive signature/identity/entitlement checks passed; rebuild required after source/test corrections",
+    "physicalRecords": "NOT TESTED; no installation or export occurred"
   },
   "realRecordStatus": "Not validated on physical iPhone. No export file produced; actual Keychain/profile/receipt presence and values remain unverified.",
   "ownerExportProcedure": "After separately authorized in-place installation of a Development owner-field-test build, sign in to the verified owner account, open SoulGolf > Status / Development, select Export Stony Ford enrollment metadata, then choose AirDrop to the owner Mac. Native verification must succeed before a file is created. Any missing or mismatched record aborts without a shareable file. The protected temporary file is deleted when sharing completes or is cancelled. Keep the received JSON local and transfer it to Session 4 only through the approved owner-controlled path.",
   "remainingGates": [
-    "Owner approval for a Development owner-field-test build/install; not granted by this task.",
-    "Physical metadata export against existing records.",
-    "Session 4 read-only enrollment-presence reconciliation.",
-    "Separate authorization for create-only Development enrollment and cloud authorization function deployment.",
-    "Build 14 remains gated on signed authorization and scoring prerequisites."
-  ]
+    "Re-run full suite and source provenance tests after committing the reviewed source baseline.",
+    "Build and verify a new exact owner-field iPhone/Watch archive; do not install until owner approves.",
+    "Owner-authorized in-place installation and physical iPhone/Watch acceptance.",
+    "Physical device metadata export has not been run; Session 4 must reconcile real export against Development enrollment state.",
+    "Session 4 cloud Stony Ford authorization function/proof remains undeployed/blocked; no Stony Ford course playback is claimed.",
+    "Live scoring persistence, account isolation and physical phone/Watch sync remain unverified despite owner-reported provider fixture tests."
+  ],
+  "reviewedSourceBaseCommit": "022fe1a263dd70064857cb77c2a7de1a33e5f19b",
+  "sourceReview": {
+    "reviewedAgainst": "Committed owner-export baseline 022fe1a263dd70064857cb77c2a7de1a33e5f19b and existing Development cache contract",
+    "SoulGolfTransientModule.swift": [
+      "Owner export changes are compile-time gated by SOULGOLF_OWNER_FIELD_TEST and UIKit; the export requires verified owner auth and existing signed cache metadata.",
+      "The local export URL is var because URL.setResourceValues is mutating; the previous let form does not compile on the archive toolchain.",
+      "Additional Watch packet sender is enclosed by #if DEBUG; Release contains a fail-closed rejection path and cannot send packet data. It requires an active paired/reachable Watch, challenge acceptance, exact round/course/hole binding, bounded chunks, digest checks, and a verified final persistence acknowledgment."
+    ],
+    "SoulGolfDeviceCacheAccess.swift": [
+      "Owner export calls Development Auth /auth/v1/user, derives the member UUID from verified response, matches fixed Development project and owner UUID, and validates existing signed profile, Secure Enclave public key, certificate fingerprint/expiry, cache permission/acquisition evidence and one-year expiry.",
+      "Watch proof/packet functions issue only through the existing signed Development authorization transport; no caller-supplied identity is accepted as server identity. Existing cache open path and member/device proof validation remain fail-closed.",
+      "Certificate validity uses the existing strict DER validity parser; this was required because Security.framework certificate-value extraction is unavailable in the native test host."
+    ],
+    "SoulGolfDeviceCourseCache.swift": [
+      "iOS storage retains NSFileProtectionComplete, mode 0600, AES-GCM, Keychain-backed keys and backup exclusion. The non-iOS test branch omits unsupported NSFileProtection only for synthetic host tests.",
+      "Selection metadata adds explicit front/back tee IDs and validated 18-hole mappings; it does not change or delete original encrypted course payloads."
+    ],
+    "bridgeAndBuildConfig": [
+      "Owner export selector exists only under the explicit owner-field compilation condition; ordinary Release rejects cache/owner export and no Development signer private key is included.",
+      "The authorized Development signer pin is public and is enabled only by the validated owner-field Release wrapper; commercial Release excludes the owner-field flag and signer pin."
+    ],
+    "disposition": "Reviewed deltas are within the previously owner-authorized Development owner-field export and paired-device integration. No cache deletion, new provider request, identity replacement, auth bypass, public media, or Production capability was added. Watch packet transfer is DEBUG-only and excluded from Release archive behavior."
+  }
 }

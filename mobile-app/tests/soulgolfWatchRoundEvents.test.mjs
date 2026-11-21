@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+const source=fs.readFileSync(new URL('../soulgolf/watchRoundEvents.ts',import.meta.url),'utf8');
+const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+const module={exports:{}};new Function('module','exports',js)(module,module.exports);
+const {validateWatchRoundEvents,latestWatchScores}=module.exports;
+const event=(overrides={})=>({schemaVersion:1,id:'11111111-1111-4111-8111-111111111111',roundId:'course-2FYFPX7Z-123456',publicId:'2FYFPX7Z',sequence:1,kind:'score',hole:1,strokes:5,putts:2,puttFeet:[],teeClubId:'iron-7',fairway:'hit',bunkerShots:0,penalties:0,occurredAt:123456,...overrides});
+test('Watch scores are validated, restricted to the bound round and stripped to user-entered fields',()=>{const scores=validateWatchRoundEvents([event(),event({id:'22222222-2222-4222-8222-222222222222',sequence:2,hole:2,strokes:4,putts:1,publicId:'2FYFPX7Z'}),event({id:'33333333-3333-4333-8333-333333333333',sequence:3,roundId:'different-round'}),event({id:'44444444-4444-4444-8444-444444444444',sequence:4,sourceGeometry:{bad:true}})],'course-2FYFPX7Z-123456');assert.equal(scores.length,2);assert.deepEqual(Object.keys(scores[0]).sort(),['bunkerShots','fairway','hole','id','penalties','puttFeet','putts','roundId','sequence','strokes','teeClubId']);assert.deepEqual(scores[0].puttFeet,[]);assert.equal(scores[0].teeClubId,'iron-7');assert.equal(validateWatchRoundEvents([event({strokes:0})],'course-2FYFPX7Z-123456').length,0);assert.equal(validateWatchRoundEvents([event({hole:19})],'course-2FYFPX7Z-123456').length,0);assert.equal(validateWatchRoundEvents([event({puttFeet:Array(11).fill(1)})],'course-2FYFPX7Z-123456').length,0);assert.deepEqual(validateWatchRoundEvents([event()],'different-round'),[]);});
+test('latest per-hole score is idempotent and ordered without inventing par totals',()=>{const list=validateWatchRoundEvents([event(),event({id:'22222222-2222-4222-8222-222222222222',sequence:2,strokes:4,putts:1}),event({id:'33333333-3333-4333-8333-333333333333',sequence:3,hole:2,strokes:6,putts:3})],'course-2FYFPX7Z-123456');assert.deepEqual(latestWatchScores(list).map(x=>[x.hole,x.strokes,x.putts]),[[1,4,1],[2,6,3]]);});

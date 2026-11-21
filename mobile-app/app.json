@@ -29,7 +29,13 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
         "android.permission.health.READ_STEPS",
-        "android.permission.health.READ_DISTANCE"
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_EXERCISE"
       ]
     },
     "web": {
@@ -50,7 +56,13 @@
           "isBackgroundDeliveryEnabled": false,
           "healthConnectPermissions": [
             "READ_STEPS",
-            "READ_DISTANCE"
+            "READ_DISTANCE",
+            "READ_ACTIVE_CALORIES_BURNED",
+            "READ_HEART_RATE",
+            "READ_RESTING_HEART_RATE",
+            "READ_WEIGHT",
+            "READ_SLEEP",
+            "READ_EXERCISE"
           ]
         }
       ],

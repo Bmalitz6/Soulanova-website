@@ -18,7 +18,9 @@ xcodebuild -project ios/mobileapp.xcodeproj \
   -derivedDataPath /tmp/soulwalk-derived build
 ```
 
-The current minimum deployment version is watchOS 27.2. Physical devices require
+The current minimum deployment version is watchOS 27.0 (the project build target).
+The current owner devices, Ultra 3 and Series 10, must be running a compatible
+watchOS 27 release to install this build. Physical devices require
 appropriate developer account access and provisioning. The shared development team
 identifier and bundle identifiers are project configuration, not signing credentials.
 No certificates or provisioning profiles are stored in Git.

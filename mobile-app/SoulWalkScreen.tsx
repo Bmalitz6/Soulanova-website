@@ -8,6 +8,7 @@ import * as HealthKit from '@appeeky/expo-healthkit';
 import FreeWalkScreen from './FreeWalkScreen';
 import WatchWorkoutHistory from './WatchWorkoutHistoryPanel';
 import WatchConnectionPanel from './WatchConnectionPanel';
+import {HEALTH_SOURCE_AND_DUPLICATE_GUIDANCE,SOULWALK_NO_WATCH_GUIDANCE} from './wearableGuidance';
 import SoulSafe from './SoulSafe';
 import {briskMinutes as brisk, coachingMilestones, outdoorEffortGuidance, phaseAt, treadmillLevels, totalWalkSeconds, type TreadmillLevel, type WalkPhase} from './soulwalkTraining';
 import {createSoulWalkSessionId, insertSoulWalkOnce, isIsolatedSoulWalkTestWritesEnabled, saveSoulWalkThenRefresh, soulWalkSaveErrorMessage} from './soulwalkPersistence';
@@ -527,6 +528,8 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
         <View style={styles.weeks}>{brisk.map((n,i)=><TouchableOpacity key={i} accessibilityRole="radio" accessibilityState={{checked:i===week}} accessibilityLabel={`Week ${i+1}, ${n+10} minutes`} onPress={()=>choose(i)} style={[styles.week,i===week&&styles.selected]}><Text style={[styles.weekText,i===week&&styles.weekTextSelected]}>Week {i+1}</Text><Text style={[styles.min,i===week&&styles.minSelected]}>{n+10} min</Text></TouchableOpacity>)}</View>
         {walkMode==='outdoor'&&<View style={styles.gpsPanel}><View style={styles.gpsCopy}><Text style={styles.gpsTitle}>Outdoor GPS</Text><Text style={styles.gpsHint}>{outdoorGpsEnabled?'On by default. Location is requested only when you press Start Walk.':'Off for this walk. Your timer works without location.'}</Text></View><Switch value={outdoorGpsEnabled} onValueChange={setOutdoorGps} disabled={gpsBusyForUI} trackColor={{true:teal}} accessibilityLabel="Outdoor GPS"/></View>}
         {Platform.OS==='ios'&&<WatchConnectionPanel status={watchConnection} updatedAt={watchConnectionUpdatedAt} retrying={watchRetrying} issue={watchStartIssue} onRetry={()=>{void retryWatch()}} onStartPhoneOnly={startPhoneOnly}/>}
+        <Text style={styles.localOnlyNote}>{SOULWALK_NO_WATCH_GUIDANCE}</Text>
+        <Text style={styles.localOnlyNote}>{HEALTH_SOURCE_AND_DUPLICATE_GUIDANCE}</Text>
         {voiceControl}
         <TouchableOpacity accessibilityRole="button" disabled={watchStartBlocked} onPress={start} style={[styles.startWalkButton,watchStartBlocked&&{opacity:0.5}]}><Text style={styles.startWalkText}>Start Walk</Text></TouchableOpacity>
         <Text style={styles.localOnlyNote}>Workout saving is paused while account tracking is being validated.</Text>

@@ -13,6 +13,27 @@ export const HEALTH_TYPES = {
 } as const;
 export const DASHBOARD_READ_TYPES = Object.values(HEALTH_TYPES);
 export const HEALTH_PERMISSION_EXPLANATION = 'Read steps, walking/running distance, active energy, exercise time, standing hours, heart rate, resting heart rate, sleep and weight for this Dashboard. Choose which categories to allow. Readings stay on this iPhone and are not uploaded. You can change access in Apple Health settings.';
+export const HEALTH_CONNECT_PERMISSION_EXPLANATION = 'Choose which Health Connect data Soulanova may read: steps, distance, active calories, heart rate, resting heart rate, sleep and weight. Readings are queried on this device when you open or refresh the Dashboard; Soulanova does not upload them.';
+export const dashboardHealthAccessKey=(memberId:string)=>`soulanova-dashboard-health-read-v3:${memberId}`;
+export const LEGACY_DASHBOARD_HEALTH_ACCESS_KEYS=['soulanova-dashboard-health-read-v2','soulanova-activity-summary-requested-v1'] as const;
+export async function restoreDashboardHealthAccess(storage:{getItem(key:string):Promise<string|null>;setItem(key:string,value:string):Promise<void>},memberId:string|null,legacyOwnerId:string|null):Promise<boolean>{
+  if(!memberId||!legacyOwnerId||memberId.toLowerCase()!==legacyOwnerId.toLowerCase())return false;
+  const key=dashboardHealthAccessKey(memberId);
+  if(await storage.getItem(key)==='true')return true;
+  const prior=await Promise.all(LEGACY_DASHBOARD_HEALTH_ACCESS_KEYS.map(name=>storage.getItem(name)));
+  if(!prior.includes('true'))return false;
+  await storage.setItem(key,'true');
+  return true;
+}
+export const HEALTH_CONNECT_PERMISSION_NAMES = [
+  'android.permission.health.READ_STEPS',
+  'android.permission.health.READ_DISTANCE',
+  'android.permission.health.READ_ACTIVE_CALORIES_BURNED',
+  'android.permission.health.READ_HEART_RATE',
+  'android.permission.health.READ_RESTING_HEART_RATE',
+  'android.permission.health.READ_WEIGHT',
+  'android.permission.health.READ_SLEEP',
+] as const;
 
 type DateValue = Date | string;
 export interface HealthSample {value: number; startDate: DateValue; endDate: DateValue; unit?: string}
@@ -27,6 +48,7 @@ export interface HealthBackend {
   queryQuantitySamples(options: {type: string; unit: string; to: Date; limit: number; ascending: boolean}): Promise<HealthSample[]>;
   queryCategorySamples(options: {type: string; from: Date; to: Date; limit: number}): Promise<HealthSample[]>;
   queryActivitySummaries(options: {from: Date; to: Date}): Promise<HealthSummary[]>;
+  requestPermissions?(permissions: readonly string[]): Promise<readonly string[]>;
 }
 export interface Reading {value: number; date: string}
 export type SleepStatus = 'unavailable' | 'available' | 'query-error' | 'no-samples' | 'no-asleep-samples' | 'outside-window';
@@ -38,6 +60,14 @@ export const SLEEP_STATUS_MESSAGES: Record<SleepStatus,string> = {
   'no-asleep-samples':'No usable asleep-stage intervals were returned. In-bed or awake records alone cannot provide sleep duration.',
   'outside-window':'Readable asleep intervals exist, but none overlap the last 24 hours. This window may differ from Apple Health’s sleep-day view.',
 };
+export function sleepStatusMessage(status:SleepStatus,provider:string):string{
+  return status==='unavailable'?'Sleep is unavailable on this device.'
+    :status==='available'?'Sleep uses the union of actual asleep stages in the last 24 hours; in-bed and awake time are excluded.'
+    :status==='query-error'?`The ${provider} sleep query failed. Check sleep read access and refresh after the source app syncs.`
+    :status==='no-samples'?`No readable sleep samples were returned. Check ${provider} for recent data and Soulanova’s Sleep read access.`
+    :status==='no-asleep-samples'?'No usable asleep-stage intervals were returned. In-bed or awake records alone cannot provide sleep duration.'
+    :'Readable asleep intervals exist, but none overlap the last 24 hours. This window may differ from the provider’s sleep-day view.';
+}
 export interface DashboardHealth {
   dayKey: string;
   steps: number | null; distance: number | null; calories: number | null;
@@ -108,10 +138,18 @@ export function emptyDashboardHealth(now = new Date()): DashboardHealth {
     sleep:null,heartRate:null,restingHeartRate:null,weight:null,sleepStatus:'unavailable',summaries:[],errors:[]};
 }
 export function healthAvailable(api: HealthBackend, platform: string): boolean {
-  try {return platform === 'ios' && api.isAvailable();} catch {return false;}
+  try {return (platform === 'ios' || platform === 'android') && api.isAvailable();} catch {return false;}
 }
 export async function requestDashboardHealthAccess(api: HealthBackend, platform: string): Promise<boolean> {
   if (!healthAvailable(api,platform)) return false;
+  if(platform==='android'){
+    if(!api.requestPermissions)return false;
+    // Request only the foreground-read types this dashboard displays. The
+    // package's identifier-based Android helper also requests historical-read
+    // access; raw permissions avoid silently broadening this prompt.
+    const granted=await api.requestPermissions(HEALTH_CONNECT_PERMISSION_NAMES);
+    return granted.length>0;
+  }
   // Success means the request completed, NOT that read access was granted.
   return api.requestAuthorization({toRead:DASHBOARD_READ_TYPES,toShare:[]});
 }
@@ -129,11 +167,13 @@ export async function readDashboardHealth(api: HealthBackend, platform: string, 
   }
   const daily = (type: string, unit: string) => safely(type,()=>api.queryStatistics({type,unit,from,to,options:8})); // cumulativeSum
   const latest = (type: string,unit: string) => safely(type,()=>api.queryQuantitySamples({type,unit,to,limit:10,ascending:false}));
+  const isAndroid=platform==='android';
   const [steps,distance,calories,exercise,heart,resting,weight,sleep,summaries] = await Promise.all([
-    daily(HEALTH_TYPES.steps,'count'),daily(HEALTH_TYPES.distance,'m'),daily(HEALTH_TYPES.calories,'kcal'),daily(HEALTH_TYPES.exercise,'min'),
+    daily(HEALTH_TYPES.steps,'count'),daily(HEALTH_TYPES.distance,'m'),daily(HEALTH_TYPES.calories,'kcal'),
+    isAndroid?Promise.resolve(null):daily(HEALTH_TYPES.exercise,'min'),
     latest(HEALTH_TYPES.heartRate,'count/min'),latest(HEALTH_TYPES.restingHeartRate,'count/min'),latest(HEALTH_TYPES.weight,'kg'),
     safely(HEALTH_TYPES.sleep,()=>api.queryCategorySamples({type:HEALTH_TYPES.sleep,from:sleepQueryFrom,to,limit:0})),
-    safely(HEALTH_TYPES.summary,()=>api.queryActivitySummaries({from:weekStart,to})),
+    isAndroid?Promise.resolve(null):safely(HEALTH_TYPES.summary,()=>api.queryActivitySummaries({from:weekStart,to})),
   ]);
   const today = summaries?.find(summary=>summary.date===result.dayKey);
   result.steps = verifiedNumber(steps?.sum);

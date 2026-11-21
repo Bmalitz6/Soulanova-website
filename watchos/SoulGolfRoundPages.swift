@@ -52,7 +52,8 @@ struct SoulGolfRoundPages<GPS: View>: View {
                 save
             }.tag(2)
             sheet("Tee & Fairway", symbol: "figure.golf") {
-                Picker("Tee club", selection: $draft.teeClubId) { Text("Choose club").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } }
+                if clubs.isEmpty { TextField("Club used", text: $draft.teeClubId).font(.caption) }
+                else { Picker("Tee club", selection: $draft.teeClubId) { Text("Choose club").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } } }
                 if par == 3 { Text("Fairway: not applicable · par 3").font(.caption) }
                 else { Picker("Fairway", selection: Binding(get: { draft.fairway ?? "" }, set: { draft.fairway = $0.isEmpty ? nil : $0 })) { Text("Not recorded").tag(""); Text("Hit").tag("hit"); Text("Missed left").tag("left"); Text("Missed right").tag("right"); Text("Not applicable").tag("na") } }
                 save
@@ -73,6 +74,6 @@ struct SoulGolfRoundPages<GPS: View>: View {
         VStack(spacing: 3) { Text(title).font(.caption); HStack { Button { value.wrappedValue = max(0, value.wrappedValue - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }; Text("\(value.wrappedValue)").font(.system(size: 32, weight: .semibold, design: .serif)).monospacedDigit().frame(maxWidth: .infinity); Button { value.wrappedValue = min(30, value.wrappedValue + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 44) } }.buttonStyle(.plain) }
     }
     private var save: some View {
-        Button { guard !saving else { return }; saving = true; Task { do { let score = try draft.validated(); notice = ""; try await saveAndNext(score); saving = false; page = 0 } catch { saving = false; notice = "Not saved. Check score and connection." } } } label: { Label(saving ? "Saving…" : "Save & Next Hole", systemImage: "checkmark.circle.fill").font(.caption).frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Color(red: 0.12, green: 0.39, blue: 0.29)).disabled(!roundAvailable || saving)
+        Button { guard !saving else { return }; saving = true; Task { do { let score = try draft.validated(); notice = ""; try await saveAndNext(score); saving = false; page = 0 } catch { saving = false; notice = "Not saved. Check score and connection." } } } label: { Label(saving ? "Saving…" : "Save Score", systemImage: "checkmark.circle.fill").font(.caption).frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Color(red: 0.12, green: 0.39, blue: 0.29)).disabled(!roundAvailable || saving)
     }
 }

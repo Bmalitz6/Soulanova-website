@@ -24,7 +24,18 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
  const bind=(f:NativeCacheView)=>{
   const raw=createCacheViewSession(f,()=>current()?{member:host.memberId,installation:f.installationScope}:null,host.now??Date.now,selection=>{void client.select(f.publicId,selection).catch(()=>{});if(selection.fullTeeSelected)void preferences.clear(f).catch(()=>{});else if(selection.courseId!==undefined&&selection.frontTeeId!==undefined&&selection.backTeeId!==undefined)void preferences.save(f,{courseId:selection.courseId,frontTeeId:selection.frontTeeId,backTeeId:selection.backTeeId}).catch(()=>{});});
   source=raw;const complete=createCourseBrowser(raw,()=>!hidden),outline=createCourseOutlineSession(()=>null,host.now??Date.now);
-  map={complete,session:outline,classification:'STRACKA_INTERNAL',courseName:f.normalized.name??'Course',readFix,holes:()=>[...(complete.read()?.holeNumbers??[])],selectHole:n=>!hidden&&complete.selectHole(n),clear(){complete.clear('END_ROUND');outline.clear('end-round');},dispose(){complete.dispose();outline.dispose();}};return map;
+  map={complete,session:outline,classification:'STRACKA_INTERNAL',courseName:f.normalized.name??'Course',readFix,fieldRoundOptions:()=>{
+   const now=(host.now??Date.now)();
+   if(hidden||!current()||!host.foreground()||!['2XS4FGGP','2FYFPX7Z'].includes(f.publicId)||f.memberScope!==host.memberId||f.normalized.publicId!==f.publicId||now>=Math.min(f.cacheExpiresAt,f.accessValidUntil)||!source?.read())return[];
+   return f.normalized.teeCards.flatMap(card=>{
+    const rows=card.holes.filter(row=>row.canonicalHoleNumber!==null).sort((a,b)=>(a.canonicalHoleNumber??0)-(b.canonicalHoleNumber??0));
+    if(rows.length!==18||rows.some((row,index)=>row.canonicalHoleNumber!==index+1))return[];
+    const courseName=card.courseName??f.normalized.name??'Stony Ford Golf Course';
+    const correctCourse=f.publicId==='2XS4FGGP'?/stony\s+ford/i.test(courseName):/otterkill|country\s+club\s+at\s+otterkill/i.test(courseName);
+    if(!correctCourse)return[];
+    return[{publicId:f.publicId as '2XS4FGGP'|'2FYFPX7Z',courseId:card.courseId,courseName,teeId:card.teeId,teeName:card.teeName??'Unnamed tee',pars:rows.map(row=>row.facts.par?.value??null)}];
+   });
+  },holes:()=>[...(complete.read()?.holeNumbers??[])],selectHole:n=>!hidden&&complete.selectHole(n),clear(){complete.clear('END_ROUND');outline.clear('end-round');},dispose(){complete.dispose();outline.dispose();}};return map;
  };
  return{...base,
   async readiness(course){const id=reviewedDirectoryBinding(course)?.publicId;if(!id)return base.readiness(course);const revision=generation;

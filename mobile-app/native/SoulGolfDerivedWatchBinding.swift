@@ -11,7 +11,7 @@ enum SoulGolfDerivedWatchBinding {
                      identity: SecIdentity, holeNumber: Int, roundId: String, sequence: Int,
                      now: Int64) throws -> [String: Any] {
         guard let pair = SoulGolfPairedWatch.current(), now >= pair.verifiedAt, now - pair.verifiedAt <= 120_000,
-              (1...18).contains(holeNumber), roundId.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil,
+              (1...18).contains(holeNumber),pair.roundId==roundId,pair.publicId==read.record.publicId,pair.holeNumber==holeNumber, roundId.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil,
               sequence > 0, sequence <= 9_007_199_254_740_991,
               let sender = Bundle.main.object(forInfoDictionaryKey: "SoulGolfNativeIntegrationCommit") as? String,
               sender.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil,
@@ -32,7 +32,7 @@ enum SoulGolfDerivedWatchBinding {
               sourcePermission.publicId == read.record.publicId, sourcePermission.acquisitionPolicySHA256 == read.record.acquisitionPolicySHA256, sourcePermission.associationSourceSHA256 == read.record.associationSourceSHA256,
               sourcePermission.memberScope == read.record.memberScope,
               sourcePermission.installationScope == read.record.installationScope,
-              let enrollmentUntil = profile["enrollmentExpiresAt"] as? Int64 else { throw Failure.closed }
+              let enrollmentUntil = profile["enrollmentExpiresAt"] as? Int64, enrollmentUntil > now else { throw Failure.closed }
         var key: SecKey?
         guard SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, let key,
               let attrs = SecKeyCopyAttributes(key) as? [String: Any], attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else { throw Failure.closed }

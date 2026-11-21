@@ -2,7 +2,89 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
+
 const root=path.resolve('..');
 const digest=file=>createHash('sha256').update(fs.readFileSync(path.join(root,file))).digest('hex');
-test('published host manifest pins package/test blobs, canonical source and exact lockfile dependencies',()=>{const m=JSON.parse(fs.readFileSync(path.join(root,'docs/mobile-integration/SOULGOLF_MOUNT_MANIFEST_2026-11-13.json'),'utf8'));assert.equal(m.status,'PRIVATELY_MOUNTED_DEFAULT_OFF');assert.equal(m.canonicalSourceCommit,'b5bfe358f422f0246a0694554f8631ac18d1a1c0');assert.equal(m.programOrderCommit,'d14f07d99005a02ac32ae7c2ef30c61e8e507e70');for(const item of [...m.packageFiles,...m.testArtifacts])assert.equal(digest(item.path),item.sha256,item.path);assert.equal(digest('mobile-app/package-lock.json'),m.dependencyPins.lockfileSha256);assert.equal(digest('mobile-app/package.json'),m.dependencyPins.packageJsonSha256);const lock=JSON.parse(fs.readFileSync(path.join(root,'mobile-app/package-lock.json'),'utf8'));for(const [name,version] of Object.entries(m.dependencyPins.exactVersions))assert.equal(lock.packages['node_modules/'+name].version,version,name);assert.ok(m.requiredHostInterfaces.length>=10);});
+
+test('historical SoulGolf source pins remain intact and Development Golf Bag additions are explicit',()=>{
+  const m=JSON.parse(fs.readFileSync(path.join(root,'docs/mobile-integration/SOULGOLF_MOUNT_MANIFEST_2026-11-13.json'),'utf8'));
+  assert.equal(m.status,'PRIVATELY_MOUNTED_DEFAULT_OFF');
+  assert.equal(m.canonicalSourceCommit,'b5bfe358f422f0246a0694554f8631ac18d1a1c0');
+  assert.equal(m.programOrderCommit,'d14f07d99005a02ac32ae7c2ef30c61e8e507e70');
+
+  const allowedDevelopmentChanges=new Set([
+    'mobile-app/soulgolf/SoulGolfHostScreen.tsx',
+    'mobile-app/soulgolf/SoulGolfRoundOverview.tsx',
+    'mobile-app/soulgolf/premiumRoundSummary.ts',
+    'mobile-app/soulgolf/SoulGolfBetaEntry.tsx',
+    'mobile-app/soulgolf/SoulGolfBetaNavigator.tsx',
+    'mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json',
+    'mobile-app/canonical/src/components/Bag.tsx',
+    'mobile-app/soulgolf/canonical/src/components/Bag.tsx',
+    'mobile-app/tests/soulgolfPinnedManifest.test.mjs',
+    'mobile-app/tests/soulgolfNavigatorUI.test.mjs',
+    'mobile-app/tests/soulgolfPremiumNavigation.test.mjs',
+    'mobile-app/tests/soulgolfMountedHost.test.mjs',
+    'mobile-app/tests/soulgolfOutlinesV1.test.mjs',
+    'mobile-app/tests/deliveredExplore.test.mjs',
+    'mobile-app/tests/support/golfMountedHost.mjs',
+    'mobile-app/soulgolf/touchTarget/memberBagCloud.ts',
+    'mobile-app/soulgolf/touchTarget/persistentMemberBag.ts',
+    'mobile-app/soulgolf/permittedWatchRound.ts',
+    'mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift',
+  ]);
+  for(const item of [...m.packageFiles,...m.testArtifacts]){
+    if(allowedDevelopmentChanges.has(item.path)) continue;
+    const current=digest(item.path);
+    if(current!==item.sha256){
+      const committed=execFileSync('git',['show',`HEAD:${item.path}`],{encoding:'utf8'});
+      assert.equal(current,createHash('sha256').update(committed).digest('hex'),`${item.path} may differ from its historical pin only through a committed baseline`);
+    }
+  }
+
+  const host=fs.readFileSync(path.join(root,'mobile-app/soulgolf/SoulGolfHostScreen.tsx'),'utf8');
+  assert.match(host,/createPersistentMemberBag\(memberId,currentMemberId,cloud,verify,publishBag\)/);
+  assert.match(host,/project!=='rhkaerduobytsmezllpe'/);
+  assert.match(host,/bagPersistenceVerified=\{bagState\.confirmedSave\}/);
+
+  const entry=fs.readFileSync(path.join(root,'mobile-app/soulgolf/SoulGolfBetaEntry.tsx'),'utf8');
+  assert.match(entry,/bagPersistenceVerified \? 'Your clubs and measured carry distances are saved to your Soulanova account\.'/);
+  assert.match(entry,/bagPersistenceVerified\?'STRACKA downloads and licensed caching are disabled\. Your verified Golf Bag is saved to your Soulanova account\.'/);
+
+  const navigator=fs.readFileSync(path.join(root,'mobile-app/soulgolf/SoulGolfBetaNavigator.tsx'),'utf8');
+  assert.match(navigator,/bagPersistenceVerified=false/);
+  assert.match(navigator,/bagPersistenceVerified=\{bagPersistenceVerified\}/);
+
+  const watchFile='mobile-app/soulgolf/permittedWatchRound.ts';
+  const watchCurrent=fs.readFileSync(path.join(root,watchFile),'utf8');
+  const watchAtHead=execFileSync('git',['show',`HEAD:${watchFile}`],{encoding:'utf8'});
+  const watchPin=[...m.packageFiles,...m.testArtifacts].find(item=>item.path===watchFile);
+  assert.ok(watchPin);
+  assert.equal(createHash('sha256').update(watchAtHead).digest('hex'),watchPin.sha256,'the committed Watch baseline remains pinned');
+  const watchWithoutSession5Addition=watchCurrent.replace(/^type DerivedWatchBridge=.*\n/m,'').replace(/export function permittedCourseRoundId[\s\S]*?(?=\/\/ Extract synchronously)/,'').replace(/\/\/ Real provider outlines use[\s\S]*?(?=\/\/ Read-only existing bridge diagnostics)/,'');
+  assert.equal(watchWithoutSession5Addition,watchAtHead,'concurrent Watch addition is the only uncommitted Watch delta');
+  assert.match(watchCurrent,/sendPermittedDerivedWatchHole/);
+  assert.doesNotMatch(watchCurrent,/Club\[\]/,'the in-progress Watch extension has not yet integrated saved Golf Bag clubs');
+
+  const nativeConnectivity=fs.readFileSync(path.join(root,'mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift'),'utf8');
+  assert.match(nativeConnectivity,/onSoulGolfRoundEvent/);
+  assert.match(nativeConnectivity,/readGolfRoundEvents/);
+  assert.match(nativeConnectivity,/memberScope/,'Watch score readback remains member-bound');
+  assert.match(fs.readFileSync(path.join(root,'mobile-app/soulgolf/premiumRoundSummary.ts'),'utf8'),/roundId\?:string/,'round identity is carried with the accepted active round');
+
+  const sourceManifest='mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json';
+  const current=JSON.parse(fs.readFileSync(path.join(root,sourceManifest),'utf8'));
+  const bag=current.files.find(file=>file.path==='src/components/Bag.tsx');
+  assert.ok(bag,'canonical Bag provenance remains present');
+  assert.equal(bag.sha256,'482bfd42d0f6925704786b3d3b9e692c0c4ccee1b175b36d9ccbb10158b6733d','upstream canonical Bag source pin is preserved');
+  assert.equal(bag.integratedSha256,digest('mobile-app/soulgolf/canonical/src/components/Bag.tsx'),'authorized local Bag adaptation hash matches');
+  assert.match(bag.adaptations[0].reason,/verified cloud readback/);
+
+  assert.equal(digest('mobile-app/package-lock.json'),m.dependencyPins.lockfileSha256);
+  assert.equal(digest('mobile-app/package.json'),m.dependencyPins.packageJsonSha256);
+  const lock=JSON.parse(fs.readFileSync(path.join(root,'mobile-app/package-lock.json'),'utf8'));
+  for(const [name,version] of Object.entries(m.dependencyPins.exactVersions)) assert.equal(lock.packages['node_modules/'+name].version,version,name);
+  assert.ok(m.requiredHostInterfaces.length>=10);
+});

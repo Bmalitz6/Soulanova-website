@@ -13,9 +13,36 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var golfSource = "UNAVAILABLE"
     @Published private(set) var golfRound: GolfRoundMetadata?
     @Published private(set) var golfRoundActive = false
+    private let derivedGolf = SoulGolfDerivedWatchReceiver.shared
     private var permittedRoundExpiry: Task<Void, Never>?
     private var golfRoundRevision = -1
     private var golfRevision = -1
+    private struct DerivedChunkState { let batch:String;let total:Int;let digest:String;var next=0;var bytes=Data() }
+    private var derivedChunk:DerivedChunkState?
+
+    private func acceptDerivedChunk(_ data:Data,session:WCSession)->[String:Any]{
+        guard SoulWalkWorkout.shared.state == .ready || SoulWalkWorkout.shared.state == .completed,
+              data.count>0,data.count<=33_000,let newline=data.firstIndex(of:10),newline<160,
+              let header=String(data:data[..<newline],encoding:.utf8) else{derivedChunk=nil;return ["accepted":false,"reason":"watch-not-ready"]}
+        let fields=header.split(separator:":",omittingEmptySubsequences:false).map(String.init)
+        guard fields.count==5,fields[0]=="SGW1",UUID(uuidString:fields[1]) != nil,
+              let index=Int(fields[2]),let total=Int(fields[3]),(1...52).contains(total),
+              fields[4].range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+              let pending=SoulGolfWatchInstallation.pendingRequest(),
+              Int64(Date().timeIntervalSince1970*1000)-pending.issuedAt<=120_000 else{derivedChunk=nil;return ["accepted":false,"reason":"expired-or-invalid-transfer"]}
+        let chunk=data[(newline+1)...]
+        guard chunk.count<=32_768 else{derivedChunk=nil;return ["accepted":false,"reason":"invalid-transfer-size"]}
+        if index==0 { derivedChunk=DerivedChunkState(batch:fields[1],total:total,digest:fields[4]) }
+        guard var state=derivedChunk,state.batch==fields[1],state.total==total,state.digest==fields[4],state.next==index,
+              state.bytes.count+chunk.count<=1_650_000 else{derivedChunk=nil;return ["accepted":false,"reason":"transfer-sequence-invalid"]}
+        state.bytes.append(chunk)
+        if index+1<total {state.next+=1;derivedChunk=state;return ["accepted":true,"committed":false,"nextIndex":state.next]}
+        derivedChunk=nil
+        let digest=SoulGolfDerivedWatchPermission.digest(state.bytes)
+        guard digest==state.digest else{return ["accepted":false,"reason":"transfer-digest-invalid"]}
+        let accepted=SoulGolfDerivedWatchReceiver.shared.receive(packetData:state.bytes,session:session)
+        return ["accepted":accepted,"committed":accepted,"reason":accepted ? "verified-and-persisted" : "course-view-rejected"]
+    }
 
     private func receiveGolf(_ message: [String: Any]) -> Bool {
         #if DEBUG
@@ -283,12 +310,32 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf-derived-watch-prepare-v1" {
+            guard let answer=derivedGolf.prepare(message:message,session:session) else { replyHandler(["accepted":false,"reason":"watch-not-ready"]); return }
+            replyHandler(answer);return
+        }
         if ["golf-demo-v1", "golf-osm-preview-v1", "golf-round-v1", "golf-permitted-round-v1"].contains(message["type"] as? String ?? "") {
             Task { @MainActor in replyHandler(["accepted": self.receiveGolf(message)]) }; return
         }
         guard message["type"] as? String == "command" else { replyHandler(["accepted": false]); return }
         syncLogger.info("rx command action=\(message["action"] as? String ?? "unknown", privacy: .public) sequence=\(message["sequence"] as? Int ?? 0)")
         Task { @MainActor in self.command(message, reply: replyHandler) }
+    }
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        Task { @MainActor in
+            let request=SoulGolfWatchInstallation.pendingRequest()
+            let accepted=self.derivedGolf.receive(file:file,session:session)
+            if let request,session.isReachable {
+                let receipt:[String:Any] = ["type":"soulgolf-derived-watch-ack-v1","accepted":accepted,"roundId":request.roundId,"publicId":request.publicId,"holeNumber":request.hole,"reason":accepted ? "verified-and-persisted" : self.derivedGolf.status]
+                session.sendMessage(receipt,replyHandler:{_ in},errorHandler:{_ in})
+            }
+        }
+    }
+    func session(_ session: WCSession, didReceiveMessageData messageData: Data, replyHandler: @escaping (Data) -> Void) {
+        Task { @MainActor in
+            let result=self.acceptDerivedChunk(messageData,session:session)
+            replyHandler((try? JSONSerialization.data(withJSONObject:result,options:[.sortedKeys])) ?? Data())
+        }
     }
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String : Any] = [:]) {
         if userInfo["type"] as? String == "golf-round-v1", userInfo["action"] as? String == "end" { _ = receiveGolf(userInfo); return }

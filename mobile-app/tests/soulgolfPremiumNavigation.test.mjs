@@ -16,13 +16,26 @@ test('Development route fails closed unless build, setup and current owner all m
  const h=mountedGolfHarness();try{const {canOpenGolfDevelopment:allow}=h.module('soulgolf/developmentAccess.ts');const owner='11111111-1111-4111-8111-111111111111',ref='abcdefghijklmnopqrst',c={development:true,enabled:true,ownerId:owner,memberId:owner,anonymous:false,projectUrl:`https://${ref}.supabase.co`,developmentProjectRef:ref,revision:0};assert.equal(allow(c,true,true),true);for(const context of [undefined,{...c,memberId:'22222222-2222-4222-8222-222222222222'},{...c,anonymous:true},{...c,enabled:false},{...c,development:false}])assert.equal(allow(context,true,true),false);assert.equal(allow(c,false,true),false);assert.equal(allow(c,true,false),false);}finally{h.app.dispose();}
  const f=mountedGolfHarness({restoredScreens:true,deliverySetup:false});let host;try{await f.app.flush();clickCard(cards(f.app.tree)[0]);await f.app.flush();host=f.renderer(f.hostComponent(),f.app.tree.props);await host.flush();const nav=host.tree.props.children.props;assert.equal(nav.developmentAvailable,false);assert.equal(await nav.controller.open('development'),false);assert.equal(nav.controller.getSnapshot().view,'home');assert.equal(f.calls.nativeGPS,0);}finally{host?.dispose();f.app.dispose();}
 });
+test('SoulGolf card remains tappable and blocked owner access is explained without relaxing entry authorization',()=>{
+ const app=fs.readFileSync('App.tsx','utf8');
+ assert.doesNotMatch(app,/disabled=\{item\.title\s*===\s*'SoulGolf'/,'do not make an unauthorized card silently swallow taps');
+ assert.match(app,/if\(!ownerGolfPreview\)\{Alert\.alert\('SoulGolf access unavailable'/);
+ assert.match(app,/requestGolfOwnerEntry\(supabase,[\s\S]*?\.then\(opened=>\{/);
+ assert.match(app,/if\(!opened\)Alert\.alert\('SoulGolf sign-in required'/);
+ assert.match(app,/if \(screen === 'golf' && ownerGolfPreview && session\?\.user\.id\)/,'the screen itself stays guarded by the verified owner context');
+ const route=fs.readFileSync('soulgolf/ownerPreview.ts','utf8');
+ assert.match(route,/context\.development && context\.enabled && isGolfDevelopmentProject/);
+ assert.match(route,/!context\.anonymous && !!context\.memberId && !!context\.ownerId/);
+ assert.match(route,/context\.ownerId\.toLowerCase\(\) === context\.memberId\.toLowerCase\(\)/);
+});
 test('default premium Home renders original Clubhouse menu, never the technical Explorer form',()=>{
  const s=programVisualSource(390),{renderSoulGolfNavigation}=s.load('soulgolf/SoulGolfBetaNavigator.tsx'),{SoulGolfClubhouse}=s.load('soulgolf/SoulGolfClubhouse.tsx');let explorer=0;const tree=s.expand(renderSoulGolfNavigation({view:'home',memberReady:true,busy:false,selected:null,message:''},{open:async()=>true,back(){},selectCourse:async()=>false,enableGPS:async()=>false},{Clubhouse:p=>({type:SoulGolfClubhouse,props:p}),CourseExplorer:()=>{explorer++;throw Error('Explorer must not mount on Home');},MyGolfBag:()=>null,GPS:()=>null},true,()=>{},true,false));assert.equal(explorer,0);assert.ok(nodes(tree).some(n=>n.props.testID==='country-club-hero'));assert.equal(nodes(tree).filter(n=>n.type==='TextInput').length,0);assert.match(text(tree),/PLAY · PLAN · REFLECT/);assert.doesNotMatch(text(tree),/credits|connection|STRACKA|search courses/i);assert.doesNotMatch(text(tree),/Course Maps|Courses Near Me|OSM preview/);
 });
 
-test('owner-accepted SoulGolf premium Home remains byte-identical to the approved visual baseline',()=>{
+test('owner-accepted SoulGolf premium Home changes only for the authorized compact clubhouse banner',()=>{
  const file='mobile-app/soulgolf/canonical/src/components/Premium.tsx',raw=fs.readFileSync('../'+file,'utf8'),approved=execFileSync('git',['show',`1a2f3d1:${file}`],{encoding:'utf8'});
- assert.equal(raw,approved,'the approved Clubhouse presentation is frozen after owner acceptance');
+ const expected=approved.replace('hero:{minHeight:150','hero:{minHeight:105').replace("justifyContent:'flex-end',padding:12","justifyContent:'flex-end',padding:8").replace("gap:10,alignItems:'center',backgroundColor:'rgba(8,32,21,.86)',padding:8","gap:8,alignItems:'center',backgroundColor:'rgba(8,32,21,.86)',padding:6").replace('logoFrame:{padding:4','logoFrame:{padding:3').replace('fontSize:34,lineHeight:40','fontSize:28,lineHeight:32').replace('fontSize:10,lineHeight:14','fontSize:9,lineHeight:12').replace('marginTop:10,marginBottom:6','marginTop:4,marginBottom:3');
+ assert.equal(raw,expected,'only the authorized clubhouse banner compaction changed');
 });
 test('original premium bottom tabs are fixed outside scroll content and expose four accessible routes',()=>{
  const s=programVisualSource(320),{SoulGolfBottomNavigation}=s.load('soulgolf/SoulGolfBottomNavigation.tsx');const calls=[],tree=s.expand({type:SoulGolfBottomNavigation,props:{view:'home',busy:false,onNavigate:x=>calls.push(x)}}),tabs=nodes(tree).filter(n=>n.props.accessibilityRole==='tab');assert.deepEqual(tabs.map(n=>n.props.accessibilityLabel),['Home','Courses','Rounds','Stats']);for(const tab of tabs){assert.ok(tab.props.style.minHeight>=44);tab.props.onPress();}assert.deepEqual(calls,['home','courses','rounds','stats']);assert.equal(tabs[0].props.accessibilityState.selected,true);const blocked=s.expand({type:SoulGolfBottomNavigation,props:{view:'home',busy:true,onNavigate:x=>calls.push(x)}});for(const n of nodes(blocked).filter(n=>n.props.accessibilityRole==='tab')){assert.equal(n.props.disabled,true);n.props.onPress();}assert.equal(calls.length,4);

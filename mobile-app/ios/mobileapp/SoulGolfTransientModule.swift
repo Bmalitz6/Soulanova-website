@@ -1,5 +1,6 @@
 import Foundation
 import React
+import WatchConnectivity
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -50,7 +51,7 @@ final class SoulGolfTransientModule: NSObject {
             case .success(let data): DispatchQueue.main.async {
                 guard self.ownerFieldTestCacheEnabled,UIApplication.shared.applicationState == .active,
                       let presenter=self.ownerMetadataPresenter(),data.count<=8192 else{reject("GOLF_METADATA_EXPORT_CLOSED","Verified owner metadata export unavailable.",nil);return}
-                let url=FileManager.default.temporaryDirectory.appendingPathComponent("Soulanova-Stony-Ford-owner-metadata-"+UUID().uuidString+".json")
+                var url=FileManager.default.temporaryDirectory.appendingPathComponent("Soulanova-Stony-Ford-owner-metadata-"+UUID().uuidString+".json")
                 do {
                     try data.write(to:url,options:[.atomic,.completeFileProtection])
                     try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path)
@@ -82,6 +83,55 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_WATCH_BINDING_CLOSED","Development only",nil)
         #endif
     }
+    @objc func deviceCacheSendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        #if DEBUG
+        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? Bool == true,
+              config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,let token=config["accessToken"] as? String,
+              let publicId=config["publicId"] as? String,let hole=config["holeNumber"] as? Int,
+              let round=config["roundId"] as? String,let sequence=config["sequence"] as? Int,
+              let session=WCSession.isSupported() ? WCSession.default : nil,
+              session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{
+            reject("GOLF_WATCH_UNAVAILABLE","Paired Watch is not ready for this hole.",nil);return
+        }
+        let selection=config["selection"] as? [String:Any]
+        if let selection,selection["holeNumber"] as? Int != hole{reject("GOLF_WATCH_SELECTION","Selected hole did not match.",nil);return}
+        let prepare:[String:Any] = ["type":"soulgolf-derived-watch-prepare-v1","roundId":round,"publicId":publicId,"holeNumber":hole]
+        session.sendMessage(prepare,replyHandler:{[weak self] answer in
+            guard let self,answer["accepted"] as? Bool == true,
+                  SoulGolfPairedWatch.receive(answer,session:session),
+                  let pair=SoulGolfPairedWatch.current(),pair.roundId==round,pair.publicId==publicId,pair.holeNumber==hole else{
+                reject("GOLF_WATCH_CHALLENGE","The Watch did not approve this selected hole.",nil);return
+            }
+            self.deviceCache.issueWatchPacket(member:member,token:token,publicId:publicId,hole:hole,roundId:round,sequence:sequence,selection:selection){result in
+                switch result{
+                case .failure:reject("GOLF_WATCH_PERMISSION","The Watch course view could not be authorized.",nil)
+                case .success(let value):self.sendWatchPacket(value.0,holeNumber:hole,session:session,resolve:resolve,reject:reject)
+                }
+            }
+        },errorHandler:{_ in reject("GOLF_WATCH_CHALLENGE","The paired Watch did not respond.",nil)})
+        #else
+        reject("GOLF_WATCH_UNAVAILABLE","Development Watch delivery is unavailable.",nil)
+        #endif
+    }
+    #if DEBUG
+    private func sendWatchPacket(_ packet:Data,holeNumber:Int,session:WCSession,resolve:@escaping RCTPromiseResolveBlock,reject:@escaping RCTPromiseRejectBlock){
+        guard !packet.isEmpty,packet.count<=1_650_000,session.activationState == .activated,session.isReachable else{reject("GOLF_WATCH_UNAVAILABLE","Watch connection was lost before delivery.",nil);return}
+        let batch=UUID().uuidString.lowercased(),digest=SoulGolfDerivedWatchPermission.digest(packet),size=32_768,total=(packet.count+size-1)/size
+        guard (1...52).contains(total) else{reject("GOLF_WATCH_SIZE","The permitted hole view exceeded its transfer limit.",nil);return}
+        func send(_ index:Int){
+            guard index<total,session.activationState == .activated,session.isReachable else{reject("GOLF_WATCH_UNAVAILABLE","Watch connection was lost during delivery.",nil);return}
+            let start=index*size,end=min(packet.count,start+size),header=Data("SGW1:\(batch):\(index):\(total):\(digest)\n".utf8)
+            var body=header;body.append(packet[start..<end])
+            session.sendMessageData(body,replyHandler:{ack in
+                guard let receipt=try? JSONSerialization.jsonObject(with:ack) as? [String:Any],receipt["accepted"] as? Bool == true else{reject("GOLF_WATCH_RECEIPT","The Watch rejected the selected-hole transfer.",nil);return}
+                if index+1<total{guard receipt["committed"] as? Bool == false,receipt["nextIndex"] as? Int==index+1 else{reject("GOLF_WATCH_RECEIPT","The Watch transfer receipt was incomplete.",nil);return};send(index+1)}
+                else{guard receipt["committed"] as? Bool == true,receipt["reason"] as? String=="verified-and-persisted" else{reject("GOLF_WATCH_RECEIPT","The Watch did not confirm saving the permitted hole view.",nil);return};resolve(["accepted":true,"status":"verified-and-persisted","holeNumber":holeNumber])}
+            },errorHandler:{_ in reject("GOLF_WATCH_RECEIPT","The Watch transfer was interrupted. No provider retry was made.",nil)})
+        }
+        send(0)
+    }
+    #endif
     @objc func deviceCacheCommit(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         #if DEBUG
         guard let member=config["memberId"] as? String,let acquisition=config["signedAcquisition"] as? [String:Any],let normalized=config["normalizedJSON"] as? String else{reject("GOLF_CACHE_CLOSED","Saved course unavailable",nil);return}

@@ -501,6 +501,7 @@ struct SoulWalkWatchView: View {
     @State private var showingGolfDetails = false
     @State private var restoredWalkingState = false
     @ObservedObject private var golf = SoulWalkWatchConnectivity.shared
+    @ObservedObject private var derivedGolf = SoulGolfDerivedWatchReceiver.shared
     private let teal = Color(red: 0.15, green: 0.81, blue: 0.69)
 
     var body: some View {
@@ -528,7 +529,12 @@ struct SoulWalkWatchView: View {
         }
     }
 
-    private var golfDashboard: some View {
+    @ViewBuilder private var golfDashboard: some View {
+        if let hole = derivedGolf.hole,
+           let memberScope = derivedGolf.memberScope,
+           derivedGolf.activeRoundId != nil {
+            SoulGolfVerifiedRoundScreen(hole: hole, memberScope: memberScope, status: derivedGolf.status, onSoulWalk: { showingGolf = false })
+        } else {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date, round: golf.golfRound, roundActive: golf.golfRoundActive)
             GolfWatchDashboardContent(display: display, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
@@ -549,6 +555,7 @@ struct SoulWalkWatchView: View {
                         Button("Done") { showingGolfDetails = false }
                     }.padding(10) }
                 }
+        }
         }
     }
 

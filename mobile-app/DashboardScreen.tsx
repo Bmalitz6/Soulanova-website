@@ -6,7 +6,9 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {useDashboardHealth} from './useDashboardHealth';
-import {SLEEP_STATUS_MESSAGES} from './dashboardHealth';
+import {sleepStatusMessage} from './dashboardHealth';
+import {GARMIN_HEALTH_SETUP_GUIDANCE,HEALTH_SOURCE_AND_DUPLICATE_GUIDANCE,HEALTH_CONNECT_SETUP_GUIDANCE,HEALTH_CONNECT_SOURCE_GUIDANCE} from './wearableGuidance';
+import HealthConnectWorkoutHistory from './HealthConnectWorkoutHistory';
 import ActivityRings from './ActivityRings';
 import {activityRingGoals,activityRingReadings,DEFAULT_ACTIVITY_GOALS} from './activityRingPresentation';
 import {Ionicons} from '@expo/vector-icons';
@@ -38,18 +40,18 @@ function formatDate(value:string|Date){
 function formatDuration(value:number|null|undefined){
   return typeof value==='number'&&Number.isFinite(value)&&value>=0?Math.round(value)+' min':'Duration unavailable';
 }
-function TrendChart({trend}:{trend:ReturnType<typeof buildSevenDayTrend>}){
+function TrendChart({trend,provider}:{trend:ReturnType<typeof buildSevenDayTrend>;provider:string}){
   const known=trend.days.flatMap(day=>day.exerciseMinutes===null?[]:[day.exerciseMinutes]);
   const scale=Math.max(30,...known,1);
   const sourceLabel=trend.source==='apple-health'
-    ?'Apple Health Exercise minutes · missing days stay blank'
+    ?`${provider} Exercise minutes · missing days stay blank`
     :trend.source==='soulanova-workouts'
       ?'Saved Soulanova workout minutes only · not combined with HealthKit or SoulWalk'
       :'Seven-day activity history unavailable';
   return <View style={styles.trendCard}>
     <View style={styles.sectionHeadingRow}><View><Text style={styles.sectionTitle}>Seven-day activity</Text><Text style={styles.sectionSubtitle}>{sourceLabel}</Text></View>{trend.source!=='unavailable'&&<Text style={styles.trendUnit}>MIN</Text>}</View>
     {trend.source==='unavailable'
-      ?<Text style={styles.emptyText}>Connect Apple Health or check saved workout access to see your trend.</Text>
+      ?<Text style={styles.emptyText}>Connect {provider} or check saved workout access to see your trend.</Text>
       :<View style={styles.chartRow}>{trend.days.map(day=>{
         const height=day.exerciseMinutes===null?0:Math.max(day.exerciseMinutes===0?3:6,day.exerciseMinutes/scale*92);
         const date=new Date(day.dateKey+'T12:00:00');
@@ -67,7 +69,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
   const [walks,setWalks]=useState<WalkRow[]>([]);
   const [workoutState,setWorkoutState]=useState<LoadState>(userId?'loading':'signed-out');
   const [walkState,setWalkState]=useState<LoadState>(userId?'loading':'signed-out');
-  const health=useDashboardHealth();
+  const health=useDashboardHealth(userId,process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID??null);
   const healthSummaries=health.data.summaries;
   const [preferences,setPreferences]=useState(defaultDashboardPreferences);
   const [nutrition,setNutrition]=useState<NutritionTotals|null>(null);
@@ -223,7 +225,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
   const dailyHealthSource=`${healthProvider} · today · ${healthChecked}`;
   const diarySource=memberDiaryReadAt?'SoulFuel diary · this device · read '+new Date(memberDiaryReadAt).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'SoulFuel diary · this device';
   const weightKg=health.data.weight?.value??memberMeasurements.weightKg;
-  const weightSource=health.data.weight?readingSource(health.data.weight):weightKg!==null?'Manually entered · this device'+(memberMeasurements.weightAt?' · '+new Date(memberMeasurements.weightAt).toLocaleString():''):'Apple Health weight or manual entry';
+  const weightSource=health.data.weight?readingSource(health.data.weight):weightKg!==null?'Manually entered · this device'+(memberMeasurements.weightAt?' · '+new Date(memberMeasurements.weightAt).toLocaleString():''):`${healthProvider} weight or manual entry`;
   const bmi=calculateBmi(weightKg,memberMeasurements.heightCm);
   const bp=memberMeasurements.systolic!==null&&memberMeasurements.diastolic!==null?`${memberMeasurements.systolic}/${memberMeasurements.diastolic}`:null;
   const metrics=[
@@ -236,7 +238,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
     {id:'fat',label:'Fat',value:memberNutrition?.fat??null,unit:'g',source:diarySource},
     {id:'distance',label:'Distance',value:fresh&&health.data.distance!==null?(units==='us'?health.data.distance:health.data.distance*1.609344):null,unit:units==='us'?'mi':'km',source:dailyHealthSource},
     {id:'weight',label:'Weight',value:displayWeight(weightKg,units),unit:units==='us'?'lb':'kg',source:weightSource},
-    {id:'bmi',label:'BMI',value:bmi,unit:'',source:weightKg!==null&&memberMeasurements.heightCm?'Derived from '+(health.data.weight?'Apple Health weight':'manual weight')+' + manually entered height · on this device':'Requires a weight reading and your height'},
+    {id:'bmi',label:'BMI',value:bmi,unit:'',source:weightKg!==null&&memberMeasurements.heightCm?'Derived from '+(health.data.weight?healthProvider+' weight':'manual weight')+' + manually entered height · on this device':'Requires a weight reading and your height'},
     {id:'bloodPressure',label:'Blood pressure',value:null as number|null,unit:'mmHg',source:bp?(memberMeasurements.bloodPressureAt?'Manually entered · '+new Date(memberMeasurements.bloodPressureAt).toLocaleString():'Manually entered'): 'Manual reading · not entered',display:bp},
     {id:'sleep',label:'Sleep',value:health.data.sleep,unit:'hr',source:`${healthProvider} · asleep intervals · last 24h · ${healthChecked}`},
     {id:'activeCalories',label:'Exercise calories',value:snapshot.activeCalories,unit:'kcal',source:`${healthProvider} · active energy · today · ${healthChecked}`},
@@ -262,7 +264,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
         <Text style={styles.subtitle}>{formatDate(new Date())+' · Your daily wellbeing, at a glance.'}</Text>
       </View>
 
-      {preferences.rings&&<View style={styles.card}>
+      {Platform.OS==='ios'&&preferences.rings&&<View style={styles.card}>
         <View style={styles.cardHeader}>
           <View style={styles.flex}><Text style={styles.eyebrow}>TODAY</Text><Text style={styles.cardTitle}>Activity Rings</Text></View>
           <TouchableOpacity accessibilityRole="button" onPress={editGoals} style={styles.smallButton}><Text style={styles.smallButtonText}>{goalEditorOpen?'Close goals':'Edit goals'}</Text></TouchableOpacity>
@@ -317,11 +319,11 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
 
       <View style={styles.quickPrograms}>{programs.map(program=><TouchableOpacity accessibilityRole="button" key={program} onPress={()=>onOpenProgram(program)} style={styles.smallButton}><Text style={styles.smallButtonText}>{program}</Text></TouchableOpacity>)}</View>
       <View style={styles.healthBanner}>
-        <View style={styles.flex}><Text style={styles.healthBannerTitle}>{Platform.OS==='ios'?'Apple Health':'Health Connect'}</Text><Text style={styles.metricSource}>{Platform.OS!=='ios'?'Health Connect readings are not yet available in this mobile build.':!health.available?'Unavailable on this device':health.loading?'Refreshing…':health.requested?'On-device readings · read access requested':'Choose health readings'}</Text></View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Apple Health connection details" accessibilityState={{expanded:healthDetails}} onPress={()=>setHealthDetails(value=>!value)} style={styles.healthDetailsButton}><Ionicons name="information-circle-outline" size={21} color={COLORS.teal}/></TouchableOpacity>
-        {Platform.OS==='ios'&&<TouchableOpacity accessibilityRole="button" onPress={health.requested?()=>void health.refresh():health.connect} disabled={health.loading||!health.available} style={styles.smallButton}><Text style={styles.smallButtonText}>{health.requested?'Refresh':'Connect'}</Text></TouchableOpacity>}
+        <View style={styles.flex}><Text style={styles.healthBannerTitle}>{healthProvider}</Text><Text style={styles.metricSource}>{!health.available?'Unavailable on this device':health.loading?'Refreshing…':health.requested?'On-device readings · access requested':'Choose health readings'}</Text></View>
+        <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${healthProvider} connection details`} accessibilityState={{expanded:healthDetails}} onPress={()=>setHealthDetails(value=>!value)} style={styles.healthDetailsButton}><Ionicons name="information-circle-outline" size={21} color={COLORS.teal}/></TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={health.requested?()=>void health.refresh():health.connect} disabled={health.loading||!health.available} style={styles.smallButton}><Text style={styles.smallButtonText}>{health.requested?'Refresh':'Connect'}</Text></TouchableOpacity>
       </View>
-      {healthDetails&&<View style={styles.healthDetails}><TouchableOpacity accessibilityRole="button" onPress={health.connect} disabled={health.loading||!health.available} style={styles.smallButton}><Text style={styles.smallButtonText}>Choose {healthProvider} access</Text></TouchableOpacity><Text style={styles.healthMessage}>{health.message}</Text><Text style={styles.healthMessage}>{SLEEP_STATUS_MESSAGES[health.data.sleepStatus]}</Text><Text style={styles.sourceNote}>{healthProvider} readings stay on this {Platform.OS==='ios'?'iPhone':'device'}. Sleep shows merged asleep intervals in the last 24 hours. Saved activity is shown separately in program progress. Missing data or denied read access stays unavailable.</Text></View>}
+      {healthDetails&&<View style={styles.healthDetails}><TouchableOpacity accessibilityRole="button" onPress={health.connect} disabled={health.loading||!health.available} style={styles.smallButton}><Text style={styles.smallButtonText}>Choose {healthProvider} access</Text></TouchableOpacity><Text style={styles.healthMessage}>{health.message}</Text><Text style={styles.healthMessage}>{sleepStatusMessage(health.data.sleepStatus,healthProvider)}</Text><Text style={styles.sourceNote}>{healthProvider} readings stay on this device. Sleep shows merged asleep intervals in the last 24 hours. Saved activity is shown separately in program progress. Missing data or denied read access stays unavailable.</Text>{Platform.OS==='ios'?<><Text style={styles.sourceNote}>{GARMIN_HEALTH_SETUP_GUIDANCE}</Text><Text style={styles.sourceNote}>{HEALTH_SOURCE_AND_DUPLICATE_GUIDANCE}</Text></>:<><Text style={styles.sourceNote}>{HEALTH_CONNECT_SETUP_GUIDANCE}</Text><Text style={styles.sourceNote}>{HEALTH_CONNECT_SOURCE_GUIDANCE}</Text></>}</View>}
 
       <View onLayout={event=>{progressY.current=event.nativeEvent.layout.y;if(focusProgress)scroll.current?.scrollTo({y:progressY.current,animated:false});}} style={styles.card}>
         <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:progressExpanded}} accessibilityLabel={`Program progress. ${progressSummary}. ${progressExpanded?'Collapse':'Expand'} details`} onPress={()=>setProgressExpanded(value=>!value)} style={styles.progressHeader}>
@@ -351,17 +353,23 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
         </>}
       </View>
 
-      <TrendChart trend={trend}/>
+      {Platform.OS==='ios'?<ActivityRings snapshot={snapshot} goals={goals}/>:<View style={styles.androidActivityCard}>
+        <Text style={styles.cardTitle}>Today’s activity · Health Connect</Text>
+        <Text style={styles.metricSource}>Steps {health.data.steps===null?'—':Math.round(health.data.steps)} · Distance {health.data.distance===null?'—':health.data.distance.toFixed(2)+' mi'} · Active calories {health.data.calories===null?'—':Math.round(health.data.calories)+' kcal'}</Text>
+        <Text style={styles.metricSource}>Health Connect does not provide Apple Move or Stand rings.</Text>
+      </View>}
+      <TrendChart trend={trend} provider={healthProvider}/>
 
       <TouchableOpacity accessibilityRole="button" onPress={onBack} style={styles.programsButton}><Text style={styles.programsButtonText}>Explore Soulanova programs</Text></TouchableOpacity>
-      <Text style={styles.footerNote}>Health measurements come from Apple Health on this iPhone. Program progress uses your saved Soulanova history. Unavailable measurements are never estimated.</Text>
+      {Platform.OS==='android'&&<HealthConnectWorkoutHistory key={userId||'signed-out'} memberId={userId}/>}
+      <Text style={styles.footerNote}>Health measurements come from {healthProvider} on this {Platform.OS==='ios'?'iPhone':'device'}. Program progress uses your saved Soulanova history. Unavailable measurements are never estimated.</Text>
     </ScrollView>
     {settingsOpen&&<DashboardSettings preferences={preferences} goals={preferences.goals} onClose={()=>setSettingsOpen(false)} onSave={persistPreferences}/>}
   </SafeAreaView>;
 }
 
 const styles=StyleSheet.create(premiumStyles({
-  measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},
+  measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},androidActivityCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:8},
   quickPrograms:{flexDirection:'row',flexWrap:'wrap',gap:8},
   metricGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
   metricCard:{width:'48.5%',padding:13,borderRadius:16,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line},

@@ -40,7 +40,196 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout"] }
+    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent"] }
+
+    private func receiveSoulGolfRoundEvent(_ message: [String: Any], session: WCSession) -> Bool {
+        guard session === WCSession.default, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled,
+              message["type"] as? String == "soulgolf-round-event-v1",
+              let raw = message["event"] as? [String: Any],
+              Set(["schemaVersion", "id", "roundId", "publicId", "sequence", "kind", "puttFeet", "teeClubId", "bunkerShots", "penalties", "occurredAt"]).isSubset(of: Set(raw.keys)),
+              Set(raw.keys).isSubset(of: ["schemaVersion", "id", "roundId", "publicId", "sequence", "kind", "hole", "strokes", "putts", "puttFeet", "teeClubId", "fairway", "bunkerShots", "penalties", "occurredAt"]),
+              let bytes = try? JSONSerialization.data(withJSONObject: raw),
+              let event = try? JSONDecoder().decode(SoulGolfRoundEvent.self, from: bytes),
+              (try? event.validate()) != nil else { return false }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        guard event.occurredAt <= now + 300_000,
+              let root = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundBindings", isDirectory: true),
+              let bindings = try? SoulGolfRoundBindingStore(directory: root),
+              let binding = try? bindings.binding(roundId: event.roundId),
+              binding.memberScope.utf8.count <= 200, binding.publicId == event.publicId,
+              binding.roundId == event.roundId, event.occurredAt <= binding.acceptEventsThrough else { return false }
+        let eventsRoot = try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
+        let serviceSuffix = SoulGolfWatchVault.subject([binding.memberScope]).prefix(32)
+        guard let eventsRoot,
+              let journal = try? SoulGolfRoundJournal(directory: eventsRoot, keychainService: "com.soulanova.golf.round.\(serviceSuffix)"),
+              let merged = try? journal.merge([event], roundId: event.roundId) else { return false }
+        if hasListeners {
+            let values = merged.compactMap { value -> Any? in guard let bytes = try? JSONEncoder().encode(value) else { return nil }; return try? JSONSerialization.jsonObject(with: bytes) }
+            DispatchQueue.main.async { [weak self] in self?.sendEvent(withName: "onSoulGolfRoundEvent", body: ["roundId": event.roundId, "events": values]) }
+        }
+        return true
+    }
+
+    private func phoneRoundVault(memberScope: String, createDirectory: Bool) throws -> SoulGolfWatchVault {
+        guard memberScope.range(of: "^[0-9a-fA-F-]{36}$", options: .regularExpression) != nil else { throw SoulGolfRoundEvent.Failure.invalid }
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfPhoneRounds", isDirectory: true)
+        if createDirectory { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete, .posixPermissions: 0o700]) }
+        let suffix = SoulGolfWatchVault.subject(["soulanova-phone-rounds-v1", memberScope]).prefix(32)
+        return try SoulGolfWatchVault(directory: root, service: "com.soulanova.golf.phone-rounds.\(suffix)")
+    }
+
+    private func phoneRoundExists(memberScope: String, roundId: String, publicId: String? = nil) throws -> Bool {
+        let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: false)
+        let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
+        guard let data = try vault.get(key), data.count <= 1_900_000,
+              let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              value["schemaVersion"] as? String == "soulanova.phone-field-rounds.v1",
+              value["memberScope"] as? String == memberScope,
+              let rounds = value["rounds"] as? [[String: Any]] else { return false }
+        return rounds.contains { ($0["memberId"] as? String) == memberScope && ($0["id"] as? String) == roundId && (publicId == nil || ($0["publicId"] as? String) == publicId) }
+    }
+
+    private func phoneRoundJournal(memberScope: String) throws -> SoulGolfRoundJournal {
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
+        let suffix = SoulGolfWatchVault.subject([memberScope]).prefix(32)
+        return try SoulGolfRoundJournal(directory: root, keychainService: "com.soulanova.golf.round.\(suffix)")
+    }
+
+    private func serializedRoundEvents(_ events: [SoulGolfRoundEvent]) -> [[String: Any]] {
+        events.map { [
+            "schemaVersion": $0.schemaVersion, "id": $0.id, "roundId": $0.roundId,
+            "publicId": $0.publicId, "sequence": $0.sequence, "kind": $0.kind.rawValue,
+            "hole": $0.hole as Any? ?? NSNull(), "strokes": $0.strokes as Any? ?? NSNull(),
+            "putts": $0.putts as Any? ?? NSNull(), "puttFeet": $0.puttFeet,
+            "teeClubId": $0.teeClubId, "bunkerShots": $0.bunkerShots,
+            "penalties": $0.penalties, "occurredAt": $0.occurredAt,
+            "fairway": $0.fairway as Any? ?? NSNull()
+        ] }
+    }
+
+    @objc(appendPhoneRoundEvent:resolver:rejecter:)
+    func appendPhoneRoundEvent(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        do {
+            guard let memberScope = config["memberScope"] as? String,
+                  let raw = config["event"] as? [String: Any],
+                  let roundId = raw["roundId"] as? String,
+                  roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) != nil,
+                  let bytes = try? JSONSerialization.data(withJSONObject: raw),
+                  let event = try? JSONDecoder().decode(SoulGolfRoundEvent.self, from: bytes),
+                  try phoneRoundExists(memberScope: memberScope, roundId: roundId, publicId: event.publicId),
+                  event.sequence % 2 == 0,
+                  (try? event.validate()) != nil else { throw SoulGolfRoundEvent.Failure.invalid }
+            let merged = try phoneRoundJournal(memberScope: memberScope).append(event)
+            if event.kind == .endRound {
+                let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundBindings", isDirectory: true)
+                try SoulGolfRoundBindingStore(directory: root).remove(roundId: roundId)
+            }
+            resolve(["saved": true, "memberScope": memberScope, "roundId": roundId, "events": serializedRoundEvents(merged)])
+        } catch { reject("GOLF_PHONE_EVENT_SAVE_FAILED", "The encrypted score event could not be verified and saved.", nil) }
+        #else
+        reject("GOLF_PHONE_EVENT_SAVE_FAILED", "Owner field-test scoring is unavailable.", nil)
+        #endif
+    }
+
+    @objc(readPhoneRoundEvents:resolver:rejecter:)
+    func readPhoneRoundEvents(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        do {
+            guard let memberScope = config["memberScope"] as? String,
+                  let roundId = config["roundId"] as? String,
+                  roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) != nil,
+                  let publicId = roundId.split(separator: "-").dropFirst().first.map(String.init),
+                  try phoneRoundExists(memberScope: memberScope, roundId: roundId, publicId: publicId) else { throw SoulGolfRoundEvent.Failure.invalid }
+            let events = try phoneRoundJournal(memberScope: memberScope).read(roundId: roundId)
+            resolve(["roundId": roundId, "events": serializedRoundEvents(events)])
+        } catch { reject("GOLF_PHONE_EVENTS_UNAVAILABLE", "This member's encrypted round journal is unavailable.", nil) }
+        #else
+        reject("GOLF_PHONE_EVENTS_UNAVAILABLE", "Owner field-test scoring is unavailable.", nil)
+        #endif
+    }
+
+    @objc(readPhoneFieldRounds:resolver:rejecter:)
+    func readPhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        do {
+            guard let memberScope = config["memberScope"] as? String else { throw SoulGolfRoundEvent.Failure.invalid }
+            let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: true)
+            let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
+            guard let data = try vault.get(key) else {
+                resolve(["schemaVersion": "soulanova.phone-field-rounds.v1", "memberScope": memberScope, "rounds": []])
+                return
+            }
+            guard data.count <= 1_900_000,
+                  let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  value["schemaVersion"] as? String == "soulanova.phone-field-rounds.v1",
+                  value["memberScope"] as? String == memberScope,
+                  let rounds = value["rounds"] as? [[String: Any]], rounds.count <= 100,
+                  rounds.allSatisfy({ ($0["memberId"] as? String) == memberScope }) else { throw SoulGolfRoundEvent.Failure.invalid }
+            resolve(value)
+        } catch { reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "This member's encrypted phone scorecards are unavailable.", nil) }
+        #else
+        reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "Owner field-test scorecard storage is unavailable.", nil)
+        #endif
+    }
+
+    @objc(writePhoneFieldRounds:resolver:rejecter:)
+    func writePhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        do {
+            guard let memberScope = config["memberScope"] as? String,
+                  let rounds = config["rounds"] as? [[String: Any]], rounds.count <= 100,
+                  rounds.allSatisfy({ ($0["memberId"] as? String) == memberScope }) else { throw SoulGolfRoundEvent.Failure.invalid }
+            let value: [String: Any] = ["schemaVersion": "soulanova.phone-field-rounds.v1", "memberScope": memberScope, "rounds": rounds]
+            let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed])
+            guard data.count <= 1_900_000 else { throw SoulGolfRoundEvent.Failure.invalid }
+            let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: true)
+            let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
+            try vault.put(data, id: key)
+            resolve(["saved": true, "memberScope": memberScope, "roundCount": rounds.count])
+        } catch { reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Encrypted phone scorecards could not be saved.", nil) }
+        #else
+        reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Owner field-test scorecard storage is unavailable.", nil)
+        #endif
+    }
+
+    @objc(readGolfRoundEvents:resolver:rejecter:)
+    func readGolfRoundEvents(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        do {
+            guard let memberScope = config["memberScope"] as? String,
+                  memberScope.range(of: "^[-A-Za-z0-9_:]{1,200}$", options: .regularExpression) != nil,
+                  let roundId = config["roundId"] as? String,
+                  roundId.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil else { throw SoulGolfRoundBindingStore.Failure.invalid }
+            let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundBindings", isDirectory: true)
+            let bindings = try SoulGolfRoundBindingStore(directory: root)
+            guard let binding = try bindings.binding(roundId: roundId), binding.memberScope == memberScope, binding.roundId == roundId else { throw SoulGolfRoundBindingStore.Failure.invalid }
+            let eventsRoot = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
+            let journal = try SoulGolfRoundJournal(directory: eventsRoot, keychainService: "com.soulanova.golf.round.\(SoulGolfWatchVault.subject([binding.memberScope]).prefix(32))")
+            let events = try journal.read(roundId: roundId)
+            resolve(["roundId": roundId, "events": events.map { [
+                "schemaVersion": $0.schemaVersion,
+                "id": $0.id,
+                "roundId": $0.roundId,
+                "publicId": $0.publicId,
+                "sequence": $0.sequence,
+                "kind": $0.kind.rawValue,
+                "hole": $0.hole as Any? ?? NSNull(),
+                "strokes": $0.strokes as Any? ?? NSNull(),
+                "putts": $0.putts as Any? ?? NSNull(),
+                "puttFeet": $0.puttFeet,
+                "teeClubId": $0.teeClubId,
+                "bunkerShots": $0.bunkerShots,
+                "penalties": $0.penalties,
+                "occurredAt": $0.occurredAt,
+                "fairway": $0.fairway as Any? ?? NSNull()
+            ] }])
+        } catch { reject("GOLF_ROUND_UNAVAILABLE", "This member round is unavailable on this paired device.", nil) }
+        #else
+        reject("GOLF_ROUND_UNAVAILABLE", "Development round sync is unavailable.", nil)
+        #endif
+    }
     override func startObserving() {
         hasListeners = true
         publishStatus()
@@ -269,6 +458,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
         if message["type"] as? String == "soulgolf-watch-installation-v1" { replyHandler(["accepted": SoulGolfPairedWatch.receive(message, session: session)]); return }
+        if message["type"] as? String == "soulgolf-round-event-v1" { replyHandler(["accepted": receiveSoulGolfRoundEvent(message, session: session)]); return }
         guard message["type"] as? String == "snapshot" else { replyHandler(["accepted": false, "reason": "unsupported-message"]); return }
         Task { @MainActor in
             let accepted = self.receive(message, transport: "message")
@@ -280,6 +470,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String : Any] = [:]) {
         if let snapshot = userInfo["snapshot"] as? [String: Any] { Task { @MainActor in self.receive(snapshot, transport: "user-info") } }
+        if userInfo["type"] as? String == "soulgolf-round-event-v1" { _ = receiveSoulGolfRoundEvent(userInfo, session: session) }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
         syncLogger.info("reachability changed activation=\(self.activationName(session.activationState), privacy: .public) paired=\(session.isPaired) installed=\(session.isWatchAppInstalled) reachable=\(session.isReachable)")

@@ -9,8 +9,8 @@ export function validateMemberClubs(value:unknown):Club[]{
 }
 function snapshot(value:unknown,member:string):MemberBagSnapshot{if(!value||typeof value!=='object'||Array.isArray(value))throw Error('Saved bag could not be verified.');const o=value as Record<string,unknown>;if(Object.keys(o).length!==4||Object.keys(o).some(k=>!['schemaVersion','memberId','revision','clubs'].includes(k))||o.schemaVersion!==1||o.memberId!==member||!Number.isSafeInteger(o.revision)||Number(o.revision)<0)throw Error('Saved bag could not be verified.');return{schemaVersion:1,memberId:member,revision:Number(o.revision),clubs:validateMemberClubs(o.clubs)};}
 const sameClubs=(a:Club[],b:Club[])=>JSON.stringify(a.map(c=>[c.id,c.name,c.carryYards]))===JSON.stringify(b.map(c=>[c.id,c.name,c.carryYards]));
-// Unmounted until Session4's reviewed schema and authenticated member RPC tests pass.
-// Auth.uid() on the server supplies identity; member IDs and credentials are never RPC arguments.
+// Uses the reviewed Development RPCs. Auth.uid() on the server supplies identity;
+// member IDs and privileged credentials are never RPC arguments.
 export function createMemberBagCloud(member:string,currentMember:()=>string|null,rpc:RPC){
  if(!member)throw Error('Sign in to save your bag.');let disposed=false,queue=Promise.resolve();
  const current=()=>{if(disposed||currentMember()!==member)throw Error('Account changed.');};

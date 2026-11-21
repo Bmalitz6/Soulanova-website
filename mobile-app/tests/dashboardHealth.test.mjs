@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   HEALTH_TYPES, DASHBOARD_READ_TYPES, dailyWindow, localDayKey, verifiedNumber,
   metersToMiles, kilograms, latestReading, sleepHours, readDashboardHealth,
-  requestDashboardHealthAccess, classifySleep,
+  requestDashboardHealthAccess, classifySleep, healthAvailable, HEALTH_CONNECT_PERMISSION_NAMES, dashboardHealthAccessKey, restoreDashboardHealthAccess,
 } from '../dashboardHealth.ts';
 
 const now=new Date('2026-11-06T15:00:00Z');
@@ -181,4 +181,42 @@ test('Stand only uses the current-day activity summary, never exercise minutes',
   assert.equal(data.stand,3);
   const missing=await readDashboardHealth(backend({queryStatistics:async()=>({sum:120})}),'ios',now);
   assert.equal(missing.stand,null);
+});
+
+test('Android Health Connect reads supported metrics without Apple-only summaries or ring semantics',async()=>{
+  const calls=[];
+  const api=backend({
+    queryStatistics:async options=>{calls.push(options.type);return {sum:options.type===HEALTH_TYPES.steps?1200:options.type===HEALTH_TYPES.distance?1600:options.type===HEALTH_TYPES.calories?240:null};},
+    queryActivitySummaries:async()=>{throw Error('Apple-only API must not be called on Android');},
+  });
+  assert.equal(healthAvailable(api,'android'),true);
+  const data=await readDashboardHealth(api,'android',now);
+  assert.equal(data.steps,1200);assert.equal(data.distance,1600/1609.344);assert.equal(data.calories,240);
+  assert.equal(data.exercise,null);assert.equal(data.stand,null);assert.deepEqual(data.summaries,[]);
+  assert.equal(calls.includes(HEALTH_TYPES.exercise),false);
+  assert.equal(calls.includes(HEALTH_TYPES.summary),false);
+});
+
+test('Android consent requests only declared foreground Health Connect reads and never requests history access',async()=>{
+  let requested;
+  const api=backend({requestPermissions:async permissions=>{requested=[...permissions];return permissions.slice(0,2);}});
+  assert.equal(await requestDashboardHealthAccess(api,'android'),true);
+  assert.deepEqual(requested,HEALTH_CONNECT_PERMISSION_NAMES);
+  assert.ok(!requested.includes('android.permission.health.READ_HEALTH_DATA_HISTORY'));
+  assert.equal(await requestDashboardHealthAccess(backend(),'android'),false,'missing raw Android permission API fails closed');
+});
+
+test('health connection preference is member scoped without storing health readings',()=>{
+  assert.notEqual(dashboardHealthAccessKey('member-a'),dashboardHealthAccessKey('member-b'));
+  assert.match(dashboardHealthAccessKey('member-a'),/member-a$/);
+});
+
+test('legacy Dashboard Health consent migrates only to the explicitly designated owner account',async()=>{
+  const values=new Map([['soulanova-dashboard-health-read-v2','true']]);
+  const storage={getItem:async key=>values.get(key)??null,setItem:async(key,value)=>values.set(key,value)};
+  assert.equal(await restoreDashboardHealthAccess(storage,'owner-id','owner-id'),true);
+  assert.equal(values.get(dashboardHealthAccessKey('owner-id')),'true');
+  assert.equal(await restoreDashboardHealthAccess(storage,'other-id','owner-id'),false);
+  assert.equal(values.has(dashboardHealthAccessKey('other-id')),false);
+  assert.equal(await restoreDashboardHealthAccess(storage,'owner-id',null),false);
 });

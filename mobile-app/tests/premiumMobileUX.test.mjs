@@ -1,18 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {mountedGolfHarness,cards,nodes} from './support/golfMountedHost.mjs';
 import {golfVisualSource} from './support/golfVisualSource.mjs';
 const copy=n=>typeof n==='string'||typeof n==='number'?String(n):Array.isArray(n)?n.map(copy).join(' '):n&&typeof n==='object'?copy(n.props?.children):'';
 const find=(tree,id)=>nodes(tree).find(n=>n.props?.testID===id);
 
-test('SoulGolf program card is fully tappable with approved photography and consumer copy; owner gate preserved',async()=>{
+test('SoulGolf program card stays tappable in every auth state and reports owner-gate failures',async()=>{
  for(const enabled of [true,false]){
   const h=mountedGolfHarness({enabled});await h.app.flush();const card=cards(h.app.tree)[0];const tree=card.type(card.props);
   assert.equal(nodes(tree).find(n=>n.type==='ImageBackground').props.source,'approved-hero');
-  assert.equal(tree.props.disabled,!enabled);assert.equal(typeof tree.props.onPress,'function');
+  assert.equal(Boolean(tree.props.disabled),false);assert.equal(typeof tree.props.onPress,'function');
   assert.match(copy(tree),/SoulGolf/);assert.doesNotMatch(copy(tree),/OWNER DEVELOPMENT|PRIVATE BETA|Otterkill OSM/);
   assert.ok(!nodes(tree).some(n=>n.props?.name==='golf-outline'));h.app.dispose();
  }
+ const app=fs.readFileSync('App.tsx','utf8');
+ assert.match(app,/SoulGolf access unavailable/);assert.match(app,/requestGolfOwnerEntry\(supabase/);assert.match(app,/canOpenGolfOwnerPreview/);
 });
 
 test('full-width preview gives maps priority and all18 actual hole-selection handlers remain navigable',()=>{

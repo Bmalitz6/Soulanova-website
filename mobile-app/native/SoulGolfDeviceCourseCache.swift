@@ -128,7 +128,14 @@ final class SoulGolfDeviceCourseCache {
  init(ca: SecCertificate, member: String, installation: String, directory: URL, keychainService: String, now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) throws {
   guard Self.id(member), Self.id(installation), directory.isFileURL, !keychainService.isEmpty else { throw Failure.closed }
   self.ca = ca; self.member = member; self.installation = installation; self.directory = directory; self.service = keychainService; self.currentTime = now
-  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete, .posixPermissions: 0o700])
+  #if os(iOS)
+  let directoryAttributes: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.complete, .posixPermissions: 0o700]
+  #else
+  // NSFileProtection is an iOS data-protection feature. Keep host-side
+  // synthetic cache tests private without asking macOS to apply that flag.
+  let directoryAttributes: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
+  #endif
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: directoryAttributes)
   var root = directory; var values = URLResourceValues(); values.isExcludedFromBackup = true; try root.setResourceValues(values)
  }
  private static func id(_ value: String) -> Bool { value.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil }
@@ -316,12 +323,17 @@ final class SoulGolfDeviceCourseCache {
    normalizedSHA256: a.normalizedSHA256, providerUpdateSequence: a.providerUpdateSequence, representation: p.permittedRepresentation)
   let bytes = try JSONEncoder().encode(Stored(permission: signed, acquisition: signedAcquisition, record: record, normalized: normalized))
   guard let sealed = try AES.GCM.seal(bytes, using: key(p.publicId, create: true), authenticating: Data(name(p.publicId).utf8)).combined else { throw Failure.storage }
-  var file = try url(p.publicId); try sealed.write(to: file, options: [.atomic, .completeFileProtection])
+  var file = try url(p.publicId)
+  #if os(iOS)
+  try sealed.write(to: file, options: [.atomic, .completeFileProtection])
+  #else
+  try sealed.write(to: file, options: [.atomic])
+  #endif
   try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
   var values = URLResourceValues(); values.isExcludedFromBackup = true; try file.setResourceValues(values)
  }
- struct Selection: Codable { let courseIdJSON: String?; let teeIdJSON: String?; let holeNumber: Int }
- struct Read { let normalized: Data; let record: Record; let permissionSHA256: String; let accessValidUntil: Int64; let selection: Selection? }
+ struct Selection: Codable { let courseIdJSON: String?; let teeIdJSON: String?; let holeNumber: Int; var frontTeeIdJSON: String? = nil; var backTeeIdJSON: String? = nil }
+ struct Read { let signedPermission: Signed; let signedAcquisition: Signed; let normalized: Data; let record: Record; let permissionSHA256: String; let accessValidUntil: Int64; let selection: Selection? }
  func restore(publicId: String, access: Signed) throws -> Read? {
   mutex.lock(); defer { mutex.unlock() }
   guard !locked else { throw Failure.closed }
@@ -340,7 +352,7 @@ final class SoulGolfDeviceCourseCache {
    r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 16_777_216 else { throw Failure.closed }
   guard now < r.expiresAt, r.providerUpdateSequence == s.minimumUpdateSequence else { try removeFile(publicId); throw Failure.expired }
   let proof = try verify(access, Access.self)
-  return Read(normalized: stored.normalized, record: r, permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: proof.validUntil, selection: try preferences(publicId, normalized: stored.normalized))
+  return Read(signedPermission: stored.permission, signedAcquisition: stored.acquisition, normalized: stored.normalized, record: r, permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: proof.validUntil, selection: try preferences(publicId, normalized: stored.normalized))
  }
  // Cloud V2 decisions are separately signed by the Development function key. They
  // authorize reads of an existing encrypted record only; they never rewrite its
@@ -416,7 +428,7 @@ final class SoulGolfDeviceCourseCache {
    decision.providerUpdateSequence==stored.record.providerUpdateSequence,decision.normalizedSHA256==stored.record.normalizedSHA256,
    let validUntil = decision.validUntil, validUntil > currentTime(),validUntil<=decision.courseExpiresAt,
    validUntil-decision.checkedAt<=2_592_000_000 else { throw Failure.suspended }
-  return Read(normalized: stored.normalized, record: stored.record,
+  return Read(signedPermission: stored.permission, signedAcquisition: stored.acquisition, normalized: stored.normalized, record: stored.record,
    permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: validUntil,
    selection: try preferences(publicId, normalized: stored.normalized))
  }
@@ -435,7 +447,15 @@ final class SoulGolfDeviceCourseCache {
   guard let root = try JSONSerialization.jsonObject(with: normalized) as? [String:Any], let holes = root["holes"] as? [[String:Any]], holes.count <= 500, holes.contains(where:{($0["holeNumber"] as? Int)==s.holeNumber}), let cards=root["teeCards"] as? [[String:Any]], cards.count <= 6400 else { return false }
   if let course=s.courseIdJSON { guard cards.contains(where:{(try? encodedID($0["courseId"] as Any)) == course}) else { return false } }
   if let tee=s.teeIdJSON { guard let course=s.courseIdJSON, cards.contains(where:{(try? encodedID($0["courseId"] as Any)) == course && (try? encodedID($0["teeId"] as Any)) == tee}) else { return false } }
-
+  if s.frontTeeIdJSON != nil || s.backTeeIdJSON != nil {
+   guard let course=s.courseIdJSON,let front=s.frontTeeIdJSON,let back=s.backTeeIdJSON,front != back else{return false}
+   let fc=cards.filter{(try? encodedID($0["courseId"] as Any))==course && (try? encodedID($0["teeId"] as Any))==front},bc=cards.filter{(try? encodedID($0["courseId"] as Any))==course && (try? encodedID($0["teeId"] as Any))==back}
+   guard fc.count==1,bc.count==1,let f=fc[0]["holes"] as? [[String:Any]],let b=bc[0]["holes"] as? [[String:Any]],f.count==9,b.count==9,
+         (1...9).allSatisfy({n in f.filter{($0["canonicalHoleNumber"] as? Int)==n}.count==1}),
+         (10...18).allSatisfy({n in b.filter{($0["canonicalHoleNumber"] as? Int)==n}.count==1}) else{return false}
+   let ids=(f+b).compactMap{$0["holeId"] as? Int},rootIds=Set(holes.compactMap{$0["holeId"] as? Int})
+   guard ids.count==18,Set(ids).count==18,ids.allSatisfy({rootIds.contains($0)}) else{return false}
+  }
   return true
  }
  private func preferences(_ id: String, normalized: Data) throws -> Selection? {
@@ -448,14 +468,26 @@ final class SoulGolfDeviceCourseCache {
  func select(publicId:String,access:Signed,selection:Selection)throws{
   mutex.lock();defer{mutex.unlock()};guard let read=try restore(publicId:publicId,access:access),try validSelection(selection,normalized:read.normalized) else{throw Failure.closed}
   let data=try JSONEncoder().encode(selection);guard data.count<=4096,let bytes=try AES.GCM.seal(data,using:key(publicId,create:false),authenticating:Data((try name(publicId)+":selection").utf8)).combined else{throw Failure.closed}
-  var file=try url(publicId).appendingPathExtension("selection");try bytes.write(to:file,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path);var values=URLResourceValues();values.isExcludedFromBackup=true;try file.setResourceValues(values)
+  var file=try url(publicId).appendingPathExtension("selection")
+  #if os(iOS)
+  try bytes.write(to:file,options:[.atomic,.completeFileProtection])
+  #else
+  try bytes.write(to:file,options:[.atomic])
+  #endif
+  try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path);var values=URLResourceValues();values.isExcludedFromBackup=true;try file.setResourceValues(values)
  }
  func selectCloud(publicId:String,pinnedSigners:[CloudSignerPin],devicePublicKeyX963SHA256:String,clientCertificateSHA256:String,selection:Selection)throws{
   mutex.lock();defer{mutex.unlock()}
   guard let read=try restoreCloud(publicId:publicId,pinnedSigners:pinnedSigners,devicePublicKeyX963SHA256:devicePublicKeyX963SHA256,clientCertificateSHA256:clientCertificateSHA256),try validSelection(selection,normalized:read.normalized) else{throw Failure.closed}
   let data=try JSONEncoder().encode(selection)
   guard data.count<=4096,let bytes=try AES.GCM.seal(data,using:key(publicId,create:false),authenticating:Data((try name(publicId)+":selection").utf8)).combined else{throw Failure.closed}
-  var file=try url(publicId).appendingPathExtension("selection");try bytes.write(to:file,options:[.atomic,.completeFileProtection]);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
+  var file=try url(publicId).appendingPathExtension("selection")
+  #if os(iOS)
+  try bytes.write(to:file,options:[.atomic,.completeFileProtection])
+  #else
+  try bytes.write(to:file,options:[.atomic])
+  #endif
+  try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
   var values=URLResourceValues();values.isExcludedFromBackup=true;try file.setResourceValues(values)
  }
  // Called only after independently authenticated provider-update status; never an arbitrary JS sequence.

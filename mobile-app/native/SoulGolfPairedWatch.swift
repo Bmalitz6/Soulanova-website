@@ -5,7 +5,7 @@ import WatchConnectivity
 
 // Platform-authenticated counterpart identity only. No JavaScript pairing flags or new phone key.
 final class SoulGolfPairedWatch {
-    struct Pair { let watchInstallation: String; let verifiedAt: Int64; let receiverCommit: String; let challengeSHA256: String }
+    struct Pair { let watchInstallation: String; let verifiedAt: Int64; let receiverCommit: String; let challengeSHA256: String;let roundId:String?;let publicId:String?;let holeNumber:Int? }
     private static let lock = NSLock()
     private static var observed: Pair?
     static func receive(_ message: [String: Any], session: WCSession) -> Bool {
@@ -15,7 +15,7 @@ final class SoulGolfPairedWatch {
               let challenge = message["challengeSHA256"] as? String, challenge.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
               let receiver = message["receiverNativeIntegrationCommit"] as? String, receiver.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil,
               let scope = message["watchInstallationScope"] as? String, scope.range(of: "^watch-[a-f0-9-]{36}$", options: .regularExpression) != nil else { return false }
-        lock.lock(); defer { lock.unlock() }; observed = Pair(watchInstallation: scope, verifiedAt: Int64(Date().timeIntervalSince1970 * 1000), receiverCommit: receiver, challengeSHA256: challenge); return true
+        lock.lock(); defer { lock.unlock() }; observed = Pair(watchInstallation: scope, verifiedAt: Int64(Date().timeIntervalSince1970 * 1000), receiverCommit: receiver, challengeSHA256: challenge,roundId:message["roundId"] as? String,publicId:message["publicId"] as? String,holeNumber:message["holeNumber"] as? Int); return true
         #else
         return false
         #endif

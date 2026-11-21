@@ -54,7 +54,7 @@ enum SoulGolfDerivedWatchPermission {
         let pairingActive, revoked, terminated: Bool
     }
     private static let permissionFields = Set("schemaVersion purpose sourceClass publicId memberScope installationScope watchInstallationScope pairingIDSHA256 transport roundId sequence selection issuedAt validUntil originalFetchedAt cacheExpiresAt sourcePermissionSHA256 acquisitionPolicySHA256 sourceNormalizedSHA256 associationSourceSHA256 nativeIntegrationCommit senderNativeIntegrationCommit receiverNativeIntegrationCommit providerUpdateSequence entitlementSequence permittedRepresentation limits paidRequestsAuthorized independentProviderRequests imageryAllowed googlePixelsAllowed serverPersistence cloudBackupAllowed noAITransfer nativeSourceMembershipVerificationRequired sourceGeometryMutationAllowed referencesAreNotProviderTargets".split(separator: " ").map(String.init))
-    private static func matches(_ value: String, _ pattern: String) -> Bool { value.range(of: pattern, options: .regularExpression) != nil }
+    private static func matches(_ value: String, _ pattern: String) -> Bool { value.range(of: pattern, options: .regularExpression) == value.startIndex..<value.endIndex }
     private static func id(_ value: String) -> Bool { matches(value, "^[-A-Za-z0-9_]{1,150}$") }
     private static func sha(_ value: String) -> Bool { matches(value, "^[a-f0-9]{64}$") }
     private static func commit(_ value: String) -> Bool { matches(value, "^[a-f0-9]{40}$") }
@@ -71,28 +71,15 @@ enum SoulGolfDerivedWatchPermission {
         return try verify(signed: signed, pinnedCertificateDER: pinnedCertificateDER, pinnedCertificateSHA256: pinnedCertificateSHA256, context: context)
     }
     static func verify(signed: Signed, pinnedCertificateDER: Data, pinnedCertificateSHA256: String, context c: Context) throws -> Permission {
-        guard sha(pinnedCertificateSHA256), !pinnedCertificateDER.isEmpty, pinnedCertificateDER.count <= 16_384,
-              digest(pinnedCertificateDER) == pinnedCertificateSHA256 else { throw Failure.pin }
-        let validity = try certificateValidity(pinnedCertificateDER)
-        guard time(c.now), c.now >= validity.notBefore, c.now < validity.notAfter else { throw Failure.certificate }
-        guard signed.algorithm == "ECDSA-SHA256", signed.payloadBase64.utf8.count <= 32_768, signed.signatureBase64.utf8.count <= 512,
-              let payload = Data(base64Encoded: signed.payloadBase64), payload.count <= 16_384,
-              payload.base64EncodedString() == signed.payloadBase64,
-              let signature = Data(base64Encoded: signed.signatureBase64), signature.base64EncodedString() == signed.signatureBase64 else { throw Failure.encoding }
-        guard let cert = SecCertificateCreateWithData(nil, pinnedCertificateDER as CFData), let secKey = SecCertificateCopyKey(cert),
-              let external = SecKeyCopyExternalRepresentation(secKey, nil) as Data? else { throw Failure.certificate }
-        let publicKey: P256.Signing.PublicKey
-        let derSignature: P256.Signing.ECDSASignature
-        do { publicKey = try P256.Signing.PublicKey(x963Representation: external); derSignature = try P256.Signing.ECDSASignature(derRepresentation: signature) }
-        catch { throw Failure.signature }
-        guard publicKey.isValidSignature(derSignature, for: payload) else { throw Failure.signature }
+        let validity = try validatePinnedCertificate(pinnedCertificateDER, sha256: pinnedCertificateSHA256, now: c.now)
+        let payload = try signedPayload(signed, certificateDER: pinnedCertificateDER)
         guard let obj = try JSONSerialization.jsonObject(with: payload) as? [String: Any], Set(obj.keys) == permissionFields,
               let selection = obj["selection"] as? [String: Any], Set(selection.keys) == Set(["courseId", "layoutId", "holeId", "holeNumber", "sourceRootHoleIndex"]),
               let limits = obj["limits"] as? [String: Any], Set(limits.keys) == Set(["maximumPayloadBytes", "maximumChains", "maximumPointsPerChain", "maximumPoints"]) else { throw Failure.schema }
         let p: Permission
         do { p = try JSONDecoder().decode(Permission.self, from: JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys])) } catch { throw Failure.schema }
         guard p.schemaVersion == "soulgolf.derived-watch-permission.v1", p.purpose == "paired-watch-derived-course-view", p.sourceClass == "STRACKA_INTERNAL",
-              ["2XS4FGGP", "2FYFPX7Z"].contains(p.publicId), [p.memberScope, p.installationScope, p.watchInstallationScope, p.roundId].allSatisfy(id),
+              ["2XS4FGGP", "2FYFPX7Z"].contains(p.publicId), [p.memberScope, p.installationScope, p.watchInstallationScope].allSatisfy(id), matches(p.roundId, "^[-A-Za-z0-9_:]{1,150}$"),
               p.installationScope != p.watchInstallationScope, p.transport == "WatchConnectivity",
               [p.pairingIDSHA256, p.sourcePermissionSHA256, p.acquisitionPolicySHA256, p.sourceNormalizedSHA256, p.associationSourceSHA256].allSatisfy(sha),
               [p.nativeIntegrationCommit, p.senderNativeIntegrationCommit, p.receiverNativeIntegrationCommit].allSatisfy(commit),
@@ -115,6 +102,34 @@ enum SoulGolfDerivedWatchPermission {
               p.originalFetchedAt == c.originalFetchedAt, p.cacheExpiresAt == c.cacheExpiresAt,
               p.senderNativeIntegrationCommit == c.senderNativeIntegrationCommit, p.receiverNativeIntegrationCommit == c.receiverNativeIntegrationCommit else { throw Failure.context }
         return p
+    }
+
+    // Signature-only primitive: caller must independently authenticate certificate and metadata purpose.
+    // Shared by the permission and bootstrap verifiers; never authorizes an arbitrary JSON object alone.
+    static func signedPayload(_ signed: Signed, certificateDER: Data) throws -> Data {
+        guard !certificateDER.isEmpty, certificateDER.count <= 16_384 else { throw Failure.certificate }
+        guard signed.algorithm == "ECDSA-SHA256", signed.payloadBase64.utf8.count <= 32_768, signed.signatureBase64.utf8.count <= 512,
+              let payload = Data(base64Encoded: signed.payloadBase64), payload.count <= 16_384,
+              payload.base64EncodedString() == signed.payloadBase64,
+              let signature = Data(base64Encoded: signed.signatureBase64), signature.base64EncodedString() == signed.signatureBase64 else { throw Failure.encoding }
+        guard let cert = SecCertificateCreateWithData(nil, certificateDER as CFData), let secKey = SecCertificateCopyKey(cert),
+              let external = SecKeyCopyExternalRepresentation(secKey, nil) as Data? else { throw Failure.certificate }
+        let publicKey: P256.Signing.PublicKey
+        let derSignature: P256.Signing.ECDSASignature
+        do { publicKey = try P256.Signing.PublicKey(x963Representation: external); derSignature = try P256.Signing.ECDSASignature(derRepresentation: signature) }
+        catch { throw Failure.signature }
+        guard publicKey.isValidSignature(derSignature, for: payload) else { throw Failure.signature }
+        return payload
+    }
+    static func validatePinnedCertificate(_ der: Data, sha256 pin: String, now: Int64) throws -> CertificateValidity {
+        guard sha(pin), !der.isEmpty, der.count <= 16_384, digest(der) == pin else { throw Failure.pin }
+        let validity = try certificateValidity(der)
+        guard time(now), now >= validity.notBefore, now < validity.notAfter else { throw Failure.certificate }
+        return validity
+    }
+    static func validateSelection(_ value: Selection) throws {
+        guard value.holeId > 0, value.holeId <= safeInteger, (1...18).contains(value.holeNumber),
+              (0..<50_000).contains(value.sourceRootHoleIndex) else { throw Failure.schema }
     }
 
     // Call only with a verified Permission and chain counts computed by the strict native
