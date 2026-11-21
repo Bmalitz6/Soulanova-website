@@ -37,6 +37,16 @@ final class SoulGolfTransientModule: NSObject {
         #endif
         guard cacheAccessEnabled, config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let id=config["publicId"] as? String else{reject("GOLF_CACHE_CLOSED","Saved course access unavailable",nil);return}
         let publishableKey=config["publishableKey"] as? String ?? ""
+#if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
+        if config["diagnostic"] as? Bool == true {
+            guard ownerFieldTestCacheEnabled,
+                  Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
+                  let ownerUUID=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
+                  member == ownerUUID else{reject("GOLF_DIAGNOSTICS_CLOSED","Owner-only diagnostics unavailable.",nil);return}
+            deviceCache.diagnose(member:member,token:token,apiKey:publishableKey){snapshot in DispatchQueue.main.async{resolve(snapshot)}}
+            return
+        }
+#endif
         deviceCache.open(member:member,token:token,publicId:id,apiKey:publishableKey){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_CACHE_SUSPENDED","Saved course access could not be verified. No download was made.",nil)}}
     }
 #if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
