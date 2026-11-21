@@ -37,7 +37,7 @@ export function parseApprovedDevelopmentSignerPin(text) {
   return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
 }
 
-export function ownerFieldArchiveBuildSettings(command, args, pinText) {
+export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID) {
   const executable = path.basename(command);
   const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
   const schemeIndex = xcodeArgs.indexOf('-scheme');
@@ -45,11 +45,17 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText) {
     throw new Error('Development owner signer settings are allowed only for an explicit mobileapp Xcode Release archive.');
   }
   const pin = parseApprovedDevelopmentSignerPin(pinText);
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerUUID || '')) {
+    throw new Error('Owner field-test archive requires the verified Development owner UUID.');
+  }
   return [
     `SOULGOLF_CACHE_SIGNER_ENV=development-owner-field-test`,
     `SOULGOLF_CACHE_SIGNER_KEY_ID=${pin.keyId}`,
     `SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963=${pin.publicKeyX963Base64}`,
+    `SOULGOLF_DEVELOPMENT_PROJECT_REF=${DEV_PROJECT_REF}`,
+    `SOULGOLF_FIELD_OWNER_UUID=${ownerUUID}`,
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
+    'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1',
   ];
 }
 
@@ -104,7 +110,7 @@ async function main() {
   if (childArgs[0] !== '--') throw new Error('Pass the archive command after --; no command was executed.');
   const [command, ...args] = childArgs.slice(1);
   if (!command) throw new Error('Archive command is missing.');
-  const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText);
+  const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText, env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID);
   const child = spawn(command, [...args, ...buildSettings], { cwd: appRoot, env, stdio: 'inherit' });
   child.on('error', error => { console.error(`Owner field-test archive command failed to start: ${error.message}`); process.exitCode = 1; });
   child.on('exit', (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });

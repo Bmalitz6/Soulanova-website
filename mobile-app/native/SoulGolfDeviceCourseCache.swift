@@ -75,6 +75,51 @@ final class SoulGolfDeviceCourseCache {
   }
  }
  static let year: Int64 = 31_536_000_000
+#if SOULGOLF_OWNER_FIELD_TEST
+ static func ownerEnrollmentExportPayload(ownerUUID: String, profile: [String: Any], x963Point: Data,
+  certificateSHA256: String, certificateNotAfter: Int64, provisioningEvidenceSHA256: String,
+  cache: [String: Any], generatedAt: Int64) throws -> [String: Any] {
+  func hashString(_ value: Any?) -> String? { guard let value = value as? String, sha(value) else { return nil }; return value }
+  func integer(_ value: Any?) -> Int64? { (value as? NSNumber)?.int64Value }
+  guard uuid(ownerUUID), profile["memberScope"] as? String == ownerUUID,
+   let installation = profile["installationScope"] as? String, id(installation),
+   let encodedPoint = profile["publicKeyX963SHA256"] as? String, sha(encodedPoint),
+   x963Point.count == 65, x963Point.first == 0x04, hash(Data(x963Point)) == encodedPoint,
+   hashString(profile["clientCertificateSHA256"]) == certificateSHA256, sha(certificateSHA256),
+   let enrollmentExpiresAt = integer(profile["enrollmentExpiresAt"]), enrollmentExpiresAt > generatedAt,
+   certificateNotAfter > generatedAt, sha(provisioningEvidenceSHA256),
+   cache["publicId"] as? String == "2XS4FGGP",
+   let permissionReference = cache["permissionReference"] as? String, permissionReference == "OWNER-DEVICE-CACHE-SECTION1-20261119",
+   let permissionSHA = hashString(cache["signedPermissionPayloadSHA256"]),
+   let sequence = integer(cache["providerAcquisitionSequence"]), sequence >= 0,
+   let normalizedSHA = hashString(cache["normalizedCacheSHA256"]),
+   let fetchedAt = integer(cache["originalFetchedAt"]), fetchedAt >= 0,
+   fetchedAt <= Int64.max - year,
+   let expiresAt = integer(cache["originalExpiresAt"]), expiresAt == fetchedAt + year, expiresAt > generatedAt else { throw Failure.closed }
+  let fields = ["memberUUID", "installationScope", "devicePublicKeyX963Base64", "devicePublicKeySHA256", "clientCertificateSHA256", "certificateNotAfter", "enrollmentExpiresAt", "provisioningEvidenceSHA256", "publicId", "permissionReference", "signedPermissionPayloadSHA256", "providerAcquisitionSequence", "normalizedCacheSHA256", "originalFetchedAt", "originalExpiresAt"]
+  return [
+   "schemaVersion": "soulgolf.owner-device-enrollment-export.v1",
+   "environment": "development-owner-field-test",
+   "generatedAt": generatedAt,
+   "fieldStatus": Dictionary(uniqueKeysWithValues: fields.map { ($0, "verified") }),
+   "memberUUID": ownerUUID,
+   "installationScope": installation,
+   "devicePublicKeyX963Base64": x963Point.base64EncodedString(),
+   "devicePublicKeySHA256": encodedPoint,
+   "clientCertificateSHA256": certificateSHA256,
+   "certificateNotAfter": certificateNotAfter,
+   "enrollmentExpiresAt": enrollmentExpiresAt,
+   "provisioningEvidenceSHA256": provisioningEvidenceSHA256,
+   "publicId": "2XS4FGGP",
+   "permissionReference": permissionReference,
+   "signedPermissionPayloadSHA256": permissionSHA,
+   "providerAcquisitionSequence": sequence,
+   "normalizedCacheSHA256": normalizedSHA,
+   "originalFetchedAt": fetchedAt,
+   "originalExpiresAt": expiresAt,
+  ]
+ }
+#endif
  private let ca: SecCertificate, member: String, installation: String, directory: URL, service: String
  private static let sharedMutex = NSRecursiveLock()
  private let mutex = SoulGolfDeviceCourseCache.sharedMutex
@@ -185,6 +230,35 @@ final class SoulGolfDeviceCourseCache {
    r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 16_777_216 else { throw Failure.closed }
   return stored
  }
+#if SOULGOLF_OWNER_FIELD_TEST
+ // Read-only, allow-listed metadata for the owner enrollment export. The
+ // encrypted course body is opened only to verify its digest; it is never
+ // returned from this method.
+ func ownerEnrollmentReceiptMetadata(now: Int64) throws -> [String: Any] {
+  mutex.lock(); defer { mutex.unlock() }
+  guard !locked, let stored = try cloudStored("2XS4FGGP") else { throw Failure.closed }
+  let p = try permission(stored.permission)
+  let a = try acquisition(stored.acquisition, permission: p, signedPermission: stored.permission, normalized: stored.normalized)
+  let record = stored.record
+  guard p.publicId == "2XS4FGGP", p.memberScope == member, p.installationScope == installation,
+   a.publicId == record.publicId, a.memberScope == member, a.installationScope == installation,
+   a.fetchedAt == record.fetchedAt, a.expiresAt == record.expiresAt,
+   a.providerUpdateSequence == record.providerUpdateSequence,
+   record.normalizedSHA256 == Self.hash(stored.normalized),
+   record.fetchedAt <= Int64.max - Self.year,
+   record.expiresAt == record.fetchedAt + Self.year, record.expiresAt > now else { throw Failure.closed }
+  let permissionBytes = Data(base64Encoded: stored.permission.payloadBase64)!
+  return [
+   "publicId": "2XS4FGGP",
+   "permissionReference": p.ownerEvidenceRef,
+   "signedPermissionPayloadSHA256": Self.hash(permissionBytes),
+   "providerAcquisitionSequence": a.providerUpdateSequence,
+   "normalizedCacheSHA256": record.normalizedSHA256,
+   "originalFetchedAt": record.fetchedAt,
+   "originalExpiresAt": record.expiresAt,
+  ]
+ }
+#endif
  private func verify<T: Decodable>(_ signed: Signed, _: T.Type) throws -> T {
   guard signed.algorithm == "ECDSA-SHA256", signed.payloadBase64.count <= 32768, signed.signatureBase64.count <= 256,
    let data = Data(base64Encoded: signed.payloadBase64), data.count <= 16384, let signature = Data(base64Encoded: signed.signatureBase64),

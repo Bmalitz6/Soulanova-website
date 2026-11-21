@@ -6,6 +6,10 @@
 	<string>$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)</string>
 	<key>SoulGolfCacheAccessSignerEnvironment</key>
 	<string>$(SOULGOLF_CACHE_SIGNER_ENV)</string>
+	<key>SoulGolfDevelopmentProjectRef</key>
+	<string>$(SOULGOLF_DEVELOPMENT_PROJECT_REF)</string>
+	<key>SoulGolfFieldOwnerUUID</key>
+	<string>$(SOULGOLF_FIELD_OWNER_UUID)</string>
 	<key>SoulGolfCacheAccessSignerPins</key>
 	<array>
 		<dict>

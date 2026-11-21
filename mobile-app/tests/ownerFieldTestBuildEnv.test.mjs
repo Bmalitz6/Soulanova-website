@@ -48,16 +48,20 @@ test('owner build does not accept inherited Production settings over a missing D
 test('Development Release archive accepts only the approved public signer identity and injects owner-field compiler marker', () => {
   const pin = parseApprovedDevelopmentSignerPin(pinText);
   assert.equal(pin.keyId, APPROVED_DEV_SIGNER_KEY_ID);
-  const settings = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText);
+  const settings = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID);
   assert.ok(settings.includes('SOULGOLF_CACHE_SIGNER_ENV=development-owner-field-test'));
   assert.ok(settings.includes('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST'));
   assert.ok(settings.some(value => value.startsWith('SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963=')));
+  assert.ok(settings.includes(`SOULGOLF_DEVELOPMENT_PROJECT_REF=${DEV_PROJECT_REF}`));
+  assert.ok(settings.includes(`SOULGOLF_FIELD_OWNER_UUID=${valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID}`));
+  assert.ok(settings.includes('GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1'));
 });
 
 test('Development signer settings reject wrong key, malformed public point, and non-archive or non-Release commands', () => {
   assert.throws(() => parseApprovedDevelopmentSignerPin(pinText.replace(APPROVED_DEV_SIGNER_KEY_ID, '0'.repeat(64))), /does not match/);
   assert.throws(() => parseApprovedDevelopmentSignerPin(pinText.replace('BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow=', 'AQ==')), /65-byte/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'build'], pinText), /only for an explicit mobileapp Xcode Release archive/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Debug', '-scheme', 'mobileapp', 'archive'], pinText), /only for an explicit mobileapp Xcode Release archive/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'other-app', 'archive'], pinText), /only for an explicit mobileapp Xcode Release archive/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'build'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID), /only for an explicit mobileapp Xcode Release archive/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Debug', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID), /only for an explicit mobileapp Xcode Release archive/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'other-app', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID), /only for an explicit mobileapp Xcode Release archive/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, 'not-a-uuid'), /verified Development owner UUID/);
 });

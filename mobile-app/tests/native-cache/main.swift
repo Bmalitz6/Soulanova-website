@@ -82,6 +82,27 @@ let (cloudCache,_,sourceHash,stonyHash,stonyFetched,stonyExpiry)=try cloudFixtur
 let cloudAllow=try signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry))
 try check(try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:cloudAllow,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"CLOUD_ALLOW")
 let cloudRead=try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+#if SOULGOLF_OWNER_FIELD_TEST
+let receiptMetadata=try cloudCache.ownerEnrollmentReceiptMetadata(now:now)
+let ownerUUID="71b11ff0-98a1-4150-8635-af480f17a307",exportKey=P256.Signing.PrivateKey(),exportPoint=exportKey.publicKey.x963Representation
+let exportProfile:[String:Any] = ["memberScope":ownerUUID,"installationScope":device,"publicKeyX963SHA256":sha(exportPoint),"clientCertificateSHA256":h,"enrollmentExpiresAt":now+30_000,"unrelatedPrivateKeyLabel":"MUST_NOT_EXPORT"]
+let exportPayload=try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)
+let allowedExportKeys:Set<String>=["schemaVersion","environment","generatedAt","fieldStatus","memberUUID","installationScope","devicePublicKeyX963Base64","devicePublicKeySHA256","clientCertificateSHA256","certificateNotAfter","enrollmentExpiresAt","provisioningEvidenceSHA256","publicId","permissionReference","signedPermissionPayloadSHA256","providerAcquisitionSequence","normalizedCacheSHA256","originalFetchedAt","originalExpiresAt"]
+try check(Set(exportPayload.keys)==allowedExportKeys,"EXPORT_ALLOWLIST_EXACT")
+let exportJSON=String(data:try JSONSerialization.data(withJSONObject:exportPayload,options:[.sortedKeys]),encoding:.utf8)!
+try check(!exportJSON.contains("MUST_NOT_EXPORT") && !exportJSON.contains("STONY SYNTHETIC") && !exportJSON.contains("accessToken") && !exportJSON.contains("privateKey"),"EXPORT_FORBIDDEN_FIELDS_ABSENT")
+try check((exportPayload["fieldStatus"] as? [String:String])?.values.allSatisfy{$0=="verified"}==true,"EXPORT_STATUS_VERIFIED")
+try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:"a1b2c3d4-e5f6-4789-8123-123456789abc",profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)}
+var missingProfile=exportProfile;missingProfile.removeValue(forKey:"memberScope")
+try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:missingProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)}
+var mismatchedProfile=exportProfile;mismatchedProfile["clientCertificateSHA256"]=String(repeating:"c",count:64)
+try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:mismatchedProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)}
+var missingCache=receiptMetadata;missingCache.removeValue(forKey:"signedPermissionPayloadSHA256")
+try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:missingCache,generatedAt:now)}
+var alteredCache=receiptMetadata;alteredCache["originalExpiresAt"]=stonyFetched+SoulGolfDeviceCourseCache.year-1
+try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:alteredCache,generatedAt:now)}
+try check(try cloudCache.ownerEnrollmentReceiptMetadata(now:now)["normalizedCacheSHA256"] as? String==stonyHash,"EXPORT_READ_ONLY_CACHE_REMAINS_VALID")
+#endif
 try check(cloudRead?.record.fetchedAt==stonyFetched && cloudRead?.record.expiresAt==stonyExpiry && cloudRead?.accessValidUntil==now+2_592_000_000,"CLOUD_ALLOW_BINDINGS")
 now+=1000
 try check(try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)?.record.expiresAt==stonyExpiry,"CLOUD_OFFLINE_LEASE")

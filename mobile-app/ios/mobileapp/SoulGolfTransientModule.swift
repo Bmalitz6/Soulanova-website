@@ -1,5 +1,8 @@
 import Foundation
 import React
+#if canImport(UIKit)
+import UIKit
+#endif
 #if canImport(GoogleMaps)
 import GoogleMaps
 #endif
@@ -35,6 +38,42 @@ final class SoulGolfTransientModule: NSObject {
         let publishableKey=config["publishableKey"] as? String ?? ""
         deviceCache.open(member:member,token:token,publicId:id,apiKey:publishableKey){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_CACHE_SUSPENDED","Saved course access could not be verified. No download was made.",nil)}}
     }
+#if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
+    @objc func deviceCacheExportOwnerMetadata(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,
+              let accessToken=config["accessToken"] as? String,
+              let publishableKey=config["publishableKey"] as? String else{reject("GOLF_METADATA_EXPORT_CLOSED","Verified owner metadata export unavailable.",nil);return}
+        deviceCache.ownerEnrollmentExportData(accessToken:accessToken,publishableKey:publishableKey){[weak self] result in
+            guard let self else{reject("GOLF_METADATA_EXPORT_CLOSED","Verified owner metadata export unavailable.",nil);return}
+            switch result {
+            case .failure: reject("GOLF_METADATA_EXPORT_CLOSED","Owner identity or Stony Ford receipt could not be verified. No file was created.",nil)
+            case .success(let data): DispatchQueue.main.async {
+                guard self.ownerFieldTestCacheEnabled,UIApplication.shared.applicationState == .active,
+                      let presenter=self.ownerMetadataPresenter(),data.count<=8192 else{reject("GOLF_METADATA_EXPORT_CLOSED","Verified owner metadata export unavailable.",nil);return}
+                let url=FileManager.default.temporaryDirectory.appendingPathComponent("Soulanova-Stony-Ford-owner-metadata-"+UUID().uuidString+".json")
+                do {
+                    try data.write(to:url,options:[.atomic,.completeFileProtection])
+                    try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path)
+                    var values=URLResourceValues();values.isExcludedFromBackup=true;try url.setResourceValues(values)
+                    let sheet=UIActivityViewController(activityItems:[url],applicationActivities:nil)
+                    sheet.excludedActivityTypes=[.postToFacebook,.postToTwitter,.message,.mail,.print,.copyToPasteboard,.assignToContact,.saveToCameraRoll,.addToReadingList]
+                    sheet.completionWithItemsHandler={_,completed,_,_ in
+                        try? FileManager.default.removeItem(at:url)
+                        if completed {resolve(["status":"exported"])} else {reject("GOLF_METADATA_EXPORT_CANCELLED","Export cancelled; temporary file removed.",nil)}
+                    }
+                    sheet.popoverPresentationController?.sourceView=presenter.view
+                    presenter.present(sheet,animated:true)
+                } catch { try? FileManager.default.removeItem(at:url);reject("GOLF_METADATA_EXPORT_CLOSED","Secure local export could not be prepared.",nil) }
+            }
+            }
+        }
+    }
+    private func ownerMetadataPresenter()->UIViewController?{
+        var controller=UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.flatMap{$0.windows}.first{$0.isKeyWindow}?.rootViewController
+        while let next=controller?.presentedViewController{controller=next}
+        return controller
+    }
+#endif
     @objc func deviceCacheWatchBinding(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         #if DEBUG
         guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let id=config["publicId"] as? String,let hole=config["holeNumber"] as? Int,let round=config["roundId"] as? String,let sequence=config["sequence"] as? Int else{reject("GOLF_WATCH_BINDING_CLOSED","Watch source binding unavailable",nil);return}

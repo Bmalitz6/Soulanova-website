@@ -78,6 +78,9 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  private var cloudTransport:CloudTransport?
  private var cloudMode=false
  private var cloudGeneration=0
+#if SOULGOLF_OWNER_FIELD_TEST
+ private var signedProfile: Any?
+#endif
  private var proofUntil: Int64 = 0, generation = 0, loadedMember = ""
  private var observers:[NSObjectProtocol]=[]
  override init(){super.init()
@@ -87,6 +90,71 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  }
  deinit{for observer in observers{NotificationCenter.default.removeObserver(observer)};task?.cancel();session?.invalidateAndCancel()}
  private func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+#if SOULGOLF_OWNER_FIELD_TEST
+ private final class AuthNoRedirectDelegate: NSObject, URLSessionTaskDelegate {
+  func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+ }
+ func ownerEnrollmentExportData(accessToken: String, publishableKey: String, completion: @escaping (Result<Data, Error>) -> Void) {
+  let project = "rhkaerduobytsmezllpe"
+  guard Bundle.main.object(forInfoDictionaryKey: "SoulGolfDevelopmentProjectRef") as? String == project,
+   Bundle.main.object(forInfoDictionaryKey: "SoulGolfCacheAccessSignerEnvironment") as? String == "development-owner-field-test",
+   let ownerUUID = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+   UUID(uuidString: ownerUUID) != nil,
+   accessToken.utf8.count <= 16384, !accessToken.isEmpty, !accessToken.contains("\r"), !accessToken.contains("\n"),
+   publishableKey.utf8.count <= 512, !publishableKey.isEmpty, !publishableKey.contains("\r"), !publishableKey.contains("\n") else { completion(.failure(Failure.closed)); return }
+  #if canImport(UIKit)
+  guard UIApplication.shared.applicationState == .active else { completion(.failure(Failure.closed)); return }
+  #endif
+  guard let endpoint = URL(string: "https://\(project).supabase.co/auth/v1/user") else { completion(.failure(Failure.closed)); return }
+  var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 15)
+  request.httpMethod = "GET"; request.setValue(publishableKey, forHTTPHeaderField: "apikey"); request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization")
+  request.setValue("application/json", forHTTPHeaderField: "Accept"); request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+  let configuration = URLSessionConfiguration.ephemeral; configuration.urlCache = nil; configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil; configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+  let delegate = AuthNoRedirectDelegate(), session = URLSession(configuration: configuration, delegate: delegate, delegateQueue: nil)
+  let task = session.dataTask(with: request) { [weak self] data, response, error in
+   defer { session.finishTasksAndInvalidate() }
+   guard let self, error == nil, let http = response as? HTTPURLResponse, http.statusCode == 200,
+    http.url?.absoluteString == endpoint.absoluteString, let data, data.count <= 8192,
+    let auth = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+    let authenticatedMember = auth["id"] as? String, authenticatedMember == ownerUUID,
+    UUID(uuidString: authenticatedMember) != nil, auth["is_anonymous"] as? Bool == false else { completion(.failure(Failure.closed)); return }
+   self.lock.lock(); defer { self.lock.unlock() }
+   do {
+    try self.load(authenticatedMember)
+    guard self.loadedMember == authenticatedMember, self.profile["memberScope"] as? String == authenticatedMember,
+     let cache = self.cache, let identity = self.identity, let signedProfile = self.signedProfile as? [String: Any],
+     let pointHash = self.profile["publicKeyX963SHA256"] as? String,
+     let enrollmentExpiry = (self.profile["enrollmentExpiresAt"] as? NSNumber)?.int64Value,
+     let certificateExpectedHash = self.profile["clientCertificateSHA256"] as? String,
+     self.profile["developmentProjectRef"] as? String == project else { throw Failure.closed }
+    var certificate: SecCertificate?
+    guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate else { throw Failure.closed }
+    let certificateDER = SecCertificateCopyData(certificate) as Data
+    let certificateHash = self.hash(certificateDER)
+    guard certificateHash == certificateExpectedHash,
+     let certificateKey = SecCertificateCopyKey(certificate),
+     let point = SecKeyCopyExternalRepresentation(certificateKey, nil) as Data?,
+     point.count == 65, point.first == 0x04, self.hash(point) == pointHash,
+     let certificateValues = SecCertificateCopyValues(certificate, [kSecOIDX509V1ValidityNotAfter] as CFArray, nil) as? [CFString: Any],
+     let notAfterContainer = certificateValues[kSecOIDX509V1ValidityNotAfter] as? [String: Any],
+     let notAfter = notAfterContainer["value"] as? Date else { throw Failure.closed }
+    let now = Int64(Date().timeIntervalSince1970 * 1000), notAfterMS = Int64(notAfter.timeIntervalSince1970 * 1000)
+    guard enrollmentExpiry > now, notAfterMS > now,
+     let envelope = try? JSONSerialization.data(withJSONObject: signedProfile, options: [.sortedKeys]) else { throw Failure.closed }
+    let evidenceHash = self.hash(envelope)
+    let receipt = try cache.ownerEnrollmentReceiptMetadata(now: now)
+    let payload = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID: authenticatedMember,
+     profile: self.profile, x963Point: point, certificateSHA256: certificateHash,
+     certificateNotAfter: notAfterMS, provisioningEvidenceSHA256: evidenceHash,
+     cache: receipt, generatedAt: now)
+    let output = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
+    guard output.count <= 8192 else { throw Failure.closed }
+    completion(.success(output))
+   } catch { completion(.failure(Failure.closed)) }
+  }
+  task.resume()
+ }
+#endif
  private func load(_ member: String) throws {
   guard member.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
   if loadedMember == member, cache != nil { return }
@@ -112,6 +180,9 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   guard let selected else { throw Failure.closed }
   let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfDeviceCourseCache", isDirectory: true)
   cache = try SoulGolfDeviceCourseCache(ca: ca, member: member, installation: install, directory: root, keychainService: "com.soulanova.golf.device-course-cache.v1")
+#if SOULGOLF_OWNER_FIELD_TEST
+  signedProfile = signed
+#endif
   profile = p; anchor = ca; identity = selected; loadedMember = member
  }
  private func signed<T: Decodable>(_ value: Any, _: T.Type) throws -> T { try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: value)) }
@@ -210,7 +281,11 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   } else { guard let proof=signedAccess else{throw Failure.closed};try cache.select(publicId:publicId,access:proof,selection:value) }
  }
  func clear() {
-  lock.lock(); defer { lock.unlock() }; generation += 1;cloudGeneration+=1;cloudTransport?.cancel();cloudTransport=nil; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil;cloudMode=false; proofUntil = 0; profile = [:]; identity = nil; anchor = nil
+  lock.lock(); defer { lock.unlock() }; generation += 1;cloudGeneration+=1;cloudTransport?.cancel();cloudTransport=nil; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil;cloudMode=false; proofUntil = 0; profile = [:];
+#if SOULGOLF_OWNER_FIELD_TEST
+  signedProfile = nil
+#endif
+  identity = nil; anchor = nil
   let done = finish; finish = nil; task?.cancel(); task = nil; session?.invalidateAndCancel(); session = nil; bytes.removeAll(keepingCapacity: false); done?(.failure(Failure.closed))
  }
  private func complete(_ result: Result<[String: Any], Error>) { let done = finish; finish = nil; task = nil; session?.finishTasksAndInvalidate(); session = nil; bytes.removeAll(keepingCapacity: false); done?(result) }
