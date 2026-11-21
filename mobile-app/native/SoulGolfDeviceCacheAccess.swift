@@ -251,7 +251,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   expectedMember=member;expectedCourse="2XS4FGGP";cloudMode=true;cloudTransport=transport;transport.start()
  }
  func watchBinding(member:String,token:String,publicId:String,hole:Int,roundId:String,sequence:Int,completion:@escaping(Result<[String:Any],Error>)->Void){
-  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? Bool == true else{completion(.failure(Failure.closed));return}
+  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? String == "YES", publicId != "2XS4FGGP" else{completion(.failure(Failure.closed));return}
   // A fresh authenticated access request proves the current member; a historical saved access hit is insufficient.
   open(member:member,token:token,publicId:publicId,forceRefresh:true){[weak self] result in
    guard let self else{completion(.failure(Failure.closed));return};self.lock.lock();defer{self.lock.unlock()}

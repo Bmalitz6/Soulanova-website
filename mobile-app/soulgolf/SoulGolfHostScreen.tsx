@@ -139,7 +139,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     void (async () => {
       try {
         await link.boundary.verify(); if (!active) return;
-        nav = createGolfNavigation({ initialView: 'home',developmentEnabled:()=>canOpenGolfDevelopment(ownerContextRef.current?.(),__DEV__,process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'||process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true'), auth: link.boundary, gps, permission, privateBetaEnabled: () => active && currentMemberId() === memberId, resetCanonicalState() {}, onExit: () => { active = false;delivered.clear('host-exit'); visibleSource = 'none'; clearWatch(); onBack(); } });
+        nav = createGolfNavigation({ initialView: 'home',developmentEnabled:()=>canOpenGolfDevelopment(ownerContextRef.current?.(),__DEV__||ownerFieldTestEnabled,ownerFieldTestEnabled||process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'||process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true'), auth: link.boundary, gps, permission, privateBetaEnabled: () => active && currentMemberId() === memberId, resetCanonicalState() {}, onExit: () => { active = false;delivered.clear('host-exit'); visibleSource = 'none'; clearWatch(); onBack(); } });
         let previousView=nav.getSnapshot().view;
         stopNavigation = nav.subscribe(() => {const view=nav!.getSnapshot().view;if(['nearby','courses'].includes(previousView)&&!['nearby','courses'].includes(view))memberCourseRef.current?.leave();if(view!=='courses'||previousView==='development')clearWatch();previousView=view;});
         await nav.verify(); if (!active || !link.boundary.isCurrent()) return;
@@ -163,14 +163,19 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const sendDelivered=async(group:DeliveredGroup,hole:number,courseId?:string|number,teeId?:string|number,isCurrentScope?:()=>boolean):Promise<WatchDeliveryResult>=>{
     if(!runtime)return{accepted:false,reason:'member-or-lifecycle-changed'};
     try{const context=ownerContextRef.current?.();const scopeValid=isCurrentScope?isCurrentScope():delivered.getSnapshot()?.group===group;
-      if(!scopeValid||!runtime.auth.isCurrent()||AppState.currentState!=='active'||!['development','courses'].includes(runtime.nav.getSnapshot().view)||!context||!canOpenGolfOwnerPreview(context))return{accepted:false,reason:'member-or-lifecycle-changed'};
+      if(!scopeValid||!runtime.auth.isCurrent()||AppState.currentState!=='active'||!['development','courses','rounds'].includes(runtime.nav.getSnapshot().view)||!context||!canOpenGolfOwnerPreview(context))return{accepted:false,reason:'member-or-lifecycle-changed'};
       if(group.sourceClass==='STRACKA_INTERNAL'&&(courseId===undefined||teeId===undefined||!delivered.accept(group,{courseId,teeId,hole})))return{accepted:false,reason:'round-expired'};
       // The receipt was already authenticated/validated by Status. Publish before Watch I/O so navigation cannot discard it.
       const metadata=preparePermittedWatchMetadata(group,hole,courseId,teeId);if(!metadata)return{accepted:false,reason:'selection-unavailable'};
       const activePhoneRound=phoneRoundIdentity?.memberId===memberId?phoneRoundIdentity:null;
       const sameActiveSelection=!!activePhoneRound&&activePhoneRound.publicId===group.publicId&&String(activePhoneRound.courseId)===String(courseId)&&String(activePhoneRound.teeId)===String(teeId);
       if(activePhoneRound&&!sameActiveSelection)return{accepted:false,reason:'round-selection-mismatch'};
-      const roundId=sameActiveSelection?activePhoneRound!.roundId:permittedCourseRoundId(group.publicId,group.expiresAt);
+      // Real signed course packets must be bound to the phone's persisted scoring round.
+      // A derived course/expiry ID is not a phone round and Watch score events would fail
+      // the phone's encrypted member-bound round lookup.
+      if(group.sourceClass==='STRACKA_INTERNAL'&&!sameActiveSelection)return{accepted:false,reason:'round-not-active'};
+      const roundId=sameActiveSelection?activePhoneRound!.roundId:group.sourceClass==='STRACKA_INTERNAL'?null:permittedCourseRoundId(group.publicId,group.expiresAt);
+      if(!roundId)return{accepted:false,reason:'round-not-active'};
       if(roundId)setActiveRound({memberId,value:{courseName:metadata.courseName,hole:metadata.hole,par:metadata.par,source:metadata.sourceClass==='STRACKA_INTERNAL'?'STRACKA reference':'SIMULATED',roundId}});
       const request=courseId===undefined||teeId===undefined?null:delivered.watchStart({courseId,teeId,hole});let attemptOpen=true;
       const result=await boundedWatchReply(async()=>{
@@ -181,7 +186,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
           if(!supabase||courseId===undefined||teeId===undefined)return{accepted:false,reason:'derived-watch-unavailable'};
           const sessionResult=await supabase.auth.getSession(),session=sessionResult.data.session;
           if(sessionResult.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId)return{accepted:false,reason:'member-or-lifecycle-changed'};
-          const delivery=await sendPermittedDerivedWatchHole({memberId,accessToken:session.access_token,group,courseId,teeId,hole,roundId:roundId??undefined,isCurrent:stillCurrent});
+          const delivery=await sendPermittedDerivedWatchHole({memberId,accessToken:session.access_token,group,courseId,teeId,hole,roundId,isCurrent:stillCurrent});
           await runtime.auth.verify();
           return delivery;
         }
@@ -190,6 +195,20 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       if(request!==null)delivered.watchComplete(request,result);return result;
     }catch{if(delivered.getSnapshot()?.group===group)delivered.clear('auth-invalidated');return{accepted:false,reason:'member-or-lifecycle-changed'};}
   };
+  const sendDeliveredRef=useRef<typeof sendDelivered|null>(null);
+  // Keep the effect-only auto-handoff callback current without restarting the effect for each render.
+  useEffect(()=>{sendDeliveredRef.current=sendDelivered;});
+  const lastWatchRoundHandoff=useRef<string|null>(null);
+  useEffect(()=>{
+    const identity=phoneRoundIdentity,receipt=received;
+    if(!identity||identity.memberId!==memberId||!receipt||identity.publicId!==receipt.group.publicId||
+       String(identity.courseId)!==String(receipt.selection.courseId)||String(identity.teeId)!==String(receipt.selection.teeId)||
+       currentMemberId()!==memberId||!runtime?.auth.isCurrent())return;
+    const key=`${identity.roundId}:${identity.hole}:${receipt.group.expiresAt}`;
+    if(lastWatchRoundHandoff.current===key)return;
+    lastWatchRoundHandoff.current=key;
+    void sendDeliveredRef.current?.(receipt.group,identity.hole,identity.courseId,identity.teeId,()=>currentMemberId()===memberId&&phoneRoundIdentity?.roundId===identity.roundId);
+  },[phoneRoundIdentity,received,memberId,currentMemberId,runtime]);
   const watchConnectionStatus=useCallback(async()=>{const v=await readPermittedWatchConnection();return v.ready?'Watch reachable; no new hole has been sent.':permittedWatchFeedback({accepted:false,reason:v.reason});},[]);
   const outlineHost=useMemo<GPSHost>(()=>({
     visibility:()=>AppState.currentState==='active'?'active':AppState.currentState==='inactive'?'inactive':AppState.currentState==='background'?'background':'unknown',
@@ -225,7 +244,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     void refresh();return()=>{active=false;subscription.remove();};
   },[memberId,currentMemberId,runtime,summary?.roundId]);
   const layoutOwner=ownerContext?.(),ownerLayoutsAllowed=(__DEV__||process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST==='true')&&!!layoutOwner&&canOpenGolfOwnerPreview(layoutOwner)&&runtime?.auth.isCurrent()===true&&currentMemberId()===memberId;
-  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas, padding: spacing.sm }}>{runtime ? <SoulGolfBetaNavigator controller={runtime.nav} developmentAvailable={canOpenGolfDevelopment(ownerContext?.(),__DEV__,process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'||process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true')} bagPersistenceVerified={bagState.confirmedSave} syntheticOnly privateBetaAvailable onExit={onBack} renderers={{
+  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas, padding: spacing.sm }}>{runtime ? <SoulGolfBetaNavigator controller={runtime.nav} developmentAvailable={canOpenGolfDevelopment(ownerContext?.(),__DEV__||ownerFieldTestEnabled,ownerFieldTestEnabled||process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'||process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true')} bagPersistenceVerified={bagState.confirmedSave} syntheticOnly privateBetaAvailable onExit={onBack} renderers={{
     Clubhouse: props => <SoulGolfClubhouse {...props} activeRound={summary}/>,
     Header: () => <SoulGolfPhotographicHeader/>,
     CourseExplorer: () => <DeliveredCourseExplorer onBack={()=>{void runtime.nav.back();}} key={received?.group.expiresAt??'no-receipt'} received={received} diagnostic={diagnostic} onViewMounted={markView} onGeometryLayout={markMap} onHole={(h,c,t)=>received?sendDelivered(received.group,h,c,t):Promise.resolve({accepted:false,reason:'round-expired'})} onEnd={endDelivered} memberPresentation memberSearch={memberCourses?<MemberCoursesScreen targetMemberScope={memberId} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} onBack={()=>{void runtime.nav.back();}}/>:<Text>Preparing course search…</Text>} onStatus={()=>{void runtime.nav.open('development');}} preview={<SoulGolfCourseSelection onBack={()=>{void runtime.nav.back();}} onEndRound={endDelivered} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>}/>,

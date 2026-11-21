@@ -4,6 +4,8 @@
 <dict>
 	<key>SoulGolfNativeIntegrationCommit</key>
 	<string>$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)</string>
+	<key>SoulGolfDerivedWatchEnabled</key>
+	<string>$(SOULGOLF_DERIVED_WATCH_ENABLED)</string>
 	<key>SoulGolfCacheAccessSignerEnvironment</key>
 	<string>$(SOULGOLF_CACHE_SIGNER_ENV)</string>
 	<key>SoulGolfDevelopmentProjectRef</key>

@@ -506,7 +506,7 @@ struct SoulWalkWatchView: View {
 
     var body: some View {
         Group {
-            #if DEBUG
+            #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
             if !restoredWalkingState {
                 ProgressView("Restoring watch state…")
             } else if GolfWatchLanding.showGolf(restored: restoredWalkingState, requested: showingGolf, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) {
@@ -551,7 +551,7 @@ struct SoulWalkWatchView: View {
                         if let attribution = display.round?.attribution { Text(attribution).font(.caption2) }
                         if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors · ODbL. Virtual start, not phone GPS. Not surveyed.").font(.caption2) }
                         else if display.source == "SYNTHETIC" { Text("Fictional demo data only; not live course yardages.").font(.caption2) }
-                        else { Text("Choose a course on your iPhone. No course data received.").font(.caption2) }
+                        else { Text("No authorized course received. Select an available course on your iPhone.").font(.caption2) }
                         Button("Done") { showingGolfDetails = false }
                     }.padding(10) }
                 }
@@ -566,7 +566,7 @@ struct SoulWalkWatchView: View {
             } else {
         ScrollView {
             VStack(spacing: 10) {
-                #if DEBUG
+                #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
                 if workout.state == .ready || workout.state == .completed {
                     Button("SoulGolf · Beta") { showingGolf = true }.accessibilityHint("Read-only Golf dashboard; does not start a workout")
                 }
@@ -712,7 +712,7 @@ struct GolfWatchDashboardContent: View {
                 } else {
                     Image(systemName: "flag.circle").font(.system(size: 30, weight: .light)).foregroundStyle(accent)
                     Text(display.roundActive ? "Round active" : "Ready for your round").font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center)
-                    Text(display.roundActive ? "Permitted details expired. End Round on iPhone; no automatic redownload." : "Choose a course on your iPhone.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(display.roundActive ? "Permitted details expired. End Round on iPhone; no automatic redownload." : "No authorized course received. Select an available course on your iPhone.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     if display.hasObservation { Text(display.statusLabel).font(.system(size: 10)).foregroundStyle(.orange) }
                 }
                 SoulWatchModePicker(golfSelected:true,onGolf:{},onWalk:onSoulWalk)
@@ -790,7 +790,7 @@ struct SoulWalkReadyContent: View {
                 Text("Ready to walk?").font(.system(size: 20, weight: .semibold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
                 Text("Move at your own pace.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 SoulWatchAction(title:"Start Walk",symbol:"figure.walk",tint:accent,onPress:onStart)
-                #if DEBUG
+                #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
                 SoulWatchModePicker(golfSelected:false,onGolf:onGolf,onWalk:{})
                 #endif
             }.padding(.horizontal, 10).padding(.bottom, 8)

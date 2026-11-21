@@ -33,7 +33,16 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/soulgolf/touchTarget/memberBagCloud.ts',
     'mobile-app/soulgolf/touchTarget/persistentMemberBag.ts',
     'mobile-app/soulgolf/permittedWatchRound.ts',
+    'mobile-app/soulgolf/watchFeedback.ts',
     'mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift',
+    'mobile-app/ios/mobileapp/SoulGolfTransientModule.swift',
+    'mobile-app/native/SoulGolfDeviceCacheAccess.swift',
+    'mobile-app/tools/owner-field-test-build-env.mjs',
+    'mobile-app/tests/soulgolfWatchFieldNavigation.test.mjs',
+    'mobile-app/tests/ownerFieldTestBuildEnv.test.mjs',
+    'mobile-app/tests/realGeometryVerification.test.mjs',
+    'watchos/SoulWalkWatchView.swift',
+    'watchos/SoulWalkWatchConnectivity.swift',
   ]);
   for(const item of [...m.packageFiles,...m.testArtifacts]){
     if(allowedDevelopmentChanges.has(item.path)) continue;
@@ -63,7 +72,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   const watchPin=[...m.packageFiles,...m.testArtifacts].find(item=>item.path===watchFile);
   assert.ok(watchPin);
   assert.equal(createHash('sha256').update(watchAtHead).digest('hex'),watchPin.sha256,'the committed Watch baseline remains pinned');
-  const watchWithoutSession5Addition=watchCurrent.replace(/^type DerivedWatchBridge=.*\n/m,'').replace(/export function permittedCourseRoundId[\s\S]*?(?=\/\/ Extract synchronously)/,'').replace(/\/\/ Real provider outlines use[\s\S]*?(?=\/\/ Read-only existing bridge diagnostics)/,'');
+  const watchWithoutSession5Addition=watchCurrent.replace(/^import \{ownerFieldTestEnabled\} from '\.\/ownerFieldTest';\n/m,'').replace(/^type DerivedWatchBridge=.*\n/m,'').replace(/export function permittedCourseRoundId[\s\S]*?(?=\/\/ Extract synchronously)/,'').replace(/\/\/ Real provider outlines use[\s\S]*?(?=\/\/ Read-only existing bridge diagnostics)/,'').replace("if(!(__DEV__||ownerFieldTestEnabled)||Platform.OS!=='ios')return{ready:false,reason:'development-only'};","if(!__DEV__||Platform.OS!=='ios')return{ready:false,reason:'development-only'};");
   assert.equal(watchWithoutSession5Addition,watchAtHead,'concurrent Watch addition is the only uncommitted Watch delta');
   assert.match(watchCurrent,/sendPermittedDerivedWatchHole/);
   assert.doesNotMatch(watchCurrent,/Club\[\]/,'the in-progress Watch extension has not yet integrated saved Golf Bag clubs');
@@ -81,6 +90,11 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   assert.equal(bag.sha256,'482bfd42d0f6925704786b3d3b9e692c0c4ccee1b175b36d9ccbb10158b6733d','upstream canonical Bag source pin is preserved');
   assert.equal(bag.integratedSha256,digest('mobile-app/soulgolf/canonical/src/components/Bag.tsx'),'authorized local Bag adaptation hash matches');
   assert.match(bag.adaptations[0].reason,/verified cloud readback/);
+
+  const cacheAccessPath='mobile-app/native/SoulGolfDeviceCacheAccess.swift';
+  const cacheAccessCurrent=fs.readFileSync(path.join(root,cacheAccessPath),'utf8');
+  const cacheAccessAtHead=execFileSync('git',['show',`HEAD:${cacheAccessPath}`],{encoding:'utf8'});
+  assert.equal(cacheAccessCurrent,cacheAccessAtHead.replace('guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? Bool == true else{completion(.failure(Failure.closed));return}', 'guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? String == "YES", publicId != "2XS4FGGP" else{completion(.failure(Failure.closed));return}'), 'V2 Stony Ford is explicitly excluded from the legacy V1 Watch proof path');
 
   assert.equal(digest('mobile-app/package-lock.json'),m.dependencyPins.lockfileSha256);
   assert.equal(digest('mobile-app/package.json'),m.dependencyPins.packageJsonSha256);

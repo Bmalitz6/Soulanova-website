@@ -76,7 +76,7 @@ final class SoulGolfTransientModule: NSObject {
     }
 #endif
     @objc func deviceCacheWatchBinding(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
-        #if DEBUG
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
         guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let id=config["publicId"] as? String,let hole=config["holeNumber"] as? Int,let round=config["roundId"] as? String,let sequence=config["sequence"] as? Int else{reject("GOLF_WATCH_BINDING_CLOSED","Watch source binding unavailable",nil);return}
         deviceCache.watchBinding(member:member,token:token,publicId:id,hole:hole,roundId:round,sequence:sequence){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_WATCH_BINDING_CLOSED","Verified paired Watch source is unavailable",nil)}}
         #else
@@ -84,13 +84,16 @@ final class SoulGolfTransientModule: NSObject {
         #endif
     }
     @objc func deviceCacheSendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
-        #if DEBUG
-        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? Bool == true,
-              config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
               let member=config["memberId"] as? String,let token=config["accessToken"] as? String,
               let publicId=config["publicId"] as? String,let hole=config["holeNumber"] as? Int,
               let round=config["roundId"] as? String,let sequence=config["sequence"] as? Int,
-              let session=WCSession.isSupported() ? WCSession.default : nil,
+              let session=WCSession.isSupported() ? WCSession.default : nil else{
+            reject("GOLF_WATCH_UNAVAILABLE","Development Watch delivery is unavailable.",nil);return
+        }
+        guard publicId != "2XS4FGGP" else{reject("GOLF_WATCH_PROTOCOL_UNAVAILABLE","Stony Ford Watch authorization requires the reviewed V2 Watch contract.",nil);return}
+        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? String == "YES",
               session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{
             reject("GOLF_WATCH_UNAVAILABLE","Paired Watch is not ready for this hole.",nil);return
         }
@@ -114,7 +117,7 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_WATCH_UNAVAILABLE","Development Watch delivery is unavailable.",nil)
         #endif
     }
-    #if DEBUG
+    #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
     private func sendWatchPacket(_ packet:Data,holeNumber:Int,session:WCSession,resolve:@escaping RCTPromiseResolveBlock,reject:@escaping RCTPromiseRejectBlock){
         guard !packet.isEmpty,packet.count<=1_650_000,session.activationState == .activated,session.isReachable else{reject("GOLF_WATCH_UNAVAILABLE","Watch connection was lost before delivery.",nil);return}
         let batch=UUID().uuidString.lowercased(),digest=SoulGolfDerivedWatchPermission.digest(packet),size=32_768,total=(packet.count+size-1)/size

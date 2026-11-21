@@ -45,7 +45,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     }
 
     private func receiveGolf(_ message: [String: Any]) -> Bool {
-        #if DEBUG
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
         if ["golf-round-v1","golf-permitted-round-v1"].contains(message["type"] as? String ?? "") {
             guard let value = GolfRoundMessage.decode(message, now: Date(), after: golfRoundRevision) else { return false }
             golfRoundRevision = value.revision; golfRound = value.round; golfReachable = WCSession.default.isReachable
