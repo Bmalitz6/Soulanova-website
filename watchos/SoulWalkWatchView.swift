@@ -520,11 +520,9 @@ struct SoulWalkWatchView: View {
             #endif
         }
         .task {
-            // Register the retained coordinator even if SwiftUI first reports
-            // inactive while this view is constructed. The later active phase
-            // starts the bounded reachability/proof retry.
+            // Register the retained coordinator before recovery or any
+            // WatchKit lifecycle callback starts the bounded retry.
             SoulWalkWatchConnectivity.shared.activate()
-            SoulWalkWatchConnectivity.shared.updateAppForeground(scenePhase == .active)
             await workout.recoverIfNeeded()
             if !GolfWatchLanding.showGolf(restored: true, requested: true, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) { showingGolf = false }
             restoredWalkingState = true
@@ -533,7 +531,15 @@ struct SoulWalkWatchView: View {
             if restoredWalkingState && state != .ready && state != .completed { showingGolf = false }
         }
         .onChange(of: scenePhase) { _, phase in
-            SoulWalkWatchConnectivity.shared.updateAppForeground(phase == .active)
+            // WatchKit's application delegate is authoritative for active and
+            // resign-active transitions. SwiftUI can report `.inactive` while
+            // the visible Watch scene is transitioning through Always On; do
+            // not let that intermediate value cancel the reachability retry.
+            if phase == .active {
+                SoulWalkWatchConnectivity.shared.updateAppForeground(true, source: "scene-phase-active")
+            } else if phase == .background {
+                SoulWalkWatchConnectivity.shared.updateAppForeground(false, source: "scene-phase-background")
+            }
         }
     }
 
@@ -698,6 +704,24 @@ extension SoulWalkWorkout: HKLiveWorkoutBuilderDelegate {
 }
 
 final class SoulWalkApplicationDelegate: NSObject, WKApplicationDelegate {
+    func applicationDidBecomeActive() {
+        Task { @MainActor in
+            SoulWalkWatchConnectivity.shared.updateAppForeground(true, source: "watchkit-did-become-active")
+        }
+    }
+
+    func applicationWillResignActive() {
+        Task { @MainActor in
+            SoulWalkWatchConnectivity.shared.updateAppForeground(false, source: "watchkit-will-resign-active")
+        }
+    }
+
+    func applicationDidEnterBackground() {
+        Task { @MainActor in
+            SoulWalkWatchConnectivity.shared.updateAppForeground(false, source: "watchkit-did-enter-background")
+        }
+    }
+
     func handleActiveWorkoutRecovery() {
         Task { @MainActor in await SoulWalkWorkout.shared.recoverIfNeeded() }
     }

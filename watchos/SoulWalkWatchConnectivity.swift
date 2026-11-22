@@ -28,6 +28,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var lastReachabilityCallbackAt: Int64?
     @Published private(set) var lastReachabilityCallbackValue: Bool?
     @Published private(set) var lastPingReceivedAt: Int64?
+    @Published private(set) var lastAppLifecycleSource = "not-received"
+    @Published private(set) var lastAppLifecycleAt: Int64?
     private let derivedGolf = SoulGolfDerivedWatchReceiver.shared
     private var permittedRoundExpiry: Task<Void, Never>?
     private var golfRoundRevision = -1
@@ -282,9 +284,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         if session.activationState == .activated { publishSnapshot() }
     }
 
-    func updateAppForeground(_ active: Bool) {
+    func updateAppForeground(_ active: Bool, source: String = "scene-phase") {
         appForegroundState = active ? "active" : "inactive-or-background"
+        lastAppLifecycleSource = source
+        lastAppLifecycleAt = Int64(Date().timeIntervalSince1970 * 1000)
         refreshConnectivityDiagnostics(WCSession.default)
+        syncLogger.info("app lifecycle source=\(source, privacy: .public) foreground=\(self.appForegroundState, privacy: .public) activation=\(self.activationName(WCSession.default.activationState), privacy: .public) reachable=\(WCSession.default.isReachable)")
         guard active, WCSession.isSupported() else { return }
         activate()
         foregroundRetryTask?.cancel()
@@ -315,7 +320,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     }
 
     var ownerConnectivityDiagnostic: String {
-        "WCSession \(wcActivationState) · iPhone app \(wcCompanionInstalled ? "installed" : "missing") · reachable \(wcReachable ? "yes" : "no") · delegate \(wcDelegateOwned ? "owned" : "not-owned") · Watch app \(appForegroundState) · activation callback \(lastActivationCallbackState) / \(lastActivationCallbackAt.map { String($0) } ?? "none") · error \(lastActivationCallbackErrorCode.map { String($0) } ?? "none") · reachability callback \(lastReachabilityCallbackAt.map { String($0) } ?? "none") / \(lastReachabilityCallbackValue.map { $0 ? "yes" : "no" } ?? "none") · ping received \(lastPingReceivedAt.map { String($0) } ?? "none")"
+        "WCSession \(wcActivationState) · iPhone app \(wcCompanionInstalled ? "installed" : "missing") · iPhone reachable \(wcReachable ? "yes" : "no") · delegate \(wcDelegateOwned ? "owned" : "not-owned") · Watch app \(appForegroundState) · app lifecycle \(lastAppLifecycleSource) / \(lastAppLifecycleAt.map { String($0) } ?? "none") · activation callback \(lastActivationCallbackState) / \(lastActivationCallbackAt.map { String($0) } ?? "none") · error \(lastActivationCallbackErrorCode.map { String($0) } ?? "none") · reachability callback \(lastReachabilityCallbackAt.map { String($0) } ?? "none") / \(lastReachabilityCallbackValue.map { $0 ? "yes" : "no" } ?? "none") · ping received \(lastPingReceivedAt.map { String($0) } ?? "none")"
     }
 
     private func receiveConnectivityPing(_ message: [String: Any], session: WCSession) -> [String: Any] {

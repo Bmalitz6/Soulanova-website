@@ -81,10 +81,20 @@ test('one coordinated WCSession owner installs its Watch message receiver before
   assert.match(pingBody,/soulgolf\.watchconnectivity\.pong\.v1/);
   assert.match(pingBody,/"nonce": nonce/);
   assert.doesNotMatch(pingBody,/course|scorecard|token|credential/i);
-  assert.match(watchSource,/func updateAppForeground\(_ active: Bool\)/);
+  assert.match(watchSource,/func updateAppForeground\(_ active: Bool, source: String = "scene-phase"\)/);
   assert.match(watchSource,/sessionReachabilityDidChange\(_ session: WCSession\)/);
   const task = watchView.slice(watchView.indexOf('.task {'),watchView.indexOf('.onChange(of: workout.state)'));
-  assert.ok(task.indexOf('.activate()') < task.indexOf('.updateAppForeground('), 'Watch registers the retained WCSession coordinator even before an active phase callback');
+  assert.ok(task.indexOf('.activate()') < task.indexOf('await workout.recoverIfNeeded()'), 'Watch registers the retained WCSession coordinator before recovery');
+  assert.doesNotMatch(task,/updateAppForeground\(scenePhase/,'initial SwiftUI phase must not overwrite WatchKit lifecycle state');
+  const phaseHandler = watchView.slice(watchView.indexOf('.onChange(of: scenePhase)'),watchView.indexOf('private var golfDashboard'));
+  assert.match(phaseHandler,/phase == \.active[\s\S]*?source: "scene-phase-active"/);
+  assert.match(phaseHandler,/phase == \.background[\s\S]*?source: "scene-phase-background"/);
+  assert.doesNotMatch(phaseHandler,/phase == \.inactive/,'intermediate inactive phase must not cancel reachability retries');
+  const appDelegate = watchView.slice(watchView.indexOf('final class SoulWalkApplicationDelegate'),watchView.indexOf('// BEGIN SOURCE-RENDERED WATCH PRESENTATION'));
+  assert.match(appDelegate,/func applicationDidBecomeActive\(\)[\s\S]*?updateAppForeground\(true, source: "watchkit-did-become-active"\)/);
+  assert.match(appDelegate,/func applicationWillResignActive\(\)[\s\S]*?updateAppForeground\(false, source: "watchkit-will-resign-active"\)/);
+  assert.match(appDelegate,/func applicationDidEnterBackground\(\)[\s\S]*?updateAppForeground\(false, source: "watchkit-did-enter-background"\)/);
+  assert.match(watchSource,/iPhone reachable/);
   assert.match(ios,/func pingPairedWatch[\s\S]*?timeout: TimeInterval = 8/);
 });
 
