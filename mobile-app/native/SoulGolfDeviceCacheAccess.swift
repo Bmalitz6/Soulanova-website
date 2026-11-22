@@ -1,6 +1,7 @@
 import Foundation
 import Security
 import CryptoKit
+import CoreFoundation
 #if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
 import UIKit
 #endif
@@ -96,6 +97,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  private var lastDiagnostic: [String: Any] = [:]
  private var proofUntil: Int64 = 0, generation = 0, loadedMember = ""
  private var observers:[NSObjectProtocol]=[]
+ private var consumedScorecardChallenges = Set<String>()
  override init(){super.init()
   #if canImport(UIKit)
   observers.append(NotificationCenter.default.addObserver(forName:UIApplication.willResignActiveNotification,object:nil,queue:nil){[weak self] _ in self?.clear()})
@@ -103,6 +105,12 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  }
  deinit{for observer in observers{NotificationCenter.default.removeObserver(observer)};task?.cancel();session?.invalidateAndCancel()}
  private func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+ private func encodedJSONID(_ value:Any)throws->String{
+  guard value is String || (value is NSNumber && CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID()),
+        let data=try? JSONSerialization.data(withJSONObject:value,options:[.fragmentsAllowed,.sortedKeys]),
+        let encoded=String(data:data,encoding:.utf8) else{throw Failure.closed}
+  return encoded
+ }
 #if SOULGOLF_OWNER_FIELD_TEST
  private final class AuthNoRedirectDelegate: NSObject, URLSessionTaskDelegate {
   func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
@@ -169,6 +177,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  private func load(_ member: String) throws {
   guard member.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
   if loadedMember == member, cache != nil { return }
+  consumedScorecardChallenges.removeAll(keepingCapacity: false)
   cache?.logout(); cache = nil; signedAccess = nil; signedPermission = nil; cloudMode=false; proofUntil = 0
   var result: CFTypeRef?
   let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.soulanova.golf.gps.native-review.v1", kSecAttrAccount as String: "rhkaerduobytsmezllpe", kSecReturnData as String: true, kSecReturnAttributes as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
@@ -382,8 +391,84 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    try cache.selectCloud(publicId:publicId,pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash,selection:value)
   } else { guard let proof=signedAccess else{throw Failure.closed};try cache.select(publicId:publicId,access:proof,selection:value) }
  }
+ /// Signs only facts read from the currently authorized encrypted cache. Challenge and
+ /// selected IDs are checked against stored selection/source; no scorecard fact comes
+ /// from JavaScript or a UI field. No provider call or persistent proof write occurs.
+ func createDeviceLocalScorecardProof(member:String, publicId:String, signedChallenge:[String:Any]) throws -> [String:String] {
+  lock.lock(); defer { lock.unlock() }
+  let now=Int64(Date().timeIntervalSince1970*1000)
+  let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
+  guard publicId=="2XS4FGGP", loadedMember==member, expectedCourse==publicId,
+        let cache, let identity, let anchor,
+        profile["memberScope"] as? String==member,
+        let installation=profile["installationScope"] as? String,
+        let certificateSHA=profile["clientCertificateSHA256"] as? String,
+        let publicKeySHA=profile["publicKeyX963SHA256"] as? String,
+        !pins.isEmpty,
+        let pair=SoulGolfPairedWatch.current(), now>=pair.verifiedAt, now-pair.verifiedAt<=120_000,
+        pair.publicId==publicId, let pairRound=pair.roundId, let pairHole=pair.holeNumber else { throw Failure.closed }
+  guard let initial=try cache.restoreCloud(publicId:publicId,pinnedSigners:pins,devicePublicKeyX963SHA256:publicKeySHA,clientCertificateSHA256:certificateSHA),
+        initial.record.memberScope==member, initial.record.installationScope==installation,
+        initial.accessValidUntil>now, let selection=initial.selection,
+        let courseJSON=selection.courseIdJSON,
+        let teeJSON=selection.teeIdJSON ?? (selection.holeNumber<=9 ? selection.frontTeeIdJSON : selection.backTeeIdJSON),
+        (try? JSONSerialization.jsonObject(with:Data(courseJSON.utf8),options:[.fragmentsAllowed])) != nil,
+        let teeId=try? JSONSerialization.jsonObject(with:Data(teeJSON.utf8),options:[.fragmentsAllowed]),
+        let root=try JSONSerialization.jsonObject(with:initial.normalized) as? [String:Any],
+        root["schemaVersion"] as? String=="soulgolf.complete-course-normalized.v1", root["publicId"] as? String==publicId,
+        let unitObject=root["scorecardUnit"] as? [String:Any], let sourceUnit=unitObject["unit"] as? String,
+        sourceUnit=="yards" || sourceUnit=="meters",
+        let cards=root["teeCards"] as? [[String:Any]], cards.count<=6400,
+        let matching=cards.first(where:{(try? encodedJSONID($0["courseId"] as Any))==courseJSON && (try? encodedJSONID($0["teeId"] as Any))==teeJSON}),
+        cards.filter({(try? encodedJSONID($0["courseId"] as Any))==courseJSON && (try? encodedJSONID($0["teeId"] as Any))==teeJSON}).count==1,
+        let cachedCourseId=matching["courseId"], (try? encodedJSONID(cachedCourseId))==courseJSON,
+        (try? encodedJSONID(cachedCourseId))==(try? encodedJSONID(publicId as Any)),
+        let cardCourseName=matching["courseName"] as? String, !cardCourseName.isEmpty,
+        let teeLabel=matching["teeName"] as? String, !teeLabel.isEmpty,
+        let rows=matching["holes"] as? [[String:Any]], rows.count<=18,
+        let row=rows.first(where:{$0["canonicalHoleNumber"] as? Int==selection.holeNumber}),
+        rows.filter({$0["canonicalHoleNumber"] as? Int==selection.holeNumber}).count==1,
+        let holeId=row["holeId"], let scoreFacts=row["facts"] as? [String:Any],
+        let parFact=scoreFacts["par"] as? [String:Any], parFact["providedBy"] as? String=="STRACKA", let par=parFact["value"] as? Int,
+        let distanceFact=scoreFacts["publishedDistance"] as? [String:Any], distanceFact["providedBy"] as? String=="STRACKA",
+        distanceFact["unit"] as? String==sourceUnit,
+        let distance=distanceFact["value"] as? Double, distance.isFinite,
+        distance>0, distance<=1000 else { throw Failure.closed }
+  let currentHole=selection.holeNumber
+  guard pairRound.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
+        pairHole==currentHole,
+        let signedAcquisitionBytes=Data(base64Encoded:initial.signedAcquisition.payloadBase64),
+        hash(signedAcquisitionBytes).range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw Failure.closed }
+  let source=SoulGolfDeviceLocalScorecardProof.Source(memberScope:member,phoneInstallationScope:installation,
+        watchInstallationScope:pair.watchInstallation,pairingBindingSHA256:pair.challengeSHA256,roundId:pairRound,publicId:publicId,
+        sourceNormalizedSHA256:initial.record.normalizedSHA256,sourcePermissionSHA256:initial.permissionSHA256,
+        sourceAcquisitionSHA256:hash(signedAcquisitionBytes),phoneCertificateSHA256:certificateSHA,
+        phonePublicKeyX963SHA256:publicKeySHA,sourceFetchedAt:initial.record.fetchedAt,
+        sourceExpiresAt:initial.record.expiresAt,accessValidUntil:initial.accessValidUntil,
+        courseId:cachedCourseId,courseName:cardCourseName,teeId:teeId,teeName:teeLabel,holeId:holeId,holeNumber:currentHole,
+        par:par,scorecardDistance:distance,distanceUnit:sourceUnit=="yards" ? "yd":"m")
+  guard let caKey=SecCertificateCopyKey(anchor) else { throw Failure.closed }
+  let prepared=try SoulGolfDeviceLocalScorecardProof.prepare(source:source,signedChallenge:signedChallenge,issuerKey:caKey,now:now,consumedChallenges:consumedScorecardChallenges)
+  var phoneCertificate:SecCertificate?
+  guard SecIdentityCopyCertificate(identity,&phoneCertificate)==errSecSuccess, let phoneCertificate,
+        hash(SecCertificateCopyData(phoneCertificate) as Data)==certificateSHA else { throw Failure.closed }
+  let proof=try SoulGolfDeviceLocalScorecardProof.sign(prepared,identity:identity,expectedCertificateSHA256:certificateSHA,expectedPublicKeyX963SHA256:publicKeySHA)
+  // Recheck source, member, selection and Watch binding after signing, before release.
+  guard loadedMember==member, expectedCourse==publicId,
+        let finalPair=SoulGolfPairedWatch.current(),finalPair.challengeSHA256==pair.challengeSHA256,
+        finalPair.watchInstallation==pair.watchInstallation,finalPair.roundId==pairRound,finalPair.holeNumber==pairHole,
+        let finalRead=try cache.restoreCloud(publicId:publicId,pinnedSigners:pins,devicePublicKeyX963SHA256:publicKeySHA,clientCertificateSHA256:certificateSHA),
+        finalRead.record.normalizedSHA256==initial.record.normalizedSHA256,
+        finalRead.record.expiresAt==initial.record.expiresAt,
+        finalRead.selection?.courseIdJSON==selection.courseIdJSON,
+        finalRead.selection?.teeIdJSON==selection.teeIdJSON,
+        finalRead.selection?.holeNumber==selection.holeNumber else { throw Failure.closed }
+  consumedScorecardChallenges.insert(prepared.challengeDigest)
+  if consumedScorecardChallenges.count>512 { consumedScorecardChallenges.removeAll(keepingCapacity:true); consumedScorecardChallenges.insert(prepared.challengeDigest) }
+  return proof
+ }
  func clear() {
-  lock.lock(); defer { lock.unlock() }; generation += 1;cloudGeneration+=1;watchIssuer?.cancel();watchIssuer=nil;cloudTransport?.cancel();cloudTransport=nil; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil;cloudMode=false; proofUntil = 0; profile = [:]; signedProfile = nil; identity = nil; anchor = nil
+  lock.lock(); defer { lock.unlock() }; generation += 1;cloudGeneration+=1;watchIssuer?.cancel();watchIssuer=nil;cloudTransport?.cancel();cloudTransport=nil; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil;cloudMode=false; proofUntil = 0; profile = [:]; signedProfile = nil; identity = nil; anchor = nil; consumedScorecardChallenges.removeAll(keepingCapacity:false)
   let done = finish; finish = nil; task?.cancel(); task = nil; session?.invalidateAndCancel(); session = nil; bytes.removeAll(keepingCapacity: false); done?(.failure(Failure.closed))
  }
  private func complete(_ result: Result<[String: Any], Error>) { let done = finish; finish = nil; task = nil; session?.finishTasksAndInvalidate(); session = nil; bytes.removeAll(keepingCapacity: false); done?(result) }

@@ -93,6 +93,22 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_WATCH_BINDING_CLOSED","Development only",nil)
         #endif
     }
+    @objc func deviceCacheCreateScorecardProof(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        #if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
+        guard ownerFieldTestCacheEnabled,
+              config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
+              let ownerUUID=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
+              let member=config["memberId"] as? String,member==ownerUUID,
+              config["publicId"] as? String == "2XS4FGGP",
+              let challenge=config["signedChallenge"] as? [String:Any] else{
+            reject("GOLF_SCORECARD_PROOF_CLOSED","Authorized device-local scorecard proof unavailable.",nil);return
+        }
+        do{resolve(try deviceCache.createDeviceLocalScorecardProof(member:member,publicId:"2XS4FGGP",signedChallenge:challenge))}
+        catch{reject("GOLF_SCORECARD_PROOF_CLOSED","The selected scorecard proof failed cache, identity, challenge, or expiry validation.",nil)}
+        #else
+        reject("GOLF_SCORECARD_PROOF_CLOSED","Owner-field Development proof generation is unavailable.",nil)
+        #endif
+    }
     @objc func deviceCacheSendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
         guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
