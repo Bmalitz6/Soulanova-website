@@ -82,6 +82,7 @@ export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthCli
   </Pressable>
   {!!ping&&<View accessibilityLiveRegion="polite" style={{gap:3,padding:10,borderRadius:10,backgroundColor:'#F4F0E7'}}>
    <Text>Bidirectional ping: {ping.ok?'PASS':'FAIL'} · stage {ping.stage} · {ping.reason}</Text>
+   {!!ping.transportError&&<Text>WCSession send error: {ping.transportError.domain} · code {ping.transportError.code} · {ping.transportError.description}</Text>}
    <Text>iPhone WCSession: {ping.iphone.activationState} · paired {ping.iphone.paired?'yes':'no'} · installed {ping.iphone.appInstalled?'yes':'no'} · reachable {ping.iphone.reachable?'yes':'no'} · delegate {ping.iphone.delegateOwned?'owned':'not owned'} · app {ping.iphone.applicationState}</Text>
    {ping.watch&&<Text>Watch WCSession: {ping.watch.activationState} · iPhone app {ping.watch.companionAppInstalled?'installed':'missing'} · reachable {ping.watch.reachable?'yes':'no'} · delegate {ping.watch.delegateOwned?'owned':'not owned'} · app {ping.watch.appForeground}</Text>}
    {ping.watch

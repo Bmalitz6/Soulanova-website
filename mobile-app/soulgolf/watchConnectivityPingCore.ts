@@ -42,12 +42,14 @@ export type SafeWatchConnectivityPing = Readonly<{
   attempts: number;
   iphone: PhonePingState;
   watch?: WatchPingState;
+  transportError?: Readonly<{domain:string;code:number;description:string}>;
 }>;
 
 const phoneKeys = new Set(['supported','activationState','activated','paired','appInstalled','reachable','delegateOwned','applicationState','lifecycle']);
 const lifecycleKeys = new Set(['lastActivationCallbackAt','lastActivationCallbackState','lastActivationCallbackErrorCode','lastReachabilityCallbackAt','lastReachabilityCallbackReachable','lastPhonePingAt','lastPhonePingOutcome']);
 const watchKeys = new Set(['activationState','activated','companionAppInstalled','reachable','appForeground','delegateOwned','lastActivationCallbackState','lastActivationCallbackErrorCode','lastActivationCallbackAt','lastReachabilityCallbackAt','lastReachabilityCallbackReachable','lastPingReceivedAt']);
 const responseKeys = new Set(['ok','stage','reason','attempts','iphone','watch']);
+const transportErrorKeys = new Set(['domain','code','description']);
 const record = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const only = (v: Record<string, unknown>, keys: Set<string>) => Object.keys(v).every(key => keys.has(key));
 const bool = (v: unknown): v is boolean => typeof v === 'boolean';
@@ -56,7 +58,7 @@ const time = (v: unknown): v is number | null => v === null || (Number.isSafeInt
 
 /** Strictly keeps the ping display to transport state; rejects unknown fields. */
 export function sanitizeWatchConnectivityPing(value: unknown): SafeWatchConnectivityPing | null {
-  if (!record(value) || !only(value, responseKeys) || !bool(value.ok) || !str(value.stage) || !str(value.reason) ||
+  if (!record(value) || !only(value, new Set([...responseKeys,'transportError'])) || !bool(value.ok) || !str(value.stage) || !str(value.reason) ||
       !Number.isSafeInteger(value.attempts) || (value.attempts as number) < 1 || !record(value.iphone) || !only(value.iphone, phoneKeys)) return null;
   const phone = value.iphone;
   if (!bool(phone.supported) || !str(phone.activationState) || !bool(phone.activated) || !bool(phone.paired) ||
@@ -78,7 +80,17 @@ export function sanitizeWatchConnectivityPing(value: unknown): SafeWatchConnecti
         !(w.lastReachabilityCallbackReachable === null || bool(w.lastReachabilityCallbackReachable)) || !time(w.lastPingReceivedAt)) return null;
     watch = w as WatchPingState;
   }
+  let transportError: SafeWatchConnectivityPing['transportError'];
+  if (value.transportError !== undefined) {
+    const error=value.transportError;
+    if (!record(error)||!only(error,transportErrorKeys)||typeof error.domain!=='string'||!/^[A-Za-z0-9._-]{1,80}$/.test(error.domain)||!Number.isSafeInteger(error.code)||
+        !str(error.description)||error.description.length>180||/[\r\n\u0000-\u001f]/.test(error.description)||
+        /(?:https?:\/\/|\b[0-9a-f]{8}-[0-9a-f-]{27,}\b|\b[A-Za-z0-9+/_=-]{40,}\b)/i.test(error.description)) return null;
+    transportError=error as NonNullable<SafeWatchConnectivityPing['transportError']>;
+  }
+  if (value.stage==='send-message' && !transportError) return null;
+  if (transportError && value.stage!=='send-message') return null;
   if (value.ok && !watch) return null;
   return {ok:value.ok,stage:value.stage,reason:value.reason,attempts:value.attempts as number,
-    iphone:phone as PhonePingState,...(watch ? {watch} : {})};
+    iphone:phone as PhonePingState,...(watch ? {watch} : {}),...(transportError?{transportError}:{})};
 }

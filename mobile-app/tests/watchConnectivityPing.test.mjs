@@ -38,6 +38,24 @@ test('ping response sanitizer accepts only transport diagnostics and excludes un
   assert.equal(sanitizeWatchConnectivityPing({ok:true,stage:'reply-verified',reason:'ok',attempts:1,iphone:phone}),null);
 });
 
+test('ping results distinguish verified replies, application rejection, transport errors, and reply timeout', () => {
+  const {sanitizeWatchConnectivityPing} = load('mobile-app/soulgolf/watchConnectivityPingCore.ts');
+  const rejected = sanitizeWatchConnectivityPing({ok:false,stage:'reply-validation',reason:'watch-pong-nonce-mismatch',attempts:1,iphone:phone});
+  assert.equal(rejected?.ok,false);
+  assert.equal(rejected?.stage,'reply-validation');
+  assert.equal(rejected?.reason,'watch-pong-nonce-mismatch');
+  const transport = sanitizeWatchConnectivityPing({ok:false,stage:'send-message',reason:'watch-message-delivery-failed',attempts:1,iphone:phone,
+    transportError:{domain:'WCErrorDomain',code:701,description:'The operation could not be completed (WCErrorDomain 701).'}});
+  assert.equal(transport?.transportError?.domain,'WCErrorDomain');
+  assert.equal(transport?.transportError?.code,701);
+  assert.equal(sanitizeWatchConnectivityPing({ok:false,stage:'send-message',reason:'watch-message-delivery-failed',attempts:1,iphone:phone}),null);
+  assert.equal(sanitizeWatchConnectivityPing({ok:false,stage:'send-timeout',reason:'watch-pong-timeout',attempts:1,iphone:phone})?.reason,'watch-pong-timeout');
+  assert.equal(sanitizeWatchConnectivityPing({ok:false,stage:'send-message',reason:'watch-message-delivery-failed',attempts:1,iphone:phone,
+    transportError:{domain:'WCErrorDomain',code:701,description:'https://host.invalid/token'}}),null);
+  assert.equal(sanitizeWatchConnectivityPing({ok:false,stage:'send-message',reason:'watch-message-delivery-failed',attempts:1,iphone:phone,
+    transportError:{domain:'WCErrorDomain\nsecret',code:701,description:'safe'}}),null);
+});
+
 test('owner diagnostics distinguish unavailable Watch callbacks from callbacks reported by the Watch', () => {
   const source = read('mobile-app/soulgolf/OwnerDeviceMetadataExport.tsx');
   assert.match(source, /ping\.watch\s*\n\s*\? <Text>Watch callbacks:/);
@@ -96,6 +114,20 @@ test('one coordinated WCSession owner installs its Watch message receiver before
   assert.match(appDelegate,/func applicationDidEnterBackground\(\)[\s\S]*?updateAppForeground\(false, source: "watchkit-did-enter-background"\)/);
   assert.match(watchSource,/iPhone reachable/);
   assert.match(ios,/func pingPairedWatch[\s\S]*?timeout: TimeInterval = 8/);
+});
+
+test('ping sender preserves native delivery error and resolves reply, error, or timeout once', () => {
+  const ios=read('mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift');
+  const ping=ios.slice(ios.indexOf('    func pingPairedWatch'),ios.indexOf('    @objc(sendGolfScorecardV2'));
+  const watch=read('watchos/SoulWalkWatchConnectivity.swift');
+  const receiver=watch.slice(watch.indexOf('    func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler:'),watch.indexOf('    func session(_ session: WCSession, didReceiveMessageData'));
+  assert.match(ping,/errorHandler: \{ error in[\s\S]*?sanitizedPingTransportError\(error\)/);
+  assert.match(ping,/"stage": "send-message"[\s\S]*?"transportError": safeError/);
+  assert.match(ping,/"stage": "send-timeout"[\s\S]*?"reason": "watch-pong-timeout"/);
+  assert.match(ping,/completionGate\.claim\(\)/);
+  assert.match(receiver,/if message\["type"\] as\? String == "soulgolf\.watchconnectivity\.ping\.v1" \{\s*replyHandler\(receiveConnectivityPing\(message, session: session\)\); return\s*\}/);
+  assert.equal((receiver.match(/replyHandler\(receiveConnectivityPing\(message, session: session\)\)/g)??[]).length,1);
+  assert.match(watch,/private func receiveConnectivityPing[\s\S]*?return \["type": "soulgolf\.watchconnectivity\.pong\.v1"/);
 });
 
 test('pair enrollment waits for a transient unreachable snapshot and never calls issuer while waiting', () => {

@@ -6,6 +6,18 @@ import Security
 import CryptoKit
 import UIKit
 
+private final class SoulGolfPingCompletionGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var didComplete = false
+
+    func claim() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !didComplete else { return false }
+        didComplete = true
+        return true
+    }
+}
+
 @objc(SoulWalkWatchConnectivityModule)
 final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate {
     private let syncLogger = Logger(subsystem: "com.soulanova.wellness", category: "WorkoutSync")
@@ -59,6 +71,23 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         lifecycleStatusLock.lock(); defer { lifecycleStatusLock.unlock() }
         lastPhonePingAt = Int64(Date().timeIntervalSince1970 * 1000)
         lastPhonePingOutcome = outcome
+    }
+
+    private func sanitizedPingTransportError(_ error: Error) -> [String: Any] {
+        let value = error as NSError
+        let domain = value.domain.range(of: "^[A-Za-z0-9._-]{1,80}$", options: .regularExpression) == nil ? "Other" : value.domain
+        var description = value.localizedDescription
+        let redactions: [(String, String)] = [
+            (#"(?i)\b(?:https?|file)://[^\s]+"#, "[url]"),
+            (#"\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b"#, "[id]"),
+            (#"/(?:private/)?(?:var|Users|tmp)/[^\s]+"#, "[path]"),
+            (#"\b[A-Za-z0-9+/_=-]{40,}\b"#, "[redacted]")
+        ]
+        for (pattern, replacement) in redactions {
+            description = description.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
+        }
+        description = String(String.UnicodeScalarView(description.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }).prefix(180))
+        return ["domain": domain, "code": value.code, "description": description.isEmpty ? "Transport error" : description]
     }
 
     private func lifecycleStatus() -> [String: Any] {
@@ -372,11 +401,16 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         if session.activationState != .activated { session.activate() }
         let startedAt = Date()
         let timeout: TimeInterval = 8
-        func finish(_ stage: String, _ reason: String, attempts: Int) {
-            self.recordPhonePing(reason)
+        let completionGate = SoulGolfPingCompletionGate()
+        func complete(_ response: [String: Any], outcome: String) {
             DispatchQueue.main.async {
-                resolve(["ok": false, "stage": stage, "reason": reason, "attempts": attempts, "iphone": self.connectionStatus()])
+                guard completionGate.claim() else { return }
+                self.recordPhonePing(outcome)
+                resolve(response)
             }
+        }
+        func finish(_ stage: String, _ reason: String, attempts: Int) {
+            complete(["ok": false, "stage": stage, "reason": reason, "attempts": attempts, "iphone": self.connectionStatus()], outcome: reason)
         }
         func attempt(_ number: Int) {
             guard Date().timeIntervalSince(startedAt) < timeout else {
@@ -402,25 +436,25 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             self.recordPhonePing("sent")
             session.sendMessage(message, replyHandler: { reply in
                 let expectedKeys: Set<String> = ["type", "schemaVersion", "nonce", "watch"]
-                let valid = Set(reply.keys) == expectedKeys &&
-                    reply["type"] as? String == "soulgolf.watchconnectivity.pong.v1" &&
-                    reply["schemaVersion"] as? Int == 1 && reply["nonce"] as? String == nonce &&
-                    reply["watch"] is [String: Any]
-                let outcome = valid ? "reply-verified" : "reply-invalid"
-                self.recordPhonePing(outcome)
-                DispatchQueue.main.async {
-                    resolve(["ok": valid, "stage": valid ? "reply-verified" : "reply-validation",
-                             "reason": valid ? "bidirectional-ping-passed" : "watch-pong-invalid",
-                             "attempts": number, "iphone": self.connectionStatus(),
-                             "watch": valid ? reply["watch"] as Any : NSNull()])
-                }
-            }, errorHandler: { _ in
-                self.recordPhonePing("send-failed")
-                DispatchQueue.main.async {
-                    resolve(["ok": false, "stage": "send-message", "reason": "watch-message-delivery-failed",
-                             "attempts": number, "iphone": self.connectionStatus()])
-                }
+                let hasPongEnvelope = reply["type"] as? String == "soulgolf.watchconnectivity.pong.v1" &&
+                    reply["schemaVersion"] as? Int == 1 && reply["watch"] is [String: Any]
+                let nonceMatches = reply["nonce"] as? String == nonce
+                let valid = Set(reply.keys) == expectedKeys && hasPongEnvelope && nonceMatches
+                let reason = valid ? "bidirectional-ping-passed" : (hasPongEnvelope && !nonceMatches ? "watch-pong-nonce-mismatch" : "watch-pong-invalid")
+                complete(["ok": valid, "stage": valid ? "reply-verified" : "reply-validation",
+                          "reason": reason, "attempts": number, "iphone": self.connectionStatus(),
+                          "watch": valid ? reply["watch"] as Any : NSNull()], outcome: valid ? "reply-verified" : "reply-invalid")
+            }, errorHandler: { error in
+                let safeError = self.sanitizedPingTransportError(error)
+                self.syncLogger.error("WCSession ping send failed domain=\(safeError["domain"] as? String ?? "Other", privacy: .public) code=\(safeError["code"] as? Int ?? 0)")
+                complete(["ok": false, "stage": "send-message", "reason": "watch-message-delivery-failed",
+                          "attempts": number, "iphone": self.connectionStatus(), "transportError": safeError], outcome: "send-failed")
             })
+            let remaining = max(0.05, timeout - Date().timeIntervalSince(startedAt))
+            DispatchQueue.main.asyncAfter(deadline: .now() + remaining) {
+                complete(["ok": false, "stage": "send-timeout", "reason": "watch-pong-timeout",
+                          "attempts": number, "iphone": self.connectionStatus()], outcome: "reply-timeout")
+            }
         }
         attempt(1)
         #else
