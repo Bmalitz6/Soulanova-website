@@ -38,6 +38,13 @@ test('ping response sanitizer accepts only transport diagnostics and excludes un
   assert.equal(sanitizeWatchConnectivityPing({ok:true,stage:'reply-verified',reason:'ok',attempts:1,iphone:phone}),null);
 });
 
+test('owner diagnostics distinguish unavailable Watch callbacks from callbacks reported by the Watch', () => {
+  const source = read('mobile-app/soulgolf/OwnerDeviceMetadataExport.tsx');
+  assert.match(source, /ping\.watch\s*\n\s*\? <Text>Watch callbacks:/);
+  assert.match(source, /Watch-side diagnostics unavailable: the Watch did not return a valid ping response, so its activation and reachability callbacks are unknown\./);
+  assert.doesNotMatch(source, /ping\.watch\?\.lastActivationCallbackState\?\?\s*'none'/);
+});
+
 test('Watch foreground stale false reachability is retried until a signed proof is visible', async () => {
   const ready = {ready:true,watchInstallationScope:'watch-00000000-0000-4000-8000-000000000001',
     pairingBindingSHA256:'a'.repeat(64),watchPublicKeyX963Base64:Buffer.alloc(65,4).toString('base64'),
