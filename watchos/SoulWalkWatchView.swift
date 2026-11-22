@@ -570,6 +570,7 @@ struct SoulWalkWatchView: View {
                 }
         }
         }
+        }
         .overlay(alignment: .bottom) {
             #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
             Text(golf.ownerConnectivityDiagnostic)
