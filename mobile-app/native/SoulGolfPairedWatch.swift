@@ -17,6 +17,7 @@ final class SoulGolfPairedWatch {
         let pairingBindingSHA256: String // stable hash of Watch scope/key/receiver build
         let watchPublicKeyX963Base64: String
         let watchPublicKeyX963SHA256: String
+        let watchProofSHA256: String
         let watchProofPayloadBase64: String
         let watchProofSignatureBase64: String
         let roundId: String?
@@ -65,7 +66,7 @@ final class SoulGolfPairedWatch {
         consumedProofs.insert(proofDigest)
         if consumedProofs.count > 512 { consumedProofs.removeAll(keepingCapacity: true); consumedProofs.insert(proofDigest) }
         observed = Pair(watchInstallation: scope, verifiedAt: now, receiverCommit: receiver, challengeSHA256: challengeHash, pairingBindingSHA256: binding,
-                        watchPublicKeyX963Base64: publicText, watchPublicKeyX963SHA256: pointHash,
+                        watchPublicKeyX963Base64: publicText, watchPublicKeyX963SHA256: pointHash, watchProofSHA256: proofDigest,
                         watchProofPayloadBase64: payloadText, watchProofSignatureBase64: signatureText,
                         roundId: message["roundId"] as? String, publicId: message["publicId"] as? String, holeNumber: message["holeNumber"] as? Int)
         return true

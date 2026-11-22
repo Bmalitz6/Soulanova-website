@@ -9,7 +9,7 @@ export type SignedWatchPairingAttestation = Readonly<{algorithm:'ECDSA-SHA256';p
 type PairProof = Readonly<{algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}>;
 export type PairingRecipient = Readonly<{
   ready:true; watchInstallationScope:string; pairingBindingSHA256:string;
-  watchPublicKeyX963Base64:string; watchPublicKeyX963SHA256:string; watchProof:PairProof;
+  watchPublicKeyX963Base64:string; watchPublicKeyX963SHA256:string; watchProofSHA256:string; watchProof:PairProof;
   proofVerifiedAt:number; receiverNativeIntegrationCommit:string;
 }>;
 type NativeBridge={
@@ -31,9 +31,10 @@ const decode=(value:unknown,max=8192):Record<string,unknown>|null=>{
 export function inspectPairingChallenge(envelope:SignedWatchPairingChallenge,context:{memberId:string;recipient:PairingRecipient;now?:number}):Record<string,unknown>|null{
  const p=decode(envelope);const now=context.now??Date.now();
  const keys=['schemaVersion','challengeId','nonceBase64','memberScope','phoneInstallationScope','phoneCertificateSHA256','watchInstallationScope','watchPublicKeyX963SHA256','pairingBindingSHA256','watchProofSHA256','issuedAt','expiresAt'];
- if(!p||!exact(p,keys)||p.schemaVersion!==WATCH_PAIRING_CHALLENGE_V1||!id(p.challengeId)||!base64(p.nonceBase64,128)||
+ let nonceBytes=0;try{if(p&&base64(p.nonceBase64,128))nonceBytes=atob(p.nonceBase64 as string).length;}catch{}
+ if(!p||!exact(p,keys)||p.schemaVersion!==WATCH_PAIRING_CHALLENGE_V1||!id(p.challengeId)||!base64(p.nonceBase64,128)||nonceBytes!==32||
    !id(p.memberScope)||!id(p.phoneInstallationScope)||!sha(p.phoneCertificateSHA256)||!sha(p.watchPublicKeyX963SHA256)||
-   !sha(p.pairingBindingSHA256)||!sha(p.watchProofSHA256)||!Number.isSafeInteger(p.issuedAt)||!Number.isSafeInteger(p.expiresAt)||
+   !sha(p.pairingBindingSHA256)||p.watchProofSHA256!==context.recipient.watchProofSHA256||!Number.isSafeInteger(p.issuedAt)||!Number.isSafeInteger(p.expiresAt)||
    (p.issuedAt as number)>now||(p.expiresAt as number)<=now||(p.expiresAt as number)-(p.issuedAt as number)>60_000||
    p.memberScope!==context.memberId||p.watchInstallationScope!==context.recipient.watchInstallationScope||
    p.watchPublicKeyX963SHA256!==context.recipient.watchPublicKeyX963SHA256||p.pairingBindingSHA256!==context.recipient.pairingBindingSHA256)return null;
@@ -61,7 +62,7 @@ export async function readVerifiedPairingRecipient():Promise<PairingRecipient|nu
  try{
   const value=await bridge.readScorecardV2Recipient();
   if(!value||value.ready!==true||!id(value.watchInstallationScope)||!sha(value.pairingBindingSHA256)||
-    !base64(value.watchPublicKeyX963Base64,256)||!sha(value.watchPublicKeyX963SHA256)||
+    !base64(value.watchPublicKeyX963Base64,256)||!sha(value.watchPublicKeyX963SHA256)||!sha(value.watchProofSHA256)||
     !value.watchProof||value.watchProof.algorithm!=='ECDSA-SHA256'||!base64(value.watchProof.payloadBase64,8192)||
     !base64(value.watchProof.signatureBase64,512)||!Number.isSafeInteger(value.proofVerifiedAt)||
     !/^[a-f0-9]{40}$/.test(value.receiverNativeIntegrationCommit))return null;

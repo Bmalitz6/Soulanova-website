@@ -287,6 +287,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         }
         resolve(["ready": true, "watchInstallationScope": pair.watchInstallation, "pairingBindingSHA256": pair.pairingBindingSHA256,
                  "watchPublicKeyX963Base64": pair.watchPublicKeyX963Base64, "watchPublicKeyX963SHA256": pair.watchPublicKeyX963SHA256,
+                 "watchProofSHA256": pair.watchProofSHA256,
                  "watchProof": ["algorithm": "ECDSA-SHA256", "payloadBase64": pair.watchProofPayloadBase64, "signatureBase64": pair.watchProofSignatureBase64],
                  "proofVerifiedAt": pair.verifiedAt, "receiverNativeIntegrationCommit": pair.receiverCommit])
         #else
