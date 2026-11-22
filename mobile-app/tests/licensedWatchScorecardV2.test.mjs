@@ -77,6 +77,9 @@ test('iPhone adapter remains default-off and sends licensed packets only through
  const native=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
  assert.match(native,/sendLicensedGolfScorecardV2/);assert.match(native,/#if SOULGOLF_OWNER_FIELD_TEST/);
  assert.match(native,/WCSession\.default\.isReachable/);assert.match(native,/WCSession\.default\.sendMessage\(payload/);
+ assert.match(native,/SecKeyVerifySignature\(key, \.ecdsaSignatureMessageX962SHA256/);
+ assert.match(native,/verifyLicensedScorecardV2\(envelope, context: context, owner: owner, pair: pair\)/);
+ assert.match(native,/payload\["memberScope"\] as\? String == owner/);
  assert.doesNotMatch(native,/transferUserInfo\(payload|updateApplicationContext\(payload|transferFile\(/);
  const watch=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
  assert.match(watch,/soulgolf\.scorecard-watch\.v2/);assert.match(watch,/session\.isReachable/);
