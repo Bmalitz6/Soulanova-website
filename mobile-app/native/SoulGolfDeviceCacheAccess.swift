@@ -468,6 +468,35 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   if consumedScorecardChallenges.count>512 { consumedScorecardChallenges.removeAll(keepingCapacity:true); consumedScorecardChallenges.insert(prepared.challengeDigest) }
   return proof
  }
+ /// Read only the locally signed enrollment identity needed to address the
+ /// Development pairing endpoint. The backend independently checks this scope
+ /// against the authenticated member's current enrollment record.
+ func watchPairingEnrollmentIdentity(member: String) throws -> [String: String] {
+  lock.lock(); defer { lock.unlock() }
+  guard Bundle.main.object(forInfoDictionaryKey: "SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
+        Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String == member,
+        UUID(uuidString: member) != nil else { throw Failure.closed }
+  try load(member)
+  guard loadedMember == member, profile["memberScope"] as? String == member,
+        profile["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
+        let installation = profile["installationScope"] as? String,
+        installation.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil,
+        let certificateSHA = profile["clientCertificateSHA256"] as? String,
+        certificateSHA.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+        let identity else { throw Failure.closed }
+  var certificate: SecCertificate?
+  var key: SecKey?
+  guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate,
+        hash(SecCertificateCopyData(certificate) as Data) == certificateSHA,
+        let publicKey = SecCertificateCopyKey(certificate),
+        let point = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?, point.count == 65, point.first == 0x04,
+        SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, let key,
+        let attrs = SecKeyCopyAttributes(key) as? [String: Any],
+        attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else { throw Failure.closed }
+  return ["schemaVersion": "soulgolf.watch-phone-enrollment-identity.v1", "memberScope": member,
+          "phoneInstallationScope": installation, "phoneCertificateSHA256": certificateSHA]
+ }
+
  /// Phone assertion for Session 4/5's Development-only create-once pair enrollment.
  /// The server verifies the embedded Watch key-possession signature and this
  /// assertion against the already-enrolled phone certificate. No identifiers

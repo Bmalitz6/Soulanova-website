@@ -61,8 +61,8 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
     'the empty state explains that an authorized course is required');
   assert.match(phoneHost,/canOpenGolfDevelopment\(ownerContextRef\.current\?\.\(\),__DEV__\|\|ownerFieldTestEnabled,ownerFieldTestEnabled\|\|/,
     'owner-only Development navigation is visible in the signed owner-field Release without enabling Production');
-  assert.match(phoneHost,/ownerFieldTestEnabled&&<OwnerDeviceMetadataExport client=\{supabase\}\/>/,
-    'the existing owner-only metadata exporter is mounted on the visible Development screen');
+  assert.match(phoneHost,/ownerFieldTestEnabled&&<OwnerDeviceMetadataExport client=\{supabase\} currentMember=\{currentMemberId\}\/>/,
+    'the existing owner-only metadata exporter and paired Watch enrollment action are mounted on the visible Development screen');
   assert.match(exporter,/if\(__DEV__\|\|process\.env\.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST!=='true'\|\|Platform\.OS!=='ios'\)return null/,
     'export action remains hidden from ordinary Debug and Production builds');
 });

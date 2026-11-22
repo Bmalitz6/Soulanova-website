@@ -7,7 +7,7 @@ import {createHash,createPublicKey,generateKeyPairSync,sign,verify} from 'node:c
 
 const src=fs.readFileSync(new URL('../soulgolf/watchPairingEnrollmentV1.ts',import.meta.url),'utf8');
 const js=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
-const load=()=>{const m={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:require(id);new Function('require','module','exports','__DEV__',js)(req,m,m.exports,false);return m.exports;};
+const load=(nativeModules={})=>{const m={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:nativeModules,Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:require(id);new Function('require','module','exports','__DEV__',js)(req,m,m.exports,false);return m.exports;};
 const sha=v=>createHash('sha256').update(v).digest('hex');
 const b64=v=>Buffer.from(v).toString('base64');
 const signEnvelope=(payload,key)=>{const bytes=Buffer.from(JSON.stringify(payload));return{algorithm:'ECDSA-SHA256',payloadBase64:bytes.toString('base64'),signatureBase64:sign('sha256',bytes,key).toString('base64')};};
@@ -79,6 +79,36 @@ test('mobile pair enrollment validates exact challenge/attestation binding and r
  const envelope=signed(att,generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey);assert.ok(api.inspectPairingAttestation(envelope,challenge,{memberId:'member-a',recipient,now}));
  assert.equal(api.inspectPairingAttestation(signed({...att,serverPersistence:true},generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey),challenge,{memberId:'member-a',recipient,now}),null);
 });
+test('owner Development action calls authenticated challenge, native attestation, enroll, and authoritative GET readback',async()=>{
+ const now=Date.now(),member='11111111-1111-4111-8111-111111111111',phone='phone-installation-a';
+ const phoneKeys=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),watchKeys=generateKeyPairSync('ec',{namedCurve:'prime256v1'}),authority=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
+ const jwk=watchKeys.publicKey.export({format:'jwk'}),point=Buffer.concat([Buffer.from([4]),Buffer.from(jwk.x,'base64url'),Buffer.from(jwk.y,'base64url')]),pointHash=sha(point),watch='watch-00000000-0000-4000-8000-000000000001';
+ const binding=sha(`soulgolf.watch-pair-binding.v1\n${watch}\n${'a'.repeat(40)}\n${pointHash}`);
+ const watchProof=signed({schemaVersion:'soulgolf.watch-installation-proof.v2',watchInstallationScope:watch,receiverNativeIntegrationCommit:'a'.repeat(40),nonceBase64:b64(Buffer.alloc(32,3)),issuedAt:now,expiresAt:now+120000,publicKeyX963Base64:b64(point),publicKeyX963SHA256:pointHash},watchKeys.privateKey);
+ const watchProofSHA256=sha(Buffer.concat([Buffer.from(watchProof.payloadBase64,'base64'),Buffer.from(watchProof.signatureBase64,'base64')]));
+ const recipient={ready:true,watchInstallationScope:watch,pairingBindingSHA256:binding,watchPublicKeyX963Base64:b64(point),watchPublicKeyX963SHA256:pointHash,watchProofSHA256,watchProof,proofVerifiedAt:now,receiverNativeIntegrationCommit:'a'.repeat(40)};
+ const pair={memberId:member,phoneInstallationScope:phone,generation:1,watchInstallationScope:watch,phoneCertificateSHA256:'b'.repeat(64),watchPublicKeyX963SHA256:pointHash,pairingBindingSHA256:binding,receiverNativeIntegrationCommit:'a'.repeat(40),pairedAt:new Date(now).toISOString(),expiresAt:new Date(now+86400000).toISOString(),revision:1,revokedAt:null};
+ const active={...pair,watchPublicKeyX963Base64:b64(point),revoked:false,source:'server_verified_pair_record'};
+ let calls=0,lookupCalls=0;const nativeModules={SoulGolfTransientModule:{deviceCacheReadWatchPairingIdentity:async()=>({schemaVersion:'soulgolf.watch-phone-enrollment-identity.v1',memberScope:member,phoneInstallationScope:phone,phoneCertificateSHA256:'b'.repeat(64)}),deviceCacheCreateWatchPairingAttestation:async({signedChallenge})=>{
+   const p=JSON.parse(Buffer.from(signedChallenge.payloadBase64,'base64').toString()),nonce=Buffer.from(p.nonceBase64,'base64');
+   const att={schemaVersion:'soulgolf.watch-pair-enrollment-attestation.v1',challengeId:p.challengeId,nonceSHA256:sha(nonce),memberScope:member,phoneInstallationScope:phone,phoneCertificateSHA256:'b'.repeat(64),watchInstallationScope:watch,watchPublicKeyX963Base64:b64(point),watchPublicKeyX963SHA256:pointHash,pairingBindingSHA256:binding,watchProof,wcSessionObservation:'activated-paired-installed-reachable',observedAt:now,expiresAt:p.expiresAt,serverPersistence:false,licensedCourseFactsIncluded:false};return signed(att,phoneKeys.privateKey);
+  }},SoulWalkWatchConnectivityModule:{readScorecardV2Recipient:async()=>recipient}};
+ const challengePayload={schemaVersion:'soulgolf.watch-pair-enrollment.challenge.v1',challengeId:'challenge_0123456789abcdef',nonceBase64:b64(Buffer.alloc(32,9)),memberScope:member,phoneInstallationScope:phone,phoneCertificateSHA256:'b'.repeat(64),watchInstallationScope:watch,watchPublicKeyX963SHA256:pointHash,pairingBindingSHA256:binding,watchProofSHA256,issuedAt:now,expiresAt:now+30000};
+ const challenge=signed(challengePayload,authority.privateKey),old={...process.env};process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_1234567890';process.env.EXPO_PUBLIC_SUPABASE_URL='https://rhkaerduobytsmezllpe.supabase.co';process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF='rhkaerduobytsmezllpe';
+ try{
+  const api=load(nativeModules),client={auth:{getSession:async()=>({data:{session:{access_token:'signed.jwt.token',user:{id:member,is_anonymous:false}}}}),getUser:async()=>({data:{user:{id:member,is_anonymous:false}}})}};
+  assert.equal(api.isServerVerifiedPairRecord(pair,{memberScope:member,phoneInstallationScope:phone,phoneCertificateSHA256:'b'.repeat(64)},recipient,now,false),true);
+  const fetcher=async(_url,init)=>{assert.equal(init.headers.authorization,'Bearer signed.jwt.token');assert.equal(init.headers.apikey,'sb_publishable_1234567890');assert.equal(init.cache,'no-store');calls++;if(init.method==='GET'){lookupCalls++;return new Response(JSON.stringify({schemaVersion:1,activePairings:lookupCalls===1?[]:[active]}),{status:200});}const body=JSON.parse(init.body);if(body.action==='challenge')return new Response(JSON.stringify({schemaVersion:'soulgolf.watch-pair-enrollment.challenge.v1',challenge,expiresAt:challengePayload.expiresAt}),{status:200});if(body.action==='enroll')return new Response(JSON.stringify({schemaVersion:'soulgolf.watch-pair-enrollment-response.v1',pairing:pair}),{status:201});throw Error('unexpected action');};
+  const result=await api.enrollDevelopmentPairedWatch({client,currentMember:()=>member,fetcher,now:()=>now});
+  assert.deepEqual(result,{ok:true,status:'enrolled',generation:1,expiresAt:pair.expiresAt});assert.equal(calls,4);assert.equal(lookupCalls,2);
+  const beforeExisting=calls;const existing=await api.enrollDevelopmentPairedWatch({client,currentMember:()=>member,fetcher,now:()=>now});assert.deepEqual(existing,{ok:true,status:'already-enrolled',generation:1,expiresAt:pair.expiresAt});assert.equal(calls,beforeExisting+1);
+  let scopedCalls=0;const mismatched=await api.enrollDevelopmentPairedWatch({client,currentMember:()=>member,fetcher:async()=>{scopedCalls++;return new Response(JSON.stringify({schemaVersion:1,activePairings:[{...active,memberId:'22222222-2222-4222-8222-222222222222'}]}),{status:200});},now:()=>now});assert.deepEqual(mismatched,{ok:false,status:'rejected'});assert.equal(scopedCalls,1);
+ }finally{for(const key of Object.keys(process.env))if(!(key in old))delete process.env[key];Object.assign(process.env,old);}
+});
+test('pairing enrollment stops before HTTP when Auth account differs from the current app account',async()=>{
+ const api=load(),member='11111111-1111-4111-8111-111111111111';let requests=0,old={...process.env};process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY='sb_publishable_1234567890';process.env.EXPO_PUBLIC_SUPABASE_URL='https://rhkaerduobytsmezllpe.supabase.co';process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF='rhkaerduobytsmezllpe';
+ try{const result=await api.enrollDevelopmentPairedWatch({client:{auth:{getSession:async()=>({data:{session:{access_token:'token',user:{id:member}}}}),getUser:async()=>({data:{user:{id:member}}})}},currentMember:()=> '22222222-2222-4222-8222-222222222222',fetcher:async()=>{requests++;throw Error('must not call');}});assert.deepEqual(result,{ok:false,status:'account-changed'});assert.equal(requests,0);}finally{for(const key of Object.keys(process.env))if(!(key in old))delete process.env[key];Object.assign(process.env,old);}
+});
 test('native integration uses Watch key possession, Secure Enclave phone attestation, current cache proof and no licensed persistence',()=>{
  const watch=fs.readFileSync(new URL('../../watchos/SoulGolfWatchInstallation.swift',import.meta.url),'utf8');
  const pair=fs.readFileSync(new URL('../native/SoulGolfPairedWatch.swift',import.meta.url),'utf8');
@@ -88,4 +118,6 @@ test('native integration uses Watch key possession, Secure Enclave phone attesta
  assert.match(pair,/SecKeyVerifySignature/);assert.match(pair,/isPaired, session\.isWatchAppInstalled, session\.isReachable/);assert.match(watch,/soulgolf\.watch-installation-proof\.v2/);
  assert.match(cache,/createWatchPairingAttestation/);assert.match(cache,/kSecAttrTokenIDSecureEnclave/);assert.match(cache,/soulgolf\.watch-pair-enrollment-attestation\.v1/);
  assert.match(module,/deviceCacheCreateWatchPairingAttestation/);assert.match(cache,/restoreCloud\(publicId:publicId,pinnedSigners/);
+ assert.match(module,/deviceCacheReadWatchPairingIdentity/);assert.match(cache,/watchPairingEnrollmentIdentity/);assert.match(cache,/kSecAttrTokenIDSecureEnclave/);
+ assert.match(src,/soulgolf-watch-pairing/);assert.match(src,/action:'challenge'/);assert.match(src,/action:'enroll'/);assert.match(src,/server_verified_pair_record/);assert.match(src,/cache:'no-store'/);
 });

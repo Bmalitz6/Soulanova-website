@@ -1,8 +1,9 @@
 import React,{useState} from 'react';
 import {NativeModules,Platform,Pressable,Text,View} from 'react-native';
+import {enrollDevelopmentPairedWatch} from './watchPairingEnrollmentV1';
 
 type Session={access_token:string;user:{id:string;is_anonymous?:boolean}};
-type AuthClient={auth:{getSession():Promise<{data:{session:Session|null};error?:unknown}>}};
+type AuthClient={auth:{getSession():Promise<{data:{session:Session|null};error?:unknown}>;getUser():Promise<{data:{user:{id:string;is_anonymous?:boolean}|null};error?:unknown}>}};
 type NativeBridge={
  deviceCacheExportOwnerMetadata?(config:{accessToken:string;publishableKey:string}):Promise<{status:'exported'}>;
  deviceCacheOpen?(config:{developmentProjectRef:string;memberId:string;accessToken:string;publicId:string;publishableKey:string;diagnostic:true}):Promise<Record<string,string|number>>;
@@ -18,7 +19,7 @@ const rows:[string,string][]=[
 ];
 
 /** Owner-only diagnostics disclose stage/status/counts only; no token, proof, key, receipt, or course payload. */
-export function OwnerDeviceMetadataExport({client}:{client:AuthClient|null}){
+export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthClient|null;currentMember:()=>string|null}){
  const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState<Diagnostic|null>(null);
  if(__DEV__||process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST!=='true'||Platform.OS!=='ios')return null;
  const currentSession=async()=>{
@@ -47,6 +48,15 @@ export function OwnerDeviceMetadataExport({client}:{client:AuthClient|null}){
   }catch{setMessage('Export unavailable. No verified file was shared.');}
   finally{setBusy(false);}
  };
+ const enrollWatch=async()=>{
+  if(busy)return;setBusy(true);setMessage('');
+  try{
+   const result=await enrollDevelopmentPairedWatch({client,currentMember});
+   if(result.ok)setMessage(result.status==='already-enrolled'?'This paired Watch is already verified for this account.':`Apple Watch pairing verified for this account (generation ${result.generation}). No golf course data was sent.`);
+   else setMessage(result.status==='account-changed'?'Account changed. Pairing stopped.':result.status==='rejected'?'Development pairing authorization was rejected. No course data was sent.':'Pairing unavailable. Confirm the owner Development iPhone and reachable Watch app.');
+  }catch{setMessage('Pairing unavailable. No credentials or course data were displayed.');}
+  finally{setBusy(false);}
+ };
  return <View style={{gap:8,paddingVertical:8}}>
   <Pressable accessibilityRole="button" disabled={busy||!client} onPress={()=>{void runDiagnostics();}} style={{minHeight:48,justifyContent:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:'#E4EEE5'}}>
    <Text>{busy?'Checking authenticated cache access…':'Check Stony Ford authorization'}</Text>
@@ -57,6 +67,9 @@ export function OwnerDeviceMetadataExport({client}:{client:AuthClient|null}){
   </View>}
   <Pressable accessibilityRole="button" disabled={busy||!client} onPress={()=>{void exportMetadata();}} style={{minHeight:48,justifyContent:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:'#E4EEE5'}}>
    <Text>{busy?'Verifying existing device records…':'Export Stony Ford enrollment metadata'}</Text>
+  </Pressable>
+  <Pressable accessibilityRole="button" disabled={busy||!client} onPress={()=>{void enrollWatch();}} style={{minHeight:48,justifyContent:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:'#E4EEE5'}}>
+   <Text>{busy?'Verifying paired Watch…':'Verify and enroll paired Apple Watch (Development)'}</Text>
   </Pressable>
   {!!message&&<Text accessibilityLiveRegion="polite">{message}</Text>}
  </View>;

@@ -15,7 +15,13 @@ export type PairingRecipient = Readonly<{
 type NativeBridge={
   readScorecardV2Recipient?:()=>Promise<PairingRecipient|{ready:false;reason?:string}>;
   deviceCacheCreateWatchPairingAttestation?:(config:{developmentProjectRef:'rhkaerduobytsmezllpe';memberId:string;signedChallenge:SignedWatchPairingChallenge})=>Promise<SignedWatchPairingAttestation>;
+  deviceCacheReadWatchPairingIdentity?:(config:{developmentProjectRef:'rhkaerduobytsmezllpe';memberId:string})=>Promise<{schemaVersion:string;memberScope:string;phoneInstallationScope:string;phoneCertificateSHA256:string}>;
 };
+export type WatchPairingAuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string;user:{id:string;is_anonymous?:boolean}}|null};error?:unknown}>;getUser:()=>Promise<{data:{user:{id:string;is_anonymous?:boolean}|null};error?:unknown}>}};
+export type WatchPairingRunResult=Readonly<{ok:boolean;status:'enrolled'|'already-enrolled'|'account-changed'|'unavailable'|'rejected';generation?:number;expiresAt?:string}>;
+type PairRecord=Record<string,unknown>;
+type FetchLike=(input:string|URL,init?:RequestInit)=>Promise<Response>;
+const DEVELOPMENT_FUNCTIONS_ORIGIN='https://rhkaerduobytsmezllpe.supabase.co/functions/v1';
 const native=()=>NativeModules.SoulWalkWatchConnectivityModule as NativeBridge|undefined;
 const transient=()=>NativeModules.SoulGolfTransientModule as NativeBridge|undefined;
 const id=(v:unknown)=>typeof v==='string'&&/^[-A-Za-z0-9_:]{1,150}$/.test(v);
@@ -91,4 +97,76 @@ export async function createWatchPairEnrollment(input:{memberId:string;signedCha
   if(!current||current.watchInstallationScope!==recipient.watchInstallationScope||current.pairingBindingSHA256!==recipient.pairingBindingSHA256)return null;
   return{challenge:input.signedChallenge,phoneAttestation,recipient};
  }catch{return null;}
+}
+
+export function isServerVerifiedPairRecord(value:unknown,identity:{memberScope:string;phoneInstallationScope:string;phoneCertificateSHA256:string},recipient:PairingRecipient,now=Date.now(),lookupRecord=true):value is PairRecord{
+ if(!record(value)||value.memberId!==identity.memberScope||value.phoneInstallationScope!==identity.phoneInstallationScope||
+   value.watchInstallationScope!==recipient.watchInstallationScope||value.pairingBindingSHA256!==recipient.pairingBindingSHA256||
+   value.phoneCertificateSHA256!==identity.phoneCertificateSHA256||value.watchPublicKeyX963SHA256!==recipient.watchPublicKeyX963SHA256||
+   value.receiverNativeIntegrationCommit!==recipient.receiverNativeIntegrationCommit||
+   (lookupRecord?(value.source!=='server_verified_pair_record'||value.revoked!==false):(value.revokedAt!==null))||
+   !Number.isSafeInteger(value.generation)||Number(value.generation)<1||
+   !Number.isSafeInteger(value.revision)||Number(value.revision)<1||typeof value.expiresAt!=='string'||!Number.isFinite(Date.parse(value.expiresAt))||Date.parse(value.expiresAt)<=now)return false;
+ return true;
+}
+
+/**
+ * Performs only the Development paired-Watch enrollment handshake. It obtains
+ * identity from authenticated Supabase + the native enrolled Secure Enclave
+ * profile, verifies the server challenge through the native trust pin, enrolls
+ * once, and confirms the server-owned pair through authenticated GET. It does
+ * not request, send, or persist licensed course/round facts.
+ */
+export async function enrollDevelopmentPairedWatch(input:{client:WatchPairingAuthClient|null;currentMember:()=>string|null;fetcher?:FetchLike;now?:()=>number}):Promise<WatchPairingRunResult>{
+ if(!ownerFieldTestEnabled||Platform.OS!=='ios'||AppState.currentState!=='active'||!input.client)return{ok:false,status:'unavailable'};
+ const fetcher=input.fetcher??fetch,now=input.now??Date.now;
+ let token='',memberId='';
+ const stillCurrent=()=>!!memberId&&AppState.currentState==='active'&&input.currentMember()===memberId;
+ try{
+  const [sessionResult,userResult]=await Promise.all([input.client.auth.getSession(),input.client.auth.getUser()]);
+  const session=sessionResult.data.session,user=userResult.data.user;
+  if(sessionResult.error||userResult.error||!session||!user||session.user.is_anonymous||user.is_anonymous||
+    !/^[-0-9a-f]{36}$/i.test(session.user.id)||session.user.id!==user.id||input.currentMember()!==user.id)return{ok:false,status:'account-changed'};
+  memberId=user.id;token=session.access_token;
+  if(!/^[A-Za-z0-9._~+/-]+=*$/.test(token)||token.length>8192)return{ok:false,status:'unavailable'};
+  const publishableKey=process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'';
+  if(!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(publishableKey)||process.env.EXPO_PUBLIC_SUPABASE_URL!== 'https://rhkaerduobytsmezllpe.supabase.co'||process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF!=='rhkaerduobytsmezllpe')return{ok:false,status:'unavailable'};
+  const transient=NativeModules.SoulGolfTransientModule as NativeBridge|undefined;
+  if(typeof transient?.deviceCacheReadWatchPairingIdentity!=='function')return{ok:false,status:'unavailable'};
+  const identity=await transient.deviceCacheReadWatchPairingIdentity({developmentProjectRef:'rhkaerduobytsmezllpe',memberId});
+  if(!stillCurrent()||identity.schemaVersion!=='soulgolf.watch-phone-enrollment-identity.v1'||identity.memberScope!==memberId||
+    !id(identity.phoneInstallationScope)||!sha(identity.phoneCertificateSHA256))return{ok:false,status:'account-changed'};
+  const recipient=await readVerifiedPairingRecipient();if(!recipient||!stillCurrent())return{ok:false,status:'unavailable'};
+  const url=`${DEVELOPMENT_FUNCTIONS_ORIGIN}/soulgolf-watch-pairing`;
+  const request=async(method:'GET'|'POST',body?:Record<string,unknown>)=>{
+   if(!stillCurrent())throw Error('ACCOUNT_CHANGED');
+   const response=await fetcher(url,{method,cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000),headers:{apikey:publishableKey,authorization:`Bearer ${token}`,accept:'application/json',...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+   if(!stillCurrent())throw Error('ACCOUNT_CHANGED');
+   let payload:unknown=null;try{payload=await response.json();}catch{}
+   return{response,payload};
+  };
+  const lookup=await request('GET');
+  if(!lookup.response.ok||!record(lookup.payload)||lookup.payload.schemaVersion!==1||!Array.isArray(lookup.payload.activePairings))return{ok:false,status:lookup.response.status===401||lookup.response.status===403?'rejected':'unavailable'};
+  if((lookup.payload.activePairings as unknown[]).some(row=>!record(row)||row.memberId!==memberId))return{ok:false,status:'rejected'};
+  const active=(lookup.payload.activePairings as unknown[]).filter(row=>isServerVerifiedPairRecord(row,identity,recipient,now()));
+  if(active.length>0){const pair=active[0];return{ok:true,status:'already-enrolled',generation:Number(pair.generation),expiresAt:String(pair.expiresAt)};}
+  const challengeResponse=await request('POST',{action:'challenge',phoneInstallationScope:identity.phoneInstallationScope,watchProof:recipient.watchProof});
+  if(!challengeResponse.response.ok||!record(challengeResponse.payload)||challengeResponse.payload.schemaVersion!==WATCH_PAIRING_CHALLENGE_V1||
+    !record(challengeResponse.payload.challenge)||typeof challengeResponse.payload.expiresAt!=='number')return{ok:false,status:challengeResponse.response.status===401||challengeResponse.response.status===403?'rejected':'unavailable'};
+  const challengeEnvelope=challengeResponse.payload.challenge as unknown as SignedWatchPairingChallenge;
+  const challengePayload=decode(challengeEnvelope);
+  if(!challengePayload||challengePayload.expiresAt!==challengeResponse.payload.expiresAt||challengePayload.phoneInstallationScope!==identity.phoneInstallationScope)return{ok:false,status:'rejected'};
+  const attested=await createWatchPairEnrollment({memberId,signedChallenge:challengeEnvelope,isCurrent:stillCurrent});
+  if(!attested||!stillCurrent()||attested.recipient.watchInstallationScope!==recipient.watchInstallationScope||attested.recipient.pairingBindingSHA256!==recipient.pairingBindingSHA256)return{ok:false,status:'account-changed'};
+  const enrollment=await request('POST',{action:'enroll',phoneInstallationScope:identity.phoneInstallationScope,challenge:attested.challenge,phoneAttestation:attested.phoneAttestation});
+  if(!enrollment.response.ok||!record(enrollment.payload)||enrollment.payload.schemaVersion!=='soulgolf.watch-pair-enrollment-response.v1'||
+    !isServerVerifiedPairRecord(enrollment.payload.pairing,identity,recipient,now(),false))return{ok:false,status:enrollment.response.status===401||enrollment.response.status===403||enrollment.response.status===409?'rejected':'unavailable'};
+  const created=enrollment.payload.pairing as PairRecord;
+  const verify=await request('GET');
+  if(!verify.response.ok||!record(verify.payload)||verify.payload.schemaVersion!==1||!Array.isArray(verify.payload.activePairings))return{ok:false,status:'unavailable'};
+  const confirmed=(verify.payload.activePairings as unknown[]).find(row=>isServerVerifiedPairRecord(row,identity,recipient,now())&&
+    (row as PairRecord).generation===created.generation&&(row as PairRecord).revision===created.revision) as PairRecord|undefined;
+  if(!confirmed)return{ok:false,status:'rejected'};
+  return{ok:true,status:'enrolled',generation:Number(confirmed.generation),expiresAt:String(confirmed.expiresAt)};
+ }catch(error){return{ok:false,status:error instanceof Error&&error.message==='ACCOUNT_CHANGED'?'account-changed':'unavailable'};}
 }
