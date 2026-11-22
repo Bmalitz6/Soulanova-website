@@ -73,12 +73,22 @@ test('account-change clear message erases the prior member snapshot in memory',(
 test('reachable transport uses only the new sendMessage bridge and cannot downgrade into existing protocols',async()=>{
  const filename=new URL('../soulgolf/watchScorecardV2Native.tsx',import.meta.url), source=fs.readFileSync(filename,'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,jsx:ts.JsxEmit.React}}).outputText;
- let sent=null;const native={readScorecardV2Recipient:async()=>({watchInstallationScope:watch,pairingBindingSHA256:pair}),sendGolfScorecardV2:async v=>{sent=v;return{accepted:true};}};
+ let sent=null;const native={readScorecardV2Recipient:async()=>({ready:true,watchInstallationScope:watch,pairingBindingSHA256:pair}),sendGolfScorecardV2:async v=>{sent=v;return{accepted:true};}};
  const module={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{SoulWalkWatchConnectivityModule:native},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:nodeRequire(id==='./watchScorecardV2'?'../soulgolf/watchScorecardV2.ts':id);
  new Function('require','module','exports','__DEV__',js)(req,module,module.exports,false);
  const result=await module.exports.sendSyntheticWatchScorecardV2({memberId:memberA,sequence:9,messageId:'fixture-native-send',course:{id:'fixture-course-1',name:'Synthetic Course'},tee:{id:'fixture-tee-blue',name:'Blue'},hole:{id:'fixture-hole-4',number:4,par:4,scorecardDistance:355,distanceUnit:'yd'},observedAt:now-1000,sourceExpiresAt:now+300000,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
  assert.deepEqual(result,{accepted:true});assert.equal(sent.type,'soulgolf.watch.scorecard.v2');assert.equal(sent.sourceClass,'SYNTHETIC_FIXTURE');assert.equal(sent.permission.mode,'SYNTHETIC_TEST_ONLY');
  assert.match(source,/sendGolfScorecardV2/);assert.doesNotMatch(source,/transferUserInfo|applicationContext|sendMessageData/);
+});
+
+test('unavailable native Watch authorization is reported separately from an invalid synthetic fixture',async()=>{
+ const filename=new URL('../soulgolf/watchScorecardV2Native.tsx',import.meta.url), source=fs.readFileSync(filename,'utf8');
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,jsx:ts.JsxEmit.React}}).outputText;
+ let sendCount=0;const native={readScorecardV2Recipient:async()=>({ready:false,reason:'watch-authorization-unavailable'}),sendGolfScorecardV2:async()=>{sendCount++;return{accepted:true};}};
+ const module={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{SoulWalkWatchConnectivityModule:native},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:nodeRequire(id==='./watchScorecardV2'?'../soulgolf/watchScorecardV2.ts':id);
+ new Function('require','module','exports','__DEV__',js)(req,module,module.exports,false);
+ const result=await module.exports.sendSyntheticWatchScorecardV2({memberId:memberA,sequence:10,messageId:'fixture-watch-unavailable',course:{id:'fixture-course-1',name:'Synthetic Course'},tee:{id:'fixture-tee-blue',name:'Blue'},hole:{id:'fixture-hole-4',number:4,par:4,scorecardDistance:355,distanceUnit:'yd'},observedAt:now-1000,sourceExpiresAt:now+300000,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
+ assert.deepEqual(result,{accepted:false,reason:'watch-authorization-unavailable'});assert.equal(sendCount,0);
 });
 
 test('Watch status is explicit while authorization is unavailable and legacy synthetic protocols stay separate',()=>{
