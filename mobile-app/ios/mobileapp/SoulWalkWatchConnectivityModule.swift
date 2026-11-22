@@ -285,7 +285,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               Int64(Date().timeIntervalSince1970 * 1000) - pair.verifiedAt <= 120_000 else {
             resolve(["ready": false, "reason": "watch-authorization-unavailable"]); return
         }
-        resolve(["watchInstallationScope": pair.watchInstallation, "pairingBindingSHA256": pair.challengeSHA256])
+        resolve(["ready": true, "watchInstallationScope": pair.watchInstallation, "pairingBindingSHA256": pair.pairingBindingSHA256,
+                 "watchPublicKeyX963Base64": pair.watchPublicKeyX963Base64, "watchPublicKeyX963SHA256": pair.watchPublicKeyX963SHA256,
+                 "watchProof": ["algorithm": "ECDSA-SHA256", "payloadBase64": pair.watchProofPayloadBase64, "signatureBase64": pair.watchProofSignatureBase64],
+                 "proofVerifiedAt": pair.verifiedAt, "receiverNativeIntegrationCommit": pair.receiverCommit])
         #else
         resolve(["ready": false, "reason": "development-only"])
         #endif
@@ -305,7 +308,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               let issuedAt = payload["issuedAt"] as? Int64, issuedAt <= Int64(Date().timeIntervalSince1970 * 1000) + 5_000,
               let recipient = payload["recipient"] as? [String: Any], Set(recipient.keys) == Set(["memberId", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256"]),
               let pair = SoulGolfPairedWatch.current(), recipient["watchInstallationScope"] as? String == pair.watchInstallation,
-              recipient["pairingBindingSHA256"] as? String == pair.challengeSHA256,
+              recipient["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
               let member = recipient["memberId"] as? String, UUID(uuidString: member) != nil,
               let phone = recipient["phoneInstallationScope"] as? String, phone.hasPrefix("fixture-phone-"), phone.utf8.count <= 100,
               WCSession.default.activationState == .activated, WCSession.default.isPaired,
@@ -354,7 +357,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               Set(value.keys) == Set(["schemaVersion", "memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "roundId", "sequence", "course", "tee", "hole", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]),
               value["schemaVersion"] as? String == "soulgolf.scorecard-watch.v2",
               value["memberScope"] as? String == owner, value["phoneInstallationScope"] as? String == context["phoneInstallationScope"] as? String,
-              value["watchInstallationScope"] as? String == pair.watchInstallation, value["pairingBindingSHA256"] as? String == pair.challengeSHA256,
+              value["watchInstallationScope"] as? String == pair.watchInstallation, value["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
               value["roundId"] as? String == context["roundId"] as? String,
               let sequence = value["sequence"] as? Int, sequence > 0,
               let course = value["course"] as? [String: Any], Set(course.keys) == Set(["id", "name"]), course["id"] as? String == context["courseId"] as? String,
@@ -367,7 +370,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               value["allowedFields"] as? [String] == expectedFields, value["watchPersistence"] as? Bool == false,
               value["serverPersistence"] as? Bool == false, value["providerRequests"] as? Int == 0,
               value["paidRequestsAuthorized"] as? Int == 0,
-              let currentPair = SoulGolfPairedWatch.current(), currentPair.challengeSHA256 == pair.challengeSHA256 else { return false }
+              let currentPair = SoulGolfPairedWatch.current(), currentPair.pairingBindingSHA256 == pair.pairingBindingSHA256 else { return false }
         for name in ["sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256"] {
             guard let digest = value[name] as? String, digest.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { return false }
         }
@@ -396,7 +399,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                   let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
                   context["memberScope"] as? String == owner,
                   context["watchInstallationScope"] as? String == pair.watchInstallation,
-                  context["pairingBindingSHA256"] as? String == pair.challengeSHA256,
+                  context["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
                   pair.roundId == nil || context["roundId"] as? String == pair.roundId,
                   let envelope = payload["signedPermission"] as? [String: Any],
                   verifyLicensedScorecardV2(envelope, context: context, owner: owner, pair: pair),
@@ -413,7 +416,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                   let issuedAt = payload["issuedAt"] as? Int64, issuedAt <= Int64(Date().timeIntervalSince1970 * 1000) + 5_000,
                   let reason = payload["reason"] as? String, ["account-changed", "course-changed", "authorization-invalid"].contains(reason),
                   payload["watchInstallationScope"] as? String == pair.watchInstallation,
-                  payload["pairingBindingSHA256"] as? String == pair.challengeSHA256 else {
+                  payload["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256 else {
                 resolve(["accepted": false, "reason": "licensed-scorecard-clear-invalid"]); return
             }
         }
@@ -610,7 +613,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return true
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
-        if message["type"] as? String == "soulgolf-watch-installation-v1" { replyHandler(["accepted": SoulGolfPairedWatch.receive(message, session: session)]); return }
+        if message["type"] as? String == "soulgolf-watch-installation-v2" { replyHandler(["accepted": SoulGolfPairedWatch.receive(message, session: session)]); return }
         if message["type"] as? String == "soulgolf-round-event-v1" { replyHandler(["accepted": receiveSoulGolfRoundEvent(message, session: session)]); return }
         guard message["type"] as? String == "snapshot" else { replyHandler(["accepted": false, "reason": "unsupported-message"]); return }
         Task { @MainActor in

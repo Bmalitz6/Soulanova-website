@@ -28,6 +28,7 @@ RCT_EXTERN_METHOD(deviceCacheOpen:(NSDictionary *)config resolver:(RCTPromiseRes
 #if defined(SOULGOLF_OWNER_FIELD_TEST)
 RCT_EXTERN_METHOD(deviceCacheExportOwnerMetadata:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(deviceCacheCreateScorecardProof:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(deviceCacheCreateWatchPairingAttestation:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 #endif
 RCT_EXTERN_METHOD(deviceCacheWatchBinding:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(deviceCacheSendWatch:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)

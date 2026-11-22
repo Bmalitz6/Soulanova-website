@@ -1,5 +1,6 @@
 import {AppState, NativeModules, Platform} from 'react-native';
 import {ownerFieldTestEnabled} from './ownerFieldTest';
+import {readVerifiedPairingRecipient} from './watchPairingEnrollmentV1';
 
 export const LICENSED_SCORECARD_WATCH_V2 = 'soulgolf.scorecard-watch.v2' as const;
 export const LICENSED_SCORECARD_ALLOWED_FIELDS = [
@@ -98,6 +99,10 @@ export const licensedWatchV2Enabled=ownerFieldTestEnabled&&process.env.EXPO_PUBL
 export async function sendLicensedScorecardPermission(input:{signedPermission:SignedScorecardPermission;context:LicensedScorecardContext;currentMember:()=>string|null;currentSelection:()=>boolean}):Promise<{accepted:boolean;reason?:string}>{
   if(!licensedWatchV2Enabled||Platform.OS!=='ios')return{accepted:false,reason:'licensed-watch-v2-disabled'};
   if(AppState.currentState!=='active'||input.currentMember()!==input.context.memberScope||!input.currentSelection())return{accepted:false,reason:'identity-or-selection-changed'};
+  // The issuer's permission is useful only for the currently observed,
+  // cryptographically attested Watch. Do not accept a client-supplied Watch ID.
+  const recipient=await readVerifiedPairingRecipient();
+  if(!recipient||recipient.watchInstallationScope!==input.context.watchInstallationScope||recipient.pairingBindingSHA256!==input.context.pairingBindingSHA256)return{accepted:false,reason:'verified-watch-pairing-unavailable'};
   if(!inspectSignedScorecardPermission(input.signedPermission,input.context))return{accepted:false,reason:'signed-permission-invalid'};
   const bridge=nativeBridge();if(typeof bridge?.sendLicensedGolfScorecardV2!=='function')return{accepted:false,reason:'native-bridge-missing'};
   const context=input.context;
@@ -105,6 +110,8 @@ export async function sendLicensedScorecardPermission(input:{signedPermission:Si
     context:{memberScope:context.memberScope,phoneInstallationScope:context.phoneInstallationScope,watchInstallationScope:context.watchInstallationScope,
       pairingBindingSHA256:context.pairingBindingSHA256,roundId:context.roundId,courseId:context.courseId,teeId:context.teeId,holeId:context.holeId}});
   if(AppState.currentState!=='active'||input.currentMember()!==input.context.memberScope||!input.currentSelection())return{accepted:false,reason:'identity-or-selection-changed'};
+  const finalRecipient=await readVerifiedPairingRecipient();
+  if(!finalRecipient||finalRecipient.watchInstallationScope!==recipient.watchInstallationScope||finalRecipient.pairingBindingSHA256!==recipient.pairingBindingSHA256)return{accepted:false,reason:'verified-watch-pairing-changed'};
   return reply.accepted===true?{accepted:true}:{accepted:false,reason:reply.reason??'watch-rejected'};
 }
 

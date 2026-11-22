@@ -19,7 +19,7 @@ const payload=()=>({schemaVersion:'soulgolf.scorecard-watch.v2',memberScope:'mem
 const envelopeFor=p=>({algorithm:'ECDSA-SHA256',payloadBase64:Buffer.from(JSON.stringify(p)).toString('base64'),signatureBase64:'AA=='});
 
 test('signed permission inspector enforces schema, exact scope, source and selection bindings',()=>{
- const mod={exports:{}};const requireMock=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:false}:require(id);
+ const mod={exports:{}};const requireMock=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:false}:id==='./watchPairingEnrollmentV1'?{readVerifiedPairingRecipient:async()=>null}:require(id);
  new Function('require','module','exports','__DEV__',output)(requireMock,mod,mod.exports,false);
  const good=payload();assert.equal(mod.exports.inspectSignedScorecardPermission(envelopeFor(good),context).sequence,5);
  for(const changes of [{memberScope:'other'},{phoneInstallationScope:'other'},{watchInstallationScope:'other'},{pairingBindingSHA256:'e'.repeat(64)},{roundId:'other'},{course:{...good.course,id:'other'}},{tee:{...good.tee,id:'other'}},{hole:{...good.hole,id:'other'}},{sourceExpiresAt:now-1},{expiresAt:now+250000},{allowedFields:['course.name']},{watchPersistence:true},{serverPersistence:true},{providerRequests:1},{paidRequestsAuthorized:1}]) {
@@ -28,7 +28,7 @@ test('signed permission inspector enforces schema, exact scope, source and selec
 });
 
 test('malformed, expired and replayed envelopes fail structural checks; cryptographic tampering is rejected by Watch native verification',()=>{
- const mod={exports:{}};const requireMock=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:false}:require(id);
+ const mod={exports:{}};const requireMock=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:false}:id==='./watchPairingEnrollmentV1'?{readVerifiedPairingRecipient:async()=>null}:require(id);
  new Function('require','module','exports','__DEV__',output)(requireMock,mod,mod.exports,false);
  const good=payload(),signed=envelopeFor(good);assert.ok(mod.exports.inspectSignedScorecardPermission(signed,context));
  const changed=payload();changed.hole.par=5;assert.equal(mod.exports.inspectSignedScorecardPermission({...signed,payloadBase64:Buffer.from(JSON.stringify(changed)).toString('base64')},context).hole.par,5);

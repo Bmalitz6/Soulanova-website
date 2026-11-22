@@ -176,6 +176,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
 #endif
  private func load(_ member: String) throws {
   guard member.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
+  if !loadedMember.isEmpty, loadedMember != member { SoulGolfPairedWatch.clear() }
   if loadedMember == member, cache != nil { return }
   consumedScorecardChallenges.removeAll(keepingCapacity: false)
   cache?.logout(); cache = nil; signedAccess = nil; signedPermission = nil; cloudMode=false; proofUntil = 0
@@ -358,7 +359,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
     let view=try SoulGolfDerivedHoleView.make(read:selectedRead,holeNumber:hole,roundId:roundId,sequence:Int64(sequence)),issuer=try SoulGolfWatchIssuerTransport(origin:origin,anchor:anchor,identity:identity,serverHash:serverHash);self.watchIssuer=issuer
     issuer.issue(token:token,publicId:publicId,proofs:proofs){[weak self] response in
      guard let self else{completion(.failure(Failure.closed));return};self.lock.lock();defer{self.lock.unlock()}
-     do{let permission=try response.get();guard self.generation==startGeneration,self.loadedMember==member,let currentPair=SoulGolfPairedWatch.current(),currentPair.challengeSHA256==pair.challengeSHA256,let current=try self.cache?.restore(publicId:publicId,access:access),current.record.normalizedSHA256==read.record.normalizedSHA256 else{throw Failure.closed}
+     do{let permission=try response.get();guard self.generation==startGeneration,self.loadedMember==member,let currentPair=SoulGolfPairedWatch.current(),currentPair.pairingBindingSHA256==pair.pairingBindingSHA256,let current=try self.cache?.restore(publicId:publicId,access:access),current.record.normalizedSHA256==read.record.normalizedSHA256 else{throw Failure.closed}
       proofs["schemaVersion"]="soulgolf.watch-context-bootstrap.v1";proofs["signedDerivedPermission"]=permission
       let bundle=try JSONSerialization.data(withJSONObject:proofs,options:[.sortedKeys]),now=Int64(Date().timeIntervalSince1970*1000),request=SoulGolfDerivedWatchBootstrap.LocalRequest(watchInstallationScope:pair.watchInstallation,receiverNativeIntegrationCommit:pair.receiverCommit,challengeSHA256:pair.challengeSHA256,roundId:roundId,publicId:publicId,holeNumber:Int64(hole),challengeIssuedAt:pair.verifiedAt,now:now,currentPairActive:true,challengeConsumed:false,expectedMemberScope:read.record.memberScope,expectedPhoneInstallationScope:read.record.installationScope,expectedPhonePublicKeySHA256:self.profile["publicKeyX963SHA256"] as? String,expectedPairingIDSHA256:nil,expectedSenderNativeIntegrationCommit:Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeIntegrationCommit") as? String,expectedSourceNormalizedSHA256:read.record.normalizedSHA256,expectedSelection:nil)
       let outcome=try SoulGolfDerivedWatchBootstrap.evaluate(bundleData:bundle,pinnedCertificateDER:SecCertificateCopyData(anchor) as Data,pinnedCertificateSHA256:pin,request:request,protectedState:.init())
@@ -440,7 +441,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         let signedAcquisitionBytes=Data(base64Encoded:initial.signedAcquisition.payloadBase64),
         hash(signedAcquisitionBytes).range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw Failure.closed }
   let source=SoulGolfDeviceLocalScorecardProof.Source(memberScope:member,phoneInstallationScope:installation,
-        watchInstallationScope:pair.watchInstallation,pairingBindingSHA256:pair.challengeSHA256,roundId:pairRound,publicId:publicId,
+        watchInstallationScope:pair.watchInstallation,pairingBindingSHA256:pair.pairingBindingSHA256,roundId:pairRound,publicId:publicId,
         sourceNormalizedSHA256:initial.record.normalizedSHA256,sourcePermissionSHA256:initial.permissionSHA256,
         sourceAcquisitionSHA256:hash(signedAcquisitionBytes),phoneCertificateSHA256:certificateSHA,
         phonePublicKeyX963SHA256:publicKeySHA,sourceFetchedAt:initial.record.fetchedAt,
@@ -455,7 +456,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   let proof=try SoulGolfDeviceLocalScorecardProof.sign(prepared,identity:identity,expectedCertificateSHA256:certificateSHA,expectedPublicKeyX963SHA256:publicKeySHA)
   // Recheck source, member, selection and Watch binding after signing, before release.
   guard loadedMember==member, expectedCourse==publicId,
-        let finalPair=SoulGolfPairedWatch.current(),finalPair.challengeSHA256==pair.challengeSHA256,
+        let finalPair=SoulGolfPairedWatch.current(),finalPair.pairingBindingSHA256==pair.pairingBindingSHA256,
         finalPair.watchInstallation==pair.watchInstallation,finalPair.roundId==pairRound,finalPair.holeNumber==pairHole,
         let finalRead=try cache.restoreCloud(publicId:publicId,pinnedSigners:pins,devicePublicKeyX963SHA256:publicKeySHA,clientCertificateSHA256:certificateSHA),
         finalRead.record.normalizedSHA256==initial.record.normalizedSHA256,
@@ -467,7 +468,67 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   if consumedScorecardChallenges.count>512 { consumedScorecardChallenges.removeAll(keepingCapacity:true); consumedScorecardChallenges.insert(prepared.challengeDigest) }
   return proof
  }
+ /// Phone assertion for Session 4/5's Development-only create-once pair enrollment.
+ /// The server verifies the embedded Watch key-possession signature and this
+ /// assertion against the already-enrolled phone certificate. No identifiers
+ /// supplied by JavaScript are used to establish the pair.
+ func createWatchPairingAttestation(member: String, signedChallenge: [String: Any]) throws -> [String: String] {
+  lock.lock(); defer { lock.unlock() }
+  let now = Int64(Date().timeIntervalSince1970 * 1000)
+  guard loadedMember == member, profile["memberScope"] as? String == member,
+        let identity, let anchor, let installation = profile["installationScope"] as? String,
+        let certificateSHA = profile["clientCertificateSHA256"] as? String,
+        let pair = SoulGolfPairedWatch.current(now: now),
+        exactObject(signedChallenge, keys: ["algorithm", "payloadBase64", "signatureBase64"]),
+        signedChallenge["algorithm"] as? String == "ECDSA-SHA256",
+        let payloadText = signedChallenge["payloadBase64"] as? String, let payload = Data(base64Encoded: payloadText),
+        payload.count <= 8192, payload.base64EncodedString() == payloadText,
+        let signatureText = signedChallenge["signatureBase64"] as? String, let signature = Data(base64Encoded: signatureText),
+        signature.count <= 512, signature.base64EncodedString() == signatureText,
+        let ca = SecCertificateCopyKey(anchor), SecKeyVerifySignature(ca, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
+        let challenge = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+        exactObject(challenge, keys: ["schemaVersion", "challengeId", "nonceBase64", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "watchPublicKeyX963SHA256", "pairingBindingSHA256", "watchProofSHA256", "issuedAt", "expiresAt"]),
+        challenge["schemaVersion"] as? String == "soulgolf.watch-pair-enrollment.challenge.v1",
+        let challengeId = challenge["challengeId"] as? String, challengeId.range(of: "^[A-Za-z0-9_-]{16,120}$", options: .regularExpression) != nil,
+        let nonceText = challenge["nonceBase64"] as? String, let nonce = Data(base64Encoded: nonceText), nonce.count == 32,
+        nonce.base64EncodedString() == nonceText,
+        let issuedAt = challenge["issuedAt"] as? Int64, let expiresAt = challenge["expiresAt"] as? Int64,
+        issuedAt <= now, now < expiresAt, expiresAt - issuedAt <= 60_000,
+        challenge["memberScope"] as? String == member,
+        challenge["phoneInstallationScope"] as? String == installation,
+        challenge["phoneCertificateSHA256"] as? String == certificateSHA,
+        challenge["watchInstallationScope"] as? String == pair.watchInstallation,
+        challenge["watchPublicKeyX963SHA256"] as? String == pair.watchPublicKeyX963SHA256,
+        challenge["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
+        let proofBytes = Data(base64Encoded: pair.watchProofPayloadBase64),
+        let proofSignature = Data(base64Encoded: pair.watchProofSignatureBase64),
+        challenge["watchProofSHA256"] as? String == hash(proofBytes + proofSignature) else { throw Failure.closed }
+  let attestation: [String: Any] = [
+   "schemaVersion": "soulgolf.watch-pair-enrollment-attestation.v1",
+   "challengeId": challengeId, "nonceSHA256": hash(nonce), "memberScope": member,
+   "phoneInstallationScope": installation, "phoneCertificateSHA256": certificateSHA,
+   "watchInstallationScope": pair.watchInstallation, "watchPublicKeyX963Base64": pair.watchPublicKeyX963Base64,
+   "watchPublicKeyX963SHA256": pair.watchPublicKeyX963SHA256, "pairingBindingSHA256": pair.pairingBindingSHA256,
+   "watchProof": ["algorithm": "ECDSA-SHA256", "payloadBase64": pair.watchProofPayloadBase64, "signatureBase64": pair.watchProofSignatureBase64],
+   "wcSessionObservation": "activated-paired-installed-reachable", "observedAt": now, "expiresAt": expiresAt,
+   "serverPersistence": false, "licensedCourseFactsIncluded": false
+  ]
+  let bytes = try JSONSerialization.data(withJSONObject: attestation, options: [.sortedKeys])
+  guard bytes.count <= 16_384 else { throw Failure.closed }
+  var cert: SecCertificate?, key: SecKey?
+  guard SecIdentityCopyCertificate(identity, &cert) == errSecSuccess, let cert,
+        hash(SecCertificateCopyData(cert) as Data) == certificateSHA,
+        SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, let key,
+        let attrs = SecKeyCopyAttributes(key) as? [String: Any],
+        attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String,
+        let signed = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, bytes as CFData, nil) as Data? else { throw Failure.closed }
+  guard let current = SoulGolfPairedWatch.current(), current.pairingBindingSHA256 == pair.pairingBindingSHA256,
+        current.watchInstallation == pair.watchInstallation else { throw Failure.closed }
+  return ["algorithm": "ECDSA-SHA256", "payloadBase64": bytes.base64EncodedString(), "signatureBase64": signed.base64EncodedString()]
+ }
+ private func exactObject(_ value: [String: Any], keys: [String]) -> Bool { Set(value.keys) == Set(keys) }
  func clear() {
+  SoulGolfPairedWatch.clear()
   lock.lock(); defer { lock.unlock() }; generation += 1;cloudGeneration+=1;watchIssuer?.cancel();watchIssuer=nil;cloudTransport?.cancel();cloudTransport=nil; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil;cloudMode=false; proofUntil = 0; profile = [:]; signedProfile = nil; identity = nil; anchor = nil; consumedScorecardChallenges.removeAll(keepingCapacity:false)
   let done = finish; finish = nil; task?.cancel(); task = nil; session?.invalidateAndCancel(); session = nil; bytes.removeAll(keepingCapacity: false); done?(.failure(Failure.closed))
  }

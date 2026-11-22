@@ -6,10 +6,40 @@ import WatchConnectivity
 // Genuine recipient identity, generated on this Watch and never synchronized or supplied by the Mac.
 enum SoulGolfWatchInstallation {
     private static let service = "com.soulanova.golf.watch-installation.v1"
+    private static let signingTag = Data("com.soulanova.golf.watch-pairing-signing-key.v2".utf8)
     private static let lock = NSLock()
     struct Request:Codable { let sha:String;let issuedAt:Int64;let roundId:String;let publicId:String;let hole:Int;let watchInstallation:String;let receiverCommit:String;var consumed=false }
     private static var request:Request?
     private static var pending: (sha: String, issuedAt: Int64)?
+    private static func signingKey() -> SecKey? {
+        let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: signingTag,
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+            kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        if status == errSecSuccess, let item, CFGetTypeID(item) == SecKeyGetTypeID() { return unsafeBitCast(item, to: SecKey.self) }
+        guard status == errSecItemNotFound else { return nil }
+        let attributes: [String: Any] = [kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom,
+            kSecAttrKeySizeInBits as String: 256, kSecAttrIsPermanent as String: true,
+            kSecAttrApplicationTag as String: signingTag,
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        var error: Unmanaged<CFError>?
+        guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else { return nil }
+        return key
+    }
+    private static func installationProof(scope: String, commit: String, nonce: Data, now: Int64) -> (String, [String: String])? {
+        guard let privateKey = signingKey(), let publicKey = SecKeyCopyPublicKey(privateKey),
+              nonce.count == 32,
+              let point = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?, point.count == 65, point.first == 0x04 else { return nil }
+        let pointHash = SHA256.hash(data: point).map { String(format: "%02x", $0) }.joined()
+        let payload: [String: Any] = ["schemaVersion": "soulgolf.watch-installation-proof.v2", "watchInstallationScope": scope,
+            "receiverNativeIntegrationCommit": commit, "nonceBase64": nonce.base64EncodedString(), "issuedAt": now,
+            "expiresAt": now + 120_000, "publicKeyX963Base64": point.base64EncodedString(), "publicKeyX963SHA256": pointHash]
+        guard let bytes = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), bytes.count <= 8192,
+              let signature = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256, bytes as CFData, nil) as Data? else { return nil }
+        let proof = ["algorithm": "ECDSA-SHA256", "payloadBase64": bytes.base64EncodedString(), "signatureBase64": signature.base64EncodedString()]
+        return (SHA256.hash(data: nonce).map { String(format: "%02x", $0) }.joined(), proof)
+    }
     static func pendingChallenge() -> (sha: String, issuedAt: Int64)? { lock.lock(); defer { lock.unlock() }; return pending }
     static func scope() -> String? {
         lock.lock(); defer { lock.unlock() }
@@ -53,16 +83,22 @@ enum SoulGolfWatchInstallation {
         let sha=SHA256.hash(data:nonce).map{String(format:"%02x",$0)}.joined(),now=Int64(Date().timeIntervalSince1970*1000)
         let value=Request(sha:sha,issuedAt:now,roundId:roundId,publicId:publicId,hole:hole,watchInstallation:scope,receiverCommit:commit)
         lock.lock();guard requestKeychain(value) else{lock.unlock();return nil};request=value;lock.unlock()
-        return["type":"soulgolf-watch-installation-v1","schema":1,"watchInstallationScope":scope,"receiverNativeIntegrationCommit":commit,"challengeSHA256":sha,"roundId":roundId,"publicId":publicId,"holeNumber":hole]
+        guard let signed = installationProof(scope: scope, commit: commit, nonce: nonce, now: now) else { return nil }
+        return ["type":"soulgolf-watch-installation-v2", "schema":2, "watchInstallationScope":scope,
+            "receiverNativeIntegrationCommit":commit, "challengeSHA256":sha, "roundId":roundId,
+            "publicId":publicId, "holeNumber":hole, "watchProof":signed.1]
     }
     static func announce(_ session: WCSession) {
         guard session === WCSession.default, session.activationState == .activated, session.isReachable,
               let value = scope(), let commit = Bundle.main.object(forInfoDictionaryKey: "SoulGolfNativeReceiverIntegrationCommit") as? String,
               commit.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
         var nonce = Data(count: 32)
-        guard nonce.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }) == errSecSuccess else { return }
-        let hash = SHA256.hash(data: nonce).map { String(format: "%02x", $0) }.joined()
-        lock.lock(); pending = (hash, Int64(Date().timeIntervalSince1970 * 1000)); lock.unlock()
-        session.sendMessage(["challengeSHA256": hash, "type": "soulgolf-watch-installation-v1", "schema": 1, "watchInstallationScope": value, "receiverNativeIntegrationCommit": commit], replyHandler: { _ in }, errorHandler: { _ in })
+        guard nonce.withUnsafeMutableBytes({ SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }) == errSecSuccess,
+              let signed = installationProof(scope: value, commit: commit, nonce: nonce, now: now) else { return }
+        lock.lock(); pending = (signed.0, now); lock.unlock()
+        session.sendMessage(["type":"soulgolf-watch-installation-v2", "schema":2,
+            "watchInstallationScope":value, "receiverNativeIntegrationCommit":commit,
+            "challengeSHA256":signed.0, "watchProof":signed.1], replyHandler: { _ in }, errorHandler: { _ in })
     }
 }

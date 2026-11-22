@@ -109,6 +109,21 @@ final class SoulGolfTransientModule: NSObject {
         reject("GOLF_SCORECARD_PROOF_CLOSED","Owner-field Development proof generation is unavailable.",nil)
         #endif
     }
+    @objc func deviceCacheCreateWatchPairingAttestation(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        #if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
+        guard ownerFieldTestCacheEnabled,
+              config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
+              let ownerUUID=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
+              let member=config["memberId"] as? String,member==ownerUUID,
+              let challenge=config["signedChallenge"] as? [String:Any] else{
+            reject("GOLF_WATCH_PAIRING_CLOSED","Verified owner Watch enrollment unavailable.",nil);return
+        }
+        do { resolve(try deviceCache.createWatchPairingAttestation(member:member,signedChallenge:challenge)) }
+        catch { reject("GOLF_WATCH_PAIRING_CLOSED","Watch pairing, enrolled identity or challenge verification failed.",nil) }
+        #else
+        reject("GOLF_WATCH_PAIRING_CLOSED","Owner-field Development Watch enrollment is unavailable.",nil)
+        #endif
+    }
     @objc func deviceCacheSendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
         guard config["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
