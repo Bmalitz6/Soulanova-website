@@ -37,7 +37,7 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
    });
   },holes:()=>[...(complete.read()?.holeNumbers??[])],selectHole:n=>!hidden&&complete.selectHole(n),clear(){complete.clear('END_ROUND');outline.clear('end-round');},dispose(){complete.dispose();outline.dispose();}};return map;
  };
- return{...base,
+ return{...base,customerReceive:true,
   async readiness(course){const id=reviewedDirectoryBinding(course)?.publicId;if(!id)return base.readiness(course);const revision=generation;
    try{const frame=await client.open(id);if(revision!==generation||!current())return{ready:false,reason:'Your member session changed.'};if(!frame)return base.readiness(course);const ticket='cache:'+frame.handle;tickets.set(ticket,frame);return{ready:true,ticket,reason:''};}
    catch{return{ready:false,reason:'Saved course access could not be verified. No new download was made.'};}
