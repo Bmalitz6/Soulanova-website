@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {NativeModules,Platform,Pressable,Text,View} from 'react-native';
 import {enrollDevelopmentPairedWatch} from './watchPairingEnrollmentV1';
+import {sanitizeWatchConnectivityPing} from './watchConnectivityPingCore';
 
 type Session={access_token:string;user:{id:string;is_anonymous?:boolean}};
 type AuthClient={auth:{getSession():Promise<{data:{session:Session|null};error?:unknown}>;getUser():Promise<{data:{user:{id:string;is_anonymous?:boolean}|null};error?:unknown}>}};
@@ -9,6 +10,7 @@ type NativeBridge={
  deviceCacheOpen?(config:{developmentProjectRef:string;memberId:string;accessToken:string;publicId:string;publishableKey:string;diagnostic:true}):Promise<Record<string,string|number>>;
 };
 type Diagnostic=Record<string,string|number>;
+type Ping=ReturnType<typeof sanitizeWatchConnectivityPing>;
 
 const rows:[string,string][]=[
  ['Signed-in member session','memberSession'],['Server-verified member session','serverMemberSession'],['Enrolled device profile','deviceProfile'],['V2 challenge request','challengeRequest'],['Challenge HTTP status','challengeHTTPStatus'],
@@ -20,7 +22,7 @@ const rows:[string,string][]=[
 
 /** Owner-only diagnostics disclose stage/status/counts only; no token, proof, key, receipt, or course payload. */
 export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthClient|null;currentMember:()=>string|null}){
- const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState<Diagnostic|null>(null);
+ const [busy,setBusy]=useState(false),[message,setMessage]=useState(''),[diagnostic,setDiagnostic]=useState<Diagnostic|null>(null),[ping,setPing]=useState<Ping>(null);
  if(__DEV__||process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST!=='true'||Platform.OS!=='ios')return null;
  const currentSession=async()=>{
   if(!client)throw Error('Owner Development session unavailable.');
@@ -49,8 +51,13 @@ export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthCli
   finally{setBusy(false);}
  };
  const enrollWatch=async()=>{
-  if(busy)return;setBusy(true);setMessage('');
+  if(busy)return;setBusy(true);setMessage('');setPing(null);
   try{
+   await currentSession();
+   const native=NativeModules.SoulWalkWatchConnectivityModule as {pingPairedWatch?:()=>Promise<unknown>}|undefined;
+   if(!native?.pingPairedWatch){setMessage('Bidirectional Watch ping failed: native pairing bridge unavailable. No enrollment request was sent.');return;}
+   const rawPing=await native.pingPairedWatch(),safePing=sanitizeWatchConnectivityPing(rawPing);setPing(safePing);
+   if(!safePing?.ok){setMessage(`Bidirectional Watch ping failed at ${safePing?.stage??'reply-validation'} (${safePing?.reason??'invalid-ping-response'}). No pairing server request was sent.`);return;}
    const result=await enrollDevelopmentPairedWatch({client,currentMember});
    if(result.ok)setMessage(result.status==='already-enrolled'?'This paired Watch is already verified for this account.':`Apple Watch pairing verified for this account (generation ${result.generation}). No golf course data was sent.`);
    else if(result.status==='account-changed')setMessage('Account changed. Pairing stopped.');
@@ -71,8 +78,15 @@ export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthCli
    <Text>{busy?'Verifying existing device records…':'Export Stony Ford enrollment metadata'}</Text>
   </Pressable>
   <Pressable accessibilityRole="button" disabled={busy||!client} onPress={()=>{void enrollWatch();}} style={{minHeight:48,justifyContent:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:'#E4EEE5'}}>
-   <Text>{busy?'Verifying paired Watch…':'Verify and enroll paired Apple Watch (Development)'}</Text>
+   <Text>{busy?'Pinging Watch and verifying pairing…':'Verify and enroll paired Apple Watch (Development)'}</Text>
   </Pressable>
+  {!!ping&&<View accessibilityLiveRegion="polite" style={{gap:3,padding:10,borderRadius:10,backgroundColor:'#F4F0E7'}}>
+   <Text>Bidirectional ping: {ping.ok?'PASS':'FAIL'} · stage {ping.stage} · {ping.reason}</Text>
+   <Text>iPhone WCSession: {ping.iphone.activationState} · paired {ping.iphone.paired?'yes':'no'} · installed {ping.iphone.appInstalled?'yes':'no'} · reachable {ping.iphone.reachable?'yes':'no'} · delegate {ping.iphone.delegateOwned?'owned':'not owned'} · app {ping.iphone.applicationState}</Text>
+   {ping.watch&&<Text>Watch WCSession: {ping.watch.activationState} · iPhone app {ping.watch.companionAppInstalled?'installed':'missing'} · reachable {ping.watch.reachable?'yes':'no'} · delegate {ping.watch.delegateOwned?'owned':'not owned'} · app {ping.watch.appForeground}</Text>}
+   <Text>Watch callbacks: activation {ping.watch?.lastActivationCallbackState??'none'} / {ping.watch?.lastActivationCallbackAt??'none'} (error {ping.watch?.lastActivationCallbackErrorCode??'none'}) · reachability {ping.watch?.lastReachabilityCallbackAt??'none'} ({ping.watch?.lastReachabilityCallbackReachable===null?'none':ping.watch?.lastReachabilityCallbackReachable?'yes':'no'}) · ping {ping.watch?.lastPingReceivedAt??'none'}</Text>
+   <Text>iPhone callbacks: activation {ping.iphone.lifecycle.lastActivationCallbackState} / {ping.iphone.lifecycle.lastActivationCallbackAt??'none'} (error {ping.iphone.lifecycle.lastActivationCallbackErrorCode??'none'}) · reachability {ping.iphone.lifecycle.lastReachabilityCallbackAt??'none'} ({ping.iphone.lifecycle.lastReachabilityCallbackReachable===null?'none':ping.iphone.lifecycle.lastReachabilityCallbackReachable?'yes':'no'})</Text>
+  </View>}
   {!!message&&<Text accessibilityLiveRegion="polite">{message}</Text>}
  </View>;
 }

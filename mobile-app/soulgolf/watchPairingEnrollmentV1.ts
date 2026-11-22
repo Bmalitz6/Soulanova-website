@@ -82,6 +82,24 @@ export async function readVerifiedPairingRecipient():Promise<PairingRecipient|nu
  const value=await readVerifiedPairingRecipientState();return value.ready?value:null;
 }
 
+/** Give the foreground Watch's existing signed announcement a short bounded
+ * window to arrive after the transport ping; never contacts the server here. */
+export async function waitForWatchProof(timeoutMs=4000,intervalMs=200):Promise<PairingRecipient|PairingRecipientUnavailable>{
+ const deadline=Date.now()+timeoutMs;let latest:PairingRecipient|PairingRecipientUnavailable={ready:false,reason:'watch-pairing-not-ready'};
+ do{
+  latest=await readVerifiedPairingRecipientState();
+  if(latest.ready)return latest;
+  // Reachability is asynchronous and can lag Watch foreground/activation
+  // transitions. Keep polling this bounded window instead of treating an
+  // earlier false snapshot as final. No network or authorization call occurs
+  // while waiting.
+  if(AppState.currentState!=='active')return{ready:false,reason:'iphone-app-not-active',status:latest.status,proofState:latest.proofState,proofMessageOutcome:latest.proofMessageOutcome};
+  if(Date.now()>=deadline)break;
+  await new Promise(resolve=>setTimeout(resolve,intervalMs));
+ }while(Date.now()<=deadline);
+ return latest;
+}
+
 /**
  * Creates an owner-field Development request for Session 4/5's atomic
  * create-only pairing endpoint. The phone signer checks the active verified
@@ -150,7 +168,7 @@ export async function enrollDevelopmentPairedWatch(input:{client:WatchPairingAut
   if(!stillCurrent()||identity.schemaVersion!=='soulgolf.watch-phone-enrollment-identity.v1'||identity.memberScope!==memberId||
     !id(identity.phoneInstallationScope)||!sha(identity.phoneCertificateSHA256))return{ok:false,status:stillCurrent()?'unavailable':'account-changed',stage,reason:'enrolled-phone-identity-invalid'};
   stage='watch-connectivity-and-proof';
-  const recipientState=await readVerifiedPairingRecipientState();
+  const recipientState=await waitForWatchProof();
   if(!recipientState.ready)return{ok:false,status:'unavailable',stage,reason:recipientState.reason??'watch-pairing-not-ready',readiness:recipientState.status,proofState:recipientState.proofState,proofMessageOutcome:recipientState.proofMessageOutcome};
   const recipient=recipientState;
   if(!stillCurrent())return{ok:false,status:'account-changed'};

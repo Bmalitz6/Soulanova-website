@@ -4,6 +4,7 @@ import React
 import os
 import Security
 import CryptoKit
+import UIKit
 
 @objc(SoulWalkWatchConnectivityModule)
 final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate {
@@ -19,6 +20,14 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     private var lastSnapshotReceipt: [String: Any] = ["outcome": "none"]
     private let pairingProofStatusLock = NSLock()
     private var lastWatchPairingProofOutcome = "not-received"
+    private let lifecycleStatusLock = NSLock()
+    private var lastActivationCallbackAt: Int64?
+    private var lastActivationCallbackState = "not-received"
+    private var lastActivationCallbackErrorCode: Int?
+    private var lastReachabilityCallbackAt: Int64?
+    private var lastReachabilityCallbackValue: Bool?
+    private var lastPhonePingAt: Int64?
+    private var lastPhonePingOutcome = "not-attempted"
     private var loggedReceiveSignatures = Set<String>()
     private var mirrorObserver: NSObjectProtocol?
 
@@ -31,6 +40,38 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     private func watchPairingProofOutcome() -> String {
         pairingProofStatusLock.lock(); defer { pairingProofStatusLock.unlock() }
         return lastWatchPairingProofOutcome
+    }
+
+    private func recordActivationCallback(_ state: WCSessionActivationState, errorCode: Int?) {
+        lifecycleStatusLock.lock(); defer { lifecycleStatusLock.unlock() }
+        lastActivationCallbackAt = Int64(Date().timeIntervalSince1970 * 1000)
+        lastActivationCallbackState = activationName(state)
+        lastActivationCallbackErrorCode = errorCode
+    }
+
+    private func recordReachabilityCallback(_ reachable: Bool) {
+        lifecycleStatusLock.lock(); defer { lifecycleStatusLock.unlock() }
+        lastReachabilityCallbackAt = Int64(Date().timeIntervalSince1970 * 1000)
+        lastReachabilityCallbackValue = reachable
+    }
+
+    private func recordPhonePing(_ outcome: String) {
+        lifecycleStatusLock.lock(); defer { lifecycleStatusLock.unlock() }
+        lastPhonePingAt = Int64(Date().timeIntervalSince1970 * 1000)
+        lastPhonePingOutcome = outcome
+    }
+
+    private func lifecycleStatus() -> [String: Any] {
+        lifecycleStatusLock.lock(); defer { lifecycleStatusLock.unlock() }
+        return [
+            "lastActivationCallbackAt": lastActivationCallbackAt as Any? ?? NSNull(),
+            "lastActivationCallbackState": lastActivationCallbackState,
+            "lastActivationCallbackErrorCode": lastActivationCallbackErrorCode as Any? ?? NSNull(),
+            "lastReachabilityCallbackAt": lastReachabilityCallbackAt as Any? ?? NSNull(),
+            "lastReachabilityCallbackReachable": lastReachabilityCallbackValue as Any? ?? NSNull(),
+            "lastPhonePingAt": lastPhonePingAt as Any? ?? NSNull(),
+            "lastPhonePingOutcome": lastPhonePingOutcome
+        ]
     }
 
     override init() {
@@ -318,6 +359,75 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #endif
     }
 
+    /// Development-only, non-licensed request/reply ping. It carries no account,
+    /// course, proof, or scorecard facts and is used only to verify WCSession.
+    @objc(pingPairedWatch:rejecter:)
+    func pingPairedWatch(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if SOULGOLF_OWNER_FIELD_TEST
+        guard WCSession.isSupported() else {
+            resolve(["ok": false, "stage": "native-bridge", "reason": "watchconnectivity-unsupported", "iphone": connectionStatus()]); return
+        }
+        let session = WCSession.default
+        session.delegate = self
+        if session.activationState != .activated { session.activate() }
+        let startedAt = Date()
+        let timeout: TimeInterval = 8
+        func finish(_ stage: String, _ reason: String, attempts: Int) {
+            self.recordPhonePing(reason)
+            DispatchQueue.main.async {
+                resolve(["ok": false, "stage": stage, "reason": reason, "attempts": attempts, "iphone": self.connectionStatus()])
+            }
+        }
+        func attempt(_ number: Int) {
+            guard Date().timeIntervalSince(startedAt) < timeout else {
+                if session.activationState != .activated { finish("activation", "wc-session-not-activated", attempts: number) }
+                else if !session.isPaired { finish("pairing", "watch-not-paired", attempts: number) }
+                else if !session.isWatchAppInstalled { finish("installation", "watch-app-not-installed", attempts: number) }
+                else { finish("reachability", "watch-not-reachable", attempts: number) }
+                return
+            }
+            guard session.activationState == .activated else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { attempt(number + 1) }
+                return
+            }
+            guard session.isPaired else { finish("pairing", "watch-not-paired", attempts: number); return }
+            guard session.isWatchAppInstalled else { finish("installation", "watch-app-not-installed", attempts: number); return }
+            guard session.isReachable else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { attempt(number + 1) }
+                return
+            }
+            let nonce = UUID().uuidString.lowercased()
+            let message: [String: Any] = ["type": "soulgolf.watchconnectivity.ping.v1", "schemaVersion": 1,
+                                          "nonce": nonce, "sentAt": Int64(Date().timeIntervalSince1970 * 1000)]
+            self.recordPhonePing("sent")
+            session.sendMessage(message, replyHandler: { reply in
+                let expectedKeys: Set<String> = ["type", "schemaVersion", "nonce", "watch"]
+                let valid = Set(reply.keys) == expectedKeys &&
+                    reply["type"] as? String == "soulgolf.watchconnectivity.pong.v1" &&
+                    reply["schemaVersion"] as? Int == 1 && reply["nonce"] as? String == nonce &&
+                    reply["watch"] is [String: Any]
+                let outcome = valid ? "reply-verified" : "reply-invalid"
+                self.recordPhonePing(outcome)
+                DispatchQueue.main.async {
+                    resolve(["ok": valid, "stage": valid ? "reply-verified" : "reply-validation",
+                             "reason": valid ? "bidirectional-ping-passed" : "watch-pong-invalid",
+                             "attempts": number, "iphone": self.connectionStatus(),
+                             "watch": valid ? reply["watch"] as Any : NSNull()])
+                }
+            }, errorHandler: { _ in
+                self.recordPhonePing("send-failed")
+                DispatchQueue.main.async {
+                    resolve(["ok": false, "stage": "send-message", "reason": "watch-message-delivery-failed",
+                             "attempts": number, "iphone": self.connectionStatus()])
+                }
+            })
+        }
+        attempt(1)
+        #else
+        resolve(["ok": false, "stage": "owner-field-gate", "reason": "development-only"])
+        #endif
+    }
+
     @objc(sendGolfScorecardV2:resolver:rejecter:)
     func sendGolfScorecardV2(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
@@ -567,10 +677,12 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     private func connectionStatus() -> [String: Any] {
-        guard WCSession.isSupported() else { return ["supported": false, "activationState": "unsupported", "activated": false, "paired": false, "appInstalled": false, "reachable": false] }
+        guard WCSession.isSupported() else { return ["supported": false, "activationState": "unsupported", "activated": false, "paired": false, "appInstalled": false, "reachable": false, "delegateOwned": false, "applicationState": "unknown", "lifecycle": lifecycleStatus()] }
         let s = WCSession.default
         return ["supported": true, "activationState": activationName(s.activationState), "activated": s.activationState == .activated, "paired": s.isPaired,
-                "appInstalled": s.isWatchAppInstalled, "reachable": s.isReachable]
+                "appInstalled": s.isWatchAppInstalled, "reachable": s.isReachable, "delegateOwned": s.delegate === self,
+                "applicationState": UIApplication.shared.applicationState == .active ? "active" : UIApplication.shared.applicationState == .inactive ? "inactive" : "background",
+                "lifecycle": lifecycleStatus()]
     }
     private func activationName(_ state: WCSessionActivationState) -> String {
         switch state { case .notActivated: return "notActivated"; case .inactive: return "inactive"; case .activated: return "activated"; @unknown default: return "unknown" }
@@ -658,10 +770,12 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         if userInfo["type"] as? String == "soulgolf-round-event-v1" { _ = receiveSoulGolfRoundEvent(userInfo, session: session) }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
+        recordReachabilityCallback(session.isReachable)
         syncLogger.info("reachability changed activation=\(self.activationName(session.activationState), privacy: .public) paired=\(session.isPaired) installed=\(session.isWatchAppInstalled) reachable=\(session.isReachable)")
         DispatchQueue.main.async { self.publishStatus() }
     }
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        recordActivationCallback(activationState, errorCode: (error as NSError?)?.code)
         if activationState == .activated, let end = pendingGolfRoundEnd { pendingGolfRoundEnd = nil; session.transferUserInfo(end) }
 
         if let error {

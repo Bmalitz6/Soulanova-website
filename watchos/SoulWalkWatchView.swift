@@ -495,6 +495,7 @@ extension SoulWalkWorkout: HKWorkoutSessionDelegate {
 }
 
 struct SoulWalkWatchView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var workout = SoulWalkWorkout.shared
     @State private var showingMusic = false
     @State private var showingGolf = true
@@ -519,7 +520,11 @@ struct SoulWalkWatchView: View {
             #endif
         }
         .task {
+            // Register the retained coordinator even if SwiftUI first reports
+            // inactive while this view is constructed. The later active phase
+            // starts the bounded reachability/proof retry.
             SoulWalkWatchConnectivity.shared.activate()
+            SoulWalkWatchConnectivity.shared.updateAppForeground(scenePhase == .active)
             await workout.recoverIfNeeded()
             if !GolfWatchLanding.showGolf(restored: true, requested: true, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) { showingGolf = false }
             restoredWalkingState = true
@@ -527,9 +532,13 @@ struct SoulWalkWatchView: View {
         .onChange(of: workout.state) { _, state in
             if restoredWalkingState && state != .ready && state != .completed { showingGolf = false }
         }
+        .onChange(of: scenePhase) { _, phase in
+            SoulWalkWatchConnectivity.shared.updateAppForeground(phase == .active)
+        }
     }
 
     @ViewBuilder private var golfDashboard: some View {
+        Group {
         if let scorecard = golf.licensedScorecardV2 {
             GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status, onSoulWalk: { showingGolf = false })
         } else if let scorecard = golf.scorecardV2 {
@@ -560,6 +569,18 @@ struct SoulWalkWatchView: View {
                     }.padding(10) }
                 }
         }
+        }
+        .overlay(alignment: .bottom) {
+            #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+            Text(golf.ownerConnectivityDiagnostic)
+                .font(.system(size: 8, weight: .medium, design: .monospaced))
+                .multilineTextAlignment(.center)
+                .lineLimit(3)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
+                .padding(.bottom, 2)
+            #endif
         }
     }
 

@@ -17,6 +17,17 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
     @Published private(set) var licensedScorecardV2Status = "Licensed scorecard authorization is unavailable."
+    @Published private(set) var appForegroundState = "unknown"
+    @Published private(set) var wcActivationState = "notActivated"
+    @Published private(set) var wcCompanionInstalled = false
+    @Published private(set) var wcReachable = false
+    @Published private(set) var wcDelegateOwned = false
+    @Published private(set) var lastActivationCallbackAt: Int64?
+    @Published private(set) var lastActivationCallbackState = "not-received"
+    @Published private(set) var lastActivationCallbackErrorCode: Int?
+    @Published private(set) var lastReachabilityCallbackAt: Int64?
+    @Published private(set) var lastReachabilityCallbackValue: Bool?
+    @Published private(set) var lastPingReceivedAt: Int64?
     private let derivedGolf = SoulGolfDerivedWatchReceiver.shared
     private var permittedRoundExpiry: Task<Void, Never>?
     private var golfRoundRevision = -1
@@ -29,6 +40,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private var licensedScorecardV2Expiry: Task<Void, Never>?
     private var licensedScorecardV2Sequence: Int64 = 0
     private var licensedScorecardV2Seen = Set<String>()
+    private var foregroundRetryTask: Task<Void, Never>?
 
     private func clearScorecardV2(_ status: String) {
         scorecardV2Expiry?.cancel(); scorecardV2Expiry = nil
@@ -259,12 +271,84 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     func activate() {
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
+        // This object is the sole Watch WCSession delegate. Install and retain
+        // it before requesting activation so ping/proof handlers are live.
         golfReachable = session.isReachable
         session.delegate = self
+        refreshConnectivityDiagnostics(session)
         syncLogger.info("session activate requested state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         if session.activationState != .activated { session.activate() }
         observeWorkout()
         if session.activationState == .activated { publishSnapshot() }
+    }
+
+    func updateAppForeground(_ active: Bool) {
+        appForegroundState = active ? "active" : "inactive-or-background"
+        refreshConnectivityDiagnostics(WCSession.default)
+        guard active, WCSession.isSupported() else { return }
+        activate()
+        foregroundRetryTask?.cancel()
+        foregroundRetryTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for _ in 0..<16 {
+                guard !Task.isCancelled, self.appForegroundState == "active" else { return }
+                let session = WCSession.default
+                if session.delegate !== self { session.delegate = self }
+                self.refreshConnectivityDiagnostics(session)
+                if session.activationState == .activated && session.isReachable {
+                    // Re-announce the existing signed key-possession proof
+                    // after foregrounding. This is retry-only and transmits no
+                    // licensed course/round data.
+                    SoulGolfWatchInstallation.announce(session)
+                    return
+                }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+    }
+
+    private func refreshConnectivityDiagnostics(_ session: WCSession) {
+        wcActivationState = activationName(session.activationState)
+        wcCompanionInstalled = session.isCompanionAppInstalled
+        wcReachable = session.isReachable
+        wcDelegateOwned = session.delegate === self
+    }
+
+    var ownerConnectivityDiagnostic: String {
+        "WCSession \(wcActivationState) · iPhone app \(wcCompanionInstalled ? "installed" : "missing") · reachable \(wcReachable ? "yes" : "no") · delegate \(wcDelegateOwned ? "owned" : "not-owned") · Watch app \(appForegroundState) · activation callback \(lastActivationCallbackState) / \(lastActivationCallbackAt.map { String($0) } ?? "none") · error \(lastActivationCallbackErrorCode.map { String($0) } ?? "none") · reachability callback \(lastReachabilityCallbackAt.map { String($0) } ?? "none") / \(lastReachabilityCallbackValue.map { $0 ? "yes" : "no" } ?? "none") · ping received \(lastPingReceivedAt.map { String($0) } ?? "none")"
+    }
+
+    private func receiveConnectivityPing(_ message: [String: Any], session: WCSession) -> [String: Any] {
+        let expected: Set<String> = ["type", "schemaVersion", "nonce", "sentAt"]
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        guard session === WCSession.default, session.activationState == .activated,
+              Set(message.keys) == expected,
+              message["type"] as? String == "soulgolf.watchconnectivity.ping.v1",
+              message["schemaVersion"] as? Int == 1,
+              let nonce = message["nonce"] as? String,
+              nonce.range(of: "^[a-f0-9-]{36}$", options: .regularExpression) != nil,
+              let sentAt = message["sentAt"] as? Int64, sentAt <= now + 5_000, now - sentAt <= 30_000 else {
+            return ["type": "soulgolf.watchconnectivity.pong.v1", "schemaVersion": 1, "nonce": "invalid", "watch": connectivityStatusPayload()]
+        }
+        lastPingReceivedAt = now
+        syncLogger.info("non-licensed iPhone connectivity ping received activation=\(activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable) foreground=\(self.appForegroundState, privacy: .public)")
+        return ["type": "soulgolf.watchconnectivity.pong.v1", "schemaVersion": 1, "nonce": nonce, "watch": connectivityStatusPayload()]
+    }
+
+    private func connectivityStatusPayload() -> [String: Any] {
+        let session = WCSession.default
+        return ["activationState": activationName(session.activationState),
+                "activated": session.activationState == .activated,
+                "companionAppInstalled": session.isCompanionAppInstalled,
+                "reachable": session.isReachable,
+                "appForeground": appForegroundState,
+                "delegateOwned": session.delegate === self,
+                "lastActivationCallbackState": lastActivationCallbackState,
+                "lastActivationCallbackErrorCode": lastActivationCallbackErrorCode as Any? ?? NSNull(),
+                "lastActivationCallbackAt": lastActivationCallbackAt as Any? ?? NSNull(),
+                "lastReachabilityCallbackAt": lastReachabilityCallbackAt as Any? ?? NSNull(),
+                "lastReachabilityCallbackReachable": lastReachabilityCallbackValue as Any? ?? NSNull(),
+                "lastPingReceivedAt": lastPingReceivedAt as Any? ?? NSNull()]
     }
 
     private func activationName(_ state: WCSessionActivationState) -> String {
@@ -473,6 +557,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf.watchconnectivity.ping.v1" {
+            replyHandler(receiveConnectivityPing(message, session: session)); return
+        }
         if message["type"] as? String == "soulgolf.scorecard-watch.v2" {
             Task { @MainActor in replyHandler(self.receiveLicensedScorecardV2(message, session: session)) }; return
         }
@@ -517,6 +604,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         if let s = applicationContext["snapshot"] as? [String: Any] { revision = max(revision, s["revision"] as? Int ?? 0) }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
+        lastReachabilityCallbackAt = Int64(Date().timeIntervalSince1970 * 1000)
+        lastReachabilityCallbackValue = session.isReachable
+        refreshConnectivityDiagnostics(session)
         let priorPairing = scorecardV2?.pairingBindingSHA256
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256
         SoulGolfWatchInstallation.announce(session)
@@ -525,6 +615,10 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         Task { @MainActor in publishSnapshot() }
     }
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        lastActivationCallbackAt = Int64(Date().timeIntervalSince1970 * 1000)
+        lastActivationCallbackState = activationName(activationState)
+        lastActivationCallbackErrorCode = (error as NSError?)?.code
+        refreshConnectivityDiagnostics(session)
         let priorPairing = scorecardV2?.pairingBindingSHA256
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256
         if activationState == .activated { SoulGolfWatchInstallation.announce(session) }

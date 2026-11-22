@@ -18,8 +18,8 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   const exporter = read('mobile-app/soulgolf/OwnerDeviceMetadataExport.tsx');
   const appInfo = read('mobile-app/ios/mobileapp/Info.plist');
 
-  assert.equal((view.match(/#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/g) ?? []).length, 3,
-    'Release landing, active-walk Golf entry, and ready-screen mode selector use the owner-field gate');
+  assert.equal((view.match(/#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/g) ?? []).length, 4,
+    'Release landing, active-walk Golf entry, ready-screen mode selector, and owner diagnostics use the owner-field gate');
   assert.match(connectivity, /#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST\s+if \["golf-round-v1","golf-permitted-round-v1"\]/,
     'the existing validated permitted-round receiver is compiled into owner-field Release');
   assert.match(view, /SoulGolfVerifiedRoundScreen\(hole: hole, memberScope: memberScope/,
@@ -45,7 +45,7 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   assert.match(ownerBuild, /SOULGOLF_DERIVED_WATCH_ENABLED=NO/,
     'the archive explicitly leaves V2 Watch delivery closed until a compatible pinned contract exists');
   assert.match(ownerBuild, /SOULGOLF_NATIVE_INTEGRATION_COMMIT=\$\{nativeCommit\}/);
-  assert.match(ownerBuild, /OWNER_FIELD_BUILD_NUMBER = 22/);
+  assert.match(ownerBuild, /OWNER_FIELD_BUILD_NUMBER = 23/);
   assert.match(ownerBuild, /CURRENT_PROJECT_VERSION=\$\{OWNER_FIELD_BUILD_NUMBER\}/);
   assert.match(appInfo, /<key>SoulGolfDerivedWatchEnabled<\/key>\s*<string>\$\(SOULGOLF_DERIVED_WATCH_ENABLED\)<\/string>/);
   assert.match(appInfo, /<key>SoulGolfNativeIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);

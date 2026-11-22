@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {Buffer} from 'node:buffer';
+import ts from 'typescript';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
+const load = (relative, nativeModules = {}) => {
+  const source = read(relative);
+  const js = ts.transpileModule(source, {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+  const module = {exports:{}};
+  const req = id => id === 'react-native'
+    ? {AppState:{currentState:'active'},NativeModules:nativeModules,Platform:{OS:'ios'}}
+    : id === './ownerFieldTest' ? {ownerFieldTestEnabled:true} : require(id);
+  new Function('require','module','exports','__DEV__',js)(req,module,module.exports,false);
+  return module.exports;
+};
+
+const life = {
+  lastActivationCallbackAt:1700000000000,lastActivationCallbackState:'activated',lastActivationCallbackErrorCode:null,
+  lastReachabilityCallbackAt:1700000000001,lastReachabilityCallbackReachable:true,lastPhonePingAt:1700000000002,lastPhonePingOutcome:'reply-verified'
+};
+const phone = {supported:true,activationState:'activated',activated:true,paired:true,appInstalled:true,reachable:true,
+  delegateOwned:true,applicationState:'active',lifecycle:life};
+const watch = {activationState:'activated',activated:true,companionAppInstalled:true,reachable:true,appForeground:'active',
+  delegateOwned:true,lastActivationCallbackState:'activated',lastActivationCallbackErrorCode:null,lastActivationCallbackAt:1700000000000,
+  lastReachabilityCallbackAt:1700000000001,lastReachabilityCallbackReachable:true,lastPingReceivedAt:1700000000002};
+
+test('ping response sanitizer accepts only transport diagnostics and excludes unknown fields', () => {
+  const {sanitizeWatchConnectivityPing} = load('mobile-app/soulgolf/watchConnectivityPingCore.ts');
+  const result = sanitizeWatchConnectivityPing({ok:true,stage:'reply-verified',reason:'bidirectional-ping-passed',attempts:1,iphone:phone,watch});
+  assert.equal(result?.ok,true);
+  assert.equal(result?.watch?.appForeground,'active');
+  assert.equal(sanitizeWatchConnectivityPing({ok:true,stage:'reply-verified',reason:'ok',attempts:1,iphone:phone,watch,accessToken:'secret'}),null);
+  assert.equal(sanitizeWatchConnectivityPing({ok:true,stage:'reply-verified',reason:'ok',attempts:1,iphone:phone}),null);
+});
+
+test('Watch foreground stale false reachability is retried until a signed proof is visible', async () => {
+  const ready = {ready:true,watchInstallationScope:'watch-00000000-0000-4000-8000-000000000001',
+    pairingBindingSHA256:'a'.repeat(64),watchPublicKeyX963Base64:Buffer.alloc(65,4).toString('base64'),
+    watchPublicKeyX963SHA256:'b'.repeat(64),watchProofSHA256:'c'.repeat(64),
+    watchProof:{algorithm:'ECDSA-SHA256',payloadBase64:Buffer.from('{}').toString('base64'),signatureBase64:Buffer.alloc(64,1).toString('base64')},
+    proofVerifiedAt:1700000000000,receiverNativeIntegrationCommit:'d'.repeat(40),
+    status:{supported:true,activationState:'activated',activated:true,paired:true,appInstalled:true,reachable:true},
+    proofState:'signed-proof-fresh',proofMessageOutcome:'accepted'};
+  const states = [
+    {ready:false,reason:'watch-not-reachable',status:{activationState:'activated',paired:true,appInstalled:true,reachable:false},proofMessageOutcome:'not-received'},
+    ready
+  ];
+  const bridge = {readScorecardV2Recipient:async()=>states.shift() ?? ready};
+  const {waitForWatchProof} = load('mobile-app/soulgolf/watchPairingEnrollmentV1.ts',{SoulWalkWatchConnectivityModule:bridge});
+  const result = await waitForWatchProof(100,1);
+  assert.equal(result.ready,true);
+  assert.equal(result.watchInstallationScope,ready.watchInstallationScope);
+});
+
+test('one coordinated WCSession owner installs its Watch message receiver before activation', () => {
+  const ios = read('mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift');
+  const watchSource = read('watchos/SoulWalkWatchConnectivity.swift');
+  const watchView = read('watchos/SoulWalkWatchView.swift');
+  const mirror = read('mobile-app/ios/mobileapp/SoulWalkWorkoutMirror.swift');
+  const activateBody = watchSource.slice(watchSource.indexOf('    func activate()'),watchSource.indexOf('    func updateAppForeground'));
+  const pingBody = watchSource.slice(watchSource.indexOf('    private func receiveConnectivityPing'),watchSource.indexOf('    private func activationName'));
+  assert.equal((ios.match(/final class .*WCSessionDelegate/g) ?? []).length,1);
+  assert.equal((watchSource.match(/final class .*WCSessionDelegate/g) ?? []).length,1);
+  assert.match(ios,/final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate/);
+  assert.doesNotMatch(mirror,/WCSessionDelegate/,'HealthKit mirrored workouts do not compete for WCSession.default.delegate');
+  assert.ok(activateBody.indexOf('session.delegate = self') < activateBody.indexOf('session.activate()'));
+  assert.match(watchSource,/session\(\_ session: WCSession, didReceiveMessage message: \[String : Any\], replyHandler:/);
+  assert.match(pingBody,/soulgolf\.watchconnectivity\.ping\.v1/);
+  assert.match(pingBody,/soulgolf\.watchconnectivity\.pong\.v1/);
+  assert.match(pingBody,/"nonce": nonce/);
+  assert.doesNotMatch(pingBody,/course|scorecard|token|credential/i);
+  assert.match(watchSource,/func updateAppForeground\(_ active: Bool\)/);
+  assert.match(watchSource,/sessionReachabilityDidChange\(_ session: WCSession\)/);
+  const task = watchView.slice(watchView.indexOf('.task {'),watchView.indexOf('.onChange(of: workout.state)'));
+  assert.ok(task.indexOf('.activate()') < task.indexOf('.updateAppForeground('), 'Watch registers the retained WCSession coordinator even before an active phase callback');
+  assert.match(ios,/func pingPairedWatch[\s\S]*?timeout: TimeInterval = 8/);
+});
+
+test('pair enrollment waits for a transient unreachable snapshot and never calls issuer while waiting', () => {
+  const pairing = read('mobile-app/soulgolf/watchPairingEnrollmentV1.ts');
+  const waitBody = pairing.slice(pairing.indexOf('export async function waitForWatchProof'),pairing.indexOf('\n}\n\nexport async function createWatchPairEnrollment'));
+  const enrollment = pairing.slice(pairing.indexOf('export async function enrollDevelopmentPairedWatch'));
+  assert.match(waitBody,/bounded window/);
+  assert.doesNotMatch(waitBody,/status\?\.reachable===false\)return/);
+  assert.ok(enrollment.indexOf('await waitForWatchProof()') < enrollment.indexOf('const url=`${DEVELOPMENT_FUNCTIONS_ORIGIN}/soulgolf-watch-pairing`'));
+});
