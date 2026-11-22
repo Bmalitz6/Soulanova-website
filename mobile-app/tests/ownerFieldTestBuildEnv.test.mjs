@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -58,7 +58,8 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1'));
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
-  assert.ok(settings.includes('CURRENT_PROJECT_VERSION=18'));
+  assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
+  assert.ok(OWNER_FIELD_BUILD_NUMBER > 20);
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
 });
 

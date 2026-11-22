@@ -15,6 +15,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
+// Build 20 is installed on the owner's iPhone. Keep the next owner-field
+// archive installable in place on both the phone and its embedded Watch app.
+export const OWNER_FIELD_BUILD_NUMBER = 21;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
@@ -58,7 +61,7 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     `SOULGOLF_FIELD_OWNER_UUID=${ownerUUID}`,
     `SOULGOLF_NATIVE_INTEGRATION_COMMIT=${nativeCommit}`,
     'SOULGOLF_DERIVED_WATCH_ENABLED=NO',
-    'CURRENT_PROJECT_VERSION=18',
+    `CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`,
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
     'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1',
   ];

@@ -45,7 +45,8 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   assert.match(ownerBuild, /SOULGOLF_DERIVED_WATCH_ENABLED=NO/,
     'the archive explicitly leaves V2 Watch delivery closed until a compatible pinned contract exists');
   assert.match(ownerBuild, /SOULGOLF_NATIVE_INTEGRATION_COMMIT=\$\{nativeCommit\}/);
-  assert.match(ownerBuild, /CURRENT_PROJECT_VERSION=18/);
+  assert.match(ownerBuild, /OWNER_FIELD_BUILD_NUMBER = 21/);
+  assert.match(ownerBuild, /CURRENT_PROJECT_VERSION=\$\{OWNER_FIELD_BUILD_NUMBER\}/);
   assert.match(appInfo, /<key>SoulGolfDerivedWatchEnabled<\/key>\s*<string>\$\(SOULGOLF_DERIVED_WATCH_ENABLED\)<\/string>/);
   assert.match(appInfo, /<key>SoulGolfNativeIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);
   assert.match(phoneHost, /group\.sourceClass==='STRACKA_INTERNAL'&&!sameActiveSelection\)return\{accepted:false,reason:'round-not-active'\}/,
