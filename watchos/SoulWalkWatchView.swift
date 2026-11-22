@@ -530,7 +530,9 @@ struct SoulWalkWatchView: View {
     }
 
     @ViewBuilder private var golfDashboard: some View {
-        if let scorecard = golf.scorecardV2 {
+        if let scorecard = golf.licensedScorecardV2 {
+            GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status, onSoulWalk: { showingGolf = false })
+        } else if let scorecard = golf.scorecardV2 {
             GolfScorecardV2WatchCard(snapshot: scorecard, status: golf.scorecardV2Status, onSoulWalk: { showingGolf = false })
         } else if let hole = derivedGolf.hole,
            let memberScope = derivedGolf.memberScope,
@@ -539,7 +541,7 @@ struct SoulWalkWatchView: View {
         } else {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date, round: golf.golfRound, roundActive: golf.golfRoundActive)
-            GolfWatchDashboardContent(display: display, v2AuthorizationStatus: golf.scorecardV2Status, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
+            GolfWatchDashboardContent(display: display, v2AuthorizationStatus: golf.licensedScorecardV2Status, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
                 .sheet(isPresented: $showingGolfDetails) {
                     ScrollView { VStack(alignment: .leading, spacing: 10) {
                         Text("Connection & source").font(.headline)
@@ -628,6 +630,31 @@ struct SoulWalkWatchView: View {
             Text(label).font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
             Text(value).font(.headline.monospacedDigit()).minimumScaleFactor(0.7).lineLimit(1)
         }.frame(maxWidth: .infinity).padding(8).background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct GolfLicensedScorecardV2WatchCard: View {
+    let snapshot: GolfLicensedScorecardV2.Snapshot
+    let status: String
+    let onSoulWalk: () -> Void
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("SOULGOLF").font(.system(size: 13, weight: .bold)).tracking(1)
+            Text(snapshot.courseName).font(.system(size: 16, weight: .semibold, design: .serif)).multilineTextAlignment(.center).lineLimit(2)
+            Text(snapshot.teeName + " Tee").font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                VStack { Text("HOLE").font(.system(size: 9)); Text(String(format: "%02d", snapshot.holeNumber)).font(.system(size: 34, weight: .semibold, design: .serif)).monospacedDigit() }
+                VStack { Text("PAR").font(.system(size: 9)); Text("\(snapshot.par)").font(.system(size: 21, weight: .medium, design: .serif)) }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(String(format: "%.0f", snapshot.scorecardDistance)).font(.system(size: 36, weight: .medium, design: .serif)).monospacedDigit()
+                Text(snapshot.distanceUnit).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Text("Scorecard distance · not live GPS").font(.system(size: 9)).foregroundStyle(.orange)
+            Text(status).font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            SoulWatchModePicker(golfSelected: true, onGolf: {}, onWalk: onSoulWalk)
+        }.padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
     }
 }
 

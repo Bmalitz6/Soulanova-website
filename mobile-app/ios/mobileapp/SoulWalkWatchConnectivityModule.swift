@@ -329,6 +329,69 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #endif
     }
 
+    /// Licensed scorecard V2 is independently signed and verified by the Watch.
+    /// It is default-off and uses reachable-only sendMessage; no durable WCSession API.
+    @objc(sendLicensedGolfScorecardV2:resolver:rejecter:)
+    func sendLicensedGolfScorecardV2(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if SOULGOLF_OWNER_FIELD_TEST
+        guard Bundle.main.object(forInfoDictionaryKey: "SoulGolfLicensedScorecardWatchV2Enabled") as? String == "true",
+              Bundle.main.object(forInfoDictionaryKey: "SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
+              WCSession.isSupported(), WCSession.default.activationState == .activated,
+              WCSession.default.isPaired, WCSession.default.isWatchAppInstalled, WCSession.default.isReachable,
+              let pair = SoulGolfPairedWatch.current(),
+              Int64(Date().timeIntervalSince1970 * 1000) >= pair.verifiedAt,
+              Int64(Date().timeIntervalSince1970 * 1000) - pair.verifiedAt <= 120_000,
+              let type = payload["type"] as? String, type == "soulgolf.scorecard-watch.v2",
+              payload["schemaVersion"] as? Int == 2,
+              let action = payload["action"] as? String, ["upsert", "clear"].contains(action) else {
+            resolve(["accepted": false, "reason": "licensed-watch-v2-disabled-or-unavailable"]); return
+        }
+        if action == "upsert" {
+            guard Set(payload.keys) == Set(["type", "schemaVersion", "action", "signedPermission", "context"]),
+                  let context = payload["context"] as? [String: Any],
+                  Set(context.keys) == Set(["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "roundId", "courseId", "teeId", "holeId"]),
+                  let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+                  context["memberScope"] as? String == owner,
+                  context["watchInstallationScope"] as? String == pair.watchInstallation,
+                  context["pairingBindingSHA256"] as? String == pair.challengeSHA256,
+                  pair.roundId == nil || context["roundId"] as? String == pair.roundId,
+                  let envelope = payload["signedPermission"] as? [String: Any],
+                  Set(envelope.keys) == Set(["algorithm", "payloadBase64", "signatureBase64"]),
+                  envelope["algorithm"] as? String == "ECDSA-SHA256",
+                  let encoded = envelope["payloadBase64"] as? String, encoded.utf8.count <= 32_768,
+                  let bytes = Data(base64Encoded: encoded), bytes.count > 0, bytes.count <= 16_384,
+                  let permission = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                  permission["schemaVersion"] as? String == "soulgolf.scorecard-watch.v2",
+                  permission["memberScope"] as? String == owner,
+                  permission["phoneInstallationScope"] as? String == context["phoneInstallationScope"] as? String,
+                  permission["watchInstallationScope"] as? String == pair.watchInstallation,
+                  permission["pairingBindingSHA256"] as? String == pair.challengeSHA256,
+                  permission["roundId"] as? String == context["roundId"] as? String,
+                  let course = permission["course"] as? [String: Any], course["id"] as? String == context["courseId"] as? String,
+                  let tee = permission["tee"] as? [String: Any], tee["id"] as? String == context["teeId"] as? String,
+                  let hole = permission["hole"] as? [String: Any], hole["id"] as? String == context["holeId"] as? String,
+                  let expires = permission["expiresAt"] as? Int64, expires > Int64(Date().timeIntervalSince1970 * 1000),
+                  permission["sourceExpiresAt"] as? Int64 ?? 0 >= expires,
+                  permission["accessValidUntil"] as? Int64 ?? 0 >= expires,
+                  let bytesCheck = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), bytesCheck.count <= 32_768 else {
+                resolve(["accepted": false, "reason": "licensed-scorecard-context-invalid"]); return
+            }
+        } else {
+            guard Set(payload.keys) == Set(["type", "schemaVersion", "action", "sourceClass", "memberScope", "roundId", "sequence", "issuedAt", "pairingBindingSHA256", "watchInstallationScope", "reason"]),
+                  payload["sourceClass"] as? String == "SIGNED_PERMISSION_CONTEXT",
+                  payload["watchInstallationScope"] as? String == pair.watchInstallation,
+                  payload["pairingBindingSHA256"] as? String == pair.challengeSHA256 else {
+                resolve(["accepted": false, "reason": "licensed-scorecard-clear-invalid"]); return
+            }
+        }
+        WCSession.default.sendMessage(payload, replyHandler: { reply in
+            resolve(["accepted": reply["accepted"] as? Bool == true, "reason": reply["reason"] as? String ?? "watch-rejected"])
+        }, errorHandler: { _ in resolve(["accepted": false, "reason": "watch-unreachable"]) })
+        #else
+        resolve(["accepted": false, "reason": "development-only"])
+        #endif
+    }
+
     @objc(status:rejecter:)
     func status(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         resolve(connectionStatus())

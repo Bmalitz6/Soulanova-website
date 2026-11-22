@@ -3,4 +3,7 @@
 <plist version="1.0"><dict>
 <key>WKBackgroundModes</key><array><string>workout-processing</string></array>
 <key>WKRunsIndependentlyOfCompanionApp</key><true/>
+<key>SoulGolfLicensedScorecardWatchV2Enabled</key><string>$(SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED)</string>
+<key>SoulGolfScorecardWatchV2CADERBase64</key><string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_DER_BASE64)</string>
+<key>SoulGolfScorecardWatchV2CASHA256</key><string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_SHA256)</string>
 </dict></plist>

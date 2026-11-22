@@ -6,6 +6,12 @@
 	<string>$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)</string>
 	<key>SoulGolfDerivedWatchEnabled</key>
 	<string>$(SOULGOLF_DERIVED_WATCH_ENABLED)</string>
+	<key>SoulGolfLicensedScorecardWatchV2Enabled</key>
+	<string>$(SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED)</string>
+	<key>SoulGolfScorecardWatchV2CADERBase64</key>
+	<string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_DER_BASE64)</string>
+	<key>SoulGolfScorecardWatchV2CASHA256</key>
+	<string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_SHA256)</string>
 	<key>SoulGolfCacheAccessSignerEnvironment</key>
 	<string>$(SOULGOLF_CACHE_SIGNER_ENV)</string>
 	<key>SoulGolfDevelopmentProjectRef</key>
