@@ -331,7 +331,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             return ["type": "soulgolf.watchconnectivity.pong.v1", "schemaVersion": 1, "nonce": "invalid", "watch": connectivityStatusPayload()]
         }
         lastPingReceivedAt = now
-        syncLogger.info("non-licensed iPhone connectivity ping received activation=\(activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable) foreground=\(self.appForegroundState, privacy: .public)")
+        syncLogger.info("non-licensed iPhone connectivity ping received activation=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable) foreground=\(self.appForegroundState, privacy: .public)")
         return ["type": "soulgolf.watchconnectivity.pong.v1", "schemaVersion": 1, "nonce": nonce, "watch": connectivityStatusPayload()]
     }
 
