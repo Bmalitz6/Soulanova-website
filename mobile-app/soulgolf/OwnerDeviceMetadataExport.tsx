@@ -53,7 +53,9 @@ export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthCli
   try{
    const result=await enrollDevelopmentPairedWatch({client,currentMember});
    if(result.ok)setMessage(result.status==='already-enrolled'?'This paired Watch is already verified for this account.':`Apple Watch pairing verified for this account (generation ${result.generation}). No golf course data was sent.`);
-   else setMessage(result.status==='account-changed'?'Account changed. Pairing stopped.':result.status==='rejected'?'Development pairing authorization was rejected. No course data was sent.':'Pairing unavailable. Confirm the owner Development iPhone and reachable Watch app.');
+   else if(result.status==='account-changed')setMessage('Account changed. Pairing stopped.');
+   else if(result.status==='rejected')setMessage('Development pairing authorization was rejected. No course data was sent.');
+   else{const s=result.readiness;const state=s?`WCSession ${s.activationState??'unknown'} · paired ${s.paired===true?'yes':s.paired===false?'no':'unknown'} · Watch app ${s.appInstalled===true?'installed':s.appInstalled===false?'missing':'unknown'} · reachable ${s.reachable===true?'yes':s.reachable===false?'no':'unknown'}`:'WCSession status unavailable';setMessage(`Pairing unavailable at ${result.stage??'unknown-stage'} (${result.reason??'not reported'}) · ${state} · signed proof ${result.proofState??'not checked'} · proof message ${result.proofMessageOutcome??'not checked'}. No course data was sent.`);}
   }catch{setMessage('Pairing unavailable. No credentials or course data were displayed.');}
   finally{setBusy(false);}
  };

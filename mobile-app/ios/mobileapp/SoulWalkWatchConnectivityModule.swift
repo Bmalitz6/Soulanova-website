@@ -17,6 +17,8 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     private var currentSessionId: String?
     private var latestSnapshot: [String: Any] = [:]
     private var lastSnapshotReceipt: [String: Any] = ["outcome": "none"]
+    private let pairingProofStatusLock = NSLock()
+    private var lastWatchPairingProofOutcome = "not-received"
     private var loggedReceiveSignatures = Set<String>()
     private var mirrorObserver: NSObjectProtocol?
 
@@ -24,6 +26,11 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         guard loggedReceiveSignatures.insert(key).inserted else { return }
         if loggedReceiveSignatures.count > 256 { loggedReceiveSignatures.removeAll(keepingCapacity: true) }
         syncLogger.info("\(message, privacy: .public)")
+    }
+
+    private func watchPairingProofOutcome() -> String {
+        pairingProofStatusLock.lock(); defer { pairingProofStatusLock.unlock() }
+        return lastWatchPairingProofOutcome
     }
 
     override init() {
@@ -279,17 +286,33 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     @objc(readScorecardV2Recipient:rejecter:)
     func readScorecardV2Recipient(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
-        guard WCSession.isSupported(), let pair = SoulGolfPairedWatch.current(),
-              WCSession.default.activationState == .activated, WCSession.default.isPaired,
-              WCSession.default.isWatchAppInstalled, WCSession.default.isReachable,
-              Int64(Date().timeIntervalSince1970 * 1000) - pair.verifiedAt <= 120_000 else {
-            resolve(["ready": false, "reason": "watch-authorization-unavailable"]); return
+        guard WCSession.isSupported() else {
+            resolve(["ready": false, "reason": "watchconnectivity-unsupported", "status": connectionStatus(), "proofState": SoulGolfPairedWatch.observationStatus()]); return
+        }
+        let session = WCSession.default
+        // Reassert the owner pairing delegate at the point of use and ensure
+        // activation has been requested; WCSession has a single delegate.
+        session.delegate = self
+        if session.activationState != .activated { session.activate() }
+        let status = connectionStatus()
+        func unavailable(_ reason: String) {
+            resolve(["ready": false, "reason": reason, "status": status, "proofState": SoulGolfPairedWatch.observationStatus(), "proofMessageOutcome": watchPairingProofOutcome()])
+        }
+        guard session.activationState == .activated else { unavailable("wc-session-not-activated"); return }
+        guard session.isPaired else { unavailable("watch-not-paired"); return }
+        guard session.isWatchAppInstalled else { unavailable("watch-app-not-installed"); return }
+        guard session.isReachable else { unavailable("watch-not-reachable"); return }
+        let proofState = SoulGolfPairedWatch.observationStatus()
+        guard let pair = SoulGolfPairedWatch.current() else {
+            unavailable(proofState == "signed-proof-stale" ? "watch-signed-proof-stale" : proofState == "device-clock-before-proof" ? "device-clock-invalid" : "watch-signed-proof-not-received-or-rejected")
+            return
         }
         resolve(["ready": true, "watchInstallationScope": pair.watchInstallation, "pairingBindingSHA256": pair.pairingBindingSHA256,
                  "watchPublicKeyX963Base64": pair.watchPublicKeyX963Base64, "watchPublicKeyX963SHA256": pair.watchPublicKeyX963SHA256,
                  "watchProofSHA256": pair.watchProofSHA256,
                  "watchProof": ["algorithm": "ECDSA-SHA256", "payloadBase64": pair.watchProofPayloadBase64, "signatureBase64": pair.watchProofSignatureBase64],
-                 "proofVerifiedAt": pair.verifiedAt, "receiverNativeIntegrationCommit": pair.receiverCommit])
+                 "proofVerifiedAt": pair.verifiedAt, "receiverNativeIntegrationCommit": pair.receiverCommit,
+                 "status": status, "proofState": "signed-proof-fresh", "proofMessageOutcome": watchPairingProofOutcome()])
         #else
         resolve(["ready": false, "reason": "development-only"])
         #endif
@@ -614,7 +637,12 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return true
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
-        if message["type"] as? String == "soulgolf-watch-installation-v2" { replyHandler(["accepted": SoulGolfPairedWatch.receive(message, session: session)]); return }
+        if message["type"] as? String == "soulgolf-watch-installation-v2" {
+            let accepted = SoulGolfPairedWatch.receive(message, session: session)
+            pairingProofStatusLock.lock(); lastWatchPairingProofOutcome = accepted ? "accepted" : "rejected"; pairingProofStatusLock.unlock()
+            syncLogger.info("watch pairing proof received accepted=\(accepted) activation=\(self.activationName(session.activationState), privacy: .public) paired=\(session.isPaired) installed=\(session.isWatchAppInstalled) reachable=\(session.isReachable)")
+            replyHandler(["accepted": accepted]); return
+        }
         if message["type"] as? String == "soulgolf-round-event-v1" { replyHandler(["accepted": receiveSoulGolfRoundEvent(message, session: session)]); return }
         guard message["type"] as? String == "snapshot" else { replyHandler(["accepted": false, "reason": "unsupported-message"]); return }
         Task { @MainActor in

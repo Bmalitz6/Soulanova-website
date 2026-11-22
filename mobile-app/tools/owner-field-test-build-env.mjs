@@ -15,9 +15,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 20 is installed on the owner's iPhone. Keep the next owner-field
-// archive installable in place on both the phone and its embedded Watch app.
-export const OWNER_FIELD_BUILD_NUMBER = 21;
+// Build 21 is installed on the owner's iPhone and Watch. Keep this diagnostic
+// readiness update installable as an in-place Build 22 upgrade.
+export const OWNER_FIELD_BUILD_NUMBER = 22;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {

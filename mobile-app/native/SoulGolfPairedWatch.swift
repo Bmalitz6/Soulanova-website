@@ -28,6 +28,15 @@ final class SoulGolfPairedWatch {
     private static var observed: Pair?
     private static var consumedProofs = Set<String>()
 
+    /// Safe readiness metadata for owner diagnostics; never returns keys or proof bytes.
+    static func observationStatus(now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> String {
+        lock.lock(); defer { lock.unlock() }
+        guard let value = observed else { return "proof-not-received-or-accepted" }
+        if now < value.verifiedAt { return "device-clock-before-proof" }
+        if now - value.verifiedAt > 120_000 { return "signed-proof-stale" }
+        return "signed-proof-fresh"
+    }
+
     private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
     private static func exact(_ object: [String: Any], _ keys: [String]) -> Bool { Set(object.keys) == Set(keys) }
 
