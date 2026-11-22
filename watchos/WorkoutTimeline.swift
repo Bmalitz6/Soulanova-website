@@ -125,6 +125,80 @@ struct GolfRoundMessage {
     }
 }
 
+/// Separate volatile V2 scorecard snapshot. It accepts synthetic data only until
+/// Session 5 supplies and activates the signed, recipient-bound provider grant.
+struct GolfScorecardV2Snapshot: Equatable {
+    let messageId: String
+    let sequence: Int
+    let memberId: String
+    let phoneInstallationScope: String
+    let watchInstallationScope: String
+    let pairingBindingSHA256: String
+    let courseId: String
+    let courseName: String
+    let teeId: String
+    let teeName: String
+    let holeId: String
+    let holeNumber: Int
+    let par: Int
+    let scorecardDistance: Double
+    let distanceUnit: String
+    let observedAt: Int64
+    let sourceExpiresAt: Int64
+    let permissionExpiresAt: Int64
+
+    static let allowedFields = ["course.name", "tee.name", "hole.number", "hole.par", "hole.scorecardDistance"]
+    private static func exact(_ value: [String: Any], _ keys: [String]) -> Bool { Set(value.keys) == Set(keys) }
+    private static func text(_ value: Any?, max: Int, prefix: String? = nil) -> String? {
+        guard let value = value as? String, !value.isEmpty, value.utf8.count <= max,
+              value.rangeOfCharacter(from: .controlCharacters) == nil,
+              prefix == nil || value.hasPrefix(prefix!) else { return nil }
+        return value
+    }
+
+    static func decode(_ message: [String: Any], now: Int64, after sequence: Int, seen: Set<String>, expectedWatchScope: String, expectedPairingBindingSHA256: String) -> GolfScorecardV2Snapshot? {
+        guard exact(message, ["type", "schemaVersion", "action", "sourceClass", "messageId", "sequence", "issuedAt", "observedAt", "sourceExpiresAt", "recipient", "course", "tee", "hole", "permission"]),
+              message["type"] as? String == "soulgolf.watch.scorecard.v2", message["schemaVersion"] as? Int == 2,
+              message["action"] as? String == "upsert", message["sourceClass"] as? String == "SYNTHETIC_FIXTURE",
+              let id = text(message["messageId"], max: 80, prefix: "fixture-"), !seen.contains(id),
+              let seq = message["sequence"] as? Int, seq > sequence,
+              let issued = message["issuedAt"] as? Int64, let observed = message["observedAt"] as? Int64,
+              let sourceExpiry = message["sourceExpiresAt"] as? Int64,
+              issued <= now + 5_000, observed <= now + 5_000, issued < sourceExpiry, observed <= sourceExpiry, sourceExpiry > now,
+              let recipient = message["recipient"] as? [String: Any], exact(recipient, ["memberId", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256"]),
+              let member = text(recipient["memberId"], max: 36), UUID(uuidString: member) != nil,
+              let phone = text(recipient["phoneInstallationScope"], max: 100, prefix: "fixture-phone-"),
+              let watch = text(recipient["watchInstallationScope"], max: 100), watch == expectedWatchScope,
+              let pairing = text(recipient["pairingBindingSHA256"], max: 64), pairing.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil, pairing == expectedPairingBindingSHA256,
+              let course = message["course"] as? [String: Any], exact(course, ["id", "name"]),
+              let courseId = text(course["id"], max: 80, prefix: "fixture-"), let courseName = text(course["name"], max: 80),
+              let tee = message["tee"] as? [String: Any], exact(tee, ["id", "name"]),
+              let teeId = text(tee["id"], max: 80, prefix: "fixture-"), let teeName = text(tee["name"], max: 40),
+              let hole = message["hole"] as? [String: Any], exact(hole, ["id", "number", "par", "scorecardDistance", "distanceUnit"]),
+              let holeId = text(hole["id"], max: 80, prefix: "fixture-"),
+              let number = hole["number"] as? Int, (1...18).contains(number),
+              let par = hole["par"] as? Int, (3...6).contains(par),
+              let distance = hole["scorecardDistance"] as? Double, distance.isFinite, distance > 0, distance <= 1_000,
+              let unit = text(hole["distanceUnit"], max: 2), ["yd", "m"].contains(unit),
+              let permission = message["permission"] as? [String: Any],
+              exact(permission, ["mode", "permissionId", "recipientMemberId", "recipientPhoneInstallationScope", "recipientWatchInstallationScope", "recipientPairingBindingSHA256", "courseId", "teeId", "holeId", "allowedFields", "expiresAt"]),
+              permission["mode"] as? String == "SYNTHETIC_TEST_ONLY",
+              let permissionId = text(permission["permissionId"], max: 100, prefix: "fixture-permission-"),
+              permissionId == "fixture-permission-\(id)",
+              permission["recipientMemberId"] as? String == member,
+              permission["recipientPhoneInstallationScope"] as? String == phone,
+              permission["recipientWatchInstallationScope"] as? String == watch,
+              permission["recipientPairingBindingSHA256"] as? String == pairing,
+              permission["courseId"] as? String == courseId, permission["teeId"] as? String == teeId, permission["holeId"] as? String == holeId,
+              permission["allowedFields"] as? [String] == allowedFields,
+              let permissionExpiry = permission["expiresAt"] as? Int64, permissionExpiry > now, permissionExpiry <= sourceExpiry else { return nil }
+        return GolfScorecardV2Snapshot(messageId: id, sequence: seq, memberId: member, phoneInstallationScope: phone, watchInstallationScope: watch,
+            pairingBindingSHA256: pairing, courseId: courseId, courseName: courseName, teeId: teeId, teeName: teeName, holeId: holeId,
+            holeNumber: number, par: par, scorecardDistance: distance, distanceUnit: unit, observedAt: observed,
+            sourceExpiresAt: sourceExpiry, permissionExpiresAt: permissionExpiry)
+    }
+}
+
 /// Display-only projection; does not refresh timestamps, acquire GPS or change payload contracts.
 struct GolfWatchPresentation {
     let hole: Int?

@@ -272,6 +272,63 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #endif
     }
 
+    /// New volatile V2 transport. Synthetic fixtures only; no durable WCSession
+    /// transport and no downgrade to the legacy golf-round protocol.
+    @objc(readScorecardV2Recipient:rejecter:)
+    func readScorecardV2Recipient(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        guard WCSession.isSupported(), let pair = SoulGolfPairedWatch.current(),
+              WCSession.default.activationState == .activated, WCSession.default.isPaired,
+              WCSession.default.isWatchAppInstalled, WCSession.default.isReachable,
+              Int64(Date().timeIntervalSince1970 * 1000) - pair.verifiedAt <= 120_000 else {
+            resolve(["ready": false, "reason": "watch-authorization-unavailable"]); return
+        }
+        resolve(["watchInstallationScope": pair.watchInstallation, "pairingBindingSHA256": pair.challengeSHA256])
+        #else
+        resolve(["ready": false, "reason": "development-only"])
+        #endif
+    }
+
+    @objc(sendGolfScorecardV2:resolver:rejecter:)
+    func sendGolfScorecardV2(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        let upsertKeys: Set<String> = ["type", "schemaVersion", "action", "sourceClass", "messageId", "sequence", "issuedAt", "observedAt", "sourceExpiresAt", "recipient", "course", "tee", "hole", "permission"]
+        let clearKeys: Set<String> = ["type", "schemaVersion", "action", "sourceClass", "messageId", "sequence", "issuedAt", "reason", "recipient"]
+        guard WCSession.isSupported(), payload["type"] as? String == "soulgolf.watch.scorecard.v2",
+              payload["schemaVersion"] as? Int == 2, payload["sourceClass"] as? String == "SYNTHETIC_FIXTURE",
+              let action = payload["action"] as? String, ["upsert", "clear"].contains(action),
+              Set(payload.keys) == (action == "upsert" ? upsertKeys : clearKeys),
+              let id = payload["messageId"] as? String, id.hasPrefix(action == "upsert" ? "fixture-" : "fixture-clear-"), id.utf8.count <= 80,
+              let sequence = payload["sequence"] as? Int, sequence > 0,
+              let issuedAt = payload["issuedAt"] as? Int64, issuedAt <= Int64(Date().timeIntervalSince1970 * 1000) + 5_000,
+              let recipient = payload["recipient"] as? [String: Any], Set(recipient.keys) == Set(["memberId", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256"]),
+              let pair = SoulGolfPairedWatch.current(), recipient["watchInstallationScope"] as? String == pair.watchInstallation,
+              recipient["pairingBindingSHA256"] as? String == pair.challengeSHA256,
+              let member = recipient["memberId"] as? String, UUID(uuidString: member) != nil,
+              let phone = recipient["phoneInstallationScope"] as? String, phone.hasPrefix("fixture-phone-"), phone.utf8.count <= 100,
+              WCSession.default.activationState == .activated, WCSession.default.isPaired,
+              WCSession.default.isWatchAppInstalled, WCSession.default.isReachable else {
+            resolve(["accepted": false, "reason": "watch-authorization-unavailable"]); return
+        }
+        if action == "upsert" {
+            guard payload["permission"] as? [String: Any] != nil,
+                  let bytes = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), bytes.count <= 8_192 else {
+                resolve(["accepted": false, "reason": "synthetic-fixture-invalid"]); return
+            }
+        } else {
+            guard let reason = payload["reason"] as? String, ["account-changed", "course-changed", "authorization-invalid"].contains(reason) else {
+                resolve(["accepted": false, "reason": "synthetic-fixture-invalid"]); return
+            }
+        }
+        // Important: direct message only. Never queue or update application context.
+        WCSession.default.sendMessage(payload, replyHandler: { reply in
+            resolve(["accepted": reply["accepted"] as? Bool == true, "reason": reply["reason"] as? String ?? "watch-rejected"])
+        }, errorHandler: { _ in resolve(["accepted": false, "reason": "watch-unreachable"]) })
+        #else
+        resolve(["accepted": false, "reason": "development-only"])
+        #endif
+    }
+
     @objc(status:rejecter:)
     func status(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         resolve(connectionStatus())

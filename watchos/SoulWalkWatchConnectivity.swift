@@ -13,12 +13,81 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var golfSource = "UNAVAILABLE"
     @Published private(set) var golfRound: GolfRoundMetadata?
     @Published private(set) var golfRoundActive = false
+    @Published private(set) var scorecardV2: GolfScorecardV2Snapshot?
+    @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     private let derivedGolf = SoulGolfDerivedWatchReceiver.shared
     private var permittedRoundExpiry: Task<Void, Never>?
     private var golfRoundRevision = -1
     private var golfRevision = -1
     private struct DerivedChunkState { let batch:String;let total:Int;let digest:String;var next=0;var bytes=Data() }
     private var derivedChunk:DerivedChunkState?
+    private var scorecardV2Expiry: Task<Void, Never>?
+    private var scorecardV2Sequence = 0
+    private var scorecardV2Seen = Set<String>()
+
+    private func clearScorecardV2(_ status: String) {
+        scorecardV2Expiry?.cancel(); scorecardV2Expiry = nil
+        scorecardV2 = nil; scorecardV2Status = status
+    }
+
+    private func receiveScorecardV2(_ message: [String: Any], session: WCSession) -> [String: Any] {
+        guard session === WCSession.default, session.activationState == .activated,
+              session.isCompanionAppInstalled,
+              let watchScope = SoulGolfWatchInstallation.scope(),
+              let pairing = SoulGolfWatchInstallation.pendingChallenge(),
+              Int64(Date().timeIntervalSince1970 * 1000) >= pairing.issuedAt,
+              Int64(Date().timeIntervalSince1970 * 1000) - pairing.issuedAt <= 120_000 else {
+            clearScorecardV2("Watch authorization unavailable; no course details are displayed.")
+            return ["accepted": false, "reason": "watch-authorization-unavailable"]
+        }
+        guard message["type"] as? String == "soulgolf.watch.scorecard.v2",
+              message["schemaVersion"] as? Int == 2,
+              message["sourceClass"] as? String == "SYNTHETIC_FIXTURE",
+              let action = message["action"] as? String else {
+            clearScorecardV2("Authorization unavailable; course details were cleared.")
+            return ["accepted": false, "reason": "invalid-scorecard-v2"]
+        }
+        if action == "clear" {
+            guard Set(message.keys) == Set(["type", "schemaVersion", "action", "sourceClass", "messageId", "sequence", "issuedAt", "reason", "recipient"]),
+                  let seq = message["sequence"] as? Int, seq > scorecardV2Sequence,
+                  let recipient = message["recipient"] as? [String: Any],
+                  Set(recipient.keys) == Set(["memberId", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256"]),
+                  recipient["watchInstallationScope"] as? String == watchScope,
+                  recipient["pairingBindingSHA256"] as? String == pairing.sha,
+                  recipient["memberId"] as? String == scorecardV2?.memberId,
+                  let reason = message["reason"] as? String,
+                  ["account-changed", "course-changed", "authorization-invalid"].contains(reason) else {
+                clearScorecardV2("Authorization unavailable; previous course details were cleared.")
+                return ["accepted": false, "reason": "scorecard-v2-clear-rejected"]
+            }
+            scorecardV2Sequence = seq
+            clearScorecardV2("Course details cleared: \(reason).")
+            return ["accepted": true]
+        }
+        guard action == "upsert",
+              let value = GolfScorecardV2Snapshot.decode(message, now: Int64(Date().timeIntervalSince1970 * 1000), after: scorecardV2Sequence,
+                  seen: scorecardV2Seen, expectedWatchScope: watchScope, expectedPairingBindingSHA256: pairing.sha) else {
+            clearScorecardV2("Authorization unavailable or expired; course details were cleared.")
+            return ["accepted": false, "reason": "scorecard-v2-authorization-unavailable"]
+        }
+        if let active = scorecardV2, active.memberId != value.memberId {
+            clearScorecardV2("Member changed; old course details were cleared.")
+            return ["accepted": false, "reason": "member-changed-clear-required"]
+        }
+        // A later valid selection replaces the old course/tee/hole in memory.
+        clearScorecardV2("Synthetic scorecard received.")
+        scorecardV2 = value; scorecardV2Sequence = value.sequence
+        scorecardV2Seen.insert(value.messageId)
+        if scorecardV2Seen.count > 64, let first = scorecardV2Seen.first { scorecardV2Seen.remove(first) }
+        scorecardV2Status = "Synthetic test data only; licensed course authorization is unavailable."
+        let expiry = min(value.permissionExpiresAt, value.sourceExpiresAt)
+        scorecardV2Expiry = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(max(0, Double(expiry - Int64(Date().timeIntervalSince1970 * 1000))) * 1_000_000))
+            guard !Task.isCancelled, let self, self.scorecardV2?.messageId == value.messageId else { return }
+            self.clearScorecardV2("Synthetic permission expired; course details were cleared.")
+        }
+        return ["accepted": true, "sourceClass": "SYNTHETIC_FIXTURE", "sequence": value.sequence]
+    }
 
     private func acceptDerivedChunk(_ data:Data,session:WCSession)->[String:Any]{
         guard SoulWalkWorkout.shared.state == .ready || SoulWalkWorkout.shared.state == .completed,
@@ -310,6 +379,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf.watch.scorecard.v2" {
+            Task { @MainActor in replyHandler(self.receiveScorecardV2(message, session: session)) }; return
+        }
         if message["type"] as? String == "soulgolf-derived-watch-prepare-v1" {
             guard let answer=derivedGolf.prepare(message:message,session:session) else { replyHandler(["accepted":false,"reason":"watch-not-ready"]); return }
             replyHandler(answer);return
@@ -348,12 +420,14 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         if let s = applicationContext["snapshot"] as? [String: Any] { revision = max(revision, s["revision"] as? Int ?? 0) }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
+        let priorPairing = scorecardV2?.pairingBindingSHA256
         SoulGolfWatchInstallation.announce(session)
-        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil } }
+        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil }; if !session.isCompanionAppInstalled || (priorPairing != nil && priorPairing != SoulGolfWatchInstallation.pendingChallenge()?.sha) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in publishSnapshot() }
     }
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        let priorPairing = scorecardV2?.pairingBindingSHA256
         if activationState == .activated { SoulGolfWatchInstallation.announce(session) }
         if let error {
             let value = error as NSError
@@ -361,7 +435,10 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         } else {
             syncLogger.info("activation complete state=\(self.activationName(activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         }
-        Task { @MainActor in publishSnapshot() }
+        Task { @MainActor in
+            if let priorPairing, priorPairing != SoulGolfWatchInstallation.pendingChallenge()?.sha { clearScorecardV2("Watch pairing changed; course details were cleared.") }
+            publishSnapshot()
+        }
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any]) {
         guard message["type"] as? String == "snapshot" else { return }

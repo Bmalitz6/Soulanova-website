@@ -1,0 +1,80 @@
+import {AppState, NativeModules, Platform, Pressable, Text, View} from 'react-native';
+import React, {useEffect, useState} from 'react';
+import {ownerFieldTestEnabled} from './ownerFieldTest';
+import {validateSyntheticWatchScorecardV2, type WatchScorecardV2} from './watchScorecardV2';
+
+type NativeScorecardV2 = {
+  readScorecardV2Recipient?: () => Promise<{watchInstallationScope: string; pairingBindingSHA256: string}>;
+  sendGolfScorecardV2?: (message: Record<string, unknown>) => Promise<{accepted?: boolean; reason?: string}>;
+};
+const bridge = () => NativeModules.SoulWalkWatchConnectivityModule as NativeScorecardV2 | undefined;
+
+/** Sends fictional test data only. This deliberately cannot send STRACKA_INTERNAL. */
+export async function sendSyntheticWatchScorecardV2(input: {
+  memberId: string;
+  sequence: number;
+  messageId: string;
+  course: {id: string; name: string};
+  tee: {id: string; name: string};
+  hole: {id: string; number: number; par: number; scorecardDistance: number; distanceUnit: 'yd' | 'm'};
+  observedAt: number;
+  sourceExpiresAt: number;
+  phoneInstallationScope: string;
+  currentMember: () => string | null;
+}): Promise<{accepted: boolean; reason?: string}> {
+  if ((!__DEV__ && !ownerFieldTestEnabled) || Platform.OS !== 'ios') return {accepted: false, reason: 'development-only'};
+  const current = input.currentMember;
+  if (!input.memberId || current() !== input.memberId || AppState.currentState !== 'active') return {accepted: false, reason: 'account-or-lifecycle-changed'};
+  const native = bridge();
+  if (!native?.readScorecardV2Recipient || !native.sendGolfScorecardV2) return {accepted: false, reason: 'native-bridge-missing'};
+  let recipient: Awaited<ReturnType<NonNullable<NativeScorecardV2['readScorecardV2Recipient']>>>;
+  try { recipient = await native.readScorecardV2Recipient(); } catch { return {accepted: false, reason: 'watch-authorization-unavailable'}; }
+  if (AppState.currentState !== 'active' || current() !== input.memberId) return {accepted: false, reason: 'account-or-lifecycle-changed'};
+  const now = Date.now();
+  const message: WatchScorecardV2 = {
+    type: 'soulgolf.watch.scorecard.v2', schemaVersion: 2, action: 'upsert', sourceClass: 'SYNTHETIC_FIXTURE',
+    messageId: input.messageId, sequence: input.sequence, issuedAt: now, observedAt: input.observedAt, sourceExpiresAt: input.sourceExpiresAt,
+    recipient: {memberId: input.memberId, phoneInstallationScope: input.phoneInstallationScope, watchInstallationScope: recipient.watchInstallationScope, pairingBindingSHA256: recipient.pairingBindingSHA256},
+    course: input.course, tee: input.tee, hole: input.hole,
+    permission: {mode: 'SYNTHETIC_TEST_ONLY', permissionId: `fixture-permission-${input.messageId}`, recipientMemberId: input.memberId,
+      recipientPhoneInstallationScope: input.phoneInstallationScope, recipientWatchInstallationScope: recipient.watchInstallationScope,
+      recipientPairingBindingSHA256: recipient.pairingBindingSHA256, courseId: input.course.id, teeId: input.tee.id, holeId: input.hole.id,
+      allowedFields: ['course.name','tee.name','hole.number','hole.par','hole.scorecardDistance'], expiresAt: Math.min(input.sourceExpiresAt, now + 120_000)}
+  };
+  if (!validateSyntheticWatchScorecardV2(message, {now, expectedWatchInstallationScope: recipient.watchInstallationScope})) return {accepted: false, reason: 'synthetic-fixture-invalid'};
+  try {
+    const result = await native.sendGolfScorecardV2(message as unknown as Record<string, unknown>);
+    if (AppState.currentState !== 'active' || current() !== input.memberId) return {accepted: false, reason: 'account-or-lifecycle-changed'};
+    return result.accepted === true ? {accepted: true} : {accepted: false, reason: result.reason ?? 'watch-rejected'};
+  } catch { return {accepted: false, reason: 'message-delivery-failed'}; }
+}
+
+/** Best-effort reachable-only volatile clear; expiry remains the fallback when disconnected. */
+export async function clearSyntheticWatchScorecardV2(input: {memberId: string; currentMember: () => string | null; sequence: number; reason: 'account-changed'|'course-changed'|'authorization-invalid'}): Promise<boolean> {
+  if ((!__DEV__ && !ownerFieldTestEnabled) || Platform.OS !== 'ios' || !input.memberId) return false;
+  const native = bridge(); if (!native?.readScorecardV2Recipient || !native.sendGolfScorecardV2) return false;
+  try {
+    const recipient = await native.readScorecardV2Recipient();
+    const reply = await native.sendGolfScorecardV2({type:'soulgolf.watch.scorecard.v2',schemaVersion:2,action:'clear',sourceClass:'SYNTHETIC_FIXTURE',messageId:`fixture-clear-${Date.now()}`,sequence:input.sequence,issuedAt:Date.now(),reason:input.reason,recipient:{memberId:input.memberId,phoneInstallationScope:'fixture-phone-clear',watchInstallationScope:recipient.watchInstallationScope,pairingBindingSHA256:recipient.pairingBindingSHA256}});
+    return reply.accepted === true;
+  } catch { return false; }
+}
+
+export function SyntheticWatchScorecardV2Test({memberId, currentMember}: {memberId:string; currentMember:()=>string|null}) {
+  const [status, setStatus] = useState('Synthetic test only; sends no provider data.');
+  useEffect(() => () => { if (currentMember() !== memberId) void clearSyntheticWatchScorecardV2({memberId,currentMember,sequence:Date.now(),reason:'account-changed'}); }, [memberId,currentMember]);
+  const send = async () => {
+    const now=Date.now();
+    const result=await sendSyntheticWatchScorecardV2({memberId,currentMember,phoneInstallationScope:'fixture-phone-owner-test',sequence:now,messageId:`fixture-${now}`,
+      course:{id:'fixture-course-soulanova',name:'Fictional Test Course'},tee:{id:'fixture-tee-blue',name:'Blue'},
+      hole:{id:'fixture-hole-1',number:1,par:4,scorecardDistance:325,distanceUnit:'yd'},observedAt:now,sourceExpiresAt:now+60_000});
+    setStatus(result.accepted?'Synthetic scorecard delivered. No licensed course data sent.':`Synthetic test unavailable: ${result.reason??'Watch rejected the message'}.`);
+  };
+  return <View style={{padding:12,gap:8}}>
+    <Text accessibilityRole="header">Watch V2 · synthetic test</Text>
+    <Text accessibilityLiveRegion="polite">{status}</Text>
+    <Pressable accessibilityRole="button" onPress={()=>void send()} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,backgroundColor:'#174D43'}}>
+      <Text style={{color:'#FFF',fontWeight:'600'}}>Send fictional scorecard to Watch</Text>
+    </Pressable>
+  </View>;
+}

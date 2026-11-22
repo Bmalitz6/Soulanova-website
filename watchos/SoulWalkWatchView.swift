@@ -530,14 +530,16 @@ struct SoulWalkWatchView: View {
     }
 
     @ViewBuilder private var golfDashboard: some View {
-        if let hole = derivedGolf.hole,
+        if let scorecard = golf.scorecardV2 {
+            GolfScorecardV2WatchCard(snapshot: scorecard, status: golf.scorecardV2Status, onSoulWalk: { showingGolf = false })
+        } else if let hole = derivedGolf.hole,
            let memberScope = derivedGolf.memberScope,
            derivedGolf.activeRoundId != nil {
             SoulGolfVerifiedRoundScreen(hole: hole, memberScope: memberScope, status: derivedGolf.status, onSoulWalk: { showingGolf = false })
         } else {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date, round: golf.golfRound, roundActive: golf.golfRoundActive)
-            GolfWatchDashboardContent(display: display, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
+            GolfWatchDashboardContent(display: display, v2AuthorizationStatus: golf.scorecardV2Status, onSoulWalk: { showingGolf = false }, onDetails: { showingGolfDetails = true })
                 .sheet(isPresented: $showingGolfDetails) {
                     ScrollView { VStack(alignment: .leading, spacing: 10) {
                         Text("Connection & source").font(.headline)
@@ -666,8 +668,34 @@ enum SoulWatchStyle {
     static let controlRadius:CGFloat=14
     static let minimumTouch:CGFloat=46
 }
+struct GolfScorecardV2WatchCard: View {
+    let snapshot: GolfScorecardV2Snapshot
+    let status: String
+    let onSoulWalk: () -> Void
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("SOULGOLF").font(.system(size: 13, weight: .bold)).tracking(1)
+            Text(snapshot.courseName).font(.system(size: 16, weight: .semibold, design: .serif)).multilineTextAlignment(.center).lineLimit(2)
+            Text(snapshot.teeName + " Tee").font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 14) {
+                VStack { Text("HOLE").font(.system(size: 9)); Text(String(format: "%02d", snapshot.holeNumber)).font(.system(size: 34, weight: .semibold, design: .serif)).monospacedDigit() }
+                VStack { Text("PAR").font(.system(size: 9)); Text("\(snapshot.par)").font(.system(size: 21, weight: .medium, design: .serif)) }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(String(format: "%.0f", snapshot.scorecardDistance)).font(.system(size: 36, weight: .medium, design: .serif)).monospacedDigit()
+                Text(snapshot.distanceUnit).font(.system(size: 11)).foregroundStyle(.secondary)
+            }
+            Text("Scorecard distance · not live GPS").font(.system(size: 9)).foregroundStyle(.orange)
+            Text(status).font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            SoulWatchModePicker(golfSelected: true, onGolf: {}, onWalk: onSoulWalk)
+        }.padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
+    }
+}
+
 struct GolfWatchDashboardContent: View {
     let display: GolfWatchPresentation
+    var v2AuthorizationStatus: String = "Awaiting recipient-bound Watch authorization."
     var miniature: GolfMiniature? = nil
     let onSoulWalk: () -> Void
     let onDetails: () -> Void
@@ -712,7 +740,7 @@ struct GolfWatchDashboardContent: View {
                 } else {
                     Image(systemName: "flag.circle").font(.system(size: 30, weight: .light)).foregroundStyle(accent)
                     Text(display.roundActive ? "Round active" : "Ready for your round").font(.system(size: 16, weight: .semibold)).multilineTextAlignment(.center)
-                    Text(display.roundActive ? "Permitted details expired. End Round on iPhone; no automatic redownload." : "No authorized course received. Select an available course on your iPhone.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Text(display.roundActive ? "Permitted details expired. End Round on iPhone; no automatic redownload." : v2AuthorizationStatus).font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     if display.hasObservation { Text(display.statusLabel).font(.system(size: 10)).foregroundStyle(.orange) }
                 }
                 SoulWatchModePicker(golfSelected:true,onGolf:{},onWalk:onSoulWalk)
