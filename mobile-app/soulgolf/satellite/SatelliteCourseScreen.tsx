@@ -64,9 +64,13 @@ export function SatelliteCourseScreen({course,map,onBack,loading=false,message='
  const requestedGPS=gps.live,remoteGPS=play.remote,setGPSLive=gps.setLive;
  useEffect(()=>{let active=true;if(requestedGPS&&remoteGPS)void Promise.resolve().then(()=>{if(active)setGPSLive(false);});return()=>{active=false;};},[requestedGPS,remoteGPS,setGPSLive]);
  const highlights=useMemo(()=>mappedHighlightSet(layout,number),[layout,number]);
- const geographicReady=useMemo(()=>number===1&&!!geographicHoleModel(layout,number,mapWidth,mapHeight),[layout,number,mapWidth,mapHeight]);
+ // The OSM/FairwayMapper course layer is independent of Google satellite imagery.
+ // Use it for every verified hole where the selected source geometry is renderable.
+ const geographicReady=useMemo(()=>!!geographicHoleModel(layout,number,mapWidth,mapHeight),[layout,number,mapWidth,mapHeight]);
  const [mapChoice,setMapChoice]=useState<{mode:'geographic'|'satellite'}|null>(null);
- const preferredMap=typeof mapChoice==='object'?mapChoice?.mode??'satellite':'satellite';
+ // Prefer the available course geometry. Satellite imagery is an explicit opt-in and
+ // remains unavailable until the native key/configuration check succeeds.
+ const preferredMap=mapChoice?.mode??(geographicReady?'geographic':'satellite');
  const geographic=showingHole&&geographicReady&&preferredMap==='geographic';
  const sourceHoles=map?.holes()??[],holes=sourceHoles.length?sourceHoles:layout?.holeNumbers??[];
  const selectHole=(n:number)=>{if(map?.selectHole(n)||layout?.paths.has(n)){setRequestedHole(n);setMode('hole');}};
@@ -83,7 +87,7 @@ export function SatelliteCourseScreen({course,map,onBack,loading=false,message='
   <View testID="hole-map-row" style={{flex:1,flexDirection:'row',minHeight:160}}><HoleDistancePanel rows={panelRows} width={panelWidth} mode={touch.point?'target':play.mode}/><View testID="hole-map-canvas" onLayout={event=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});const {width:w,height:h}=event.nativeEvent.layout;if(w>=100&&h>=100)setSize(old=>old.width===w&&old.height===h?old:{width:w,height:h});}} style={{flex:1,minHeight:160,overflow:'hidden',borderRadius:radii.card,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:colors.surface}}>
    {geographic&&layout?<PremiumGeographicHole key={[course.key,number,mapWidth,mapHeight,layout.sourceHash].join(':')} layout={layout} hole={number} width={mapWidth} height={mapHeight} labels={labels} shot={shot} target={target} onTarget={targetMemberScope&&targetReadFix?chooseTarget:undefined} position={play.mode==='live'?play.fix:null}/>:availability.ready&&camera?<NativeSatelliteSurface key={[course.key,showingHole?'hole':'overview',complete?.publicId??dto?.publicId??'no-hole',number].join(':')} camera={camera} mappedHighlights={showingHole?highlights:null} labels={showingHole?labels:[]} shot={showingHole?shot:null} target={showingHole?target:null} onTarget={targetMemberScope&&targetReadFix&&showingHole?chooseTarget:undefined} position={showingHole&&play.mode==='live'?play.fix:null} onReady={()=>map?.recordEvent?.({stage:'render-ready',reason:'none'})} onMapLayout={()=>map?.recordEvent?.({stage:'render-layout',reason:'none'})} chains={showingHole?(complete?.chains.filter(c=>!['HoleBoundry','CartpathTrace','WaterPath'].includes(c.kind))??hole.chains):[]} width={mapWidth} height={mapHeight}/>:<View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>
     <Text accessibilityRole="header" style={typography.section}>{showingHole?'Hole '+String(number).padStart(2,'0'):'Course overview'}</Text>
-    <Text accessibilityLiveRegion="polite" style={{...typography.body,color:colors.muted,textAlign:'center'}}>{loading?'Preparing Hole 1…':message||(!availability.ready?availability.reason:mode==='hole'?'This hole’s imagery is not available in the current session.':'A verified course location is not available.')}</Text>
+    <Text accessibilityLiveRegion="polite" style={{...typography.body,color:colors.muted,textAlign:'center'}}>{loading?'Preparing Hole 1…':message||(mode==='hole'?'Verified course geometry is unavailable for this hole. Satellite imagery is unavailable until restricted key configuration is verified.':!availability.ready?availability.reason:'A verified course location is not available.')}</Text>
     {mode==='hole'&&button('Course overview',()=>setMode('overview'))}
    </View>}
 
@@ -91,7 +95,7 @@ export function SatelliteCourseScreen({course,map,onBack,loading=false,message='
 
   {!showingHole&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>{loading?'Adding available hole information…':message||(complete?'Hole '+String(number).padStart(2,'0')+' selected · individual-hole coordinates unavailable. Showing course overview.':'Course-level satellite imagery. Verified individual-hole information is unavailable in this session.')}</Text>}
   <View testID="hole-view-toggle" style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:3}}>
-   {showingHole&&geographicReady&&<>{compactControl('Course','Show geographic hole rendering',()=>setMapChoice({mode:'geographic'}),geographic)}{compactControl('Satellite','Show Google satellite imagery',()=>setMapChoice({mode:'satellite'}),!geographic)}</>}
+   {showingHole&&geographicReady&&<>{compactControl('Course','Show verified FairwayMapper and OpenStreetMap hole geometry',()=>setMapChoice({mode:'geographic'}),geographic)}{availability.ready&&compactControl('Satellite','Show Google satellite imagery',()=>setMapChoice({mode:'satellite'}),!geographic)}</>}
    {complete&&compactControl(play.mode==='live'?'Preview':'Live GPS',play.mode==='live'?'Use verified tee preview':'Use live GPS for touch target',()=>gps.setLive(play.mode!=='live'))}
    {compactControl('ⓘ','Map attribution and information',()=>setLegal(true))}
    {defaultTarget?compactControl('Reset','Reset shot target',()=>touch.clear()):touch.point&&compactControl('×','Clear touch target',()=>{touch.clear();gps.setLive(false);})}
