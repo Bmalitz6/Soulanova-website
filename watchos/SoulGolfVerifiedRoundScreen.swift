@@ -157,7 +157,16 @@ struct SoulGolfVerifiedRoundScreen: View {
         guard session.activationState == .activated,queuedScoreIDs.insert(event.id).inserted,
               let data=try? JSONEncoder().encode(event),let value=try? JSONSerialization.jsonObject(with:data) else{return}
         let payload:[String:Any] = ["type":"soulgolf-round-event-v1","event":value]
-        if session.isReachable { session.sendMessage(payload,replyHandler:{reply in if reply["accepted"] as? Bool != true { session.transferUserInfo(payload) }},errorHandler:{_ in session.transferUserInfo(payload)}) }
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: { reply in
+                if reply["accepted"] as? Bool != true { session.transferUserInfo(payload) }
+            }, errorHandler: { error in
+                Task { @MainActor in
+                    SoulWalkWatchConnectivity.shared.recordNativeError(error, context: "Golf round event sendMessage")
+                }
+                session.transferUserInfo(payload)
+            })
+        }
         else { session.transferUserInfo(payload) }
     }
 }

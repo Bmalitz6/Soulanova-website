@@ -543,6 +543,26 @@ struct SoulWalkWatchView: View {
         }
     }
 
+    private func diagnosticTime(_ timestamp: Int64?) -> String {
+        guard let timestamp else { return "Not recorded this session" }
+        return DateFormatter.localizedString(
+            from: Date(timeIntervalSince1970: TimeInterval(timestamp) / 1_000),
+            dateStyle: .none,
+            timeStyle: .medium
+        )
+    }
+
+    private func diagnosticRow(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption.weight(.semibold))
+            Text(detail)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder private var golfDashboard: some View {
         Group {
         if let scorecard = golf.licensedScorecardV2 {
@@ -571,23 +591,24 @@ struct SoulWalkWatchView: View {
                         if display.source == "OSM_PREVIEW" { Text("© OpenStreetMap contributors · ODbL. Virtual start, not phone GPS. Not surveyed.").font(.caption2) }
                         else if display.source == "SYNTHETIC" { Text("Fictional demo data only; not live course yardages.").font(.caption2) }
                         else { Text("No authorized course received. Select an available course on your iPhone.").font(.caption2) }
+                        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+                        Divider()
+                        Text("WatchConnectivity diagnostics").font(.headline)
+                        diagnosticRow("WCSession activation", "Current: \(golf.wcActivationState) · delegate: \(golf.wcDelegateOwned ? "owned" : "not owned") · iPhone app: \(golf.wcCompanionInstalled ? "installed" : "not installed")")
+                        diagnosticRow("Watch app foreground", "\(golf.appForegroundState) · \(golf.lastAppLifecycleSource) at \(diagnosticTime(golf.lastAppLifecycleAt))")
+                        diagnosticRow("iPhone reachability", "Current: \(golf.wcReachable ? "reachable" : "not reachable") · last callback: \(golf.lastReachabilityCallbackValue.map { $0 ? "reachable" : "not reachable" } ?? "not received") at \(diagnosticTime(golf.lastReachabilityCallbackAt))")
+                        diagnosticRow("Last activation callback", "\(golf.lastActivationCallbackState) at \(diagnosticTime(golf.lastActivationCallbackAt)) · error code: \(golf.lastActivationCallbackErrorCode.map { String($0) } ?? "none")")
+                        diagnosticRow("Last ping received", diagnosticTime(golf.lastPingReceivedAt))
+                        diagnosticRow("Last ping reply", golf.lastPingReplySentAt.map { "\(diagnosticTime($0)) · \(golf.lastPingReplyOutcome) · handed to WatchConnectivity" } ?? "No reply callback invoked this session")
+                        diagnosticRow("Last native error", golf.lastNativeErrorAt.map { "\(golf.lastNativeErrorDomain ?? "Unknown") code \(golf.lastNativeErrorCode.map { String($0) } ?? "unknown") · \(golf.lastNativeErrorContext ?? "WatchConnectivity") · \(diagnosticTime($0))" } ?? "None recorded this session")
+                        Text("A reply timestamp means the Watch invoked the WatchConnectivity reply handler; it does not confirm delivery to the iPhone.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                        #endif
                         Button("Done") { showingGolfDetails = false }
                     }.padding(10) }
                 }
         }
         }
-        }
-        .overlay(alignment: .bottom) {
-            #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
-            Text(golf.ownerConnectivityDiagnostic)
-                .font(.system(size: 8, weight: .medium, design: .monospaced))
-                .multilineTextAlignment(.center)
-                .lineLimit(3)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 4)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 8))
-                .padding(.bottom, 2)
-            #endif
         }
     }
 

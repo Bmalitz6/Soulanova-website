@@ -28,6 +28,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var lastReachabilityCallbackAt: Int64?
     @Published private(set) var lastReachabilityCallbackValue: Bool?
     @Published private(set) var lastPingReceivedAt: Int64?
+    @Published private(set) var lastPingReplySentAt: Int64?
+    @Published private(set) var lastPingReplyOutcome = "not-sent"
+    @Published private(set) var lastNativeErrorAt: Int64?
+    @Published private(set) var lastNativeErrorDomain: String?
+    @Published private(set) var lastNativeErrorCode: Int?
+    @Published private(set) var lastNativeErrorContext: String?
     @Published private(set) var lastAppLifecycleSource = "not-received"
     @Published private(set) var lastAppLifecycleAt: Int64?
     private let derivedGolf = SoulGolfDerivedWatchReceiver.shared
@@ -319,6 +325,14 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         wcDelegateOwned = session.delegate === self
     }
 
+    func recordNativeError(_ error: Error, context: String) {
+        let value = error as NSError
+        lastNativeErrorAt = Int64(Date().timeIntervalSince1970 * 1000)
+        lastNativeErrorDomain = String(value.domain.prefix(100))
+        lastNativeErrorCode = value.code
+        lastNativeErrorContext = context
+    }
+
     var ownerConnectivityDiagnostic: String {
         "WCSession \(wcActivationState) · iPhone app \(wcCompanionInstalled ? "installed" : "missing") · iPhone reachable \(wcReachable ? "yes" : "no") · delegate \(wcDelegateOwned ? "owned" : "not-owned") · Watch app \(appForegroundState) · app lifecycle \(lastAppLifecycleSource) / \(lastAppLifecycleAt.map { String($0) } ?? "none") · activation callback \(lastActivationCallbackState) / \(lastActivationCallbackAt.map { String($0) } ?? "none") · error \(lastActivationCallbackErrorCode.map { String($0) } ?? "none") · reachability callback \(lastReachabilityCallbackAt.map { String($0) } ?? "none") / \(lastReachabilityCallbackValue.map { $0 ? "yes" : "no" } ?? "none") · ping received \(lastPingReceivedAt.map { String($0) } ?? "none")"
     }
@@ -335,7 +349,6 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let sentAt = message["sentAt"] as? Int64, sentAt <= now + 5_000, now - sentAt <= 30_000 else {
             return ["type": "soulgolf.watchconnectivity.pong.v1", "schemaVersion": 1, "nonce": "invalid", "watch": connectivityStatusPayload()]
         }
-        lastPingReceivedAt = now
         syncLogger.info("non-licensed iPhone connectivity ping received activation=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable) foreground=\(self.appForegroundState, privacy: .public)")
         return ["type": "soulgolf.watchconnectivity.pong.v1", "schemaVersion": 1, "nonce": nonce, "watch": connectivityStatusPayload()]
     }
@@ -437,6 +450,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
                 self?.syncLogger.info("tx snapshot delivered replyAccepted=\(reply["accepted"] as? Bool ?? false) state=\(state, privacy: .public) revision=\(body["revision"] as? Int ?? 0)")
             }, errorHandler: { [weak self] error in
                 let value = error as NSError
+                Task { @MainActor [weak self] in self?.recordNativeError(error, context: "SoulWalk snapshot sendMessage") }
                 self?.syncLogger.error("tx snapshot failed state=\(state, privacy: .public) domain=\(value.domain, privacy: .public) code=\(value.code)")
                 Task { @MainActor [weak self] in self?.queueTransitionSnapshot(body, state: state, reason: "interactive-send-failed") }
             })
@@ -563,7 +577,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
         if message["type"] as? String == "soulgolf.watchconnectivity.ping.v1" {
-            replyHandler(receiveConnectivityPing(message, session: session)); return
+            lastPingReceivedAt = Int64(Date().timeIntervalSince1970 * 1000)
+            let reply = receiveConnectivityPing(message, session: session)
+            lastPingReplySentAt = Int64(Date().timeIntervalSince1970 * 1000)
+            lastPingReplyOutcome = (reply["nonce"] as? String) == (message["nonce"] as? String) ? "pong" : "rejected"
+            replyHandler(reply)
+            return
         }
         if message["type"] as? String == "soulgolf.scorecard-watch.v2" {
             Task { @MainActor in replyHandler(self.receiveLicensedScorecardV2(message, session: session)) }; return
@@ -623,6 +642,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         lastActivationCallbackAt = Int64(Date().timeIntervalSince1970 * 1000)
         lastActivationCallbackState = activationName(activationState)
         lastActivationCallbackErrorCode = (error as NSError?)?.code
+        if let error { recordNativeError(error, context: "WCSession activation callback") }
         refreshConnectivityDiagnostics(session)
         let priorPairing = scorecardV2?.pairingBindingSHA256
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256

@@ -125,9 +125,34 @@ test('ping sender preserves native delivery error and resolves reply, error, or 
   assert.match(ping,/"stage": "send-message"[\s\S]*?"transportError": safeError/);
   assert.match(ping,/"stage": "send-timeout"[\s\S]*?"reason": "watch-pong-timeout"/);
   assert.match(ping,/completionGate\.claim\(\)/);
-  assert.match(receiver,/if message\["type"\] as\? String == "soulgolf\.watchconnectivity\.ping\.v1" \{\s*replyHandler\(receiveConnectivityPing\(message, session: session\)\); return\s*\}/);
-  assert.equal((receiver.match(/replyHandler\(receiveConnectivityPing\(message, session: session\)\)/g)??[]).length,1);
+  assert.match(receiver,/if message\["type"\] as\? String == "soulgolf\.watchconnectivity\.ping\.v1" \{\s*lastPingReceivedAt = Int64\(Date\(\)\.timeIntervalSince1970 \* 1000\)[\s\S]*?let reply = receiveConnectivityPing\(message, session: session\)[\s\S]*?lastPingReplySentAt = Int64\(Date\(\)\.timeIntervalSince1970 \* 1000\)[\s\S]*?replyHandler\(reply\)\s*return\s*\}/);
+  assert.equal((receiver.match(/replyHandler\(reply\)/g)??[]).length,1);
   assert.match(watch,/private func receiveConnectivityPing[\s\S]*?return \["type": "soulgolf\.watchconnectivity\.pong\.v1"/);
+});
+
+test('Watch Connection and Source screen shows live callbacks in a scrollable owner-field panel', () => {
+  const watch = read('watchos/SoulWalkWatchView.swift');
+  const screen = watch.slice(watch.indexOf('.sheet(isPresented: $showingGolfDetails)'),watch.indexOf('private var walkingScreen'));
+  assert.match(screen,/ScrollView\s*\{\s*VStack/);
+  for (const label of ['WCSession activation','Watch app foreground','iPhone reachability','Last activation callback','Last ping received','Last ping reply','Last native error']) {
+    assert.ok(screen.includes(label), `missing Watch diagnostic row: ${label}`);
+  }
+  assert.match(screen,/#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST[\s\S]*?WatchConnectivity diagnostics/);
+  assert.match(watch,/private func diagnosticTime\(_ timestamp: Int64\?\)/);
+  assert.doesNotMatch(screen,/lineLimit\(3\)/);
+});
+
+test('Watch ping diagnostics timestamp native receive and reply callbacks and retain native callback errors', () => {
+  const watch = read('watchos/SoulWalkWatchConnectivity.swift');
+  const route = watch.slice(watch.indexOf('    func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler:'),watch.indexOf('    func session(_ session: WCSession, didReceive file:'));
+  const activation = watch.slice(watch.indexOf('    func session(_ session: WCSession, activationDidCompleteWith'),watch.indexOf('    func session(_ session: WCSession, didReceiveMessage message: [String : Any])'));
+  assert.match(route,/lastPingReceivedAt = Int64\(Date\(\)\.timeIntervalSince1970 \* 1000\)/);
+  assert.match(route,/lastPingReplySentAt = Int64\(Date\(\)\.timeIntervalSince1970 \* 1000\)/);
+  assert.match(route,/lastPingReplyOutcome =/);
+  assert.match(activation,/if let error \{ recordNativeError\(error, context: "WCSession activation callback"\) \}/);
+  assert.match(watch,/func recordNativeError\(_ error: Error, context: String\)/);
+  assert.match(watch,/lastNativeErrorDomain = String\(value\.domain\.prefix\(100\)\)/);
+  assert.doesNotMatch(watch,/lastNativeError.*localizedDescription/);
 });
 
 test('pair enrollment waits for a transient unreachable snapshot and never calls issuer while waiting', () => {

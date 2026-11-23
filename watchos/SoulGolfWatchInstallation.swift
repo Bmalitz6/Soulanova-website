@@ -99,6 +99,10 @@ enum SoulGolfWatchInstallation {
         lock.lock(); pending = (signed.0, now); lock.unlock()
         session.sendMessage(["type":"soulgolf-watch-installation-v2", "schema":2,
             "watchInstallationScope":value, "receiverNativeIntegrationCommit":commit,
-            "challengeSHA256":signed.0, "watchProof":signed.1], replyHandler: { _ in }, errorHandler: { _ in })
+            "challengeSHA256":signed.0, "watchProof":signed.1], replyHandler: { _ in }, errorHandler: { error in
+                Task { @MainActor in
+                    SoulWalkWatchConnectivity.shared.recordNativeError(error, context: "Watch installation proof sendMessage")
+                }
+            })
     }
 }
