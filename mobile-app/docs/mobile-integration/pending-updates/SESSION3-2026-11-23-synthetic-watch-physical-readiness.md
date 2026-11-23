@@ -16,7 +16,7 @@ To prevent synthetic data from being used as a carrier for licensed facts, this 
 
 ## Changes and commits
 
-This pending entry accompanies the implementation commit to be created from the following targeted files only:
+Implementation commit: `014786159f30d7be338d5a49489392c6f88a3299`. Documentation-only reconciliation commit follows this implementation commit.
 
 - `mobile-app/soulgolf/watchScorecardV2Native.tsx`
 - `mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift`
@@ -35,8 +35,8 @@ The synthetic sender now rejects non-fixture values before reading Watch identit
 ## Validation
 
 - Focused Watch/issuer/build/navigation tests: **31/31 PASS**. The native Swift test compiles and validates the licensed signed-envelope fixtures plus the synthetic 18-hole Watch decoder.
-- Touch Target + source-pin tests before commit: **9/10 PASS**. The source-pin test is expected to pass once the intentional reviewed `watchos/WorkoutTimeline.swift` change is committed; the manifest itself was not changed to waive or hide the pin check.
-- Full mobile JS suite before commit: **917/919 PASS**. The two failures were the expected uncommitted Watch source pin and a stale actual-screen test referencing a removed `NativeGoogleMap`; the latter test was updated to assert the current verified geographic renderer and opt-in target state. Full suite must be rerun after commit.
+- Touch Target + source-pin tests after implementation commit: **10/10 PASS**. The intentional receiver source change now matches committed HEAD; the historical manifest was not altered.
+- Full mobile JS suite after implementation commit and stale-fixture correction: **919/919 PASS**. The stale Touch Target fixture now asserts the current geographic renderer; the source-only suite still separately tests target interactions and member scoping.
 - `npx tsc --noEmit`: PASS.
 - `npx expo lint .`: PASS.
 - `git diff --check`: PASS.
