@@ -38,6 +38,30 @@ test('ping response sanitizer accepts only transport diagnostics and excludes un
   assert.equal(sanitizeWatchConnectivityPing({ok:true,stage:'reply-verified',reason:'ok',attempts:1,iphone:phone}),null);
 });
 
+test('Build 28 pong shape with omitted optional Watch diagnostics is accepted and normalized', () => {
+  const {sanitizeWatchConnectivityPing} = load('mobile-app/soulgolf/watchConnectivityPingCore.ts');
+  const build28Watch = {activationState:'activated',activated:true,companionAppInstalled:true,reachable:true,
+    appForeground:'active',delegateOwned:true,lastActivationCallbackState:'activated',lastPingReceivedAt:1700000000002};
+  const result = sanitizeWatchConnectivityPing({ok:true,stage:'reply-verified',reason:'bidirectional-ping-passed',attempts:1,iphone:phone,watch:build28Watch});
+  assert.equal(result?.ok,true);
+  assert.equal(result?.watch?.lastPingReceivedAt,1700000000002);
+  assert.equal(result?.watch?.lastActivationCallbackAt,null);
+  assert.equal(result?.watch?.lastActivationCallbackErrorCode,null);
+  assert.equal(result?.watch?.lastReachabilityCallbackAt,null);
+  assert.equal(result?.watch?.lastReachabilityCallbackReachable,null);
+});
+
+test('nonce mismatch remains a rejected application response', () => {
+  const {sanitizeWatchConnectivityPing} = load('mobile-app/soulgolf/watchConnectivityPingCore.ts');
+  const ios=read('mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift');
+  const ping=ios.slice(ios.indexOf('    func pingPairedWatch'),ios.indexOf('    @objc(sendGolfScorecardV2'));
+  assert.match(ping,/let nonceMatches = reply\["nonce"\] as\? String == nonce/);
+  const result=sanitizeWatchConnectivityPing({ok:false,stage:'reply-validation',reason:'watch-pong-nonce-mismatch',attempts:1,iphone:phone});
+  assert.equal(result?.ok,false);
+  assert.equal(result?.stage,'reply-validation');
+  assert.equal(result?.reason,'watch-pong-nonce-mismatch');
+});
+
 test('ping results distinguish verified replies, application rejection, transport errors, and reply timeout', () => {
   const {sanitizeWatchConnectivityPing} = load('mobile-app/soulgolf/watchConnectivityPingCore.ts');
   const rejected = sanitizeWatchConnectivityPing({ok:false,stage:'reply-validation',reason:'watch-pong-nonce-mismatch',attempts:1,iphone:phone});

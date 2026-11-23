@@ -75,10 +75,27 @@ export function sanitizeWatchConnectivityPing(value: unknown): SafeWatchConnecti
     const w = value.watch;
     if (!str(w.activationState) || !bool(w.activated) || !bool(w.companionAppInstalled) || !bool(w.reachable) ||
         !str(w.appForeground) || !bool(w.delegateOwned) || !str(w.lastActivationCallbackState) ||
-        !(w.lastActivationCallbackErrorCode === null || Number.isSafeInteger(w.lastActivationCallbackErrorCode)) ||
-        !time(w.lastActivationCallbackAt) || !time(w.lastReachabilityCallbackAt) ||
-        !(w.lastReachabilityCallbackReachable === null || bool(w.lastReachabilityCallbackReachable)) || !time(w.lastPingReceivedAt)) return null;
-    watch = w as WatchPingState;
+        !(w.lastActivationCallbackErrorCode === undefined || w.lastActivationCallbackErrorCode === null || Number.isSafeInteger(w.lastActivationCallbackErrorCode)) ||
+        !(w.lastActivationCallbackAt === undefined || time(w.lastActivationCallbackAt)) ||
+        !(w.lastReachabilityCallbackAt === undefined || time(w.lastReachabilityCallbackAt)) ||
+        !(w.lastReachabilityCallbackReachable === undefined || w.lastReachabilityCallbackReachable === null || bool(w.lastReachabilityCallbackReachable)) ||
+        !time(w.lastPingReceivedAt)) return null;
+    // Build 28 omits absent optional diagnostics in the WatchConnectivity
+    // property-list reply. Normalize those omissions for the typed UI model.
+    watch = {
+      activationState:w.activationState as string,
+      activated:w.activated as boolean,
+      companionAppInstalled:w.companionAppInstalled as boolean,
+      reachable:w.reachable as boolean,
+      appForeground:w.appForeground as string,
+      delegateOwned:w.delegateOwned as boolean,
+      lastActivationCallbackState:w.lastActivationCallbackState as string,
+      lastActivationCallbackErrorCode:(w.lastActivationCallbackErrorCode ?? null) as number | null,
+      lastActivationCallbackAt:(w.lastActivationCallbackAt ?? null) as number | null,
+      lastReachabilityCallbackAt:(w.lastReachabilityCallbackAt ?? null) as number | null,
+      lastReachabilityCallbackReachable:(w.lastReachabilityCallbackReachable ?? null) as boolean | null,
+      lastPingReceivedAt:w.lastPingReceivedAt as number | null,
+    };
   }
   let transportError: SafeWatchConnectivityPing['transportError'];
   if (value.transportError !== undefined) {
