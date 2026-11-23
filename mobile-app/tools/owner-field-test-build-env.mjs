@@ -15,9 +15,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 24 uses the WatchKit app lifecycle delegate to drive the owner-only
-// WCSession foreground/retry state; licensed Watch transfer remains disabled.
-export const OWNER_FIELD_BUILD_NUMBER = 24;
+// Build 27 restores the owner Development Supabase client and adds a bundle
+// postflight so Release archives cannot omit either required public value.
+export const OWNER_FIELD_BUILD_NUMBER = 27;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
@@ -100,6 +100,21 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
   return { ...safeInherited, ...file, ...config, EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true' };
 }
 
+// Expo's EXPO_PUBLIC values must be inlined when the native Release bundle is
+// generated. Validate the actual archived JS bundle, not only the source env
+// file, and never include configuration values in diagnostics.
+export function verifyOwnerFieldSupabaseBundle(bundlePath, env) {
+  const bundle = fs.readFileSync(bundlePath);
+  const missing = [
+    ['EXPO_PUBLIC_SUPABASE_URL', env.EXPO_PUBLIC_SUPABASE_URL],
+    ['EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY', env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY],
+  ].filter(([, value]) => !value || !bundle.includes(Buffer.from(value, 'utf8'))).map(([name]) => name);
+  if (missing.length) {
+    throw new Error(`Owner field-test archive bundle is missing required Development configuration: ${missing.join(', ')}`);
+  }
+  return true;
+}
+
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const appRoot = path.resolve(here, '..');
@@ -122,7 +137,23 @@ async function main() {
   const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText, env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit);
   const child = spawn(command, [...args, ...buildSettings], { cwd: appRoot, env, stdio: 'inherit' });
   child.on('error', error => { console.error(`Owner field-test archive command failed to start: ${error.message}`); process.exitCode = 1; });
-  child.on('exit', (code, signal) => { process.exitCode = code ?? (signal ? 1 : 0); });
+  child.on('exit', (code, signal) => {
+    if (code !== 0) {
+      process.exitCode = code ?? (signal ? 1 : 0);
+      return;
+    }
+    try {
+      const archiveIndex = args.indexOf('-archivePath');
+      const archivePath = archiveIndex >= 0 ? args[archiveIndex + 1] : undefined;
+      if (!archivePath) throw new Error('Owner field-test archive postflight requires an explicit -archivePath.');
+      verifyOwnerFieldSupabaseBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), env);
+      console.log('Owner field-test archive embeds the required Development Supabase configuration; values withheld.');
+      process.exitCode = 0;
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
+  });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment } from '../tools/owner-field-test-build-env.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, verifyOwnerFieldSupabaseBundle } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -59,8 +62,32 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 24);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 27);
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
+});
+
+test('archive postflight verifies both Development Supabase public values without printing them', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulanova-owner-bundle-'));
+  const bundlePath = path.join(dir, 'main.jsbundle');
+  const key = valid.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  fs.writeFileSync(bundlePath, `bundle:${DEV_SUPABASE_URL}:${key}`);
+  assert.equal(verifyOwnerFieldSupabaseBundle(bundlePath, valid), true);
+  fs.writeFileSync(bundlePath, `bundle:${DEV_SUPABASE_URL}`);
+  assert.throws(() => verifyOwnerFieldSupabaseBundle(bundlePath, valid), /EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
+  fs.writeFileSync(bundlePath, `bundle:${key}`);
+  assert.throws(() => verifyOwnerFieldSupabaseBundle(bundlePath, valid), /EXPO_PUBLIC_SUPABASE_URL/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('archive postflight reports only the missing setting when the client key was omitted at bundle time', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulanova-owner-bundle-missing-'));
+  const bundlePath = path.join(dir, 'main.jsbundle');
+  fs.writeFileSync(bundlePath, `bundle:${DEV_SUPABASE_URL}`);
+  let message = '';
+  try { verifyOwnerFieldSupabaseBundle(bundlePath, valid); } catch (error) { message = error.message; }
+  assert.match(message, /EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
+  assert.equal(message.includes(valid.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY), false);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('Development signer settings reject wrong key, malformed public point, and non-archive or non-Release commands', () => {
