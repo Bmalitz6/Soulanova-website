@@ -599,13 +599,10 @@ struct SoulWalkWatchView: View {
                         diagnosticRow("iPhone reachability", "Current: \(golf.wcReachable ? "reachable" : "not reachable") · last callback: \(golf.lastReachabilityCallbackValue.map { $0 ? "reachable" : "not reachable" } ?? "not received") at \(diagnosticTime(golf.lastReachabilityCallbackAt))")
                         diagnosticRow("Last activation callback", "\(golf.lastActivationCallbackState) at \(diagnosticTime(golf.lastActivationCallbackAt)) · error code: \(golf.lastActivationCallbackErrorCode.map { String($0) } ?? "none")")
                         diagnosticRow("Last ping received", diagnosticTime(golf.lastPingReceivedAt))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Last reply sent").font(.caption.weight(.semibold))
-                            Text(golf.lastPingReplySentAt.map { "\(diagnosticTime($0)) · \(golf.lastPingReplyOutcome) · handed to WatchConnectivity" } ?? "No reply callback invoked this session")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
+                        Text(golf.lastPingReplySentAt.map { "Last ping reply sent at \(diagnosticTime($0)) · \(golf.lastPingReplyOutcome) · handed to WatchConnectivity" } ?? "Last ping reply: no reply callback sent this session")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                         diagnosticRow("Last native error", golf.lastNativeErrorAt.map { "\(golf.lastNativeErrorDomain ?? "Unknown") code \(golf.lastNativeErrorCode.map { String($0) } ?? "unknown") · \(golf.lastNativeErrorContext ?? "WatchConnectivity") · \(diagnosticTime($0))" } ?? "None recorded this session")
                         Text("A reply timestamp means the Watch invoked the WatchConnectivity reply handler; it does not confirm delivery to the iPhone.")
                             .font(.caption2).foregroundStyle(.secondary)
