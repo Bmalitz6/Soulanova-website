@@ -917,7 +917,6 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "SoulWalkWatch-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = SoulwalkWatch;
-				INFOPLIST_KEY_SoulGolfNativeReceiverIntegrationCommit = "$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)";
 				INFOPLIST_KEY_NSHealthShareUsageDescription = "Soulanova reads your heart rate, steps, walking distance, and active energy to display your SoulWalk workout progress.";
 				INFOPLIST_KEY_NSHealthUpdateUsageDescription = "Soulanova saves completed SoulWalk workouts and their active energy and distance to Apple Health with your permission.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "SoulWalk uses motion data to show your steps and walking distance during workouts.";
