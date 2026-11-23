@@ -62,7 +62,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 30);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 31);
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
 });
 
@@ -71,6 +71,11 @@ test('owner-field Watch archive must embed the exact reviewed receiver commit', 
   assert.throws(() => verifyOwnerFieldWatchReceiverCommit('/fixture/Watch/Info.plist', sourceCommit, () => 'b'.repeat(40)), /does not match/);
   assert.throws(() => verifyOwnerFieldWatchReceiverCommit('/fixture/Watch/Info.plist', sourceCommit, () => { throw Error('missing'); }), /missing its native receiver commit/);
   assert.throws(() => verifyOwnerFieldWatchReceiverCommit('/fixture/Watch/Info.plist', 'bad', () => sourceCommit), /commit is invalid/);
+});
+
+test('Watch Release source Info.plist includes the build-time receiver commit substitution', () => {
+  const plist = fs.readFileSync(new URL('../ios/SoulWalkWatch-Info.plist', import.meta.url), 'utf8');
+  assert.match(plist, /<key>SoulGolfNativeReceiverIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);
 });
 
 test('archive postflight verifies both Development Supabase public values without printing them', () => {

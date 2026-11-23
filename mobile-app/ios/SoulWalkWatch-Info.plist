@@ -6,4 +6,5 @@
 <key>SoulGolfLicensedScorecardWatchV2Enabled</key><string>$(SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED)</string>
 <key>SoulGolfScorecardWatchV2CADERBase64</key><string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_DER_BASE64)</string>
 <key>SoulGolfScorecardWatchV2CASHA256</key><string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_SHA256)</string>
+<key>SoulGolfNativeReceiverIntegrationCommit</key><string>$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)</string>
 </dict></plist>

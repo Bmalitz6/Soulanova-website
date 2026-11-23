@@ -144,7 +144,9 @@ test('Watch proof generator receives the receiver commit through the Release Wat
  const releaseEnd=project.indexOf('\n\t\t\t};',releaseStart);
  assert.ok(releaseStart>=0&&releaseEnd>releaseStart,'Watch Release target settings must be present');
  const watchRelease=project.slice(releaseStart,releaseEnd);
- assert.match(watchRelease,/INFOPLIST_KEY_SoulGolfNativeReceiverIntegrationCommit = "\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)"/);
+ assert.match(watchRelease,/INFOPLIST_FILE = "SoulWalkWatch-Info\.plist"/);
+ const plist=fs.readFileSync(new URL('../ios/SoulWalkWatch-Info.plist',import.meta.url),'utf8');
+ assert.match(plist,/<key>SoulGolfNativeReceiverIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);
  assert.match(watch,/Bundle\.main\.object\(forInfoDictionaryKey:\s*"SoulGolfNativeReceiverIntegrationCommit"\)/);
  assert.match(watch,/commit\.range\(of:\s*"\^\[a-f0-9\]\{40\}\$"/);
 });
