@@ -52,19 +52,47 @@ if failures.isEmpty { print("PASS: \(input.cases.count)") }
 else { fputs("FAIL: \(failures.joined(separator: ","))\n", stderr); exit(1) }
 
 let syntheticIdentity = (member: "11111111-1111-4111-8111-111111111111", phone: "fixture-phone-owner", watch: "watch-fixture", pairing: String(repeating: "a", count: 64))
+let fixturePars = [4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4]
+let fixtureYards = [325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355]
+let nowMS = Int64(Date().timeIntervalSince1970 * 1000)
 var syntheticHoles: [GolfScorecardV2Snapshot] = []
+var syntheticSeen = Set<String>()
+var firstSyntheticMessage: [String: Any]?
 for number in 1...18 {
-    let row = GolfScorecardV2Snapshot(messageId: "fixture-round-\(number)", sequence: number,
-        memberId: syntheticIdentity.member, phoneInstallationScope: syntheticIdentity.phone,
-        watchInstallationScope: syntheticIdentity.watch, pairingBindingSHA256: syntheticIdentity.pairing,
-        courseId: "fixture-course", courseName: "Fictional Test Course", teeId: "fixture-tee-blue", teeName: "Blue",
-        holeId: "fixture-hole-\(number)", holeNumber: number, par: number == 3 ? 3 : 4,
-        scorecardDistance: Double(300 + number * 5), distanceUnit: "yd", observedAt: 1_700_000_000_000,
-        sourceExpiresAt: 1_700_000_300_000, permissionExpiresAt: 1_700_000_120_000)
+    let messageId = "fixture-round-\(number)"
+    let permission: [String: Any] = ["mode":"SYNTHETIC_TEST_ONLY", "permissionId":"fixture-permission-\(messageId)",
+        "recipientMemberId":syntheticIdentity.member, "recipientPhoneInstallationScope":syntheticIdentity.phone,
+        "recipientWatchInstallationScope":syntheticIdentity.watch, "recipientPairingBindingSHA256":syntheticIdentity.pairing,
+        "courseId":"fixture-course-soulanova-18", "teeId":"fixture-tee-blue", "holeId":"fixture-hole-\(number)",
+        "allowedFields":GolfScorecardV2Snapshot.allowedFields, "expiresAt":nowMS+120_000]
+    let message: [String: Any] = ["type":"soulgolf.watch.scorecard.v2", "schemaVersion":2, "action":"upsert",
+        "sourceClass":"SYNTHETIC_FIXTURE", "messageId":messageId, "sequence":number,
+        "issuedAt":nowMS, "observedAt":nowMS, "sourceExpiresAt":nowMS+300_000,
+        "recipient":["memberId":syntheticIdentity.member, "phoneInstallationScope":syntheticIdentity.phone,
+            "watchInstallationScope":syntheticIdentity.watch, "pairingBindingSHA256":syntheticIdentity.pairing],
+        "course":["id":"fixture-course-soulanova-18", "name":"Fictional Test Course"],
+        "tee":["id":"fixture-tee-blue", "name":"Blue"],
+        "hole":["id":"fixture-hole-\(number)", "number":number, "par":fixturePars[number-1],
+            "scorecardDistance":Double(fixtureYards[number-1]), "distanceUnit":"yd"], "permission":permission]
+    let row = GolfScorecardV2Snapshot.decode(message, now:nowMS, after:number-1, seen:syntheticSeen,
+        expectedWatchScope:syntheticIdentity.watch, expectedPairingBindingSHA256:syntheticIdentity.pairing)
+    guard let row else { fputs("FAIL: synthetic receiver rejected fixture hole \(number)\n", stderr); exit(1) }
+    firstSyntheticMessage = firstSyntheticMessage ?? message
     syntheticHoles = GolfScorecardV2Snapshot.appending(row, to: syntheticHoles)
+    syntheticSeen.insert(messageId)
 }
 guard syntheticHoles.count == 18, syntheticHoles.map(\.holeNumber) == Array(1...18),
       GolfScorecardV2Snapshot.appending(syntheticHoles[0], to: syntheticHoles).count == 1 else {
     fputs("FAIL: synthetic-18-hole-scorecard-series\n", stderr); exit(1)
 }
-print("PASS: synthetic 18-hole scorecard stays ordered and resets on replay")
+var licensedFactAttempt = firstSyntheticMessage!
+var alteredCourse = licensedFactAttempt["course"] as! [String: Any]
+alteredCourse["name"] = "Stony Ford"
+licensedFactAttempt["course"] = alteredCourse
+guard GolfScorecardV2Snapshot.decode(licensedFactAttempt, now:nowMS, after:0, seen:[], expectedWatchScope:syntheticIdentity.watch,
+    expectedPairingBindingSHA256:syntheticIdentity.pairing) == nil,
+    GolfScorecardV2Snapshot.decode(firstSyntheticMessage!, now:nowMS, after:0, seen:[], expectedWatchScope:"watch-other",
+        expectedPairingBindingSHA256:syntheticIdentity.pairing) == nil else {
+    fputs("FAIL: synthetic fixture accepted a licensed label or wrong Watch\n", stderr); exit(1)
+}
+print("PASS: synthetic 18-hole receiver sequence, fixed fictional facts, identity rejection and replay reset")

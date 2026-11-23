@@ -491,7 +491,33 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             resolve(["accepted": false, "reason": "watch-authorization-unavailable"]); return
         }
         if action == "upsert" {
-            guard payload["permission"] as? [String: Any] != nil,
+            let fixturePars=[4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4]
+            let fixtureYards=[325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355]
+            guard let course=payload["course"] as? [String:Any], Set(course.keys)==Set(["id","name"]),
+                  course["id"] as? String == "fixture-course-soulanova-18", course["name"] as? String == "Fictional Test Course",
+                  let tee=payload["tee"] as? [String:Any], Set(tee.keys)==Set(["id","name"]),
+                  tee["id"] as? String == "fixture-tee-blue", tee["name"] as? String == "Blue",
+                  let hole=payload["hole"] as? [String:Any], Set(hole.keys)==Set(["id","number","par","scorecardDistance","distanceUnit"]),
+                  let holeNumber=hole["number"] as? Int, (1...18).contains(holeNumber),
+                  hole["id"] as? String == "fixture-hole-\(holeNumber)",
+                  hole["par"] as? Int == fixturePars[holeNumber-1],
+                  hole["scorecardDistance"] as? Int == fixtureYards[holeNumber-1],
+                  hole["distanceUnit"] as? String == "yd",
+                  let permission=payload["permission"] as? [String:Any],
+                  Set(permission.keys)==Set(["mode","permissionId","recipientMemberId","recipientPhoneInstallationScope","recipientWatchInstallationScope","recipientPairingBindingSHA256","courseId","teeId","holeId","allowedFields","expiresAt"]),
+                  permission["mode"] as? String == "SYNTHETIC_TEST_ONLY",
+                  permission["permissionId"] as? String == "fixture-permission-\(id)",
+                  permission["recipientMemberId"] as? String == member,
+                  permission["recipientPhoneInstallationScope"] as? String == phone,
+                  permission["recipientWatchInstallationScope"] as? String == pair.watchInstallation,
+                  permission["recipientPairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
+                  permission["courseId"] as? String == course["id"] as? String,
+                  permission["teeId"] as? String == tee["id"] as? String,
+                  permission["holeId"] as? String == hole["id"] as? String,
+                  permission["allowedFields"] as? [String] == ["course.name","tee.name","hole.number","hole.par","hole.scorecardDistance"],
+                  let permissionExpiry=permission["expiresAt"] as? Int64,
+                  permissionExpiry > Int64(Date().timeIntervalSince1970 * 1000),
+                  permissionExpiry <= (payload["sourceExpiresAt"] as? Int64 ?? 0),
                   let bytes = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), bytes.count <= 8_192 else {
                 resolve(["accepted": false, "reason": "synthetic-fixture-invalid"]); return
             }

@@ -79,7 +79,7 @@ test('native Watch verifier validates genuine ECDSA envelope and rejects tamperi
   const input=path.join(dir,'cases.json'),binary=path.join(dir,'watch-v2-harness');writeFileSync(input,JSON.stringify(json),{mode:0o600});
   const repo=path.resolve(new URL('../..',import.meta.url).pathname);
   execFileSync('/usr/bin/swiftc',['watchos/WorkoutTimeline.swift','mobile-app/tests/native-scorecard-watch-v2/main.swift','-o',binary],{cwd:repo,stdio:'pipe'});
-  const result=execFileSync(binary,[input],{encoding:'utf8'});assert.match(result,/PASS: 20/);assert.match(result,/synthetic 18-hole scorecard stays ordered/);
+  const result=execFileSync(binary,[input],{encoding:'utf8'});assert.match(result,/PASS: 20/);assert.match(result,/synthetic 18-hole receiver sequence, fixed fictional facts, identity rejection and replay reset/);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 

@@ -76,7 +76,7 @@ test('reachable transport uses only the new sendMessage bridge and cannot downgr
  let sent=null;const native={readScorecardV2Recipient:async()=>({ready:true,watchInstallationScope:watch,pairingBindingSHA256:pair}),sendGolfScorecardV2:async v=>{sent=v;return{accepted:true};}};
  const module={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{SoulWalkWatchConnectivityModule:native},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:nodeRequire(id==='./watchScorecardV2'?'../soulgolf/watchScorecardV2.ts':id);
  new Function('require','module','exports','__DEV__',js)(req,module,module.exports,false);
- const result=await module.exports.sendSyntheticWatchScorecardV2({memberId:memberA,sequence:9,messageId:'fixture-native-send',course:{id:'fixture-course-1',name:'Synthetic Course'},tee:{id:'fixture-tee-blue',name:'Blue'},hole:{id:'fixture-hole-4',number:4,par:4,scorecardDistance:355,distanceUnit:'yd'},observedAt:now-1000,sourceExpiresAt:now+300000,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
+ const result=await module.exports.sendSyntheticWatchScorecardV2({memberId:memberA,sequence:9,messageId:'fixture-native-send',course:{id:'fixture-course-soulanova-18',name:'Fictional Test Course'},tee:{id:'fixture-tee-blue',name:'Blue'},hole:{id:'fixture-hole-1',number:1,par:4,scorecardDistance:325,distanceUnit:'yd'},observedAt:now-1000,sourceExpiresAt:now+300000,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
  assert.deepEqual(result,{accepted:true});assert.equal(sent.type,'soulgolf.watch.scorecard.v2');assert.equal(sent.sourceClass,'SYNTHETIC_FIXTURE');assert.equal(sent.permission.mode,'SYNTHETIC_TEST_ONLY');
  assert.match(source,/sendGolfScorecardV2/);assert.doesNotMatch(source,/transferUserInfo|applicationContext|sendMessageData/);
 });
@@ -87,8 +87,18 @@ test('unavailable native Watch authorization is reported separately from an inva
  let sendCount=0;const native={readScorecardV2Recipient:async()=>({ready:false,reason:'watch-authorization-unavailable'}),sendGolfScorecardV2:async()=>{sendCount++;return{accepted:true};}};
  const module={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{SoulWalkWatchConnectivityModule:native},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:nodeRequire(id==='./watchScorecardV2'?'../soulgolf/watchScorecardV2.ts':id);
  new Function('require','module','exports','__DEV__',js)(req,module,module.exports,false);
- const result=await module.exports.sendSyntheticWatchScorecardV2({memberId:memberA,sequence:10,messageId:'fixture-watch-unavailable',course:{id:'fixture-course-1',name:'Synthetic Course'},tee:{id:'fixture-tee-blue',name:'Blue'},hole:{id:'fixture-hole-4',number:4,par:4,scorecardDistance:355,distanceUnit:'yd'},observedAt:now-1000,sourceExpiresAt:now+300000,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
+ const result=await module.exports.sendSyntheticWatchScorecardV2({memberId:memberA,sequence:10,messageId:'fixture-watch-unavailable',course:{id:'fixture-course-soulanova-18',name:'Fictional Test Course'},tee:{id:'fixture-tee-blue',name:'Blue'},hole:{id:'fixture-hole-1',number:1,par:4,scorecardDistance:325,distanceUnit:'yd'},observedAt:now-1000,sourceExpiresAt:now+300000,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
  assert.deepEqual(result,{accepted:false,reason:'watch-authorization-unavailable'});assert.equal(sendCount,0);
+});
+
+test('synthetic sender rejects caller-supplied course facts before consulting or sending to Watch',async()=>{
+ const filename=new URL('../soulgolf/watchScorecardV2Native.tsx',import.meta.url), source=fs.readFileSync(filename,'utf8');
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,jsx:ts.JsxEmit.React}}).outputText;
+ let nativeCalls=0;const native={readScorecardV2Recipient:async()=>{nativeCalls++;return{ready:true,watchInstallationScope:watch,pairingBindingSHA256:pair};},sendGolfScorecardV2:async()=>{nativeCalls++;return{accepted:true};}};
+ const module={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{SoulWalkWatchConnectivityModule:native},Platform:{OS:'ios'}}:id==='react'?{default:{},useEffect(){},useState(){return['',()=>{}]}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:nodeRequire(id==='./watchScorecardV2'?'../soulgolf/watchScorecardV2.ts':id);
+ new Function('require','module','exports','__DEV__',js)(req,module,module.exports,false);
+ const result=await module.exports.sendSyntheticWatchScorecardV2({memberId:memberA,sequence:11,messageId:'fixture-attempt-real-course',course:{id:'fixture-course-soulanova-18',name:'Stony Ford'},tee:{id:'fixture-tee-blue',name:'Blue'},hole:{id:'fixture-hole-1',number:1,par:4,scorecardDistance:412,distanceUnit:'yd'},observedAt:now,sourceExpiresAt:now+60_000,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
+ assert.deepEqual(result,{accepted:false,reason:'synthetic-fixture-only'});assert.equal(nativeCalls,0);
 });
 
 test('18-hole synthetic scorecard sends eighteen ordered fixture messages over the existing native transport',async()=>{
@@ -105,10 +115,13 @@ test('18-hole synthetic scorecard sends eighteen ordered fixture messages over t
 
 test('Watch status is explicit while authorization is unavailable and legacy synthetic protocols stay separate',()=>{
  const watchSource=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
+ const receiverSource=fs.readFileSync(new URL('../../watchos/WorkoutTimeline.swift',import.meta.url),'utf8');
  const ui=fs.readFileSync(new URL('../../watchos/SoulWalkWatchView.swift',import.meta.url),'utf8');
  assert.match(watchSource,/Awaiting recipient-bound Watch authorization/);assert.match(watchSource,/sourceClass.*SYNTHETIC_FIXTURE/);
  assert.match(watchSource,/GolfRoundMessage\.decode\(message/);assert.match(watchSource,/GolfWatchPayload\.decode\(message/);
  assert.match(ui,/GolfScorecardV2WatchCard/);assert.match(ui,/Scorecard distance · not live GPS/);
  assert.match(watchSource,/GolfScorecardV2Snapshot\.appending\(value, to: scorecardV2Round\)/);
+ assert.match(receiverSource,/courseId == "fixture-course-soulanova-18"/);
+ assert.match(receiverSource,/courseName == "Fictional Test Course"/);
  assert.match(ui,/GolfSyntheticScorecardV2WatchCard/);assert.match(ui,/Synthetic fixture · not licensed course data or live GPS/);
 });

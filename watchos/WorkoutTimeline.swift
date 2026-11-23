@@ -251,6 +251,8 @@ struct GolfScorecardV2Snapshot: Equatable {
     }
 
     static let allowedFields = ["course.name", "tee.name", "hole.number", "hole.par", "hole.scorecardDistance"]
+    private static let fixturePars = [4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4]
+    private static let fixtureYards = [325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355]
     private static func exact(_ value: [String: Any], _ keys: [String]) -> Bool { Set(value.keys) == Set(keys) }
     private static func text(_ value: Any?, max: Int, prefix: String? = nil) -> String? {
         guard let value = value as? String, !value.isEmpty, value.utf8.count <= max,
@@ -274,14 +276,16 @@ struct GolfScorecardV2Snapshot: Equatable {
               let watch = text(recipient["watchInstallationScope"], max: 100), watch == expectedWatchScope,
               let pairing = text(recipient["pairingBindingSHA256"], max: 64), pairing.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil, pairing == expectedPairingBindingSHA256,
               let course = message["course"] as? [String: Any], exact(course, ["id", "name"]),
-              let courseId = text(course["id"], max: 80, prefix: "fixture-"), let courseName = text(course["name"], max: 80),
+              let courseId = text(course["id"], max: 80), courseId == "fixture-course-soulanova-18",
+              let courseName = text(course["name"], max: 80), courseName == "Fictional Test Course",
               let tee = message["tee"] as? [String: Any], exact(tee, ["id", "name"]),
-              let teeId = text(tee["id"], max: 80, prefix: "fixture-"), let teeName = text(tee["name"], max: 40),
+              let teeId = text(tee["id"], max: 80), teeId == "fixture-tee-blue",
+              let teeName = text(tee["name"], max: 40), teeName == "Blue",
               let hole = message["hole"] as? [String: Any], exact(hole, ["id", "number", "par", "scorecardDistance", "distanceUnit"]),
               let holeId = text(hole["id"], max: 80, prefix: "fixture-"),
-              let number = hole["number"] as? Int, (1...18).contains(number),
-              let par = hole["par"] as? Int, (3...6).contains(par),
-              let distance = hole["scorecardDistance"] as? Double, distance.isFinite, distance > 0, distance <= 1_000,
+              let number = hole["number"] as? Int, (1...18).contains(number), holeId == "fixture-hole-\(number)",
+              let par = hole["par"] as? Int, par == fixturePars[number-1],
+              let distance = hole["scorecardDistance"] as? Double, distance == Double(fixtureYards[number-1]),
               let unit = text(hole["distanceUnit"], max: 2), ["yd", "m"].contains(unit),
               let permission = message["permission"] as? [String: Any],
               exact(permission, ["mode", "permissionId", "recipientMemberId", "recipientPhoneInstallationScope", "recipientWatchInstallationScope", "recipientPairingBindingSHA256", "courseId", "teeId", "holeId", "allowedFields", "expiresAt"]),

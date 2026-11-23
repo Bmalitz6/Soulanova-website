@@ -11,6 +11,10 @@ type NativeScorecardV2 = {
   sendGolfScorecardV2?: (message: Record<string, unknown>) => Promise<{accepted?: boolean; reason?: string}>;
 };
 const bridge = () => NativeModules.SoulWalkWatchConnectivityModule as NativeScorecardV2 | undefined;
+const SYNTHETIC_PARS=[4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4] as const;
+const SYNTHETIC_YARDS=[325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355] as const;
+const SYNTHETIC_COURSE={id:'fixture-course-soulanova-18',name:'Fictional Test Course'} as const;
+const SYNTHETIC_TEE={id:'fixture-tee-blue',name:'Blue'} as const;
 
 /** Sends fictional test data only. This deliberately cannot send STRACKA_INTERNAL. */
 export async function sendSyntheticWatchScorecardV2(input: {
@@ -26,6 +30,12 @@ export async function sendSyntheticWatchScorecardV2(input: {
   currentMember: () => string | null;
 }): Promise<{accepted: boolean; reason?: string}> {
   if ((!__DEV__ && !ownerFieldTestEnabled) || Platform.OS !== 'ios') return {accepted: false, reason: 'development-only'};
+  const holeIndex=input.hole.number-1;
+  if(input.course.id!==SYNTHETIC_COURSE.id||input.course.name!==SYNTHETIC_COURSE.name||
+     input.tee.id!==SYNTHETIC_TEE.id||input.tee.name!==SYNTHETIC_TEE.name||
+     !Number.isInteger(input.hole.number)||holeIndex<0||holeIndex>=18||input.hole.id!==`fixture-hole-${input.hole.number}`||
+     input.hole.par!==SYNTHETIC_PARS[holeIndex]||input.hole.scorecardDistance!==SYNTHETIC_YARDS[holeIndex]||input.hole.distanceUnit!=='yd')
+    return {accepted:false,reason:'synthetic-fixture-only'};
   const current = input.currentMember;
   if (!input.memberId || current() !== input.memberId || AppState.currentState !== 'active') return {accepted: false, reason: 'account-or-lifecycle-changed'};
   const native = bridge();
@@ -58,14 +68,12 @@ export async function sendSyntheticWatchScorecardV2Round(input: {
   memberId:string; phoneInstallationScope:string; currentMember:()=>string|null;
 }):Promise<{accepted:boolean;reason?:string}> {
   const now=Date.now(), sequenceBase=now, sourceExpiresAt=now+300_000;
-  const pars=[4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4];
-  const fictionalYards=[325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355];
   for(let index=0;index<18;index++){
     const number=index+1, messageId=`fixture-round-${now}-${number}`;
     const result=await sendSyntheticWatchScorecardV2({memberId:input.memberId,currentMember:input.currentMember,
       phoneInstallationScope:input.phoneInstallationScope,sequence:sequenceBase+number,messageId,
-      course:{id:'fixture-course-soulanova-18',name:'Fictional Test Course'},tee:{id:'fixture-tee-blue',name:'Blue'},
-      hole:{id:`fixture-hole-${number}`,number,par:pars[index],scorecardDistance:fictionalYards[index],distanceUnit:'yd'},
+      course:SYNTHETIC_COURSE,tee:SYNTHETIC_TEE,
+      hole:{id:`fixture-hole-${number}`,number,par:SYNTHETIC_PARS[index],scorecardDistance:SYNTHETIC_YARDS[index],distanceUnit:'yd'},
       observedAt:Date.now(),sourceExpiresAt});
     if(!result.accepted){
       if(input.currentMember()===input.memberId)await clearSyntheticWatchScorecardV2({memberId:input.memberId,currentMember:input.currentMember,sequence:sequenceBase+20,reason:'course-changed'});
@@ -93,7 +101,7 @@ export function SyntheticWatchScorecardV2Test({memberId, currentMember}: {member
   const send = async () => {
     const now=Date.now();
     const result=await sendSyntheticWatchScorecardV2({memberId,currentMember,phoneInstallationScope:'fixture-phone-owner-test',sequence:now,messageId:`fixture-${now}`,
-      course:{id:'fixture-course-soulanova',name:'Fictional Test Course'},tee:{id:'fixture-tee-blue',name:'Blue'},
+      course:SYNTHETIC_COURSE,tee:SYNTHETIC_TEE,
       hole:{id:'fixture-hole-1',number:1,par:4,scorecardDistance:325,distanceUnit:'yd'},observedAt:now,sourceExpiresAt:now+60_000});
     setStatus(result.accepted?'Synthetic scorecard delivered. No licensed course data sent.':`Synthetic test unavailable: ${result.reason??'Watch rejected the message'}.`);
   };
