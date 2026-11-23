@@ -125,3 +125,17 @@ test('Watch status is explicit while authorization is unavailable and legacy syn
  assert.match(receiverSource,/courseName == "Fictional Test Course"/);
  assert.match(ui,/GolfSyntheticScorecardV2WatchCard/);assert.match(ui,/Synthetic fixture · not licensed course data or live GPS/);
 });
+
+test('Watch synthetic receiver keeps fresh challenge validation but compares the packet to the stable paired-key binding',()=>{
+ const watchSource=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
+ const installation=fs.readFileSync(new URL('../../watchos/SoulGolfWatchInstallation.swift',import.meta.url),'utf8');
+ const timeline=fs.readFileSync(new URL('../../watchos/WorkoutTimeline.swift',import.meta.url),'utf8');
+ const receiver=watchSource.slice(watchSource.indexOf('private func receiveScorecardV2('),watchSource.indexOf('private func acceptDerivedChunk('));
+ assert.match(receiver,/pendingChallenge\(\)/);assert.match(receiver,/pairingBindingSHA256\(\)/);
+ assert.match(receiver,/expectedPairingBindingSHA256: pairingBinding/);
+ assert.doesNotMatch(receiver,/expectedPairingBindingSHA256: pairing\.sha|\["pairingBindingSHA256"\] as\? String == pairing\.sha/);
+ assert.match(installation,/static func pairingBindingSHA256\(\) -> String\?/);
+ assert.match(installation,/SecItemCopyMatching\(query as CFDictionary, &item\) == errSecSuccess/);
+ assert.match(timeline,/soulgolf\.watch-pair-binding\.v1\\n/);
+ assert.match(timeline,/publicKeyX963\.count == 65, publicKeyX963\.first == 0x04/);
+});

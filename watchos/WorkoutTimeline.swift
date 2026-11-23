@@ -240,6 +240,18 @@ struct GolfScorecardV2Snapshot: Equatable {
     let sourceExpiresAt: Int64
     let permissionExpiresAt: Int64
 
+    /// Recomputes the stable paired-Watch identity binding used by iPhone.
+    /// The short-lived pairing challenge hash is deliberately not interchangeable
+    /// with this binding: challenge freshness and recipient identity are separate checks.
+    static func pairingBindingSHA256(watchInstallationScope: String, receiverNativeIntegrationCommit: String, publicKeyX963: Data) -> String? {
+        guard watchInstallationScope.range(of: "^watch-[a-f0-9-]{36}$", options: .regularExpression) != nil,
+              receiverNativeIntegrationCommit.range(of: "^[a-f0-9]{40}$", options: .regularExpression) != nil,
+              publicKeyX963.count == 65, publicKeyX963.first == 0x04 else { return nil }
+        let pointHash = SHA256.hash(data: publicKeyX963).map { String(format: "%02x", $0) }.joined()
+        let material = Data("soulgolf.watch-pair-binding.v1\n\(watchInstallationScope)\n\(receiverNativeIntegrationCommit)\n\(pointHash)".utf8)
+        return SHA256.hash(data: material).map { String(format: "%02x", $0) }.joined()
+    }
+
     static func appending(_ value: GolfScorecardV2Snapshot, to current: [GolfScorecardV2Snapshot]) -> [GolfScorecardV2Snapshot] {
         guard let previous = current.last, current.count < 18,
               previous.memberId == value.memberId, previous.phoneInstallationScope == value.phoneInstallationScope,

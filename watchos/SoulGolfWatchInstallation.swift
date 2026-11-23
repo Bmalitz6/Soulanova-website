@@ -27,6 +27,23 @@ enum SoulGolfWatchInstallation {
         guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else { return nil }
         return key
     }
+    /// Read-only stable recipient binding. Unlike signingKey(), this never creates
+    /// an identity: scorecard reception fails closed if the paired key is missing.
+    static func pairingBindingSHA256() -> String? {
+        let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: signingTag,
+            kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
+            kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let item, CFGetTypeID(item) == SecKeyGetTypeID() else { return nil }
+        let privateKey = unsafeBitCast(item, to: SecKey.self)
+        guard let publicKey = SecKeyCopyPublicKey(privateKey),
+              let point = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
+              let scope = scope(),
+              let commit = Bundle.main.object(forInfoDictionaryKey: "SoulGolfNativeReceiverIntegrationCommit") as? String else { return nil }
+        return GolfScorecardV2Snapshot.pairingBindingSHA256(watchInstallationScope: scope,
+            receiverNativeIntegrationCommit: commit, publicKeyX963: point)
+    }
     private static func installationProof(scope: String, commit: String, nonce: Data, now: Int64) -> (String, [String: String])? {
         guard let privateKey = signingKey(), let publicKey = SecKeyCopyPublicKey(privateKey),
               nonce.count == 32,

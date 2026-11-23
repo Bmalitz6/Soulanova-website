@@ -51,7 +51,18 @@ for item in input.cases {
 if failures.isEmpty { print("PASS: \(input.cases.count)") }
 else { fputs("FAIL: \(failures.joined(separator: ","))\n", stderr); exit(1) }
 
-let syntheticIdentity = (member: "11111111-1111-4111-8111-111111111111", phone: "fixture-phone-owner", watch: "watch-fixture", pairing: String(repeating: "a", count: 64))
+let syntheticPoint = Data([0x04] + Array(repeating: 0x11, count: 64))
+let ephemeralChallengeHash = String(repeating: "c", count: 64)
+let syntheticWatchScope = "watch-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
+guard let stablePairingBinding = GolfScorecardV2Snapshot.pairingBindingSHA256(watchInstallationScope: syntheticWatchScope,
+    receiverNativeIntegrationCommit: String(repeating: "b", count: 40), publicKeyX963: syntheticPoint),
+    stablePairingBinding == "f0e9a361a410e87fb9b0cc71605283a090f1994ee0c6ba85d32fabb9bded9c8d",
+    stablePairingBinding != ephemeralChallengeHash,
+    GolfScorecardV2Snapshot.pairingBindingSHA256(watchInstallationScope: syntheticWatchScope,
+        receiverNativeIntegrationCommit: String(repeating: "b", count: 40), publicKeyX963: Data(repeating: 0x11, count: 65)) == nil else {
+    fputs("FAIL: stable pairing binding validation\n", stderr); exit(1)
+}
+let syntheticIdentity = (member: "11111111-1111-4111-8111-111111111111", phone: "fixture-phone-owner", watch: syntheticWatchScope, pairing: stablePairingBinding)
 let fixturePars = [4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4]
 let fixtureYards = [325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355]
 let nowMS = Int64(Date().timeIntervalSince1970 * 1000)
@@ -85,6 +96,10 @@ guard syntheticHoles.count == 18, syntheticHoles.map(\.holeNumber) == Array(1...
       GolfScorecardV2Snapshot.appending(syntheticHoles[0], to: syntheticHoles).count == 1 else {
     fputs("FAIL: synthetic-18-hole-scorecard-series\n", stderr); exit(1)
 }
+guard GolfScorecardV2Snapshot.decode(firstSyntheticMessage!, now:nowMS, after:0, seen:[], expectedWatchScope:syntheticIdentity.watch,
+    expectedPairingBindingSHA256:ephemeralChallengeHash) == nil else {
+    fputs("FAIL: ephemeral challenge hash accepted as stable pairing identity\n", stderr); exit(1)
+}
 var licensedFactAttempt = firstSyntheticMessage!
 var alteredCourse = licensedFactAttempt["course"] as! [String: Any]
 alteredCourse["name"] = "Stony Ford"
@@ -95,4 +110,5 @@ guard GolfScorecardV2Snapshot.decode(licensedFactAttempt, now:nowMS, after:0, se
         expectedPairingBindingSHA256:syntheticIdentity.pairing) == nil else {
     fputs("FAIL: synthetic fixture accepted a licensed label or wrong Watch\n", stderr); exit(1)
 }
+print("PASS: stable binding differs from ephemeral challenge hash")
 print("PASS: synthetic 18-hole receiver sequence, fixed fictional facts, identity rejection and replay reset")

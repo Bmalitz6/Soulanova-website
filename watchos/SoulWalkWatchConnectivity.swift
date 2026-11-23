@@ -176,7 +176,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let watchScope = SoulGolfWatchInstallation.scope(),
               let pairing = SoulGolfWatchInstallation.pendingChallenge(),
               Int64(Date().timeIntervalSince1970 * 1000) >= pairing.issuedAt,
-              Int64(Date().timeIntervalSince1970 * 1000) - pairing.issuedAt <= 120_000 else {
+              Int64(Date().timeIntervalSince1970 * 1000) - pairing.issuedAt <= 120_000,
+              let pairingBinding = SoulGolfWatchInstallation.pairingBindingSHA256() else {
             clearScorecardV2("Watch authorization unavailable; no course details are displayed.")
             return ["accepted": false, "reason": "watch-authorization-unavailable"]
         }
@@ -193,7 +194,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
                   let recipient = message["recipient"] as? [String: Any],
                   Set(recipient.keys) == Set(["memberId", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256"]),
                   recipient["watchInstallationScope"] as? String == watchScope,
-                  recipient["pairingBindingSHA256"] as? String == pairing.sha,
+                  recipient["pairingBindingSHA256"] as? String == pairingBinding,
                   recipient["memberId"] as? String == scorecardV2?.memberId,
                   let reason = message["reason"] as? String,
                   ["account-changed", "course-changed", "authorization-invalid"].contains(reason) else {
@@ -206,7 +207,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         guard action == "upsert",
               let value = GolfScorecardV2Snapshot.decode(message, now: Int64(Date().timeIntervalSince1970 * 1000), after: scorecardV2Sequence,
-                  seen: scorecardV2Seen, expectedWatchScope: watchScope, expectedPairingBindingSHA256: pairing.sha) else {
+                  seen: scorecardV2Seen, expectedWatchScope: watchScope, expectedPairingBindingSHA256: pairingBinding) else {
             clearScorecardV2("Authorization unavailable or expired; course details were cleared.")
             return ["accepted": false, "reason": "scorecard-v2-authorization-unavailable"]
         }
