@@ -504,8 +504,11 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  func createWatchPairingAttestation(member: String, signedChallenge: [String: Any]) throws -> [String: String] {
   lock.lock(); defer { lock.unlock() }
   let now = Int64(Date().timeIntervalSince1970 * 1000)
+  let challengeSignerPins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(
+   Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),
+   environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
   guard loadedMember == member, profile["memberScope"] as? String == member,
-        let identity, let anchor, let installation = profile["installationScope"] as? String,
+        let identity, !challengeSignerPins.isEmpty, let installation = profile["installationScope"] as? String,
         let certificateSHA = profile["clientCertificateSHA256"] as? String,
         let pair = SoulGolfPairedWatch.current(now: now),
         exactObject(signedChallenge, keys: ["algorithm", "payloadBase64", "signatureBase64"]),
@@ -514,7 +517,9 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         payload.count <= 8192, payload.base64EncodedString() == payloadText,
         let signatureText = signedChallenge["signatureBase64"] as? String, let signature = Data(base64Encoded: signatureText),
         signature.count <= 512, signature.base64EncodedString() == signatureText,
-        let ca = SecCertificateCopyKey(anchor), SecKeyVerifySignature(ca, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
+        SoulGolfDeviceCourseCache.verifyPinnedServerSignature(
+         .init(algorithm:"ECDSA-SHA256",payloadBase64:payloadText,signatureBase64:signatureText),
+         pins:challengeSignerPins),
         let challenge = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
         exactObject(challenge, keys: ["schemaVersion", "challengeId", "nonceBase64", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "watchPublicKeyX963SHA256", "pairingBindingSHA256", "watchProofSHA256", "issuedAt", "expiresAt"]),
         challenge["schemaVersion"] as? String == "soulgolf.watch-pair-enrollment.challenge.v1",

@@ -133,6 +133,9 @@ test('native integration uses Watch key possession, Secure Enclave phone attesta
  assert.match(connectivityModule,/lastWatchPairingProofOutcome/);assert.match(connectivityModule,/watch pairing proof received accepted=/);
  assert.match(connectivityModule,/soulgolf-watch-installation-v2/);assert.match(connectivityModule,/watch-not-reachable/);assert.match(connectivityModule,/watch-signed-proof-not-received-or-rejected/);
  assert.match(cache,/createWatchPairingAttestation/);assert.match(cache,/kSecAttrTokenIDSecureEnclave/);assert.match(cache,/soulgolf\.watch-pair-enrollment-attestation\.v1/);
+ assert.match(cache,/verifyPinnedServerSignature\([\s\S]*challengeSignerPins/);
+ assert.match(cache,/trustedCloudSignerPins\([\s\S]*SoulGolfCacheAccessSignerPins/);
+ assert.doesNotMatch(cache,/SecCertificateCopyKey\(anchor\),\s*SecKeyVerifySignature\(ca,\s*\.ecdsaSignatureMessageX962SHA256,\s*payload as CFData,\s*signature as CFData/);
  assert.match(module,/deviceCacheCreateWatchPairingAttestation/);assert.match(cache,/restoreCloud\(publicId:publicId,pinnedSigners/);
  assert.match(module,/deviceCacheReadWatchPairingIdentity/);assert.match(cache,/watchPairingEnrollmentIdentity/);assert.match(cache,/kSecAttrTokenIDSecureEnclave/);
  assert.match(src,/soulgolf-watch-pairing/);assert.match(src,/action:'challenge'/);assert.match(src,/action:'enroll'/);assert.match(src,/server_verified_pair_record/);assert.match(src,/cache:'no-store'/);

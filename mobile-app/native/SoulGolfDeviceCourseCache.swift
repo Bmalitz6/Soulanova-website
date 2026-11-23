@@ -170,6 +170,15 @@ final class SoulGolfDeviceCourseCache {
   return SecKeyCreateWithData(data as CFData, attributes as CFDictionary, nil)
  }
  struct CloudSignerPin { let keyId:String; let key:SecKey }
+ /// Verifies a signed Development server envelope against the explicitly
+ /// configured environment pin set. This is intentionally separate from the
+ /// enrollment CA, which authenticates the device profile and provider path.
+ static func verifyPinnedServerSignature(_ signed:Signed,pins:[CloudSignerPin])->Bool {
+  guard signed.algorithm=="ECDSA-SHA256",!pins.isEmpty,
+        let payload=Data(base64Encoded:signed.payloadBase64),!payload.isEmpty,payload.count<=32768,
+        let signature=Data(base64Encoded:signed.signatureBase64),!signature.isEmpty,signature.count<=256 else{return false}
+  return pins.contains{SecKeyVerifySignature($0.key,.ecdsaSignatureMessageX962SHA256,payload as CFData,signature as CFData,nil)}
+ }
  static func trustedCloudSignerPins(_ entries:Any?, environment:Any?) -> [CloudSignerPin] {
   #if SOULGOLF_OWNER_FIELD_TEST
   guard environment as? String == "development-owner-field-test" else { return [] }

@@ -31,6 +31,13 @@ let receipt:[String:Any] = ["schemaVersion":"soulgolf.device-course-cache-acquis
 let acquisition=try sign(receipt)
 let pinnedCloudKey=SoulGolfDeviceCourseCache.cloudSignerKey(x963Base64: signing.publicKey.x963Representation.base64EncodedString())!
 let pinnedCloud=SoulGolfDeviceCourseCache.CloudSignerPin(keyId:try SoulGolfDeviceCourseCache.signerKeyId(pinnedCloudKey),key:pinnedCloudKey)
+let syntheticPairingChallenge=try sign(["schemaVersion":"soulgolf.watch-pair-enrollment.challenge.v1","challengeId":"synthetic-challenge-0123456789","memberScope":"SYNTHETIC-MEMBER"])
+try check(SoulGolfDeviceCourseCache.verifyPinnedServerSignature(syntheticPairingChallenge,pins:[pinnedCloud]),"WATCH_CHALLENGE_SERVER_PIN")
+let unrelatedPairingKey=P256.Signing.PrivateKey()
+let unrelatedPairingPublicKey=SoulGolfDeviceCourseCache.cloudSignerKey(x963Base64:unrelatedPairingKey.publicKey.x963Representation.base64EncodedString())!
+let unrelatedPairingPin=SoulGolfDeviceCourseCache.CloudSignerPin(keyId:try SoulGolfDeviceCourseCache.signerKeyId(unrelatedPairingPublicKey),key:unrelatedPairingPublicKey)
+try check(!SoulGolfDeviceCourseCache.verifyPinnedServerSignature(syntheticPairingChallenge,pins:[unrelatedPairingPin]),"WATCH_CHALLENGE_WRONG_PIN_REJECTED")
+try check(!SoulGolfDeviceCourseCache.verifyPinnedServerSignature(syntheticPairingChallenge,pins:[]),"WATCH_CHALLENGE_EMPTY_PINS_FAIL_CLOSED")
 func store(_ m:String=member)throws->SoulGolfDeviceCourseCache{try SoulGolfDeviceCourseCache(ca:ca,member:m,installation:device,directory:root.appendingPathComponent("encrypted",isDirectory:true),keychainService:service,now:{now})}
 let first=try store();try first.commit(permission:permission,access:proof,signedAcquisition:acquisition,normalized:payload)
 let second=try store();let savedProof=try second.restoreAccess(publicId:course);try check(savedProof != nil,"SIGNED_PROOF_RESTART");try check(try second.restore(publicId:course,access:savedProof!)?.normalized==payload,"RESTART")
