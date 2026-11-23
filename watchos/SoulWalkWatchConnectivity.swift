@@ -355,18 +355,22 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
 
     private func connectivityStatusPayload() -> [String: Any] {
         let session = WCSession.default
-        return ["activationState": activationName(session.activationState),
-                "activated": session.activationState == .activated,
-                "companionAppInstalled": session.isCompanionAppInstalled,
-                "reachable": session.isReachable,
-                "appForeground": appForegroundState,
-                "delegateOwned": session.delegate === self,
-                "lastActivationCallbackState": lastActivationCallbackState,
-                "lastActivationCallbackErrorCode": lastActivationCallbackErrorCode as Any? ?? NSNull(),
-                "lastActivationCallbackAt": lastActivationCallbackAt as Any? ?? NSNull(),
-                "lastReachabilityCallbackAt": lastReachabilityCallbackAt as Any? ?? NSNull(),
-                "lastReachabilityCallbackReachable": lastReachabilityCallbackValue as Any? ?? NSNull(),
-                "lastPingReceivedAt": lastPingReceivedAt as Any? ?? NSNull()]
+        // WCSession reply dictionaries are property lists; NSNull is not a
+        // supported property-list value. Omit unavailable diagnostics instead
+        // of making an otherwise valid pong undeliverable (WCErrorDomain 7014).
+        var payload: [String: Any] = ["activationState": activationName(session.activationState),
+                                      "activated": session.activationState == .activated,
+                                      "companionAppInstalled": session.isCompanionAppInstalled,
+                                      "reachable": session.isReachable,
+                                      "appForeground": appForegroundState,
+                                      "delegateOwned": session.delegate === self,
+                                      "lastActivationCallbackState": lastActivationCallbackState]
+        if let value = lastActivationCallbackErrorCode { payload["lastActivationCallbackErrorCode"] = value }
+        if let value = lastActivationCallbackAt { payload["lastActivationCallbackAt"] = value }
+        if let value = lastReachabilityCallbackAt { payload["lastReachabilityCallbackAt"] = value }
+        if let value = lastReachabilityCallbackValue { payload["lastReachabilityCallbackReachable"] = value }
+        if let value = lastPingReceivedAt { payload["lastPingReceivedAt"] = value }
+        return payload
     }
 
     private func activationName(_ state: WCSessionActivationState) -> String {

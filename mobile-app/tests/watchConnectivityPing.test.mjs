@@ -156,6 +156,24 @@ test('Watch ping diagnostics timestamp native receive and reply callbacks and re
   assert.doesNotMatch(watch,/lastNativeError.*localizedDescription/);
 });
 
+test('Watch pong diagnostics omit nil fields instead of returning invalid NSNull property-list values', () => {
+  const watch = read('watchos/SoulWalkWatchConnectivity.swift');
+  const payload = watch.slice(watch.indexOf('    private func connectivityStatusPayload()'),watch.indexOf('    private func activationName'));
+  assert.match(payload,/WCSession reply dictionaries are property lists/);
+  assert.doesNotMatch(payload,/NSNull\s*\(/);
+  const optionalFields = {
+    lastActivationCallbackErrorCode:'lastActivationCallbackErrorCode',
+    lastActivationCallbackAt:'lastActivationCallbackAt',
+    lastReachabilityCallbackAt:'lastReachabilityCallbackAt',
+    lastReachabilityCallbackValue:'lastReachabilityCallbackReachable',
+    lastPingReceivedAt:'lastPingReceivedAt'
+  };
+  for (const [sourceField,payloadField] of Object.entries(optionalFields)) {
+    assert.match(payload,new RegExp(`if let value = ${sourceField} \\{ payload\\["${payloadField}"\\] = value \\}`));
+  }
+  assert.match(payload,/return payload/);
+});
+
 test('pair enrollment waits for a transient unreachable snapshot and never calls issuer while waiting', () => {
   const pairing = read('mobile-app/soulgolf/watchPairingEnrollmentV1.ts');
   const waitBody = pairing.slice(pairing.indexOf('export async function waitForWatchProof'),pairing.indexOf('\n}\n\nexport async function createWatchPairEnrollment'));
