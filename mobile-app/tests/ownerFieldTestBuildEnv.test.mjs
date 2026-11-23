@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, verifyOwnerFieldSupabaseBundle } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -62,8 +62,15 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 29);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 30);
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
+});
+
+test('owner-field Watch archive must embed the exact reviewed receiver commit', () => {
+  assert.equal(verifyOwnerFieldWatchReceiverCommit('/fixture/Watch/Info.plist', sourceCommit, () => sourceCommit), true);
+  assert.throws(() => verifyOwnerFieldWatchReceiverCommit('/fixture/Watch/Info.plist', sourceCommit, () => 'b'.repeat(40)), /does not match/);
+  assert.throws(() => verifyOwnerFieldWatchReceiverCommit('/fixture/Watch/Info.plist', sourceCommit, () => { throw Error('missing'); }), /missing its native receiver commit/);
+  assert.throws(() => verifyOwnerFieldWatchReceiverCommit('/fixture/Watch/Info.plist', 'bad', () => sourceCommit), /commit is invalid/);
 });
 
 test('archive postflight verifies both Development Supabase public values without printing them', () => {

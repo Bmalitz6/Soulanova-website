@@ -137,3 +137,14 @@ test('native integration uses Watch key possession, Secure Enclave phone attesta
  assert.match(module,/deviceCacheReadWatchPairingIdentity/);assert.match(cache,/watchPairingEnrollmentIdentity/);assert.match(cache,/kSecAttrTokenIDSecureEnclave/);
  assert.match(src,/soulgolf-watch-pairing/);assert.match(src,/action:'challenge'/);assert.match(src,/action:'enroll'/);assert.match(src,/server_verified_pair_record/);assert.match(src,/cache:'no-store'/);
 });
+test('Watch proof generator receives the receiver commit through the Release Watch Info.plist',()=>{
+ const watch=fs.readFileSync(new URL('../../watchos/SoulGolfWatchInstallation.swift',import.meta.url),'utf8');
+ const project=fs.readFileSync(new URL('../ios/mobileapp.xcodeproj/project.pbxproj',import.meta.url),'utf8');
+ const releaseStart=project.indexOf('C4FAC95830953D6B0077AFBE /* Release */ = {');
+ const releaseEnd=project.indexOf('\n\t\t\t};',releaseStart);
+ assert.ok(releaseStart>=0&&releaseEnd>releaseStart,'Watch Release target settings must be present');
+ const watchRelease=project.slice(releaseStart,releaseEnd);
+ assert.match(watchRelease,/INFOPLIST_KEY_SoulGolfNativeReceiverIntegrationCommit = "\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)"/);
+ assert.match(watch,/Bundle\.main\.object\(forInfoDictionaryKey:\s*"SoulGolfNativeReceiverIntegrationCommit"\)/);
+ assert.match(watch,/commit\.range\(of:\s*"\^\[a-f0-9\]\{40\}\$"/);
+});

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { Buffer } from 'node:buffer';
 import path from 'node:path';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash, createPublicKey } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
@@ -15,9 +15,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 29 carries the optional-diagnostics pong validation correction while
-// preserving the validated Build 27 Development configuration checks.
-export const OWNER_FIELD_BUILD_NUMBER = 29;
+// Build 30 carries the Watch proof receiver-commit Info.plist wiring while
+// preserving the validated Development configuration and pong fixes.
+export const OWNER_FIELD_BUILD_NUMBER = 30;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
@@ -115,6 +115,15 @@ export function verifyOwnerFieldSupabaseBundle(bundlePath, env) {
   return true;
 }
 
+export function verifyOwnerFieldWatchReceiverCommit(infoPlistPath, sourceCommit, readValue = filePath => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfNativeReceiverIntegrationCommit', filePath], { encoding: 'utf8' }).trim()) {
+  if (!/^[0-9a-f]{40}$/.test(sourceCommit || '')) throw new Error('Owner field-test Watch receiver commit is invalid.');
+  let actual;
+  try { actual = readValue(infoPlistPath); }
+  catch { throw new Error('Owner field-test Watch archive is missing its native receiver commit.'); }
+  if (actual !== sourceCommit) throw new Error('Owner field-test Watch receiver commit does not match the archived source.');
+  return true;
+}
+
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const appRoot = path.resolve(here, '..');
@@ -147,7 +156,9 @@ async function main() {
       const archivePath = archiveIndex >= 0 ? args[archiveIndex + 1] : undefined;
       if (!archivePath) throw new Error('Owner field-test archive postflight requires an explicit -archivePath.');
       verifyOwnerFieldSupabaseBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), env);
+      verifyOwnerFieldWatchReceiverCommit(path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist'), sourceCommit);
       console.log('Owner field-test archive embeds the required Development Supabase configuration; values withheld.');
+      console.log('Owner field-test Watch receiver commit matches the archived source.');
       process.exitCode = 0;
     } catch (error) {
       console.error(error.message);
