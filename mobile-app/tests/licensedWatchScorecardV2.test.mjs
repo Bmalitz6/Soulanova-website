@@ -11,9 +11,9 @@ import ts from 'typescript';
 const source=fs.readFileSync(new URL('../soulgolf/licensedWatchScorecardV2.ts',import.meta.url),'utf8');
 const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
 const now=Date.now();
-const context={now,memberScope:'member-a',phoneInstallationScope:'phone-a',watchInstallationScope:'watch-a',pairingBindingSHA256:'a'.repeat(64),roundId:'round-a',courseId:'course-a',teeId:'tee-blue',holeId:'hole-4',afterSequence:4};
+const context={now,memberScope:'member-a',phoneInstallationScope:'phone-a',watchInstallationScope:'watch-a',pairingBindingSHA256:'a'.repeat(64),pairGeneration:2,pairRevision:4,roundId:'round-a',roundRevision:8,courseId:'course-a',teeId:'tee-blue',holeId:'hole-4',afterSequence:4,afterPairRevision:3,afterRoundRevision:7};
 const allowedFields=['course.id','course.name','tee.id','tee.name','hole.id','hole.number','hole.par','hole.scorecardDistance','hole.distanceUnit'];
-const payload=()=>({schemaVersion:'soulgolf.scorecard-watch.v2',memberScope:'member-a',phoneInstallationScope:'phone-a',watchInstallationScope:'watch-a',pairingBindingSHA256:'a'.repeat(64),roundId:'round-a',sequence:5,
+const payload=()=>({schemaVersion:'soulgolf.scorecard-watch.v2',memberScope:'member-a',phoneInstallationScope:'phone-a',watchInstallationScope:'watch-a',pairingBindingSHA256:'a'.repeat(64),pairGeneration:2,pairRevision:4,roundId:'round-a',roundRevision:8,sequence:5,
  course:{id:'course-a',name:'Synthetic Test Course'},tee:{id:'tee-blue',name:'Blue'},hole:{id:'hole-4',number:4,par:4,scorecardDistance:355,distanceUnit:'yd'},
  sourcePermissionSHA256:'b'.repeat(64),sourceAcquisitionSHA256:'c'.repeat(64),sourceNormalizedSHA256:'d'.repeat(64),sourceFetchedAt:now-1000,sourceExpiresAt:now+300000,accessValidUntil:now+240000,entitlementRevision:7,providerUpdateRevision:3,issuedAt:now,expiresAt:now+120000,allowedFields,watchPersistence:false,serverPersistence:false,providerRequests:0,paidRequestsAuthorized:0});
 const envelopeFor=p=>({algorithm:'ECDSA-SHA256',payloadBase64:Buffer.from(JSON.stringify(p)).toString('base64'),signatureBase64:'AA=='});
@@ -25,6 +25,11 @@ test('signed permission inspector enforces schema, exact scope, source and selec
  for(const changes of [{memberScope:'other'},{phoneInstallationScope:'other'},{watchInstallationScope:'other'},{pairingBindingSHA256:'e'.repeat(64)},{roundId:'other'},{course:{...good.course,id:'other'}},{tee:{...good.tee,id:'other'}},{hole:{...good.hole,id:'other'}},{sourceExpiresAt:now-1},{expiresAt:now+250000},{allowedFields:['course.name']},{watchPersistence:true},{serverPersistence:true},{providerRequests:1},{paidRequestsAuthorized:1}]) {
    const candidate={...good,...changes};assert.equal(mod.exports.inspectSignedScorecardPermission(envelopeFor(candidate),context),null);
  }
+ for(const key of ['pairGeneration','pairRevision','roundRevision']){const malformed={...good};delete malformed[key];assert.equal(mod.exports.inspectSignedScorecardPermission(envelopeFor(malformed),context),null);}
+ assert.equal(mod.exports.inspectSignedScorecardPermission(envelopeFor({...good,unrecognizedRevision:1}),context),null);
+ assert.equal(mod.exports.inspectSignedScorecardPermission(envelopeFor({...good,pairRevision:3}),{...context,pairRevision:3,afterPairRevision:4}),null);
+ assert.equal(mod.exports.inspectSignedScorecardPermission(envelopeFor({...good,roundRevision:7}),{...context,roundRevision:7,afterRoundRevision:8}),null);
+ assert.equal(mod.exports.inspectSignedScorecardPermission(envelopeFor({...good,pairGeneration:3}),context),null);
 });
 
 test('malformed, expired and replayed envelopes fail structural checks; cryptographic tampering is rejected by Watch native verification',()=>{
@@ -55,18 +60,26 @@ test('native Watch verifier validates genuine ECDSA envelope and rejects tamperi
    {name:'wrong watch',accept:false,envelope:signPayload({...p,watchInstallationScope:'watch-b'})},
    {name:'wrong pairing',accept:false,envelope:signPayload({...p,pairingBindingSHA256:'e'.repeat(64)})},
    {name:'wrong round',accept:false,envelope:signPayload({...p,roundId:'round-b'})},
+   {name:'missing pair generation',accept:false,envelope:signPayload(without(p,'pairGeneration'))},
+   {name:'missing pair revision',accept:false,envelope:signPayload(without(p,'pairRevision'))},
+   {name:'missing round revision',accept:false,envelope:signPayload(without(p,'roundRevision'))},
+   {name:'wrong pair generation',accept:false,envelope:signPayload({...p,pairGeneration:3})},
+   {name:'boolean pair revision',accept:false,envelope:signPayload({...p,pairRevision:true})},
+   {name:'stale pair revision',accept:false,envelope:signPayload({...p,pairRevision:3}),context:{...context,pairRevision:3,afterPairRevision:4}},
+   {name:'stale round revision',accept:false,envelope:signPayload({...p,roundRevision:7}),context:{...context,roundRevision:7,afterRoundRevision:8}},
    {name:'wrong course',accept:false,envelope:signPayload({...p,course:{...p.course,id:'course-b'}})},
    {name:'wrong tee',accept:false,envelope:signPayload({...p,tee:{...p.tee,id:'tee-red'}})},
    {name:'wrong hole',accept:false,envelope:signPayload({...p,hole:{...p.hole,id:'hole-5'}})},
    {name:'stale sequence',accept:false,envelope:signed,context:{...context,afterSequence:5}},
    {name:'replayed digest',accept:false,envelope:signed,context:{...context,seenDigests:[createHash('sha256').update(bytes).digest('hex')]}},
   ];
+  function without(value,key){const copy={...value};delete copy[key];return copy;}
   function signPayload(value){const data=Buffer.from(JSON.stringify(value));return{algorithm:'ECDSA-SHA256',payloadBase64:data.toString('base64'),signatureBase64:sign('sha256',data,key).toString('base64')};}
   const json={pin,certificateDERBase64:der.toString('base64'),cases:cases.map(c=>({name:c.name,accept:c.accept,envelope:c.envelope,context:c.context??context}))};
   const input=path.join(dir,'cases.json'),binary=path.join(dir,'watch-v2-harness');writeFileSync(input,JSON.stringify(json),{mode:0o600});
   const repo=path.resolve(new URL('../..',import.meta.url).pathname);
   execFileSync('/usr/bin/swiftc',['watchos/WorkoutTimeline.swift','mobile-app/tests/native-scorecard-watch-v2/main.swift','-o',binary],{cwd:repo,stdio:'pipe'});
-  const result=execFileSync(binary,[input],{encoding:'utf8'});assert.match(result,/PASS: 13/);
+  const result=execFileSync(binary,[input],{encoding:'utf8'});assert.match(result,/PASS: 20/);assert.match(result,/synthetic 18-hole scorecard stays ordered/);
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -80,11 +93,13 @@ test('iPhone adapter remains default-off and sends licensed packets only through
  assert.match(native,/SecKeyVerifySignature\(key, \.ecdsaSignatureMessageX962SHA256/);
  assert.match(native,/verifyLicensedScorecardV2\(envelope, context: context, owner: owner, pair: pair\)/);
  assert.match(native,/payload\["memberScope"\] as\? String == owner/);
+ assert.match(native,/pairGeneration.*pairRevision.*roundRevision/);
  assert.doesNotMatch(native,/transferUserInfo\(payload|updateApplicationContext\(payload|transferFile\(/);
  const watch=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
  assert.match(watch,/soulgolf\.scorecard-watch\.v2/);assert.match(watch,/session\.isReachable/);
  assert.match(watch,/clearLicensedScorecardV2\("Watch unavailable/);assert.match(watch,/clearLicensedScorecardV2\("Licensed scorecard expired/);
  assert.match(watch,/clearLicensedScorecardV2\("Member changed/);
+ assert.match(watch,/pairGeneration.*pairRevision.*roundRevision/);
  assert.doesNotMatch(watch,/licensedScorecardV2[^\n]*UserDefaults|UserDefaults[^\n]*licensedScorecardV2|SoulGolfWatchVault[^\n]*licensedScorecardV2/);
  const bridge=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityBridge.m',import.meta.url),'utf8');
  assert.match(bridge,/sendLicensedGolfScorecardV2/);

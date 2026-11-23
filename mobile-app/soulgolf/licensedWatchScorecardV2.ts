@@ -18,7 +18,10 @@ export type ScorecardPermissionPayload = Readonly<{
   phoneInstallationScope: string;
   watchInstallationScope: string;
   pairingBindingSHA256: string;
+  pairGeneration: number;
+  pairRevision: number;
   roundId: string;
+  roundRevision: number;
   sequence: number;
   course: Readonly<{id:string;name:string}>;
   tee: Readonly<{id:string;name:string}>;
@@ -46,11 +49,16 @@ export type LicensedScorecardContext = Readonly<{
   phoneInstallationScope:string;
   watchInstallationScope:string;
   pairingBindingSHA256:string;
+  pairGeneration:number;
+  pairRevision:number;
   roundId:string;
+  roundRevision:number;
   courseId:string;
   teeId:string;
   holeId:string;
   afterSequence?:number;
+  afterPairRevision?:number;
+  afterRoundRevision?:number;
   seenDigests?:readonly string[];
 }>;
 
@@ -74,10 +82,12 @@ export function inspectSignedScorecardPermission(envelope:unknown,context:Licens
     const utf8 = Array.from(raw, character => `%${character.charCodeAt(0).toString(16).padStart(2, '0')}`).join('');
     value = JSON.parse(decodeURIComponent(utf8));
   } catch { return null; }
-  const keys=['schemaVersion','memberScope','phoneInstallationScope','watchInstallationScope','pairingBindingSHA256','roundId','sequence','course','tee','hole','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256','sourceFetchedAt','sourceExpiresAt','accessValidUntil','entitlementRevision','providerUpdateRevision','issuedAt','expiresAt','allowedFields','watchPersistence','serverPersistence','providerRequests','paidRequestsAuthorized'];
+  const keys=['schemaVersion','memberScope','phoneInstallationScope','watchInstallationScope','pairingBindingSHA256','pairGeneration','pairRevision','roundId','roundRevision','sequence','course','tee','hole','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256','sourceFetchedAt','sourceExpiresAt','accessValidUntil','entitlementRevision','providerUpdateRevision','issuedAt','expiresAt','allowedFields','watchPersistence','serverPersistence','providerRequests','paidRequestsAuthorized'];
   if(!isRecord(value)||!exact(value,keys)||value.schemaVersion!==LICENSED_SCORECARD_WATCH_V2)return null;
   const p=value as unknown as ScorecardPermissionPayload,now=context.now??Date.now();
-  if(![p.memberScope,p.phoneInstallationScope,p.watchInstallationScope,p.roundId].every(v=>bounded(v,150))||p.phoneInstallationScope===p.watchInstallationScope||!Number.isSafeInteger(p.sequence)||p.sequence<=Math.max(0,context.afterSequence??0))return null;
+  if(![p.memberScope,p.phoneInstallationScope,p.watchInstallationScope,p.roundId].every(v=>bounded(v,150))||p.phoneInstallationScope===p.watchInstallationScope)return null;
+  if(!['pairGeneration','pairRevision','roundRevision','sequence'].every(k=>Number.isSafeInteger((p as unknown as Record<string,unknown>)[k])&&((p as unknown as Record<string,number>)[k])>0))return null;
+  if(p.sequence<=Math.max(0,context.afterSequence??0)||p.pairGeneration!==context.pairGeneration||p.pairRevision!==context.pairRevision||p.roundRevision!==context.roundRevision||p.pairRevision<(context.afterPairRevision??0)||p.roundRevision<(context.afterRoundRevision??0))return null;
   if(!digest(p.pairingBindingSHA256)||!['sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256'].every(k=>digest((p as unknown as Record<string,unknown>)[k])))return null;
   if(!isRecord(p.course)||!exact(p.course,['id','name'])||!bounded(p.course.id,150)||!bounded(p.course.name,150)||!isRecord(p.tee)||!exact(p.tee,['id','name'])||!bounded(p.tee.id,150)||!bounded(p.tee.name,150)||!isRecord(p.hole)||!exact(p.hole,['id','number','par','scorecardDistance','distanceUnit'])||!bounded(p.hole.id,150))return null;
   if(!Number.isInteger(p.hole.number)||p.hole.number<1||p.hole.number>18||!Number.isInteger(p.hole.par)||p.hole.par<3||p.hole.par>6||!Number.isFinite(p.hole.scorecardDistance)||p.hole.scorecardDistance<=0||p.hole.scorecardDistance>1000||!['yd','m'].includes(p.hole.distanceUnit))return null;
@@ -108,7 +118,8 @@ export async function sendLicensedScorecardPermission(input:{signedPermission:Si
   const context=input.context;
   const reply=await bridge.sendLicensedGolfScorecardV2({type:LICENSED_SCORECARD_WATCH_V2,schemaVersion:2,action:'upsert',signedPermission:input.signedPermission,
     context:{memberScope:context.memberScope,phoneInstallationScope:context.phoneInstallationScope,watchInstallationScope:context.watchInstallationScope,
-      pairingBindingSHA256:context.pairingBindingSHA256,roundId:context.roundId,courseId:context.courseId,teeId:context.teeId,holeId:context.holeId}});
+      pairingBindingSHA256:context.pairingBindingSHA256,pairGeneration:context.pairGeneration,pairRevision:context.pairRevision,
+      roundId:context.roundId,roundRevision:context.roundRevision,courseId:context.courseId,teeId:context.teeId,holeId:context.holeId}});
   if(AppState.currentState!=='active'||input.currentMember()!==input.context.memberScope||!input.currentSelection())return{accepted:false,reason:'identity-or-selection-changed'};
   const finalRecipient=await readVerifiedPairingRecipient();
   if(!finalRecipient||finalRecipient.watchInstallationScope!==recipient.watchInstallationScope||finalRecipient.pairingBindingSHA256!==recipient.pairingBindingSHA256)return{accepted:false,reason:'verified-watch-pairing-changed'};

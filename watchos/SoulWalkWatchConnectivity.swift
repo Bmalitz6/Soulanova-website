@@ -2,6 +2,7 @@ import Foundation
 import WatchConnectivity
 import Combine
 import os
+import CoreFoundation
 
 @MainActor
 final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableObject {
@@ -14,6 +15,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var golfRound: GolfRoundMetadata?
     @Published private(set) var golfRoundActive = false
     @Published private(set) var scorecardV2: GolfScorecardV2Snapshot?
+    @Published private(set) var scorecardV2Round: [GolfScorecardV2Snapshot] = []
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
     @Published private(set) var licensedScorecardV2Status = "Licensed scorecard authorization is unavailable."
@@ -48,11 +50,21 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private var licensedScorecardV2Expiry: Task<Void, Never>?
     private var licensedScorecardV2Sequence: Int64 = 0
     private var licensedScorecardV2Seen = Set<String>()
+    private var licensedScorecardV2PairGeneration: Int64?
+    private var licensedScorecardV2PairRevision: Int64 = 0
+    private var licensedScorecardV2RoundRevisions: [String: Int64] = [:]
     private var foregroundRetryTask: Task<Void, Never>?
+
+    private func positiveRevision(_ raw: Any?) -> Int64? {
+        guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite, number.doubleValue.rounded(.towardZero) == number.doubleValue,
+              number.doubleValue > 0, number.doubleValue <= 9_007_199_254_740_991 else { return nil }
+        return number.int64Value
+    }
 
     private func clearScorecardV2(_ status: String) {
         scorecardV2Expiry?.cancel(); scorecardV2Expiry = nil
-        scorecardV2 = nil; scorecardV2Status = status
+        scorecardV2 = nil; scorecardV2Round = []; scorecardV2Status = status
     }
 
     private func clearLicensedScorecardV2(_ status: String) {
@@ -105,12 +117,15 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         guard action == "upsert", Set(message.keys) == Set(["type", "schemaVersion", "action", "signedPermission", "context"]),
               let envelope = message["signedPermission"] as? [String: Any],
               let context = message["context"] as? [String: Any],
-              Set(context.keys) == Set(["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "roundId", "courseId", "teeId", "holeId"]),
+              Set(context.keys) == Set(["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "holeId"]),
               let member = context["memberScope"] as? String,
               let phone = context["phoneInstallationScope"] as? String,
               context["watchInstallationScope"] as? String == watchScope,
               context["pairingBindingSHA256"] as? String == pair.sha,
               let round = context["roundId"] as? String,
+              let pairGeneration = positiveRevision(context["pairGeneration"]),
+              let pairRevision = positiveRevision(context["pairRevision"]),
+              let roundRevision = positiveRevision(context["roundRevision"]),
               let course = context["courseId"] as? String,
               let tee = context["teeId"] as? String,
               let hole = context["holeId"] as? String else {
@@ -118,12 +133,19 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             return ["accepted": false, "reason": "licensed-scorecard-context-invalid"]
         }
         let expected = GolfLicensedScorecardV2.Context(now: now, afterSequence: licensedScorecardV2Sequence,
+            pairGeneration: pairGeneration, pairRevision: pairRevision, roundRevision: roundRevision,
+            afterPairRevision: licensedScorecardV2PairRevision,
+            afterRoundRevision: licensedScorecardV2RoundRevisions[round] ?? 0,
             memberScope: member, phoneInstallationScope: phone, watchInstallationScope: watchScope,
             pairingBindingSHA256: pair.sha, roundId: round, courseId: course, teeId: tee, holeId: hole,
             seenDigests: licensedScorecardV2Seen)
         guard let value = GolfLicensedScorecardV2.decode(envelope, certificateDER: der, pinnedCertificateSHA256: pin, context: expected) else {
             clearLicensedScorecardV2("Signed permission failed identity or expiry checks; licensed details cleared.")
             return ["accepted": false, "reason": "licensed-scorecard-permission-invalid"]
+        }
+        if let priorGeneration = licensedScorecardV2PairGeneration, priorGeneration != value.pairGeneration {
+            clearLicensedScorecardV2("Pair generation changed; signed re-enrollment is required.")
+            return ["accepted": false, "reason": "pair-generation-stale-or-mismatched"]
         }
         if let active = licensedScorecardV2, active.memberScope != value.memberScope {
             clearLicensedScorecardV2("Member changed; previous licensed details cleared. Send the new member permission again.")
@@ -132,6 +154,10 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         clearLicensedScorecardV2("Licensed scorecard received.")
         licensedScorecardV2 = value
         licensedScorecardV2Sequence = value.sequence
+        licensedScorecardV2PairGeneration = value.pairGeneration
+        licensedScorecardV2PairRevision = value.pairRevision
+        licensedScorecardV2RoundRevisions[value.roundId] = value.roundRevision
+        if licensedScorecardV2RoundRevisions.count > 8, let stale = licensedScorecardV2RoundRevisions.keys.first(where: { $0 != value.roundId }) { licensedScorecardV2RoundRevisions.removeValue(forKey: stale) }
         licensedScorecardV2Seen.insert(value.digest)
         if licensedScorecardV2Seen.count > 64, let first = licensedScorecardV2Seen.first { licensedScorecardV2Seen.remove(first) }
         licensedScorecardV2Status = "Authorized scorecard · not live GPS"
@@ -188,9 +214,11 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             clearScorecardV2("Member changed; old course details were cleared.")
             return ["accepted": false, "reason": "member-changed-clear-required"]
         }
-        // A later valid selection replaces the old course/tee/hole in memory.
-        clearScorecardV2("Synthetic scorecard received.")
+        // Accumulate only a contiguous synthetic fixture sequence for one course/tee.
+        // It remains volatile and is replaced when selection, identity, or order changes.
+        scorecardV2Expiry?.cancel(); scorecardV2Expiry = nil
         scorecardV2 = value; scorecardV2Sequence = value.sequence
+        scorecardV2Round = GolfScorecardV2Snapshot.appending(value, to: scorecardV2Round)
         scorecardV2Seen.insert(value.messageId)
         if scorecardV2Seen.count > 64, let first = scorecardV2Seen.first { scorecardV2Seen.remove(first) }
         scorecardV2Status = "Synthetic test data only; licensed course authorization is unavailable."

@@ -5,6 +5,7 @@ import os
 import Security
 import CryptoKit
 import UIKit
+import CoreFoundation
 
 private final class SoulGolfPingCompletionGate: @unchecked Sendable {
     private let lock = NSLock()
@@ -27,6 +28,12 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     // restart. Compare revisions per stable workout ID, never globally.
     private var revisionsBySession: [String: Int] = [:]
     private var retiredSessionIds = Set<String>()
+    private func positiveRevision(_ value: Any?) -> Int64? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite, number.doubleValue.rounded(.towardZero) == number.doubleValue,
+              number.doubleValue > 0, number.doubleValue <= 9_007_199_254_740_991 else { return nil }
+        return number.int64Value
+    }
     private var currentSessionId: String?
     private var latestSnapshot: [String: Any] = [:]
     private var lastSnapshotReceipt: [String: Any] = ["outcome": "none"]
@@ -522,11 +529,14 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               let key = SecCertificateCopyKey(certificate),
               SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
               let value = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-              Set(value.keys) == Set(["schemaVersion", "memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "roundId", "sequence", "course", "tee", "hole", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]),
+              Set(value.keys) == Set(["schemaVersion", "memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "hole", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]),
               value["schemaVersion"] as? String == "soulgolf.scorecard-watch.v2",
               value["memberScope"] as? String == owner, value["phoneInstallationScope"] as? String == context["phoneInstallationScope"] as? String,
               value["watchInstallationScope"] as? String == pair.watchInstallation, value["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
               value["roundId"] as? String == context["roundId"] as? String,
+              let pairGeneration = positiveRevision(value["pairGeneration"]), pairGeneration == positiveRevision(context["pairGeneration"]),
+              let pairRevision = positiveRevision(value["pairRevision"]), pairRevision == positiveRevision(context["pairRevision"]),
+              let roundRevision = positiveRevision(value["roundRevision"]), roundRevision == positiveRevision(context["roundRevision"]),
               let sequence = value["sequence"] as? Int, sequence > 0,
               let course = value["course"] as? [String: Any], Set(course.keys) == Set(["id", "name"]), course["id"] as? String == context["courseId"] as? String,
               let tee = value["tee"] as? [String: Any], Set(tee.keys) == Set(["id", "name"]), tee["id"] as? String == context["teeId"] as? String,
@@ -563,7 +573,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         if action == "upsert" {
             guard Set(payload.keys) == Set(["type", "schemaVersion", "action", "signedPermission", "context"]),
                   let context = payload["context"] as? [String: Any],
-                  Set(context.keys) == Set(["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "roundId", "courseId", "teeId", "holeId"]),
+                  Set(context.keys) == Set(["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "holeId"]),
                   let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
                   context["memberScope"] as? String == owner,
                   context["watchInstallationScope"] as? String == pair.watchInstallation,

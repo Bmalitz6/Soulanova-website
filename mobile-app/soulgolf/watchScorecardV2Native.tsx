@@ -53,6 +53,28 @@ export async function sendSyntheticWatchScorecardV2(input: {
   } catch { return {accepted: false, reason: 'message-delivery-failed'}; }
 }
 
+/** Sends eighteen explicitly fictional one-hole fixtures over the existing reachable-only message path. */
+export async function sendSyntheticWatchScorecardV2Round(input: {
+  memberId:string; phoneInstallationScope:string; currentMember:()=>string|null;
+}):Promise<{accepted:boolean;reason?:string}> {
+  const now=Date.now(), sequenceBase=now, sourceExpiresAt=now+300_000;
+  const pars=[4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4];
+  const fictionalYards=[325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355];
+  for(let index=0;index<18;index++){
+    const number=index+1, messageId=`fixture-round-${now}-${number}`;
+    const result=await sendSyntheticWatchScorecardV2({memberId:input.memberId,currentMember:input.currentMember,
+      phoneInstallationScope:input.phoneInstallationScope,sequence:sequenceBase+number,messageId,
+      course:{id:'fixture-course-soulanova-18',name:'Fictional Test Course'},tee:{id:'fixture-tee-blue',name:'Blue'},
+      hole:{id:`fixture-hole-${number}`,number,par:pars[index],scorecardDistance:fictionalYards[index],distanceUnit:'yd'},
+      observedAt:Date.now(),sourceExpiresAt});
+    if(!result.accepted){
+      if(input.currentMember()===input.memberId)await clearSyntheticWatchScorecardV2({memberId:input.memberId,currentMember:input.currentMember,sequence:sequenceBase+20,reason:'course-changed'});
+      return {accepted:false,reason:`hole-${number}:${result.reason??'watch-rejected'}`};
+    }
+  }
+  return {accepted:true};
+}
+
 /** Best-effort reachable-only volatile clear; expiry remains the fallback when disconnected. */
 export async function clearSyntheticWatchScorecardV2(input: {memberId: string; currentMember: () => string | null; sequence: number; reason: 'account-changed'|'course-changed'|'authorization-invalid'}): Promise<boolean> {
   if ((!__DEV__ && !ownerFieldTestEnabled) || Platform.OS !== 'ios' || !input.memberId) return false;
@@ -75,11 +97,19 @@ export function SyntheticWatchScorecardV2Test({memberId, currentMember}: {member
       hole:{id:'fixture-hole-1',number:1,par:4,scorecardDistance:325,distanceUnit:'yd'},observedAt:now,sourceExpiresAt:now+60_000});
     setStatus(result.accepted?'Synthetic scorecard delivered. No licensed course data sent.':`Synthetic test unavailable: ${result.reason??'Watch rejected the message'}.`);
   };
+  const sendRound = async () => {
+    setStatus('Sending 18 fictional holes over the reachable Watch connection…');
+    const result=await sendSyntheticWatchScorecardV2Round({memberId,phoneInstallationScope:'fixture-phone-owner-test',currentMember});
+    setStatus(result.accepted?'18-hole fictional scorecard delivered. No licensed course data sent.':`Synthetic test unavailable: ${result.reason??'Watch rejected the message'}.`);
+  };
   return <View style={{padding:12,gap:8}}>
     <Text accessibilityRole="header">Watch V2 · synthetic test</Text>
     <Text accessibilityLiveRegion="polite">{status}</Text>
     <Pressable accessibilityRole="button" onPress={()=>void send()} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,backgroundColor:'#174D43'}}>
       <Text style={{color:'#FFF',fontWeight:'600'}}>Send fictional scorecard to Watch</Text>
+    </Pressable>
+    <Pressable accessibilityRole="button" onPress={()=>void sendRound()} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,backgroundColor:'#174D43'}}>
+      <Text style={{color:'#FFF',fontWeight:'600'}}>Send 18-hole synthetic scorecard</Text>
     </Pressable>
   </View>;
 }

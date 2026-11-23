@@ -132,14 +132,14 @@ struct GolfRoundMessage {
 enum GolfLicensedScorecardV2 {
     struct Snapshot: Equatable {
         let digest, memberScope, phoneInstallationScope, watchInstallationScope, pairingBindingSHA256, roundId: String
-        let sequence: Int64
+        let pairGeneration, pairRevision, roundRevision, sequence: Int64
         let courseId, courseName, teeId, teeName, holeId, distanceUnit: String
         let holeNumber, par: Int
         let scorecardDistance: Double
         let sourceFetchedAt, sourceExpiresAt, accessValidUntil, issuedAt, expiresAt: Int64
     }
     struct Context {
-        let now, afterSequence: Int64
+        let now, afterSequence, pairGeneration, pairRevision, roundRevision, afterPairRevision, afterRoundRevision: Int64
         let memberScope, phoneInstallationScope, watchInstallationScope, pairingBindingSHA256, roundId: String
         let courseId, teeId, holeId: String
         let seenDigests: Set<String>
@@ -172,13 +172,16 @@ enum GolfLicensedScorecardV2 {
               let key = SecCertificateCopyKey(certificate),
               SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
               let p = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-              exact(p, ["schemaVersion", "memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "roundId", "sequence", "course", "tee", "hole", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]),
+              exact(p, ["schemaVersion", "memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "hole", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]),
               p["schemaVersion"] as? String == "soulgolf.scorecard-watch.v2",
               let member = bounded(p["memberScope"], max: 150), member == c.memberScope,
               let phone = bounded(p["phoneInstallationScope"], max: 150), phone == c.phoneInstallationScope,
               let watch = bounded(p["watchInstallationScope"], max: 150), watch == c.watchInstallationScope,
               let pairing = bounded(p["pairingBindingSHA256"], max: 64), pairing == c.pairingBindingSHA256,
               let round = bounded(p["roundId"], max: 150), round == c.roundId,
+              let pairGeneration = integer(p["pairGeneration"]), pairGeneration > 0, pairGeneration == c.pairGeneration,
+              let pairRevision = integer(p["pairRevision"]), pairRevision > 0, pairRevision == c.pairRevision, pairRevision >= c.afterPairRevision,
+              let roundRevision = integer(p["roundRevision"]), roundRevision > 0, roundRevision == c.roundRevision, roundRevision >= c.afterRoundRevision,
               let seq = integer(p["sequence"]), seq > c.afterSequence,
               let course = p["course"] as? [String: Any], exact(course, ["id", "name"]),
               let courseId = bounded(course["id"], max: 150), courseId == c.courseId,
@@ -206,7 +209,8 @@ enum GolfLicensedScorecardV2 {
         let packetDigest = digest(payload)
         guard !c.seenDigests.contains(packetDigest) else { return nil }
         return Snapshot(digest: packetDigest, memberScope: member, phoneInstallationScope: phone,
-            watchInstallationScope: watch, pairingBindingSHA256: pairing, roundId: round, sequence: seq,
+            watchInstallationScope: watch, pairingBindingSHA256: pairing, roundId: round,
+            pairGeneration: pairGeneration, pairRevision: pairRevision, roundRevision: roundRevision, sequence: seq,
             courseId: courseId, courseName: courseName, teeId: teeId, teeName: teeName, holeId: holeId,
             distanceUnit: unit, holeNumber: Int(numberRaw), par: Int(parRaw), scorecardDistance: distance,
             sourceFetchedAt: fetched, sourceExpiresAt: sourceExpiry, accessValidUntil: accessExpiry,
@@ -235,6 +239,16 @@ struct GolfScorecardV2Snapshot: Equatable {
     let observedAt: Int64
     let sourceExpiresAt: Int64
     let permissionExpiresAt: Int64
+
+    static func appending(_ value: GolfScorecardV2Snapshot, to current: [GolfScorecardV2Snapshot]) -> [GolfScorecardV2Snapshot] {
+        guard let previous = current.last, current.count < 18,
+              previous.memberId == value.memberId, previous.phoneInstallationScope == value.phoneInstallationScope,
+              previous.watchInstallationScope == value.watchInstallationScope,
+              previous.pairingBindingSHA256 == value.pairingBindingSHA256,
+              previous.courseId == value.courseId, previous.teeId == value.teeId,
+              value.holeNumber == previous.holeNumber + 1 else { return [value] }
+        return current + [value]
+    }
 
     static let allowedFields = ["course.name", "tee.name", "hole.number", "hole.par", "hole.scorecardDistance"]
     private static func exact(_ value: [String: Any], _ keys: [String]) -> Bool { Set(value.keys) == Set(keys) }

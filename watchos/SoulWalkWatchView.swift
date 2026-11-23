@@ -567,6 +567,8 @@ struct SoulWalkWatchView: View {
         Group {
         if let scorecard = golf.licensedScorecardV2 {
             GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status, onSoulWalk: { showingGolf = false })
+        } else if golf.scorecardV2Round.count == 18 {
+            GolfSyntheticScorecardV2WatchCard(snapshots: golf.scorecardV2Round, status: golf.scorecardV2Status, onSoulWalk: { showingGolf = false })
         } else if let scorecard = golf.scorecardV2 {
             GolfScorecardV2WatchCard(snapshot: scorecard, status: golf.scorecardV2Status, onSoulWalk: { showingGolf = false })
         } else if let hole = derivedGolf.hole,
@@ -786,6 +788,45 @@ struct GolfScorecardV2WatchCard: View {
             Text(status).font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             SoulWatchModePicker(golfSelected: true, onGolf: {}, onWalk: onSoulWalk)
         }.padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
+    }
+}
+
+/// Full 18-hole preview assembled only from the existing synthetic fixture messages.
+/// The receiver keeps these rows in memory and never treats them as provider data.
+struct GolfSyntheticScorecardV2WatchCard: View {
+    let snapshots: [GolfScorecardV2Snapshot]
+    let status: String
+    let onSoulWalk: () -> Void
+    private var first: GolfScorecardV2Snapshot? { snapshots.first }
+    var body: some View {
+        VStack(spacing: 4) {
+            Text("SOULGOLF · TEST ONLY").font(.system(size: 11, weight: .bold)).tracking(0.7)
+            if let first {
+                Text(first.courseName).font(.system(size: 14, weight: .semibold, design: .serif)).lineLimit(1)
+                Text(first.teeName + " Tee · Fictional data").font(.system(size: 9)).foregroundStyle(.secondary)
+            }
+            HStack {
+                Text("HOLE").frame(maxWidth: .infinity, alignment: .leading)
+                Text("PAR").frame(width: 38, alignment: .trailing)
+                Text("DIST").frame(width: 58, alignment: .trailing)
+            }.font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+            ScrollView {
+                VStack(spacing: 2) {
+                    ForEach(snapshots, id: \.messageId) { row in
+                        HStack {
+                            Text(String(format: "%02d", row.holeNumber)).frame(maxWidth: .infinity, alignment: .leading)
+                            Text("\(row.par)").frame(width: 38, alignment: .trailing)
+                            Text("\(Int(row.scorecardDistance.rounded())) \(row.distanceUnit)").frame(width: 58, alignment: .trailing)
+                        }.font(.system(size: 10, weight: row.holeNumber == snapshots.last?.holeNumber ? .semibold : .regular, design: .rounded))
+                            .padding(.vertical, 2)
+                    }
+                }
+            }
+            Text("Synthetic fixture · not licensed course data or live GPS").font(.system(size: 8)).foregroundStyle(.orange)
+            Text(status).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(2)
+            SoulWatchModePicker(golfSelected: true, onGolf: {}, onWalk: onSoulWalk)
+        }.padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
     }
 }

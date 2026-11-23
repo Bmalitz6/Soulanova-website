@@ -91,10 +91,24 @@ test('unavailable native Watch authorization is reported separately from an inva
  assert.deepEqual(result,{accepted:false,reason:'watch-authorization-unavailable'});assert.equal(sendCount,0);
 });
 
+test('18-hole synthetic scorecard sends eighteen ordered fixture messages over the existing native transport',async()=>{
+ const filename=new URL('../soulgolf/watchScorecardV2Native.tsx',import.meta.url), source=fs.readFileSync(filename,'utf8');
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true,jsx:ts.JsxEmit.React}}).outputText;
+ const sent=[];const native={readScorecardV2Recipient:async()=>({ready:true,watchInstallationScope:watch,pairingBindingSHA256:pair}),sendGolfScorecardV2:async v=>{sent.push(v);return{accepted:true};}};
+ const module={exports:{}};const req=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{SoulWalkWatchConnectivityModule:native},Platform:{OS:'ios'}}:id==='react'?{default:{},useEffect(){},useState(){return['',()=>{}]}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:nodeRequire(id==='./watchScorecardV2'?'../soulgolf/watchScorecardV2.ts':id);
+ new Function('require','module','exports','__DEV__',js)(req,module,module.exports,false);
+ const result=await module.exports.sendSyntheticWatchScorecardV2Round({memberId:memberA,phoneInstallationScope:'fixture-phone-installation-1',currentMember:()=>memberA});
+ assert.deepEqual(result,{accepted:true});assert.equal(sent.length,18);assert.deepEqual(sent.map(x=>x.hole.number),Array.from({length:18},(_,i)=>i+1));
+ assert.ok(sent.every(x=>x.sourceClass==='SYNTHETIC_FIXTURE'&&x.course.id.startsWith('fixture-')&&x.permission.mode==='SYNTHETIC_TEST_ONLY'));
+ assert.deepEqual(sent.map(x=>x.sequence).slice(0,3).sort((a,b)=>a-b),sent.slice(0,3).map(x=>x.sequence));
+});
+
 test('Watch status is explicit while authorization is unavailable and legacy synthetic protocols stay separate',()=>{
  const watchSource=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
  const ui=fs.readFileSync(new URL('../../watchos/SoulWalkWatchView.swift',import.meta.url),'utf8');
  assert.match(watchSource,/Awaiting recipient-bound Watch authorization/);assert.match(watchSource,/sourceClass.*SYNTHETIC_FIXTURE/);
  assert.match(watchSource,/GolfRoundMessage\.decode\(message/);assert.match(watchSource,/GolfWatchPayload\.decode\(message/);
  assert.match(ui,/GolfScorecardV2WatchCard/);assert.match(ui,/Scorecard distance · not live GPS/);
+ assert.match(watchSource,/GolfScorecardV2Snapshot\.appending\(value, to: scorecardV2Round\)/);
+ assert.match(ui,/GolfSyntheticScorecardV2WatchCard/);assert.match(ui,/Synthetic fixture · not licensed course data or live GPS/);
 });
