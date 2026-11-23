@@ -16,9 +16,10 @@ export type PairingReadiness = Readonly<{supported?:boolean;activationState?:str
 type PairingRecipientUnavailable = Readonly<{ready:false;reason?:string;status?:PairingReadiness;proofState?:string;proofMessageOutcome?:string}>;
 type NativeBridge={
   readScorecardV2Recipient?:()=>Promise<PairingRecipient|PairingRecipientUnavailable>;
-  deviceCacheCreateWatchPairingAttestation?:(config:{developmentProjectRef:'rhkaerduobytsmezllpe';memberId:string;signedChallenge:SignedWatchPairingChallenge})=>Promise<SignedWatchPairingAttestation>;
+  deviceCacheCreateWatchPairingAttestation?:(config:{developmentProjectRef:'rhkaerduobytsmezllpe';memberId:string;signedChallenge:SignedWatchPairingChallenge})=>Promise<NativeAttestationResult>;
   deviceCacheReadWatchPairingIdentity?:(config:{developmentProjectRef:'rhkaerduobytsmezllpe';memberId:string})=>Promise<{schemaVersion:string;memberScope:string;phoneInstallationScope:string;phoneCertificateSHA256:string}>;
 };
+type NativeAttestationResult=Readonly<{status:'signed';algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}|{status:'diagnostic';stage:string;code:string}>;
 export type WatchPairingAuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string;user:{id:string;is_anonymous?:boolean}}|null};error?:unknown}>;getUser:()=>Promise<{data:{user:{id:string;is_anonymous?:boolean}|null};error?:unknown}>}};
 export type WatchPairingRunResult=Readonly<{ok:boolean;status:'enrolled'|'already-enrolled'|'account-changed'|'unavailable'|'rejected';generation?:number;expiresAt?:string;reason?:string;stage?:string;readiness?:PairingReadiness;proofState?:string;proofMessageOutcome?:string}>;
 type PairRecord=Record<string,unknown>;
@@ -35,6 +36,23 @@ const decode=(value:unknown,max=8192):Record<string,unknown>|null=>{
  if(!record(value)||!exact(value,['algorithm','payloadBase64','signatureBase64'])||value.algorithm!=='ECDSA-SHA256'||!base64(value.payloadBase64,max)||!base64(value.signatureBase64,512))return null;
  try{const raw=atob(value.payloadBase64 as string);if(!raw||raw.length>max)return null;const utf8=Array.from(raw,c=>`%${c.charCodeAt(0).toString(16).padStart(2,'0')}`).join('');const parsed=JSON.parse(decodeURIComponent(utf8));return record(parsed)?parsed:null;}catch{return null;}
 };
+const ATTESTATION_DIAGNOSTICS:Readonly<Record<string,string>>=Object.freeze({
+ 'development-challenge-signature-invalid':'development-challenge-signature',
+ 'development-signer-pin-missing-or-untrusted':'development-signer-pin',
+ 'challenge-payload-nonce-identity-or-expiry-mismatch':'challenge-validation',
+ 'secure-enclave-key-or-certificate-lookup-failed':'secure-enclave-identity-lookup',
+ 'secure-enclave-signing-failed':'secure-enclave-signing',
+ 'phone-attestation-serialization-or-format-failed':'phone-attestation-format',
+ 'native-attestation-context-unavailable':'native-context',
+ 'native-attestation-execution-failed':'native-execution',
+});
+/** Accepts only fixed diagnostic codes/stages; all native error text and extra fields are discarded. */
+export function sanitizeNativeAttestationDiagnostic(value:unknown):Readonly<{stage:string;code:string}>|null{
+ if(!record(value)||value.status!=='diagnostic'||typeof value.code!=='string')return null;
+ const expectedStage=ATTESTATION_DIAGNOSTICS[value.code];
+ if(!expectedStage||value.stage!==expectedStage)return null;
+ return{stage:expectedStage,code:value.code};
+}
 
 export function inspectPairingChallenge(envelope:SignedWatchPairingChallenge,context:{memberId:string;recipient:PairingRecipient;now?:number}):Record<string,unknown>|null{
  const p=decode(envelope);const now=context.now??Date.now();
@@ -107,20 +125,26 @@ export async function waitForWatchProof(timeoutMs=4000,intervalMs=200):Promise<P
  * one-use server challenge before emitting the attestation. This function does
  * not call the issuer or activate licensed delivery.
  */
-export async function createWatchPairEnrollment(input:{memberId:string;signedChallenge:SignedWatchPairingChallenge;isCurrent:()=>boolean}):Promise<{challenge:SignedWatchPairingChallenge;phoneAttestation:SignedWatchPairingAttestation;recipient:PairingRecipient}|null>{
- if(!ownerFieldTestEnabled||Platform.OS!=='ios'||AppState.currentState!=='active'||!id(input.memberId)||!input.isCurrent())return null;
- const recipient=await readVerifiedPairingRecipient();if(!recipient||!input.isCurrent())return null;
- const challenge=inspectPairingChallenge(input.signedChallenge,{memberId:input.memberId,recipient});if(!challenge)return null;
- const signer=transient();if(typeof signer?.deviceCacheCreateWatchPairingAttestation!=='function')return null;
+export async function createWatchPairEnrollment(input:{memberId:string;signedChallenge:SignedWatchPairingChallenge;isCurrent:()=>boolean}):Promise<{ok:true;challenge:SignedWatchPairingChallenge;phoneAttestation:SignedWatchPairingAttestation;recipient:PairingRecipient}|{ok:false;stage:string;code:string}>{
+ const fail=(stage:string,code:string)=>({ok:false as const,stage,code});
+ if(!ownerFieldTestEnabled||Platform.OS!=='ios')return fail('owner-field-gate','native-attestation-context-unavailable');
+ if(AppState.currentState!=='active'||!id(input.memberId)||!input.isCurrent())return fail('native-context','native-attestation-context-unavailable');
+ const recipient=await readVerifiedPairingRecipient();if(!recipient||!input.isCurrent())return fail('watch-proof','challenge-payload-nonce-identity-or-expiry-mismatch');
+ const challenge=inspectPairingChallenge(input.signedChallenge,{memberId:input.memberId,recipient});if(!challenge)return fail('challenge-validation','challenge-payload-nonce-identity-or-expiry-mismatch');
+ const signer=transient();if(typeof signer?.deviceCacheCreateWatchPairingAttestation!=='function')return fail('native-context','native-attestation-context-unavailable');
  try{
-  const phoneAttestation=await signer.deviceCacheCreateWatchPairingAttestation({developmentProjectRef:'rhkaerduobytsmezllpe',memberId:input.memberId,signedChallenge:input.signedChallenge});
-  if(AppState.currentState!=='active'||!input.isCurrent()||phoneAttestation.algorithm!=='ECDSA-SHA256'||
-    !base64(phoneAttestation.payloadBase64,32768)||!base64(phoneAttestation.signatureBase64,512))return null;
-  if(!inspectPairingAttestation(phoneAttestation,challenge,{memberId:input.memberId,recipient}))return null;
+  const nativeResult=await signer.deviceCacheCreateWatchPairingAttestation({developmentProjectRef:'rhkaerduobytsmezllpe',memberId:input.memberId,signedChallenge:input.signedChallenge});
+  const nativeDiagnostic=sanitizeNativeAttestationDiagnostic(nativeResult);
+  if(nativeDiagnostic)return{ok:false,...nativeDiagnostic};
+  if(!record(nativeResult)||nativeResult.status!=='signed'||nativeResult.algorithm!=='ECDSA-SHA256'||
+    !base64(nativeResult.payloadBase64,32768)||!base64(nativeResult.signatureBase64,512))return fail('phone-attestation-format','phone-attestation-serialization-or-format-failed');
+  const phoneAttestation:SignedWatchPairingAttestation={algorithm:nativeResult.algorithm,payloadBase64:nativeResult.payloadBase64,signatureBase64:nativeResult.signatureBase64};
+  if(AppState.currentState!=='active'||!input.isCurrent())return fail('challenge-validation','challenge-payload-nonce-identity-or-expiry-mismatch');
+  if(!inspectPairingAttestation(phoneAttestation,challenge,{memberId:input.memberId,recipient}))return fail('phone-attestation-format','phone-attestation-serialization-or-format-failed');
   const current=await readVerifiedPairingRecipient();
-  if(!current||current.watchInstallationScope!==recipient.watchInstallationScope||current.pairingBindingSHA256!==recipient.pairingBindingSHA256)return null;
-  return{challenge:input.signedChallenge,phoneAttestation,recipient};
- }catch{return null;}
+  if(!current||current.watchInstallationScope!==recipient.watchInstallationScope||current.pairingBindingSHA256!==recipient.pairingBindingSHA256)return fail('challenge-validation','challenge-payload-nonce-identity-or-expiry-mismatch');
+  return{ok:true,challenge:input.signedChallenge,phoneAttestation,recipient};
+ }catch{return fail('native-execution','native-attestation-execution-failed');}
 }
 
 export function isServerVerifiedPairRecord(value:unknown,identity:{memberScope:string;phoneInstallationScope:string;phoneCertificateSHA256:string},recipient:PairingRecipient,now=Date.now(),lookupRecord=true):value is PairRecord{
@@ -195,7 +219,7 @@ export async function enrollDevelopmentPairedWatch(input:{client:WatchPairingAut
   if(!challengePayload||challengePayload.expiresAt!==challengeResponse.payload.expiresAt||challengePayload.phoneInstallationScope!==identity.phoneInstallationScope)return{ok:false,status:'rejected'};
   stage='phone-signed-attestation';
   const attested=await createWatchPairEnrollment({memberId,signedChallenge:challengeEnvelope,isCurrent:stillCurrent});
-  if(!attested)return{ok:false,status:'unavailable',stage,reason:'secure-enclave-attestation-rejected'};
+  if(!attested.ok)return{ok:false,status:'unavailable',stage:attested.stage,reason:attested.code};
   if(!stillCurrent()||attested.recipient.watchInstallationScope!==recipient.watchInstallationScope||attested.recipient.pairingBindingSHA256!==recipient.pairingBindingSHA256)return{ok:false,status:'account-changed'};
   stage='server-enrollment';
   const enrollment=await request('POST',{action:'enroll',phoneInstallationScope:identity.phoneInstallationScope,challenge:attested.challenge,phoneAttestation:attested.phoneAttestation});

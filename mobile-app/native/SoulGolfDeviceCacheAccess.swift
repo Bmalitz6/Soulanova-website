@@ -12,6 +12,24 @@ import UIKit
 // Read-only authenticated cache proof transport. No course/API/download URL exists here.
 final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchecked Sendable {
  enum Failure: Error { case closed }
+ enum WatchPairingAttestationFailure: Error {
+  case developmentChallengeSignatureInvalid
+  case developmentSignerPinMissingOrUntrusted
+  case challengePayloadNonceIdentityOrExpiryMismatch
+  case secureEnclaveKeyOrCertificateLookupFailed
+  case secureEnclaveSigningFailed
+  case phoneAttestationSerializationOrFormatFailed
+  var diagnostic: (stage: String, code: String) {
+   switch self {
+   case .developmentChallengeSignatureInvalid: return ("development-challenge-signature", "development-challenge-signature-invalid")
+   case .developmentSignerPinMissingOrUntrusted: return ("development-signer-pin", "development-signer-pin-missing-or-untrusted")
+   case .challengePayloadNonceIdentityOrExpiryMismatch: return ("challenge-validation", "challenge-payload-nonce-identity-or-expiry-mismatch")
+   case .secureEnclaveKeyOrCertificateLookupFailed: return ("secure-enclave-identity-lookup", "secure-enclave-key-or-certificate-lookup-failed")
+   case .secureEnclaveSigningFailed: return ("secure-enclave-signing", "secure-enclave-signing-failed")
+   case .phoneAttestationSerializationOrFormatFailed: return ("phone-attestation-format", "phone-attestation-serialization-or-format-failed")
+   }
+  }
+ }
  private enum CloudFailure: Error { case network, denied, invalid }
  private final class CloudTransport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   private struct Challenge: Decodable { let schemaVersion, nonce, publicId, installationScope: String; let issuedAt, expiresAt: Int64 }
@@ -507,20 +525,26 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   let challengeSignerPins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(
    Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),
    environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
+  guard !challengeSignerPins.isEmpty else { throw WatchPairingAttestationFailure.developmentSignerPinMissingOrUntrusted }
   guard loadedMember == member, profile["memberScope"] as? String == member,
-        let identity, !challengeSignerPins.isEmpty, let installation = profile["installationScope"] as? String,
+        let installation = profile["installationScope"] as? String,
         let certificateSHA = profile["clientCertificateSHA256"] as? String,
-        let pair = SoulGolfPairedWatch.current(now: now),
-        exactObject(signedChallenge, keys: ["algorithm", "payloadBase64", "signatureBase64"]),
+        let pair = SoulGolfPairedWatch.current(now: now) else {
+   throw WatchPairingAttestationFailure.challengePayloadNonceIdentityOrExpiryMismatch
+  }
+  guard let identity else { throw WatchPairingAttestationFailure.secureEnclaveKeyOrCertificateLookupFailed }
+  guard exactObject(signedChallenge, keys: ["algorithm", "payloadBase64", "signatureBase64"]),
         signedChallenge["algorithm"] as? String == "ECDSA-SHA256",
         let payloadText = signedChallenge["payloadBase64"] as? String, let payload = Data(base64Encoded: payloadText),
         payload.count <= 8192, payload.base64EncodedString() == payloadText,
         let signatureText = signedChallenge["signatureBase64"] as? String, let signature = Data(base64Encoded: signatureText),
-        signature.count <= 512, signature.base64EncodedString() == signatureText,
-        SoulGolfDeviceCourseCache.verifyPinnedServerSignature(
-         .init(algorithm:"ECDSA-SHA256",payloadBase64:payloadText,signatureBase64:signatureText),
-         pins:challengeSignerPins),
-        let challenge = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
+        signature.count <= 512, signature.base64EncodedString() == signatureText else {
+   throw WatchPairingAttestationFailure.challengePayloadNonceIdentityOrExpiryMismatch
+  }
+  guard SoulGolfDeviceCourseCache.verifyPinnedServerSignature(
+   .init(algorithm:"ECDSA-SHA256",payloadBase64:payloadText,signatureBase64:signatureText),
+   pins:challengeSignerPins) else { throw WatchPairingAttestationFailure.developmentChallengeSignatureInvalid }
+  guard let challenge = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
         exactObject(challenge, keys: ["schemaVersion", "challengeId", "nonceBase64", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "watchPublicKeyX963SHA256", "pairingBindingSHA256", "watchProofSHA256", "issuedAt", "expiresAt"]),
         challenge["schemaVersion"] as? String == "soulgolf.watch-pair-enrollment.challenge.v1",
         let challengeId = challenge["challengeId"] as? String, challengeId.range(of: "^[A-Za-z0-9_-]{16,120}$", options: .regularExpression) != nil,
@@ -536,7 +560,9 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         challenge["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
         let proofBytes = Data(base64Encoded: pair.watchProofPayloadBase64),
         let proofSignature = Data(base64Encoded: pair.watchProofSignatureBase64),
-        challenge["watchProofSHA256"] as? String == hash(proofBytes + proofSignature) else { throw Failure.closed }
+        challenge["watchProofSHA256"] as? String == hash(proofBytes + proofSignature) else {
+   throw WatchPairingAttestationFailure.challengePayloadNonceIdentityOrExpiryMismatch
+  }
   let attestation: [String: Any] = [
    "schemaVersion": "soulgolf.watch-pair-enrollment-attestation.v1",
    "challengeId": challengeId, "nonceSHA256": hash(nonce), "memberScope": member,
@@ -547,18 +573,27 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    "wcSessionObservation": "activated-paired-installed-reachable", "observedAt": now, "expiresAt": expiresAt,
    "serverPersistence": false, "licensedCourseFactsIncluded": false
   ]
-  let bytes = try JSONSerialization.data(withJSONObject: attestation, options: [.sortedKeys])
-  guard bytes.count <= 16_384 else { throw Failure.closed }
+  guard JSONSerialization.isValidJSONObject(attestation),
+        let bytes = try? JSONSerialization.data(withJSONObject: attestation, options: [.sortedKeys]),
+        bytes.count <= 16_384 else { throw WatchPairingAttestationFailure.phoneAttestationSerializationOrFormatFailed }
   var cert: SecCertificate?, key: SecKey?
   guard SecIdentityCopyCertificate(identity, &cert) == errSecSuccess, let cert,
         hash(SecCertificateCopyData(cert) as Data) == certificateSHA,
         SecIdentityCopyPrivateKey(identity, &key) == errSecSuccess, let key,
         let attrs = SecKeyCopyAttributes(key) as? [String: Any],
-        attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String,
-        let signed = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, bytes as CFData, nil) as Data? else { throw Failure.closed }
+        attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else {
+   throw WatchPairingAttestationFailure.secureEnclaveKeyOrCertificateLookupFailed
+  }
+  guard let signed = SecKeyCreateSignature(key, .ecdsaSignatureMessageX962SHA256, bytes as CFData, nil) as Data?,
+        !signed.isEmpty, signed.count <= 512 else { throw WatchPairingAttestationFailure.secureEnclaveSigningFailed }
+  guard let attestationPayload = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+        exactObject(attestationPayload, keys: ["schemaVersion", "challengeId", "nonceSHA256", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "watchPublicKeyX963Base64", "watchPublicKeyX963SHA256", "pairingBindingSHA256", "watchProof", "wcSessionObservation", "observedAt", "expiresAt", "serverPersistence", "licensedCourseFactsIncluded"]),
+        let roundTrip = try? JSONSerialization.data(withJSONObject: attestationPayload, options: [.sortedKeys]), roundTrip == bytes else {
+   throw WatchPairingAttestationFailure.phoneAttestationSerializationOrFormatFailed
+  }
   guard let current = SoulGolfPairedWatch.current(), current.pairingBindingSHA256 == pair.pairingBindingSHA256,
-        current.watchInstallation == pair.watchInstallation else { throw Failure.closed }
-  return ["algorithm": "ECDSA-SHA256", "payloadBase64": bytes.base64EncodedString(), "signatureBase64": signed.base64EncodedString()]
+        current.watchInstallation == pair.watchInstallation else { throw WatchPairingAttestationFailure.challengePayloadNonceIdentityOrExpiryMismatch }
+  return ["status":"signed", "algorithm": "ECDSA-SHA256", "payloadBase64": bytes.base64EncodedString(), "signatureBase64": signed.base64EncodedString()]
  }
  private func exactObject(_ value: [String: Any], keys: [String]) -> Bool { Set(value.keys) == Set(keys) }
  func clear() {

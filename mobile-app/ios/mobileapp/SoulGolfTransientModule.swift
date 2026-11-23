@@ -130,12 +130,16 @@ final class SoulGolfTransientModule: NSObject {
               let ownerUUID=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
               let member=config["memberId"] as? String,member==ownerUUID,
               let challenge=config["signedChallenge"] as? [String:Any] else{
-            reject("GOLF_WATCH_PAIRING_CLOSED","Verified owner Watch enrollment unavailable.",nil);return
+            resolve(["status":"diagnostic","stage":"native-context","code":"native-attestation-context-unavailable"]);return
         }
         do { resolve(try deviceCache.createWatchPairingAttestation(member:member,signedChallenge:challenge)) }
-        catch { reject("GOLF_WATCH_PAIRING_CLOSED","Watch pairing, enrolled identity or challenge verification failed.",nil) }
+        catch let error as SoulGolfDeviceCacheAccess.WatchPairingAttestationFailure {
+            let diagnostic=error.diagnostic
+            resolve(["status":"diagnostic","stage":diagnostic.stage,"code":diagnostic.code])
+        }
+        catch { resolve(["status":"diagnostic","stage":"native-execution","code":"native-attestation-execution-failed"]) }
         #else
-        reject("GOLF_WATCH_PAIRING_CLOSED","Owner-field Development Watch enrollment is unavailable.",nil)
+        resolve(["status":"diagnostic","stage":"native-context","code":"native-attestation-context-unavailable"])
         #endif
     }
     @objc func deviceCacheSendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
