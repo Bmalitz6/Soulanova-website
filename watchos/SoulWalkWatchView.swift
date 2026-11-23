@@ -600,7 +600,7 @@ struct SoulWalkWatchView: View {
                         diagnosticRow("Last activation callback", "\(golf.lastActivationCallbackState) at \(diagnosticTime(golf.lastActivationCallbackAt)) · error code: \(golf.lastActivationCallbackErrorCode.map { String($0) } ?? "none")")
                         diagnosticRow("Last ping received", diagnosticTime(golf.lastPingReceivedAt))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: "Last ping reply").font(.caption.weight(.semibold))
+                            Text("Last reply sent").font(.caption.weight(.semibold))
                             Text(golf.lastPingReplySentAt.map { "\(diagnosticTime($0)) · \(golf.lastPingReplyOutcome) · handed to WatchConnectivity" } ?? "No reply callback invoked this session")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)

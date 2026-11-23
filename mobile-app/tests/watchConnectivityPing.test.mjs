@@ -134,10 +134,10 @@ test('Watch Connection and Source screen shows live callbacks in a scrollable ow
   const watch = read('watchos/SoulWalkWatchView.swift');
   const screen = watch.slice(watch.indexOf('.sheet(isPresented: $showingGolfDetails)'),watch.indexOf('private var walkingScreen'));
   assert.match(screen,/ScrollView\s*\{\s*VStack/);
-  for (const label of ['WCSession activation','Watch app foreground','iPhone reachability','Last activation callback','Last ping received','Last ping reply','Last native error']) {
+  for (const label of ['WCSession activation','Watch app foreground','iPhone reachability','Last activation callback','Last ping received','Last reply sent','Last native error']) {
     assert.ok(screen.includes(label), `missing Watch diagnostic row: ${label}`);
   }
-  assert.match(screen,/Text\(verbatim: "Last ping reply"\)[\s\S]*?lastPingReplySentAt/);
+  assert.match(screen,/Text\("Last reply sent"\)[\s\S]*?lastPingReplySentAt/);
   assert.match(screen,/#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST[\s\S]*?WatchConnectivity diagnostics/);
   assert.match(watch,/private func diagnosticTime\(_ timestamp: Int64\?\)/);
   assert.doesNotMatch(screen,/lineLimit\(3\)/);
