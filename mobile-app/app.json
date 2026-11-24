@@ -92,6 +92,14 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Soulanova accesses a photo only when you choose it for a local SoulFuel meal review.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-notifications",
         {
           "enableRemoteNotifications": false,

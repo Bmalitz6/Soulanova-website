@@ -14,7 +14,7 @@ export function calculateDiaryTotals(entries: readonly LocalDiarySyncEntry[], da
   const totals: Record<TrackedNutrients, number> = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, water: 0 };
   const counts: Record<TrackedNutrients, number> = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, water: 0 };
   for (const entry of entries) {
-    if (entry.day !== day || !['verified', 'provider-reported', 'user-supplied', 'incomplete'].includes(String(entry.nutritionStatus))) continue;
+    if (entry.day !== day || !['verified', 'provider-reported', 'user-supplied', 'member-confirmed-estimate', 'incomplete'].includes(String(entry.nutritionStatus))) continue;
     for (const key of Object.keys(totals) as TrackedNutrients[]) {
       const amount = entry[key];
       if (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0) {

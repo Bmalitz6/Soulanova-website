@@ -70,3 +70,4 @@ export function calculateFoodScore(input: FoodScoreInputs): FoodScoreResult {
 }
 
 export const FOOD_SCORE_METHOD = 'Provisional Soulanova heuristic. UK front-of-pack per-100 g sugar/saturates/salt bands inform 45 nutrition points; the EU protein claim threshold informs up to 15 points, and EU fibre thresholds inform up to 10 points. Open Food Facts NOVA group informs up to 25 processing points plus up to 5 whole-food association points. Not official Nutri-Score, medical advice, or clinically validated.';
+export const FOOD_SCORE_METHOD_ID = 'soulanova-provisional-v1';

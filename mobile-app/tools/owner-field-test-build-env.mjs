@@ -17,7 +17,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Build 36 includes the Watch scorecard retention and Stony Ford foreground
 // restoration corrections reviewed in the Session 3 handoff.
-export const OWNER_FIELD_BUILD_NUMBER = 36;
+export const OWNER_FIELD_BUILD_NUMBER = 37;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
@@ -97,7 +97,16 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     throw new Error('Owner field-test configuration must contain a valid owner UUID.');
   }
   const safeInherited = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
-  return { ...safeInherited, ...file, ...config, EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true' };
+  return {
+    ...safeInherited,
+    ...file,
+    ...config,
+    EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
+    // Exposes synthetic SoulFuel photo-review candidates only in this
+    // explicitly designated owner-field Development archive. This does not
+    // enable image recognition or invoke any provider.
+    EXPO_PUBLIC_SOULFUEL_INTERNAL_FIXTURES: 'true',
+  };
 }
 
 // Expo's EXPO_PUBLIC values must be inlined when the native Release bundle is

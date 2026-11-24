@@ -21,6 +21,10 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/soulgolf/SoulGolfBetaEntry.tsx',
     'mobile-app/soulgolf/SoulGolfBetaNavigator.tsx',
     'mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json',
+    // Approved Session 1 camera/photo-library dependency; exact version and
+    // Expo plugin/permission coverage are asserted by SoulFuel integration tests.
+    'mobile-app/package.json',
+    'mobile-app/package-lock.json',
     'mobile-app/canonical/src/components/Bag.tsx',
     'mobile-app/soulgolf/canonical/src/components/Bag.tsx',
     'mobile-app/tests/soulgolfPinnedManifest.test.mjs',

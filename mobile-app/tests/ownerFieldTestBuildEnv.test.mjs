@@ -24,6 +24,7 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID);
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF, DEV_PROJECT_REF);
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULFUEL_INTERNAL_FIXTURES, 'true');
   assert.equal(env.EXPO_PUBLIC_UNRELATED, undefined);
   assert.equal(env.EXPO_PUBLIC_OTHER_FEATURE, 'development-only');
   assert.equal(env.KEEP_EXISTING, 'yes');
@@ -62,7 +63,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 36);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 37);
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
 });
 

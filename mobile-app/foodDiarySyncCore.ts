@@ -14,7 +14,7 @@ export type LocalDiarySyncEntry = {
   sodiumMg?: number | null;
   water?: number | null;
   source?: string;
-  nutritionStatus?: 'verified' | 'provider-reported' | 'user-supplied' | 'estimated' | 'incomplete';
+  nutritionStatus?: 'verified' | 'provider-reported' | 'user-supplied' | 'estimated' | 'member-confirmed-estimate' | 'incomplete';
   sourceAttribution?: string | null;
   barcode?: string | null;
   providerRecordId?: string | null;
@@ -85,7 +85,7 @@ export function normalizeRemoteDiaryEntry(row: RemoteNutritionEntry): LocalDiary
   const date = new Date(row.consumed_at);
   const storedDay = typeof nutrients.local_day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(nutrients.local_day) ? nutrients.local_day : null;
   const day = storedDay || (Number.isFinite(date.getTime()) ? [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-') : '');
-  const nutritionStatus = ['verified', 'provider-reported', 'user-supplied', 'estimated', 'incomplete'].includes(String(nutrients.nutrition_status))
+  const nutritionStatus = ['verified', 'provider-reported', 'user-supplied', 'estimated', 'member-confirmed-estimate', 'incomplete'].includes(String(nutrients.nutrition_status))
     ? nutrients.nutrition_status as LocalDiarySyncEntry['nutritionStatus'] : 'incomplete';
   return {
     id: row.id, name: row.food_name, meal: DB_TO_MEAL[row.meal_type] || 'Snack', day,

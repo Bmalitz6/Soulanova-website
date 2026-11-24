@@ -39,6 +39,8 @@ export type FoodDataProduct = {
   per100g: FoodDataNutrients;
   perServing: FoodDataNutrients;
   provider: 'Open Food Facts' | 'USDA FoodData Central';
+  /** USDA catalog class (for example Foundation, SR Legacy, or Branded). */
+  fdcDataType?: string | null;
   providerRecordId: string | null;
   novaGroup: number | null;
   nutriScore: string | null;
@@ -222,7 +224,7 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
     barcode: gtin, name, brand,
     servingSize: servingSize ? `${servingSize}${servingUnit ? ` ${servingUnit}` : ' g'}` : servingUnit,
     ingredients, imageUrl: null,
-    per100g, perServing, provider: 'USDA FoodData Central', providerRecordId: fdcId,
+    per100g, perServing, provider: 'USDA FoodData Central', fdcDataType: textOrNull(raw.dataType), providerRecordId: fdcId,
     novaGroup: null, nutriScore: null, score,
     attribution: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov.',
     dataQuality: missing ? 'incomplete' : 'provider-reported',

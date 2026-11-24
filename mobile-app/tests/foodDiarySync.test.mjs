@@ -60,7 +60,9 @@ test('session guards prevent sync or camera sample code from claiming provider p
   assert.match(screen,/memberIdRef\.current!==ownerAtStart/);
   assert.match(screen,/Older device-only entries are preserved and are not uploaded automatically/);
   assert.match(screen,/not uploaded or analyzed in this preview/);
-  assert.match(screen,/reviewed Development database RPC is available/);
+  assert.match(screen,/Synced to your signed-in Soulanova account/);
+  assert.match(screen,/Choose from photo library/);
+  assert.doesNotMatch(screen,/recognizeMealPhoto/);
 });
 
 test('review RPC derives owner from auth.uid and revokes anonymous/public execution',()=>{
