@@ -47,6 +47,8 @@ export type FoodDataProduct = {
   score: FoodScoreResult;
   attribution: string;
   dataQuality: 'provider-reported' | 'incomplete';
+  /** Distinguishes absent USDA values from provider values this parser did not map. */
+  nutritionDataStatus?: 'available' | 'partial' | 'not-reported' | 'unmapped';
 };
 
 const emptyNutrients = (): FoodDataNutrients => ({
@@ -188,6 +190,7 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
   const gtin = textOrNull(raw.gtinUpc) || textOrNull(raw.gtinUPC) || textOrNull(raw.upcCode);
   if (expectedBarcode && !barcodeExactlyMatches(expectedBarcode, gtin)) return null;
   const nutrientItems = Array.isArray(raw.foodNutrients) ? raw.foodNutrients as NumericRecord[] : [];
+  const usableRawNutrients = nutrientItems.filter(item => numberOrNull(item?.value ?? item?.amount) !== null);
   const reportedNutrients = emptyNutrients();
   for (const [key, [number, name]] of Object.entries(FDC_NUTRIENTS)) {
     const item = nutrientItems.find(value => String(value.nutrientNumber ?? value.number) === number || value.nutrientName === name || value.name === name);
@@ -197,6 +200,7 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
     else if (key === 'caloriesKcal') reportedNutrients.caloriesKcal = amount;
     else (reportedNutrients as unknown as Record<string, number | null>)[key] = amount;
   }
+  const mappedNutrientCount = Object.values(reportedNutrients).filter(value => value !== null).length;
   const name = textOrNull(raw.description);
   if (!name) return null;
   const ingredients = textOrNull(raw.ingredients);
@@ -219,6 +223,13 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
   });
   const brand = textOrNull(raw.brandOwner) || textOrNull(raw.brandName);
   const missing = Object.values(per100g).some(value => value === null);
+  const nutritionDataStatus: NonNullable<FoodDataProduct['nutritionDataStatus']> = usableRawNutrients.length === 0
+    ? 'not-reported'
+    : mappedNutrientCount === 0
+      ? 'unmapped'
+      : mappedNutrientCount < Object.keys(reportedNutrients).length
+        ? 'partial'
+        : 'available';
   return {
     id: fdcId ? `fdc:${fdcId}` : `fdc:${name}`,
     barcode: gtin, name, brand,
@@ -227,7 +238,7 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
     per100g, perServing, provider: 'USDA FoodData Central', fdcDataType: textOrNull(raw.dataType), providerRecordId: fdcId,
     novaGroup: null, nutriScore: null, score,
     attribution: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov.',
-    dataQuality: missing ? 'incomplete' : 'provider-reported',
+    dataQuality: missing ? 'incomplete' : 'provider-reported', nutritionDataStatus,
   };
 }
 

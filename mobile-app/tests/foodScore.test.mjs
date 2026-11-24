@@ -6,7 +6,7 @@ import { calculateFoodScore, FOOD_SCORE_METHOD } from '../foodScoreEngine.ts';
 import { barcodeMatches, validateBarcodeLookupResponse } from '../openFoodFacts.ts';
 import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct } from '../foodDataCore.ts';
 import { makeScannedFoodEntry, makeScannedFoodEntryForAmount, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
-import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodCaloriesBasisLabel, foodProviderSearchWarning } from '../foodDataClientCore.ts';
+import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodCaloriesBasisLabel, foodProviderSearchWarning, foodScoreUnavailableMessage, formatNutrientValue, nutritionDataAvailabilityMessage } from '../foodDataClientCore.ts';
 
 const full = (overrides={}) => ({
   caloriesKcal100g: 200, proteinG100g: 6, carbohydrateG100g: 40, sugarsG100g: 5,
@@ -112,6 +112,34 @@ test('USDA branded nutrition is serving-scoped unless gram serving permits conve
   assert.equal(normalizeFdcFood({...raw,gtinUpc:'0000000000000'},normalizeBarcode('077975094877')),null);
 });
 
+test('branded USDA nutrition distinguishes absent values from present but unmapped fields',()=>{
+  const base={fdcId:804,dataType:'Branded',description:'Packaged cookies',gtinUpc:'0016300169255',servingSize:2,servingSizeUnit:'cookies'};
+  const missing=normalizeFdcFood({...base,foodNutrients:[]});
+  assert.equal(missing?.nutritionDataStatus,'not-reported');
+  assert.match(nutritionDataAvailabilityMessage(missing?.nutritionDataStatus),/USDA has no usable nutrient values/);
+  const parserGap=normalizeFdcFood({...base,foodNutrients:[{nutrientNumber:'9999',nutrientName:'New USDA nutrient',value:12}]});
+  assert.equal(parserGap?.nutritionDataStatus,'unmapped');
+  assert.match(nutritionDataAvailabilityMessage(parserGap?.nutritionDataStatus),/cannot interpret/);
+  const partial=normalizeFdcFood({...base,foodNutrients:[{nutrientNumber:'1008',value:140},{nutrientNumber:'1003',value:2}]});
+  assert.equal(partial?.nutritionDataStatus,'partial');
+  assert.match(nutritionDataAvailabilityMessage(partial?.nutritionDataStatus),/Some nutrient values are missing/);
+  assert.equal(partial?.perServing.caloriesKcal,140);
+  assert.equal(partial?.per100g.caloriesKcal,null);
+  assert.equal(formatNutrientValue(0,'kcal'),'0 kcal');
+  assert.equal(formatNutrientValue(null,'kcal'),'Unavailable');
+  assert.match(nutritionDataAvailabilityMessage(undefined,false)||'',/does not identify whether USDA omitted them or they could not be mapped/);
+  assert.match(nutritionDataAvailabilityMessage(undefined,true)||'',/Some nutrient values are missing/);
+});
+
+test('FoodScore unavailable explanation stays compact and never invents a score',()=>{
+  const result=calculateFoodScore(full({ingredients:null,novaGroup:null,fiberG100g:null}));
+  assert.equal(result.status,'insufficient-data');
+  const message=foodScoreUnavailableMessage(result.missing);
+  assert.match(message,/FoodScore unavailable/);
+  assert.match(message,/3 required data fields missing/);
+  assert.doesNotMatch(message,/Processing classification/);
+});
+
 test('exact product selection prefers a complete scoreable result, otherwise more reported nutrition',()=>{
   const incomplete=normalizeOffFoodProduct({code:'0077975094877',product_name:'Pretzels'},normalizeBarcode('077975094877'));
   const complete=normalizeOffFoodProduct(rawProduct(),normalizeBarcode('077975094877'));
@@ -168,13 +196,17 @@ test('product presentation keeps attribution, insufficient data and member-confi
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(screen,/FoodScore \$\{score\} out of 100/);
   assert.match(screen,/Nutrients per 100 g/); assert.match(screen,/Scan Barcode/);
-  assert.match(screen,/Insufficient data/); assert.match(screen,/product\.attribution/);
+  assert.match(screen,/FoodScore unavailable/); assert.match(screen,/product\.attribution/);
   assert.match(screen,/Save to Food Diary/); assert.match(screen,/FOOD_SCORE_METHOD/);
   assert.match(screen,/result\.status!=='found'/);
   assert.match(screen,/barcodeNotFound&&!product/);assert.match(screen,/Search by product name/);assert.match(screen,/Enter package nutrition manually/);
   assert.match(screen,/Food amount in grams/);assert.match(screen,/Calories per 100 g/);assert.match(screen,/foodCaloriesBasisLabel\(food\.perServing\.caloriesKcal,food\.per100g\.caloriesKcal/);
   assert.match(screen,/<Modal visible=\{editingEntry!==null\}/);
   assert.match(screen,/8-digit format:/);
+  assert.match(screen,/nutritionDataAvailabilityMessage/);
+  assert.match(screen,/productLookupIdentity/);
+  assert.match(screen,/setProduct\(null\);setProductLookupIdentity\(null\)/);
+  assert.match(screen,/runLatestBarcodeLookup/);
   assert.match(readFileSync(resolve('foodDataClient.ts'),'utf8'),/provider_error/);
 });
 

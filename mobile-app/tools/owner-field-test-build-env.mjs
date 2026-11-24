@@ -15,9 +15,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 38 contains the corrected SoulFuel fallback/scaling flows and the
-// Stony Ford authorized foreground restoration while preserving Build 37's baseline.
-export const OWNER_FIELD_BUILD_NUMBER = 38;
+// Build 39 adds stale-barcode response protection and USDA nutrition-status
+// messaging while preserving the approved SoulGolf and SoulFuel baseline.
+export const OWNER_FIELD_BUILD_NUMBER = 39;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {

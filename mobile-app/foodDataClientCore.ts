@@ -26,6 +26,26 @@ export function foodCaloriesBasisLabel(perServingKcal: number | null, per100gKca
   return 'Calories unavailable';
 }
 
+export function nutritionDataAvailabilityMessage(status: FoodDataProduct['nutritionDataStatus'], hasAnyReportedValues = false): string | null {
+  if (status === 'not-reported') return 'USDA has no usable nutrient values for this record. Use the package label to enter them manually.';
+  if (status === 'unmapped') return 'USDA returned nutrient fields this app cannot interpret yet. Values are withheld rather than guessed.';
+  if (status === 'partial') return 'Some nutrient values are missing from this USDA record.';
+  if (status === undefined && !hasAnyReportedValues) return 'No usable nutrient values are included in this response; the response does not identify whether USDA omitted them or they could not be mapped.';
+  if (status === undefined && hasAnyReportedValues) return 'Some nutrient values are missing from this response.';
+  return null;
+}
+
+export function foodScoreUnavailableMessage(missing: readonly string[]): string {
+  if (missing.length === 0) return 'A reliable score cannot be calculated from the available verified data.';
+  const shown = missing.slice(0, 2).join(', ');
+  const remainder = missing.length > 2 ? `, +${missing.length - 2} more` : '';
+  return `FoodScore unavailable · ${missing.length} required data ${missing.length === 1 ? 'field' : 'fields'} missing (${shown}${remainder}).`;
+}
+
+export function formatNutrientValue(value: number | null, unit: string): string {
+  return value === null ? 'Unavailable' : `${Number(value.toFixed(1)).toLocaleString()} ${unit}`;
+}
+
 export function categorizeFoodFunctionFailure(status: number, bodyStatus: unknown, errorName = ''): FoodDataFailureCategory {
   if (bodyStatus === 'not_configured') return 'not_configured';
   if (bodyStatus === 'network_error' || /fetch|network/i.test(errorName)) return 'network_error';
