@@ -4,16 +4,23 @@ import type {CloudRoundResult} from './roundSync';
 export type RoundFilter='all'|'round';
 export type RoundReadbackState='verified'|'not-read'|'mismatch';
 
-export function roundReadbackState(local:FieldRound,remote:CloudRoundResult|undefined):RoundReadbackState{
- if(!remote)return 'not-read';
+export type RoundReadbackMismatch='round-identity'|'selection'|'revision'|'status'|'score-count'|'score-facts';
+export function roundReadbackMismatch(local:FieldRound,remote:CloudRoundResult|undefined):RoundReadbackMismatch|null{
+ if(!remote)return null;
  const selection=remote.round.selection;
- if(remote.round.roundId!==local.id||selection.publicId!==local.publicId||String(selection.courseId)!==String(local.courseId)||String(selection.teeId)!==String(local.teeId))return 'mismatch';
- if(remote.round.revision<(local.serverRevision??0)||remote.round.status!==(local.completedAt?'completed':'in_progress'))return 'mismatch';
+ if(remote.round.roundId!==local.id)return 'round-identity';
+ if(selection.publicId!==local.publicId||String(selection.courseId)!==String(local.courseId)||String(selection.teeId)!==String(local.teeId))return 'selection';
+ if(remote.round.revision<(local.serverRevision??0))return 'revision';
+ if(remote.round.status!==(local.completedAt?'completed':'in_progress'))return 'status';
  const scores=new Map(remote.scores.map(score=>[score.hole,score]));
  const played=local.holes.slice(0,fieldRoundHoleCount(local)).filter(hole=>hole.strokes!==null);
- if(scores.size!==played.length)return 'mismatch';
- if(played.some(hole=>{const score=scores.get(hole.number);return !score||score.strokes!==hole.strokes||score.putts!==hole.putts||score.penalties!==hole.penalties||score.bunkerShots!==hole.bunkerShots;}))return 'mismatch';
- return 'verified';
+ if(remote.scores.length!==played.length||scores.size!==played.length)return 'score-count';
+ if(played.some(hole=>{const score=scores.get(hole.number);return !score||score.strokes!==hole.strokes||score.putts!==hole.putts||score.penalties!==hole.penalties||score.bunkerShots!==hole.bunkerShots;}))return 'score-facts';
+ return null;
+}
+export function roundReadbackState(local:FieldRound,remote:CloudRoundResult|undefined):RoundReadbackState{
+ if(!remote)return 'not-read';
+ return roundReadbackMismatch(local,remote)===null?'verified':'mismatch';
 }
 
 function complete(round:FieldRound){return !!round.completedAt&&round.holes.slice(0,fieldRoundHoleCount(round)).every(hole=>hole.strokes!==null);}
@@ -29,6 +36,6 @@ export function roundHistoryStatistics(rounds:readonly FieldRound[],filter:Round
 }
 
 export function roundScorecardFacts(round:FieldRound){
- const totals=fieldRoundTotals(round),count=fieldRoundHoleCount(round),holes=round.holes.slice(0,count),allPar=holes.every(hole=>hole.par!==null),allStrokes=holes.every(hole=>hole.strokes!==null),allPutts=holes.every(hole=>hole.putts!==null);
- return {count,totals,relativeToPar:allPar&&allStrokes?totals.relativeToPar:null,complete:complete(round),readyToComplete:!round.completedAt&&allStrokes,puttsTotal:allPutts?totals.putts:null};
+ const totals=fieldRoundTotals(round),count=fieldRoundHoleCount(round),holes=round.holes.slice(0,count),played=holes.filter(hole=>hole.strokes!==null),allPar=holes.every(hole=>hole.par!==null),allStrokes=holes.every(hole=>hole.strokes!==null),allPlayedPutts=played.length>0&&played.every(hole=>hole.putts!==null);
+ return {count,totals,relativeToPar:allPar&&allStrokes?totals.relativeToPar:null,complete:complete(round),readyToComplete:!round.completedAt&&allStrokes,puttsTotal:allPlayedPutts?totals.putts:null,puttsRecordedHoles:played.filter(hole=>hole.putts!==null).length,puttsMissingHoles:played.filter(hole=>hole.putts===null).map(hole=>hole.number)};
 }

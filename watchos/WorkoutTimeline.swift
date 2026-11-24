@@ -146,7 +146,7 @@ enum GolfLicensedScorecardV2 {
         let courseId, courseName, teeId, teeName, holeId, distanceUnit: String
         let holeNumber, par: Int
         let scorecardDistance: Double
-        let sourceFetchedAt, sourceExpiresAt, accessValidUntil, issuedAt, expiresAt: Int64
+        let sourceFetchedAt, sourceExpiresAt, accessValidUntil, pairValidUntil, roundValidUntil, entitlementAccessUntil, issuedAt, expiresAt: Int64
         let holes: [RoundHole]
         let providerName, disclosure: String
     }
@@ -181,8 +181,10 @@ enum GolfLicensedScorecardV2 {
     }
     struct RoundContext {
         let now, afterSequence, pairGeneration, pairRevision, roundRevision, afterPairRevision, afterRoundRevision: Int64
+        let entitlementRevision, providerUpdateRevision: Int64
+        let sourceExpiresAt, accessValidUntil, pairValidUntil, roundValidUntil, entitlementAccessUntil, expiresAt: Int64
         let memberScope, phoneInstallationScope, watchInstallationScope, pairingBindingSHA256, roundId: String
-        let courseId, teeId: String
+        let courseId, teeId, holesSnapshotSHA256, sourcePermissionSHA256, sourceAcquisitionSHA256, sourceNormalizedSHA256: String
         let seenDigests: Set<String>
     }
     private static func canonicalID(_ raw: Any?) -> String? {
@@ -194,6 +196,13 @@ enum GolfLicensedScorecardV2 {
               value.doubleValue.isFinite, value.doubleValue.rounded(.towardZero) == value.doubleValue,
               value.doubleValue >= 0, value.doubleValue <= 9_007_199_254_740_991 else { return nil }
         return "N\(value.stringValue)"
+    }
+    private static func identifierText(_ raw: Any?) -> String? {
+        if let value = raw as? String { return bounded(value, max: 150) }
+        guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+              value.doubleValue.isFinite, value.doubleValue.rounded(.towardZero) == value.doubleValue,
+              value.doubleValue >= 0, value.doubleValue <= 9_007_199_254_740_991 else { return nil }
+        return value.stringValue
     }
     static func round18SnapshotSHA256(_ holes: [[String: Any]]) -> String? {
         guard holes.count == 18 else { return nil }
@@ -214,8 +223,9 @@ enum GolfLicensedScorecardV2 {
 
     /// Verifies a signed all-holes permission. Assets are rejected until separately
     /// authorized; no image bytes or references are accepted by this scorecard path.
-    static func decodeRound18(_ envelope: [String: Any], certificateDER: Data, pinnedCertificateSHA256: String, context c: RoundContext) -> Snapshot? {
-        let keys = ["schemaVersion", "deliveryMode", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "holes", "holesSnapshotSHA256", "attribution", "assetReferences", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]
+    static func decodeRound18(_ envelope: [String: Any], transportContext: [String: Any], certificateDER: Data, pinnedCertificateSHA256: String, context c: RoundContext) -> Snapshot? {
+        let keys = ["schemaVersion", "deliveryMode", "challengeId", "challengePayloadSHA256", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "holes", "holesSnapshotSHA256", "attribution", "attributionSHA256", "assetReferences", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "challengeExpiresAt", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]
+        let contextKeys = ["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "sequence", "holesSnapshotSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "entitlementRevision", "providerUpdateRevision", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "expiresAt"]
         guard exact(envelope, ["algorithm", "payloadBase64", "signatureBase64"]),
               envelope["algorithm"] as? String == "ECDSA-SHA256",
               let encoded = envelope["payloadBase64"] as? String, encoded.utf8.count <= 65_536,
@@ -227,7 +237,10 @@ enum GolfLicensedScorecardV2 {
               let key = SecCertificateCopyKey(certificate),
               SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
               let p = try? JSONSerialization.jsonObject(with: payload) as? [String: Any], exact(p, keys),
+              exact(transportContext, contextKeys),
               p["schemaVersion"] as? String == "soulgolf.scorecard-watch.v2", p["deliveryMode"] as? String == "round18-scorecard",
+              let challengeId = bounded(p["challengeId"], max: 120), challengeId.range(of: "^[A-Za-z0-9_-]{16,120}$", options: .regularExpression) != nil,
+              let challengeHash = p["challengePayloadSHA256"] as? String, sha(challengeHash),
               let member = bounded(p["memberScope"], max: 150), member == c.memberScope,
               let phone = bounded(p["phoneInstallationScope"], max: 150), phone == c.phoneInstallationScope,
               let certificateHash = p["phoneCertificateSHA256"] as? String, sha(certificateHash),
@@ -236,13 +249,13 @@ enum GolfLicensedScorecardV2 {
               let round = bounded(p["roundId"], max: 150), round == c.roundId,
               let generation = integer(p["pairGeneration"]), generation > 0, generation == c.pairGeneration,
               let pairRevision = integer(p["pairRevision"]), pairRevision > 0, pairRevision == c.pairRevision, pairRevision >= c.afterPairRevision,
-              let roundRevision = integer(p["roundRevision"]), roundRevision > 0, roundRevision == c.roundRevision, roundRevision >= c.afterRoundRevision,
+              let roundRevision = integer(p["roundRevision"]), roundRevision == c.roundRevision, roundRevision >= c.afterRoundRevision,
               let sequence = integer(p["sequence"]), sequence > c.afterSequence,
               let course = p["course"] as? [String: Any], exact(course, ["id", "name"]),
-              let courseId = bounded(course["id"], max: 150), courseId == c.courseId,
+              let courseId = identifierText(course["id"]), courseId == c.courseId,
               let courseName = bounded(course["name"], max: 150),
               let tee = p["tee"] as? [String: Any], exact(tee, ["id", "name"]),
-              let teeId = bounded(tee["id"], max: 150), teeId == c.teeId,
+              let teeId = identifierText(tee["id"]), teeId == c.teeId,
               let teeName = bounded(tee["name"], max: 150),
               let rawHoles = p["holes"] as? [[String: Any]],
               let actualDigest = round18SnapshotSHA256(rawHoles),
@@ -250,17 +263,47 @@ enum GolfLicensedScorecardV2 {
               let expectedAttribution = p["attribution"] as? [String: Any], exact(expectedAttribution, ["providerName", "disclosure"]),
               let provider = bounded(expectedAttribution["providerName"], max: 120),
               let disclosure = bounded(expectedAttribution["disclosure"], max: 500),
+              let attributionHash = p["attributionSHA256"] as? String, sha(attributionHash),
+              let attributionBytes = try? JSONSerialization.data(withJSONObject: expectedAttribution, options: [.sortedKeys]), digest(attributionBytes) == attributionHash,
               let assets = p["assetReferences"] as? [Any], assets.isEmpty,
               p["allowedFields"] as? [String] == round18Fields,
               p["watchPersistence"] as? Bool == false, p["serverPersistence"] as? Bool == false,
               integer(p["providerRequests"]) == 0, integer(p["paidRequestsAuthorized"]) == 0,
               ["sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256"].allSatisfy({ sha(p[$0] as? String ?? "") }),
-              let fetched = integer(p["sourceFetchedAt"]), let sourceExpiry = integer(p["sourceExpiresAt"]),
-              let accessExpiry = integer(p["accessValidUntil"]), let entitlementRevision = integer(p["entitlementRevision"]), entitlementRevision >= 0,
+              let fetched = integer(p["sourceFetchedAt"]), let issued = integer(p["issuedAt"]),
+              let sourceExpiry = integer(p["sourceExpiresAt"]),
+              let accessExpiry = integer(p["accessValidUntil"]), let pairExpiry = integer(p["pairValidUntil"]),
+              let roundExpiry = integer(p["roundValidUntil"]), let entitlementExpiry = integer(p["entitlementAccessUntil"]),
+              let challengeExpiry = integer(p["challengeExpiresAt"]), challengeExpiry > issued,
+              let entitlementRevision = integer(p["entitlementRevision"]), entitlementRevision > 0, entitlementRevision == c.entitlementRevision,
               let providerRevision = integer(p["providerUpdateRevision"]), providerRevision >= 0,
-              let issued = integer(p["issuedAt"]), issued <= c.now + 5_000,
-              let expiry = integer(p["expiresAt"]), fetched <= issued, sourceExpiry > c.now, accessExpiry > c.now,
-              expiry > c.now, expiry <= sourceExpiry, expiry <= accessExpiry,
+              issued <= c.now + 5_000,
+              let expiry = integer(p["expiresAt"]), fetched <= issued, sourceExpiry == c.sourceExpiresAt, accessExpiry == c.accessValidUntil,
+              pairExpiry == c.pairValidUntil, roundExpiry == c.roundValidUntil, entitlementExpiry == c.entitlementAccessUntil,
+              expiry == c.expiresAt, expiry == min(sourceExpiry, accessExpiry, pairExpiry, roundExpiry, entitlementExpiry),
+              sourceExpiry > c.now, accessExpiry > c.now, pairExpiry > c.now, roundExpiry > c.now, entitlementExpiry > c.now, expiry > c.now,
+              providerRevision == c.providerUpdateRevision,
+              p["memberScope"] as? String == transportContext["memberScope"] as? String,
+              p["phoneInstallationScope"] as? String == transportContext["phoneInstallationScope"] as? String,
+              p["watchInstallationScope"] as? String == transportContext["watchInstallationScope"] as? String,
+              p["pairingBindingSHA256"] as? String == transportContext["pairingBindingSHA256"] as? String,
+              integer(p["pairGeneration"]) == integer(transportContext["pairGeneration"]),
+              integer(p["pairRevision"]) == integer(transportContext["pairRevision"]),
+              p["roundId"] as? String == transportContext["roundId"] as? String,
+              integer(p["roundRevision"]) == integer(transportContext["roundRevision"]),
+              integer(p["sequence"]) == integer(transportContext["sequence"]),
+              (course["id"] as? String ?? "\((course["id"] as? NSNumber)?.stringValue ?? "")") == (transportContext["courseId"] as? String),
+              (tee["id"] as? String ?? "\((tee["id"] as? NSNumber)?.stringValue ?? "")") == (transportContext["teeId"] as? String),
+              expectedDigest == (transportContext["holesSnapshotSHA256"] as? String),
+              ["sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256"].allSatisfy({ p[$0] as? String == transportContext[$0] as? String }),
+              integer(p["entitlementRevision"]) == integer(transportContext["entitlementRevision"]),
+              integer(p["providerUpdateRevision"]) == integer(transportContext["providerUpdateRevision"]),
+              integer(p["sourceExpiresAt"]) == integer(transportContext["sourceExpiresAt"]),
+              integer(p["accessValidUntil"]) == integer(transportContext["accessValidUntil"]),
+              integer(p["pairValidUntil"]) == integer(transportContext["pairValidUntil"]),
+              integer(p["roundValidUntil"]) == integer(transportContext["roundValidUntil"]),
+              integer(p["entitlementAccessUntil"]) == integer(transportContext["entitlementAccessUntil"]),
+              integer(p["expiresAt"]) == integer(transportContext["expiresAt"]),
               !c.seenDigests.contains(digest(payload)) else { return nil }
         let holes = rawHoles.compactMap { row -> RoundHole? in
             guard let id = canonicalID(row["id"]), let number = integer(row["number"]),
@@ -277,6 +320,7 @@ enum GolfLicensedScorecardV2 {
             courseName: courseName, teeId: teeId, teeName: teeName, holeId: first.id,
             distanceUnit: first.distanceUnit, holeNumber: 1, par: first.par, scorecardDistance: first.scorecardDistance,
             sourceFetchedAt: fetched, sourceExpiresAt: sourceExpiry, accessValidUntil: accessExpiry,
+            pairValidUntil: pairExpiry, roundValidUntil: roundExpiry, entitlementAccessUntil: entitlementExpiry,
             issuedAt: issued, expiresAt: expiry, holes: holes, providerName: provider, disclosure: disclosure)
     }
 
@@ -335,6 +379,7 @@ enum GolfLicensedScorecardV2 {
             courseId: courseId, courseName: courseName, teeId: teeId, teeName: teeName, holeId: holeId,
             distanceUnit: unit, holeNumber: Int(numberRaw), par: Int(parRaw), scorecardDistance: distance,
             sourceFetchedAt: fetched, sourceExpiresAt: sourceExpiry, accessValidUntil: accessExpiry,
+            pairValidUntil: expiry, roundValidUntil: expiry, entitlementAccessUntil: expiry,
             issuedAt: issued, expiresAt: expiry, holes: [decodedHole], providerName: "", disclosure: "")
     }
 }

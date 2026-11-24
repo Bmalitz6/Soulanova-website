@@ -54,6 +54,23 @@ test('statistics include completed rounds only and keep 9/18 averages separate',
  assert.equal(roundHistoryStatistics([full,nine],'round',nine.id).roundsCompleted,1);
 });
 
+test('partial-round summaries total putts from played holes and preserve unknown versus zero',()=>{
+ const {roundScorecardFacts}=load(),complete=completeRound({count:18,base:4,offset:6});
+ const partial={...complete,completedAt:null,holes:complete.holes.map((hole,index)=>index<10?hole:{...hole,strokes:null,putts:null})};
+ const facts=roundScorecardFacts(partial);assert.equal(facts.totals.played,10);assert.equal(facts.totals.putts,20);assert.equal(facts.puttsTotal,20);
+ const missing={...partial,holes:partial.holes.map((hole,index)=>index===4?{...hole,putts:null}:hole)};
+ assert.equal(roundScorecardFacts(missing).puttsTotal,null);assert.deepEqual(roundScorecardFacts(missing).puttsMissingHoles,[5]);
+ const zero={...partial,holes:partial.holes.map((hole,index)=>index===0?{...hole,putts:0}:hole)};
+ assert.equal(roundScorecardFacts(zero).puttsTotal,18);
+});
+
+test('readback mismatch classifier identifies score-count disagreement without changing local scores',()=>{
+ const {roundReadbackMismatch}=load(),local=completeRound({offset:7});
+ const remote={round:{roundId:local.id,selection:{publicId:local.publicId,courseId:String(local.courseId),teeId:String(local.teeId)},revision:1,status:'completed'},scores:local.holes.slice(0,9).map(hole=>({hole:hole.number,strokes:hole.strokes,putts:hole.putts,penalties:hole.penalties,bunkerShots:hole.bunkerShots}))};
+ assert.equal(roundReadbackMismatch(local,remote),'score-count');assert.equal(local.holes.filter(hole=>hole.strokes!==null).length,18);
+ assert.equal(roundReadbackMismatch(local,{...remote,scores:[...local.holes.map(hole=>({hole:hole.number,strokes:hole.strokes,putts:hole.putts,penalties:hole.penalties,bunkerShots:hole.bunkerShots})),remote.scores[0]]}),'score-count');
+});
+
 test('statistics suppress unverified GIR and score-to-par facts',()=>{
  const {roundHistoryStatistics,roundScorecardFacts}=load(),round=completeRound({offset:4}),unknown={...round,pars:Array(18).fill(null),holes:round.holes.map(hole=>({...hole,par:null}))};
  assert.equal(roundHistoryStatistics([unknown]).girRate,null);assert.equal(roundHistoryStatistics([unknown]).girOpportunities,0);assert.equal(roundScorecardFacts(unknown).relativeToPar,null);

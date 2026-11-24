@@ -30,6 +30,21 @@ enum SoulGolfWatchInstallation {
     /// Read-only stable recipient binding. Unlike signingKey(), this never creates
     /// an identity: scorecard reception fails closed if the paired key is missing.
     static func pairingBindingSHA256() -> String? {
+        guard let scope = existingScope() else { return nil }
+        return pairingBindingSHA256(watchInstallationScope: scope)
+    }
+    /// Read-only lookup used by signed licensed receivers. It must never create a
+    /// replacement identity as a side effect of receiving a message.
+    static func existingScope() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: "installation", kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data, let value = String(data: data, encoding: .utf8),
+              value.range(of: "^watch-[a-f0-9-]{36}$", options: .regularExpression) != nil else { return nil }
+        return value
+    }
+    static func pairingBindingSHA256(watchInstallationScope scope: String) -> String? {
         let query: [String: Any] = [kSecClass as String: kSecClassKey, kSecAttrApplicationTag as String: signingTag,
             kSecAttrKeyType as String: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeyClass as String: kSecAttrKeyClassPrivate,
             kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
@@ -39,7 +54,6 @@ enum SoulGolfWatchInstallation {
         let privateKey = unsafeBitCast(item, to: SecKey.self)
         guard let publicKey = SecKeyCopyPublicKey(privateKey),
               let point = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
-              let scope = scope(),
               let commit = Bundle.main.object(forInfoDictionaryKey: "SoulGolfNativeReceiverIntegrationCommit") as? String else { return nil }
         return GolfScorecardV2Snapshot.pairingBindingSHA256(watchInstallationScope: scope,
             receiverNativeIntegrationCommit: commit, publicKeyX963: point)

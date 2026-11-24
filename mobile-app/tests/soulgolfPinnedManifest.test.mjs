@@ -47,6 +47,9 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/tests/realGeometryVerification.test.mjs',
     'watchos/SoulWalkWatchView.swift',
     'watchos/SoulWalkWatchConnectivity.swift',
+    // Session 3 additive, default-off V2 round18 receiver and its signed schema verifier.
+    'watchos/WorkoutTimeline.swift',
+    'watchos/SoulGolfWatchInstallation.swift',
   ]);
   for(const item of [...m.packageFiles,...m.testArtifacts]){
     if(allowedDevelopmentChanges.has(item.path)) continue;

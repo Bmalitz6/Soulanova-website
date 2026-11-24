@@ -581,6 +581,79 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return true
     }
 
+    /// Sender-side preflight for Session 5's additive signed 18-hole permission.
+    /// The Watch repeats all signature, recipient, source, snapshot and expiry
+    /// checks independently before displaying any course facts.
+    private func verifyLicensedScorecardRound18(_ envelope: [String: Any], context: [String: Any], owner: String, pair: SoulGolfPairedWatch.Pair) -> Bool {
+        let keys = ["schemaVersion", "deliveryMode", "challengeId", "challengePayloadSHA256", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "holes", "holesSnapshotSHA256", "attribution", "attributionSHA256", "assetReferences", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "challengeExpiresAt", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]
+        let allowed = ["course.id", "course.name", "tee.id", "tee.name", "holes[].id", "holes[].number", "holes[].par", "holes[].scorecardDistance", "holes[].distanceUnit", "attribution.providerName", "attribution.disclosure", "assetReferences"]
+        let contextKeys = ["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "sequence", "holesSnapshotSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "entitlementRevision", "providerUpdateRevision", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "expiresAt"]
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        func int(_ raw: Any?) -> Int64? {
+            guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue.isFinite,
+                  number.doubleValue.rounded(.towardZero) == number.doubleValue, number.doubleValue >= 0,
+                  number.doubleValue <= 9_007_199_254_740_991 else { return nil }
+            return number.int64Value
+        }
+        func id(_ raw: Any?) -> String? {
+            if let text = raw as? String, !text.isEmpty, text.utf8.count <= 150 { return text }
+            if let value = int(raw) { return String(value) }
+            return nil
+        }
+        let ctx = context
+        guard Set(envelope.keys) == Set(["algorithm", "payloadBase64", "signatureBase64"]), envelope["algorithm"] as? String == "ECDSA-SHA256",
+              let payloadText = envelope["payloadBase64"] as? String, payloadText.utf8.count <= 65_536,
+              let payload = Data(base64Encoded: payloadText), !payload.isEmpty, payload.count <= 32_768, payload.base64EncodedString() == payloadText,
+              let signatureText = envelope["signatureBase64"] as? String, signatureText.utf8.count <= 512,
+              let signature = Data(base64Encoded: signatureText), !signature.isEmpty, signature.base64EncodedString() == signatureText,
+              let derText = Bundle.main.object(forInfoDictionaryKey: "SoulGolfScorecardWatchV2CADERBase64") as? String,
+              let der = Data(base64Encoded: derText), der.base64EncodedString() == derText,
+              let pin = Bundle.main.object(forInfoDictionaryKey: "SoulGolfScorecardWatchV2CASHA256") as? String,
+              SHA256.hash(data: der).map({ String(format: "%02x", $0) }).joined() == pin,
+              let cert = SecCertificateCreateWithData(nil, der as CFData), let key = SecCertificateCopyKey(cert),
+              SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
+              let value = try? JSONSerialization.jsonObject(with: payload) as? [String: Any], Set(value.keys) == Set(keys),
+              value["schemaVersion"] as? String == "soulgolf.scorecard-watch.v2", value["deliveryMode"] as? String == "round18-scorecard",
+              Set(ctx.keys) == Set(contextKeys),
+              value["memberScope"] as? String == owner, value["memberScope"] as? String == ctx["memberScope"] as? String,
+              value["phoneInstallationScope"] as? String == ctx["phoneInstallationScope"] as? String,
+              value["watchInstallationScope"] as? String == pair.watchInstallation,
+              value["watchInstallationScope"] as? String == ctx["watchInstallationScope"] as? String,
+              value["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
+              value["pairingBindingSHA256"] as? String == ctx["pairingBindingSHA256"] as? String,
+              value["roundId"] as? String == ctx["roundId"] as? String,
+              pair.roundId == nil || value["roundId"] as? String == pair.roundId,
+              int(value["pairGeneration"]) == int(ctx["pairGeneration"]), int(value["pairRevision"]) == int(ctx["pairRevision"]),
+              int(value["roundRevision"]) == int(ctx["roundRevision"]), int(value["sequence"]) == int(ctx["sequence"]),
+              let course = value["course"] as? [String: Any], Set(course.keys) == Set(["id", "name"]), id(course["id"]) == ctx["courseId"] as? String,
+              let tee = value["tee"] as? [String: Any], Set(tee.keys) == Set(["id", "name"]), id(tee["id"]) == ctx["teeId"] as? String,
+              let holes = value["holes"] as? [[String: Any]], holes.count == 18,
+              let attribution = value["attribution"] as? [String: Any], Set(attribution.keys) == Set(["providerName", "disclosure"]),
+              let assets = value["assetReferences"] as? [Any], assets.isEmpty,
+              value["allowedFields"] as? [String] == allowed, value["watchPersistence"] as? Bool == false,
+              value["serverPersistence"] as? Bool == false, int(value["providerRequests"]) == 0, int(value["paidRequestsAuthorized"]) == 0,
+              ["challengePayloadSHA256", "phoneCertificateSHA256", "pairingBindingSHA256", "holesSnapshotSHA256", "attributionSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256"].allSatisfy({ (value[$0] as? String)?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }),
+              ["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "roundId", "courseId", "teeId", "holesSnapshotSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256"].allSatisfy({ value[$0] as? String == ctx[$0] as? String || ["courseId", "teeId"].contains($0) }),
+              ["sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "expiresAt", "entitlementRevision", "providerUpdateRevision"].allSatisfy({ int(value[$0]) == int(ctx[$0]) }),
+              let issued = int(value["issuedAt"]), let fetched = int(value["sourceFetchedAt"]),
+              let challengeExpiry = int(value["challengeExpiresAt"]), challengeExpiry > issued, fetched <= issued, issued <= now + 5_000,
+              let sourceExpiry = int(value["sourceExpiresAt"]), let accessExpiry = int(value["accessValidUntil"]),
+              let pairExpiry = int(value["pairValidUntil"]), let roundExpiry = int(value["roundValidUntil"]),
+              let entitlementExpiry = int(value["entitlementAccessUntil"]), let expiry = int(value["expiresAt"]),
+              min(sourceExpiry, accessExpiry, pairExpiry, roundExpiry, entitlementExpiry) == expiry,
+              [sourceExpiry, accessExpiry, pairExpiry, roundExpiry, entitlementExpiry, expiry].allSatisfy({ $0 > now }),
+              let currentPair = SoulGolfPairedWatch.current(), currentPair.pairingBindingSHA256 == pair.pairingBindingSHA256 else { return false }
+        for number in 0..<18 {
+            guard let hole = holes[number] as? [String: Any], Set(hole.keys) == Set(["id", "number", "par", "scorecardDistance", "distanceUnit"]),
+                  int(hole["number"]) == Int64(number + 1), let par = int(hole["par"]), (3...6).contains(par),
+                  let distance = hole["scorecardDistance"] as? NSNumber, distance.doubleValue.isFinite,
+                  distance.doubleValue > 0, distance.doubleValue <= 1_000,
+                  ["yd", "m"].contains(hole["distanceUnit"] as? String ?? "") else { return false }
+        }
+        guard let serialized = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), serialized.count <= 32_768 else { return false }
+        return true
+    }
+
     @objc(sendLicensedGolfScorecardV2:resolver:rejecter:)
     func sendLicensedGolfScorecardV2(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if SOULGOLF_OWNER_FIELD_TEST
@@ -593,7 +666,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               Int64(Date().timeIntervalSince1970 * 1000) - pair.verifiedAt <= 120_000,
               let type = payload["type"] as? String, type == "soulgolf.scorecard-watch.v2",
               payload["schemaVersion"] as? Int == 2,
-              let action = payload["action"] as? String, ["upsert", "clear"].contains(action) else {
+              let action = payload["action"] as? String, ["upsert", "upsertRound18", "clear"].contains(action) else {
             resolve(["accepted": false, "reason": "licensed-watch-v2-disabled-or-unavailable"]); return
         }
         if action == "upsert" {
@@ -609,6 +682,14 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                   verifyLicensedScorecardV2(envelope, context: context, owner: owner, pair: pair),
                   let bytesCheck = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), bytesCheck.count <= 32_768 else {
                 resolve(["accepted": false, "reason": "licensed-scorecard-context-invalid"]); return
+            }
+        } else if action == "upsertRound18" {
+            guard Set(payload.keys) == Set(["type", "schemaVersion", "action", "signedPermission", "context"]),
+                  let context = payload["context"] as? [String: Any],
+                  let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+                  let envelope = payload["signedPermission"] as? [String: Any],
+                  verifyLicensedScorecardRound18(envelope, context: context, owner: owner, pair: pair) else {
+                resolve(["accepted": false, "reason": "licensed-round18-context-invalid"]); return
             }
         } else {
             guard Set(payload.keys) == Set(["type", "schemaVersion", "action", "sourceClass", "memberScope", "roundId", "sequence", "issuedAt", "pairingBindingSHA256", "watchInstallationScope", "reason"]),
