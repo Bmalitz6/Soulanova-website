@@ -794,40 +794,93 @@ struct GolfScorecardV2WatchCard: View {
 
 /// Full 18-hole preview assembled only from the existing synthetic fixture messages.
 /// The receiver keeps these rows in memory and never treats them as provider data.
+private enum GolfSyntheticPalette {
+    static let green = Color(red: 18/255, green: 61/255, blue: 50/255)
+    static let gold = Color(red: 197/255, green: 165/255, blue: 104/255)
+    static let ivory = Color(red: 248/255, green: 245/255, blue: 237/255)
+}
+
 struct GolfSyntheticScorecardV2WatchCard: View {
     let snapshots: [GolfScorecardV2Snapshot]
     let status: String
     let onSoulWalk: () -> Void
-    private var first: GolfScorecardV2Snapshot? { snapshots.first }
+    @State private var selectedHole = 1
+    @State private var strokes: [Int: Int] = [:]
+    @State private var putts: [Int: Int] = [:]
+    @State private var penalties: [Int: Int] = [:]
+    @State private var finished = false
+    private var rows: [GolfScorecardV2Snapshot] { snapshots.sorted { $0.holeNumber < $1.holeNumber } }
+    private var current: GolfScorecardV2Snapshot? { rows.first { $0.holeNumber == selectedHole } }
+    private var totalStrokes: Int { strokes.values.reduce(0, +) }
+    private var relativeToPar: Int? {
+        let scored = rows.filter { (strokes[$0.holeNumber] ?? 0) > 0 }
+        return scored.isEmpty ? nil : scored.reduce(0) { $0 + (strokes[$1.holeNumber] ?? 0) - $1.par }
+    }
     var body: some View {
-        VStack(spacing: 4) {
-            Text("SOULGOLF · TEST ONLY").font(.system(size: 11, weight: .bold)).tracking(0.7)
-            if let first {
-                Text(first.courseName).font(.system(size: 14, weight: .semibold, design: .serif)).lineLimit(1)
-                Text(first.teeName + " Tee · Fictional data").font(.system(size: 9)).foregroundStyle(.secondary)
-            }
-            HStack {
-                Text("HOLE").frame(maxWidth: .infinity, alignment: .leading)
-                Text("PAR").frame(width: 38, alignment: .trailing)
-                Text("DIST").frame(width: 58, alignment: .trailing)
-            }.font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
-            ScrollView {
-                VStack(spacing: 2) {
-                    ForEach(snapshots, id: \.messageId) { row in
-                        HStack {
-                            Text(String(format: "%02d", row.holeNumber)).frame(maxWidth: .infinity, alignment: .leading)
-                            Text("\(row.par)").frame(width: 38, alignment: .trailing)
-                            Text("\(Int(row.scorecardDistance.rounded())) \(row.distanceUnit)").frame(width: 58, alignment: .trailing)
-                        }.font(.system(size: 10, weight: row.holeNumber == snapshots.last?.holeNumber ? .semibold : .regular, design: .rounded))
-                            .padding(.vertical, 2)
-                    }
+        ScrollView {
+            VStack(spacing: 7) {
+                HStack {
+                    Text("SOULGOLF").font(.system(size: 11, weight: .bold)).tracking(0.7)
+                    Spacer()
+                    Text("FICTIONAL TEST").font(.system(size: 8, weight: .semibold)).foregroundStyle(GolfSyntheticPalette.gold)
+                    Button(action: onSoulWalk) { Image(systemName: "figure.walk").frame(width: 40, height: 40) }.buttonStyle(.plain).accessibilityLabel("Return to SoulWalk")
                 }
-            }
-            Text("Synthetic fixture · not licensed course data or live GPS").font(.system(size: 8)).foregroundStyle(.orange)
-            Text(status).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(2)
-            SoulWatchModePicker(golfSelected: true, onGolf: {}, onWalk: onSoulWalk)
-        }.padding(.horizontal, 8).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
+                if let first = rows.first {
+                    Text(first.courseName).font(.system(size: 14, weight: .semibold, design: .serif)).lineLimit(1)
+                    Text(first.teeName + " Tee · fictional scorecard").font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+                if let current {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("HOLE").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                        Text(String(format: "%02d", current.holeNumber)).font(.system(size: 34, weight: .medium, design: .serif)).monospacedDigit()
+                        Text("/ 18").font(.system(size: 11)).foregroundStyle(.secondary)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 20) {
+                        VStack(spacing: 1) { Text("PAR").font(.system(size: 8)); Text("\(current.par)").font(.system(size: 18, weight: .medium, design: .serif)) }
+                        VStack(spacing: 1) { Text("CARD").font(.system(size: 8)); Text("\(Int(current.scorecardDistance.rounded())) yd").font(.system(size: 18, weight: .medium, design: .serif)).monospacedDigit() }
+                    }
+                    Text("Scorecard reference · not live GPS").font(.system(size: 8)).foregroundStyle(.orange)
+                    HStack(spacing: 10) {
+                        scoreControl("STROKES", value: strokes[current.holeNumber] ?? 0, minimum: 1) { change in strokes[current.holeNumber] = max(1, (strokes[current.holeNumber] ?? 0) + change) }
+                        scoreControl("PUTTS", value: putts[current.holeNumber] ?? 0) { change in putts[current.holeNumber] = max(0, (putts[current.holeNumber] ?? 0) + change) }
+                    }
+                    scoreControl("PENALTIES", value: penalties[current.holeNumber] ?? 0) { change in penalties[current.holeNumber] = max(0, (penalties[current.holeNumber] ?? 0) + change) }
+                    if let relativeToPar { Text(relativeToPar > 0 ? "+\(relativeToPar) to par" : "\(relativeToPar) to par").font(.system(size: 9)).foregroundStyle(.secondary) }
+                    HStack {
+                        Button("‹ Previous") { selectedHole = max(1, selectedHole - 1) }.disabled(selectedHole <= 1)
+                        Spacer()
+                        Button(selectedHole == 18 ? (finished ? "Round Complete" : "Finish") : "Next ›") { if selectedHole == 18 { finished = true } else { selectedHole += 1 } }.disabled(finished)
+                    }.font(.system(size: 11, weight: .semibold)).buttonStyle(.bordered).tint(GolfSyntheticPalette.gold)
+                    Text(finished ? "Fictional round complete · \(strokes.count) holes · \(totalStrokes) strokes" : "\(strokes.count) holes scored · \(totalStrokes) strokes · \(penalties.values.reduce(0, +)) penalties · this watch session only").font(.system(size: 8)).foregroundStyle(.secondary)
+                    Text("Club guidance unavailable for fictional data. Use the verified Golf Bag on iPhone for real recommendations.").font(.system(size: 8)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    HStack(spacing: 3) {
+                        ForEach(rows, id: \.messageId) { row in
+                            Button(String(row.holeNumber)) { selectedHole = row.holeNumber }
+                                .font(.system(size: 7, weight: row.holeNumber == selectedHole ? .bold : .regular))
+                                .frame(minWidth: 12, minHeight: 24)
+                                .buttonStyle(.plain)
+                                .foregroundStyle(row.holeNumber == selectedHole ? GolfSyntheticPalette.gold : GolfSyntheticPalette.ivory)
+                                .accessibilityLabel("Go to hole \(row.holeNumber)\(strokes[row.holeNumber] == nil ? ", not scored" : ", \(strokes[row.holeNumber]!) strokes")")
+                        }
+                    }
+                } else {
+                    Text("Waiting for the complete fictional scorecard.").font(.caption)
+                }
+                Text("Synthetic fixture only · no licensed course transfer").font(.system(size: 8)).foregroundStyle(.orange)
+                Text(status).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(2)
+            }.padding(.horizontal, 8).padding(.bottom, 6)
+        }.background(Color.black).foregroundStyle(GolfSyntheticPalette.ivory)
+            .onChange(of: rows.map(\.messageId)) { _, _ in if !rows.contains(where: { $0.holeNumber == selectedHole }) { selectedHole = rows.first?.holeNumber ?? 1 } }
+    }
+    private func scoreControl(_ label: String, value: Int, minimum: Int = 0, change: @escaping (Int) -> Void) -> some View {
+        VStack(spacing: 2) {
+            Text(label).font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                Button { change(-1) } label: { Image(systemName: "minus").frame(width: 30, height: 36) }.disabled(value <= minimum)
+                Text(value == 0 ? "—" : "\(value)").font(.system(size: 20, weight: .semibold, design: .serif)).monospacedDigit().frame(minWidth: 20)
+                Button { change(1) } label: { Image(systemName: "plus").frame(width: 30, height: 36) }
+            }.buttonStyle(.bordered).tint(GolfSyntheticPalette.green)
+        }.frame(maxWidth: .infinity).padding(4).background(GolfSyntheticPalette.green.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
     }
 }
 

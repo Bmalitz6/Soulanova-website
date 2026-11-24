@@ -43,10 +43,10 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
    catch{return{ready:false,reason:'Saved course access could not be verified. No new download was made.'};}
   },
   async receive(course,ticket){const frame=tickets.get(ticket);if(!frame){const transient=await base.receive(course,ticket),id=reviewedDirectoryBinding(course)?.publicId;if(id)try{const saved=await client.open(id);if(saved&&current()&&host.foreground()){transient.dispose();selected=await restoreChoices(saved);hidden=false;return bind(selected);}}catch{/* Keep only the original independently valid RAM view, never retry acquisition. */}return transient;}tickets.delete(ticket);if(reviewedDirectoryBinding(course)?.publicId!==frame.publicId||!current()||!host.foreground())throw Error('Saved course binding changed.');selected=await restoreChoices(frame);hidden=false;map?.dispose();return bind(selected);},
-  async visibility(state){if(!selected)return base.visibility?.(state)??true;if(state==='inactive'){hidden=true;map?.complete?.clear('BACKGROUND');return true;}const revision=generation;
-   try{const frame=await client.open(selected.publicId);if(!frame||revision!==generation||!current())return false;
-    const ok=source?.renew(frame)===true;hidden=!ok;return ok;
-   }catch{return false;}
+  async visibility(state){if(!selected)return base.visibility?.(state)??true;if(state==='inactive'){hidden=true;return true;}const revision=generation;
+   try{const frame=await client.open(selected.publicId);if(!frame||revision!==generation||!current())throw Error('Saved course authorization is unavailable.');
+    const ok=source?.renew(frame)===true;if(!ok)throw Error('Saved course identity or original expiry changed.');hidden=false;return true;
+   }catch{if(revision===generation&&current()){hidden=true;map?.complete?.clear('CACHE_READ_SUSPENDED');}return false;}
   },
   clear(){generation++;tickets.clear();map?.dispose();map=null;selected=null;hidden=false;client.clear();base.clear();},
   dispose(){generation++;tickets.clear();map?.dispose();map=null;selected=null;client.dispose();base.dispose();},
