@@ -149,9 +149,18 @@ export async function createWatchPairEnrollment(input:{memberId:string;signedCha
 
 export function isServerVerifiedPairRecord(value:unknown,identity:{memberScope:string;phoneInstallationScope:string;phoneCertificateSHA256:string},recipient:PairingRecipient,now=Date.now(),lookupRecord=true):value is PairRecord{
  if(!record(value)||value.memberId!==identity.memberScope||value.phoneInstallationScope!==identity.phoneInstallationScope||
-   value.watchInstallationScope!==recipient.watchInstallationScope||value.pairingBindingSHA256!==recipient.pairingBindingSHA256||
+   value.watchInstallationScope!==recipient.watchInstallationScope||
    value.phoneCertificateSHA256!==identity.phoneCertificateSHA256||value.watchPublicKeyX963SHA256!==recipient.watchPublicKeyX963SHA256||
-   value.receiverNativeIntegrationCommit!==recipient.receiverNativeIntegrationCommit||
+   typeof value.pairingBindingSHA256!=='string'||!sha(value.pairingBindingSHA256)||
+   typeof value.receiverNativeIntegrationCommit!=='string'||!/^[a-f0-9]{40}$/.test(value.receiverNativeIntegrationCommit)||
+   // The server binding digest includes the receiver integration commit, so it
+   // changes on an app upgrade even when the enrolled Watch key/scope does not.
+   // For an authenticated active-pair readback, stable member/phone/certificate/
+   // Watch/key bindings establish identity; the server has independently
+   // recomputed the stored versioned digest. Newly created enrollment responses
+   // must still match this exact build's challenge and binding.
+   (!lookupRecord&&(value.pairingBindingSHA256!==recipient.pairingBindingSHA256||
+    value.receiverNativeIntegrationCommit!==recipient.receiverNativeIntegrationCommit))||
    (lookupRecord?(value.source!=='server_verified_pair_record'||value.revoked!==false):(value.revokedAt!==null))||
    !Number.isSafeInteger(value.generation)||Number(value.generation)<1||
    !Number.isSafeInteger(value.revision)||Number(value.revision)<1||typeof value.expiresAt!=='string'||!Number.isFinite(Date.parse(value.expiresAt))||Date.parse(value.expiresAt)<=now)return false;

@@ -62,6 +62,41 @@ test('synthetic issuer rejects replay, expired pair, wrong Watch and account swi
  assert.equal(syntheticAuthorityFlow({wrongWatch:true}).ok,false);
  assert.equal(syntheticAuthorityFlow({switchAccount:true}).ok,false);
 });
+test('authenticated active-pair readback survives receiver-version upgrades only for the same enrolled identities',()=>{
+ const api=load(),now=Date.now();
+ const identity={memberScope:'member-a',phoneInstallationScope:'phone-a',phoneCertificateSHA256:'a'.repeat(64)};
+ const recipient={ready:true,watchInstallationScope:'watch-00000000-0000-4000-8000-000000000001',
+  pairingBindingSHA256:'b'.repeat(64),watchPublicKeyX963Base64:b64(Buffer.concat([Buffer.from([4]),Buffer.alloc(64,2)])),
+  watchPublicKeyX963SHA256:'c'.repeat(64),watchProofSHA256:'d'.repeat(64),
+  watchProof:{algorithm:'ECDSA-SHA256',payloadBase64:b64('{}'),signatureBase64:b64('signature')},
+  proofVerifiedAt:now,receiverNativeIntegrationCommit:'e'.repeat(40)};
+ const previousBuildPair={memberId:identity.memberScope,phoneInstallationScope:identity.phoneInstallationScope,
+  phoneCertificateSHA256:identity.phoneCertificateSHA256,watchInstallationScope:recipient.watchInstallationScope,
+  watchPublicKeyX963SHA256:recipient.watchPublicKeyX963SHA256,pairingBindingSHA256:'f'.repeat(64),
+  receiverNativeIntegrationCommit:'1'.repeat(40),generation:1,revision:2,expiresAt:new Date(now+60_000).toISOString(),
+  revoked:false,source:'server_verified_pair_record'};
+ assert.equal(api.isServerVerifiedPairRecord(previousBuildPair,identity,recipient,now,true),true,
+  'an authenticated, active prior-version pair remains bound to the same member, phone certificate, Watch scope and public key');
+ assert.equal(api.isServerVerifiedPairRecord(previousBuildPair,identity,recipient,now,false),false,
+  'a new enrollment response must match the current build binding and receiver commit');
+ for(const changed of [
+  {...previousBuildPair,memberId:'member-b'},
+  {...previousBuildPair,phoneInstallationScope:'phone-b'},
+  {...previousBuildPair,phoneCertificateSHA256:'9'.repeat(64)},
+  {...previousBuildPair,watchInstallationScope:'watch-00000000-0000-4000-8000-000000000002'},
+  {...previousBuildPair,watchPublicKeyX963SHA256:'8'.repeat(64)},
+  {...previousBuildPair,expiresAt:new Date(now-1).toISOString()},
+  {...previousBuildPair,revoked:true},
+  {...previousBuildPair,source:'unverified-client-record'},
+  {...previousBuildPair,generation:0},
+  {...previousBuildPair,revision:0},
+  {...previousBuildPair,pairingBindingSHA256:'not-a-digest'},
+  {...previousBuildPair,receiverNativeIntegrationCommit:'not-a-commit'},
+ ]) assert.equal(api.isServerVerifiedPairRecord(changed,identity,recipient,now,true),false);
+ const currentBuildPair={...previousBuildPair,pairingBindingSHA256:recipient.pairingBindingSHA256,
+  receiverNativeIntegrationCommit:recipient.receiverNativeIntegrationCommit,revokedAt:null};
+ assert.equal(api.isServerVerifiedPairRecord(currentBuildPair,identity,recipient,now,false),true);
+});
 test('synthetic issuer rejects an expired signed enrollment challenge before creating the pair record',()=>{
  const api=load(),now=Date.now(),recipient={ready:true,watchInstallationScope:'watch-a',pairingBindingSHA256:'a'.repeat(64),watchPublicKeyX963Base64:b64(Buffer.alloc(65,4)),watchPublicKeyX963SHA256:'b'.repeat(64),watchProofSHA256:'e'.repeat(64),watchProof:{algorithm:'ECDSA-SHA256',payloadBase64:b64('{}'),signatureBase64:b64('sig')},proofVerifiedAt:now,receiverNativeIntegrationCommit:'c'.repeat(40)};
  const p={schemaVersion:'soulgolf.watch-pair-enrollment.challenge.v1',challengeId:'challenge_0123456789abcdef',nonceBase64:b64(Buffer.alloc(32)),memberScope:'member-a',phoneInstallationScope:'phone-a',phoneCertificateSHA256:'d'.repeat(64),watchInstallationScope:'watch-a',watchPublicKeyX963SHA256:'b'.repeat(64),pairingBindingSHA256:'a'.repeat(64),watchProofSHA256:'e'.repeat(64),issuedAt:now-61000,expiresAt:now-1000};
