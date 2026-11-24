@@ -42,7 +42,11 @@ export function mergeRoundEvents(round:FieldRound,events:readonly FieldRoundEven
   }
  }
  const values=[...pendingById.values()].sort((a,b)=>a.sequence-b.sequence);if(values.length>4096)throw Error('Round event sequence conflict.');
- const holes=round.holes.map(hole=>{const event=latestByHole.get(hole.number);if(!event||event.occurredAt<=(hole.editedAt??-1))return hole;return{...hole,strokes:event.strokes,putts:event.putts,puttFeet:[...event.puttFeet],teeClubId:event.teeClubId,fairway:event.fairway??'na',bunkerShots:event.bunkerShots,penalties:event.penalties,editedAt:event.occurredAt};});
+ // The snapshot and its score event are often written in the same millisecond.
+ // Treat equal timestamps as the same edit so the durable event (including putts)
+ // can restore a partially serialized/stale snapshot after relaunch. A strictly
+ // newer snapshot still wins, preserving later user corrections.
+ const holes=round.holes.map(hole=>{const event=latestByHole.get(hole.number);if(!event||event.occurredAt<(hole.editedAt??-1))return hole;return{...hole,strokes:event.strokes,putts:event.putts,puttFeet:[...event.puttFeet],teeClubId:event.teeClubId,fairway:event.fairway??'na',bunkerShots:event.bunkerShots,penalties:event.penalties,editedAt:event.occurredAt};});
  const holeCount=fieldRoundHoleCount(round),allHolesScored=holes.slice(0,holeCount).every(hole=>hole.strokes!==null),completion=completionEvents.sort((a,b)=>a.sequence-b.sequence).at(-1),completedAt=round.completedAt??(completion&&allHolesScored?new Date(completion.occurredAt).toISOString():null),updatedAt=completedAt&&Date.parse(completedAt)>Date.parse(round.updatedAt)?completedAt:round.updatedAt;
  const lastEven=all.filter(event=>event.sequence%2===0).reduce((n,event)=>Math.max(n,event.sequence),0);
  return{...round,holes,completedAt,updatedAt,pendingEvents:values,nextSequence:Math.max(round.nextSequence??2,lastEven+2),sync:values.length?'pending':round.sync};

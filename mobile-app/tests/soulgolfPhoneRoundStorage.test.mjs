@@ -40,6 +40,30 @@ test('member-scoped round readback reconciles the same journal event despite nat
   validateFieldRound(restored,'member-a');assert.equal(restored.holes[0].strokes,5);assert.equal(restored.holes[0].putts,2);assert.equal(restored.pendingEvents.length,1);assert.equal(restored.pendingEvents[0].id,event.id);assert.equal(restored.serverRevision,7);assert.equal(restored.courseId,'stony-ford');assert.equal(restored.teeId,'blue');
 });
 
+test('completed 18-hole round restores journaled putts when snapshot shares the event millisecond after restart',async()=>{
+  const{newFieldRound,replaceFieldHole,mergeRoundEvents}=model(),{makePhoneRoundEvent}=programVisualSource().load('soulgolf/roundSync.ts'),{readMemberPhoneRounds}=api();
+  const roundId='round-2XS4FGGP-1795550000000-puttrestore',memberId='member-a';
+  let snapshot=newFieldRound({id:roundId,memberId,publicId:'2XS4FGGP',courseId:'stony-ford',courseName:'Stony Ford Golf Course',teeId:'white',teeName:'White',pars:[5,...Array(17).fill(4)]},'2026-11-24T09:00:00.000Z');
+  const events=[],putts=Array.from({length:18},(_,index)=>index===0?0:index===1?1:2),strokes=Array.from({length:18},(_,index)=>index===0?7:6);
+  for(let index=0;index<18;index++){
+    const occurredAt=Date.parse('2026-11-24T10:00:00.000Z')+index;
+    const scored=replaceFieldHole(snapshot,index,{strokes:strokes[index],putts:putts[index]},new Date(occurredAt).toISOString());
+    events.push(makePhoneRoundEvent(scored,index+1,'score',occurredAt,(index+1)*2));
+    snapshot={...snapshot,holes:snapshot.holes.map((hole,holeIndex)=>holeIndex===index?{...hole,strokes:strokes[index],putts:null,editedAt:occurredAt}:hole),updatedAt:new Date(occurredAt).toISOString()};
+  }
+  const endRound=makePhoneRoundEvent(snapshot,18,'endRound',Date.parse('2026-11-24T10:01:00.000Z'),38);events.push(endRound);
+  snapshot={...snapshot,completedAt:'2026-11-24T10:01:00.000Z',updatedAt:'2026-11-24T10:01:00.000Z',pendingEvents:[],sync:'pending'};
+  const storage={async readPhoneFieldRounds(){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope:memberId,rounds:[structuredClone(snapshot)]};},async readPhoneRoundEvents({roundId:requested}){assert.equal(requested,roundId);return{roundId:requested,events:structuredClone(events)};}};
+  const [restored]=await readMemberPhoneRounds(storage,{memberId,currentMember:()=>memberId,sessionCurrent:()=>true});
+  const{fieldRoundTotals,validateFieldRound}=model();validateFieldRound(restored,memberId);
+  assert.equal(restored.completedAt,snapshot.completedAt);assert.equal(restored.holes.length,18);
+  assert.deepEqual(restored.holes.map(hole=>hole.putts),putts);assert.equal(fieldRoundTotals(restored).strokes,109);assert.equal(fieldRoundTotals(restored).putts,33);
+  assert.equal(restored.holes[0].putts,0,'a recorded zero remains different from missing');assert.equal(restored.pendingEvents.length,19);
+  const{roundScorecardFacts}=programVisualSource().load('soulgolf/roundHistoryModel.ts');assert.equal(roundScorecardFacts(restored).puttsTotal,33);assert.deepEqual(roundScorecardFacts(restored).puttsMissingHoles,[]);
+  const laterExplicitEdit={...restored,holes:restored.holes.map((hole,index)=>index===0?{...hole,putts:null,editedAt:hole.editedAt+1}:hole)};
+  assert.equal(mergeRoundEvents(laterExplicitEdit,events).holes[0].putts,null,'a strictly newer explicit clear remains authoritative');
+});
+
 test('failed encrypted readback is actionable and manual Save & Next does not advance',async()=>{
   const{replaceFieldHole}=model(),{writeAndVerifyPhoneFieldRounds,saveManualHoleBeforeAdvance}=api();
   const scored=replaceFieldHole(makeManual(),0,{strokes:5,putts:2}),badStore={async writePhoneFieldRounds({memberScope,rounds}){return{saved:true,memberScope,roundCount:rounds.length};},async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:[]};}};
