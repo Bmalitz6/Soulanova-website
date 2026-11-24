@@ -18,7 +18,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var scorecardV2Round: [GolfScorecardV2Snapshot] = []
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
-    @Published private(set) var licensedScorecardV2Status = "Licensed scorecard authorization is unavailable."
+    @Published private(set) var licensedScorecardV2Status = "No signed Stony Ford round packet has been received from iPhone."
     @Published private(set) var appForegroundState = "unknown"
     @Published private(set) var wcActivationState = "notActivated"
     @Published private(set) var wcCompanionInstalled = false
@@ -87,8 +87,11 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let derText = Bundle.main.object(forInfoDictionaryKey: "SoulGolfScorecardWatchV2CADERBase64") as? String,
               let der = Data(base64Encoded: derText), der.base64EncodedString() == derText,
               let pin = Bundle.main.object(forInfoDictionaryKey: "SoulGolfScorecardWatchV2CASHA256") as? String else {
-            clearLicensedScorecardV2("Licensed Watch authorization is unavailable; no course details are displayed.")
-            return ["accepted": false, "reason": "licensed-watch-v2-disabled-or-unavailable"]
+            let reason = enabled
+                ? "Watch session, pairing challenge, or trusted signer is unavailable; no course details are displayed."
+                : "No Stony Ford course packet was accepted: licensed Watch V2 is disabled in this build."
+            clearLicensedScorecardV2(reason)
+            return ["accepted": false, "reason": enabled ? "watch-v2-prerequisite-unavailable" : "licensed-watch-v2-disabled"]
         }
         guard message["type"] as? String == "soulgolf.scorecard-watch.v2", message["schemaVersion"] as? Int == 2,
               let action = message["action"] as? String else {
