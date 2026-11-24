@@ -41,6 +41,16 @@ struct GolfWatchLanding {
     }
 }
 
+/// A received scorecard binds to the stable paired-Watch identity, not the
+/// short-lived nonce hash used by the enrollment challenge. Comparing those
+/// values directly would clear a valid scorecard on the next WCSession callback.
+enum GolfScorecardV2PairingBinding {
+    static func changed(stored: String?, current: String?) -> Bool {
+        guard let stored else { return false }
+        return current != stored
+    }
+}
+
 /// Ephemeral read-only Golf payloads. Only fixture data or OSM virtual-start estimates.
 struct GolfWatchPayload {
     let revision: Int

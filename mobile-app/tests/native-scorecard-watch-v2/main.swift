@@ -96,6 +96,22 @@ guard syntheticHoles.count == 18, syntheticHoles.map(\.holeNumber) == Array(1...
       GolfScorecardV2Snapshot.appending(syntheticHoles[0], to: syntheticHoles).count == 1 else {
     fputs("FAIL: synthetic-18-hole-scorecard-series\n", stderr); exit(1)
 }
+// WCSession reachability/activation callbacks must compare stable paired-key
+// bindings, never the independent short-lived challenge hash. A callback with
+// the same paired identity must leave every received row visible; a changed or
+// unavailable identity invalidates it. The owner can leave the scorecard via
+// the explicit Watch mode control.
+var retainedSyntheticHoles = syntheticHoles
+for _ in 0..<3 {
+    if GolfScorecardV2PairingBinding.changed(stored: stablePairingBinding, current: stablePairingBinding) {
+        retainedSyntheticHoles.removeAll()
+    }
+    precondition(retainedSyntheticHoles.map(\.holeNumber) == Array(1...18))
+}
+precondition(GolfScorecardV2PairingBinding.changed(stored: stablePairingBinding, current: ephemeralChallengeHash))
+precondition(GolfScorecardV2PairingBinding.changed(stored: stablePairingBinding, current: nil))
+retainedSyntheticHoles.removeAll() // explicit dismissal
+precondition(retainedSyntheticHoles.isEmpty)
 guard GolfScorecardV2Snapshot.decode(firstSyntheticMessage!, now:nowMS, after:0, seen:[], expectedWatchScope:syntheticIdentity.watch,
     expectedPairingBindingSHA256:ephemeralChallengeHash) == nil else {
     fputs("FAIL: ephemeral challenge hash accepted as stable pairing identity\n", stderr); exit(1)

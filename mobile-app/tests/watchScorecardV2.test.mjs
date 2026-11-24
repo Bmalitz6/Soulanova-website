@@ -139,3 +139,22 @@ test('Watch synthetic receiver keeps fresh challenge validation but compares the
  assert.match(timeline,/soulgolf\.watch-pair-binding\.v1\\n/);
  assert.match(timeline,/publicKeyX963\.count == 65, publicKeyX963\.first == 0x04/);
 });
+
+test('all 18 received synthetic holes survive normal WatchConnectivity callbacks until explicit dismissal',()=>{
+ const watchSource=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
+ const timeline=fs.readFileSync(new URL('../../watchos/WorkoutTimeline.swift',import.meta.url),'utf8');
+ const ui=fs.readFileSync(new URL('../../watchos/SoulWalkWatchView.swift',import.meta.url),'utf8');
+ const reachStart=watchSource.indexOf('func sessionReachabilityDidChange('), reachEnd=watchSource.indexOf('func session(_ session: WCSession, activationDidCompleteWith',reachStart);
+ const activationStart=reachEnd, activationEnd=watchSource.indexOf('func session(_ session: WCSession, didReceiveMessage message:',activationStart);
+ const reachability=watchSource.slice(reachStart,reachEnd), activation=watchSource.slice(activationStart,activationEnd);
+ assert.match(timeline,/enum GolfScorecardV2PairingBinding/);
+ assert.match(timeline,/static func changed\(stored: String\?, current: String\?\)/);
+ for(const callback of [reachability,activation]){
+  assert.match(callback,/currentPairingBinding = SoulGolfWatchInstallation\.pairingBindingSHA256\(\)/);
+  assert.match(callback,/GolfScorecardV2PairingBinding\.changed\(stored:/);
+  assert.doesNotMatch(callback,/pendingChallenge\(\)\?\.sha/);
+ }
+ assert.match(ui,/golf\.scorecardV2Round\.count == 18/);
+ assert.match(ui,/GolfSyntheticScorecardV2WatchCard\(snapshots: golf\.scorecardV2Round/);
+ assert.match(ui,/onSoulWalk: \{ showingGolf = false \}/);
+});

@@ -666,8 +666,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         refreshConnectivityDiagnostics(session)
         let priorPairing = scorecardV2?.pairingBindingSHA256
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256
+        let currentPairingBinding = SoulGolfWatchInstallation.pairingBindingSHA256()
         SoulGolfWatchInstallation.announce(session)
-        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil; if self.licensedScorecardV2 != nil { self.clearLicensedScorecardV2("Watch unavailable; temporary licensed details cleared.") } }; if !session.isCompanionAppInstalled || (priorPairing != nil && priorPairing != SoulGolfWatchInstallation.pendingChallenge()?.sha) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || (priorLicensedPairing != nil && priorLicensedPairing != SoulGolfWatchInstallation.pendingChallenge()?.sha) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") } }
+        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil; if self.licensedScorecardV2 != nil { self.clearLicensedScorecardV2("Watch unavailable; temporary licensed details cleared.") } }; if !session.isCompanionAppInstalled || (priorPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding)) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || (priorLicensedPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding)) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in publishSnapshot() }
     }
@@ -679,6 +680,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         refreshConnectivityDiagnostics(session)
         let priorPairing = scorecardV2?.pairingBindingSHA256
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256
+        let currentPairingBinding = SoulGolfWatchInstallation.pairingBindingSHA256()
         if activationState == .activated { SoulGolfWatchInstallation.announce(session) }
         if let error {
             let value = error as NSError
@@ -687,8 +689,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             syncLogger.info("activation complete state=\(self.activationName(activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         }
         Task { @MainActor in
-            if let priorPairing, priorPairing != SoulGolfWatchInstallation.pendingChallenge()?.sha { clearScorecardV2("Watch pairing changed; course details were cleared.") }
-            if let priorLicensedPairing, priorLicensedPairing != SoulGolfWatchInstallation.pendingChallenge()?.sha { clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") }
+            if let priorPairing, GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding) { clearScorecardV2("Watch pairing changed; course details were cleared.") }
+            if let priorLicensedPairing, GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) { clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") }
             publishSnapshot()
         }
     }
