@@ -52,7 +52,7 @@ export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStora
   const selection=input.selection;
   if(!['2XS4FGGP','2FYFPX7Z'].includes(selection.publicId)||!selection.courseName.trim()||!selection.teeName.trim()||selection.pars.length!==18||selection.pars.some(par=>par!==null&&(!Number.isInteger(par)||par<3||par>6)))throw Error('The selected course and tee could not be verified. No round was started.');
   const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
-  const existing=[...rounds].reverse().find(round=>!round.completedAt&&round.publicId===selection.publicId&&String(round.courseId)===String(selection.courseId)&&String(round.teeId)===String(selection.teeId));
+  const existing=[...rounds].reverse().find(round=>!round.deletion&&!round.completedAt&&round.publicId===selection.publicId&&String(round.courseId)===String(selection.courseId)&&String(round.teeId)===String(selection.teeId));
   if(existing)return{round:existing,resumed:true};
   const now=input.now??new Date().toISOString(),suffix=input.randomSuffix??Math.random().toString(36).slice(2,10);
   const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,teeId:selection.teeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18},now);
@@ -68,7 +68,7 @@ export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
   if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified.');
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
-  const round=[...value.rounds].reverse().find(candidate=>!candidate.completedAt&&candidate.publicId===input.selection.publicId&&String(candidate.courseId)===String(input.selection.courseId)&&String(candidate.teeId)===String(input.selection.teeId)&&input.selection.hole<=fieldRoundHoleCount(candidate))??null;
+  const round=[...value.rounds].reverse().find(candidate=>!candidate.deletion&&!candidate.completedAt&&candidate.publicId===input.selection.publicId&&String(candidate.courseId)===String(input.selection.courseId)&&String(candidate.teeId)===String(input.selection.teeId)&&input.selection.hole<=fieldRoundHoleCount(candidate))??null;
   if(!round)return{round:null,strokes:null,putts:null};
   if(!storage.readPhoneRoundEvents)return{round,strokes:round.holes[input.selection.hole-1].strokes,putts:round.holes[input.selection.hole-1].putts};
   const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});
@@ -88,7 +88,7 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const read=await storage.readPhoneFieldRounds({memberScope:input.memberId});
   if(read.schemaVersion!=='soulanova.phone-field-rounds.v1'||read.memberScope!==input.memberId||!Array.isArray(read.rounds)||read.rounds.length>100||read.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified. No score was saved.');
   read.rounds.forEach(round=>validateFieldRound(round,input.memberId));
-  const found=[...read.rounds].reverse().find(round=>!round.completedAt&&round.publicId===input.selection.publicId&&String(round.courseId)===String(input.selection.courseId)&&String(round.teeId)===String(input.selection.teeId));
+  const found=[...read.rounds].reverse().find(round=>!round.deletion&&!round.completedAt&&round.publicId===input.selection.publicId&&String(round.courseId)===String(input.selection.courseId)&&String(round.teeId)===String(input.selection.teeId));
   if(!found)throw Error('Start or resume a phone round for this course and tee before scoring this hole.');
   if(input.selection.hole>fieldRoundHoleCount(found))throw Error('This hole is outside the active 9-hole round.');
   let round=found,journalEvents:import('./roundSync').PhoneRoundEvent[]=[];
