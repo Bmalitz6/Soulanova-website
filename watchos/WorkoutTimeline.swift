@@ -185,6 +185,7 @@ enum GolfLicensedScorecardV2 {
         let sourceExpiresAt, accessValidUntil, pairValidUntil, roundValidUntil, entitlementAccessUntil, expiresAt: Int64
         let memberScope, phoneInstallationScope, watchInstallationScope, pairingBindingSHA256, roundId: String
         let courseId, teeId, holesSnapshotSHA256, sourcePermissionSHA256, sourceAcquisitionSHA256, sourceNormalizedSHA256: String
+        let attributionEnvelopeSHA256, attributionSourceEvidenceSHA256: String
         let seenDigests: Set<String>
     }
     private static func canonicalID(_ raw: Any?) -> String? {
@@ -224,8 +225,8 @@ enum GolfLicensedScorecardV2 {
     /// Verifies a signed all-holes permission. Assets are rejected until separately
     /// authorized; no image bytes or references are accepted by this scorecard path.
     static func decodeRound18(_ envelope: [String: Any], transportContext: [String: Any], certificateDER: Data, pinnedCertificateSHA256: String, context c: RoundContext) -> Snapshot? {
-        let keys = ["schemaVersion", "deliveryMode", "challengeId", "challengePayloadSHA256", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "holes", "holesSnapshotSHA256", "attribution", "attributionSHA256", "assetReferences", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "challengeExpiresAt", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]
-        let contextKeys = ["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "sequence", "holesSnapshotSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "entitlementRevision", "providerUpdateRevision", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "expiresAt"]
+        let keys = ["schemaVersion", "deliveryMode", "challengeId", "challengePayloadSHA256", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "holes", "holesSnapshotSHA256", "attribution", "attributionEnvelopeSHA256", "attributionSourceEvidenceSHA256", "assetReferences", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "challengeExpiresAt", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]
+        let contextKeys = ["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "sequence", "holesSnapshotSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "attributionEnvelopeSHA256", "attributionSourceEvidenceSHA256", "entitlementRevision", "providerUpdateRevision", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "expiresAt"]
         guard exact(envelope, ["algorithm", "payloadBase64", "signatureBase64"]),
               envelope["algorithm"] as? String == "ECDSA-SHA256",
               let encoded = envelope["payloadBase64"] as? String, encoded.utf8.count <= 65_536,
@@ -263,8 +264,8 @@ enum GolfLicensedScorecardV2 {
               let expectedAttribution = p["attribution"] as? [String: Any], exact(expectedAttribution, ["providerName", "disclosure"]),
               let provider = bounded(expectedAttribution["providerName"], max: 120),
               let disclosure = bounded(expectedAttribution["disclosure"], max: 500),
-              let attributionHash = p["attributionSHA256"] as? String, sha(attributionHash),
-              let attributionBytes = try? JSONSerialization.data(withJSONObject: expectedAttribution, options: [.sortedKeys]), digest(attributionBytes) == attributionHash,
+              let attributionEnvelopeHash = p["attributionEnvelopeSHA256"] as? String, sha(attributionEnvelopeHash), attributionEnvelopeHash == p["sourcePermissionSHA256"] as? String,
+              let attributionEvidenceHash = p["attributionSourceEvidenceSHA256"] as? String, sha(attributionEvidenceHash),
               let assets = p["assetReferences"] as? [Any], assets.isEmpty,
               p["allowedFields"] as? [String] == round18Fields,
               p["watchPersistence"] as? Bool == false, p["serverPersistence"] as? Bool == false,
@@ -292,6 +293,8 @@ enum GolfLicensedScorecardV2 {
               p["roundId"] as? String == transportContext["roundId"] as? String,
               integer(p["roundRevision"]) == integer(transportContext["roundRevision"]),
               integer(p["sequence"]) == integer(transportContext["sequence"]),
+              p["attributionEnvelopeSHA256"] as? String == transportContext["attributionEnvelopeSHA256"] as? String,
+              p["attributionSourceEvidenceSHA256"] as? String == transportContext["attributionSourceEvidenceSHA256"] as? String,
               (course["id"] as? String ?? "\((course["id"] as? NSNumber)?.stringValue ?? "")") == (transportContext["courseId"] as? String),
               (tee["id"] as? String ?? "\((tee["id"] as? NSNumber)?.stringValue ?? "")") == (transportContext["teeId"] as? String),
               expectedDigest == (transportContext["holesSnapshotSHA256"] as? String),

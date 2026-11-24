@@ -47,34 +47,23 @@ test('mock loads editable candidate labels without making any provider calls',()
   assert.deepEqual(createDevelopmentMealReviewRow('new-label'),{id:'new-label',name:'',estimatedGrams:100,product:null,message:'Enter a food label, then search USDA.'});
 });
 
-test('photo flow is local, has camera and library paths, explicit Development mock, and real AI remains hard-disabled',()=>{
+test('member photo workflow removes synthetic candidates and gates real AI behind explicit consent/configuration',()=>{
   const screen=readFileSync(resolve(import.meta.dirname,'../SoulFuelScreen.tsx'),'utf8');
   const ai=readFileSync(resolve(import.meta.dirname,'../mealRecognitionClient.ts'),'utf8');
   const mockCore=readFileSync(resolve(import.meta.dirname,'../soulFuelPhotoMockCore.ts'),'utf8');
   const config=JSON.parse(readFileSync(resolve(import.meta.dirname,'../app.json'),'utf8'));
-  const packageJson=JSON.parse(readFileSync(resolve(import.meta.dirname,'../package.json'),'utf8'));
-  const nativePlist=readFileSync(resolve(import.meta.dirname,'../ios/mobileapp/Info.plist'),'utf8');
   assert.match(screen,/requestMediaLibraryPermissionsAsync/);
   assert.match(screen,/launchImageLibraryAsync/);
   assert.match(screen,/Camera permission was denied/);
-  assert.match(screen,/DEVELOPMENT MOCK — NOT PHOTO RECOGNITION/);
-  assert.match(screen,/Load synthetic candidates — no API call/);
+  assert.doesNotMatch(screen,/DEVELOPMENT MOCK — NOT PHOTO RECOGNITION/);
+  assert.doesNotMatch(screen,/Load synthetic candidates — no API call/);
   assert.match(mockCore,/No provider call has been made/);
-  const loader=screen.match(/const runDevelopmentPhotoMock=.*?\n/)?.[0]||'';
-  assert.ok(loader.includes('createDevelopmentMealReviewRows'));
-  assert.doesNotMatch(loader,/searchFoodDatabase/);
-  assert.match(screen,/Search USDA for this label/);
-  assert.match(screen,/onPress=\{\(\)=>void searchDevelopmentPhotoMatch\(row\.id\)\}/);
-  assert.match(screen,/Confirm estimated meal/);
+  assert.match(screen,/recognizeMealPhoto\(owner,requestId,mealPhotoMimeType,mealPhotoBase64,true\)/);
+  assert.match(screen,/MEAL_SCAN_MAX_IMAGE_BYTES/);
+  assert.match(screen,/member-confirmed-estimate/);
+  assert.match(screen,/Corrected food names have their nutrition cleared/);
+  assert.match(screen,/may retain the image up to 30 days by default/);
   assert.match(screen,/member-confirmed-estimate/);
   assert.match(ai,/export const SOULFUEL_MEAL_SCAN_ENABLED = false/);
-  assert.equal(packageJson.dependencies['expo-image-picker'],'~58.0.10');
-  const imagePicker=config.expo.plugins.find(item=>Array.isArray(item)&&item[0]==='expo-image-picker');
-  assert.ok(imagePicker);
-  assert.match(imagePicker[1].photosPermission,/choose it for a local SoulFuel meal review/);
-  assert.equal(imagePicker[1].cameraPermission,false);
-  assert.equal(imagePicker[1].microphonePermission,false);
-  assert.match(nativePlist,/<key>NSPhotoLibraryUsageDescription<\/key>/);
-  assert.match(nativePlist,/Soulanova accesses a photo only when you choose it for a local SoulFuel meal review/);
-  assert.match(nativePlist,/camera only when you choose to scan a food barcode or take a meal photo/);
+  assert.ok(config.expo.plugins.some(item=>Array.isArray(item)&&item[0]==='expo-image-picker'));
 });

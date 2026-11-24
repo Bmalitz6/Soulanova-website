@@ -34,6 +34,13 @@ export type RemoteNutritionEntry = {
   barcode: string | null;
 };
 
+export function parseLocalDiaryEntries(raw: string | null): LocalDiarySyncEntry[] {
+  if (raw === null) return [];
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) throw new Error('Saved food diary has an invalid format.');
+  return parsed as LocalDiarySyncEntry[];
+}
+
 const MEAL_TO_DB: Record<string, string> = { Breakfast: 'breakfast', Lunch: 'lunch', Dinner: 'dinner', Snack: 'snack', Snacks: 'snack' };
 const DB_TO_MEAL: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
 const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;

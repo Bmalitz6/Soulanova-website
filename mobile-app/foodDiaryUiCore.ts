@@ -2,7 +2,14 @@ import type { LocalDiarySyncEntry } from './foodDiarySyncCore.ts';
 
 export const FAVORITES_KEY_PREFIX = 'soulanova-soulfuel-favorites-v1:';
 export const SAVED_MEALS_KEY_PREFIX = 'soulanova-soulfuel-saved-meals-v1:';
+export const SAVED_RECIPES_KEY_PREFIX = 'soulanova-soulfuel-saved-recipes-v1:';
 export const GOALS_KEY_PREFIX = 'soulanova-soulfuel-goals-v1:';
+
+export function toggleSavedRecipeId(recipeIds: readonly string[], recipeId: string): string[] {
+  if (!recipeId.trim()) throw new Error('Choose a recipe to save.');
+  const current = [...new Set(recipeIds.filter(id => typeof id === 'string' && id.trim()))];
+  return current.includes(recipeId) ? current.filter(id => id !== recipeId) : [recipeId, ...current];
+}
 
 export function memberStorageKey(prefix: string, memberId: string | null): string {
   if (!memberId) throw new Error('Sign in to save this to your member account.');
@@ -10,6 +17,23 @@ export function memberStorageKey(prefix: string, memberId: string | null): strin
 }
 
 export type TrackedNutrients = 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'water';
+export function validateMemberEnteredGoals(goals: Partial<Record<TrackedNutrients, number>>) {
+  const limits: Record<TrackedNutrients, number> = { calories: 50000, protein: 10000, carbs: 10000, fat: 10000, fiber: 10000, water: 100000 };
+  for (const [key, value] of Object.entries(goals) as [TrackedNutrients, number][]) {
+    if (!['calories', 'protein', 'carbs', 'fat', 'fiber', 'water'].includes(key) || !Number.isFinite(value) || value < 0 || value > limits[key] || (key === 'calories' && value === 0)) {
+      return { valid: false as const, message: 'Enter nonnegative daily targets within the input limits. A calorie target must be greater than zero.' };
+    }
+  }
+  const { calories, protein, carbs, fat } = goals;
+  if (calories !== undefined && protein !== undefined && carbs !== undefined && fat !== undefined) {
+    const macroCalories = protein * 4 + carbs * 4 + fat * 9;
+    if (Math.abs(macroCalories - calories) > Math.max(2, calories * 0.005)) {
+      return { valid: false as const, message: 'Calories do not reconcile with the entered protein, carbohydrate and fat values. Adjust them or leave a macro blank.' };
+    }
+  }
+  return { valid: true as const };
+}
+
 export function calculateDiaryTotals(entries: readonly LocalDiarySyncEntry[], day: string) {
   const totals: Record<TrackedNutrients, number> = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, water: 0 };
   const counts: Record<TrackedNutrients, number> = { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, water: 0 };

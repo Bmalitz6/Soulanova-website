@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { legacyLocalDiaryEntries, makeRemoteDiaryPayload, mergeDiaryWithoutLegacyUpload, normalizeRemoteDiaryEntry, omitTombstonedDiaryEntries, pendingDiaryEntries } from '../foodDiarySyncCore.ts';
-import { calculateDiaryTotals, memberStorageKey, nextDayKey, previousDayKey, progressRatio, scaleEntryNutrients } from '../foodDiaryUiCore.ts';
+import { legacyLocalDiaryEntries, makeRemoteDiaryPayload, mergeDiaryWithoutLegacyUpload, normalizeRemoteDiaryEntry, omitTombstonedDiaryEntries, parseLocalDiaryEntries, pendingDiaryEntries } from '../foodDiarySyncCore.ts';
+import { calculateDiaryTotals, memberStorageKey, nextDayKey, previousDayKey, progressRatio, scaleEntryNutrients, SAVED_RECIPES_KEY_PREFIX, toggleSavedRecipeId, validateMemberEnteredGoals } from '../foodDiaryUiCore.ts';
 import { makeMealPhotoFixtureEntries } from '../soulFuelTestFixtures.ts';
 
 const entry=(overrides={})=>({id:'e1',day:'2026-11-19',meal:'Lunch',name:'Oats',portion:'1 cup',calories:150,protein:5,carbs:27,fat:3,fiber:4,water:null,source:'Manual entry',nutritionStatus:'user-supplied',syncStatus:'pending',...overrides});
@@ -22,6 +22,35 @@ test('member local keys are separate and old local entries are never silently qu
   assert.equal(mergeDiaryWithoutLegacyUpload(local,[]).length,2);
 });
 
+test('switching to an account with no local diary clears the prior account entries before remote merge',()=>{
+  const memberA=[entry({id:'member-a-food'})];
+  const memberB=parseLocalDiaryEntries(null);
+  assert.deepEqual(memberB,[]);
+  assert.notDeepEqual(memberB,memberA);
+  assert.deepEqual(parseLocalDiaryEntries(JSON.stringify([entry({id:'member-b-food'})])).map(value=>value.id),['member-b-food']);
+  assert.throws(()=>parseLocalDiaryEntries('{"not":"an array"}'),/invalid format/);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/setEntries\(parseLocalDiaryEntries\(raw\)\)/);
+});
+
+test('saved recipes toggle in separate member storage namespaces',async()=>{
+  const storage=new Map();
+  const save=async(member,id)=>{const key=memberStorageKey(SAVED_RECIPES_KEY_PREFIX,member);const ids=JSON.parse(storage.get(key)||'[]');storage.set(key,JSON.stringify(toggleSavedRecipeId(ids,id)));};
+  await save('member-a','breakfast-01');await save('member-a','breakfast-01');await save('member-a','dinner-02');
+  await save('member-b','snack-03');
+  assert.deepEqual(JSON.parse(storage.get(memberStorageKey(SAVED_RECIPES_KEY_PREFIX,'member-a'))),['dinner-02']);
+  assert.deepEqual(JSON.parse(storage.get(memberStorageKey(SAVED_RECIPES_KEY_PREFIX,'member-b'))),['snack-03']);
+  assert.throws(()=>memberStorageKey(SAVED_RECIPES_KEY_PREFIX,null),/Sign in/);
+  assert.throws(()=>toggleSavedRecipeId([],''),/Choose a recipe/);
+});
+
+test('manual daily goals reject invalid values and inconsistent complete macro totals without DRI targets',()=>{
+  assert.deepEqual(validateMemberEnteredGoals({calories:2000,protein:100,carbs:250,fat:66.666}),{valid:true});
+  assert.equal(validateMemberEnteredGoals({calories:0}).valid,false);
+  assert.equal(validateMemberEnteredGoals({protein:-1}).valid,false);
+  assert.equal(validateMemberEnteredGoals({calories:2000,protein:100,carbs:100,fat:100}).valid,false);
+});
+
 test('a remote row stays hidden while its durable deletion tombstone is pending',()=>{
   const remote=[entry({id:'deleted'}),entry({id:'visible'})];
   assert.deepEqual(omitTombstonedDiaryEntries(remote,['deleted']).map(value=>value.id),['visible']);
@@ -33,6 +62,14 @@ test('remote RPC derives identity by omission and preserves local calendar date 
   assert.equal(payload.p_meal_type,'lunch'); assert.equal(payload.p_source,'manual');
   const remote=normalizeRemoteDiaryEntry({id:'e1',consumed_at:'2026-11-19T00:30:00.000Z',meal_type:'lunch',food_name:'Oats',quantity:1,serving_description:'1 cup',nutrients:{local_day:'2026-11-19',calories:150,nutrition_status:'user-supplied'},source:'manual',barcode:null});
   assert.equal(remote.day,'2026-11-19'); assert.equal(remote.syncStatus,'synced');
+});
+
+test('confirmed photo estimates persist with account-scoped RPC metadata and remain identifiable after reload',()=>{
+  const photo=entry({id:'11111111-1111-4111-8111-000000000000',name:'Cooked rice',meal:'Dinner',source:'AI photo estimate',nutritionStatus:'member-confirmed-estimate',sourceAttribution:'AI visual estimate, medium confidence; member-confirmed approximate 158 g portion.'});
+  const payload=makeRemoteDiaryPayload(photo);
+  assert.equal(payload.p_meal_type,'dinner'); assert.equal(payload.p_source,'custom'); assert.equal(payload.p_nutrients.nutrition_status,'member-confirmed-estimate');
+  const restored=normalizeRemoteDiaryEntry({id:photo.id,consumed_at:'2026-11-19T12:00:00.000Z',meal_type:'dinner',food_name:'Cooked rice',quantity:158,serving_description:'158 g',nutrients:payload.p_nutrients,source:'custom',barcode:null});
+  assert.equal(restored.nutritionStatus,'member-confirmed-estimate'); assert.match(restored.sourceAttribution,/AI visual estimate/); assert.equal(restored.syncStatus,'synced');
 });
 
 test('portion edits scale known values only, retain unknown nutrients, and reject invalid portions',()=>{
@@ -59,10 +96,11 @@ test('session guards prevent sync or camera sample code from claiming provider p
   assert.match(screen,/loadedForKey!==diaryKey/);
   assert.match(screen,/memberIdRef\.current!==ownerAtStart/);
   assert.match(screen,/Older device-only entries are preserved and are not uploaded automatically/);
-  assert.match(screen,/not uploaded or analyzed in this preview/);
-  assert.match(screen,/Synced to your signed-in Soulanova account/);
-  assert.match(screen,/Choose from photo library/);
-  assert.doesNotMatch(screen,/recognizeMealPhoto/);
+  assert.match(screen,/AI recognition is not enabled in this Development build/);
+  assert.doesNotMatch(screen,/DEVELOPMENT MOCK — NOT PHOTO RECOGNITION/);
+  assert.match(screen,/reviewed Development database RPC is available/);
+  assert.match(screen,/Saved Recipes/);assert.match(screen,/Save Recipe/);
+  assert.doesNotMatch(screen,/from '\.\/soulfuel\/dri'/);
 });
 
 test('review RPC derives owner from auth.uid and revokes anonymous/public execution',()=>{

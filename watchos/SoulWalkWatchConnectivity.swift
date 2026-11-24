@@ -127,8 +127,10 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             clearLicensedScorecardV2("Licensed course details cleared: \(reason).")
             return ["accepted": true]
         }
-        guard action == "upsert", Set(message.keys) == Set(["type", "schemaVersion", "action", "deliveryMode", "signedPermission", "context"]),
-              let deliveryMode = message["deliveryMode"] as? String, ["single-hole", "round18-scorecard"].contains(deliveryMode),
+        // The signed 18-hole format has its own action handled above. Keep this
+        // legacy `upsert` route strictly one-hole and match the phone's existing
+        // wire envelope exactly.
+        guard action == "upsert", Set(message.keys) == Set(["type", "schemaVersion", "action", "signedPermission", "context"]),
               let envelope = message["signedPermission"] as? [String: Any],
               let context = message["context"] as? [String: Any],
               let member = context["memberScope"] as? String,
@@ -143,44 +145,6 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let tee = context["teeId"] as? String else {
             clearLicensedScorecardV2("Recipient binding unavailable; licensed details cleared.")
             return ["accepted": false, "reason": "licensed-scorecard-context-invalid"]
-        }
-        if deliveryMode == "round18-scorecard" {
-            guard Set(context.keys) == Set(["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId"]),
-                  let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String, member == owner,
-                  let round = context["roundId"] as? String else {
-                clearLicensedScorecardV2("Signed round context is incomplete; licensed details cleared.")
-                return ["accepted": false, "reason": "licensed-round-context-invalid"]
-            }
-            let expectedRound = GolfLicensedScorecardV2.RoundContext(now: now, afterSequence: licensedScorecardV2Sequence,
-                pairGeneration: pairGeneration, pairRevision: pairRevision, roundRevision: roundRevision,
-                afterPairRevision: licensedScorecardV2PairRevision, afterRoundRevision: licensedScorecardV2RoundRevisions[round] ?? 0,
-                memberScope: member, phoneInstallationScope: phone, watchInstallationScope: watchScope,
-                pairingBindingSHA256: pair.sha, roundId: round, courseId: course, teeId: tee,
-                seenDigests: licensedScorecardV2Seen)
-            guard let value = GolfLicensedScorecardV2.decodeRound18(envelope, certificateDER: der,
-                    pinnedCertificateSHA256: pin, context: expectedRound) else {
-                clearLicensedScorecardV2("Signed 18-hole permission failed source, identity, signature, sequence or expiry validation; details cleared.")
-                return ["accepted": false, "reason": "licensed-round-permission-invalid"]
-            }
-            if let priorGeneration = licensedScorecardV2PairGeneration, priorGeneration != value.pairGeneration {
-                clearLicensedScorecardV2("Pair generation changed; signed re-enrollment is required.")
-                return ["accepted": false, "reason": "pair-generation-stale-or-mismatched"]
-            }
-            clearLicensedScorecardV2("Authorized 18-hole scorecard received · no live GPS.")
-            licensedScorecardV2 = value
-            licensedScorecardV2Sequence = value.sequence
-            licensedScorecardV2PairGeneration = value.pairGeneration
-            licensedScorecardV2PairRevision = value.pairRevision
-            licensedScorecardV2RoundRevisions[value.roundId] = value.roundRevision
-            licensedScorecardV2Seen.insert(value.digest)
-            if licensedScorecardV2Seen.count > 64, let first = licensedScorecardV2Seen.first { licensedScorecardV2Seen.remove(first) }
-            let expiry = min(value.expiresAt, value.sourceExpiresAt, value.accessValidUntil)
-            licensedScorecardV2Expiry = Task { @MainActor [weak self] in
-                try? await Task.sleep(nanoseconds: UInt64(max(0, Double(expiry - Int64(Date().timeIntervalSince1970 * 1000))) * 1_000_000))
-                guard !Task.isCancelled, let self, self.licensedScorecardV2?.digest == value.digest else { return }
-                self.clearLicensedScorecardV2("Signed scorecard expired; course details cleared.")
-            }
-            return ["accepted": true, "deliveryMode": deliveryMode, "sequence": value.sequence, "holes": value.holes.count]
         }
         guard Set(context.keys) == Set(["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "holeId"]),
               let hole = context["holeId"] as? String else {
@@ -233,7 +197,6 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         let enabled = Bundle.main.object(forInfoDictionaryKey: "SoulGolfLicensedScorecardWatchV2Enabled") as? String == "true"
         guard enabled, session === WCSession.default, session.activationState == .activated,
               session.isCompanionAppInstalled, session.isReachable,
-              SoulWalkWorkout.shared.state == .ready || SoulWalkWorkout.shared.state == .completed,
               let watchScope = SoulGolfWatchInstallation.existingScope(),
               let pairing = SoulGolfWatchInstallation.pairingBindingSHA256(watchInstallationScope: watchScope),
               let derText = Bundle.main.object(forInfoDictionaryKey: "SoulGolfScorecardWatchV2CADERBase64") as? String,
@@ -243,7 +206,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             clearLicensedScorecardV2(enabled ? "Paired Watch identity or trusted signer is unavailable; no round details displayed." : "Licensed Watch V2 is disabled in this build.")
             return ["accepted": false, "reason": enabled ? "round18-watch-identity-or-signer-unavailable" : "licensed-watch-v2-disabled"]
         }
-        let contextKeys = ["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "sequence", "holesSnapshotSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "entitlementRevision", "providerUpdateRevision", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "expiresAt"]
+        let contextKeys = ["memberScope", "phoneInstallationScope", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "courseId", "teeId", "sequence", "holesSnapshotSHA256", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "attributionEnvelopeSHA256", "attributionSourceEvidenceSHA256", "entitlementRevision", "providerUpdateRevision", "sourceExpiresAt", "accessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil", "expiresAt"]
         guard message["type"] as? String == "soulgolf.watch.scorecard.v2", message["schemaVersion"] as? Int == 2,
               Set(message.keys) == Set(["type", "schemaVersion", "action", "signedPermission", "context"]),
               let context = message["context"] as? [String: Any], Set(context.keys) == Set(contextKeys),
@@ -263,6 +226,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let sourcePermission = context["sourcePermissionSHA256"] as? String,
               let sourceAcquisition = context["sourceAcquisitionSHA256"] as? String,
               let sourceNormalized = context["sourceNormalizedSHA256"] as? String,
+              let attributionEnvelope = context["attributionEnvelopeSHA256"] as? String,
+              let attributionEvidence = context["attributionSourceEvidenceSHA256"] as? String,
               let entitlementRevision = nonnegativeRevision(context["entitlementRevision"]),
               let providerRevision = nonnegativeRevision(context["providerUpdateRevision"]),
               let sourceExpiry = nonnegativeRevision(context["sourceExpiresAt"]),
@@ -295,6 +260,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             pairingBindingSHA256: pairing, roundId: round, courseId: course, teeId: tee,
             holesSnapshotSHA256: holesDigest, sourcePermissionSHA256: sourcePermission,
             sourceAcquisitionSHA256: sourceAcquisition, sourceNormalizedSHA256: sourceNormalized,
+            attributionEnvelopeSHA256: attributionEnvelope, attributionSourceEvidenceSHA256: attributionEvidence,
             seenDigests: licensedScorecardV2Seen)
         guard let value = GolfLicensedScorecardV2.decodeRound18(envelope, transportContext: context,
                 certificateDER: der, pinnedCertificateSHA256: pin, context: expected) else {

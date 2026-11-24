@@ -69,7 +69,8 @@ export type LicensedRound18Context = Readonly<{
   pairingBindingSHA256:string; pairGeneration:number; pairRevision:number;
   roundId:string; roundRevision:number; courseId:string; teeId:string; sequence:number;
   holesSnapshotSHA256:string; sourcePermissionSHA256:string; sourceAcquisitionSHA256:string;
-  sourceNormalizedSHA256:string; entitlementRevision:number; providerUpdateRevision:number;
+  sourceNormalizedSHA256:string; attributionEnvelopeSHA256:string; attributionSourceEvidenceSHA256:string;
+  entitlementRevision:number; providerUpdateRevision:number;
   sourceExpiresAt:number; accessValidUntil:number; pairValidUntil:number; roundValidUntil:number;
   entitlementAccessUntil:number; expiresAt:number;
 }>;
@@ -144,12 +145,13 @@ export async function sendLicensedScorecardPermission(input:{signedPermission:Si
 export async function sendLicensedRound18Permission(input:{signedPermission:SignedScorecardPermission;context:LicensedRound18Context;currentMember:()=>string|null;currentRound:()=>string|null;currentSelection:()=>boolean}):Promise<{accepted:boolean;reason?:string}>{
   if(!licensedWatchV2Enabled||Platform.OS!=='ios')return{accepted:false,reason:'licensed-watch-v2-disabled'};
   const c=input.context,raw=c as unknown as Record<string,unknown>;
-  const keys=['memberScope','phoneInstallationScope','watchInstallationScope','pairingBindingSHA256','pairGeneration','pairRevision','roundId','roundRevision','courseId','teeId','sequence','holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256','entitlementRevision','providerUpdateRevision','sourceExpiresAt','accessValidUntil','pairValidUntil','roundValidUntil','entitlementAccessUntil','expiresAt'];
+  const keys=['memberScope','phoneInstallationScope','watchInstallationScope','pairingBindingSHA256','pairGeneration','pairRevision','roundId','roundRevision','courseId','teeId','sequence','holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256','attributionEnvelopeSHA256','attributionSourceEvidenceSHA256','entitlementRevision','providerUpdateRevision','sourceExpiresAt','accessValidUntil','pairValidUntil','roundValidUntil','entitlementAccessUntil','expiresAt'];
   if(!isRecord(raw)||!exact(raw,keys)||!keys.every(key=>typeof raw[key]==='string'||safeTime(raw[key]))||
     !['pairGeneration','pairRevision','sequence'].every(key=>Number.isSafeInteger(raw[key])&&(raw[key] as number)>0)||
     !['roundRevision','entitlementRevision','providerUpdateRevision'].every(key=>Number.isSafeInteger(raw[key])&&(raw[key] as number)>=0)||
     !['memberScope','phoneInstallationScope','watchInstallationScope','roundId','courseId','teeId'].every(key=>bounded(raw[key],150))||
-    !['pairingBindingSHA256','holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256'].every(key=>digest(raw[key]))||
+    !['pairingBindingSHA256','holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256','attributionEnvelopeSHA256','attributionSourceEvidenceSHA256'].every(key=>digest(raw[key]))||
+    c.attributionEnvelopeSHA256!==c.sourcePermissionSHA256||
     !['sourceExpiresAt','accessValidUntil','pairValidUntil','roundValidUntil','entitlementAccessUntil','expiresAt'].every(key=>safeTime(raw[key])&&(raw[key] as number)>Date.now())||
     c.expiresAt!==Math.min(c.sourceExpiresAt,c.accessValidUntil,c.pairValidUntil,c.roundValidUntil,c.entitlementAccessUntil))return{accepted:false,reason:'round18-context-invalid'};
   if(AppState.currentState!=='active'||input.currentMember()!==c.memberScope||input.currentRound()!==c.roundId||!input.currentSelection())return{accepted:false,reason:'identity-or-round-selection-changed'};

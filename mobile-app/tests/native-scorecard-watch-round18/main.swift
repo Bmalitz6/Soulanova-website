@@ -29,6 +29,7 @@ for item in cases {
           let pairing=s("pairingBindingSHA256"), let round=s("roundId"), let course=s("courseId"), let tee=s("teeId"),
           let holesHash=s("holesSnapshotSHA256"), let permissionHash=s("sourcePermissionSHA256"),
           let acquisitionHash=s("sourceAcquisitionSHA256"), let normalizedHash=s("sourceNormalizedSHA256"),
+          let attributionEnvelopeHash=s("attributionEnvelopeSHA256"), let attributionEvidenceHash=s("attributionSourceEvidenceSHA256"),
           let seen=expectedContext["seenDigests"] as? [String] else { fail("context-invalid-\(name)") }
     let context = GolfLicensedScorecardV2.RoundContext(now:now, afterSequence:afterSequence,
         pairGeneration:generation, pairRevision:pairRevision, roundRevision:roundRevision,
@@ -38,7 +39,9 @@ for item in cases {
         expiresAt:expiry, memberScope:member, phoneInstallationScope:phone, watchInstallationScope:watch,
         pairingBindingSHA256:pairing, roundId:round, courseId:course, teeId:tee,
         holesSnapshotSHA256:holesHash, sourcePermissionSHA256:permissionHash,
-        sourceAcquisitionSHA256:acquisitionHash, sourceNormalizedSHA256:normalizedHash, seenDigests:Set(seen))
+        sourceAcquisitionSHA256:acquisitionHash, sourceNormalizedSHA256:normalizedHash,
+        attributionEnvelopeSHA256:attributionEnvelopeHash, attributionSourceEvidenceSHA256:attributionEvidenceHash,
+        seenDigests:Set(seen))
     let actual = GolfLicensedScorecardV2.decodeRound18(envelope, transportContext:messageContext,
         certificateDER:der, pinnedCertificateSHA256:pin, context:context)
     if (actual != nil) != accept { failures.append(name); continue }

@@ -1,5 +1,3 @@
-import type { LocalDiarySyncEntry } from './foodDiarySyncCore';
-
 export const MEAL_SCAN_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MEAL_SCAN_MAX_LINES = 6;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -15,11 +13,11 @@ export type MealEstimate = {
   name: string;
   portion: string;
   estimatedGrams: number;
-  calories: number;
-  protein: number;
-  carbs: number;
-  fat: number;
-  fiber: number;
+  calories: number | null;
+  protein: number | null;
+  carbs: number | null;
+  fat: number | null;
+  fiber: number | null;
   confidence: 'low' | 'medium' | 'high';
 };
 
@@ -47,21 +45,49 @@ export function validateMealEstimates(value: unknown): MealEstimate[] | null {
     const item = row as Record<string, unknown>;
     const name = typeof item.name === 'string' ? item.name.trim().slice(0, 80) : '';
     const portion = typeof item.portion === 'string' ? item.portion.trim().slice(0, 80) : '';
-    const numeric = ['estimatedGrams', 'calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
-    if (!name || !portion || numeric.some(key => typeof item[key] !== 'number' || !Number.isFinite(item[key]) || (item[key] as number) < 0 || (item[key] as number) > 3000)) return null;
+    const numeric = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
+    if (!name || !portion || numeric.some(key => item[key] !== null && (typeof item[key] !== 'number' || !Number.isFinite(item[key]) || (item[key] as number) < 0 || (item[key] as number) > 3000))) return null;
     if (typeof item.estimatedGrams !== 'number' || item.estimatedGrams < 1 || item.estimatedGrams > 2000) return null;
     if (!['low', 'medium', 'high'].includes(String(item.confidence))) return null;
-    estimates.push({ name, portion, estimatedGrams: Math.round(item.estimatedGrams), calories: round(item.calories as number), protein: round(item.protein as number), carbs: round(item.carbs as number), fat: round(item.fat as number), fiber: round(item.fiber as number), confidence: item.confidence as MealEstimate['confidence'] });
+    const nutrient = (key: typeof numeric[number]) => item[key] === null ? null : round(item[key] as number);
+    estimates.push({ name, portion, estimatedGrams: Math.round(item.estimatedGrams), calories: nutrient('calories'), protein: nutrient('protein'), carbs: nutrient('carbs'), fat: nutrient('fat'), fiber: nutrient('fiber'), confidence: item.confidence as MealEstimate['confidence'] });
   }
   return estimates;
 }
 
-export function mealEstimatesToDiaryEntries(estimates: readonly MealEstimate[], day: string, meal: string, idFactory: () => string): LocalDiarySyncEntry[] {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Snacks'].includes(meal)) throw new Error('Choose a valid diary day and meal.');
-  return estimates.map(item => ({ id: idFactory(), name: item.name, day, meal: meal === 'Snacks' ? 'Snack' : meal, portion: item.portion, quantity: 1,
-    calories: item.calories, protein: item.protein, carbs: item.carbs, fat: item.fat, fiber: item.fiber,
-    source: 'AI photo estimate', nutritionStatus: 'estimated', syncStatus: 'local-only',
-    sourceAttribution: `AI estimate, ${item.confidence} visual confidence; member review required. Approximate ${item.estimatedGrams} g portion. Not label-verified or medical advice.` }));
+export type MealReview = { id: string; estimate: MealEstimate; name: string; grams: number };
+
+export function scaleMealEstimate(estimate: MealEstimate, grams: number) {
+  if (!Number.isFinite(grams) || grams < 1 || grams > 2000) throw new Error('Enter a portion from 1 to 2,000 grams.');
+  const factor = grams / estimate.estimatedGrams;
+  const scale = (value: number | null) => value === null ? null : round(value * factor);
+  return { calories: scale(estimate.calories), protein: scale(estimate.protein), carbs: scale(estimate.carbs), fat: scale(estimate.fat), fiber: scale(estimate.fiber) };
+}
+
+export function canApplyMealRecognitionResult(requestMemberId: string, activeMemberId: string | null) {
+  return Boolean(requestMemberId && activeMemberId === requestMemberId);
+}
+
+function requestEntryId(requestId: string, index: number) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) || index < 0 || index > MEAL_SCAN_MAX_LINES - 1) throw new Error('Invalid meal review identifier.');
+  // Stable IDs make duplicate confirmation/retries idempotent in the existing diary upsert.
+  return `${requestId.slice(0, 24)}${index.toString(16).padStart(12, '0')}`;
+}
+
+export function confirmedMealReviewsToDiaryEntries(rows: readonly MealReview[], requestId: string, day: string, meal: string) {
+  if (!rows.length || !/^\d{4}-\d{2}-\d{2}$/.test(day) || !['Breakfast', 'Lunch', 'Dinner', 'Snack', 'Snacks'].includes(meal)) throw new Error('Choose a valid diary day and meal.');
+  if (rows.length > MEAL_SCAN_MAX_LINES || rows.some(row => !row.name.trim() || !Number.isFinite(row.grams) || row.grams < 1 || row.grams > 2000)) throw new Error('Review every food name and portion before saving.');
+  if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Remove duplicate food rows before saving.');
+  return rows.map((row, index) => {
+    const corrected = row.name.trim() !== row.estimate.name;
+    const scaled = corrected ? null : scaleMealEstimate(row.estimate, row.grams);
+    return { id: requestEntryId(requestId, index), name: row.name.trim(), day, meal: meal === 'Snacks' ? 'Snack' : meal, portion: `${Math.round(row.grams)} g`, quantity: Math.round(row.grams),
+      calories: scaled?.calories ?? null, protein: scaled?.protein ?? null, carbs: scaled?.carbs ?? null, fat: scaled?.fat ?? null, fiber: scaled?.fiber ?? null,
+      source: corrected ? 'Member-corrected photo label' : 'AI photo estimate', nutritionStatus: corrected ? 'incomplete' as const : 'member-confirmed-estimate' as const, syncStatus: 'pending' as const,
+      sourceAttribution: corrected
+        ? `Member corrected AI photo label (original estimate: ${row.estimate.name}); AI nutrients cleared because they may not describe the corrected food. Nutrition is unavailable until entered or matched to a verified source.`
+        : `AI visual estimate, ${row.estimate.confidence} confidence; member-confirmed approximate ${Math.round(row.grams)} g portion. Not label-verified or medical advice.` };
+  });
 }
 
 function round(value: number) { return Math.round(value * 10) / 10; }
