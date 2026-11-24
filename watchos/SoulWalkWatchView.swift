@@ -3,6 +3,7 @@ import Combine
 import HealthKit
 import CoreMotion
 import WatchKit
+import WatchConnectivity
 import os
 
 @MainActor
@@ -725,7 +726,6 @@ struct GolfLicensedScorecardV2WatchCard: View {
     }
 
     private func holePage(_ number: Int) -> some View {
-        let current = scoresByHole[number]
         let hasAuthorizedFacts = number == snapshot.holeNumber
         return ScrollView {
             VStack(spacing: 7) {
