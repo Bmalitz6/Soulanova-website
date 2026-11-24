@@ -866,7 +866,7 @@ struct GolfSyntheticScorecardV2WatchCard: View {
                 } else {
                     Text("Waiting for the complete fictional scorecard.").font(.caption)
                 }
-                Text("Synthetic fixture only · no licensed course transfer").font(.system(size: 8)).foregroundStyle(.orange)
+                Text("Synthetic fixture · not licensed course data or live GPS").font(.system(size: 8)).foregroundStyle(.orange)
                 Text(status).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(2)
             }.padding(.horizontal, 8).padding(.bottom, 6)
         }.background(Color.black).foregroundStyle(GolfSyntheticPalette.ivory)

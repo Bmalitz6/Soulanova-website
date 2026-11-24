@@ -111,14 +111,17 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [teeSession,setTeeSession]=useState(initialTeeSession);
   const teeDiscovery=useMemo(()=>new CourseBookingDiscovery(new MappedCourseDirectory(),new ZippopotamusProvider()),[]);
   const [runtime, setRuntime] = useState<{ nav: Controller; auth: ReturnType<typeof createCheckpointGolfAuth>['boundary']; onSnapshot: (event:Parameters<SnapshotListener>[0])=>Promise<{accepted:boolean;reason?:string}>; onOSMMeasurement: (value:OSMPreviewMeasurement)=>void; onSourceChange: (source:'osm'|'synthetic'|'none')=>void; onConnectionObservation:(value:GolfWatchObservation)=>Promise<{accepted:boolean}> } | null>(null);
+  const runtimeRef=useRef(runtime);useEffect(()=>{runtimeRef.current=runtime;},[runtime]);
   const delivered=useMemo(()=>createDeliveredCourseState(memberId,currentMemberId),[memberId,currentMemberId]);
   const received=useSyncExternalStore(delivered.subscribe,delivered.getSnapshot,()=>null);
   const diagnostic=useSyncExternalStore(delivered.subscribe,delivered.getDiagnosticsSnapshot,delivered.getDiagnosticsSnapshot);
   const markView=useCallback(()=>delivered.mark('view-mounted'),[delivered]);
   const markMap=useCallback(()=>delivered.mark('map-laid-out'),[delivered]);
-  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s!=='active')delivered.background();});return()=>{sub.remove();delivered.clear('host-exit');};},[delivered]);
+  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s!=='active'){delivered.background();return;}const activeRuntime=runtimeRef.current;if(!activeRuntime)return;void activeRuntime.auth.verify().then(()=>{const context=ownerContextRef.current?.();if(AppState.currentState==='active'&&currentMemberId()===memberId&&activeRuntime.auth.isCurrent()&&context&&canOpenGolfOwnerPreview(context)){delivered.foreground();return;}if(currentMemberId()!==memberId||!context||!canOpenGolfOwnerPreview(context))delivered.clear('auth-invalidated');}).catch(()=>{if(currentMemberId()!==memberId)delivered.clear('account-change');});});return()=>{sub.remove();delivered.clear('host-exit');};},[delivered,memberId,currentMemberId]);
   const [error, setError] = useState('Verifying your Development membership…');
   const ownerContextRef=useRef(ownerContext);
+  // Keep authorization callbacks pointed at the latest signed-in owner context without rebuilding the native runtime.
+  // eslint-disable-next-line react-hooks/immutability
   useEffect(()=>{ownerContextRef.current=ownerContext;},[ownerContext]);
   useEffect(() => {
     const client = supabase;

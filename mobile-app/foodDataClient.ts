@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { validateBarcodeLookupResponse, type FoodLookupResult, type FoodProduct } from './openFoodFacts';
 import { normalizeBarcode, type BarcodeKind } from './foodDataCore';
-import { categorizeFoodFunctionFailure, type FoodDataFailureCategory } from './foodDataClientCore';
+import { categorizeFoodFunctionFailure, filterMobileFoodProducts, type FoodDataFailureCategory, type FoodProviderSearchStatuses, type FoodProviderSearchStatus } from './foodDataClientCore';
 
 export class FoodDataServiceError extends Error {
   constructor(readonly category: FoodDataFailureCategory) {
@@ -40,15 +40,28 @@ export async function lookupFoodByBarcode(barcode: string, kind?: BarcodeKind): 
   }
 }
 
-export async function searchFoodDatabase(query: string): Promise<{ products: FoodProduct[]; sources: string[]; partial: boolean }> {
+export async function searchFoodDatabase(query: string): Promise<{ products: FoodProduct[]; sources: string[]; partial: boolean; providerStatus?: FoodProviderSearchStatuses }> {
   const clean = query.trim();
   if (clean.length < 2 || clean.length > 80) throw new Error('Enter 2–80 characters to search.');
   const data = await invoke('search', { query: clean });
   if (data.status === 'provider_error' || data.status === 'network_error' || data.status === 'not_configured' || data.status === 'rate_limited' || data.status === 'unauthenticated') {
     throw new FoodDataServiceError(data.status as FoodDataServiceError['category']);
   }
-  if (data.status === 'not_found') return { products: [], sources: [], partial: false };
+  const readProviderStatuses = (): FoodProviderSearchStatuses | undefined => {
+    if (!data.providerStatus || typeof data.providerStatus !== 'object' || Array.isArray(data.providerStatus)) return undefined;
+    const raw = data.providerStatus as Record<string, unknown>;
+    const accepted = new Set<FoodProviderSearchStatus>(['ok', 'not_found', 'network_error', 'provider_error', 'rate_limited', 'not_configured', 'unauthenticated']);
+    const result: FoodProviderSearchStatuses = {};
+    if (typeof raw.openFoodFacts === 'string' && accepted.has(raw.openFoodFacts as FoodProviderSearchStatus)) result.openFoodFacts = raw.openFoodFacts as FoodProviderSearchStatus;
+    if (typeof raw.usdaFoodDataCentral === 'string' && accepted.has(raw.usdaFoodDataCentral as FoodProviderSearchStatus)) result.usdaFoodDataCentral = raw.usdaFoodDataCentral as FoodProviderSearchStatus;
+    return Object.keys(result).length ? result : undefined;
+  };
+  const providerStatus = readProviderStatuses();
+  if (data.status === 'not_found') return { products: [], sources: [], partial: false, providerStatus };
   if (data.status !== 'found' || !Array.isArray(data.products)) throw new FoodDataServiceError('provider_error');
-  const products = data.products.filter((item): item is FoodProduct => Boolean(item && typeof item === 'object' && (item as FoodProduct).name && (item as FoodProduct).per100g && (item as FoodProduct).perServing));
-  return { products, sources: Array.isArray(data.sources) ? data.sources.filter((item): item is string => typeof item === 'string') : [], partial: data.partial === true };
+  const validProducts = data.products.filter((item): item is FoodProduct => Boolean(item && typeof item === 'object' && (item as FoodProduct).name && (item as FoodProduct).per100g && (item as FoodProduct).perServing));
+  const products = filterMobileFoodProducts(validProducts);
+  const usdaStatus = providerStatus?.usdaFoodDataCentral;
+  const partial = ['network_error', 'provider_error', 'rate_limited', 'not_configured'].includes(usdaStatus || '');
+  return { products, sources: products.length ? ['USDA FoodData Central'] : [], partial, providerStatus };
 }

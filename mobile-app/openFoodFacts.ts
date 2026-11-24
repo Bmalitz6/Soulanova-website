@@ -35,6 +35,7 @@ export function validateBarcodeLookupResponse(input: string, response: unknown, 
   }
   const product = payload.product as FoodProduct;
   if (!product.name || !product.provider || !product.per100g || !product.perServing) return { status: 'provider_error', message: 'Food lookup returned incomplete product details.' };
+  if (product.provider !== 'USDA FoodData Central') return { status: 'not_found', message: 'No USDA FoodData Central exact match was returned. Search by product name or enter the package nutrition manually; no other provider result was accepted.' };
   if (!product.barcode || !barcodeMatches(product.barcode, requested)) {
     return { status: 'provider_error', message: 'The provider result did not match the scanned barcode exactly. It was not accepted.' };
   }

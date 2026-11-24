@@ -3,6 +3,7 @@ import type { FoodProduct } from './openFoodFacts.ts';
 export type FoodDiaryStorage = { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> };
 export type ScannedFoodDiaryEntry = {
   id: string; barcode: string | null; name: string; brand: string | null; portion: string;
+  quantity: number;
   calories: number | null; protein: number | null; carbs: number | null; sugar: number | null;
   fiber: number | null; saturatedFat: number | null; sodiumMg: number | null;
   score: number | null; scoreBand: string | null; source: 'Open Food Facts' | 'USDA FoodData Central';
@@ -20,7 +21,7 @@ export function makeScannedFoodEntry(product: FoodProduct, scanId: string, day: 
   return {
     id: scanId, barcode: product.barcode,
     name: product.name || `Food ${product.barcode || ''}`.trim(), brand: product.brand,
-    portion: servingDescription,
+    portion: servingDescription, quantity: 1,
     calories: servingNutrition.caloriesKcal, protein: servingNutrition.proteinG,
     carbs: servingNutrition.carbohydratesG, sugar: servingNutrition.sugarsG,
     fiber: servingNutrition.fiberG, saturatedFat: servingNutrition.saturatedFatG,
@@ -32,6 +33,27 @@ export function makeScannedFoodEntry(product: FoodProduct, scanId: string, day: 
     syncStatus: 'pending',
     sourceUrl: product.provider === 'Open Food Facts' && product.barcode ? `https://world.openfoodfacts.org/product/${product.barcode}` : null,
     day, meal,
+  };
+}
+
+/** Save a serving count when serving calories exist; otherwise scale only reported per-100 g nutrients. */
+export function makeScannedFoodEntryForAmount(product: FoodProduct, scanId: string, day: string, meal: string, amount: number): ScannedFoodDiaryEntry {
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 5000) throw new Error('Enter a valid serving count or gram amount.');
+  const servingAvailable = product.perServing.caloriesKcal !== null;
+  const nutrients = servingAvailable ? product.perServing : product.per100g;
+  const factor = servingAvailable ? amount : amount / 100;
+  const scaled = Object.fromEntries(Object.entries(nutrients).map(([key, value]) => [key, value === null ? null : value * factor])) as typeof nutrients;
+  return {
+    ...makeScannedFoodEntry(product, scanId, day, meal),
+    portion: servingAvailable ? `${amount} × ${product.servingSize || 'serving'}` : `${amount} g`,
+    quantity: amount,
+    calories: scaled.caloriesKcal,
+    protein: scaled.proteinG,
+    carbs: scaled.carbohydratesG,
+    sugar: scaled.sugarsG,
+    fiber: scaled.fiberG,
+    saturatedFat: scaled.saturatedFatG,
+    sodiumMg: scaled.sodiumMg,
   };
 }
 

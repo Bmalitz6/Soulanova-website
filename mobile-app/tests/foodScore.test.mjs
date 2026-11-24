@@ -5,8 +5,8 @@ import { resolve } from 'node:path';
 import { calculateFoodScore, FOOD_SCORE_METHOD } from '../foodScoreEngine.ts';
 import { barcodeMatches, validateBarcodeLookupResponse } from '../openFoodFacts.ts';
 import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct } from '../foodDataCore.ts';
-import { makeScannedFoodEntry, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
-import { categorizeFoodFunctionFailure } from '../foodDataClientCore.ts';
+import { makeScannedFoodEntry, makeScannedFoodEntryForAmount, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
+import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodCaloriesBasisLabel, foodProviderSearchWarning } from '../foodDataClientCore.ts';
 
 const full = (overrides={}) => ({
   caloriesKcal100g: 200, proteinG100g: 6, carbohydrateG100g: 40, sugarsG100g: 5,
@@ -85,7 +85,7 @@ test('wrong barcode result is rejected and malformed provider payloads are categ
   assert.equal(validateBarcodeLookupResponse('077975094877',{status:'network_error'}).status,'network_error');
   assert.equal(validateBarcodeLookupResponse('077975094877',{status:'provider_error'}).status,'provider_error');
   assert.equal(validateBarcodeLookupResponse('077975094877',{status:'rate_limited'}).status,'rate_limited');
-  const malformed=validateBarcodeLookupResponse('077975094877',{status:'found',product:{name:'wrong',provider:'Open Food Facts',per100g:{},perServing:{},barcode:null}});
+  const malformed=validateBarcodeLookupResponse('077975094877',{status:'found',product:{name:'wrong',provider:'USDA FoodData Central',per100g:{},perServing:{},barcode:null}});
   assert.equal(malformed.status,'provider_error');
 });
 
@@ -131,6 +131,33 @@ test('scanned saves are idempotent and isolated by member-specific key',async()=
   assert.equal(entry.calories,109); assert.equal(entry.nutritionStatus,'incomplete');
 });
 
+test('mobile barcode response requires an exact USDA GTIN match; exact UPC/EAN normalization remains in force',()=>{
+ const requested=normalizeBarcode('077975094877');
+ const exact=normalizeFdcFood({fdcId:77,dataType:'Branded',description:'Pretzels',gtinUpc:'0077975094877',servingSize:28,servingSizeUnit:'g',foodNutrients:[{nutrientNumber:'1008',value:109}]},requested);
+ assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:exact}).status,'found');
+ const off=normalizeOffFoodProduct(rawProduct(),requested);
+ assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:off}).status,'not_found');
+ assert.equal(barcodeExactlyMatches(requested,'0077975094877'),true);
+ assert.equal(barcodeExactlyMatches(requested,'0077975094878'),false);
+});
+
+test('food search hides inactive-provider warnings and labels verified per-100 g calories',()=>{
+ const usda=normalizeFdcFood({fdcId:88,dataType:'Foundation',description:'Bananas, raw',foodNutrients:[{nutrientNumber:'1008',value:89}]});
+ const off=normalizeOffFoodProduct(rawProduct());
+ assert.deepEqual(filterMobileFoodProducts([off,usda]),[usda]);
+ assert.equal(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'not_found'}),null);
+ assert.match(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'network_error'})||'',/USDA FoodData Central could not be reached/);
+ assert.equal(foodCaloriesBasisLabel(null,89,value=>String(Math.round(value))),'89 kcal / 100 g');
+ assert.equal(foodCaloriesBasisLabel(109,389,value=>String(Math.round(value))),'109 kcal per serving');
+});
+
+test('barcode no-match nutrition fallback scales entered grams while retaining missing nutrient values',()=>{
+ const product=normalizeFdcFood({fdcId:89,dataType:'Foundation',description:'Bananas, raw',foodNutrients:[{nutrientNumber:'1008',value:89},{nutrientNumber:'1003',value:1.1},{nutrientNumber:'1005',value:22.8}]});
+ const entry=makeScannedFoodEntryForAmount(product,'banana-entry','2026-11-24','Breakfast',150);
+ assert.equal(entry.portion,'150 g');assert.equal(entry.quantity,150);assert.equal(entry.calories,133.5);assert.equal(entry.protein,1.6500000000000001);assert.equal(entry.fiber,null);
+ assert.throws(()=>makeScannedFoodEntryForAmount(product,'invalid','2026-11-24','Breakfast',0),/valid serving count or gram amount/);
+});
+
 test('USDA entries fall back to a clearly labeled 100 g basis only when serving nutrition is absent',()=>{
   const product=normalizeFdcFood({fdcId:88,dataType:'Foundation',description:'Test oat',foodNutrients:[{nutrientNumber:'1008',value:389},{nutrientNumber:'1003',value:17}]});
   const entry=makeScannedFoodEntry(product,'scan-88','2026-11-19','Breakfast');
@@ -144,6 +171,8 @@ test('product presentation keeps attribution, insufficient data and member-confi
   assert.match(screen,/Insufficient data/); assert.match(screen,/product\.attribution/);
   assert.match(screen,/Save to Food Diary/); assert.match(screen,/FOOD_SCORE_METHOD/);
   assert.match(screen,/result\.status!=='found'/);
+  assert.match(screen,/barcodeNotFound&&!product/);assert.match(screen,/Search by product name/);assert.match(screen,/Enter package nutrition manually/);
+  assert.match(screen,/Food amount in grams/);assert.match(screen,/Calories per 100 g/);assert.match(screen,/foodCaloriesBasisLabel\(food\.perServing\.caloriesKcal,food\.per100g\.caloriesKcal/);
   assert.match(screen,/<Modal visible=\{editingEntry!==null\}/);
   assert.match(screen,/8-digit format:/);
   assert.match(readFileSync(resolve('foodDataClient.ts'),'utf8'),/provider_error/);
