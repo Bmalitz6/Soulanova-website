@@ -51,8 +51,10 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   assert.match(appInfo, /<key>SoulGolfNativeIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);
   assert.match(phoneHost, /group\.sourceClass==='STRACKA_INTERNAL'&&!sameActiveSelection\)return\{accepted:false,reason:'round-not-active'\}/,
     'provider course transfer is blocked until the selected member-bound phone scoring round exists');
-  assert.match(phoneHost, /lastWatchRoundHandoff[\s\S]{0,900}sendDeliveredRef\.current\?\.\(receipt\.group,identity\.hole,identity\.courseId,identity\.teeId/,
-    'starting the persisted phone round initiates transfer with its exact identity');
+  assert.match(phoneHost, /if\(!receipt\)[\s\S]{0,300}Stony Ford has no signed Watch packet in this session; no background delivery is queued/,
+    'a phone round without a matching signed course receipt reports that Watch delivery did not occur');
+  assert.match(phoneHost, /send\(receipt\.group,identity\.hole,identity\.courseId,identity\.teeId/,
+    'the host sends only after a matching current receipt and round selection are verified');
   assert.match(sender, /ownerFieldTestEnabled/);
   assert.match(sender, /group\.publicId==='2XS4FGGP'\)return\{accepted:false,reason:'watch-cloud-protocol-unavailable'\}/, 'Stony Ford V2 is never downgraded into the legacy V1 Watch proof bundle');
   assert.match(phoneNative, /publicId != \"2XS4FGGP\"/);
