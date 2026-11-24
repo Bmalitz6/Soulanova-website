@@ -35,3 +35,7 @@ Implementation commit: `475be01b0ee0b994771149f8796fa62219d2a276` (`feat(mobile)
 - Owner approved creation and verification of one Development archive only. Build 37 is **NOT INSTALLED**. Existing Build 34/35/36 device state, pairing and user data were not modified.
 - Physical barcode scan, camera/photo-picker interaction, USDA search/save and Watch scorecard retention remain pending owner-approved installation and device acceptance.
 - Next action: obtain separate owner approval for in-place iPhone + paired Watch installation; then physically verify each SoulFuel workflow and SoulGolf foreground restoration/Watch retention. No Production change, provider request, credit use, licensed Watch transfer or additional build is authorized here.
+
+## Canonical reconciliation
+
+The project handoff was appended under the shared nonblocking lock after the current base SHA-256 and mtime matched the latest update-ledger receipt. Canonical post-update SHA-256: `8b3c69993bf86a60afd5f52d7c43aaa434e13f7e8c38fa75d4999422cc814ac3`. Receipt: `docs/handoff/receipts/SESSION3-20261124T150218Z-receipt.json` in the canonical website checkout. Prior master snapshot and ledger are retained under `docs/handoff/history/` and `docs/handoff/receipts/`.
