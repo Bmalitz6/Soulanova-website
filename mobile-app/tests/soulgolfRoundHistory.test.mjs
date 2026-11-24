@@ -26,9 +26,26 @@ test('encrypted endRound event restores completion only when every selected hole
  const partial={...full,completedAt:null,holes:full.holes.map((hole,index)=>index===17?{...hole,strokes:null,putts:null}:hole)};const stillActive=mergeRoundEvents(partial,[marker]);assert.equal(stillActive.completedAt,null);assert.equal(stillActive.holes[17].strokes,null);
 });
 
+test('journal retransmission is idempotent across native property ordering and preserves the original event identity',()=>{
+ const {newFieldRound,replaceFieldHole,mergeRoundEvents}=rounds(),{makePhoneRoundEvent}=programVisualSource().load('soulgolf/roundSync.ts');
+ let value=newFieldRound({id:'round-2XS4FGGP-1795550000000-idempotent',memberId:'member-a',publicId:'2XS4FGGP',courseId:'stony',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(4)},'2026-11-24T09:00:00.000Z');
+ value=replaceFieldHole(value,0,{strokes:5,putts:2});
+ const event=makePhoneRoundEvent(value,1,'score',Date.parse('2026-11-24T09:05:00.000Z'),2),reordered=Object.fromEntries(Object.entries(event).reverse());
+ const restored=mergeRoundEvents(value,[event,reordered]);
+ assert.equal(restored.holes[0].strokes,5);assert.equal(restored.holes[0].putts,2);assert.deepEqual(restored.pendingEvents?.map(row=>row.id),[event.id]);assert.equal(restored.nextSequence,4);assert.equal(restored.courseId,'stony');assert.equal(restored.teeId,'blue');
+ assert.throws(()=>mergeRoundEvents(value,[event,{...reordered,strokes:6}]),/Conflicting duplicate/);
+});
+
+test('sequence collisions are rejected even when one event ID is already acknowledged',()=>{
+ const {newFieldRound,replaceFieldHole,mergeRoundEvents}=rounds(),{makePhoneRoundEvent}=programVisualSource().load('soulgolf/roundSync.ts');
+ let value=newFieldRound({id:'round-2XS4FGGP-1795550000000-sequence',memberId:'member-a',publicId:'2XS4FGGP',courseId:'stony',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(4)});value=replaceFieldHole(value,0,{strokes:5,putts:2});
+ const prior=makePhoneRoundEvent(value,1,'score',Date.now(),2),other={...prior,id:'11111111-1111-4111-8111-111111111111',strokes:6};
+ assert.throws(()=>mergeRoundEvents({...value,syncedEventIds:[prior.id]},[prior,other]),/sequence conflict/);
+});
+
 test('round completion event rejects malformed or mismatched bindings',()=>{
  const {newFieldRound,mergeRoundEvents}=rounds(),base=newFieldRound({id:'round-2XS4FGGP-1795550000000-malformed',memberId:'member-a',publicId:'2XS4FGGP',courseId:'stony',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(4)});
- assert.throws(()=>mergeRoundEvents(base,[{schemaVersion:1,id:'event1',roundId:base.id,publicId:base.publicId,sequence:2,kind:'endRound',hole:1,strokes:null,putts:null,puttFeet:[],teeClubId:'',fairway:null,bunkerShots:0,penalties:0,occurredAt:Date.now()}]),/completion event is malformed/);
+ assert.throws(()=>mergeRoundEvents(base,[{schemaVersion:1,id:'11111111-1111-4111-8111-111111111111',roundId:base.id,publicId:base.publicId,sequence:2,kind:'endRound',hole:1,strokes:null,putts:null,puttFeet:[],teeClubId:'',fairway:null,bunkerShots:0,penalties:0,occurredAt:Date.now()}]),/completion event is malformed/);
 });
 
 test('statistics include completed rounds only and keep 9/18 averages separate',()=>{

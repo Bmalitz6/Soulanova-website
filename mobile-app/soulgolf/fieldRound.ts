@@ -26,22 +26,28 @@ export function isGreenInRegulation(h:FieldHole){return h.strokes!==null&&h.putt
 export function replaceFieldHole(r:FieldRound,index:number,patch:Partial<FieldHole>,now=new Date().toISOString()):FieldRound{if(!Number.isInteger(index)||index<0||index>=fieldRoundHoleCount(r))throw Error('Invalid hole.');const editedAt=Date.parse(now);if(!Number.isSafeInteger(editedAt)||editedAt<0)throw Error('Invalid edit time.');const holes=r.holes.map((h,i)=>i===index?{...h,...patch,number:i+1,par:r.pars[i],editedAt}:h);return{...r,holes,updatedAt:now,sync:'offline'};}
 export function upsertFieldRound(rows:readonly FieldRound[],round:FieldRound,memberId:string){validateFieldRound(round,memberId);const i=rows.findIndex(x=>x.id===round.id);if(i<0)return[...rows,round];if(rows[i].memberId!==memberId)throw Error('Account mismatch.');return rows.map((x,j)=>j===i?round:x);}
 export function mergeRoundEvents(round:FieldRound,events:readonly FieldRoundEvent[]):FieldRound{
- const acknowledged=new Set(round.syncedEventIds??[]),byId=new Map((round.pendingEvents??[]).map(event=>[event.id,event])),all=[...(round.pendingEvents??[]),...events],latestByHole=new Map<number,FieldRoundEvent>(),completionEvents:FieldRoundEvent[]=[];
+ const acknowledged=new Set(round.syncedEventIds??[]),byId=new Map<string,FieldRoundEvent>(),bySequence=new Map<number,FieldRoundEvent>(),pendingById=new Map<string,FieldRoundEvent>(),all=[...(round.pendingEvents??[]),...events],latestByHole=new Map<number,FieldRoundEvent>(),completionEvents:FieldRoundEvent[]=[];
  for(const event of all){
-  if(event.roundId!==round.id||event.publicId!==round.publicId)throw Error('Round event binding changed.');
-  if(!Number.isSafeInteger(event.sequence)||event.sequence<1||!Number.isSafeInteger(event.occurredAt)||event.occurredAt<1||!Array.isArray(event.puttFeet)||event.puttFeet.length>10||event.puttFeet.some(value=>!Number.isFinite(value)||value<0||value>300))throw Error('Round event metadata is invalid.');
+  if(!event||event.schemaVersion!==1||typeof event.id!=='string'||!/^([a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/i.test(event.id)||event.roundId!==round.id||event.publicId!==round.publicId)throw Error('Round event binding changed.');
+  if(!Number.isSafeInteger(event.sequence)||event.sequence<1||event.sequence>Number.MAX_SAFE_INTEGER||!Number.isSafeInteger(event.occurredAt)||event.occurredAt<1||event.occurredAt>Number.MAX_SAFE_INTEGER||!Array.isArray(event.puttFeet)||event.puttFeet.length>10||event.puttFeet.some(value=>!Number.isFinite(value)||value<0||value>300))throw Error('Round event metadata is invalid.');
+  const prior=byId.get(event.id);if(prior&&!sameFieldRoundEvent(prior,event))throw Error('Conflicting duplicate round event.');
+  const sequenceOwner=bySequence.get(event.sequence);if(sequenceOwner&&sequenceOwner.id!==event.id)throw Error('Round event sequence conflict.');
+  byId.set(event.id,event);bySequence.set(event.sequence,event);if(!acknowledged.has(event.id))pendingById.set(event.id,event);
   if(event.kind==='score'){
    if(!Number.isInteger(event.hole)||event.hole===null||event.hole<1||event.hole>fieldRoundHoleCount(round)||!Number.isInteger(event.strokes)||event.strokes===null||event.strokes<1||event.strokes>30||event.putts!==null&&(!Number.isInteger(event.putts)||event.putts<0||event.putts>event.strokes)||typeof event.teeClubId!=='string'||!['hit','left','right','na',null].includes(event.fairway)||![event.bunkerShots,event.penalties].every(value=>Number.isInteger(value)&&value>=0&&value<=30))throw Error('Round event is outside the selected round.');
    const priorScore=latestByHole.get(event.hole);if(!priorScore||event.sequence>priorScore.sequence)latestByHole.set(event.hole,event);
   }else{
-   if(event.hole!==null||event.strokes!==null||event.putts!==null||event.teeClubId!==''||event.fairway!==null||event.bunkerShots!==0||event.penalties!==0)throw Error('Round completion event is malformed.');
+   if(event.kind!=='endRound'||event.hole!==null||event.strokes!==null||event.putts!==null||event.puttFeet.length!==0||event.teeClubId!==''||event.fairway!==null||event.bunkerShots!==0||event.penalties!==0)throw Error('Round completion event is malformed.');
    completionEvents.push(event);
   }
-  const prior=byId.get(event.id);if(prior&&JSON.stringify(prior)!==JSON.stringify(event))throw Error('Conflicting duplicate round event.');if(!acknowledged.has(event.id))byId.set(event.id,event);
  }
- const values=[...byId.values()].sort((a,b)=>a.sequence-b.sequence);if(new Set(values.map(event=>event.sequence)).size!==values.length||values.length>4096)throw Error('Round event sequence conflict.');
+ const values=[...pendingById.values()].sort((a,b)=>a.sequence-b.sequence);if(values.length>4096)throw Error('Round event sequence conflict.');
  const holes=round.holes.map(hole=>{const event=latestByHole.get(hole.number);if(!event||event.occurredAt<=(hole.editedAt??-1))return hole;return{...hole,strokes:event.strokes,putts:event.putts,puttFeet:[...event.puttFeet],teeClubId:event.teeClubId,fairway:event.fairway??'na',bunkerShots:event.bunkerShots,penalties:event.penalties,editedAt:event.occurredAt};});
  const holeCount=fieldRoundHoleCount(round),allHolesScored=holes.slice(0,holeCount).every(hole=>hole.strokes!==null),completion=completionEvents.sort((a,b)=>a.sequence-b.sequence).at(-1),completedAt=round.completedAt??(completion&&allHolesScored?new Date(completion.occurredAt).toISOString():null),updatedAt=completedAt&&Date.parse(completedAt)>Date.parse(round.updatedAt)?completedAt:round.updatedAt;
  const lastEven=all.filter(event=>event.sequence%2===0).reduce((n,event)=>Math.max(n,event.sequence),0);
  return{...round,holes,completedAt,updatedAt,pendingEvents:values,nextSequence:Math.max(round.nextSequence??2,lastEven+2),sync:values.length?'pending':round.sync};
+}
+/** Compare signed/journal facts, not JavaScript object-key order after native JSON bridging. */
+export function sameFieldRoundEvent(a:FieldRoundEvent,b:FieldRoundEvent){
+ return a.schemaVersion===b.schemaVersion&&a.id===b.id&&a.roundId===b.roundId&&a.publicId===b.publicId&&a.sequence===b.sequence&&a.kind===b.kind&&a.hole===b.hole&&a.strokes===b.strokes&&a.putts===b.putts&&a.puttFeet.length===b.puttFeet.length&&a.puttFeet.every((value,index)=>Object.is(value,b.puttFeet[index]))&&a.teeClubId===b.teeClubId&&a.fairway===b.fairway&&a.bunkerShots===b.bunkerShots&&a.penalties===b.penalties&&a.occurredAt===b.occurredAt;
 }

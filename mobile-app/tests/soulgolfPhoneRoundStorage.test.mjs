@@ -31,6 +31,15 @@ test('manual round survives a new scorecard instance after verified encrypted wr
   assert.equal(validateFieldRound(restored.rounds[0],'member-a').holes[0].strokes,5);assert.equal(restored.rounds[0].holes[0].putts,2);assert.equal(restored.rounds[0].holes[0].par,null);
 });
 
+test('member-scoped round readback reconciles the same journal event despite native JSON key ordering',async()=>{
+  const{newFieldRound,replaceFieldHole,validateFieldRound}=model(),{makePhoneRoundEvent,queuePhoneRoundEvent}=programVisualSource().load('soulgolf/roundSync.ts'),{readMemberPhoneRounds}=api();
+  let round=newFieldRound({id:'round-2XS4FGGP-1795550000000-journalread',memberId:'member-a',publicId:'2XS4FGGP',courseId:'stony-ford',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(4)},'2026-11-24T09:00:00.000Z');
+  round=replaceFieldHole(round,0,{strokes:5,putts:2});const event=makePhoneRoundEvent(round,1,'score',Date.parse('2026-11-24T09:05:00.000Z'),2);round=queuePhoneRoundEvent(round,event);round={...round,serverRevision:7};
+  const storage={async readPhoneFieldRounds(){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope:'member-a',rounds:[round]};},async readPhoneRoundEvents(){return{roundId:round.id,events:[reorder(event)]};}};
+  const [restored]=await readMemberPhoneRounds(storage,{memberId:'member-a',currentMember:()=> 'member-a',sessionCurrent:()=>true});
+  validateFieldRound(restored,'member-a');assert.equal(restored.holes[0].strokes,5);assert.equal(restored.holes[0].putts,2);assert.equal(restored.pendingEvents.length,1);assert.equal(restored.pendingEvents[0].id,event.id);assert.equal(restored.serverRevision,7);assert.equal(restored.courseId,'stony-ford');assert.equal(restored.teeId,'blue');
+});
+
 test('failed encrypted readback is actionable and manual Save & Next does not advance',async()=>{
   const{replaceFieldHole}=model(),{writeAndVerifyPhoneFieldRounds,saveManualHoleBeforeAdvance}=api();
   const scored=replaceFieldHole(makeManual(),0,{strokes:5,putts:2}),badStore={async writePhoneFieldRounds({memberScope,rounds}){return{saved:true,memberScope,roundCount:rounds.length};},async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:[]};}};

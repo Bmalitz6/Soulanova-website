@@ -1,4 +1,4 @@
-import {fieldRoundHoleCount,type FieldRound} from './fieldRound';
+import {fieldRoundHoleCount,sameFieldRoundEvent,type FieldRound} from './fieldRound';
 
 export type PhoneRoundEvent=Readonly<{
  schemaVersion:1;id:string;roundId:string;publicId:'2XS4FGGP'|'2FYFPX7Z';sequence:number;
@@ -29,7 +29,7 @@ export function makePhoneRoundEvent(round:FieldRound,holeNumber:number,kind:'sco
 }
 export function queuePhoneRoundEvent(round:FieldRound,event:PhoneRoundEvent):FieldRound{
  if(event.roundId!==round.id||event.publicId!==round.publicId||event.sequence%2!==0)throw Error('Round event binding changed.');
- const byId=new Map((round.pendingEvents??[]).map(value=>[value.id,value]));const prior=byId.get(event.id);if(prior){if(JSON.stringify(prior)!==JSON.stringify(event))throw Error('Conflicting duplicate round event.');return round;}byId.set(event.id,event);
+ const byId=new Map((round.pendingEvents??[]).map(value=>[value.id,value]));const prior=byId.get(event.id);if(prior){if(!sameFieldRoundEvent(prior,event))throw Error('Conflicting duplicate round event.');return round;}byId.set(event.id,event);
  const pending=[...byId.values()].sort((a,b)=>a.sequence-b.sequence);if(pending.length>4096||new Set(pending.map(e=>e.sequence)).size!==pending.length)throw Error('Round sync queue is full or contains a sequence collision.');
  return{...round,pendingEvents:pending,nextSequence:Math.max(round.nextSequence??2,...pending.filter(e=>e.sequence%2===0).map(e=>e.sequence))+2,sync:'pending'};
 }
