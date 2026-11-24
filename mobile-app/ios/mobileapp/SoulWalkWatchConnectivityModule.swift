@@ -662,12 +662,20 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               WCSession.isSupported(), WCSession.default.activationState == .activated,
               WCSession.default.isPaired, WCSession.default.isWatchAppInstalled, WCSession.default.isReachable,
               let pair = SoulGolfPairedWatch.current(),
-              Int64(Date().timeIntervalSince1970 * 1000) >= pair.verifiedAt,
-              Int64(Date().timeIntervalSince1970 * 1000) - pair.verifiedAt <= 120_000,
               let type = payload["type"] as? String, type == "soulgolf.scorecard-watch.v2",
               payload["schemaVersion"] as? Int == 2,
               let action = payload["action"] as? String, ["upsert", "upsertRound18", "clear"].contains(action) else {
             resolve(["accepted": false, "reason": "licensed-watch-v2-disabled-or-unavailable"]); return
+        }
+        // Legacy one-hole messages are bound to the short pairing challenge. The
+        // signed round-18 permission carries its own pairValidUntil, pair revision,
+        // generation and recipient binding, so it must remain usable for that
+        // authenticated lease instead of expiring after the 120-second challenge.
+        if action != "upsertRound18" {
+            let now = Int64(Date().timeIntervalSince1970 * 1000)
+            guard now >= pair.verifiedAt, now - pair.verifiedAt <= 120_000 else {
+                resolve(["accepted": false, "reason": "licensed-watch-v2-pairing-challenge-stale"]); return
+            }
         }
         if action == "upsert" {
             guard Set(payload.keys) == Set(["type", "schemaVersion", "action", "signedPermission", "context"]),

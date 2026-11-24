@@ -78,6 +78,7 @@ test('round18 Watch remains separate from synthetic route and licensed transfer 
  const sender=readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
  assert.match(sender,/\["upsert", "upsertRound18", "clear"\]/);
  assert.match(sender,/verifyLicensedScorecardRound18\(envelope, context: context, owner: owner, pair: pair\)/);
+ assert.match(sender,/if action != "upsertRound18"[\s\S]*?pairing-challenge-stale/); // signed round lease uses its own expiry, not the legacy 120s challenge window
  assert.match(sender,/WCSession\.default\.sendMessage\(payload/);
  assert.match(sender,/SoulGolfLicensedScorecardWatchV2Enabled/);
  const view=readFileSync(new URL('../../watchos/SoulWalkWatchView.swift',import.meta.url),'utf8');
