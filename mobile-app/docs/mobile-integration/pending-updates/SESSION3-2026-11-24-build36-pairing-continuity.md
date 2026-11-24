@@ -32,7 +32,16 @@ Changed `mobile-app/soulgolf/watchPairingEnrollmentV1.ts`:
 
 ## Build and installation status
 
-The prior Build 36 archive `/private/tmp/Soulanova-OwnerField-WatchScorecard-Build36-1d5bc01.xcarchive` does **not** contain this JavaScript compatibility correction and is superseded as an installation candidate. Do not install it. Build 35 remains installed; no device action or pairing reset occurred. A replacement Build 36 archive requires a new owner-authorized archive attempt. Physical acceptance remains to read back the existing active pair after that replacement is separately approved and installed; no licensed scorecard transfer is enabled.
+The earlier Build 36 archive `/private/tmp/Soulanova-OwnerField-WatchScorecard-Build36-1d5bc01.xcarchive` is superseded and must not be installed. Under the owner's archive-only authorization, a replacement archive was created from a clean committed snapshot at `1bd4db6f19efe025f4064a74b8248a229d0849c5`:
+
+- Replacement: `/private/tmp/Soulanova-OwnerField-WatchScorecard-Build36-1bd4db6.xcarchive`.
+- Both iPhone and Watch targets are Build 36; bundle IDs, Apple Development team/signing identity, signatures, and Build 35 entitlement parity verified.
+- Clean Development configuration preflight/postflight passed for `rhkaerduobytsmezllpe`; values withheld. Full mobile suite **924/924**, focused pairing/WatchConnectivity **25/25**, TypeScript, Expo lint, Swift parse, and `git diff --check` passed. Xcode archive succeeded.
+- The compiled JS bundle contains the compatibility validator, Supabase Development configuration, and foreground restoration path. No service-role credential marker is present. Derived Watch and licensed Watch transfer flags are off/default-off.
+- SHA-256: normalized archive manifest `a944df3471b50d5d3880980355e1ceb1e7449df081cc66e257cb782b2f124114`; iPhone JS bundle `ab02c6e455e6d59c04ffebfcb240739ce281a2258ebae31e3e90943842679080`; iPhone executable `62671a711dab32d35e904d8a525776970caf36e1f614fd316eea27a1231b72ea`; Watch executable `a07c72dc6b9d65e283371309656d5537f09109ab471982f043ce79aefa13231a`.
+- Non-blocking build warnings include Expo/React Native script phases without output declarations, bundled-JS runtime globals, third-party React Native SVG warnings, and a signed Watch binary not stripped.
+
+**Installation was not performed.** Build 35 remains installed; there was no device/app-container/Keychain/cache/pairing mutation. The archive-only approval is exhausted. Physical active-pair readback and the background-restore/synthetic-retention acceptance checks remain unverified and must wait for separate installation authorization. No licensed scorecard transfer is enabled.
 
 No Production change, provider call, credit use, identity regeneration, pair reset, app-data clearing, or cache change occurred.
 
