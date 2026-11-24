@@ -40,7 +40,7 @@ test('signed real-course Watch card supports 18-hole navigation and encrypted of
  assert.match(card,/store\.append\(event\)/);
  assert.match(card,/sendToPhone\(event\)/);
  assert.match(card,/transferUserInfo\(payload\)/);
- assert.match(card,/Hole illustration and verified par\/yardage are not in the current signed hole packet/);
+ assert.match(card,/No authorized hole illustration is included in this signed scorecard/);
  assert.match(card,/Scorecard distance · not live GPS/);
  assert.doesNotMatch(card,/licensedScorecardV2Enabled\s*=\s*true|SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=YES/);
 });

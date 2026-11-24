@@ -147,6 +147,8 @@ enum GolfLicensedScorecardV2 {
         let holeNumber, par: Int
         let scorecardDistance: Double
         let sourceFetchedAt, sourceExpiresAt, accessValidUntil, issuedAt, expiresAt: Int64
+        let holes: [RoundHole]
+        let providerName, disclosure: String
     }
     struct Context {
         let now, afterSequence, pairGeneration, pairRevision, roundRevision, afterPairRevision, afterRoundRevision: Int64
@@ -155,6 +157,7 @@ enum GolfLicensedScorecardV2 {
         let seenDigests: Set<String>
     }
     private static let fields = ["course.id", "course.name", "tee.id", "tee.name", "hole.id", "hole.number", "hole.par", "hole.scorecardDistance", "hole.distanceUnit"]
+    static let round18Fields = ["course.id", "course.name", "tee.id", "tee.name", "holes[].id", "holes[].number", "holes[].par", "holes[].scorecardDistance", "holes[].distanceUnit", "attribution.providerName", "attribution.disclosure", "assetReferences"]
     private static func exact(_ object: [String: Any], _ keys: [String]) -> Bool { Set(object.keys) == Set(keys) }
     private static func bounded(_ value: Any?, max: Int) -> String? {
         guard let s = value as? String, !s.isEmpty, s.utf8.count <= max,
@@ -169,6 +172,113 @@ enum GolfLicensedScorecardV2 {
     }
     private static func sha(_ value: Any?) -> Bool { (value as? String)?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
     private static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    struct RoundHole: Equatable {
+        let id: String
+        let number, par: Int
+        let scorecardDistance: Double
+        let distanceUnit: String
+    }
+    struct RoundContext {
+        let now, afterSequence, pairGeneration, pairRevision, roundRevision, afterPairRevision, afterRoundRevision: Int64
+        let memberScope, phoneInstallationScope, watchInstallationScope, pairingBindingSHA256, roundId: String
+        let courseId, teeId: String
+        let seenDigests: Set<String>
+    }
+    private static func canonicalID(_ raw: Any?) -> String? {
+        if let value = raw as? String, bounded(value, max: 150) != nil,
+           value.range(of: "^[A-Za-z0-9_:-]{1,150}$", options: .regularExpression) != nil {
+            return "S\(value.utf8.count):\(value)"
+        }
+        guard let value = raw as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID(),
+              value.doubleValue.isFinite, value.doubleValue.rounded(.towardZero) == value.doubleValue,
+              value.doubleValue >= 0, value.doubleValue <= 9_007_199_254_740_991 else { return nil }
+        return "N\(value.stringValue)"
+    }
+    static func round18SnapshotSHA256(_ holes: [[String: Any]]) -> String? {
+        guard holes.count == 18 else { return nil }
+        var seen = Set<String>(), rows = ""
+        for (index, hole) in holes.enumerated() {
+            guard exact(hole, ["id", "number", "par", "scorecardDistance", "distanceUnit"]),
+                  let id = canonicalID(hole["id"]), seen.insert(id).inserted,
+                  let number = integer(hole["number"]), number == index + 1,
+                  let par = integer(hole["par"]), (3...6).contains(par),
+                  let distance = hole["scorecardDistance"] as? Double, distance.isFinite, distance > 0, distance <= 1_000,
+                  let milli = integer(NSNumber(value: distance * 1_000)), milli > 0,
+                  Double(milli) / 1_000 == distance,
+                  let unit = bounded(hole["distanceUnit"], max: 2), ["yd", "m"].contains(unit) else { return nil }
+            rows += "\(number)\t\(id)\t\(par)\t\(milli)\t\(unit)\n"
+        }
+        return digest(Data("soulgolf.scorecard-watch.v2.round18.snapshot.v1\n\(rows)".utf8))
+    }
+
+    /// Verifies a signed all-holes permission. Assets are rejected until separately
+    /// authorized; no image bytes or references are accepted by this scorecard path.
+    static func decodeRound18(_ envelope: [String: Any], certificateDER: Data, pinnedCertificateSHA256: String, context c: RoundContext) -> Snapshot? {
+        let keys = ["schemaVersion", "deliveryMode", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence", "course", "tee", "holes", "holesSnapshotSHA256", "attribution", "assetReferences", "sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt", "accessValidUntil", "entitlementRevision", "providerUpdateRevision", "issuedAt", "expiresAt", "allowedFields", "watchPersistence", "serverPersistence", "providerRequests", "paidRequestsAuthorized"]
+        guard exact(envelope, ["algorithm", "payloadBase64", "signatureBase64"]),
+              envelope["algorithm"] as? String == "ECDSA-SHA256",
+              let encoded = envelope["payloadBase64"] as? String, encoded.utf8.count <= 65_536,
+              let payload = Data(base64Encoded: encoded), !payload.isEmpty, payload.count <= 32_768, payload.base64EncodedString() == encoded,
+              let signatureText = envelope["signatureBase64"] as? String, signatureText.utf8.count <= 512,
+              let signature = Data(base64Encoded: signatureText), signature.base64EncodedString() == signatureText,
+              !certificateDER.isEmpty, certificateDER.count <= 16_384, digest(certificateDER) == pinnedCertificateSHA256,
+              let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
+              let key = SecCertificateCopyKey(certificate),
+              SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
+              let p = try? JSONSerialization.jsonObject(with: payload) as? [String: Any], exact(p, keys),
+              p["schemaVersion"] as? String == "soulgolf.scorecard-watch.v2", p["deliveryMode"] as? String == "round18-scorecard",
+              let member = bounded(p["memberScope"], max: 150), member == c.memberScope,
+              let phone = bounded(p["phoneInstallationScope"], max: 150), phone == c.phoneInstallationScope,
+              let certificateHash = p["phoneCertificateSHA256"] as? String, sha(certificateHash),
+              let watch = bounded(p["watchInstallationScope"], max: 150), watch == c.watchInstallationScope,
+              let pairing = bounded(p["pairingBindingSHA256"], max: 64), pairing == c.pairingBindingSHA256,
+              let round = bounded(p["roundId"], max: 150), round == c.roundId,
+              let generation = integer(p["pairGeneration"]), generation > 0, generation == c.pairGeneration,
+              let pairRevision = integer(p["pairRevision"]), pairRevision > 0, pairRevision == c.pairRevision, pairRevision >= c.afterPairRevision,
+              let roundRevision = integer(p["roundRevision"]), roundRevision > 0, roundRevision == c.roundRevision, roundRevision >= c.afterRoundRevision,
+              let sequence = integer(p["sequence"]), sequence > c.afterSequence,
+              let course = p["course"] as? [String: Any], exact(course, ["id", "name"]),
+              let courseId = bounded(course["id"], max: 150), courseId == c.courseId,
+              let courseName = bounded(course["name"], max: 150),
+              let tee = p["tee"] as? [String: Any], exact(tee, ["id", "name"]),
+              let teeId = bounded(tee["id"], max: 150), teeId == c.teeId,
+              let teeName = bounded(tee["name"], max: 150),
+              let rawHoles = p["holes"] as? [[String: Any]],
+              let actualDigest = round18SnapshotSHA256(rawHoles),
+              let expectedDigest = p["holesSnapshotSHA256"] as? String, sha(expectedDigest), expectedDigest == actualDigest,
+              let expectedAttribution = p["attribution"] as? [String: Any], exact(expectedAttribution, ["providerName", "disclosure"]),
+              let provider = bounded(expectedAttribution["providerName"], max: 120),
+              let disclosure = bounded(expectedAttribution["disclosure"], max: 500),
+              let assets = p["assetReferences"] as? [Any], assets.isEmpty,
+              p["allowedFields"] as? [String] == round18Fields,
+              p["watchPersistence"] as? Bool == false, p["serverPersistence"] as? Bool == false,
+              integer(p["providerRequests"]) == 0, integer(p["paidRequestsAuthorized"]) == 0,
+              ["sourcePermissionSHA256", "sourceAcquisitionSHA256", "sourceNormalizedSHA256"].allSatisfy({ sha(p[$0] as? String ?? "") }),
+              let fetched = integer(p["sourceFetchedAt"]), let sourceExpiry = integer(p["sourceExpiresAt"]),
+              let accessExpiry = integer(p["accessValidUntil"]), let entitlementRevision = integer(p["entitlementRevision"]), entitlementRevision >= 0,
+              let providerRevision = integer(p["providerUpdateRevision"]), providerRevision >= 0,
+              let issued = integer(p["issuedAt"]), issued <= c.now + 5_000,
+              let expiry = integer(p["expiresAt"]), fetched <= issued, sourceExpiry > c.now, accessExpiry > c.now,
+              expiry > c.now, expiry <= sourceExpiry, expiry <= accessExpiry,
+              !c.seenDigests.contains(digest(payload)) else { return nil }
+        let holes = rawHoles.compactMap { row -> RoundHole? in
+            guard let id = canonicalID(row["id"]), let number = integer(row["number"]),
+                  let par = integer(row["par"]), let distance = row["scorecardDistance"] as? Double,
+                  let unit = row["distanceUnit"] as? String else { return nil }
+            // Use canonical ID text in the Watch view model so numeric/string source IDs remain distinct.
+            return RoundHole(id: id, number: Int(number), par: Int(par), scorecardDistance: distance, distanceUnit: unit)
+        }
+        guard holes.count == 18 else { return nil }
+        guard let first = holes.first else { return nil }
+        return Snapshot(digest: digest(payload), memberScope: member, phoneInstallationScope: phone,
+            watchInstallationScope: watch, pairingBindingSHA256: pairing, roundId: round, pairGeneration: generation,
+            pairRevision: pairRevision, roundRevision: roundRevision, sequence: sequence, courseId: courseId,
+            courseName: courseName, teeId: teeId, teeName: teeName, holeId: first.id,
+            distanceUnit: first.distanceUnit, holeNumber: 1, par: first.par, scorecardDistance: first.scorecardDistance,
+            sourceFetchedAt: fetched, sourceExpiresAt: sourceExpiry, accessValidUntil: accessExpiry,
+            issuedAt: issued, expiresAt: expiry, holes: holes, providerName: provider, disclosure: disclosure)
+    }
 
     static func decode(_ envelope: [String: Any], certificateDER: Data, pinnedCertificateSHA256: String, context c: Context) -> Snapshot? {
         guard exact(envelope, ["algorithm", "payloadBase64", "signatureBase64"]),
@@ -218,13 +328,14 @@ enum GolfLicensedScorecardV2 {
               integer(p["sequence"]) != nil else { return nil }
         let packetDigest = digest(payload)
         guard !c.seenDigests.contains(packetDigest) else { return nil }
+        let decodedHole = RoundHole(id: holeId, number: Int(numberRaw), par: Int(parRaw), scorecardDistance: distance, distanceUnit: unit)
         return Snapshot(digest: packetDigest, memberScope: member, phoneInstallationScope: phone,
             watchInstallationScope: watch, pairingBindingSHA256: pairing, roundId: round,
             pairGeneration: pairGeneration, pairRevision: pairRevision, roundRevision: roundRevision, sequence: seq,
             courseId: courseId, courseName: courseName, teeId: teeId, teeName: teeName, holeId: holeId,
             distanceUnit: unit, holeNumber: Int(numberRaw), par: Int(parRaw), scorecardDistance: distance,
             sourceFetchedAt: fetched, sourceExpiresAt: sourceExpiry, accessValidUntil: accessExpiry,
-            issuedAt: issued, expiresAt: expiry)
+            issuedAt: issued, expiresAt: expiry, holes: [decodedHole], providerName: "", disclosure: "")
     }
 }
 

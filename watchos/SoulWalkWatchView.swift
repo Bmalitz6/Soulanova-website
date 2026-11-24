@@ -726,7 +726,7 @@ struct GolfLicensedScorecardV2WatchCard: View {
     }
 
     private func holePage(_ number: Int) -> some View {
-        let hasAuthorizedFacts = number == snapshot.holeNumber
+        let facts = snapshot.holes.first(where: { $0.number == number })
         return ScrollView {
             VStack(spacing: 7) {
                 header
@@ -734,24 +734,27 @@ struct GolfLicensedScorecardV2WatchCard: View {
                 Text(snapshot.teeName + " Tee").font(.system(size: 10)).foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack { Text("HOLE").font(.system(size: 8)); Text(String(format: "%02d", number)).font(.system(size: 34, weight: .semibold, design: .serif)).monospacedDigit() }
-                    if hasAuthorizedFacts {
-                        VStack { Text("PAR").font(.system(size: 8)); Text("\(snapshot.par)").font(.system(size: 20, weight: .medium, design: .serif)) }
-                        VStack { Text("CARD").font(.system(size: 8)); Text("\(Int(snapshot.scorecardDistance.rounded())) \(snapshot.distanceUnit)").font(.system(size: 16, weight: .medium, design: .serif)).monospacedDigit() }
+                    if let facts {
+                        VStack { Text("PAR").font(.system(size: 8)); Text("\(facts.par)").font(.system(size: 20, weight: .medium, design: .serif)) }
+                        VStack { Text("CARD").font(.system(size: 8)); Text("\(Int(facts.scorecardDistance.rounded())) \(facts.distanceUnit)").font(.system(size: 16, weight: .medium, design: .serif)).monospacedDigit() }
                     }
                 }
-                if hasAuthorizedFacts {
+                if facts != nil {
                     Text("Scorecard distance · not live GPS").font(.system(size: 8)).foregroundStyle(.orange)
                 } else {
                     Image(systemName: "map").font(.system(size: 23)).foregroundStyle(Color(red:197/255,green:165/255,blue:104/255))
-                    Text("Hole illustration and verified par/yardage are not in the current signed hole packet.")
+                    Text("No authorized hole illustration is included in this signed scorecard.")
                         .font(.system(size: 9)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                }
+                if !snapshot.disclosure.isEmpty {
+                    Text(snapshot.disclosure).font(.system(size: 7)).multilineTextAlignment(.center).foregroundStyle(.secondary).lineLimit(3)
                 }
                 Text("STROKES").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
                 scoreControl("Strokes", value: draft.strokes, minimum: 0) { delta in draft.strokes = max(0, min(30, draft.strokes + delta)) }
                 scoreControl("Putts", value: draft.putts) { delta in draft.putts = max(0, min(30, (draft.putts ?? 0) + delta)) }
                 scoreControl("Penalties", value: draft.penalties) { delta in draft.penalties = max(0, min(30, draft.penalties + delta)) }
-                if hasAuthorizedFacts, draft.strokes > 0 {
-                    let relative = draft.strokes - snapshot.par
+                if let facts, draft.strokes > 0 {
+                    let relative = draft.strokes - facts.par
                     Text(relative > 0 ? "+\(relative) to par" : "\(relative) to par").font(.system(size: 9)).foregroundStyle(.secondary)
                 }
                 Button { saveAndAdvance(number) } label: {

@@ -101,8 +101,8 @@ export function createPhoneRoundSyncClient(options:{origin:string;enabled:boolea
  },async sync(round:FieldRound,currentHole:number):Promise<RoundSyncResult>{
   if(!options.enabled||!origin)return{ok:false,reason:'not-configured'};
   if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
-  if(!round.publicId||!PUBLIC_IDS.has(round.publicId)||round.memberId!==options.memberId||round.pendingEvents?.length===0)return{ok:false,reason:'invalid-response'};
-  const events=(round.pendingEvents??[]).slice(0,64);if(!events.length)return{ok:false,reason:'invalid-response'};
+  if(!round.publicId||!PUBLIC_IDS.has(round.publicId)||round.memberId!==options.memberId)return{ok:false,reason:'invalid-response'};
+  const events=(round.pendingEvents??[]).slice(0,64);
   const selection={publicId:round.publicId,courseId:String(round.courseId),teeId:String(round.teeId)};
   if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.courseId)||!/^[A-Za-z0-9_-]{1,150}$/.test(selection.teeId))return{ok:false,reason:'invalid-response'};
   try{
@@ -117,6 +117,22 @@ export function createPhoneRoundSyncClient(options:{origin:string;enabled:boolea
    if(remote?.roundId!==round.id||!Number.isSafeInteger(rev)||Number(rev)<(round.serverRevision??0)||!sameSelection(remote.selection,selection))return{ok:false,reason:'invalid-response'};
    const accepted=value.acceptedEvents===undefined?events.length:value.acceptedEvents;if(!Number.isSafeInteger(accepted)||Number(accepted)<0||Number(accepted)>events.length)return{ok:false,reason:'invalid-response'};
    return{ok:true,revision:Number(rev),acceptedEvents:Number(accepted)};
+  }catch{return{ok:false,reason:'unavailable'};}
+ },async start(round:FieldRound,currentHole:number):Promise<RoundSyncResult>{
+  if(!options.enabled||!origin)return{ok:false,reason:'not-configured'};
+  if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
+  if(!round.publicId||!PUBLIC_IDS.has(round.publicId)||round.memberId!==options.memberId||round.completedAt)return{ok:false,reason:'invalid-response'};
+  const selection={publicId:round.publicId,courseId:String(round.courseId),teeId:String(round.teeId)};
+  if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.courseId)||!/^[A-Za-z0-9_-]{1,150}$/.test(selection.teeId)||!Number.isInteger(currentHole)||currentHole<1||currentHole>18)return{ok:false,reason:'invalid-response'};
+  try{
+   const initial=await authenticatedFetch(ROUND_SYNC_PATH,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({roundId:round.id,selection,currentHole,expectedRevision:round.serverRevision??0,events:[]})});
+   if(!initial.ok)return{ok:false,reason:initial.reason};if(initial.response.status===401||initial.response.status===403)return{ok:false,reason:'unauthorized'};
+   if(initial.response.status===409)return{ok:false,reason:'conflict'};
+   if(!initial.response.ok||!initial.response.headers.get('cache-control')?.toLowerCase().includes('no-store'))return{ok:false,reason:'invalid-response'};
+   const value=await initial.response.json() as RoundSyncResponse,remote=value?.round,revision=remote?.revision;
+   if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
+   if(remote?.roundId!==round.id||!Number.isSafeInteger(revision)||Number(revision)<0||!sameSelection(remote.selection,selection))return{ok:false,reason:'invalid-response'};
+   return{ok:true,revision:Number(revision),acceptedEvents:0};
   }catch{return{ok:false,reason:'unavailable'};}
  }};
 }

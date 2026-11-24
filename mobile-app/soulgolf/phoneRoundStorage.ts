@@ -1,9 +1,103 @@
-import {fieldRoundHoleCount,replaceFieldHole,validateFieldRound,type FieldRound} from './fieldRound';
+import {fieldRoundHoleCount,mergeRoundEvents,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
+import {makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,type RoundSyncResult} from './roundSync';
 
 export type PhoneFieldRoundStorage = Readonly<{
   readPhoneFieldRounds?: (config:{memberScope:string})=>Promise<{schemaVersion:string;memberScope:string;rounds:FieldRound[]}>;
   writePhoneFieldRounds?: (config:{memberScope:string;rounds:FieldRound[]})=>Promise<{saved:boolean;memberScope:string;roundCount:number}>;
+  readPhoneRoundEvents?: (config:{memberScope:string;roundId:string})=>Promise<{roundId:string;events:import('./roundSync').PhoneRoundEvent[]}>;
+  appendPhoneRoundEvent?: (config:{memberScope:string;event:import('./roundSync').PhoneRoundEvent})=>Promise<{saved:boolean;memberScope:string;roundId:string;events:import('./roundSync').PhoneRoundEvent[]}>;
 }>;
+
+export type IndividualHoleScoreInput=Readonly<{
+  memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;
+  selection:{publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;teeId:string|number;hole:number};
+  strokes:number;putts:number;sync?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;
+}>;
+
+/** Read the existing member-scoped encrypted round set for Rounds and phone scorecard restoration. */
+export async function readMemberPhoneRounds(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean}):Promise<FieldRound[]>{
+  const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
+  if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf to restore saved rounds.');
+  if(!storage?.readPhoneFieldRounds)throw Error('Secure score storage is unavailable.');
+  const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
+  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId)||!current())throw Error('Encrypted scorecards could not be verified.');
+  value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
+  const rounds=[...value.rounds];
+  if(storage.readPhoneRoundEvents){
+    for(let i=0;i<rounds.length;i++){
+      const round=rounds[i];
+      if(!round.publicId)continue;
+      const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});
+      if(journal.roundId!==round.id||!current())throw Error('Encrypted score journal account binding changed.');
+      rounds[i]=mergeRoundEvents(round,journal.events);
+    }
+  }
+  if(!current())throw Error('Your signed-in account changed while reading saved rounds.');
+  return rounds.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+}
+
+export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on this iPhone'|'Saved to your account'|'Saved on this iPhone · sync pending'{
+  if(!round.publicId)return'Manual · saved on this iPhone';
+  return round.sync==='saved'&&Number.isSafeInteger(round.serverRevision)?'Saved to your account':'Saved on this iPhone · sync pending';
+}
+
+export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null}>{
+  if(input.currentMember()!==input.memberId||!input.sessionCurrent())throw Error('Your signed-in account changed. Reopen SoulGolf to restore this score.');
+  if(!storage?.readPhoneFieldRounds)throw Error('Secure score storage is unavailable.');
+  const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
+  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified.');
+  value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
+  const round=[...value.rounds].reverse().find(candidate=>!candidate.completedAt&&candidate.publicId===input.selection.publicId&&String(candidate.courseId)===String(input.selection.courseId)&&String(candidate.teeId)===String(input.selection.teeId)&&input.selection.hole<=fieldRoundHoleCount(candidate))??null;
+  if(!round)return{round:null,strokes:null,putts:null};
+  if(!storage.readPhoneRoundEvents)return{round,strokes:round.holes[input.selection.hole-1].strokes,putts:round.holes[input.selection.hole-1].putts};
+  const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});
+  if(journal.roundId!==round.id||input.currentMember()!==input.memberId||!input.sessionCurrent())throw Error('Encrypted score journal account binding changed.');
+  const merged=mergeRoundEvents(round,journal.events),hole=merged.holes[input.selection.hole-1];
+  return{round:merged,strokes:hole.strokes,putts:hole.putts};
+}
+
+/** Save an individual map-hole score through the same encrypted round set and event journal as Phone Scorecard. */
+export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:IndividualHoleScoreInput):Promise<{round:FieldRound;sync:'saved'|'pending'}>{
+  const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
+  if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf and retry.');
+  if(!Number.isInteger(input.strokes)||input.strokes<1||input.strokes>30)throw Error('Enter strokes from 1 to 30.');
+  if(!Number.isInteger(input.putts)||input.putts<0||input.putts>10||input.putts>input.strokes)throw Error('Enter putts from 0 to 10, no greater than strokes.');
+  if(!Number.isInteger(input.selection.hole)||input.selection.hole<1||input.selection.hole>18)throw Error('The selected hole is invalid.');
+  if(!storage?.readPhoneFieldRounds||!storage.writePhoneFieldRounds)throw Error('Secure score storage is unavailable. The hole was not advanced.');
+  const read=await storage.readPhoneFieldRounds({memberScope:input.memberId});
+  if(read.schemaVersion!=='soulanova.phone-field-rounds.v1'||read.memberScope!==input.memberId||!Array.isArray(read.rounds)||read.rounds.length>100||read.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified. No score was saved.');
+  read.rounds.forEach(round=>validateFieldRound(round,input.memberId));
+  const found=[...read.rounds].reverse().find(round=>!round.completedAt&&round.publicId===input.selection.publicId&&String(round.courseId)===String(input.selection.courseId)&&String(round.teeId)===String(input.selection.teeId));
+  if(!found)throw Error('Start or resume a phone round for this course and tee before scoring this hole.');
+  if(input.selection.hole>fieldRoundHoleCount(found))throw Error('This hole is outside the active 9-hole round.');
+  let round=found,journalEvents:import('./roundSync').PhoneRoundEvent[]=[];
+  if(storage.readPhoneRoundEvents){const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});if(journal.roundId!==round.id||!current())throw Error('Encrypted score journal account binding changed. No score was saved.');journalEvents=journal.events;round=mergeRoundEvents(round,journal.events);}
+  const index=input.selection.hole-1,prior=round.holes[index];
+  const sameScore=prior.strokes===input.strokes&&prior.putts===input.putts;
+  const matchingEvents=[...(round.pendingEvents??[]),...journalEvents].filter(event=>event.kind==='score'&&event.hole===input.selection.hole&&event.strokes===input.strokes&&event.putts===input.putts),hasMatchingEvent=matchingEvents.length>0;
+  if(sameScore&&hasMatchingEvent){
+    if(round.pendingEvents?.length&&input.sync){const submitted=round.pendingEvents.map(event=>event.id),result=await input.sync(round,input.selection.hole);if(result.ok&&current()){round=reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,submitted);round={...round,sync:round.pendingEvents?.length?'pending':'saved'};const rows=upsertFieldRound(read.rounds,round,input.memberId);await persistRoundSet(storage,input.memberId,rows,current);}}
+    const pendingIds=new Set((round.pendingEvents??[]).map(event=>event.id)),matchingAlreadySynced=matchingEvents.some(event=>round.syncedEventIds?.includes(event.id)&&!pendingIds.has(event.id));
+    return{round,sync:round.sync==='saved'||matchingAlreadySynced?'saved':'pending'};
+  }
+  if(!sameScore)round=replaceFieldHole(round,index,{strokes:input.strokes,putts:input.putts});
+  if(!(await persistRoundSet(storage,input.memberId,upsertFieldRound(read.rounds,round,input.memberId),current)))throw Error('Encrypted score readback failed. The hole did not advance; keep the screen open and retry.');
+  const event=makePhoneRoundEvent(round,input.selection.hole,'score',Date.now(),round.nextSequence??2);
+  if(!event)throw Error('The score could not be added to the round journal. The hole did not advance.');
+  round=queuePhoneRoundEvent(round,event);
+  let rows=upsertFieldRound(read.rounds,round,input.memberId);
+  rows=await persistRoundSet(storage,input.memberId,rows,current);
+  // The encrypted round set already contains the idempotent event. The separate native journal
+  // is also updated when available; a failure leaves the encrypted local queue recoverable.
+  if(storage.appendPhoneRoundEvent){try{const appended=await storage.appendPhoneRoundEvent({memberScope:input.memberId,event});if(appended.saved&&appended.memberScope===input.memberId&&appended.roundId===round.id&&current()){const latest=mergeRoundEvents(round,appended.events);if(JSON.stringify(latest.pendingEvents)!==JSON.stringify(round.pendingEvents)){round=latest;await persistRoundSet(storage,input.memberId,upsertFieldRound(rows,round,input.memberId),current);}}}catch{/* Keep the verified encrypted round queue for later recovery. */}}
+  let sync:'saved'|'pending'='pending';
+  if(input.sync&&current()){try{const result=await input.sync(round,input.selection.hole);if(result.ok&&current()){const ids=round.pendingEvents??[];round=reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,ids.map(value=>value.id));sync=round.pendingEvents?.length?'pending':'saved';round={...round,sync};rows=await persistRoundSet(storage,input.memberId,upsertFieldRound(rows,round,input.memberId),current);}}catch{/* Leave the encrypted pending event intact when offline or conflicted. */}}
+  return{round,sync};
+}
+
+async function persistRoundSet(storage:PhoneFieldRoundStorage,memberId:string,rounds:FieldRound[],isCurrent:()=>boolean):Promise<FieldRound[]>{
+  return writeAndVerifyPhoneFieldRounds(storage,memberId,rounds,isCurrent);
+}
 
 function normalizedJSON(value:unknown):string {
   const normalize=(item:unknown):unknown=>{
