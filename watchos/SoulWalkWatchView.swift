@@ -691,24 +691,178 @@ struct GolfLicensedScorecardV2WatchCard: View {
     let snapshot: GolfLicensedScorecardV2.Snapshot
     let status: String
     let onSoulWalk: () -> Void
+    @State private var selectedHole = 1
+    @State private var events: [SoulGolfRoundEvent] = []
+    @State private var notice = ""
+    @State private var draft = GolfLicensedScorecardDraft()
+    private var publicId: String? {
+        guard let match = snapshot.roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) else { return nil }
+        return String(snapshot.roundId[match].split(separator: "-")[1])
+    }
+    private var totalStrokes: Int { scoresByHole.values.reduce(0) { $0 + ($1.strokes ?? 0) } }
+    private var totalPutts: Int? {
+        let scored = Array(scoresByHole.values)
+        guard !scored.isEmpty, scored.allSatisfy({ $0.putts != nil }) else { return nil }
+        return scored.reduce(0) { $0 + ($1.putts ?? 0) }
+    }
+    private var scoresByHole: [Int: SoulGolfRoundEvent] {
+        Dictionary(events.filter { $0.kind == .score }.compactMap { event in event.hole.map { ($0, event) } }, uniquingKeysWith: { old, new in old.sequence > new.sequence ? old : new })
+    }
+
     var body: some View {
-        VStack(spacing: 8) {
-            Text("SOULGOLF").font(.system(size: 13, weight: .bold)).tracking(1)
-            Text(snapshot.courseName).font(.system(size: 16, weight: .semibold, design: .serif)).multilineTextAlignment(.center).lineLimit(2)
-            Text(snapshot.teeName + " Tee").font(.system(size: 11)).foregroundStyle(.secondary)
-            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                VStack { Text("HOLE").font(.system(size: 9)); Text(String(format: "%02d", snapshot.holeNumber)).font(.system(size: 34, weight: .semibold, design: .serif)).monospacedDigit() }
-                VStack { Text("PAR").font(.system(size: 9)); Text("\(snapshot.par)").font(.system(size: 21, weight: .medium, design: .serif)) }
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Text(String(format: "%.0f", snapshot.scorecardDistance)).font(.system(size: 36, weight: .medium, design: .serif)).monospacedDigit()
-                Text(snapshot.distanceUnit).font(.system(size: 11)).foregroundStyle(.secondary)
-            }
-            Text("Scorecard distance · not live GPS").font(.system(size: 9)).foregroundStyle(.orange)
-            Text(status).font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            SoulWatchModePicker(golfSelected: true, onGolf: {}, onWalk: onSoulWalk)
-        }.padding(.horizontal, 10).frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
+        TabView(selection: $selectedHole) {
+            ForEach(1...18, id: \.self) { number in holePage(number).tag(number) }
+            scorecardPage.tag(19)
+        }
+        .tabViewStyle(.page(indexDisplayMode: .automatic))
+        .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
+        .task(id: "\(snapshot.memberScope):\(snapshot.roundId)") {
+            selectedHole = snapshot.holeNumber
+            loadEvents()
+        }
+        .onChange(of: snapshot.holeNumber) { _, value in selectedHole = value }
+        .onChange(of: selectedHole) { _, value in if (1...18).contains(value) { loadDraft(for: value) } }
+    }
+
+    private func holePage(_ number: Int) -> some View {
+        let current = scoresByHole[number]
+        let hasAuthorizedFacts = number == snapshot.holeNumber
+        return ScrollView {
+            VStack(spacing: 7) {
+                header
+                Text(snapshot.courseName).font(.system(size: 14, weight: .semibold, design: .serif)).multilineTextAlignment(.center).lineLimit(2)
+                Text(snapshot.teeName + " Tee").font(.system(size: 10)).foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack { Text("HOLE").font(.system(size: 8)); Text(String(format: "%02d", number)).font(.system(size: 34, weight: .semibold, design: .serif)).monospacedDigit() }
+                    if hasAuthorizedFacts {
+                        VStack { Text("PAR").font(.system(size: 8)); Text("\(snapshot.par)").font(.system(size: 20, weight: .medium, design: .serif)) }
+                        VStack { Text("CARD").font(.system(size: 8)); Text("\(Int(snapshot.scorecardDistance.rounded())) \(snapshot.distanceUnit)").font(.system(size: 16, weight: .medium, design: .serif)).monospacedDigit() }
+                    }
+                }
+                if hasAuthorizedFacts {
+                    Text("Scorecard distance · not live GPS").font(.system(size: 8)).foregroundStyle(.orange)
+                } else {
+                    Image(systemName: "map").font(.system(size: 23)).foregroundStyle(Color(red:197/255,green:165/255,blue:104/255))
+                    Text("Hole illustration and verified par/yardage are not in the current signed hole packet.")
+                        .font(.system(size: 9)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                }
+                Text("STROKES").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                scoreControl("Strokes", value: draft.strokes, minimum: 0) { delta in draft.strokes = max(0, min(30, draft.strokes + delta)) }
+                scoreControl("Putts", value: draft.putts) { delta in draft.putts = max(0, min(30, (draft.putts ?? 0) + delta)) }
+                scoreControl("Penalties", value: draft.penalties) { delta in draft.penalties = max(0, min(30, draft.penalties + delta)) }
+                if hasAuthorizedFacts, draft.strokes > 0 {
+                    let relative = draft.strokes - snapshot.par
+                    Text(relative > 0 ? "+\(relative) to par" : "\(relative) to par").font(.system(size: 9)).foregroundStyle(.secondary)
+                }
+                Button { saveAndAdvance(number) } label: {
+                    Label(number == 18 ? "Save Hole 18" : "Save & Next Hole", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 42)
+                }.buttonStyle(.borderedProminent).tint(Color(red:18/255,green:61/255,blue:50/255))
+                    .disabled(draft.strokes < 1 || publicId == nil)
+                if !notice.isEmpty { Text(notice).font(.system(size: 8)).foregroundStyle(Color(red:197/255,green:165/255,blue:104/255)).multilineTextAlignment(.center) }
+                Text("Swipe to move between holes · scores save on this Watch and sync when reachable")
+                    .font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(status).font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }.padding(.horizontal, 9).padding(.bottom, 8)
+        }
+    }
+
+    private var scorecardPage: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                header
+                Text("18-HOLE SCORECARD").font(.system(size: 12, weight: .bold)).tracking(0.5)
+                Text(snapshot.courseName).font(.system(size: 11, weight: .medium, design: .serif)).lineLimit(2)
+                HStack { Text("HOLE"); Spacer(); Text("STROKES"); Text("PUTTS").frame(width: 42, alignment: .trailing) }
+                    .font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                ForEach(1...18, id: \.self) { number in
+                    let score = scoresByHole[number]
+                    Button { selectedHole = number } label: {
+                        HStack { Text(String(format: "%02d", number)).monospacedDigit(); Spacer(); Text(score?.strokes.map(String.init) ?? "—").frame(width: 48, alignment: .trailing); Text(score?.putts.map(String.init) ?? "—").frame(width: 42, alignment: .trailing) }
+                            .font(.system(size: 10, weight: number == snapshot.holeNumber ? .semibold : .regular))
+                            .padding(.vertical, 4)
+                            .foregroundStyle(number == snapshot.holeNumber ? Color(red:197/255,green:165/255,blue:104/255) : Color(red:248/255,green:245/255,blue:237/255))
+                    }.buttonStyle(.plain).accessibilityLabel("Open hole \(number)")
+                }
+                Divider()
+                Text("\(scoresByHole.count) holes scored · \(totalStrokes) strokes · \(totalPutts.map(String.init) ?? "—") putts")
+                    .font(.system(size: 10, weight: .semibold, design: .serif)).monospacedDigit()
+                Text("Par and yardage totals appear only when verified for those holes.").font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(status).font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }.padding(.horizontal, 10).padding(.bottom, 8)
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Text("SOULGOLF").font(.system(size: 10, weight: .bold)).tracking(0.7)
+            Spacer()
+            Text("\(totalStrokes) STROKES").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(red:197/255,green:165/255,blue:104/255))
+            Button(action: onSoulWalk) { Image(systemName: "figure.walk").frame(width: 36, height: 36) }
+                .buttonStyle(.plain).accessibilityLabel("Return to SoulWalk")
+        }
+    }
+
+    private func scoreControl(_ title: String, value: Int?, minimum: Int = 0, change: @escaping (Int) -> Void) -> some View {
+        HStack {
+            Text(title).font(.system(size: 9, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
+            Button { change(-1) } label: { Image(systemName: "minus").frame(width: 36, height: 36) }.disabled((value ?? minimum) <= minimum)
+            Text(value == nil || value == 0 ? "—" : "\(value!)").font(.system(size: 20, weight: .semibold, design: .serif)).monospacedDigit().frame(width: 30)
+            Button { change(1) } label: { Image(systemName: "plus").frame(width: 36, height: 36) }
+        }.buttonStyle(.bordered).tint(Color(red:18/255,green:61/255,blue:50/255))
+    }
+
+    private func saveScore(_ hole: Int) -> Bool {
+        guard let publicId, draft.strokes > 0 else { notice = "Enter strokes before saving."; return false }
+        do {
+            let store = try journal(), all = try store.read(roundId: snapshot.roundId)
+            let sequence = (all.filter { $0.sequence % 2 == 1 }.map(\.sequence).max() ?? -1) + 2
+            let event = SoulGolfRoundEvent(schemaVersion: 1, id: UUID().uuidString, roundId: snapshot.roundId, publicId: publicId, sequence: sequence, kind: .score, hole: hole, strokes: draft.strokes, putts: draft.putts, puttFeet: [], teeClubId: "", fairway: nil, bunkerShots: 0, penalties: draft.penalties, occurredAt: Int64(Date().timeIntervalSince1970 * 1000))
+            try event.validate()
+            events = try store.append(event)
+            sendToPhone(event)
+            notice = "Saved on Watch · sync queued"
+            return true
+        } catch { notice = "Score could not be saved securely."; return false }
+    }
+
+    private func saveAndAdvance(_ hole: Int) {
+        guard saveScore(hole) else { return }
+        if hole < 18 { selectedHole = hole + 1 }
+        else { selectedHole = 19; notice = "18-hole scorecard saved." }
+    }
+
+    private func loadEvents() {
+        do { events = try journal().read(roundId: snapshot.roundId); loadDraft(for: selectedHole) }
+        catch { notice = "Saved score history is unavailable on this Watch." }
+    }
+
+    private func loadDraft(for hole: Int) {
+        let event = scoresByHole[hole]
+        draft = GolfLicensedScorecardDraft(strokes: event?.strokes ?? 0, putts: event?.putts ?? 0, penalties: event?.penalties ?? 0)
+    }
+
+    private func journal() throws -> SoulGolfRoundJournal {
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
+        let member = SoulGolfWatchVault.subject([snapshot.memberScope])
+        return try SoulGolfRoundJournal(directory: root, keychainService: "com.soulanova.golf.round.\(member.prefix(32))")
+    }
+
+    private func sendToPhone(_ event: SoulGolfRoundEvent) {
+        let session = WCSession.default
+        guard session.activationState == .activated,
+              let bytes = try? JSONEncoder().encode(event), let object = try? JSONSerialization.jsonObject(with: bytes) else { return }
+        let payload: [String: Any] = ["type": "soulgolf-round-event-v1", "event": object]
+        if session.isReachable {
+            session.sendMessage(payload, replyHandler: { reply in
+                if reply["accepted"] as? Bool != true { session.transferUserInfo(payload) }
+            }, errorHandler: { _ in session.transferUserInfo(payload) })
+        } else { session.transferUserInfo(payload) }
+    }
+    private struct GolfLicensedScorecardDraft {
+        var strokes = 0
+        var putts: Int? = nil
+        var penalties = 0
     }
 }
 

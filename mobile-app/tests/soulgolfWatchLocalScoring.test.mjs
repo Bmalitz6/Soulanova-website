@@ -28,3 +28,19 @@ test('authorized real Watch round retains score journaling and separate licensed
  assert.match(receiver,/SoulGolfLicensedScorecardWatchV2Enabled/);
  assert.match(receiver,/licensedScorecardV2 = value/);
 });
+
+test('signed real-course Watch card supports 18-hole navigation and encrypted offline scoring without inventing hole facts',()=>{
+ const source=fs.readFileSync(new URL('../../watchos/SoulWalkWatchView.swift',import.meta.url),'utf8');
+ const card=source.slice(source.indexOf('struct GolfLicensedScorecardV2WatchCard: View {'),source.indexOf('\nextension SoulWalkWorkout: HKLiveWorkoutBuilderDelegate'));
+ assert.match(card,/ForEach\(1\.\.\.18/);
+ assert.match(card,/\.tabViewStyle\(\.page/);
+ assert.match(card,/Save & Next Hole/);
+ assert.match(card,/18-HOLE SCORECARD/);
+ assert.match(card,/SoulGolfRoundJournal/);
+ assert.match(card,/store\.append\(event\)/);
+ assert.match(card,/sendToPhone\(event\)/);
+ assert.match(card,/transferUserInfo\(payload\)/);
+ assert.match(card,/Hole illustration and verified par\/yardage are not in the current signed hole packet/);
+ assert.match(card,/Scorecard distance · not live GPS/);
+ assert.doesNotMatch(card,/licensedScorecardV2Enabled\s*=\s*true|SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=YES/);
+});
