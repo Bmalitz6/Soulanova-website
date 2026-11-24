@@ -12,7 +12,7 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  useEffect(()=>{void flow.searchNearbyIfPermitted?.();},[flow]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
  useEffect(()=>{if(state.resultRevision!==undefined)flow.resultsCommitted?.(state.resultRevision);},[flow,state.resultRevision]);
- useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background')flow.background();else if(s==='active'||s==='inactive')void flow.visibility(s);});return()=>sub.remove();},[flow]);
+useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background'||s==='inactive')void flow.visibility('inactive');else if(s==='active')void flow.visibility('active');});return()=>sub.remove();},[flow]);
  if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience targetMemberScope={targetMemberScope} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={fairwayMapperLayout(state.selected,ownerLayoutsAllowed)??ownerExportLayout(state.selected,ownerLayoutsAllowed)} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''}/>;
  const {busy,searching,discoveryFallback,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes}=state;
  return <CourseSelectionView state={{busy,searching,discoveryFallback,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes}} actions={flow} onBack={onBack} ownerLayoutsAllowed={ownerLayoutsAllowed}/>;

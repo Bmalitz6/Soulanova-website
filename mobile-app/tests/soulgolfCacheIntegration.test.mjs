@@ -1,4 +1,4 @@
-import test from'node:test';import assert from'node:assert/strict';import{programVisualSource}from'./support/programVisualSource.mjs';
+import test from'node:test';import assert from'node:assert/strict';import fs from'node:fs';import{programVisualSource}from'./support/programVisualSource.mjs';
 function fixture(){const s=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}}),time=1800000000000,p=i=>({latitude:41.47+i*.00001,longitude:-74.27+i*.00001}),holes=Array.from({length:18},(_,i)=>({holeId:901+i,holeNumber:i+1,par:4,yardage:310+i,allocation:i+1,teeGPSCoordinate:p(i),greenGPSCoordinate:p(i+10)})),body={publicId:'2XS4FGGP',name:'Stony Ford Golf Course',holes,courses:[{courseId:77,name:'Stony Ford Golf Course',tees:[{teeId:44,teeName:'Synthetic Blue',holes},{teeId:45,teeName:'Synthetic White',holes:holes.map(h=>({...h,yardage:h.yardage+10}))}]}],gpsItems:holes.map((h,i)=>({holeId:h.holeId,gpsType:'FairwayTrace',shapes:[[p(i),p(i+1),p(i+10)]]}))},normalized=s.load('soulgolf/completeCourse/associationV2/complete-course-normalize.mjs').normalizeCompleteCourse(body,body.gpsItems,{expectedPublicId:body.publicId,bounds:{west:-74.31,east:-74.24,south:41.44,north:41.51}}),frame={schemaVersion:'soulgolf.device-course-cache-view.v1',handle:'SYNTHETIC-HANDLE',memberScope:'SYNTHETIC-MEMBER',installationScope:'SYNTHETIC-DEVICE',publicId:body.publicId,originalFetchedAt:time-1000,cacheExpiresAt:time-1000+31536000000,accessValidUntil:time+60000,normalized},host={memberId:frame.memberScope,currentMember:()=>frame.memberScope,ownerAllowed:()=>true,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=>'SYNTHETIC-TOKEN',now:()=>time},course=new(s.load('soulgolf/canonical/src/data/teeTimes/discovery.ts').CourseBookingDiscovery)({search(){}},{}).directory().courses.find(c=>c.booking?.key==='stony-ford');return{s,time,body,frame,host,course};}
 test('cache view drives18holes and selected tees without transient authority',()=>{const f=fixture(),selected=[],source=f.s.load('soulgolf/courseCache/session.ts').createCacheViewSession(f.frame,()=>({member:f.frame.memberScope,installation:f.frame.installationScope}),()=>f.time,v=>selected.push(v));try{assert.ok(source.selectTee(44));for(let n=1;n<=18;n++){assert.ok(source.selectHole(n));assert.equal(source.read().holeNumber,n);assert.equal(source.read().cardDistance,309+n);}assert.ok(source.selectTee(45));assert.equal(source.read().cardDistance,337);assert.equal(source.accept(new Uint8Array()),false);assert.ok(selected.length>=20);assert.equal(source.read().fetchedAt,f.frame.originalFetchedAt);}finally{source.dispose();}});
 test('proof expiry hides RAM; fresh native proof renews selection without extending source lifetime',()=>{const f=fixture();let time=f.time;const source=f.s.load('soulgolf/courseCache/session.ts').createCacheViewSession(f.frame,()=>({member:f.frame.memberScope,installation:f.frame.installationScope}),()=>time);try{source.selectTee(45);source.selectHole(7);time=f.frame.accessValidUntil;assert.equal(source.read(),null);assert.ok(source.renew({...f.frame,accessValidUntil:time+60000}));assert.equal(source.read().holeNumber,7);assert.equal(source.read().teeId,45);assert.equal(source.renew({...f.frame,originalFetchedAt:time,cacheExpiresAt:time+31536000000}),false);}finally{source.dispose();}});
@@ -17,6 +17,31 @@ test('Stony Ford authenticated cache attaches to the customer preview map',async
  const gateway=f.s.load('soulgolf/courseCache/gateway.ts').withDeviceCourseCache(bridge,f.host,{...base,async readiness(){baseCalls++;return base.readiness();},async receive(){baseCalls++;return base.receive();}});
  const flow=f.s.load('soulgolf/memberCourses/flow.ts').createMemberCourseFlow({member:f.frame.memberScope,currentMember:()=>f.frame.memberScope,verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[f.course],note:'LOCAL DIRECTORY'}),search:async()=>{assert.fail('No course acquisition on a cache hit');}},nearby:async()=>({latitude:41.47,longitude:-74.27}),geometry:gateway});
  try{assert.equal(gateway.customerReceive,true);flow.browseVerifiedDirectory();const selected=flow.getSnapshot().results[0];assert.ok(await flow.preview(selected));const map=flow.getSnapshot().map;assert.ok(map,'cached course is attached to the customer preview');assert.deepEqual(map.holes(),Array.from({length:18},(_,i)=>i+1));assert.equal(map.complete.read().holeNumber,1);assert.equal(baseCalls,0);assert.equal(opens,1);}finally{flow.dispose();}
+});
+
+test('background-to-foreground restores the same authorized Stony Ford map and selected tee/hole without acquisition',async()=>{
+ const f=fixture();let foreground=true,opens=0,baseCalls=0,providerSearches=0;
+ const host={...f.host,foreground:()=>foreground};
+ const base=f.s.load('soulgolf/ownerFieldTest.ts').ownerFieldCacheOnlyGeometry;
+ const bridge={deviceCourseCacheVersion:'soulgolf.device-course-cache.v1',deviceCacheOpen:async()=>{opens++;return{status:'hit',...f.frame};},deviceCacheCommit:async()=>{},deviceCacheSelect:async()=>true,deviceCacheClear:async()=>true};
+ const gateway=f.s.load('soulgolf/courseCache/gateway.ts').withDeviceCourseCache(bridge,host,{...base,async readiness(){baseCalls++;return base.readiness();},async receive(){baseCalls++;return base.receive();}});
+ const flow=f.s.load('soulgolf/memberCourses/flow.ts').createMemberCourseFlow({member:f.frame.memberScope,currentMember:()=>f.frame.memberScope,verify:async()=>{},foreground:host.foreground,provider:{id:'LOCAL',directory:()=>({courses:[f.course],note:'LOCAL DIRECTORY'}),search:async()=>{providerSearches++;assert.fail('Foreground restoration must not search or acquire');}},nearby:async()=>({latitude:41.47,longitude:-74.27}),geometry:gateway});
+ try{
+  flow.browseVerifiedDirectory();const selected=flow.getSnapshot().results[0];assert.ok(await flow.preview(selected));
+  const map=flow.getSnapshot().map;assert.ok(map);assert.ok(map.complete.selectTee(45));assert.ok(map.selectHole(7));
+  assert.equal(map.complete.read().holeNumber,7);assert.equal(map.complete.read().teeId,45);foreground=false;
+  assert.equal(await flow.visibility('inactive'),true);assert.equal(flow.getSnapshot().map,map);assert.equal(flow.getSnapshot().hidden,true);assert.equal(map.complete.read(),null);
+  foreground=true;assert.equal(await flow.visibility('active'),true);assert.equal(flow.getSnapshot().map,map);assert.equal(flow.getSnapshot().hidden,false);
+  assert.equal(map.complete.read().holeNumber,7);assert.equal(map.complete.read().teeId,45);assert.equal(flow.getSnapshot().selected,selected);
+  assert.equal(opens,2);assert.equal(baseCalls,0);assert.equal(providerSearches,0);
+ }finally{flow.dispose();}
+});
+
+test('course screen routes background through reversible visibility instead of disposing its cache map',()=>{
+ const source=fs.readFileSync(new URL('../soulgolf/memberCourses/MemberCoursesScreen.tsx',import.meta.url),'utf8');
+ assert.match(source,/s==='background'\|\|s==='inactive'\)void flow\.visibility\('inactive'\)/);
+ assert.match(source,/s==='active'\)void flow\.visibility\('active'\)/);
+ assert.doesNotMatch(source,/if\(s==='background'\)flow\.background\(\)/);
 });
 
 test('wrong-member cache identity is rejected without attaching or falling through',async()=>{
