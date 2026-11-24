@@ -1,4 +1,4 @@
-import {fieldRoundHoleCount,mergeRoundEvents,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
+import {fieldRoundHoleCount,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
 import {makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,type RoundSyncResult} from './roundSync';
 
 export type PhoneFieldRoundStorage = Readonly<{
@@ -39,6 +39,27 @@ export async function readMemberPhoneRounds(storage:PhoneFieldRoundStorage|undef
 export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on this iPhone'|'Saved to your account'|'Saved on this iPhone · sync pending'{
   if(!round.publicId)return'Manual · saved on this iPhone';
   return round.sync==='saved'&&Number.isSafeInteger(round.serverRevision)?'Saved to your account':'Saved on this iPhone · sync pending';
+}
+
+export type PhoneCourseRoundSelection=Readonly<{
+  publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;courseName:string;teeId:string|number;teeName:string;pars:readonly (number|null)[];
+}>;
+
+/** Start or resume only a verified course/tee round. Manual rounds remain separate and untouched. */
+export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;selection:PhoneCourseRoundSelection;now?:string;randomSuffix?:string}):Promise<{round:FieldRound;resumed:boolean}>{
+  const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
+  if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf to start this round.');
+  const selection=input.selection;
+  if(!['2XS4FGGP','2FYFPX7Z'].includes(selection.publicId)||!selection.courseName.trim()||!selection.teeName.trim()||selection.pars.length!==18||selection.pars.some(par=>par!==null&&(!Number.isInteger(par)||par<3||par>6)))throw Error('The selected course and tee could not be verified. No round was started.');
+  const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
+  const existing=[...rounds].reverse().find(round=>!round.completedAt&&round.publicId===selection.publicId&&String(round.courseId)===String(selection.courseId)&&String(round.teeId)===String(selection.teeId));
+  if(existing)return{round:existing,resumed:true};
+  const now=input.now??new Date().toISOString(),suffix=input.randomSuffix??Math.random().toString(36).slice(2,10);
+  const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,teeId:selection.teeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18},now);
+  const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,upsertFieldRound(rounds,round,input.memberId),current);
+  const saved=verified.find(value=>value.id===round.id);
+  if(!saved)throw Error('The new course round was not present in encrypted readback. No score entry was enabled.');
+  return{round:saved,resumed:false};
 }
 
 export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null}>{
