@@ -15,9 +15,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 40 adds the persistent, member-scoped real-course Watch scorecard UI.
-// Licensed course transfer remains disabled unless its existing authorization gate is enabled.
-export const OWNER_FIELD_BUILD_NUMBER = 40;
+// Build 41 carries the verified phone round readback/status corrections while
+// retaining Build 40's Watch scoring UI. Licensed Watch delivery stays closed.
+export const OWNER_FIELD_BUILD_NUMBER = 41;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
@@ -61,6 +61,7 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     `SOULGOLF_FIELD_OWNER_UUID=${ownerUUID}`,
     `SOULGOLF_NATIVE_INTEGRATION_COMMIT=${nativeCommit}`,
     'SOULGOLF_DERIVED_WATCH_ENABLED=NO',
+    'SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO',
     `CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`,
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
     'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1',
@@ -102,6 +103,9 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     ...file,
     ...config,
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
+    // The owner-field archive must never activate licensed Watch delivery by
+    // inheriting a stale local or CI flag. Activation requires a separate gate.
+    EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
     // Exposes synthetic SoulFuel photo-review candidates only in this
     // explicitly designated owner-field Development archive. This does not
     // enable image recognition or invoke any provider.
@@ -130,6 +134,17 @@ export function verifyOwnerFieldWatchReceiverCommit(infoPlistPath, sourceCommit,
   try { actual = readValue(infoPlistPath); }
   catch { throw new Error('Owner field-test Watch archive is missing its native receiver commit.'); }
   if (actual !== sourceCommit) throw new Error('Owner field-test Watch receiver commit does not match the archived source.');
+  return true;
+}
+
+export function verifyLicensedWatchTransferDisabled(readValue) {
+  const targets = ['iPhone', 'Watch'];
+  for (const target of targets) {
+    const value = readValue(target);
+    if (String(value).trim().toLowerCase() === 'true' || String(value).trim().toLowerCase() === 'yes') {
+      throw new Error(`Owner field-test archive unexpectedly enables licensed Watch transfer in the ${target} target.`);
+    }
+  }
   return true;
 }
 
@@ -166,8 +181,12 @@ async function main() {
       if (!archivePath) throw new Error('Owner field-test archive postflight requires an explicit -archivePath.');
       verifyOwnerFieldSupabaseBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), env);
       verifyOwnerFieldWatchReceiverCommit(path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist'), sourceCommit);
+      const appPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Info.plist');
+      const watchPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist');
+      verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
       console.log('Owner field-test archive embeds the required Development Supabase configuration; values withheld.');
       console.log('Owner field-test Watch receiver commit matches the archived source.');
+      console.log('Licensed Watch transfer is disabled in both archived targets.');
       process.exitCode = 0;
     } catch (error) {
       console.error(error.message);
