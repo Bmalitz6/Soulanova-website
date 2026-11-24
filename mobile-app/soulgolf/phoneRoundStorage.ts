@@ -36,9 +36,9 @@ export async function readMemberPhoneRounds(storage:PhoneFieldRoundStorage|undef
   return rounds.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
 }
 
-export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on this iPhone'|'Saved to your account'|'Saved on this iPhone · sync pending'{
+export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on this iPhone'|`Account synced · revision ${number}`|'Saved on this iPhone · sync pending'{
   if(!round.publicId)return'Manual · saved on this iPhone';
-  return round.sync==='saved'&&Number.isSafeInteger(round.serverRevision)?'Saved to your account':'Saved on this iPhone · sync pending';
+  return round.sync==='saved'&&typeof round.serverRevision==='number'&&Number.isSafeInteger(round.serverRevision)?`Account synced · revision ${round.serverRevision}`:'Saved on this iPhone · sync pending';
 }
 
 export type PhoneCourseRoundSelection=Readonly<{

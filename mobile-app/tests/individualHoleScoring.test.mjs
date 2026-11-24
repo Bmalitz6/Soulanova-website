@@ -75,7 +75,7 @@ test('Rounds reads local encrypted rounds and labels manual data separately from
  f.setRounds([{...manual,holes:manual.holes.map((hole,index)=>index===0?{...hole,strokes:5,putts:2}:hole)},f.rounds()[0]]);
  const rounds=await readMemberPhoneRounds(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true});
  assert.equal(rounds.length,2);assert.equal(rounds[0].id,manual.id);assert.equal(rounds[0].holes[0].strokes,5);assert.equal(phoneRoundPersistenceLabel(rounds[0]),'Manual · saved on this iPhone');
- assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'saved',serverRevision:4}),'Saved to your account');
+ assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'saved',serverRevision:4}),'Account synced · revision 4');
  assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'pending'}),'Saved on this iPhone · sync pending');
 });
 
@@ -88,7 +88,7 @@ test('hole screen exposes compact score inputs, verified-save action, and keeps 
  assert.ok(saveStart>=0&&persist>saveStart&&advance>persist,'hole navigation must happen only after the shared score writer resolves its encrypted readback');
  assert.match(source,/catch\(error\)\{setScoreMessage\(error instanceof Error\?error\.message/);assert.ok(source.includes("accessibilityRole={/(failed|unavailable|could not|changed|start or resume|invalid)/i.test(scoreMessage)?'alert':'text'}"));
  const storage=fs.readFileSync(path.join(root,'soulgolf/phoneRoundStorage.ts'),'utf8');assert.match(storage,/writeAndVerifyPhoneFieldRounds\(storage/);assert.doesNotMatch(source,/GIR[\s\S]{0,120}saveIndividualHoleScore/);
- const overview=fs.readFileSync(path.join(root,'soulgolf/SoulGolfRoundOverview.tsx'),'utf8');assert.match(overview,/readMemberPhoneRounds\(phoneRoundsStorage/);assert.match(overview,/phoneRoundPersistenceLabel\(localMostRecent\)/);assert.match(overview,/Resume Phone Scorecard/);assert.ok(overview.indexOf('localMostRecent?')>=0&&overview.indexOf('localMostRecent?')<overview.indexOf('No active round selected.'),'Rounds must render verified local rounds before its empty-state message');
+ const overview=fs.readFileSync(path.join(root,'soulgolf/SoulGolfRoundOverview.tsx'),'utf8');assert.match(overview,/readMemberPhoneRounds\(phoneRoundsStorage/);assert.match(overview,/phoneRoundPersistenceLabel\(activeLocal\)/);assert.match(overview,/Resume Phone Scorecard/);assert.match(overview,/orderedRounds\.length\?orderedRounds\.map\(renderRoundCard\)/,'Rounds must display the readable local round history before its empty state');assert.doesNotMatch(overview,/No active round selected\./);
  const host=fs.readFileSync(path.join(root,'soulgolf/SoulGolfHostScreen.tsx'),'utf8');assert.match(host,/RoundOverview:[\s\S]*?memberSessionCurrent=\{phoneScoreSessionCurrent\}/);assert.doesNotMatch(host,/RoundOverview:[\s\S]*?memberSessionCurrent=\{\(\)=>runtime\.auth\.isCurrent\(\)/);
  assert.match(source,/testID="start-resume-course-round"/);assert.match(source,/startOrResumePhoneCourseRound\(phoneRoundsStorage/);assert.match(source,/testID="soulgolf-hole-keyboard-safe"/);assert.match(source,/testID="soulgolf-hole-scroll"/);assert.match(source,/keyboardShouldPersistTaps="handled"/);assert.match(source,/paddingBottom:132/);assert.match(source,/height:holeCanvasHeight/);
 });
