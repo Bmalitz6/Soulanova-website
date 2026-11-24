@@ -87,3 +87,21 @@ test('round18 Watch remains separate from synthetic route and licensed transfer 
  assert.match(card,/store\.append\(event\)/);assert.match(card,/store\.read\(roundId: snapshot\.roundId\)/);
  assert.match(card,/Scorecard distance · not live GPS/);assert.match(card,/No authorized hole illustration is included in this signed scorecard/);
 });
+
+test('round18 signed packet adapter binds the active round and verified recipient before native delivery',async()=>{
+ const source=readFileSync(new URL('../soulgolf/licensedWatchScorecardV2.ts',import.meta.url),'utf8');
+ const ts=await import('typescript'),output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const prior=process.env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED;process.env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED='true';
+ const binding={watchInstallationScope:'watch-install-1',pairingBindingSHA256:'a'.repeat(64)};const messages=[];
+ const module={exports:{}};const requireMock=id=>id==='react-native'?{AppState:{currentState:'active'},NativeModules:{SoulWalkWatchConnectivityModule:{sendLicensedGolfScorecardV2:async message=>{messages.push(message);return{accepted:true};}}},Platform:{OS:'ios'}}:id==='./ownerFieldTest'?{ownerFieldTestEnabled:true}:id==='./watchPairingEnrollmentV1'?{readVerifiedPairingRecipient:async()=>binding}:require(id);
+ try{
+  new Function('require','module','exports','__DEV__',output)(requireMock,module,module.exports,false);
+  const now=Date.now(),context={memberScope:'member-owner',phoneInstallationScope:'phone-install-1',watchInstallationScope:binding.watchInstallationScope,pairingBindingSHA256:binding.pairingBindingSHA256,pairGeneration:1,pairRevision:2,roundId:'round-abc',roundRevision:0,courseId:'course-1',teeId:'tee-1',sequence:3,holesSnapshotSHA256:'b'.repeat(64),sourcePermissionSHA256:'c'.repeat(64),sourceAcquisitionSHA256:'d'.repeat(64),sourceNormalizedSHA256:'e'.repeat(64),entitlementRevision:1,providerUpdateRevision:0,sourceExpiresAt:now+90000,accessValidUntil:now+80000,pairValidUntil:now+70000,roundValidUntil:now+60000,entitlementAccessUntil:now+50000,expiresAt:now+50000};
+  const input={signedPermission:{algorithm:'ECDSA-SHA256',payloadBase64:'e30=',signatureBase64:'AA=='},context,currentMember:()=>context.memberScope,currentRound:()=>context.roundId,currentSelection:()=>true};
+  assert.deepEqual(await module.exports.sendLicensedRound18Permission(input),{accepted:true});
+  assert.equal(messages[0].action,'upsertRound18');assert.equal(messages[0].context.roundRevision,0);assert.deepEqual(Object.keys(messages[0]).sort(),['action','context','schemaVersion','signedPermission','type']);
+  assert.deepEqual(await module.exports.sendLicensedRound18Permission({...input,currentRound:()=> 'another-round'}),{accepted:false,reason:'identity-or-round-selection-changed'});
+  const expired={...context,roundValidUntil:now-1,expiresAt:now-1};assert.deepEqual(await module.exports.sendLicensedRound18Permission({...input,context:expired}),{accepted:false,reason:'round18-context-invalid'});
+  assert.equal(messages.length,1);
+ }finally{if(prior===undefined)delete process.env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED;else process.env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED=prior;}
+});

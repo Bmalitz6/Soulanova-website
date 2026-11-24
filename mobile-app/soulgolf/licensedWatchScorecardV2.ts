@@ -62,6 +62,18 @@ export type LicensedScorecardContext = Readonly<{
   seenDigests?:readonly string[];
 }>;
 
+/** Transport bindings for Session 5's signed complete-round permission. The signed
+ * envelope remains authoritative; native and Watch independently verify it. */
+export type LicensedRound18Context = Readonly<{
+  memberScope:string; phoneInstallationScope:string; watchInstallationScope:string;
+  pairingBindingSHA256:string; pairGeneration:number; pairRevision:number;
+  roundId:string; roundRevision:number; courseId:string; teeId:string; sequence:number;
+  holesSnapshotSHA256:string; sourcePermissionSHA256:string; sourceAcquisitionSHA256:string;
+  sourceNormalizedSHA256:string; entitlementRevision:number; providerUpdateRevision:number;
+  sourceExpiresAt:number; accessValidUntil:number; pairValidUntil:number; roundValidUntil:number;
+  entitlementAccessUntil:number; expiresAt:number;
+}>;
+
 const isRecord=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const exact=(v:Record<string,unknown>,keys:readonly string[])=>Object.keys(v).sort().join(',')===[...keys].sort().join(',');
 const bounded=(v:unknown,max:number)=>typeof v==='string'&&v.length>0&&v.length<=max&&!/[\u0000-\u001f]/.test(v);
@@ -121,6 +133,31 @@ export async function sendLicensedScorecardPermission(input:{signedPermission:Si
       pairingBindingSHA256:context.pairingBindingSHA256,pairGeneration:context.pairGeneration,pairRevision:context.pairRevision,
       roundId:context.roundId,roundRevision:context.roundRevision,courseId:context.courseId,teeId:context.teeId,holeId:context.holeId}});
   if(AppState.currentState!=='active'||input.currentMember()!==input.context.memberScope||!input.currentSelection())return{accepted:false,reason:'identity-or-selection-changed'};
+  const finalRecipient=await readVerifiedPairingRecipient();
+  if(!finalRecipient||finalRecipient.watchInstallationScope!==recipient.watchInstallationScope||finalRecipient.pairingBindingSHA256!==recipient.pairingBindingSHA256)return{accepted:false,reason:'verified-watch-pairing-changed'};
+  return reply.accepted===true?{accepted:true}:{accepted:false,reason:reply.reason??'watch-rejected'};
+}
+
+/** Sends a Session 5 signed 18-hole permission to the paired Watch. No course
+ * facts are assembled from UI state here; native verifies the signature and every
+ * recipient/source/revision/expiry binding before WCSession delivery. */
+export async function sendLicensedRound18Permission(input:{signedPermission:SignedScorecardPermission;context:LicensedRound18Context;currentMember:()=>string|null;currentRound:()=>string|null;currentSelection:()=>boolean}):Promise<{accepted:boolean;reason?:string}>{
+  if(!licensedWatchV2Enabled||Platform.OS!=='ios')return{accepted:false,reason:'licensed-watch-v2-disabled'};
+  const c=input.context,raw=c as unknown as Record<string,unknown>;
+  const keys=['memberScope','phoneInstallationScope','watchInstallationScope','pairingBindingSHA256','pairGeneration','pairRevision','roundId','roundRevision','courseId','teeId','sequence','holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256','entitlementRevision','providerUpdateRevision','sourceExpiresAt','accessValidUntil','pairValidUntil','roundValidUntil','entitlementAccessUntil','expiresAt'];
+  if(!isRecord(raw)||!exact(raw,keys)||!keys.every(key=>typeof raw[key]==='string'||safeTime(raw[key]))||
+    !['pairGeneration','pairRevision','sequence'].every(key=>Number.isSafeInteger(raw[key])&&(raw[key] as number)>0)||
+    !['roundRevision','entitlementRevision','providerUpdateRevision'].every(key=>Number.isSafeInteger(raw[key])&&(raw[key] as number)>=0)||
+    !['memberScope','phoneInstallationScope','watchInstallationScope','roundId','courseId','teeId'].every(key=>bounded(raw[key],150))||
+    !['pairingBindingSHA256','holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256'].every(key=>digest(raw[key]))||
+    !['sourceExpiresAt','accessValidUntil','pairValidUntil','roundValidUntil','entitlementAccessUntil','expiresAt'].every(key=>safeTime(raw[key])&&(raw[key] as number)>Date.now())||
+    c.expiresAt!==Math.min(c.sourceExpiresAt,c.accessValidUntil,c.pairValidUntil,c.roundValidUntil,c.entitlementAccessUntil))return{accepted:false,reason:'round18-context-invalid'};
+  if(AppState.currentState!=='active'||input.currentMember()!==c.memberScope||input.currentRound()!==c.roundId||!input.currentSelection())return{accepted:false,reason:'identity-or-round-selection-changed'};
+  const recipient=await readVerifiedPairingRecipient();
+  if(!recipient||recipient.watchInstallationScope!==c.watchInstallationScope||recipient.pairingBindingSHA256!==c.pairingBindingSHA256)return{accepted:false,reason:'verified-watch-pairing-unavailable'};
+  const bridge=nativeBridge();if(typeof bridge?.sendLicensedGolfScorecardV2!=='function')return{accepted:false,reason:'native-bridge-missing'};
+  const reply=await bridge.sendLicensedGolfScorecardV2({type:LICENSED_SCORECARD_WATCH_V2,schemaVersion:2,action:'upsertRound18',signedPermission:input.signedPermission,context:c});
+  if(AppState.currentState!=='active'||input.currentMember()!==c.memberScope||input.currentRound()!==c.roundId||!input.currentSelection())return{accepted:false,reason:'identity-or-round-selection-changed'};
   const finalRecipient=await readVerifiedPairingRecipient();
   if(!finalRecipient||finalRecipient.watchInstallationScope!==recipient.watchInstallationScope||finalRecipient.pairingBindingSHA256!==recipient.pairingBindingSHA256)return{accepted:false,reason:'verified-watch-pairing-changed'};
   return reply.accepted===true?{accepted:true}:{accepted:false,reason:reply.reason??'watch-rejected'};
