@@ -60,3 +60,13 @@ test('owner field scorecards require member-scoped AES-GCM and device-only Keych
   assert.match(native, /#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/);
   assert.match(bridge, /RCT_EXTERN_METHOD\(writePhoneFieldRounds:/);
 });
+
+test('phone-only manual scoring does not require Watch pairing and exposes both round lengths', () => {
+  const screen = fs.readFileSync(path.resolve('soulgolf/PhoneFieldScoring.tsx'), 'utf8');
+  assert.match(screen, /Start 9 holes · Front 9/);
+  assert.match(screen, /Start 18 holes/);
+  assert.match(screen, /Complete \$\{fieldRoundHoleCount\(round\)\}-Hole Round/);
+  assert.match(screen, /readPhoneFieldRounds/);
+  assert.match(screen, /writePhoneFieldRounds/);
+  assert.doesNotMatch(screen, /isPaired|isReachable|pairingReady|watchRequired/);
+});

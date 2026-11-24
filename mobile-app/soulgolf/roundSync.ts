@@ -1,4 +1,4 @@
-import type {FieldRound} from './fieldRound';
+import {fieldRoundHoleCount,type FieldRound} from './fieldRound';
 
 export type PhoneRoundEvent=Readonly<{
  schemaVersion:1;id:string;roundId:string;publicId:'2XS4FGGP'|'2FYFPX7Z';sequence:number;
@@ -18,7 +18,7 @@ type FetchLike=(input:string|URL,init?:RequestInit)=>Promise<Response>;
 const PUBLIC_IDS=new Set(['2XS4FGGP','2FYFPX7Z']);
 const uuid=()=>{const bytes=Array.from({length:16},()=>Math.floor(Math.random()*256));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const hex=bytes.map(n=>n.toString(16).padStart(2,'0')).join('');return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;};
 export function makePhoneRoundEvent(round:FieldRound,holeNumber:number,kind:'score'|'endRound'='score',now=Date.now(),sequence=round.nextSequence??2):PhoneRoundEvent|null{
- if(!PUBLIC_IDS.has(String(round.publicId))||!Number.isSafeInteger(now)||now<1||!Number.isInteger(holeNumber)||holeNumber<1||holeNumber>18)return null;
+ if(!PUBLIC_IDS.has(String(round.publicId))||!Number.isSafeInteger(now)||now<1||!Number.isInteger(holeNumber)||holeNumber<1||holeNumber>fieldRoundHoleCount(round))return null;
  const hole=round.holes[holeNumber-1];
  if(!hole||!Number.isSafeInteger(sequence)||sequence<2||sequence%2!==0||sequence>Number.MAX_SAFE_INTEGER)return null;
  const common={schemaVersion:1 as const,id:uuid(),roundId:round.id,publicId:round.publicId as PhoneRoundEvent['publicId'],sequence,puttFeet:[] as number[],occurredAt:now};
@@ -33,7 +33,7 @@ export function queuePhoneRoundEvent(round:FieldRound,event:PhoneRoundEvent):Fie
  const pending=[...byId.values()].sort((a,b)=>a.sequence-b.sequence);if(pending.length>4096||new Set(pending.map(e=>e.sequence)).size!==pending.length)throw Error('Round sync queue is full or contains a sequence collision.');
  return{...round,pendingEvents:pending,nextSequence:Math.max(round.nextSequence??2,...pending.filter(e=>e.sequence%2===0).map(e=>e.sequence))+2,sync:'pending'};
 }
-export function reconcileAcceptedPhoneEvents(round:FieldRound,acceptedCount:number,revision:number):FieldRound{const pending=round.pendingEvents??[];if(!Number.isInteger(acceptedCount)||acceptedCount<0||acceptedCount>Math.min(64,pending.length)||!Number.isSafeInteger(revision)||revision<(round.serverRevision??0))throw Error('Invalid server round acknowledgement.');const synced=[...(round.syncedEventIds??[]),...pending.slice(0,acceptedCount).map(e=>e.id)];return{...round,pendingEvents:pending.slice(acceptedCount),syncedEventIds:[...new Set(synced)].slice(-4096),serverRevision:revision,sync:pending.length===acceptedCount?'saved':'pending'};}
+export function reconcileAcceptedPhoneEvents(round:FieldRound,acceptedCount:number,revision:number,submittedEventIds?:readonly string[]):FieldRound{const pending=round.pendingEvents??[];if(!Number.isInteger(acceptedCount)||acceptedCount<0||acceptedCount>Math.min(64,submittedEventIds?.length??pending.length)||!Number.isSafeInteger(revision)||revision<(round.serverRevision??0))throw Error('Invalid server round acknowledgement.');const acceptedIds=submittedEventIds?submittedEventIds.slice(0,acceptedCount):pending.slice(0,acceptedCount).map(e=>e.id),accepted=new Set(acceptedIds),synced=[...(round.syncedEventIds??[]),...acceptedIds],remaining=pending.filter(e=>!accepted.has(e.id));return{...round,pendingEvents:remaining,syncedEventIds:[...new Set(synced)].slice(-4096),serverRevision:revision,sync:remaining.length?'pending':'saved'};}
 
 const ROUND_SYNC_ORIGIN='https://rhkaerduobytsmezllpe.supabase.co';
 const ROUND_SYNC_PATH='/functions/v1/soulgolf-round-sync';
