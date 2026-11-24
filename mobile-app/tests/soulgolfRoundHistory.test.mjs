@@ -18,6 +18,19 @@ test('round history separates saved final hole from a completed round',()=>{
  const facts=roundScorecardFacts(value);assert.equal(facts.readyToComplete,true);assert.equal(facts.complete,false);assert.equal(value.completedAt,null);
 });
 
+test('encrypted endRound event restores completion only when every selected hole has a saved score',()=>{
+ const {newFieldRound,replaceFieldHole,mergeRoundEvents}=rounds(),{makePhoneRoundEvent}=programVisualSource().load('soulgolf/roundSync.ts');let full=newFieldRound({id:'round-2XS4FGGP-1795550000000-restore',memberId:'member-a',publicId:'2XS4FGGP',courseId:'stony',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(4)},'2026-11-24T09:00:00.000Z');
+ for(let i=0;i<18;i++)full=replaceFieldHole(full,i,{strokes:5,putts:2});
+ const marker=makePhoneRoundEvent(full,18,'endRound',Date.parse('2026-11-24T12:00:00.000Z'),38);assert.ok(marker);
+ const restored=mergeRoundEvents({...full,completedAt:null,pendingEvents:[]},[marker]);assert.equal(restored.completedAt,'2026-11-24T12:00:00.000Z');assert.equal(restored.holes[17].strokes,5);assert.ok(restored.pendingEvents?.some(event=>event.kind==='endRound'));
+ const partial={...full,completedAt:null,holes:full.holes.map((hole,index)=>index===17?{...hole,strokes:null,putts:null}:hole)};const stillActive=mergeRoundEvents(partial,[marker]);assert.equal(stillActive.completedAt,null);assert.equal(stillActive.holes[17].strokes,null);
+});
+
+test('round completion event rejects malformed or mismatched bindings',()=>{
+ const {newFieldRound,mergeRoundEvents}=rounds(),base=newFieldRound({id:'round-2XS4FGGP-1795550000000-malformed',memberId:'member-a',publicId:'2XS4FGGP',courseId:'stony',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(4)});
+ assert.throws(()=>mergeRoundEvents(base,[{schemaVersion:1,id:'event1',roundId:base.id,publicId:base.publicId,sequence:2,kind:'endRound',hole:1,strokes:null,putts:null,puttFeet:[],teeClubId:'',fairway:null,bunkerShots:0,penalties:0,occurredAt:Date.now()}]),/completion event is malformed/);
+});
+
 test('statistics include completed rounds only and keep 9/18 averages separate',()=>{
  const {roundHistoryStatistics}=load(),full=completeRound({count:18,base:4,offset:1}),nine=completeRound({count:9,base:3,offset:2}),partial={...completeRound({count:18,base:10,offset:3}),completedAt:null};
  const stats=roundHistoryStatistics([full,nine,partial]);assert.equal(stats.roundsCompleted,2);assert.equal(stats.average18Strokes,81);assert.equal(stats.average9Strokes,31);assert.equal(stats.average18Putts,36);assert.equal(stats.average9Putts,18);assert.equal(stats.fairwayAccuracy,52);assert.equal(stats.girOpportunities,27);assert.equal(stats.trends.length,2);
@@ -37,4 +50,12 @@ test('server readback requires identity, current revision, round state and match
 test('premium rounds exposes completion state, click-through scorecards and distinct sync/readback labels',()=>{
  const source=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
  assert.match(source,/Round history/);assert.match(source,/Hole-by-hole scorecard/);assert.match(source,/Server readback verified/);assert.match(source,/Server readback not confirmed/);assert.match(source,/ready to complete/);assert.match(source,/paddingBottom:132/);assert.match(source,/All rounds/);assert.match(source,/Fairway accuracy/);assert.match(source,/Greens in regulation/);
+});
+
+test('Home active-round summary is not inferred from a selected course preview',()=>{
+ const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');assert.match(host,/selected\/authorized course is not itself an active round/);assert.doesNotMatch(host,/deliveredRound\?\{courseName:deliveredRound/);
+});
+
+test('final-hole messaging separates saved score from round completion and server readback',()=>{
+ const source=fs.readFileSync(path.resolve('soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');assert.match(source,/round is still in progress/);assert.match(source,/Server history readback is separate/);assert.doesNotMatch(source,/Final hole saved and synced/);
 });

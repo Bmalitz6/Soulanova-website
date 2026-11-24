@@ -15,9 +15,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 45 adds completed-round history, honest sync/readback states, and
-// premium round-performance views while keeping licensed Watch delivery closed.
-export const OWNER_FIELD_BUILD_NUMBER = 45;
+// Build 46 reconciles encrypted completion events, clears stale Home resume
+// summaries, and distinguishes sync acknowledgement from server readback.
+export const OWNER_FIELD_BUILD_NUMBER = 46;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
