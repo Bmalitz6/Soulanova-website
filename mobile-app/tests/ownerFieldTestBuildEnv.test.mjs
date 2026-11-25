@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -72,11 +72,26 @@ test('archive pin check accepts only the exact approved V2 signer and V3 bundle 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('owner-field archive postflight verifies the explicit meal-recognition gate in signed app metadata', () => {
+test('meal recognition generated config and Hermes bundle verify the effective gate, not only app metadata', () => {
   assert.equal(verifyOwnerFieldMealRecognitionGate({ SoulFuelMealRecognitionOwnerFieldGate: 'development-enabled' }, true), true);
   assert.equal(verifyOwnerFieldMealRecognitionGate({ SoulFuelMealRecognitionOwnerFieldGate: 'disabled' }, false), true);
   assert.throws(() => verifyOwnerFieldMealRecognitionGate({ SoulFuelMealRecognitionOwnerFieldGate: 'disabled' }, true), /does not match the explicit owner-field Development build configuration/);
   assert.throws(() => verifyOwnerFieldMealRecognitionGate({}, false), /does not match the explicit owner-field Development build configuration/);
+  assert.match(renderMealRecognitionBuildConfig(true), /"enabled": true/);
+  assert.match(renderMealRecognitionBuildConfig(true), new RegExp(MEAL_RECOGNITION_BUNDLE_MARKER.enabled.replaceAll('.', '\\.')));
+  assert.match(renderMealRecognitionBuildConfig(false), new RegExp(MEAL_RECOGNITION_BUNDLE_MARKER.disabled.replaceAll('.', '\\.')));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulfuel-hermes-gate-'));
+  try {
+    const bundle = path.join(dir, 'main.jsbundle');
+    fs.writeFileSync(bundle, `active config ${MEAL_RECOGNITION_BUNDLE_MARKER.enabled}`);
+    assert.equal(verifyOwnerFieldMealRecognitionBundle(bundle, true).marker, MEAL_RECOGNITION_BUNDLE_MARKER.enabled);
+    assert.throws(() => verifyOwnerFieldMealRecognitionBundle(bundle, false), /exact effective meal-recognition configuration/);
+    fs.writeFileSync(bundle, `active config ${MEAL_RECOGNITION_BUNDLE_MARKER.disabled}`);
+    assert.equal(verifyOwnerFieldMealRecognitionBundle(bundle, false).marker, MEAL_RECOGNITION_BUNDLE_MARKER.disabled);
+    assert.throws(() => verifyOwnerFieldMealRecognitionBundle(bundle, true), /exact effective meal-recognition configuration/);
+    fs.writeFileSync(bundle, `both ${MEAL_RECOGNITION_BUNDLE_MARKER.enabled} ${MEAL_RECOGNITION_BUNDLE_MARKER.disabled}`);
+    assert.throws(() => verifyOwnerFieldMealRecognitionBundle(bundle, true), /exact effective meal-recognition configuration/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('owner build fails closed when the Supabase publishable key is absent', () => {
@@ -115,7 +130,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 56);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 57);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
   const mealEnabledSettings = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true, mealRecognitionEnabled: true });

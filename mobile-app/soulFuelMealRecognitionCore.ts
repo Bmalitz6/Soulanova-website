@@ -1,5 +1,6 @@
 export const MEAL_SCAN_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MEAL_SCAN_MAX_LINES = 6;
+export const SOULFUEL_MEAL_SCAN_DAILY_LIMIT = 3;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const nutrientKeys = ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'] as const;
 const estimateKeys = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
@@ -62,6 +63,23 @@ export function validateMealRecognitionInput(value: unknown): MealRecognitionInp
   const bytes = Math.floor(base64.length * 3 / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
   if (bytes < 32 || bytes > MEAL_SCAN_MAX_IMAGE_BYTES) return null;
   return { requestId: item.requestId, imageMimeType: item.imageMimeType, imageBase64: base64, processingConsent: true };
+}
+
+export function utcMealScanDayKey(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+export async function reserveMealScanAttempt(storage: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> }, memberId: string, now: Date = new Date()): Promise<{ allowed: boolean; used: number }> {
+  if (!memberId || !Number.isFinite(now.getTime())) return { allowed: false, used: 0 };
+  const key = `soulanova-soulfuel-meal-scan-v1:${memberId}:${utcMealScanDayKey(now)}`;
+  const raw = await storage.getItem(key);
+  const current = raw === null ? 0 : Number(raw);
+  if (!Number.isInteger(current) || current < 0 || current >= SOULFUEL_MEAL_SCAN_DAILY_LIMIT) {
+    return { allowed: false, used: Number.isInteger(current) && current >= 0 ? current : SOULFUEL_MEAL_SCAN_DAILY_LIMIT };
+  }
+  const used = current + 1;
+  await storage.setItem(key, String(used));
+  return { allowed: true, used };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

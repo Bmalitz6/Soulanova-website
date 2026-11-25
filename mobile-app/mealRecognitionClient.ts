@@ -1,10 +1,16 @@
 import { supabase } from './supabase';
 import { isOwnerFieldDevelopmentMealRecognitionEnabled, mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, type MealRecognitionResult } from './soulFuelMealRecognitionCore';
+import { SOULFUEL_MEAL_SCAN_BUILD_CONFIG } from './soulFuelMealScanBuildConfig.generated';
 
 // Recognition can be enabled only in an explicitly opted-in owner-field
 // Development archive. The project and project-ref checks make a Production
 // Supabase bundle fail closed even if an unrelated build variable is set.
-export const SOULFUEL_MEAL_SCAN_ENABLED = isOwnerFieldDevelopmentMealRecognitionEnabled({
+const expectedEnabledBuildMarker = 'soulfuel.meal-recognition.owner-field.v1.enabled.rhkaerduobytsmezllpe';
+export const SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER = SOULFUEL_MEAL_SCAN_BUILD_CONFIG.marker;
+export const SOULFUEL_MEAL_SCAN_ENABLED = SOULFUEL_MEAL_SCAN_BUILD_CONFIG.enabled === true &&
+  SOULFUEL_MEAL_SCAN_BUILD_CONFIG.projectRef === 'rhkaerduobytsmezllpe' &&
+  SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER === expectedEnabledBuildMarker &&
+  isOwnerFieldDevelopmentMealRecognitionEnabled({
   enabled: process.env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED,
   ownerField: process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST,
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,

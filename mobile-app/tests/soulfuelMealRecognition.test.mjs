@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry } from '../foodDiarySyncCore.ts';
 
@@ -23,6 +23,17 @@ test('photo analysis requires explicit consent, valid media, bounded size and re
   assert.equal(validateMealRecognitionInput(input({imageMimeType:'image/svg+xml'})),null);
   assert.equal(validateMealRecognitionInput(input({imageBase64:'not base64'.repeat(30)})),null);
   assert.equal(validateMealRecognitionInput(input({imageBase64:Buffer.alloc(MEAL_SCAN_MAX_IMAGE_BYTES+1,1).toString('base64')})),null);
+});
+
+test('owner meal-photo attempts are member-scoped, capped at three per UTC day and reset at UTC midnight',async()=>{
+  assert.equal(SOULFUEL_MEAL_SCAN_DAILY_LIMIT,3);
+  assert.equal(utcMealScanDayKey(new Date('2026-11-25T23:59:59.000Z')),'2026-11-25');
+  assert.equal(utcMealScanDayKey(new Date('2026-11-26T00:00:00.000Z')),'2026-11-26');
+  const values=new Map(),storage={async getItem(key){return values.get(key)??null},async setItem(key,value){values.set(key,value)}};
+  for(let i=0;i<3;i++)assert.deepEqual(await reserveMealScanAttempt(storage,'member-a',new Date('2026-11-25T23:59:59.000Z')),{allowed:true,used:i+1});
+  assert.deepEqual(await reserveMealScanAttempt(storage,'member-a',new Date('2026-11-25T23:59:59.000Z')),{allowed:false,used:3});
+  assert.deepEqual(await reserveMealScanAttempt(storage,'member-b',new Date('2026-11-25T23:59:59.000Z')),{allowed:true,used:1});
+  assert.deepEqual(await reserveMealScanAttempt(storage,'member-a',new Date('2026-11-26T00:00:00.000Z')),{allowed:true,used:1});
 });
 
 test('USDA match metadata, nullable nutrients and uncertainty survive response validation',()=>{
@@ -146,6 +157,8 @@ test('photo client enforces the explicit owner-field Development opt-in and pres
   const client=readFileSync(resolve('mealRecognitionClient.ts'),'utf8');
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(client,/isOwnerFieldDevelopmentMealRecognitionEnabled/);
+  assert.match(client,/SOULFUEL_MEAL_SCAN_BUILD_CONFIG\.enabled === true/);
+  assert.match(client,/SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER === expectedEnabledBuildMarker/);
   assert.match(client,/EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED/);
   assert.match(client,/validateMealRecognitionResponse\(response\)/);
   assert.match(client,/provider_error/);
@@ -154,6 +167,9 @@ test('photo client enforces the explicit owner-field Development opt-in and pres
   assert.match(client,/functions\.invoke\('soulfuel-meal-recognition'/);
   assert.doesNotMatch(client,/user_id:|member_id:/);
   assert.match(screen,/I agree to send this meal photo to OpenAI/);
+  assert.match(screen,/testID=\{SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER\}/);
+  assert.match(screen,/Up to 3 scans per UTC day/);
+  assert.match(screen,/reserveMealScanAttempt\(AsyncStorage,owner\)/);
   assert.match(screen,/canApplyMealRecognitionResult\(owner,memberIdRef\.current\)/);
   assert.doesNotMatch(screen,/No foods could be identified with enough confidence/);
   assert.match(screen,/mealRecognitionStatus==='uncertain'/);
