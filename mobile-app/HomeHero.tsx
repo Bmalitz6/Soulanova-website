@@ -7,10 +7,15 @@ import {useDashboardHealth} from './useDashboardHealth';
 import {activityDateKey} from './dashboardActivity';
 import {activityRingDescription,activityRingGoals,activityRingReadings} from './activityRingPresentation';
 import {defaultDashboardPreferences,loadDashboardPreferences} from './dashboardPreferences';
+import {TodaysNutritionSummary} from './soulfuel/TodaysNutritionSummary';
+import {useMemberNutritionSummary} from './soulfuel/useMemberNutritionSummary';
 
 export const HOME_HERO_PHOTO='https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1100&q=85';
-export default function HomeHero({userId,onOpenDashboard}:{userId:string|null;onOpenDashboard:()=>void}){
+
+export default function HomeHero({userId,onOpenDashboard,onOpenSoulFuel}:{userId:string|null;onOpenDashboard:()=>void;onOpenSoulFuel:()=>void}){
  const health=useDashboardHealth(userId,process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID??null);
+ const nutrition=useMemberNutritionSummary(userId);
+ const [nutritionMessage,setNutritionMessage]=useState('');
  const [preferences,setPreferences]=useState(defaultDashboardPreferences);
  useEffect(()=>{
   let active=true;
@@ -27,24 +32,40 @@ export default function HomeHero({userId,onOpenDashboard}:{userId:string|null;on
  const today=activityDateKey(new Date())??'';
  const summary=health.data.summaries.find(item=>activityDateKey(item.date)===today)??null;
  const goals=activityRingGoals(preferences.goals,summary),snapshot=activityRingReadings(today,health.data);
- return <TouchableOpacity accessibilityRole="button" accessibilityLabel={"Feel better. Live brighter. It's Good for Your Soul. Open My Dashboard. "+activityRingDescription(snapshot,goals)} accessibilityHint="Opens your full wellness Dashboard and health settings" activeOpacity={0.88} onPress={onOpenDashboard} style={styles.hero}>
-  <View pointerEvents="none" accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-   <ImageBackground source={{uri:HOME_HERO_PHOTO}} style={styles.image} imageStyle={styles.rounded}>
-    <LinearGradient colors={['rgba(0,30,30,0.08)','rgba(0,35,32,0.50)','rgba(0,35,32,0.94)']} locations={[0,0.45,1]} style={styles.gradient}>
+ const calories=nutrition.totals?.calories??(nutrition.diaryReadAt?0:null);
+ const protein=nutrition.totals?.protein??(nutrition.diaryReadAt?0:null);
+ return <View style={styles.hero}>
+  <ImageBackground source={{uri:HOME_HERO_PHOTO}} style={styles.image} imageStyle={styles.rounded}>
+   <LinearGradient colors={['rgba(0,30,30,0.08)','rgba(0,35,32,0.50)','rgba(0,35,32,0.94)']} locations={[0,0.45,1]} style={styles.gradient}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={"Feel better. Live brighter. It's Good for Your Soul. Open My Dashboard. "+activityRingDescription(snapshot,goals)} accessibilityHint="Opens your full wellness Dashboard and health settings" activeOpacity={0.92} onPress={onOpenDashboard} style={styles.heroMain}>
      <Text style={styles.eyebrow}>YOUR WELLNESS JOURNEY</Text>
-     <Text style={styles.title}>Feel better.{'\n'}Live brighter.</Text>
+     <Text style={styles.title}>Feel better.{ '\n' }Live brighter.</Text>
      <Text style={styles.subtitle}>{"It's Good for Your Soul."}</Text>
-     <ActivityRings snapshot={snapshot} goals={goals} dark/>
      <Text style={styles.source}>{health.loading?'Refreshing Apple Health…':health.requested?'Apple Health · today':'Apple Health · connect in Dashboard'} · Tap to explore</Text>
-    </LinearGradient>
-   </ImageBackground>
-  </View>
- </TouchableOpacity>;
+     <ActivityRings snapshot={snapshot} goals={goals} dark compact/>
+    </TouchableOpacity>
+    {userId&&nutrition.ready&&<TodaysNutritionSummary
+     embedded dark
+     caloriesLogged={calories}
+     calorieGoal={nutrition.goals?.calories??null}
+     proteinLogged={protein}
+     proteinGoal={nutrition.goals?.protein??null}
+     selectedGoalLabel={nutrition.goalLabel}
+     visible={nutrition.visible}
+     message={nutritionMessage}
+     onToggleVisibility={()=>{setNutritionMessage('');void nutrition.toggleVisibility().catch(()=>setNutritionMessage('Nutrition visibility could not be saved. Try again.'));}}
+     onOpenSoulFuel={onOpenSoulFuel}
+    />}
+   </LinearGradient>
+  </ImageBackground>
+ </View>;
 }
+
 const styles=StyleSheet.create({
  hero:{marginBottom:30,borderRadius:24,overflow:'hidden',backgroundColor:'#086B63'},rounded:{borderRadius:24},
- image:{minHeight:350},gradient:{flex:1,justifyContent:'flex-end',padding:24,paddingTop:38},
- eyebrow:{color:'#D4ECE6',fontSize:11,fontWeight:'700',letterSpacing:2,marginBottom:12},
- title:{color:'#FFFFFF',fontSize:37,lineHeight:44,fontWeight:'800',marginBottom:10},
- subtitle:{color:'#FFFFFF',fontSize:15,lineHeight:22,fontWeight:'500',letterSpacing:0.2,alignSelf:'flex-start',backgroundColor:'rgba(0,35,32,0.62)',paddingHorizontal:8,paddingVertical:2,borderRadius:6,marginBottom:16},source:{color:'#D4ECE6',fontSize:10,lineHeight:16,marginTop:12},
+ image:{minHeight:350},gradient:{flex:1,justifyContent:'flex-end',paddingHorizontal:20,paddingBottom:18,paddingTop:32},heroMain:{alignSelf:'stretch'},
+ eyebrow:{color:'#D4ECE6',fontSize:11,fontWeight:'700',letterSpacing:2,marginBottom:10},
+ title:{color:'#FFFFFF',fontSize:37,lineHeight:44,fontWeight:'800',marginBottom:8},
+ subtitle:{color:'#FFFFFF',fontSize:15,lineHeight:22,fontWeight:'500',letterSpacing:0.2,alignSelf:'flex-start',backgroundColor:'rgba(0,35,32,0.62)',paddingHorizontal:8,paddingVertical:2,borderRadius:6,marginBottom:8},
+ source:{color:'#D4ECE6',fontSize:10,lineHeight:15,marginBottom:5},
 });

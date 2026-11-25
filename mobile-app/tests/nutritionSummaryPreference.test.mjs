@@ -12,6 +12,8 @@ test('nutrition summary supports compact embedding and a visible collapsed state
 });
 test('dashboard combines the rings and optional nutrition summary once before Steps and BPM cards', () => {
   const dashboard = readFileSync(new URL('../DashboardScreen.tsx', import.meta.url), 'utf8');
+  const summaryCore = readFileSync(new URL('../soulfuel/memberNutritionSummary.ts', import.meta.url), 'utf8');
+  const summaryHook = readFileSync(new URL('../soulfuel/useMemberNutritionSummary.ts', import.meta.url), 'utf8');
   assert.ok(dashboard.indexOf('<ActivityRings snapshot={snapshot} goals={goals}/>') < dashboard.indexOf('<TodaysNutritionSummary'));
   assert.equal((dashboard.match(/<ActivityRings snapshot=\{snapshot\} goals=\{goals\}\/>/g) ?? []).length, 1, 'Health rings render only once on My Dashboard');
   assert.match(dashboard, /dailyWellnessCard/);
@@ -21,10 +23,10 @@ test('dashboard combines the rings and optional nutrition summary once before St
   assert.match(dashboard, /\[goalEditorOpen,setGoalEditorOpen\]=useState\(false\)/);
   assert.match(dashboard, /\{id:'steps',label:'Steps'/);
   assert.match(dashboard, /\{id:'heartRate',label:'BPM'/);
-  assert.match(dashboard, /lose_weight:'Lose Weight',maintain:'Maintain',build_muscle:'Build Muscle'/);
-  assert.match(dashboard, /loadMemberNutritionGoals\(AsyncStorage,userId\)/);
-  assert.match(dashboard, /loadNutritionSummaryVisible\(AsyncStorage,userId\)/);
-  assert.match(dashboard, /saveNutritionSummaryVisible\(AsyncStorage,userId,next\)/);
+  assert.match(summaryCore, /lose_weight:'Lose Weight',maintain:'Maintain',build_muscle:'Build Muscle'/);
+  assert.match(summaryCore, /loadMemberNutritionSummary\(storage:NutritionSummaryStorage,memberId/);
+  assert.match(summaryHook, /loadMemberNutritionSummary\(AsyncStorage,memberId\)/);
+  assert.match(summaryHook, /saveNutritionSummaryVisible\(AsyncStorage,memberId,visible\)/);
   assert.match(dashboard, /memberNutritionGoals\?\.calories/);
   assert.match(dashboard, /memberNutrition\?\.calories/);
   assert.match(dashboard, /onOpenSoulFuel=\{onOpenSoulFuel\}/);

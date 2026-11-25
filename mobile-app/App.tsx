@@ -226,7 +226,7 @@ export default function App() {
           </TouchableOpacity>
         </View>
 
-        <HomeHero key={session?.user.id??'signed-out'} userId={session?.user.id??null} onOpenDashboard={()=>setScreen('dashboard')}/>
+        <HomeHero key={session?.user.id??'signed-out'} userId={session?.user.id??null} onOpenDashboard={()=>setScreen('dashboard')} onOpenSoulFuel={()=>setScreen('fuel')}/>
 
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Explore & Thrive</Text>
