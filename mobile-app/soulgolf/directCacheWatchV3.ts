@@ -6,6 +6,9 @@ import {ownerFieldTestEnabled} from './ownerFieldTest';
  * only after this authorization has been verified. */
 export const DIRECT_CACHE_WATCH_V3 = 'soulgolf.scorecard-watch.authorization.v3' as const;
 export const DIRECT_CACHE_WATCH_MESSAGE_V3 = 'soulgolf.watch.scorecard.v3' as const;
+export const DIRECT_CACHE_WATCH_V3_BUILD_GATE = ownerFieldTestEnabled && process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED === 'true'
+  ? 'soulgolf.direct-cache-watch-v3.owner-development-enabled'
+  : 'soulgolf.direct-cache-watch-v3.disabled';
 export type SignedV3Envelope = Readonly<{algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}>;
 export type DirectCacheV3Context = Readonly<{
   memberScope:string; phoneInstallationScope:string; phoneCertificateSHA256:string;
@@ -68,7 +71,7 @@ export function inspectDirectCacheV3Authorization(value:unknown,context:DirectCa
 const consumed=new Set<string>();
 export async function runDirectCacheWatchV3(input:DirectCacheV3Input,adapters:Adapters):Promise<DirectCacheV3Result>{
   const current=()=>input.currentMember()===input.memberId&&input.currentRound()===input.roundId&&input.currentSelection();
-  if(!ownerFieldTestEnabled||process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true')return{accepted:false,stage:'feature-gate',reason:'watch-direct-cache-v3-disabled'};
+  if(DIRECT_CACHE_WATCH_V3_BUILD_GATE!=='soulgolf.direct-cache-watch-v3.owner-development-enabled')return{accepted:false,stage:'feature-gate',reason:'watch-direct-cache-v3-disabled'};
   if(Platform.OS!=='ios'||AppState.currentState!=='active'||!safeId(input.memberId)||!safeId(input.roundId)||!safeId(input.courseId)||!safeId(input.teeId)||!HASH.test(input.holesSnapshotSHA256)||!current())return{accepted:false,stage:'active-round',reason:'member-round-or-selection-invalid'};
   const api=adapters.native??native();
   if(!api?.deviceCacheWatchV3Snapshot||!api.deviceCacheWatchV3Challenge||!api.deviceCacheVerifyWatchV3Challenge||!api.deviceCacheCreateWatchV3Proof||!api.deviceCacheAuthorizeWatchV3||!api.deviceCacheVerifyWatchV3Authorization||!api.deviceCacheSendAuthorizedWatchV3)return{accepted:false,stage:'native-v3-issuer',reason:'metadata-only-v3-issuer-bridge-unavailable'};

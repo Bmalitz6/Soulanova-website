@@ -77,6 +77,7 @@ test('V3 sender reads the encrypted cache, preserves signed V2 evidence and uses
  assert.match(host,/runDirectCacheWatchV3/);
  assert.doesNotMatch(host,/sendPermittedDerivedWatchHole/);
  const build=readFileSync(new URL('../tools/owner-field-test-build-env.mjs',import.meta.url),'utf8');
- assert.match(build,/SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO/);
- assert.match(build,/EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: 'false'/);
+ assert.match(build,/directCacheWatchV3 \? 'YES' : 'NO'/);
+ assert.match(build,/directCacheWatchV3Enabled \? 'true' : 'false'/);
+ assert.match(readFileSync(new URL('../soulgolf/directCacheWatchV3.ts',import.meta.url),'utf8'),/soulgolf\.direct-cache-watch-v3\.owner-development-enabled/);
 });

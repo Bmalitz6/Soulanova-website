@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, verifyLicensedWatchTransferDisabled, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -25,6 +25,8 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF, DEV_PROJECT_REF);
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST, 'true');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'false');
+  assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'NO');
   assert.equal(env.EXPO_PUBLIC_SOULFUEL_INTERNAL_FIXTURES, 'true');
   assert.equal(env.EXPO_PUBLIC_UNRELATED, undefined);
   assert.equal(env.EXPO_PUBLIC_OTHER_FEATURE, 'development-only');
@@ -35,6 +37,31 @@ test('owner archive forcibly overrides a stale licensed Watch enable flag from l
   const staleFile = `${envText}\nEXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED="true"`;
   const env = prepareOwnerFieldTestEnvironment(staleFile, { EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'true' });
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
+});
+
+test('V3 can be enabled only by the explicit owner-field Development opt-in', () => {
+  const disabled = prepareOwnerFieldTestEnvironment(`${envText}\nEXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED="true"`, { EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: 'true' });
+  assert.equal(disabled.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'false');
+  assert.equal(disabled.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'NO');
+  const enabled = prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled' });
+  assert.equal(enabled.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  assert.equal(enabled.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'YES');
+  assert.throws(() => prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'true' }), /exactly enabled or disabled/);
+});
+
+test('archive pin check accepts only the exact approved V2 signer and V3 bundle gate marker', () => {
+  const pin = parseApprovedDevelopmentSignerPin(pinText);
+  const info = { SoulGolfCacheAccessSignerEnvironment: 'development-owner-field-test', SoulGolfCacheAccessSignerPins: [pin] };
+  assert.equal(verifyOwnerFieldV2SignerPin(info, pin), true);
+  assert.throws(() => verifyOwnerFieldV2SignerPin({ ...info, SoulGolfCacheAccessSignerPins: [{ ...pin, keyId: '0'.repeat(64) }] }, pin), /exactly the approved Development V2 cache signer pin/);
+  assert.throws(() => verifyOwnerFieldV2SignerPin({ ...info, SoulGolfCacheAccessSignerPins: [...info.SoulGolfCacheAccessSignerPins, pin] }, pin), /exactly the approved Development V2 cache signer pin/);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulgolf-v3-build-gate-'));
+  try {
+    const bundle = path.join(dir, 'main.jsbundle');
+    fs.writeFileSync(bundle, 'soulgolf.scorecard-watch.authorization.v3 soulgolf.direct-cache-watch-v3.owner-development-enabled');
+    assert.equal(verifyOwnerFieldDirectCacheWatchBundle(bundle, true), true);
+    assert.throws(() => verifyOwnerFieldDirectCacheWatchBundle(bundle, false), /does not match the explicit Development V3 gate/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('owner build fails closed when the Supabase publishable key is absent', () => {
@@ -70,9 +97,16 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
   assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
+  assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 54);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 55);
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
+  const enabled = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true });
+  assert.ok(enabled.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
+  assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled' }).EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  assert.equal(verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'YES', true), true);
+  assert.throws(() => verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'NO', true), /archived Watch target/);
+  assert.throws(() => verifyDirectCacheWatchV3Gate(() => 'YES', false), /archived iPhone target/);
 });
 
 test('archive postflight rejects licensed Watch transfer enabled in either app target', () => {

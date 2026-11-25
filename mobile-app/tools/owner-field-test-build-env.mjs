@@ -15,8 +15,8 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 54 carries the compact Home wellness hero and SoulFuel recognition-review fixes.
-export const OWNER_FIELD_BUILD_NUMBER = 54;
+// Build 55 carries the explicit Development-only direct-cache Watch V3 opt-in.
+export const OWNER_FIELD_BUILD_NUMBER = 55;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
@@ -40,7 +40,7 @@ export function parseApprovedDevelopmentSignerPin(text) {
   return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
 }
 
-export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit) {
+export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = false } = {}) {
   const executable = path.basename(command);
   const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
   const schemeIndex = xcodeArgs.indexOf('-scheme');
@@ -61,9 +61,10 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     `SOULGOLF_NATIVE_INTEGRATION_COMMIT=${nativeCommit}`,
     'SOULGOLF_DERIVED_WATCH_ENABLED=NO',
     'SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO',
-    // Direct-cache V3 needs its owner-local mTLS issuer and server metadata
-    // gates activated separately; keep every owner build fail-closed by default.
-    'SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO',
+    // V3 is available only to an explicitly opted-in owner-field Development
+    // archive. Production builds do not use this wrapper or owner-field compile
+    // marker; both native and JS additionally require their signed Dev gates.
+    `SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=${directCacheWatchV3 ? 'YES' : 'NO'}`,
     `CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`,
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
     'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1',
@@ -99,16 +100,22 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(config.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID)) {
     throw new Error('Owner field-test configuration must contain a valid owner UUID.');
   }
+  const directCacheOptIn = inherited.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3;
+  if (directCacheOptIn !== undefined && !['enabled', 'disabled'].includes(directCacheOptIn)) {
+    throw new Error('Direct-cache V3 opt-in must be exactly enabled or disabled.');
+  }
+  const directCacheWatchV3Enabled = directCacheOptIn === 'enabled';
   const safeInherited = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
   return {
     ...safeInherited,
     ...file,
     ...config,
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
-    // The owner-field archive must never activate licensed Watch delivery by
-    // inheriting a stale local or CI flag. Activation requires a separate gate.
+    // Licensed V2 remains independent and off; V3 requires this explicit
+    // owner-field opt-in plus the native owner-only check and Development URL.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
-    EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: 'false',
+    EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'true' : 'false',
+    SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'YES' : 'NO',
     // Exposes synthetic SoulFuel photo-review candidates only in this
     // explicitly designated owner-field Development archive. This does not
     // enable image recognition or invoke any provider.
@@ -151,6 +158,34 @@ export function verifyLicensedWatchTransferDisabled(readValue) {
   return true;
 }
 
+export function verifyDirectCacheWatchV3Gate(readValue, expectedEnabled) {
+  const expected = expectedEnabled ? 'yes' : 'no';
+  for (const target of ['iPhone', 'Watch']) {
+    const value = String(readValue(target)).trim().toLowerCase();
+    if (value !== expected) throw new Error(`Direct-cache V3 gate in archived ${target} target does not match the explicit Development build configuration.`);
+  }
+  return true;
+}
+
+export function verifyOwnerFieldV2SignerPin(appInfo, approvedPin) {
+  const pins = appInfo?.SoulGolfCacheAccessSignerPins;
+  if (appInfo?.SoulGolfCacheAccessSignerEnvironment !== 'development-owner-field-test' || !Array.isArray(pins) || pins.length !== 1 || pins[0]?.keyId !== approvedPin?.keyId || pins[0]?.publicKeyX963Base64 !== approvedPin?.publicKeyX963Base64) {
+    throw new Error('Archived iPhone does not contain exactly the approved Development V2 cache signer pin.');
+  }
+  return true;
+}
+
+export function verifyOwnerFieldDirectCacheWatchBundle(bundlePath, expectedEnabled) {
+  const bundle = fs.readFileSync(bundlePath);
+  const marker = expectedEnabled
+    ? 'soulgolf.direct-cache-watch-v3.owner-development-enabled'
+    : 'soulgolf.direct-cache-watch-v3.disabled';
+  if (!bundle.includes(Buffer.from('soulgolf.scorecard-watch.authorization.v3', 'utf8')) || !bundle.includes(Buffer.from(marker, 'utf8'))) {
+    throw new Error('Archived JavaScript bundle is missing the V3 protocol or does not match the explicit Development V3 gate.');
+  }
+  return true;
+}
+
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const appRoot = path.resolve(here, '..');
@@ -170,7 +205,8 @@ async function main() {
   const [command, ...args] = childArgs.slice(1);
   if (!command) throw new Error('Archive command is missing.');
   const sourceCommit=env.SOULGOLF_NATIVE_INTEGRATION_COMMIT;
-  const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText, env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit);
+  const directCacheWatchV3Enabled = env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED === 'YES';
+  const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText, env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: directCacheWatchV3Enabled });
   const child = spawn(command, [...args, ...buildSettings], { cwd: appRoot, env, stdio: 'inherit' });
   child.on('error', error => { console.error(`Owner field-test archive command failed to start: ${error.message}`); process.exitCode = 1; });
   child.on('exit', (code, signal) => {
@@ -186,10 +222,16 @@ async function main() {
       verifyOwnerFieldWatchReceiverCommit(path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist'), sourceCommit);
       const appPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Info.plist');
       const watchPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist');
+      const appInfo = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', appPlist], { encoding: 'utf8' }));
+      verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
+      verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
+      verifyDirectCacheWatchV3Gate(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfDirectCacheWatchV3Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim(), directCacheWatchV3Enabled);
       console.log('Owner field-test archive embeds the required Development Supabase configuration; values withheld.');
       console.log('Owner field-test Watch receiver commit matches the archived source.');
+      console.log('Archived iPhone retains exactly the approved Development V2 signer pin.');
       console.log('Licensed Watch transfer is disabled in both archived targets.');
+      console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
       process.exitCode = 0;
     } catch (error) {
       console.error(error.message);

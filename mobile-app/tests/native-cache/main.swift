@@ -139,6 +139,8 @@ let otherSigner=P256.Signing.PrivateKey()
 let badPin=SoulGolfDeviceCourseCache.cloudSignerKey(x963Base64:otherSigner.publicKey.x963Representation.base64EncodedString())!
 let wrongKeyPin=SoulGolfDeviceCourseCache.CloudSignerPin(keyId:try SoulGolfDeviceCourseCache.signerKeyId(badPin),key:badPin)
 try rejects{_ = try wrongSignerCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(cloudPayload(wrongSource,wrongNormalized,wrongFetched,wrongExpiry)),pinnedSigners:[wrongKeyPin],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+let wrongClaimedKey=cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["signerKeyId":String(repeating:"0",count:64)])
+try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:signCloud(wrongClaimedKey),pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
 let nonce=String(repeating:"A",count:43),memberUUID="a1b2c3d4-e5f6-4789-8123-123456789abc",message=try SoulGolfDeviceCourseCache.challengeMessage(nonce:nonce,member:memberUUID,installation:device,publicId:"2XS4FGGP",issuedAt:now)
 try check(String(data:message,encoding:.utf8)=="soulgolf.device-cache-access-proof.v1\n\(nonce)\n\(memberUUID)\n\(device)\n2XS4FGGP\n\(now)","CHALLENGE_CANONICAL_BYTES")
 let privateAttributes:[String:Any]=[kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256,kSecPrivateKeyAttrs as String:[kSecAttrIsPermanent as String:false]]
