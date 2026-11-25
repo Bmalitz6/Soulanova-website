@@ -44,7 +44,7 @@ function formatDuration(value:number|null|undefined){
   return typeof value==='number'&&Number.isFinite(value)&&value>=0?Math.round(value)+' min':'Duration unavailable';
 }
 function nutritionGoalLabel(goal:string|undefined){
-  const labels:Record<string,string>={lose_weight:'Lose weight',maintain:'Maintain weight',build_muscle:'Build muscle',custom:'Custom'};
+  const labels:Record<string,string>={lose_weight:'Lose Weight',maintain:'Maintain',build_muscle:'Build Muscle',custom:'Custom'};
   return labels[goal??'']??'Personal target';
 }
 function TrendChart({trend,provider}:{trend:ReturnType<typeof buildSevenDayTrend>;provider:string}){
@@ -291,12 +291,17 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
         <Text style={styles.subtitle}>{formatDate(new Date())+' · Your daily wellbeing, at a glance.'}</Text>
       </View>
 
-      {Platform.OS==='ios'&&preferences.rings&&<View style={styles.card}>
+      {((Platform.OS==='ios'&&preferences.rings)||(Platform.OS==='android')||(userId&&nutritionPreferenceOwner===userId))&&<View style={styles.dailyWellnessCard}>
         <View style={styles.cardHeader}>
-          <View style={styles.flex}><Text style={styles.eyebrow}>TODAY</Text><Text style={styles.cardTitle}>Activity Rings</Text></View>
-          <TouchableOpacity accessibilityRole="button" onPress={editGoals} style={styles.smallButton}><Text style={styles.smallButtonText}>{goalEditorOpen?'Close goals':'Edit goals'}</Text></TouchableOpacity>
+          <View style={styles.flex}><Text style={styles.eyebrow}>YOUR DAY</Text><Text style={styles.cardTitle}>Daily Wellness</Text></View>
+          {Platform.OS==='ios'&&preferences.rings&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={goalEditorOpen?'Close Activity Rings goal editor':'Edit Activity Rings goals'} accessibilityState={{expanded:goalEditorOpen}} onPress={editGoals} style={styles.smallButton}><Text style={styles.smallButtonText}>{goalEditorOpen?'Close':'Edit Goals'}</Text></TouchableOpacity>}
         </View>
-        <ActivityRings snapshot={snapshot} goals={goals}/>
+        {Platform.OS==='ios'&&preferences.rings&&<ActivityRings snapshot={snapshot} goals={goals}/>}
+        {Platform.OS==='android'&&<View style={styles.androidActivityCard}>
+          <Text style={styles.cardTitle}>Today’s activity · Health Connect</Text>
+          <Text style={styles.metricSource}>Steps {health.data.steps===null?'—':Math.round(health.data.steps)} · Distance {health.data.distance===null?'—':health.data.distance.toFixed(2)+' mi'} · Active calories {health.data.calories===null?'—':Math.round(health.data.calories)+' kcal'}</Text>
+          <Text style={styles.metricSource}>Health Connect does not provide Apple Move or Stand rings.</Text>
+        </View>}
         {goalEditorOpen&&<View style={styles.goalEditor}>
           <Text style={styles.goalEditorTitle}>Daily goals</Text>
           <Text style={styles.goalEditorNote}>Goals are saved locally for this member; they are not sent to Supabase.</Text>
@@ -313,9 +318,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
           <TouchableOpacity accessibilityRole="button" onPress={()=>void saveGoals()} style={styles.saveGoalButton}><Text style={styles.saveGoalText}>Save goals</Text></TouchableOpacity>
           {!!goalMessage&&<Text accessibilityRole="text" style={styles.goalMessage}>{goalMessage}</Text>}
         </View>}
-      </View>}
-
-      {userId&&nutritionPreferenceOwner===userId&&<TodaysNutritionSummary
+        {userId&&nutritionPreferenceOwner===userId&&<TodaysNutritionSummary embedded
         caloriesLogged={memberNutrition?memberNutrition.calories:memberDiaryReadAt?0:null}
         calorieGoal={memberNutritionGoals?.calories??null}
         proteinLogged={memberNutrition?memberNutrition.protein:memberDiaryReadAt?0:null}
@@ -327,6 +330,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
         onToggleVisibility={()=>void toggleNutritionSummary().catch(()=>setMeasurementMessage('Nutrition card preference could not be saved.'))}
         onOpenSoulFuel={onOpenSoulFuel}
       />}
+      </View>}
 
       <View style={styles.metricGrid}>
         {preferences.order.filter(id=>!preferences.hidden.includes(id)).map(id=>{
@@ -393,11 +397,6 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
         </>}
       </View>
 
-      {Platform.OS==='ios'?<ActivityRings snapshot={snapshot} goals={goals}/>:<View style={styles.androidActivityCard}>
-        <Text style={styles.cardTitle}>Today’s activity · Health Connect</Text>
-        <Text style={styles.metricSource}>Steps {health.data.steps===null?'—':Math.round(health.data.steps)} · Distance {health.data.distance===null?'—':health.data.distance.toFixed(2)+' mi'} · Active calories {health.data.calories===null?'—':Math.round(health.data.calories)+' kcal'}</Text>
-        <Text style={styles.metricSource}>Health Connect does not provide Apple Move or Stand rings.</Text>
-      </View>}
       <TrendChart trend={trend} provider={healthProvider}/>
 
       <TouchableOpacity accessibilityRole="button" onPress={onBack} style={styles.programsButton}><Text style={styles.programsButtonText}>Explore Soulanova programs</Text></TouchableOpacity>
@@ -409,7 +408,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
 }
 
 const styles=StyleSheet.create(premiumStyles({
-  measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},androidActivityCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:8},
+  measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},androidActivityCard:{backgroundColor:'#F0F5EF',borderRadius:12,padding:11,borderWidth:1,borderColor:'#DCE8DD',gap:5},
   quickPrograms:{flexDirection:'row',flexWrap:'wrap',gap:8},
   metricGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
   metricCard:{width:'48.5%',padding:13,borderRadius:16,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line},
@@ -441,6 +440,7 @@ const styles=StyleSheet.create(premiumStyles({
   title:{marginTop:5,color:COLORS.dark,fontSize:28,fontWeight:'800'},
   subtitle:{marginTop:5,color:'#698077',fontSize:14,lineHeight:21},
   card:{backgroundColor:COLORS.card,borderRadius:20,padding:18,borderWidth:1,borderColor:COLORS.line,shadowColor:'#153a33',shadowOpacity:.05,shadowRadius:12,shadowOffset:{width:0,height:4},elevation:2},
+  dailyWellnessCard:{backgroundColor:COLORS.card,borderRadius:20,padding:14,borderWidth:1,borderColor:COLORS.line,shadowColor:'#153a33',shadowOpacity:.05,shadowRadius:10,shadowOffset:{width:0,height:3},elevation:2},
   cardHeader:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:10,marginBottom:14},
   flex:{flex:1,minWidth:0},
   cardTitle:{marginTop:3,color:COLORS.dark,fontSize:18,fontWeight:'800'},
