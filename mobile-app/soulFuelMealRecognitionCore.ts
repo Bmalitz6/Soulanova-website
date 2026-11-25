@@ -1,12 +1,29 @@
 export const MEAL_SCAN_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MEAL_SCAN_MAX_LINES = 6;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const nutrientKeys = ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'] as const;
+const estimateKeys = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
+type Confidence = 'low' | 'medium' | 'high';
 
 export type MealRecognitionInput = {
   requestId: string;
   imageMimeType: string;
   imageBase64: string;
   processingConsent: boolean;
+};
+
+export type MealNutritionProvenance = {
+  status: 'usda_matched' | 'unavailable';
+  recordMatch?: 'unique_category_label' | null;
+  portionStatus?: 'visual_estimate' | null;
+  reviewRequired?: true;
+  source: 'USDA FoodData Central' | null;
+  foodId: string | null;
+  recordName: string | null;
+  dataType: 'Foundation' | 'SR Legacy' | 'Survey (FNDDS)' | null;
+  basis: 'per_100g' | null;
+  estimatedPortionGrams: number;
+  nutrientsPer100g: Record<typeof nutrientKeys[number], number | null> | null;
 };
 
 export type MealEstimate = {
@@ -18,7 +35,17 @@ export type MealEstimate = {
   carbs: number | null;
   fat: number | null;
   fiber: number | null;
-  confidence: 'low' | 'medium' | 'high';
+  confidence: Confidence;
+  uncertainty: string | null;
+  nutrition: MealNutritionProvenance;
+};
+
+export type UncertainMealFood = { description: string; uncertainty: string; confidence: Confidence };
+export type MealRecognitionResult = {
+  status: 'estimated' | 'uncertain';
+  foods: MealEstimate[];
+  uncertainFoods: UncertainMealFood[];
+  disclaimer: string;
 };
 
 export function validateMealRecognitionInput(value: unknown): MealRecognitionInput | null {
@@ -35,33 +62,83 @@ export function validateMealRecognitionInput(value: unknown): MealRecognitionInp
   return { requestId: item.requestId, imageMimeType: item.imageMimeType, imageBase64: base64, processingConsent: true };
 }
 
-export function validateMealEstimates(value: unknown): MealEstimate[] | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-  const foods = (value as Record<string, unknown>).foods;
-  if (!Array.isArray(foods) || foods.length < 1 || foods.length > MEAL_SCAN_MAX_LINES) return null;
-  const estimates: MealEstimate[] = [];
-  for (const row of foods) {
-    if (!row || typeof row !== 'object' || Array.isArray(row)) return null;
-    const item = row as Record<string, unknown>;
-    const name = typeof item.name === 'string' ? item.name.trim().slice(0, 80) : '';
-    const portion = typeof item.portion === 'string' ? item.portion.trim().slice(0, 80) : '';
-    const numeric = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
-    if (!name || !portion || numeric.some(key => item[key] !== null && (typeof item[key] !== 'number' || !Number.isFinite(item[key]) || (item[key] as number) < 0 || (item[key] as number) > 3000))) return null;
-    if (typeof item.estimatedGrams !== 'number' || item.estimatedGrams < 1 || item.estimatedGrams > 2000) return null;
-    if (!['low', 'medium', 'high'].includes(String(item.confidence))) return null;
-    const nutrient = (key: typeof numeric[number]) => item[key] === null ? null : round(item[key] as number);
-    estimates.push({ name, portion, estimatedGrams: Math.round(item.estimatedGrams), calories: nutrient('calories'), protein: nutrient('protein'), carbs: nutrient('carbs'), fat: nutrient('fat'), fiber: nutrient('fiber'), confidence: item.confidence as MealEstimate['confidence'] });
+function isObject(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value));
+}
+function boundedNullableNumber(value: unknown, max = 3000): value is number | null {
+  return value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max);
+}
+function validateNutrition(value: unknown, expectedGrams: number): MealNutritionProvenance | null {
+  if (!isObject(value) || !['usda_matched', 'unavailable'].includes(String(value.status))) return null;
+  if (value.estimatedPortionGrams !== expectedGrams) return null;
+  if (value.status === 'usda_matched') {
+    const per100g = value.nutrientsPer100g;
+    if (value.recordMatch !== 'unique_category_label' || value.portionStatus !== 'visual_estimate' || value.reviewRequired !== true ||
+        value.source !== 'USDA FoodData Central' || typeof value.foodId !== 'string' || !/^\d+$/.test(value.foodId) ||
+        typeof value.recordName !== 'string' || !value.recordName.trim() ||
+        !['Foundation', 'SR Legacy', 'Survey (FNDDS)'].includes(String(value.dataType)) || value.basis !== 'per_100g' ||
+        !isObject(per100g) || nutrientKeys.some(key => !boundedNullableNumber(per100g[key]))) return null;
+  } else if (value.source !== null || value.foodId !== null || value.recordName !== null || value.dataType !== null ||
+      value.basis !== null || (value.nutrientsPer100g !== null && value.nutrientsPer100g !== undefined)) return null;
+  const normalized: MealNutritionProvenance = {
+    status: value.status as MealNutritionProvenance['status'],
+    source: value.source as MealNutritionProvenance['source'], foodId: value.foodId as string | null,
+    recordName: value.recordName as string | null, dataType: value.dataType as MealNutritionProvenance['dataType'],
+    basis: value.basis as MealNutritionProvenance['basis'], estimatedPortionGrams: expectedGrams,
+    nutrientsPer100g: null,
+  };
+  if (value.status === 'usda_matched') {
+    normalized.recordMatch = 'unique_category_label'; normalized.portionStatus = 'visual_estimate'; normalized.reviewRequired = true;
+    const basis = value.nutrientsPer100g as Record<string, number | null>;
+    normalized.nutrientsPer100g = {
+      caloriesKcal: basis.caloriesKcal as number | null, proteinG: basis.proteinG as number | null,
+      carbohydratesG: basis.carbohydratesG as number | null, fatG: basis.fatG as number | null, fiberG: basis.fiberG as number | null,
+    };
   }
-  return estimates;
+  return normalized;
 }
 
-export type MealReview = { id: string; estimate: MealEstimate; name: string; grams: number };
+export function validateMealRecognitionResponse(value: unknown): MealRecognitionResult | null {
+  if (!isObject(value) || !['estimated', 'uncertain'].includes(String(value.status)) || !Array.isArray(value.foods) ||
+      value.foods.length > MEAL_SCAN_MAX_LINES || !Array.isArray(value.uncertainFoods) || value.uncertainFoods.length > MEAL_SCAN_MAX_LINES ||
+      typeof value.disclaimer !== 'string' || !value.disclaimer.trim()) return null;
+  if ((value.status === 'estimated' && value.foods.length < 1) || (value.status === 'uncertain' && value.foods.length !== 0)) return null;
+  const foods: MealEstimate[] = [];
+  for (const row of value.foods) {
+    if (!isObject(row)) return null;
+    const name = typeof row.name === 'string' ? row.name.trim().slice(0, 80) : '';
+    const portion = typeof row.portion === 'string' ? row.portion.trim().slice(0, 80) : '';
+    if (!name || !portion || (row.uncertainty !== null && (typeof row.uncertainty !== 'string' || !row.uncertainty.trim())) ||
+        typeof row.estimatedGrams !== 'number' || !Number.isFinite(row.estimatedGrams) || row.estimatedGrams < 1 || row.estimatedGrams > 2000 ||
+        !['low', 'medium', 'high'].includes(String(row.confidence)) || estimateKeys.some(key => !boundedNullableNumber(row[key]))) return null;
+    const estimatedGrams = Math.round(row.estimatedGrams);
+    const nutrition = validateNutrition(row.nutrition, estimatedGrams);
+    if (!nutrition) return null;
+    if (nutrition.status === 'unavailable' && estimateKeys.some(key => row[key] !== null)) return null;
+    foods.push({ name, portion, estimatedGrams, calories: round(row.calories as number | null), protein: round(row.protein as number | null),
+      carbs: round(row.carbs as number | null), fat: round(row.fat as number | null), fiber: round(row.fiber as number | null),
+      confidence: row.confidence as Confidence, uncertainty: typeof row.uncertainty === 'string' ? row.uncertainty.trim().slice(0, 240) : null, nutrition });
+  }
+  const uncertainFoods: UncertainMealFood[] = [];
+  for (const row of value.uncertainFoods) {
+    if (!isObject(row) || typeof row.description !== 'string' || !row.description.trim() || typeof row.uncertainty !== 'string' || !row.uncertainty.trim() ||
+        !['low', 'medium', 'high'].includes(String(row.confidence))) return null;
+    uncertainFoods.push({ description: row.description.trim().slice(0, 120), uncertainty: row.uncertainty.trim().slice(0, 240), confidence: row.confidence as Confidence });
+  }
+  return { status: value.status as MealRecognitionResult['status'], foods, uncertainFoods, disclaimer: value.disclaimer.trim().slice(0, 500) };
+}
+
+export type MealReview = { id: string; estimate: MealEstimate; name: string; grams: number; identityEdited?: boolean };
 
 export function scaleMealEstimate(estimate: MealEstimate, grams: number) {
   if (!Number.isFinite(grams) || grams < 1 || grams > 2000) throw new Error('Enter a portion from 1 to 2,000 grams.');
-  const factor = grams / estimate.estimatedGrams;
-  const scale = (value: number | null) => value === null ? null : round(value * factor);
-  return { calories: scale(estimate.calories), protein: scale(estimate.protein), carbs: scale(estimate.carbs), fat: scale(estimate.fat), fiber: scale(estimate.fiber) };
+  const scale = (value: number | null) => value === null ? null : round(value * grams / 100);
+  if (estimate.nutrition.status !== 'usda_matched' || !estimate.nutrition.nutrientsPer100g) {
+    return { calories: null, protein: null, carbs: null, fat: null, fiber: null };
+  }
+  const per100g = estimate.nutrition.nutrientsPer100g;
+  return { calories: scale(per100g.caloriesKcal), protein: scale(per100g.proteinG), carbs: scale(per100g.carbohydratesG),
+    fat: scale(per100g.fatG), fiber: scale(per100g.fiberG) };
 }
 
 export function canApplyMealRecognitionResult(requestMemberId: string, activeMemberId: string | null) {
@@ -70,7 +147,6 @@ export function canApplyMealRecognitionResult(requestMemberId: string, activeMem
 
 function requestEntryId(requestId: string, index: number) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId) || index < 0 || index > MEAL_SCAN_MAX_LINES - 1) throw new Error('Invalid meal review identifier.');
-  // Stable IDs make duplicate confirmation/retries idempotent in the existing diary upsert.
   return `${requestId.slice(0, 24)}${index.toString(16).padStart(12, '0')}`;
 }
 
@@ -79,15 +155,27 @@ export function confirmedMealReviewsToDiaryEntries(rows: readonly MealReview[], 
   if (rows.length > MEAL_SCAN_MAX_LINES || rows.some(row => !row.name.trim() || !Number.isFinite(row.grams) || row.grams < 1 || row.grams > 2000)) throw new Error('Review every food name and portion before saving.');
   if (new Set(rows.map(row => row.id)).size !== rows.length) throw new Error('Remove duplicate food rows before saving.');
   return rows.map((row, index) => {
-    const corrected = row.name.trim() !== row.estimate.name;
-    const scaled = corrected ? null : scaleMealEstimate(row.estimate, row.grams);
+    const corrected = Boolean(row.identityEdited) || row.name.trim() !== row.estimate.name;
+    const matched = !corrected && row.estimate.nutrition.status === 'usda_matched';
+    const scaled = matched ? scaleMealEstimate(row.estimate, row.grams) : null;
+    const nutritionAvailable = Boolean(scaled && Object.values(scaled).some(value => value !== null));
+    const provenance = matched && nutritionAvailable
+      ? `USDA FoodData Central record ${row.estimate.nutrition.foodId} (${row.estimate.nutrition.recordName}; ${row.estimate.nutrition.dataType}; values per 100 g) scaled to member-reviewed visual portion ${Math.round(row.grams)} g. AI identification confidence: ${row.estimate.confidence}.${row.estimate.uncertainty ? ` ${row.estimate.uncertainty}` : ''}`
+      : corrected
+        ? `Member corrected AI photo label (original estimate: ${row.estimate.name}); USDA association and nutrients cleared because they may describe a different food. Nutrition is unavailable until entered or matched to a verified source.`
+        : `AI visual estimate, ${row.estimate.confidence} confidence; member-confirmed approximate ${Math.round(row.grams)} g portion. USDA nutrition unavailable for this food; no nutrients were inferred.${row.estimate.uncertainty ? ` ${row.estimate.uncertainty}` : ''}`;
     return { id: requestEntryId(requestId, index), name: row.name.trim(), day, meal: meal === 'Snacks' ? 'Snack' : meal, portion: `${Math.round(row.grams)} g`, quantity: Math.round(row.grams),
       calories: scaled?.calories ?? null, protein: scaled?.protein ?? null, carbs: scaled?.carbs ?? null, fat: scaled?.fat ?? null, fiber: scaled?.fiber ?? null,
-      source: corrected ? 'Member-corrected photo label' : 'AI photo estimate', nutritionStatus: corrected ? 'incomplete' as const : 'member-confirmed-estimate' as const, syncStatus: 'pending' as const,
-      sourceAttribution: corrected
-        ? `Member corrected AI photo label (original estimate: ${row.estimate.name}); AI nutrients cleared because they may not describe the corrected food. Nutrition is unavailable until entered or matched to a verified source.`
-        : `AI visual estimate, ${row.estimate.confidence} confidence; member-confirmed approximate ${Math.round(row.grams)} g portion. Not label-verified or medical advice.` };
+      providerRecordId: matched && nutritionAvailable ? row.estimate.nutrition.foodId : null,
+      nutritionSource: matched && nutritionAvailable ? row.estimate.nutrition.source : null,
+      nutritionBasis: matched && nutritionAvailable ? row.estimate.nutrition.basis : null,
+      nutritionDataType: matched && nutritionAvailable ? row.estimate.nutrition.dataType : null,
+      nutritionRecordName: matched && nutritionAvailable ? row.estimate.nutrition.recordName : null,
+      nutritionBasisValues: matched && nutritionAvailable ? row.estimate.nutrition.nutrientsPer100g : null,
+      source: corrected ? 'Member-corrected photo label' : 'AI photo estimate',
+      nutritionStatus: corrected || !nutritionAvailable ? 'incomplete' as const : 'member-confirmed-estimate' as const, syncStatus: 'pending' as const,
+      sourceAttribution: provenance };
   });
 }
 
-function round(value: number) { return Math.round(value * 10) / 10; }
+function round(value: number | null) { return value === null ? null : Math.round(value * 10) / 10; }

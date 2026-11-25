@@ -61,7 +61,7 @@ test('member photo workflow removes synthetic candidates and gates real AI behin
   assert.match(screen,/recognizeMealPhoto\(owner,requestId,mealPhotoMimeType,mealPhotoBase64,true\)/);
   assert.match(screen,/MEAL_SCAN_MAX_IMAGE_BYTES/);
   assert.match(screen,/member-confirmed-estimate/);
-  assert.match(screen,/Corrected food names have their nutrition cleared/);
+  assert.match(screen,/changing a name clears its USDA match/);
   assert.match(screen,/may retain the image up to 30 days by default/);
   assert.match(screen,/member-confirmed-estimate/);
   assert.match(ai,/export const SOULFUEL_MEAL_SCAN_ENABLED = false/);

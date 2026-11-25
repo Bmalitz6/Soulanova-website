@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { validateMealEstimates, validateMealRecognitionInput, type MealEstimate } from './soulFuelMealRecognitionCore';
+import { validateMealRecognitionInput, validateMealRecognitionResponse, type MealRecognitionResult } from './soulFuelMealRecognitionCore';
 
 // Real AI recognition requires a separate privacy, provider, and cost approval.
 // A local environment variable alone must never activate image transmission.
@@ -18,7 +18,7 @@ export class MealRecognitionError extends Error {
   }
 }
 
-export async function recognizeMealPhoto(expectedMemberId: string, requestId: string, imageMimeType: string, imageBase64: string, processingConsent: boolean): Promise<MealEstimate[]> {
+export async function recognizeMealPhoto(expectedMemberId: string, requestId: string, imageMimeType: string, imageBase64: string, processingConsent: boolean): Promise<MealRecognitionResult> {
   if (!SOULFUEL_MEAL_SCAN_ENABLED) throw new MealRecognitionError('not_configured');
   if (!supabase) throw new MealRecognitionError('not_configured');
   const input = validateMealRecognitionInput({ requestId, imageMimeType, imageBase64, processingConsent });
@@ -38,8 +38,7 @@ export async function recognizeMealPhoto(expectedMemberId: string, requestId: st
     if (error.name === 'FunctionsFetchError') throw new MealRecognitionError('network_error');
     throw new MealRecognitionError('provider_error');
   }
-  if (!response || typeof response !== 'object' || (response as Record<string, unknown>).status !== 'estimated') throw new MealRecognitionError('provider_error');
-  const estimates = validateMealEstimates(response);
-  if (!estimates) throw new MealRecognitionError('provider_error');
-  return estimates;
+  const result = validateMealRecognitionResponse(response);
+  if (!result) throw new MealRecognitionError('provider_error');
+  return result;
 }

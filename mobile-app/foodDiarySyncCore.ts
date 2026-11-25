@@ -1,4 +1,4 @@
-export type DiaryNutrition = Record<string, number | string | boolean | null>;
+export type DiaryNutrition = Record<string, number | string | boolean | null | Record<string, number | null>>;
 export type LocalDiarySyncEntry = {
   id: string;
   name: string;
@@ -18,6 +18,11 @@ export type LocalDiarySyncEntry = {
   sourceAttribution?: string | null;
   barcode?: string | null;
   providerRecordId?: string | null;
+  nutritionSource?: string | null;
+  nutritionBasis?: string | null;
+  nutritionDataType?: string | null;
+  nutritionRecordName?: string | null;
+  nutritionBasisValues?: Record<string, number | null> | null;
   syncStatus?: 'pending' | 'synced' | 'local-only';
   quantity?: number;
 };
@@ -70,6 +75,11 @@ export function makeRemoteDiaryPayload(entry: LocalDiarySyncEntry) {
     nutrition_status: entry.nutritionStatus ?? 'incomplete',
     source_attribution: entry.sourceAttribution ?? null,
     provider_record_id: entry.providerRecordId ?? null,
+    nutrition_source: entry.nutritionSource ?? null,
+    nutrition_basis: entry.nutritionBasis ?? null,
+    nutrition_data_type: entry.nutritionDataType ?? null,
+    nutrition_record_name: entry.nutritionRecordName ?? null,
+    nutrition_basis_values: entry.nutritionBasisValues ?? null,
     portion: entry.portion,
   };
   const source = entry.source === 'Manual entry' ? 'manual' : entry.source === 'Open Food Facts' || entry.source === 'USDA FoodData Central' ? 'barcode' : 'custom';
@@ -102,8 +112,21 @@ export function normalizeRemoteDiaryEntry(row: RemoteNutritionEntry): LocalDiary
     water: finite(nutrients.water), source: row.source, nutritionStatus,
     sourceAttribution: typeof nutrients.source_attribution === 'string' ? nutrients.source_attribution : null,
     providerRecordId: typeof nutrients.provider_record_id === 'string' ? nutrients.provider_record_id : null,
+    nutritionSource: typeof nutrients.nutrition_source === 'string' ? nutrients.nutrition_source : null,
+    nutritionBasis: typeof nutrients.nutrition_basis === 'string' ? nutrients.nutrition_basis : null,
+    nutritionDataType: typeof nutrients.nutrition_data_type === 'string' ? nutrients.nutrition_data_type : null,
+    nutritionRecordName: typeof nutrients.nutrition_record_name === 'string' ? nutrients.nutrition_record_name : null,
+    nutritionBasisValues: normalizeBasisValues(nutrients.nutrition_basis_values),
     barcode: row.barcode, syncStatus: 'synced',
   };
+}
+
+function normalizeBasisValues(value: unknown): Record<string, number | null> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const source = value as Record<string, unknown>;
+  const keys = ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'];
+  if (Object.keys(source).length !== keys.length || Object.keys(source).some(key => !keys.includes(key)) || keys.some(key => !(key in source) || (source[key] !== null && finite(source[key]) === null))) return null;
+  return Object.fromEntries(keys.map(key => [key, finite(source[key])])) as Record<string, number | null>;
 }
 
 export function mergeDiaryWithoutLegacyUpload(local: readonly LocalDiarySyncEntry[], remote: readonly LocalDiarySyncEntry[]) {

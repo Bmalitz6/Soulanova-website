@@ -42,10 +42,10 @@ export default function HomeHero({userId,onOpenDashboard,onOpenSoulFuel}:{userId
      <Text style={styles.title}>Feel better.{ '\n' }Live brighter.</Text>
      <Text style={styles.subtitle}>{"It's Good for Your Soul."}</Text>
      <Text style={styles.source}>{health.loading?'Refreshing Apple Health…':health.requested?'Apple Health · today':'Apple Health · connect in Dashboard'} · Tap to explore</Text>
-     <ActivityRings snapshot={snapshot} goals={goals} dark compact/>
+     <ActivityRings snapshot={snapshot} goals={goals} dark compact dense/>
     </TouchableOpacity>
     {userId&&nutrition.ready&&<TodaysNutritionSummary
-     embedded dark
+     embedded dark compact
      caloriesLogged={calories}
      calorieGoal={nutrition.goals?.calories??null}
      proteinLogged={protein}
@@ -62,10 +62,10 @@ export default function HomeHero({userId,onOpenDashboard,onOpenSoulFuel}:{userId
 }
 
 const styles=StyleSheet.create({
- hero:{marginBottom:30,borderRadius:24,overflow:'hidden',backgroundColor:'#086B63'},rounded:{borderRadius:24},
- image:{minHeight:350},gradient:{flex:1,justifyContent:'flex-end',paddingHorizontal:20,paddingBottom:18,paddingTop:32},heroMain:{alignSelf:'stretch'},
- eyebrow:{color:'#D4ECE6',fontSize:11,fontWeight:'700',letterSpacing:2,marginBottom:10},
- title:{color:'#FFFFFF',fontSize:37,lineHeight:44,fontWeight:'800',marginBottom:8},
- subtitle:{color:'#FFFFFF',fontSize:15,lineHeight:22,fontWeight:'500',letterSpacing:0.2,alignSelf:'flex-start',backgroundColor:'rgba(0,35,32,0.62)',paddingHorizontal:8,paddingVertical:2,borderRadius:6,marginBottom:8},
- source:{color:'#D4ECE6',fontSize:10,lineHeight:15,marginBottom:5},
+ hero:{marginBottom:22,borderRadius:24,overflow:'hidden',backgroundColor:'#086B63'},rounded:{borderRadius:24},
+ image:{},gradient:{flex:1,justifyContent:'flex-end',paddingHorizontal:18,paddingBottom:11,paddingTop:12},heroMain:{alignSelf:'stretch'},
+ eyebrow:{color:'#D4ECE6',fontSize:10,fontWeight:'700',letterSpacing:1.7,marginBottom:5},
+ title:{color:'#FFFFFF',fontSize:27,lineHeight:31,fontWeight:'800',marginBottom:3},
+ subtitle:{color:'#FFFFFF',fontSize:13,lineHeight:18,fontWeight:'500',letterSpacing:0.15,alignSelf:'flex-start',backgroundColor:'rgba(0,35,32,0.62)',paddingHorizontal:7,paddingVertical:1,borderRadius:6,marginBottom:4},
+ source:{color:'#D4ECE6',fontSize:9,lineHeight:12,marginBottom:2},
 });

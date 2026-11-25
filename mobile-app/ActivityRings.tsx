@@ -13,14 +13,14 @@ function MetricRing({label,value,goal,unit,color,radius,strokeWidth}:{label:stri
     strokeDashoffset={circumference*(1-progress)} transform={'rotate(-90 '+center+' '+center+')'}
     accessibilityLabel={label+': '+(value===null?'unavailable':Math.round(value)+' '+unit)+' of '+goal+' '+unit}/>;
 }
-export default function ActivityRings({snapshot,goals,dark=false,compact=false}:{snapshot:ActivitySnapshot;goals:ActivityGoals;dark?:boolean;compact?:boolean}){
+export default function ActivityRings({snapshot,goals,dark=false,compact=false,dense=false}:{snapshot:ActivitySnapshot;goals:ActivityGoals;dark?:boolean;compact?:boolean;dense?:boolean}){
   const metrics=[
     {key:'movement' as const,label:'Movement',unit:'kcal',value:snapshot.activeCalories,goal:goals.movement,color:COLORS.pink},
     {key:'exercise' as const,label:'Exercise',unit:'min',value:snapshot.exerciseMinutes,goal:goals.exercise,color:COLORS.green},
     {key:'stand' as const,label:'Stand',unit:'hr',value:snapshot.standHours,goal:goals.stand,color:COLORS.blue},
   ];
-  const size=compact?112:132;
-  return <View pointerEvents="none" style={[styles.ringLayout,compact&&styles.compactLayout]}>
+  const size=dense?90:compact?112:132;
+  return <View pointerEvents="none" style={[styles.ringLayout,compact&&styles.compactLayout,dense&&styles.denseLayout]}>
     <View style={[styles.ringGraphic,{width:size,height:size}]}>
       <Svg width={size} height={size} viewBox="0 0 220 220" accessibilityLabel="Movement, Exercise, and Stand activity rings">
         {[{radius:91,width:14},{radius:69,width:14},{radius:47,width:14}].map(ring=>
@@ -33,8 +33,8 @@ export default function ActivityRings({snapshot,goals,dark=false,compact=false}:
     </View>
     <View style={styles.ringLegend}>
       {metrics.map(item=><View key={item.key} style={styles.ringMetric}>
-        <View style={styles.ringMetricTitle}><View style={[styles.metricDot,{backgroundColor:item.color}]}/><Text style={[styles.ringMetricName,dark&&styles.onPhoto,compact&&styles.compactName]}>{item.label}</Text></View>
-        <Text style={[styles.ringMetricValue,dark&&styles.onPhoto,compact&&styles.compactValue]}>{item.value===null?'—':Math.round(item.value)}<Text style={[styles.ringMetricGoal,dark&&styles.onPhoto,compact&&styles.compactGoal]}> / {item.goal} {item.unit}</Text></Text>
+        <View style={styles.ringMetricTitle}><View style={[styles.metricDot,{backgroundColor:item.color}]}/><Text style={[styles.ringMetricName,dark&&styles.onPhoto,compact&&styles.compactName,dense&&styles.denseName]}>{item.label}</Text></View>
+        <Text style={[styles.ringMetricValue,dark&&styles.onPhoto,compact&&styles.compactValue,dense&&styles.denseValue]}>{item.value===null?'—':Math.round(item.value)}<Text style={[styles.ringMetricGoal,dark&&styles.onPhoto,compact&&styles.compactGoal,dense&&styles.denseGoal]}> / {item.goal} {item.unit}</Text></Text>
       </View>)}
     </View>
   </View>;
@@ -42,7 +42,7 @@ export default function ActivityRings({snapshot,goals,dark=false,compact=false}:
 
 const styles=StyleSheet.create({
   ringLayout:{flexDirection:'row',alignItems:'center',gap:16},
-  compactLayout:{gap:10},
+  compactLayout:{gap:10},denseLayout:{gap:7},
   ringGraphic:{width:132,height:132,alignItems:'center',justifyContent:'center'},
   ringCenter:{position:'absolute',alignItems:'center',justifyContent:'center'},
   ringCenterLabel:{color:'#82938A',fontSize:7,fontWeight:'900',letterSpacing:1},
@@ -55,5 +55,6 @@ const styles=StyleSheet.create({
   ringMetricValue:{marginLeft:17,color:COLORS.dark,fontSize:16,fontWeight:'800'},
   ringMetricGoal:{color:'#72857A',fontSize:12,fontWeight:'500'},
   compactName:{fontSize:12},compactValue:{fontSize:14},compactGoal:{fontSize:10},
+  denseName:{fontSize:10},denseValue:{fontSize:12},denseGoal:{fontSize:9},
   onPhoto:{color:'#F4F8F5'},
 });
