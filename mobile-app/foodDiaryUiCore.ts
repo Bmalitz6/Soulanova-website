@@ -27,7 +27,9 @@ export function validateMemberEnteredGoals(goals: Partial<Record<TrackedNutrient
   const { calories, protein, carbs, fat } = goals;
   if (calories !== undefined && protein !== undefined && carbs !== undefined && fat !== undefined) {
     const macroCalories = protein * 4 + carbs * 4 + fat * 9;
-    if (Math.abs(macroCalories - calories) > Math.max(2, calories * 0.005)) {
+    // Whole-gram rounding in 4/4/9 macro targets can create a small difference.
+    // Accept ordinary rounding while still rejecting materially inconsistent targets.
+    if (Math.abs(macroCalories - calories) > Math.max(15, calories * 0.01)) {
       return { valid: false as const, message: 'Calories do not reconcile with the entered protein, carbohydrate and fat values. Adjust them or leave a macro blank.' };
     }
   }
