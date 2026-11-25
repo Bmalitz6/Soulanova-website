@@ -147,7 +147,6 @@ test('photo client enforces the explicit owner-field Development opt-in and pres
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(client,/isOwnerFieldDevelopmentMealRecognitionEnabled/);
   assert.match(client,/EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED/);
-  assert.match(screen,/nativeID=\{SOULFUEL_MEAL_RECOGNITION_BUNDLE_MARKER\}/);
   assert.match(client,/validateMealRecognitionResponse\(response\)/);
   assert.match(client,/provider_error/);
   assert.match(client,/supabase\.auth\.getUser\(\)/);

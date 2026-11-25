@@ -10,7 +10,6 @@ export const SOULFUEL_MEAL_SCAN_ENABLED = isOwnerFieldDevelopmentMealRecognition
   supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
   projectRef: process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF,
 });
-export const SOULFUEL_MEAL_RECOGNITION_BUNDLE_MARKER = `soulfuel.meal-recognition.${SOULFUEL_MEAL_SCAN_ENABLED ? 'development-enabled' : 'disabled'}`;
 
 export class MealRecognitionError extends Error {
   constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'service_unavailable' | 'network_error' | 'provider_error') {

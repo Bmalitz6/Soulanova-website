@@ -40,7 +40,7 @@ export function parseApprovedDevelopmentSignerPin(text) {
   return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
 }
 
-export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = false } = {}) {
+export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = false, mealRecognitionEnabled = false } = {}) {
   const executable = path.basename(command);
   const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
   const schemeIndex = xcodeArgs.indexOf('-scheme');
@@ -65,6 +65,7 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     // archive. Production builds do not use this wrapper or owner-field compile
     // marker; both native and JS additionally require their signed Dev gates.
     `SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=${directCacheWatchV3 ? 'YES' : 'NO'}`,
+    `SOULFUEL_MEAL_RECOGNITION_GATE=${mealRecognitionEnabled ? 'development-enabled' : 'disabled'}`,
     `CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`,
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
     'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1',
@@ -194,11 +195,10 @@ export function verifyOwnerFieldDirectCacheWatchBundle(bundlePath, expectedEnabl
   return true;
 }
 
-export function verifyOwnerFieldMealRecognitionBundle(bundlePath, expectedEnabled) {
-  const bundle = fs.readFileSync(bundlePath);
-  const marker = `soulfuel.meal-recognition.${expectedEnabled ? 'development-enabled' : 'disabled'}`;
-  if (!bundle.includes(Buffer.from(marker, 'utf8'))) {
-    throw new Error('Archived JavaScript bundle meal-recognition state does not match the explicit owner-field build configuration.');
+export function verifyOwnerFieldMealRecognitionGate(appInfo, expectedEnabled) {
+  const expected = expectedEnabled ? 'development-enabled' : 'disabled';
+  if (appInfo?.SoulFuelMealRecognitionOwnerFieldGate !== expected) {
+    throw new Error('Archived iPhone meal-recognition gate does not match the explicit owner-field Development build configuration.');
   }
   return true;
 }
@@ -223,7 +223,10 @@ async function main() {
   if (!command) throw new Error('Archive command is missing.');
   const sourceCommit=env.SOULGOLF_NATIVE_INTEGRATION_COMMIT;
   const directCacheWatchV3Enabled = env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED === 'YES';
-  const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText, env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: directCacheWatchV3Enabled });
+  const buildSettings = ownerFieldArchiveBuildSettings(command, args, pinText, env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, {
+    directCacheWatchV3: directCacheWatchV3Enabled,
+    mealRecognitionEnabled: env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true',
+  });
   const child = spawn(command, [...args, ...buildSettings], { cwd: appRoot, env, stdio: 'inherit' });
   child.on('error', error => { console.error(`Owner field-test archive command failed to start: ${error.message}`); process.exitCode = 1; });
   child.on('exit', (code, signal) => {
@@ -236,11 +239,11 @@ async function main() {
       const archivePath = archiveIndex >= 0 ? args[archiveIndex + 1] : undefined;
       if (!archivePath) throw new Error('Owner field-test archive postflight requires an explicit -archivePath.');
       verifyOwnerFieldSupabaseBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), env);
-      verifyOwnerFieldMealRecognitionBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
       verifyOwnerFieldWatchReceiverCommit(path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist'), sourceCommit);
       const appPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Info.plist');
       const watchPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist');
       const appInfo = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', appPlist], { encoding: 'utf8' }));
+      verifyOwnerFieldMealRecognitionGate(appInfo, env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
