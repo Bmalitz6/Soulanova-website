@@ -141,6 +141,17 @@ export function editUncertainMealReview(rows: readonly UncertainMealReview[], id
 }
 
 export type MealRecognitionFailureCategory = 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'service_unavailable' | 'network_error' | 'provider_error';
+export function isOwnerFieldDevelopmentMealRecognitionEnabled(config: {
+  enabled: unknown;
+  ownerField: unknown;
+  supabaseUrl: unknown;
+  projectRef: unknown;
+}): boolean {
+  return config.enabled === 'true' && config.ownerField === 'true' &&
+    config.supabaseUrl === 'https://rhkaerduobytsmezllpe.supabase.co' &&
+    config.projectRef === 'rhkaerduobytsmezllpe';
+}
+
 export function mealRecognitionFailureCategory(status: unknown, transportName?: string): MealRecognitionFailureCategory {
   if (transportName === 'FunctionsFetchError') return 'network_error';
   if (status === 'not_configured') return 'not_configured';

@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Build 55 carries the explicit Development-only direct-cache Watch V3 opt-in.
-export const OWNER_FIELD_BUILD_NUMBER = 55;
+export const OWNER_FIELD_BUILD_NUMBER = 56;
 
 export function parseApprovedDevelopmentSignerPin(text) {
   const values = Object.fromEntries(text.split(/\r?\n/).map(line => {
@@ -105,6 +105,11 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     throw new Error('Direct-cache V3 opt-in must be exactly enabled or disabled.');
   }
   const directCacheWatchV3Enabled = directCacheOptIn === 'enabled';
+  const mealRecognitionOptIn = inherited.SOULFUEL_OWNER_FIELD_MEAL_SCAN;
+  if (mealRecognitionOptIn !== undefined && !['enabled', 'disabled'].includes(mealRecognitionOptIn)) {
+    throw new Error('SoulFuel meal recognition opt-in must be exactly enabled or disabled.');
+  }
+  const mealRecognitionEnabled = mealRecognitionOptIn === 'enabled';
   const safeInherited = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
   return {
     ...safeInherited,
@@ -120,6 +125,9 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     // explicitly designated owner-field Development archive. This does not
     // enable image recognition or invoke any provider.
     EXPO_PUBLIC_SOULFUEL_INTERNAL_FIXTURES: 'true',
+    // Real photo recognition is off by default and can be enabled only with an
+    // explicit build-time owner opt-in for this exact Development project.
+    EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED: mealRecognitionEnabled ? 'true' : 'false',
   };
 }
 
@@ -186,6 +194,15 @@ export function verifyOwnerFieldDirectCacheWatchBundle(bundlePath, expectedEnabl
   return true;
 }
 
+export function verifyOwnerFieldMealRecognitionBundle(bundlePath, expectedEnabled) {
+  const bundle = fs.readFileSync(bundlePath);
+  const marker = `soulfuel.meal-recognition.${expectedEnabled ? 'development-enabled' : 'disabled'}`;
+  if (!bundle.includes(Buffer.from(marker, 'utf8'))) {
+    throw new Error('Archived JavaScript bundle meal-recognition state does not match the explicit owner-field build configuration.');
+  }
+  return true;
+}
+
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const appRoot = path.resolve(here, '..');
@@ -219,6 +236,7 @@ async function main() {
       const archivePath = archiveIndex >= 0 ? args[archiveIndex + 1] : undefined;
       if (!archivePath) throw new Error('Owner field-test archive postflight requires an explicit -archivePath.');
       verifyOwnerFieldSupabaseBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), env);
+      verifyOwnerFieldMealRecognitionBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
       verifyOwnerFieldWatchReceiverCommit(path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist'), sourceCommit);
       const appPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Info.plist');
       const watchPlist = path.join(archivePath, 'Products/Applications/mobileapp.app/Watch/SoulwalkWatch Watch App.app/Info.plist');
@@ -231,6 +249,7 @@ async function main() {
       console.log('Owner field-test Watch receiver commit matches the archived source.');
       console.log('Archived iPhone retains exactly the approved Development V2 signer pin.');
       console.log('Licensed Watch transfer is disabled in both archived targets.');
+      console.log(`SoulFuel real photo recognition matches explicit Development build opt-in (${env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' ? 'enabled' : 'disabled'}); Production builds remain fail-closed.`);
       console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
       process.exitCode = 0;
     } catch (error) {

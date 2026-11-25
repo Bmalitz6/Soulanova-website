@@ -1,9 +1,16 @@
 import { supabase } from './supabase';
-import { mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, type MealRecognitionResult } from './soulFuelMealRecognitionCore';
+import { isOwnerFieldDevelopmentMealRecognitionEnabled, mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, type MealRecognitionResult } from './soulFuelMealRecognitionCore';
 
-// Real AI recognition requires a separate privacy, provider, and cost approval.
-// A local environment variable alone must never activate image transmission.
-export const SOULFUEL_MEAL_SCAN_ENABLED = false;
+// Recognition can be enabled only in an explicitly opted-in owner-field
+// Development archive. The project and project-ref checks make a Production
+// Supabase bundle fail closed even if an unrelated build variable is set.
+export const SOULFUEL_MEAL_SCAN_ENABLED = isOwnerFieldDevelopmentMealRecognitionEnabled({
+  enabled: process.env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED,
+  ownerField: process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST,
+  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
+  projectRef: process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF,
+});
+export const SOULFUEL_MEAL_RECOGNITION_BUNDLE_MARKER = `soulfuel.meal-recognition.${SOULFUEL_MEAL_SCAN_ENABLED ? 'development-enabled' : 'disabled'}`;
 
 export class MealRecognitionError extends Error {
   constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'service_unavailable' | 'network_error' | 'provider_error') {

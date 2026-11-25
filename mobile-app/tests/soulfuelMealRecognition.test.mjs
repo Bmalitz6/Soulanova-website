@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry } from '../foodDiarySyncCore.ts';
 
@@ -72,6 +72,16 @@ test('backend failure statuses map to actionable client categories without chang
   assert.equal(mealRecognitionFailureCategory('VISION_PROVIDER_ERROR'),'provider_error');
 });
 
+test('real photo recognition is enabled only by explicit owner-field opt-in for the exact Development project',()=>{
+  const base={enabled:'true',ownerField:'true',supabaseUrl:'https://rhkaerduobytsmezllpe.supabase.co',projectRef:'rhkaerduobytsmezllpe'};
+  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled(base),true);
+  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,enabled:'false'}),false);
+  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,ownerField:'false'}),false);
+  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,supabaseUrl:'https://production.supabase.co'}),false);
+  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,projectRef:'production'}),false);
+  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,supabaseUrl:undefined}),false);
+});
+
 test('portion edits scale only USDA per-100-gram values and unknown nutrients remain null',()=>{
   const estimate=result().foods[0];
   const scaled=scaleMealEstimate(estimate,316);
@@ -132,10 +142,12 @@ test('duplicate confirmation remains idempotent and results cannot cross account
   assert.throws(()=>confirmedMealReviewsToDiaryEntries([{...rowData,id:'same'},{...rowData,id:'same'}],'11111111-1111-4111-8111-111111111111','2026-11-23','Dinner'),/duplicate/);
 });
 
-test('provider error payloads fail closed and the mobile feature remains disabled',()=>{
+test('photo client enforces the explicit owner-field Development opt-in and preserves review safeguards',()=>{
   const client=readFileSync(resolve('mealRecognitionClient.ts'),'utf8');
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
-  assert.match(client,/SOULFUEL_MEAL_SCAN_ENABLED = false/);
+  assert.match(client,/isOwnerFieldDevelopmentMealRecognitionEnabled/);
+  assert.match(client,/EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED/);
+  assert.match(screen,/testID=\{SOULFUEL_MEAL_RECOGNITION_BUNDLE_MARKER\}/);
   assert.match(client,/validateMealRecognitionResponse\(response\)/);
   assert.match(client,/provider_error/);
   assert.match(client,/supabase\.auth\.getUser\(\)/);
@@ -149,6 +161,7 @@ test('provider error payloads fail closed and the mobile feature remains disable
   assert.match(screen,/Edit uncertain food description/);
   assert.match(screen,/Enter a food to review manually/);
   assert.match(screen,/createUncertainMealReviewRows\(result\.uncertainFoods,requestId\)/);
+  assert.match(screen,/Review and confirm meal/);
   assert.match(screen,/setMealRecognitionStatus\(null\)/);
   assert.match(screen,/I understand portions and nutrients are estimates and API abuse-monitoring may retain the image up to 30 days by default/);
   assert.match(screen,/USDA ID \$\{provenance\.foodId\}/);

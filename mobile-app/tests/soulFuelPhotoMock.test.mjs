@@ -64,6 +64,8 @@ test('member photo workflow removes synthetic candidates and gates real AI behin
   assert.match(screen,/changing a name clears its USDA match/);
   assert.match(screen,/may retain the image up to 30 days by default/);
   assert.match(screen,/member-confirmed-estimate/);
-  assert.match(ai,/export const SOULFUEL_MEAL_SCAN_ENABLED = false/);
+  assert.match(ai,/isOwnerFieldDevelopmentMealRecognitionEnabled/);
+  assert.match(ai,/EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED/);
+  assert.match(ai,/EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST/);
   assert.ok(config.expo.plugins.some(item=>Array.isArray(item)&&item[0]==='expo-image-picker'));
 });
