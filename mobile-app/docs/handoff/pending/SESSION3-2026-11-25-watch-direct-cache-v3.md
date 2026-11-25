@@ -80,3 +80,36 @@ The implementation-only checkpoint above is superseded by the integrated native 
 2. Use the new native V3 snapshot diagnostic on the physical iPhone to confirm all original signed V2 records, pins, member/course/installation binding, expiry and 18-hole digest; export only sanitized verification status/hashes.
 3. Separately review/enable the owner-local Development mTLS route and required Session 4 sequence/context configuration. Keep Production and the obsolete row relay untouched.
 4. Enable V3 only in that specifically designated owner Development configuration after route and cache evidence pass; then perform one physical paired-Watch transfer and verify volatile display and expiry/account invalidation.
+
+## Build 55 — explicit Development V3 field candidate
+
+Date: 2026-11-25
+
+### Configuration and source
+
+- V3 native implementation: `df1f7c893e47c5b2f6b625d701f0fcddcc74d186`.
+- Candidate/configuration commit: `583abafd7b2148f52eb35f541a1689c473c7f839` (`Gate SoulGolf direct-cache V3 in owner Development build`).
+- Session 5 runtime readiness and V3 contract were read. Session 5 reports the Development listener is **not** running; current readiness is **NOT READY TO ACTIVATE**. The local account-state review is expired, and its private runtime config lacks the V3 credentials/source-access-pin paths. No runtime was started or activated here.
+- Owner archive wrapper now defaults to V3 disabled. Only exact `SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3=enabled` sets both the JS gate and native app/Watch Info.plist gates to enabled. `disabled` or unset yields off; any other value fails preflight. The wrapper enforces the owner Development environment and the owner-field compilation marker. The commercial Production configuration does not use this opt-in path; native cache operations remain owner-field compiled and require the Development gate.
+- The archive postflight compares both app-target V3 plist flags to the explicit opt-in, checks a bundle-specific V3 marker and protocol, and verifies that the iPhone plist contains exactly the approved existing V2 signer pin/environment. The V2 restore path accepts only signatures matching the pinned public key and signed `signerKeyId`; a regression test now signs an otherwise valid V2 decision with an unmatched claimed signer ID and verifies rejection.
+
+### Tests and archive
+
+- Full mobile suite: **1057/1057 passed** serially.
+- Focused V3 and build-configuration tests: **17/17 passed**.
+- Native cache harness passed for both owner-field Development and commercial Release, including pinned signer/signature, wrong/mismatched signer ID, member/device binding and fail-closed pin behavior.
+- `npx tsc --noEmit --pretty false`, `npm run lint -- --no-cache`, Development owner preflight with default-off and explicit opt-in, and `git diff --check` passed.
+- Signed archive: `/private/tmp/Soulanova-OwnerField-SoulGolf-DirectCacheV3-Build55-583abaf.xcarchive`.
+- Feature manifest: `/private/tmp/Soulanova-OwnerField-SoulGolf-DirectCacheV3-Build55-583abaf-feature-manifest.json`, SHA-256 `ff1563d56b46b2954650e0260d69632600e9c40e9fe6ea5c78ffdc8d6d16401d`.
+- Archive Info.plist SHA-256 `ce78cc7b148221648c36f1c56743e3ce70d090dc07e0c2dbcf349e8450dabeca`; embedded JS SHA-256 `721ba368b24495fc6a307bab663b814f428f7b5051a9e2e24bcf58c98721fb92`; iPhone executable SHA-256 `8523e02edd7723a08b2589df7de90ee0454c01d674a3b8b147e093e141f35782`; Watch executable SHA-256 `3c83dc42fb5f75f5e7e5126b53eff8f3443b2db1fc8c5ee62e0fca4adebf38eb`.
+- iPhone `com.soulanova.wellness` and Watch `com.soulanova.wellness.watchkitapp` both version 1.0.0/build 55, signed by the existing Apple Development identity/team `3TYC2X852W`. Strict deep signature verification passed; Development Supabase config, exact approved V2 signer pin, Watch receiver commit `583abaf…`, and matching V3 gate values passed postflight. V3 is `YES` in this owner-field archive. Licensed V2 and derived Watch gates are `NO` in both targets. Watch data is volatile; no backend course-row transfer is used.
+- Xcode emitted existing Swift concurrency/actor-isolation and dependency deprecation/script-phase warnings, without compile or signing failures.
+- No application installation, service/API request, listener startup, provider request, credit use, backend activation/deployment, cache or data change, pairing reset, or Production action occurred.
+
+### Remaining real-device/service gates
+
+1. Session 5's runbook says no TCP 8449 listener is running. Its current V3 private configuration and required credential/source-pin paths are absent. The local account-status review has expired and needs current management-controlled Development refresh before runtime preparation. This task did not alter or refresh it.
+2. The actual Stony Ford encrypted phone cache and exact original signed permission/acquisition/V2 access envelopes were not readable from the host; the installed app is not this Build 55 bridge. Accordingly, their real signatures, pin/key ID, binding, validity and 18-hole digest are **not verified** by this build. The tests use synthetic fixtures only, not as replacement evidence.
+3. Build 55 has not been installed, and no V3 challenge/authorization or Watch transfer was attempted. Separate installation and service/runtime approvals remain necessary. Do not interpret an enabled but uninstalled candidate as real-data acceptance.
+
+Next: after the owner separately approves installation and required service activation, refresh trusted Development account status, complete Session 5's offline runtime preflight and configure the owner-local mTLS route/pin paths. Then install Build 55 in place, run the native cache snapshot once to validate the actual untouched signed envelopes, and only if all source/context checks pass perform a single authorized direct Watch transfer. Keep Production and provider retrieval untouched.
