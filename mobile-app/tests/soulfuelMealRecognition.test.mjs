@@ -147,6 +147,7 @@ test('provider error payloads fail closed and the mobile feature remains disable
   assert.doesNotMatch(screen,/No foods could be identified with enough confidence/);
   assert.match(screen,/mealRecognitionStatus==='uncertain'/);
   assert.match(screen,/Edit uncertain food description/);
+  assert.match(screen,/Enter a food to review manually/);
   assert.match(screen,/createUncertainMealReviewRows\(result\.uncertainFoods,requestId\)/);
   assert.match(screen,/setMealRecognitionStatus\(null\)/);
   assert.match(screen,/I understand portions and nutrients are estimates and API abuse-monitoring may retain the image up to 30 days by default/);
