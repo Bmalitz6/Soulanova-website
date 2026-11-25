@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry } from '../foodDiarySyncCore.ts';
 
@@ -50,6 +50,26 @@ test('ambiguous or unavailable foods remain reviewable without invented nutrient
   assert.equal(validateMealRecognitionResponse({...uncertain,foods:[row()]}),null);
   assert.equal(validateMealRecognitionResponse({status:'provider_error',foods:[],uncertainFoods:[],disclaimer:'failed'}),null);
   assert.equal(validateMealRecognitionResponse(estimated([row({nutrition:unavailableNutrition,calories:12})])),null);
+});
+
+test('all-uncertain results, including an empty uncertain list, remain a member-review outcome',()=>{
+  assert.deepEqual(result({ ...uncertain, uncertainFoods: [] }), { ...uncertain, uncertainFoods: [] });
+  const rows=createUncertainMealReviewRows(uncertain.uncertainFoods,'11111111-1111-4111-8111-111111111111');
+  assert.equal(rows[0].editedDescription,uncertain.uncertainFoods[0].description);
+  const corrected=editUncertainMealReview(rows,rows[0].id,'rice with vegetables');
+  assert.equal(corrected[0].editedDescription,'rice with vegetables');
+  assert.equal(corrected[0].description,uncertain.uncertainFoods[0].description);
+  assert.throws(()=>createUncertainMealReviewRows(uncertain.uncertainFoods,'bad-id'),/Invalid uncertain/);
+  assert.equal(validateMealRecognitionResponse({...uncertain,uncertainFoods:[{...uncertain.uncertainFoods[0],confidence:'high'}]}),null);
+});
+
+test('backend failure statuses map to actionable client categories without changing the recognition gate',()=>{
+  assert.equal(mealRecognitionFailureCategory('entitlement_required'),'entitlement_required');
+  assert.equal(mealRecognitionFailureCategory('invalid_request_or_missing_processing_consent'),'consent_required');
+  assert.equal(mealRecognitionFailureCategory('access_unavailable'),'service_unavailable');
+  assert.equal(mealRecognitionFailureCategory('limiter_unavailable'),'service_unavailable');
+  assert.equal(mealRecognitionFailureCategory(undefined,'FunctionsFetchError'),'network_error');
+  assert.equal(mealRecognitionFailureCategory('VISION_PROVIDER_ERROR'),'provider_error');
 });
 
 test('portion edits scale only USDA per-100-gram values and unknown nutrients remain null',()=>{
@@ -124,7 +144,12 @@ test('provider error payloads fail closed and the mobile feature remains disable
   assert.doesNotMatch(client,/user_id:|member_id:/);
   assert.match(screen,/I agree to send this meal photo to OpenAI/);
   assert.match(screen,/canApplyMealRecognitionResult\(owner,memberIdRef\.current\)/);
-  assert.match(screen,/No foods could be identified with enough confidence/);
+  assert.doesNotMatch(screen,/No foods could be identified with enough confidence/);
+  assert.match(screen,/mealRecognitionStatus==='uncertain'/);
+  assert.match(screen,/Edit uncertain food description/);
+  assert.match(screen,/createUncertainMealReviewRows\(result\.uncertainFoods,requestId\)/);
+  assert.match(screen,/setMealRecognitionStatus\(null\)/);
+  assert.match(screen,/I understand portions and nutrients are estimates and API abuse-monitoring may retain the image up to 30 days by default/);
   assert.match(screen,/USDA ID \$\{provenance\.foodId\}/);
   assert.match(screen,/per 100 g/);
   assert.match(screen,/identityEdited/);

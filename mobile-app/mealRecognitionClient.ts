@@ -1,17 +1,20 @@
 import { supabase } from './supabase';
-import { validateMealRecognitionInput, validateMealRecognitionResponse, type MealRecognitionResult } from './soulFuelMealRecognitionCore';
+import { mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, type MealRecognitionResult } from './soulFuelMealRecognitionCore';
 
 // Real AI recognition requires a separate privacy, provider, and cost approval.
 // A local environment variable alone must never activate image transmission.
 export const SOULFUEL_MEAL_SCAN_ENABLED = false;
 
 export class MealRecognitionError extends Error {
-  constructor(readonly category: 'not_configured' | 'unauthenticated' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'network_error' | 'provider_error') {
+  constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'service_unavailable' | 'network_error' | 'provider_error') {
     super(category === 'not_configured' ? 'Meal photo analysis is not enabled in this Development environment.'
       : category === 'unauthenticated' ? 'Sign in again before analyzing a meal photo.'
+      : category === 'entitlement_required' ? 'Meal photo analysis is not included with this account. You can still search or enter foods manually.'
       : category === 'daily_limit' ? 'You have reached today’s meal photo limit. You can still add foods manually.'
       : category === 'budget_limit' ? 'Meal photo analysis is temporarily unavailable. You can still add foods manually.'
       : category === 'duplicate' ? 'This photo request was already used. Start a new review to submit another request.'
+      : category === 'consent_required' ? 'Photo processing consent is required. Your photo was not analyzed.'
+      : category === 'service_unavailable' ? 'Meal photo analysis is temporarily unavailable. You can search or enter foods manually.'
       : category === 'network_error' ? 'Meal analysis could not reach the service. Your photo remains unsaved.'
       : 'Meal analysis could not complete. Your photo remains unsaved.');
     this.name = 'MealRecognitionError';
@@ -30,12 +33,8 @@ export async function recognizeMealPhoto(expectedMemberId: string, requestId: st
     const context = (error as { context?: unknown }).context;
     let status: unknown;
     if (context instanceof Response) { try { status = (await context.clone().json() as { status?: unknown }).status; } catch { /* do not expose provider responses */ } }
-    if (status === 'not_configured') throw new MealRecognitionError('not_configured');
-    if (status === 'unauthenticated') throw new MealRecognitionError('unauthenticated');
-    if (status === 'daily_photo_limit') throw new MealRecognitionError('daily_limit');
-    if (status === 'daily_budget_limit') throw new MealRecognitionError('budget_limit');
-    if (status === 'request_already_used') throw new MealRecognitionError('duplicate');
-    if (error.name === 'FunctionsFetchError') throw new MealRecognitionError('network_error');
+    const category = mealRecognitionFailureCategory(status, error.name);
+    if (category !== 'provider_error') throw new MealRecognitionError(category);
     throw new MealRecognitionError('provider_error');
   }
   const result = validateMealRecognitionResponse(response);

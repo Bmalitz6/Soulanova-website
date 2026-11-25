@@ -4,6 +4,7 @@ const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const nutrientKeys = ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'] as const;
 const estimateKeys = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
 type Confidence = 'low' | 'medium' | 'high';
+type UncertainConfidence = 'low' | 'medium';
 
 export type MealRecognitionInput = {
   requestId: string;
@@ -40,7 +41,8 @@ export type MealEstimate = {
   nutrition: MealNutritionProvenance;
 };
 
-export type UncertainMealFood = { description: string; uncertainty: string; confidence: Confidence };
+export type UncertainMealFood = { description: string; uncertainty: string; confidence: UncertainConfidence };
+export type UncertainMealReview = UncertainMealFood & { id: string; editedDescription: string };
 export type MealRecognitionResult = {
   status: 'estimated' | 'uncertain';
   foods: MealEstimate[];
@@ -122,10 +124,34 @@ export function validateMealRecognitionResponse(value: unknown): MealRecognition
   const uncertainFoods: UncertainMealFood[] = [];
   for (const row of value.uncertainFoods) {
     if (!isObject(row) || typeof row.description !== 'string' || !row.description.trim() || typeof row.uncertainty !== 'string' || !row.uncertainty.trim() ||
-        !['low', 'medium', 'high'].includes(String(row.confidence))) return null;
-    uncertainFoods.push({ description: row.description.trim().slice(0, 120), uncertainty: row.uncertainty.trim().slice(0, 240), confidence: row.confidence as Confidence });
+        !['low', 'medium'].includes(String(row.confidence))) return null;
+    uncertainFoods.push({ description: row.description.trim().slice(0, 120), uncertainty: row.uncertainty.trim().slice(0, 240), confidence: row.confidence as UncertainConfidence });
   }
   return { status: value.status as MealRecognitionResult['status'], foods, uncertainFoods, disclaimer: value.disclaimer.trim().slice(0, 500) };
+}
+
+export function createUncertainMealReviewRows(foods: readonly UncertainMealFood[], requestId: string): UncertainMealReview[] {
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId) || foods.length > MEAL_SCAN_MAX_LINES) throw new Error('Invalid uncertain meal review.');
+  return foods.map((food, index) => ({ ...food, id: `${requestId}-uncertain-${index}`, editedDescription: food.description }));
+}
+
+export function editUncertainMealReview(rows: readonly UncertainMealReview[], id: string, editedDescription: string): UncertainMealReview[] {
+  const normalized = editedDescription.slice(0, 120);
+  return rows.map(row => row.id === id ? { ...row, editedDescription: normalized } : row);
+}
+
+export type MealRecognitionFailureCategory = 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'service_unavailable' | 'network_error' | 'provider_error';
+export function mealRecognitionFailureCategory(status: unknown, transportName?: string): MealRecognitionFailureCategory {
+  if (transportName === 'FunctionsFetchError') return 'network_error';
+  if (status === 'not_configured') return 'not_configured';
+  if (status === 'unauthenticated') return 'unauthenticated';
+  if (status === 'entitlement_required') return 'entitlement_required';
+  if (status === 'daily_photo_limit') return 'daily_limit';
+  if (status === 'daily_budget_limit') return 'budget_limit';
+  if (status === 'request_already_used') return 'duplicate';
+  if (status === 'invalid_request_or_missing_processing_consent') return 'consent_required';
+  if (status === 'access_unavailable' || status === 'limiter_unavailable' || status === 'forbidden') return 'service_unavailable';
+  return 'provider_error';
 }
 
 export type MealReview = { id: string; estimate: MealEstimate; name: string; grams: number; identityEdited?: boolean };
