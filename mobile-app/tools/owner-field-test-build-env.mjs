@@ -61,6 +61,9 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     `SOULGOLF_NATIVE_INTEGRATION_COMMIT=${nativeCommit}`,
     'SOULGOLF_DERIVED_WATCH_ENABLED=NO',
     'SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO',
+    // Direct-cache V3 needs its owner-local mTLS issuer and server metadata
+    // gates activated separately; keep every owner build fail-closed by default.
+    'SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO',
     `CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`,
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
     'GCC_PREPROCESSOR_DEFINITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST=1',
@@ -105,6 +108,7 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     // The owner-field archive must never activate licensed Watch delivery by
     // inheriting a stale local or CI flag. Activation requires a separate gate.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
+    EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: 'false',
     // Exposes synthetic SoulFuel photo-review candidates only in this
     // explicitly designated owner-field Development archive. This does not
     // enable image recognition or invoke any provider.

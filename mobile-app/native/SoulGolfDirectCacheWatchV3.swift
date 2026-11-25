@@ -1,0 +1,498 @@
+import Foundation
+import Security
+import CryptoKit
+import CoreFoundation
+
+/// Shared, cache-bound V3 schema and cryptographic primitives. It never reads
+/// course rows from JavaScript and never stores licensed course data.
+enum SoulGolfDirectCacheWatchV3 {
+    enum Failure: Error { case schema, source, identity, signature, expiry, selection, encoding }
+    static let route = "/session5/scorecard-watch-direct-v3"
+    static let requestSchema = "soulgolf.scorecard-watch.authorization-request.v3"
+    static let challengeSchema = "soulgolf.scorecard-watch.authorization-challenge.v3"
+    static let proofSchema = "soulgolf.scorecard-watch.cache-proof.v3"
+    static let authorizationSchema = "soulgolf.scorecard-watch.authorization.v3"
+    static let accessSchema = "soulgolf.course-cache-access.v2"
+    static let safeInteger: Int64 = 9_007_199_254_740_991
+
+    static let challengeKeys = Set("schemaVersion challengeId nonceBase64 memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil providerId sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt".split(separator: " ").map(String.init))
+    static let proofKeys = Set("schemaVersion canonicalization purpose challengeId challengeNonceSHA256 challengePayloadSHA256 memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holeCount holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId providerId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt watchPersistence serverCourseDataPersistence providerRequests paidRequestsAuthorized".split(separator: " ").map(String.init))
+    static let authorizationKeys = Set("schemaVersion memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holeCount holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId providerId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt dataTransferMode watchPersistence serverCourseDataPersistence providerRequests paidRequestsAuthorized".split(separator: " ").map(String.init))
+    static let contextKeys = Set("memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil providerId sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt".split(separator: " ").map(String.init))
+
+    struct Snapshot {
+        let courseData: [String: Any]
+        let digest: String
+        let permissionSHA256: String
+        let acquisitionSHA256: String
+        let normalizedSHA256: String
+        let fetchedAt, expiresAt, accessValidUntil, providerUpdateSequence, providerUpdateRevision, entitlementRevision: Int64
+        let sourceAccessSHA256, sourceAccessSignerKeyId: String
+    }
+    struct Identity {
+        let memberScope, installationScope, phoneCertificateSHA256, phonePublicKeySHA256: String
+        let watchInstallationScope, pairingBindingSHA256, roundId, courseId, teeId: String
+        let roundRevision: Int64
+    }
+
+    static func sha(_ bytes: Data) -> String { SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() }
+    static func object(_ bytes: Data, maximum: Int = 16_384) throws -> [String: Any] {
+        guard !bytes.isEmpty, bytes.count <= maximum, let value = try JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { throw Failure.encoding }
+        return value
+    }
+    static func exact(_ value: [String: Any], _ keys: Set<String>) -> Bool { Set(value.keys) == keys }
+    static func signedPayload(_ envelope: [String: Any], ca: SecCertificate, maximum: Int = 16_384) throws -> Data {
+        guard exact(envelope, Set(["algorithm", "payloadBase64", "signatureBase64"])),
+              envelope["algorithm"] as? String == "ECDSA-SHA256",
+              let payloadText = envelope["payloadBase64"] as? String, payloadText.utf8.count <= maximum * 2,
+              let payload = Data(base64Encoded: payloadText), !payload.isEmpty, payload.count <= maximum, payload.base64EncodedString() == payloadText,
+              let signatureText = envelope["signatureBase64"] as? String, signatureText.utf8.count <= 512,
+              let signature = Data(base64Encoded: signatureText), !signature.isEmpty, signature.base64EncodedString() == signatureText,
+              let key = SecCertificateCopyKey(ca), SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil) else { throw Failure.signature }
+        return payload
+    }
+    static func sortedJSON(_ value: [String: Any]) throws -> Data {
+        try canonicalJSON(value)
+    }
+    /// JavaScript's canonical proof contract orders object keys by UTF-8 bytes.
+    /// Foundation's `.sortedKeys` uses a different ordering for mixed-case keys.
+    private static func canonicalJSON(_ value: Any) throws -> Data {
+        if let object = value as? [String: Any] {
+            let keys = object.keys.sorted { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }
+            var output = Data([0x7b])
+            for (index, key) in keys.enumerated() {
+                if index > 0 { output.append(0x2c) }
+                output.append(try canonicalJSON(key)); output.append(0x3a)
+                guard let child = object[key] else { throw Failure.encoding }
+                output.append(try canonicalJSON(child))
+            }
+            output.append(0x7d)
+            return output
+        }
+        if let array = value as? [Any] {
+            var output = Data([0x5b])
+            for (index, child) in array.enumerated() { if index > 0 { output.append(0x2c) }; output.append(try canonicalJSON(child)) }
+            output.append(0x5d)
+            return output
+        }
+        guard JSONSerialization.isValidJSONObject(value) == false,
+              let bytes = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]) else { throw Failure.encoding }
+        return bytes
+    }
+    static func integer(_ value: Any?) -> Int64? {
+        guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID(), n.doubleValue.isFinite,
+              n.doubleValue.rounded(.towardZero) == n.doubleValue, n.doubleValue >= 0, n.doubleValue <= Double(safeInteger) else { return nil }
+        return n.int64Value
+    }
+    static func safeID(_ value: String?) -> Bool {
+        guard let value, !value.isEmpty, value.utf8.count <= 150,
+              value.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil else { return false }
+        return true
+    }
+    static func hashString(_ value: Any?) -> Bool { (value as? String)?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
+    private static func encodedID(_ value: Any?) throws -> String {
+        guard let value, value is String || (value is NSNumber && CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID()),
+              let bytes = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys]),
+              let text = String(data: bytes, encoding: .utf8) else { throw Failure.source }
+        return text
+    }
+    private static func sourceTextID(_ value: Any?) -> String? {
+        guard let value = value as? String, safeID(value) else { return nil }
+        return value
+    }
+
+    /// Builds only the exact 18 scorecard facts allowed by the V3 wire format,
+    /// from the verified encrypted cache read. Missing/unsupported rows fail shut.
+    static func snapshot(read: SoulGolfDeviceCourseCache.Read, courseId: String, teeId: String) throws -> Snapshot {
+        guard safeID(courseId), safeID(teeId), read.record.publicId == "2XS4FGGP",
+              read.record.memberScope.count >= 1, read.accessValidUntil > 0,
+              let signedAccess = read.signedAccessDecision,
+              let accessSignerKeyId = read.signedAccessSignerKeyId,
+              let accessBytes = Data(base64Encoded: signedAccess.payloadBase64),
+              let accessObject = try? object(accessBytes), accessObject["schemaVersion"] as? String == accessSchema,
+              accessObject["signerKeyId"] as? String == read.signedAccessSignerKeyId else { throw Failure.source }
+        guard let selection = read.selection, let selectedCourse = selection.courseIdJSON,
+              let selectedTee = selection.teeIdJSON,
+              selectedCourse == (try encodedID(courseId)), selectedTee == (try encodedID(teeId)),
+              let root = try? JSONSerialization.jsonObject(with: read.normalized) as? [String: Any],
+              root["schemaVersion"] as? String == "soulgolf.complete-course-normalized.v1",
+              root["publicId"] as? String == "2XS4FGGP",
+              let unitSource = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String,
+              ["yards", "meters"].contains(unitSource),
+              let teeCards = root["teeCards"] as? [[String: Any]], teeCards.count <= 6_400 else { throw Failure.selection }
+        let matching = teeCards.filter { (try? encodedID($0["courseId"])) == selectedCourse && (try? encodedID($0["teeId"])) == selectedTee }
+        guard matching.count == 1, let card = matching.first,
+              sourceTextID(card["courseId"] as? String) == courseId,
+              sourceTextID(card["teeId"] as? String) == teeId,
+              let rows = card["holes"] as? [[String: Any]], rows.count == 18 else { throw Failure.selection }
+        var holes = [[String: Any]](), seenIDs = Set<String>()
+        for (index, row) in rows.enumerated() {
+            guard row["canonicalHoleNumber"] as? Int == index + 1,
+                  let holeId = sourceTextID(row["holeId"]), seenIDs.insert(holeId).inserted,
+                  let facts = row["facts"] as? [String: Any],
+                  let parFact = facts["par"] as? [String: Any], (["STRACKA_GI", "STRACKA"].contains(parFact["providedBy"] as? String ?? "")),
+                  let par = integer(parFact["value"]), (3...6).contains(par),
+                  let distanceFact = facts["publishedDistance"] as? [String: Any], (["STRACKA_GI", "STRACKA"].contains(distanceFact["providedBy"] as? String ?? "")),
+                  let sourceUnit = distanceFact["unit"] as? String, sourceUnit == unitSource,
+                  let distanceNumber = distanceFact["value"] as? NSNumber, CFGetTypeID(distanceNumber) != CFBooleanGetTypeID(),
+                  distanceNumber.doubleValue.isFinite, distanceNumber.doubleValue > 0, distanceNumber.doubleValue <= 1_000 else { throw Failure.source }
+            let distance = distanceNumber.doubleValue
+            let milli = (distance * 1_000).rounded()
+            guard milli > 0, milli <= 1_000_000, Double(milli) / 1_000 == distance else { throw Failure.source }
+            holes.append(["id": holeId, "number": index + 1, "par": Int(par), "scorecardDistance": distance,
+                          "distanceUnit": unitSource == "yards" ? "yd" : "m"])
+        }
+        let digest = try snapshotDigest(holes)
+        let permission = read.signedPermission
+        let acquisition = read.signedAcquisition
+        guard let permissionBytes = Data(base64Encoded: permission.payloadBase64),
+              let acquisitionBytes = Data(base64Encoded: acquisition.payloadBase64),
+              permissionBytes.count <= 6_144, acquisitionBytes.count <= 6_144,
+              let v2 = try? JSONDecoder().decode(SoulGolfDeviceCourseCache.CloudDecision.self, from: accessBytes) else { throw Failure.source }
+        return Snapshot(courseData: ["courseId": courseId, "teeId": teeId, "holes": holes, "holesSnapshotSHA256": digest],
+            digest: digest, permissionSHA256: sha(permissionBytes), acquisitionSHA256: sha(acquisitionBytes),
+            normalizedSHA256: read.record.normalizedSHA256, fetchedAt: read.record.fetchedAt,
+            expiresAt: read.record.expiresAt, accessValidUntil: read.accessValidUntil,
+            providerUpdateSequence: read.record.providerUpdateSequence, providerUpdateRevision: v2.providerStatusRevision,
+            entitlementRevision: v2.memberEntitlementRevision, sourceAccessSHA256: sha(accessBytes),
+            sourceAccessSignerKeyId: accessSignerKeyId)
+    }
+    static func snapshotDigest(_ holes: [[String: Any]]) throws -> String {
+        guard holes.count == 18 else { throw Failure.source }
+        var seen = Set<String>(), rows = ""
+        for index in 0..<18 {
+            let hole = holes[index]
+            guard exact(hole, Set(["id", "number", "par", "scorecardDistance", "distanceUnit"])),
+                  let id = sourceTextID(hole["id"]), seen.insert(id).inserted,
+                  integer(hole["number"]) == Int64(index + 1), let par = integer(hole["par"]), (3...6).contains(par),
+                  let distance = hole["scorecardDistance"] as? NSNumber, CFGetTypeID(distance) != CFBooleanGetTypeID(),
+                  distance.doubleValue.isFinite, distance.doubleValue > 0, distance.doubleValue <= 1_000,
+                  let milli = integer(NSNumber(value: distance.doubleValue * 1_000)), Double(milli) / 1_000 == distance.doubleValue,
+                  let unit = hole["distanceUnit"] as? String, ["yd", "m"].contains(unit) else { throw Failure.source }
+            // Keep the already-reviewed round18 canonical order: number, then
+            // typed/canonical ID, then scorecard facts. Watch recomputes this.
+            rows += "\(index + 1)\tS\(id.utf8.count):\(id)\t\(par)\t\(milli)\t\(unit)\n"
+        }
+        return sha(Data("soulgolf.scorecard-watch.v2.round18.snapshot.v1\n\(rows)".utf8))
+    }
+
+    static func verifyChallenge(_ signed: [String: Any], ca: SecCertificate, snapshot: Snapshot, identity: Identity,
+                                roundRevision: Int64, now: Int64) throws -> (payload: [String: Any], bytes: Data) {
+        let bytes = try signedPayload(signed, ca: ca, maximum: 8_192), payload = try object(bytes, maximum: 8_192)
+        guard exact(payload, challengeKeys), payload["schemaVersion"] as? String == challengeSchema,
+              payload["memberScope"] as? String == identity.memberScope,
+              payload["phoneInstallationScope"] as? String == identity.installationScope,
+              payload["phoneCertificateSHA256"] as? String == identity.phoneCertificateSHA256,
+              payload["watchInstallationScope"] as? String == identity.watchInstallationScope,
+              payload["pairingBindingSHA256"] as? String == identity.pairingBindingSHA256,
+              payload["roundId"] as? String == identity.roundId, integer(payload["roundRevision"]) == roundRevision,
+              payload["courseId"] as? String == identity.courseId, payload["teeId"] as? String == identity.teeId,
+              payload["holesSnapshotSHA256"] as? String == snapshot.digest,
+              payload["sourcePermissionSHA256"] as? String == snapshot.permissionSHA256,
+              payload["sourceAcquisitionSHA256"] as? String == snapshot.acquisitionSHA256,
+              payload["sourceNormalizedSHA256"] as? String == snapshot.normalizedSHA256,
+              integer(payload["sourceFetchedAt"]) == snapshot.fetchedAt,
+              integer(payload["sourceExpiresAt"]) == snapshot.expiresAt,
+              integer(payload["sourceAccessValidUntil"]) == snapshot.accessValidUntil,
+              payload["providerId"] as? String == "STRACKA_GI",
+              payload["sourceAccessSchemaVersion"] as? String == accessSchema,
+              payload["sourceAccessSHA256"] as? String == snapshot.sourceAccessSHA256,
+              payload["sourceAccessSignerKeyId"] as? String == snapshot.sourceAccessSignerKeyId,
+              integer(payload["providerUpdateRevision"]) == snapshot.providerUpdateRevision,
+              integer(payload["entitlementRevision"]) == snapshot.entitlementRevision,
+              let challengeId = payload["challengeId"] as? String, challengeId.range(of: "^[A-Za-z0-9_-]{24}$", options: .regularExpression) != nil,
+              let nonceText = payload["nonceBase64"] as? String, let nonce = Data(base64Encoded: nonceText), nonce.count == 32, nonce.base64EncodedString() == nonceText,
+              let issued = integer(payload["issuedAt"]), let expires = integer(payload["expiresAt"]), issued <= now + 5_000,
+              issued <= now, now < expires, expires > issued, expires - issued <= 60_000,
+              expires <= snapshot.expiresAt, expires <= snapshot.accessValidUntil else { throw Failure.identity }
+        for key in ["pairGeneration", "pairRevision", "sequence", "roundValidUntil", "pairValidUntil", "entitlementAccessUntil"] {
+            guard integer(payload[key]) != nil else { throw Failure.schema }
+        }
+        return (payload, bytes)
+    }
+
+    static func proof(challenge: [String: Any], challengeBytes: Data, identity: Identity, snapshot: Snapshot,
+                      roundRevision: Int64, signingKey: SecKey, now: Int64) throws -> [String: Any] {
+        guard let nonceText = challenge["nonceBase64"] as? String, let nonce = Data(base64Encoded: nonceText), nonce.count == 32,
+              let challengeId = challenge["challengeId"] as? String,
+              let sequence = integer(challenge["sequence"]), sequence > 0,
+              let expires = integer(challenge["expiresAt"]), expires > now,
+              let pairGeneration = integer(challenge["pairGeneration"]), pairGeneration > 0,
+              let pairRevision = integer(challenge["pairRevision"]), pairRevision > 0,
+              let pairUntil = integer(challenge["pairValidUntil"]), let roundUntil = integer(challenge["roundValidUntil"]),
+              let entitlementUntil = integer(challenge["entitlementAccessUntil"]) else { throw Failure.schema }
+        var value: [String: Any] = [
+            "schemaVersion": proofSchema, "canonicalization": "sorted-keys-utf8-v1", "purpose": "soulgolf.scorecard-watch.authorization.v3",
+            "challengeId": challengeId, "challengeNonceSHA256": sha(nonce), "challengePayloadSHA256": sha(challengeBytes),
+            "memberScope": identity.memberScope, "phoneInstallationScope": identity.installationScope,
+            "phoneCertificateSHA256": identity.phoneCertificateSHA256, "watchInstallationScope": identity.watchInstallationScope,
+            "pairingBindingSHA256": identity.pairingBindingSHA256, "pairGeneration": pairGeneration, "pairRevision": pairRevision,
+            "roundId": identity.roundId, "roundRevision": roundRevision, "sequence": sequence,
+            "courseId": identity.courseId, "teeId": identity.teeId, "holeCount": 18, "holesSnapshotSHA256": snapshot.digest,
+            "sourcePermissionSHA256": snapshot.permissionSHA256, "sourceAcquisitionSHA256": snapshot.acquisitionSHA256,
+            "sourceNormalizedSHA256": snapshot.normalizedSHA256, "sourceFetchedAt": snapshot.fetchedAt,
+            "sourceExpiresAt": snapshot.expiresAt, "sourceAccessValidUntil": snapshot.accessValidUntil,
+            "sourceAccessSchemaVersion": accessSchema, "sourceAccessSHA256": snapshot.sourceAccessSHA256,
+            "sourceAccessSignerKeyId": snapshot.sourceAccessSignerKeyId, "providerId": "STRACKA_GI",
+            "entitlementRevision": snapshot.entitlementRevision, "providerUpdateRevision": snapshot.providerUpdateRevision,
+            "pairValidUntil": pairUntil, "roundValidUntil": roundUntil, "entitlementAccessUntil": entitlementUntil,
+            "issuedAt": now, "expiresAt": expires, "watchPersistence": false,
+            "serverCourseDataPersistence": false, "providerRequests": 0, "paidRequestsAuthorized": 0,
+        ]
+        guard exact(value, proofKeys), let bytes = try? sortedJSON(value), bytes.count <= 8_192,
+              let signature = SecKeyCreateSignature(signingKey, .ecdsaSignatureMessageX962SHA256, bytes as CFData, nil) as Data?,
+              !signature.isEmpty, signature.count <= 512 else { throw Failure.signature }
+        return ["algorithm": "ECDSA-SHA256", "payloadBase64": bytes.base64EncodedString(), "signatureBase64": signature.base64EncodedString()]
+    }
+
+    static func verifyPhoneProof(_ envelope: [String: Any], certificateDER: Data, challenge: [String: Any],
+                                 challengeBytes: Data, identity: Identity, snapshot: Snapshot,
+                                 roundRevision: Int64, now: Int64) throws -> [String: Any] {
+        guard exact(envelope, Set(["algorithm", "payloadBase64", "signatureBase64"])),
+              envelope["algorithm"] as? String == "ECDSA-SHA256",
+              let text = envelope["payloadBase64"] as? String, let bytes = Data(base64Encoded: text),
+              bytes.count <= 8_192, bytes.base64EncodedString() == text,
+              let signatureText = envelope["signatureBase64"] as? String, let signature = Data(base64Encoded: signatureText),
+              signature.count <= 512, signature.base64EncodedString() == signatureText,
+              let payload = try? object(bytes, maximum: 8_192), exact(payload, proofKeys),
+              payload["schemaVersion"] as? String == proofSchema,
+              payload["canonicalization"] as? String == "sorted-keys-utf8-v1",
+              payload["purpose"] as? String == authorizationSchema,
+              let canonical = try? sortedJSON(payload), canonical == bytes,
+              let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
+              let key = SecCertificateCopyKey(certificate),
+              SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, bytes as CFData, signature as CFData, nil),
+              let nonceText = challenge["nonceBase64"] as? String, let nonce = Data(base64Encoded: nonceText),
+              let challengeId = challenge["challengeId"] as? String,
+              let sequence = integer(challenge["sequence"]), let pairGeneration = integer(challenge["pairGeneration"]),
+              let pairRevision = integer(challenge["pairRevision"]), let pairUntil = integer(challenge["pairValidUntil"]),
+              let roundUntil = integer(challenge["roundValidUntil"]), let entitlementUntil = integer(challenge["entitlementAccessUntil"]),
+              let expires = integer(challenge["expiresAt"]) else { throw Failure.signature }
+        let expected: [String: Any] = [
+            "schemaVersion": proofSchema, "canonicalization": "sorted-keys-utf8-v1", "purpose": authorizationSchema,
+            "challengeId": challengeId, "challengeNonceSHA256": sha(nonce), "challengePayloadSHA256": sha(challengeBytes),
+            "memberScope": identity.memberScope, "phoneInstallationScope": identity.installationScope,
+            "phoneCertificateSHA256": identity.phoneCertificateSHA256, "watchInstallationScope": identity.watchInstallationScope,
+            "pairingBindingSHA256": identity.pairingBindingSHA256, "pairGeneration": pairGeneration, "pairRevision": pairRevision,
+            "roundId": identity.roundId, "roundRevision": roundRevision, "sequence": sequence,
+            "courseId": identity.courseId, "teeId": identity.teeId, "holeCount": 18, "holesSnapshotSHA256": snapshot.digest,
+            "sourcePermissionSHA256": snapshot.permissionSHA256, "sourceAcquisitionSHA256": snapshot.acquisitionSHA256,
+            "sourceNormalizedSHA256": snapshot.normalizedSHA256, "sourceFetchedAt": snapshot.fetchedAt,
+            "sourceExpiresAt": snapshot.expiresAt, "sourceAccessValidUntil": snapshot.accessValidUntil,
+            "sourceAccessSchemaVersion": accessSchema, "sourceAccessSHA256": snapshot.sourceAccessSHA256,
+            "sourceAccessSignerKeyId": snapshot.sourceAccessSignerKeyId, "providerId": "STRACKA_GI",
+            "entitlementRevision": snapshot.entitlementRevision, "providerUpdateRevision": snapshot.providerUpdateRevision,
+            "pairValidUntil": pairUntil, "roundValidUntil": roundUntil, "entitlementAccessUntil": entitlementUntil,
+            "watchPersistence": false, "serverCourseDataPersistence": false,
+            "providerRequests": 0, "paidRequestsAuthorized": 0,
+        ]
+        guard Set(expected.keys).isSubset(of: Set(payload.keys)), expected.allSatisfy({ sameJSON(payload[$0.key], $0.value) }),
+              integer(payload["issuedAt"]).map({ $0 <= now && $0 >= (integer(challenge["issuedAt"]) ?? Int64.max) }) == true,
+              integer(payload["expiresAt"]) == expires, expires > now else { throw Failure.identity }
+        return payload
+    }
+
+    static func verifyAuthorization(_ signed: [String: Any], context: [String: Any], ca: SecCertificate,
+                                    identity: Identity, snapshot: Snapshot, roundRevision: Int64, now: Int64) throws -> [String: Any] {
+        let bytes = try signedPayload(signed, ca: ca, maximum: 32_768), payload = try object(bytes, maximum: 32_768)
+        guard exact(payload, authorizationKeys), payload["schemaVersion"] as? String == authorizationSchema,
+              exact(context, contextKeys),
+              payload["memberScope"] as? String == identity.memberScope,
+              payload["phoneInstallationScope"] as? String == identity.installationScope,
+              payload["phoneCertificateSHA256"] as? String == identity.phoneCertificateSHA256,
+              payload["watchInstallationScope"] as? String == identity.watchInstallationScope,
+              payload["pairingBindingSHA256"] as? String == identity.pairingBindingSHA256,
+              payload["roundId"] as? String == identity.roundId, integer(payload["roundRevision"]) == roundRevision,
+              payload["courseId"] as? String == identity.courseId, payload["teeId"] as? String == identity.teeId,
+              integer(payload["holeCount"]) == 18, payload["holesSnapshotSHA256"] as? String == snapshot.digest,
+              payload["sourcePermissionSHA256"] as? String == snapshot.permissionSHA256,
+              payload["sourceAcquisitionSHA256"] as? String == snapshot.acquisitionSHA256,
+              payload["sourceNormalizedSHA256"] as? String == snapshot.normalizedSHA256,
+              integer(payload["sourceFetchedAt"]) == snapshot.fetchedAt,
+              integer(payload["sourceExpiresAt"]) == snapshot.expiresAt,
+              integer(payload["sourceAccessValidUntil"]) == snapshot.accessValidUntil,
+              payload["sourceAccessSchemaVersion"] as? String == accessSchema,
+              payload["sourceAccessSHA256"] as? String == snapshot.sourceAccessSHA256,
+              payload["sourceAccessSignerKeyId"] as? String == snapshot.sourceAccessSignerKeyId,
+              payload["providerId"] as? String == "STRACKA_GI",
+              integer(payload["entitlementRevision"]) == snapshot.entitlementRevision,
+              integer(payload["providerUpdateRevision"]) == snapshot.providerUpdateRevision,
+              payload["dataTransferMode"] as? String == "paired-phone-direct-volatile",
+              payload["watchPersistence"] as? Bool == false, payload["serverCourseDataPersistence"] as? Bool == false,
+              integer(payload["providerRequests"]) == 0, integer(payload["paidRequestsAuthorized"]) == 0,
+              let issued = integer(payload["issuedAt"]), issued <= now + 5_000,
+              let expires = integer(payload["expiresAt"]), expires > now,
+              expires == ["sourceExpiresAt", "sourceAccessValidUntil", "pairValidUntil", "roundValidUntil", "entitlementAccessUntil"].compactMap({ integer(payload[$0]) }).min(),
+              let sequence = integer(payload["sequence"]), sequence > 0 else { throw Failure.identity }
+        for key in contextKeys where !sameJSON(payload[key], context[key]) { throw Failure.identity }
+        return payload
+    }
+
+    /// Revalidates the phone signature immediately before transport. The issuer
+    /// has already verified the fresh challenge and atomic consume; here the
+    /// Watch must still be able to prove the phone certificate signed the same
+    /// bound scorecard facts as the issuer token.
+    static func verifyTransportProof(_ envelope: [String: Any], certificateDER: Data,
+                                     authorization: [String: Any], identity: Identity,
+                                     snapshot: Snapshot, now: Int64) throws {
+        guard exact(envelope, Set(["algorithm", "payloadBase64", "signatureBase64"])),
+              envelope["algorithm"] as? String == "ECDSA-SHA256",
+              let text = envelope["payloadBase64"] as? String, let bytes = Data(base64Encoded: text),
+              bytes.count <= 8_192, bytes.base64EncodedString() == text,
+              let signatureText = envelope["signatureBase64"] as? String, let signature = Data(base64Encoded: signatureText),
+              signature.count <= 512, signature.base64EncodedString() == signatureText,
+              let payload = try? object(bytes, maximum: 8_192), exact(payload, proofKeys),
+              payload["schemaVersion"] as? String == proofSchema,
+              payload["canonicalization"] as? String == "sorted-keys-utf8-v1",
+              payload["purpose"] as? String == authorizationSchema,
+              let canonical = try? sortedJSON(payload), canonical == bytes,
+              let certificate = SecCertificateCreateWithData(nil, certificateDER as CFData),
+              let key = SecCertificateCopyKey(certificate),
+              SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, bytes as CFData, signature as CFData, nil) else {
+            throw Failure.signature
+        }
+        for key in ["memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope",
+                    "pairingBindingSHA256", "pairGeneration", "pairRevision", "roundId", "roundRevision", "sequence",
+                    "courseId", "teeId", "holeCount", "holesSnapshotSHA256", "sourcePermissionSHA256",
+                    "sourceAcquisitionSHA256", "sourceNormalizedSHA256", "sourceFetchedAt", "sourceExpiresAt",
+                    "sourceAccessValidUntil", "providerId", "sourceAccessSchemaVersion", "sourceAccessSHA256",
+                    "sourceAccessSignerKeyId", "entitlementRevision", "providerUpdateRevision", "pairValidUntil",
+                    "roundValidUntil", "entitlementAccessUntil", "expiresAt"] {
+            guard sameJSON(payload[key], authorization[key]) else { throw Failure.identity }
+        }
+        guard payload["memberScope"] as? String == identity.memberScope,
+              payload["phoneInstallationScope"] as? String == identity.installationScope,
+              payload["phoneCertificateSHA256"] as? String == identity.phoneCertificateSHA256,
+              payload["watchInstallationScope"] as? String == identity.watchInstallationScope,
+              payload["pairingBindingSHA256"] as? String == identity.pairingBindingSHA256,
+              payload["roundId"] as? String == identity.roundId,
+              payload["courseId"] as? String == identity.courseId,
+              payload["teeId"] as? String == identity.teeId,
+              integer(payload["roundRevision"]) == identity.roundRevision,
+              payload["holesSnapshotSHA256"] as? String == snapshot.digest,
+              integer(payload["holeCount"]) == 18,
+              integer(payload["issuedAt"]).map({ $0 <= now }) == true,
+              integer(payload["expiresAt"]).map({ $0 > now }) == true,
+              payload["watchPersistence"] as? Bool == false,
+              payload["serverCourseDataPersistence"] as? Bool == false,
+              integer(payload["providerRequests"]) == 0,
+              integer(payload["paidRequestsAuthorized"]) == 0 else { throw Failure.identity }
+    }
+    private static func sameJSON(_ left: Any?, _ right: Any?) -> Bool {
+        guard let left, let right, let a = try? JSONSerialization.data(withJSONObject: [left], options: [.sortedKeys]),
+              let b = try? JSONSerialization.data(withJSONObject: [right], options: [.sortedKeys]) else { return false }
+        return a == b
+    }
+}
+
+/// Ephemeral mTLS client for the owner-local V3 metadata route. No retries,
+/// redirects, cookies, response cache, or logging. Course rows are never passed
+/// to this transport.
+final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    enum Failure: Error { case closed }
+    private let lock = NSRecursiveLock()
+    private let origin: URL
+    private let anchor: SecCertificate
+    private let identity: SecIdentity
+    private let serverHash: String
+    private var session: URLSession?
+    private var task: URLSessionDataTask?
+    private var body = Data()
+    private var peerVerified = false
+    private var clientVerified = false
+    private var completion: ((Result<[String: Any], Error>) -> Void)?
+
+    init(origin: URL, anchor: SecCertificate, identity: SecIdentity, serverHash: String) throws {
+        guard origin.scheme == "https", origin.port == 8449, origin.user == nil, origin.password == nil,
+              origin.query == nil, origin.fragment == nil, origin.path.isEmpty || origin.path == "/",
+              let host = origin.host, !["localhost", "127.0.0.1", "0.0.0.0", "::1"].contains(host),
+              serverHash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { throw Failure.closed }
+        self.origin = origin; self.anchor = anchor; self.identity = identity; self.serverHash = serverHash
+        super.init()
+    }
+
+    func post(action: String, payload: [String: Any], accessToken: String,
+              finish: @escaping (Result<[String: Any], Error>) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        guard completion == nil, ["challenge", "authorize"].contains(action),
+              accessToken.utf8.count <= 16_384, !accessToken.isEmpty,
+              !accessToken.contains("\r"), !accessToken.contains("\n"),
+              var components = URLComponents(url: origin, resolvingAgainstBaseURL: false) else { finish(.failure(Failure.closed)); return }
+        components.path = Self.routePath
+        guard let url = components.url,
+              let bytes = try? SoulGolfDirectCacheWatchV3.sortedJSON(payload), bytes.count <= 65_536 else { finish(.failure(Failure.closed)); return }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil; configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
+        configuration.httpShouldSetCookies = false; configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        configuration.timeoutIntervalForRequest = 20; configuration.timeoutIntervalForResource = 20
+        let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        self.session = session; self.completion = finish; body.removeAll(keepingCapacity: false); peerVerified = false; clientVerified = false
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 20)
+        request.httpMethod = "POST"; request.httpBody = bytes
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization")
+        request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        let task = session.dataTask(with: request); self.task = task; task.resume()
+    }
+
+    private static let routePath = "/session5/scorecard-watch-direct-v3"
+    private func finish(_ result: Result<[String: Any], Error>) {
+        let callback = completion; completion = nil; task = nil
+        session?.finishTasksAndInvalidate(); session = nil; body.removeAll(keepingCapacity: false)
+        callback?(result)
+    }
+    func cancelSilently() {
+        lock.lock(); defer { lock.unlock() }
+        completion = nil
+        task?.cancel(); task = nil
+        session?.invalidateAndCancel(); session = nil
+        body.removeAll(keepingCapacity: false)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        guard session === self.session, challenge.protectionSpace.host == origin.host else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+           let trust = challenge.protectionSpace.serverTrust {
+            SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, origin.host! as CFString))
+            SecTrustSetAnchorCertificates(trust, [anchor] as CFArray); SecTrustSetAnchorCertificatesOnly(trust, true)
+            SecTrustSetNetworkFetchAllowed(trust, false)
+            guard SecTrustEvaluateWithError(trust, nil),
+                  let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
+                  SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(leaf) as Data) == serverHash else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+            peerVerified = true; completionHandler(.useCredential, URLCredential(trust: trust)); return
+        }
+        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate {
+            clientVerified = true; completionHandler(.useCredential, URLCredential(identity: identity, certificates: nil, persistence: .none)); return
+        }
+        completionHandler(.cancelAuthenticationChallenge, nil)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        guard session === self.session, peerVerified, clientVerified, let http = response as? HTTPURLResponse,
+              http.statusCode == 200, http.mimeType == "application/json",
+              http.expectedContentLength <= 65_536,
+              let cacheControl = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased(),
+              cacheControl.contains("private"), cacheControl.contains("no-store"), cacheControl.contains("max-age=0") else {
+            completionHandler(.cancel); finish(.failure(Failure.closed)); return
+        }
+        completionHandler(.allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.lock(); defer { lock.unlock() }
+        guard session === self.session, body.count + data.count <= 65_536 else { dataTask.cancel(); finish(.failure(Failure.closed)); return }
+        body.append(data)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock(); defer { lock.unlock() }
+        guard session === self.session, completion != nil else { return }
+        do {
+            guard error == nil, peerVerified, clientVerified, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw Failure.closed }
+            finish(.success(object))
+        } catch { finish(.failure(Failure.closed)) }
+    }
+}

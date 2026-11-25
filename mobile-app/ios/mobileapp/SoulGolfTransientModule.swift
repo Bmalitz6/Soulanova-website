@@ -79,6 +79,62 @@ final class SoulGolfTransientModule: NSObject {
             }
         }
     }
+
+    // V3 sends only signed metadata/digests to the owner-local issuer. The
+    // native cache reader alone constructs the 18-hole Watch payload.
+    @objc func deviceCacheWatchV3Snapshot(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+              let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let course=config["courseId"] as? String,let tee=config["teeId"] as? String else{reject("GOLF_WATCH_V3_CLOSED","Direct Watch authorization is unavailable.",nil);return}
+        do{resolve(["holesSnapshotSHA256":try deviceCache.directV3SnapshotDigest(member:member,courseId:course,teeId:tee)])}
+        catch{reject("GOLF_WATCH_V3_CLOSED","The existing encrypted Stony Ford scorecard could not be verified.",nil)}
+    }
+    @objc func deviceCacheWatchV3Challenge(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+              let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let token=config["accessToken"] as? String,let round=config["roundId"] as? String,
+              let revision=(config["roundRevision"] as? NSNumber)?.int64Value,let course=config["courseId"] as? String,
+              let tee=config["teeId"] as? String,let digest=config["holesSnapshotSHA256"] as? String else{reject("GOLF_WATCH_V3_CLOSED","Direct Watch challenge is unavailable.",nil);return}
+        deviceCache.directV3Challenge(member:member,token:token,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_WATCH_V3_CHALLENGE_FAILED","Signed Development challenge was not verified.",nil)}}
+    }
+    @objc func deviceCacheVerifyWatchV3Challenge(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let round=config["roundId"] as? String,let revision=(config["roundRevision"] as? NSNumber)?.int64Value,
+              let course=config["courseId"] as? String,let tee=config["teeId"] as? String,let digest=config["holesSnapshotSHA256"] as? String,
+              let challenge=config["signedChallenge"] as? [String:Any] else{resolve(false);return}
+        do{resolve(try deviceCache.directV3VerifyChallenge(member:member,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest,signedChallenge:challenge))}catch{resolve(false)}
+    }
+    @objc func deviceCacheCreateWatchV3Proof(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let round=config["roundId"] as? String,let revision=(config["roundRevision"] as? NSNumber)?.int64Value,
+              let course=config["courseId"] as? String,let tee=config["teeId"] as? String,let digest=config["holesSnapshotSHA256"] as? String,
+              let challenge=config["signedChallenge"] as? [String:Any] else{reject("GOLF_WATCH_V3_PROOF_FAILED","Device-bound proof could not be created.",nil);return}
+        do{resolve(try deviceCache.directV3CreateProof(member:member,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest,signedChallenge:challenge))}
+        catch{reject("GOLF_WATCH_V3_PROOF_FAILED","Device-bound proof could not be created.",nil)}
+    }
+    @objc func deviceCacheAuthorizeWatchV3(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let token=config["accessToken"] as? String,let round=config["roundId"] as? String,
+              let revision=(config["roundRevision"] as? NSNumber)?.int64Value,let course=config["courseId"] as? String,
+              let tee=config["teeId"] as? String,let digest=config["holesSnapshotSHA256"] as? String,
+              let challenge=config["signedChallenge"] as? [String:Any],let proof=config["phoneProof"] as? [String:Any] else{reject("GOLF_WATCH_V3_AUTHORIZATION_FAILED","Direct Watch authorization could not be verified.",nil);return}
+        deviceCache.directV3Authorize(member:member,token:token,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest,signedChallenge:challenge,phoneProof:proof){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_WATCH_V3_AUTHORIZATION_FAILED","Signed Watch authorization was not issued or verified.",nil)}}
+    }
+    @objc func deviceCacheVerifyWatchV3Authorization(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let round=config["roundId"] as? String,let revision=(config["roundRevision"] as? NSNumber)?.int64Value,
+              let course=config["courseId"] as? String,let tee=config["teeId"] as? String,let digest=config["holesSnapshotSHA256"] as? String,
+              let signed=config["signedAuthorization"] as? [String:Any],let context=config["context"] as? [String:Any] else{resolve(false);return}
+        do{resolve(try deviceCache.directV3VerifyAuthorization(member:member,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest,signedAuthorization:signed,context:context))}catch{resolve(false)}
+    }
+    @objc func deviceCacheSendAuthorizedWatchV3(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let round=config["roundId"] as? String,let course=config["courseId"] as? String,let tee=config["teeId"] as? String,
+              let digest=config["holesSnapshotSHA256"] as? String,let signed=config["signedAuthorization"] as? [String:Any],
+              let proof=config["phoneProof"] as? [String:Any],let context=config["context"] as? [String:Any] else{resolve(["accepted":false,"reason":"direct-v3-context-invalid"]);return}
+        deviceCache.directV3Send(member:member,roundId:round,courseId:course,teeId:tee,digest:digest,signedAuthorization:signed,phoneProof:proof,context:context){result in switch result{case .success(let value):resolve(value);case .failure:resolve(["accepted":false,"reason":"direct-v3-cache-or-identity-invalid"])}}
+    }
     private func ownerMetadataPresenter()->UIViewController?{
         var controller=UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.flatMap{$0.windows}.first{$0.isKeyWindow}?.rootViewController
         while let next=controller?.presentedViewController{controller=next}

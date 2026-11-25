@@ -78,17 +78,19 @@ test('phone UI keeps GIR informational, saves before advancing and exposes the v
   assert.match(source,/writeAndVerifyPhoneFieldRounds\(encryptedRounds,memberId,next/);
 });
 
-test('Stony Ford phone round reports why no Watch packet was sent and never queues licensed data',()=>{
+test('Stony Ford phone round reports the V3 authorization gate and never queues licensed data',()=>{
   const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
   const sender=fs.readFileSync(path.resolve('soulgolf/licensedWatchScorecardV2.ts'),'utf8');
-  assert.match(host,/No signed Stony Ford Watch packet is available; this build does not queue licensed course data/);
+  assert.match(host,/Round is saved on iPhone\. Sync the round to your account before requesting Watch authorization\. No licensed data was sent\./);
+  assert.match(host,/Account round revision verified\. Waiting for a current signed direct-cache Watch authorization\./);
   assert.match(host,/Stony Ford has no signed Watch packet in this session; no background delivery is queued/);
   assert.match(host,/current member session is not verified/);
   assert.match(host,/current verified course receipt does not match this course and tee/);
   assert.match(overview,/watchDeliveryStatus=\{watchDeliveryStatus\}/);
   assert.match(sender,/licensedWatchV2Enabled=ownerFieldTestEnabled&&process\.env\.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED==='true'/);
   assert.match(sender,/reason:'licensed-watch-v2-disabled'/);
+  assert.match(host,/direct-cache-v3-disabled/);
   const native=fs.readFileSync(path.resolve('ios/mobileapp/SoulGolfTransientModule.swift'),'utf8');
   assert.match(native,/guard publicId != "2XS4FGGP" else\{reject\("GOLF_WATCH_PROTOCOL_UNAVAILABLE"/);
 });

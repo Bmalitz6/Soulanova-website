@@ -4,6 +4,7 @@
 <key>WKBackgroundModes</key><array><string>workout-processing</string></array>
 <key>WKRunsIndependentlyOfCompanionApp</key><true/>
 <key>SoulGolfLicensedScorecardWatchV2Enabled</key><string>$(SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED)</string>
+<key>SoulGolfDirectCacheWatchV3Enabled</key><string>$(SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED)</string>
 <key>SoulGolfScorecardWatchV2CADERBase64</key><string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_DER_BASE64)</string>
 <key>SoulGolfScorecardWatchV2CASHA256</key><string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_SHA256)</string>
 <key>SoulGolfNativeReceiverIntegrationCommit</key><string>$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)</string>

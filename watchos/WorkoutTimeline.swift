@@ -387,6 +387,187 @@ enum GolfLicensedScorecardV2 {
     }
 }
 
+/// V3 direct-cache packet verification. Unlike the obsolete backend round-row
+/// relay, this accepts the phone's already-authorized 18 facts only over the
+/// live paired WCSession and returns a volatile view model. No licensed course
+/// facts are written to Watch storage.
+enum GolfDirectCacheWatchV3 {
+    private static let authKeys = Set("schemaVersion memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holeCount holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil providerId sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt dataTransferMode watchPersistence serverCourseDataPersistence providerRequests paidRequestsAuthorized".split(separator:" ").map(String.init))
+    private static let proofKeys = Set("schemaVersion canonicalization purpose challengeId challengeNonceSHA256 challengePayloadSHA256 memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holeCount holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId providerId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt watchPersistence serverCourseDataPersistence providerRequests paidRequestsAuthorized".split(separator:" ").map(String.init))
+    private static func exact(_ value:[String:Any],_ keys:Set<String>)->Bool { Set(value.keys)==keys }
+    private static func sha(_ data:Data)->String { SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined() }
+    private static func integer(_ raw:Any?)->Int64? {
+        guard let n=raw as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID(),n.doubleValue.isFinite,
+              n.doubleValue.rounded(.towardZero)==n.doubleValue,n.doubleValue>=0,n.doubleValue<=9_007_199_254_740_991 else{return nil}
+        return n.int64Value
+    }
+    private static func signaturePayload(_ envelope:[String:Any],certificate:SecCertificate,maximum:Int)throws->(Data,[String:Any]) {
+        guard exact(envelope,Set(["algorithm","payloadBase64","signatureBase64"])),envelope["algorithm"] as? String=="ECDSA-SHA256",
+              let text=envelope["payloadBase64"] as? String,text.utf8.count<=maximum*2,let bytes=Data(base64Encoded:text),!bytes.isEmpty,bytes.count<=maximum,bytes.base64EncodedString()==text,
+              let sigText=envelope["signatureBase64"] as? String,sigText.utf8.count<=512,let signature=Data(base64Encoded:sigText),!signature.isEmpty,signature.base64EncodedString()==sigText,
+              let key=SecCertificateCopyKey(certificate),SecKeyVerifySignature(key,.ecdsaSignatureMessageX962SHA256,bytes as CFData,signature as CFData,nil),
+              let payload=try? JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { throw NSError(domain:"SoulGolfDirectV3",code:1) }
+        return(bytes,payload)
+    }
+    private static func sameJSON(_ a:Any?,_ b:Any?)->Bool {
+        guard let a,let b,let aa=try? JSONSerialization.data(withJSONObject:[a],options:[.sortedKeys,.withoutEscapingSlashes]),
+              let bb=try? JSONSerialization.data(withJSONObject:[b],options:[.sortedKeys,.withoutEscapingSlashes]) else{return false}
+        return aa==bb
+    }
+    private static func canonicalJSON(_ value:Any)throws->Data {
+        if let object=value as? [String:Any] {
+            let keys=object.keys.sorted{Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8))};var output=Data([0x7b])
+            for (index,key) in keys.enumerated(){if index>0{output.append(0x2c)};output.append(try canonicalJSON(key));output.append(0x3a);guard let child=object[key] else{throw NSError(domain:"SoulGolfDirectV3",code:10)};output.append(try canonicalJSON(child))}
+            output.append(0x7d);return output
+        }
+        if let array=value as? [Any]{var output=Data([0x5b]);for(index,child) in array.enumerated(){if index>0{output.append(0x2c)};output.append(try canonicalJSON(child))};output.append(0x5d);return output}
+        guard JSONSerialization.isValidJSONObject(value)==false,
+              let data=try? JSONSerialization.data(withJSONObject:value,options:[.fragmentsAllowed,.withoutEscapingSlashes]) else{throw NSError(domain:"SoulGolfDirectV3",code:11)}
+        return data
+    }
+    private static func identifier(_ raw:Any?)->String? {
+        if let s=raw as? String,!s.isEmpty,s.utf8.count<=150,s.rangeOfCharacter(from:.controlCharacters)==nil{return s}
+        if let n=raw as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID(),n.doubleValue.isFinite,n.doubleValue.rounded(.towardZero)==n.doubleValue,n.doubleValue>=0,n.doubleValue<=9_007_199_254_740_991{return n.stringValue}
+        return nil
+    }
+    private static func canonicalID(_ raw:Any)->String? {
+        if let s=raw as? String,identifier(s) != nil{return "S\(s.utf8.count):\(s)"}
+        guard let n=raw as? NSNumber,CFGetTypeID(n) != CFBooleanGetTypeID(),n.doubleValue.isFinite,n.doubleValue.rounded(.towardZero)==n.doubleValue,n.doubleValue>=0,n.doubleValue<=9_007_199_254_740_991 else{return nil}
+        return "N\(n.stringValue)"
+    }
+    private static func round18Digest(_ holes:[[String:Any]])->String? {
+        guard holes.count==18 else{return nil};var seen=Set<String>(),rows=""
+        for (i,hole) in holes.enumerated() {
+            guard exact(hole,Set(["id","number","par","scorecardDistance","distanceUnit"])),let id=canonicalID(hole["id"] as Any),seen.insert(id).inserted,
+                  integer(hole["number"])==Int64(i+1),let par=integer(hole["par"]),(3...6).contains(par),
+                  let distance=hole["scorecardDistance"] as? NSNumber,CFGetTypeID(distance) != CFBooleanGetTypeID(),distance.doubleValue.isFinite,distance.doubleValue>0,distance.doubleValue<=1000,
+                  let milli=integer(NSNumber(value:distance.doubleValue*1000)),milli>0,Double(milli)/1000==distance.doubleValue,
+                  let unit=hole["distanceUnit"] as? String,["yd","m"].contains(unit) else{return nil}
+            rows += "\(i+1)\t\(id)\t\(par)\t\(milli)\t\(unit)\n"
+        }
+        return sha(Data("soulgolf.scorecard-watch.v2.round18.snapshot.v1\n\(rows)".utf8))
+    }
+    private struct DERValue { let tag:UInt8;let content:Range<Int>;let end:Int }
+    private static func derValue(_ data:Data,_ offset:inout Int)->DERValue? {
+        guard offset+2<=data.count else{return nil};let tag=data[offset];offset+=1
+        let first=data[offset];offset+=1;var length=0
+        if first&0x80==0{length=Int(first)}else{
+            let count=Int(first&0x7f);guard count>0,count<=4,offset+count<=data.count else{return nil}
+            for _ in 0..<count{length=(length<<8)|Int(data[offset]);offset+=1}
+        }
+        guard length>=0,offset+length<=data.count else{return nil}
+        let range=offset..<(offset+length);offset+=length
+        return DERValue(tag:tag,content:range,end:offset)
+    }
+    private static func directChildren(_ data:Data,_ range:Range<Int>)->[DERValue]? {
+        var result=[DERValue](),offset=range.lowerBound
+        while offset<range.upperBound{guard let value=derValue(data,&offset),value.end<=range.upperBound else{return nil};result.append(value)}
+        return offset==range.upperBound ? result:nil
+    }
+    private static func hasClientAuthEKU(_ der:Data)->Bool {
+        var rootOffset=0;guard let root=derValue(der,&rootOffset),root.tag==0x30,rootOffset==der.count,
+              let certificate=directChildren(der,root.content),let tbs=certificate.first(where:{$0.tag==0x30}),
+              let fields=directChildren(der,tbs.content),let wrapper=fields.first(where:{$0.tag==0xa3}),
+              let wrapped=directChildren(der,wrapper.content),let extensions=wrapped.first(where:{$0.tag==0x30}),
+              let entries=directChildren(der,extensions.content) else{return false}
+        let ekuOID=[UInt8](arrayLiteral:0x55,0x1d,0x25),clientOID=[UInt8](arrayLiteral:0x2b,0x06,0x01,0x05,0x05,0x07,0x03,0x02)
+        for entry in entries where entry.tag==0x30 {
+            guard let values=directChildren(der,entry.content),let oid=values.first(where:{$0.tag==0x06}),
+                  Array(der[oid.content])==ekuOID,let octets=values.first(where:{$0.tag==0x04}),
+                  let usages=directChildren(der,octets.content),let sequence=usages.first(where:{$0.tag==0x30}),
+                  let purposes=directChildren(der,sequence.content) else{continue}
+            return purposes.contains(where:{$0.tag==0x06 && Array(der[$0.content])==clientOID})
+        }
+        return false
+    }
+    private static func trustedPhoneCertificate(_ der:Data,ca:SecCertificate,expectedSHA:String,now:Date)throws->SecCertificate {
+        guard !der.isEmpty,der.count<=16_384,sha(der)==expectedSHA,let leaf=SecCertificateCreateWithData(nil,der as CFData),
+              let key=SecCertificateCopyKey(leaf),let attrs=SecKeyCopyAttributes(key) as? [String:Any],
+              attrs[kSecAttrKeyType as String] as? String==kSecAttrKeyTypeECSECPrimeRandom as String,
+              (attrs[kSecAttrKeySizeInBits as String] as? NSNumber)?.intValue==256,hasClientAuthEKU(der) else{throw NSError(domain:"SoulGolfDirectV3",code:2)}
+        var trust:SecTrust?
+        guard SecTrustCreateWithCertificates(leaf,SecPolicyCreateBasicX509(),&trust)==errSecSuccess,let trust else{throw NSError(domain:"SoulGolfDirectV3",code:3)}
+        SecTrustSetAnchorCertificates(trust,[ca] as CFArray);SecTrustSetAnchorCertificatesOnly(trust,true);SecTrustSetNetworkFetchAllowed(trust,false)
+        SecTrustSetVerifyDate(trust,now as CFDate)
+        guard SecTrustEvaluateWithError(trust,nil),let chain=SecTrustCopyCertificateChain(trust) as? [SecCertificate],chain.first.map({sha(SecCertificateCopyData($0) as Data)==expectedSHA})==true else{throw NSError(domain:"SoulGolfDirectV3",code:4)}
+        return leaf
+    }
+    static func decode(_ message:[String:Any],caDER:Data,caSHA256:String,ownerMember:String,watchScope:String,pairingBinding:String,
+                       now:Int64,afterSequence:Int64,afterPairRevision:Int64,afterRoundRevision:Int64,seen:Set<String>) -> GolfLicensedScorecardV2.Snapshot? {
+        guard message["type"] as? String=="soulgolf.watch.scorecard.v3",message["action"] as? String=="upsertAuthorizedRound18",
+              Set(message.keys)==Set(["type","action","signedAuthorization","phoneProof","phoneCertificateDERBase64","courseData"]),
+              let ca=SecCertificateCreateWithData(nil,caDER as CFData),sha(caDER)==caSHA256,
+              let envelope=message["signedAuthorization"] as? [String:Any],let proofEnvelope=message["phoneProof"] as? [String:Any],
+              let certText=message["phoneCertificateDERBase64"] as? String,certText.utf8.count<=24_000,let certDER=Data(base64Encoded:certText),certDER.base64EncodedString()==certText,
+              let course=message["courseData"] as? [String:Any],exact(course,Set(["courseId","teeId","holes","holesSnapshotSHA256"])),
+              let courseId=identifier(course["courseId"]),let teeId=identifier(course["teeId"]),let holes=course["holes"] as? [[String:Any]],
+              let digest=course["holesSnapshotSHA256"] as? String,digest.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,round18Digest(holes)==digest,
+              let packet=try? JSONSerialization.data(withJSONObject:message,options:[.sortedKeys,.withoutEscapingSlashes]),packet.count<=65_536 else{return nil}
+        do {
+            let (authBytes,auth)=try signaturePayload(envelope,certificate:ca,maximum:32_768)
+            guard exact(auth,authKeys),auth["schemaVersion"] as? String=="soulgolf.scorecard-watch.authorization.v3",
+                  auth["memberScope"] as? String==ownerMember,auth["watchInstallationScope"] as? String==watchScope,
+                  auth["pairingBindingSHA256"] as? String==pairingBinding,auth["courseId"] as? String==courseId,auth["teeId"] as? String==teeId,
+                  auth["holesSnapshotSHA256"] as? String==digest,integer(auth["holeCount"])==18,
+                  auth["providerId"] as? String=="STRACKA_GI",auth["sourceAccessSchemaVersion"] as? String=="soulgolf.course-cache-access.v2",
+                  auth["dataTransferMode"] as? String=="paired-phone-direct-volatile",
+                  auth["watchPersistence"] as? Bool==false,auth["serverCourseDataPersistence"] as? Bool==false,
+                  integer(auth["providerRequests"])==0,integer(auth["paidRequestsAuthorized"])==0,
+                  let sequence=integer(auth["sequence"]),sequence>afterSequence,let generation=integer(auth["pairGeneration"]),generation>0,
+                  let pairRevision=integer(auth["pairRevision"]),pairRevision>=afterPairRevision,
+                  let round=auth["roundId"] as? String,!round.isEmpty,let roundRevision=integer(auth["roundRevision"]),roundRevision>=afterRoundRevision,
+                  let phone=auth["phoneInstallationScope"] as? String,!phone.isEmpty,let certHash=auth["phoneCertificateSHA256"] as? String,
+                  certHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+                  let sourceExpiry=integer(auth["sourceExpiresAt"]),let accessExpiry=integer(auth["sourceAccessValidUntil"]),
+                  let pairExpiry=integer(auth["pairValidUntil"]),let roundExpiry=integer(auth["roundValidUntil"]),let entitlementExpiry=integer(auth["entitlementAccessUntil"]),
+                  let issued=integer(auth["issuedAt"]),issued<=now+5_000,let expiry=integer(auth["expiresAt"]),
+                  expiry==min(sourceExpiry,accessExpiry,pairExpiry,roundExpiry,entitlementExpiry),expiry>now,
+                  integer(auth["sourceFetchedAt"]).map({$0<=issued})==true,sourceExpiry>now,accessExpiry>now,pairExpiry>now,roundExpiry>now,entitlementExpiry>now,
+                  integer(auth["entitlementRevision"]).map({$0>0})==true,integer(auth["providerUpdateRevision"]) != nil,
+                  (auth["roundId"] as? String)?.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
+                  (auth["phoneInstallationScope"] as? String)?.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
+                  let accessSHA=auth["sourceAccessSHA256"] as? String,accessSHA.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+                  let signer=auth["sourceAccessSignerKeyId"] as? String,signer.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+                  ["sourcePermissionSHA256","sourceAcquisitionSHA256","sourceNormalizedSHA256"].allSatisfy({(auth[$0] as? String)?.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil}),
+                  !seen.contains(sha(authBytes)) else{return nil}
+            let leaf=try trustedPhoneCertificate(certDER,ca:ca,expectedSHA:certHash,now:Date(timeIntervalSince1970:Double(now)/1000))
+            let (_,proof)=try signaturePayload(proofEnvelope,certificate:leaf,maximum:8_192)
+            guard exact(proof,proofKeys),proof["schemaVersion"] as? String=="soulgolf.scorecard-watch.cache-proof.v3",
+                  proof["canonicalization"] as? String=="sorted-keys-utf8-v1",proof["purpose"] as? String=="soulgolf.scorecard-watch.authorization.v3",
+                  (proof["challengeId"] as? String)?.range(of:"^[A-Za-z0-9_-]{24}$",options:.regularExpression) != nil,
+                  (proof["challengeNonceSHA256"] as? String)?.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+                  (proof["challengePayloadSHA256"] as? String)?.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+                  let proofBytes=Data(base64Encoded:proofEnvelope["payloadBase64"] as? String ?? ""),
+                  let canonical=try? canonicalJSON(proof),canonical==proofBytes,
+                  proof["memberScope"] as? String==ownerMember,proof["phoneInstallationScope"] as? String==phone,
+                  proof["phoneCertificateSHA256"] as? String==certHash,proof["watchInstallationScope"] as? String==watchScope,
+                  proof["pairingBindingSHA256"] as? String==pairingBinding,proof["roundId"] as? String==round,
+                  proof["courseId"] as? String==courseId,proof["teeId"] as? String==teeId,integer(proof["roundRevision"])==roundRevision,
+                  integer(proof["sequence"])==sequence,integer(proof["holeCount"])==18,proof["holesSnapshotSHA256"] as? String==digest,
+                  proof["watchPersistence"] as? Bool==false,proof["serverCourseDataPersistence"] as? Bool==false,
+                  integer(proof["providerRequests"])==0,integer(proof["paidRequestsAuthorized"])==0,
+                  integer(proof["expiresAt"])==expiry,integer(proof["issuedAt"]).map({$0<=now && $0<=(integer(auth["issuedAt"]) ?? -1)})==true else{return nil}
+            let pairedFacts=["pairGeneration","pairRevision","sourcePermissionSHA256","sourceAcquisitionSHA256","sourceNormalizedSHA256","sourceFetchedAt","sourceExpiresAt","sourceAccessValidUntil","sourceAccessSchemaVersion","sourceAccessSHA256","sourceAccessSignerKeyId","providerId","entitlementRevision","providerUpdateRevision","pairValidUntil","roundValidUntil","entitlementAccessUntil"]
+            guard pairedFacts.allSatisfy({sameJSON(proof[$0],auth[$0])}) else{return nil}
+            let modelHoles=holes.compactMap{h->GolfLicensedScorecardV2.RoundHole? in
+                guard let id=canonicalID(h["id"] as Any),let n=integer(h["number"]),let par=integer(h["par"]),
+                      let distance=h["scorecardDistance"] as? NSNumber,let unit=h["distanceUnit"] as? String else{return nil}
+                return .init(id:id,number:Int(n),par:Int(par),scorecardDistance:distance.doubleValue,distanceUnit:unit)
+            }
+            guard modelHoles.count==18,let first=modelHoles.first,let issuedNumber=integer(auth["issuedAt"]),let seq=integer(auth["sequence"]),
+                  let pairUntil=integer(auth["pairValidUntil"]),let roundUntil=integer(auth["roundValidUntil"]),let entitlementUntil=integer(auth["entitlementAccessUntil"]),
+                  let fetched=integer(auth["sourceFetchedAt"]),let sourceExp=integer(auth["sourceExpiresAt"]),let accessExp=integer(auth["sourceAccessValidUntil"]) else{return nil}
+            return GolfLicensedScorecardV2.Snapshot(digest:sha(authBytes),memberScope:ownerMember,phoneInstallationScope:phone,
+                watchInstallationScope:watchScope,pairingBindingSHA256:pairingBinding,roundId:round,pairGeneration:generation,pairRevision:pairRevision,
+                roundRevision:roundRevision,sequence:seq,courseId:courseId,courseName:"Stony Ford Golf Course",teeId:teeId,teeName:"Selected Tee",
+                holeId:first.id,distanceUnit:first.distanceUnit,holeNumber:1,par:first.par,scorecardDistance:first.scorecardDistance,
+                sourceFetchedAt:fetched,sourceExpiresAt:sourceExp,accessValidUntil:accessExp,pairValidUntil:pairUntil,
+                roundValidUntil:roundUntil,entitlementAccessUntil:entitlementUntil,issuedAt:issuedNumber,expiresAt:expiry,holes:modelHoles,
+                providerName:"Golf Intelligence Data",disclosure:"Authorized cached scorecard · not live GPS")
+        } catch { return nil }
+    }
+}
+
 /// Separate volatile V2 scorecard snapshot. It accepts synthetic data only until
 /// Session 5 supplies and activates the signed, recipient-bound provider grant.
 struct GolfScorecardV2Snapshot: Equatable {

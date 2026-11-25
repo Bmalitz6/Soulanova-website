@@ -26,14 +26,17 @@ test('owner-field Release permits only the existing signed STRACKA bridge and Pr
 });
 
 // Published receipt/Watch seam and archived outline renderer; normal member presentation now uses satellite search.
-test('host reports a missing signed receipt and sends only after the receipt matches the active phone round',()=>{
+test('host reports a missing signed receipt and sends through V3 only after the active round and selection match',()=>{
  const source=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
- assert.match(source,/group\.sourceClass==='STRACKA_INTERNAL'&&!sameActiveSelection\)return\{accepted:false,reason:'round-not-active'\}/);
+ assert.match(source,/!active\|\|active\.publicId!=='2XS4FGGP'\|\|String\(active\.courseId\)!==String\(courseId\)\|\|String\(active\.teeId\)!==String\(teeId\)/);
+ assert.match(source,/active\.serverReady\|\|typeof roundRevision!=='number'\|\|!Number\.isSafeInteger\(roundRevision\)/);
+ assert.match(source,/runDirectCacheWatchV3\(\{memberId,accessToken:session\.access_token,roundId:active\.roundId,roundRevision,courseId,teeId,holesSnapshotSHA256:snapshot\.holesSnapshotSHA256/);
+ assert.match(source,/EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'\)return\{accepted:false,reason:'direct-cache-v3-disabled'\}/);
  assert.match(source,/if\(!receipt\)\{report\(identity\.publicId==='2XS4FGGP'\?'Round saved on iPhone\. Stony Ford has no signed Watch packet in this session; no background delivery is queued\./);
  assert.match(source,/identity\.publicId!==receipt\.group\.publicId\|\|String\(identity\.courseId\)!==String\(receipt\.selection\.courseId\)\|\|String\(identity\.teeId\)!==String\(receipt\.selection\.teeId\)/);
  assert.match(source,/send\(receipt\.group,identity\.hole,identity\.courseId,identity\.teeId/);
  assert.match(source,/\['development','courses','rounds'\]\.includes\(runtime\.nav\.getSnapshot\(\)\.view\)/);
- assert.match(source,/sendPermittedDerivedWatchHole\(\{memberId,accessToken:session\.access_token,group,courseId,teeId,hole,roundId,isCurrent/);
+ assert.doesNotMatch(source,/sendPermittedDerivedWatchHole\(\{memberId,accessToken:session\.access_token,group,courseId,teeId,hole,roundId,isCurrent/);
 });
 
 test('per-hole coverage labels inspect all recognized feature types and missing geometry in RAM only',()=>{

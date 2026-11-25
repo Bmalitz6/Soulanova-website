@@ -53,6 +53,13 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private var licensedScorecardV2PairGeneration: Int64?
     private var licensedScorecardV2PairRevision: Int64 = 0
     private var licensedScorecardV2RoundRevisions: [String: Int64] = [:]
+    // V3 replay state is metadata only and remains volatile with the in-memory
+    // authorized course snapshot.
+    private var directCacheWatchV3Sequence: Int64 = 0
+    private var directCacheWatchV3PairRevision: Int64 = 0
+    private var directCacheWatchV3PairGeneration: Int64?
+    private var directCacheWatchV3RoundRevisions: [String:Int64] = [:]
+    private var directCacheWatchV3Seen = Set<String>()
     private var foregroundRetryTask: Task<Void, Never>?
 
     private func positiveRevision(_ raw: Any?) -> Int64? {
@@ -77,6 +84,63 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private func clearLicensedScorecardV2(_ status: String) {
         licensedScorecardV2Expiry?.cancel(); licensedScorecardV2Expiry = nil
         licensedScorecardV2 = nil; licensedScorecardV2Status = status
+    }
+
+    private func receiveDirectCacheWatchV3(_ message:[String:Any],session:WCSession)->[String:Any] {
+        let enabled=Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String == "YES"
+        guard enabled,session === WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,
+              let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
+              let watchScope=SoulGolfWatchInstallation.existingScope(),
+              let pairing=SoulGolfWatchInstallation.pairingBindingSHA256(watchInstallationScope:watchScope),
+              let caText=Bundle.main.object(forInfoDictionaryKey:"SoulGolfScorecardWatchV2CADERBase64") as? String,
+              let caDER=Data(base64Encoded:caText),caDER.base64EncodedString()==caText,
+              let caSHA=Bundle.main.object(forInfoDictionaryKey:"SoulGolfScorecardWatchV2CASHA256") as? String,
+              caSHA.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else {
+            clearLicensedScorecardV2(enabled ? "Paired Watch identity or pinned Development CA is unavailable; no course data accepted." : "Direct-cache Watch V3 is disabled in this build.")
+            return ["accepted":false,"reason":enabled ? "direct-v3-watch-identity-or-pinned-ca-unavailable":"direct-v3-disabled"]
+        }
+        let now=Int64(Date().timeIntervalSince1970*1000)
+        var proposalRound:String?
+        if let proposal=(message["signedAuthorization"] as? [String:Any])?["payloadBase64"] as? String,
+           let proposalBytes=Data(base64Encoded:proposal),
+           let proposalObject=try? JSONSerialization.jsonObject(with:proposalBytes) as? [String:Any] {
+            proposalRound=proposalObject["roundId"] as? String
+        }
+        guard let proposalRound else {
+            clearLicensedScorecardV2("Direct-cache V3 authorization envelope is malformed.")
+            return ["accepted":false,"reason":"direct-v3-authorization-envelope-invalid"]
+        }
+        guard let value=GolfDirectCacheWatchV3.decode(message,caDER:caDER,caSHA256:caSHA,ownerMember:owner,
+              watchScope:watchScope,pairingBinding:pairing,now:now,afterSequence:directCacheWatchV3Sequence,
+              afterPairRevision:directCacheWatchV3PairRevision,
+              afterRoundRevision:directCacheWatchV3RoundRevisions[proposalRound] ?? 0,
+              seen:directCacheWatchV3Seen) else {
+            clearLicensedScorecardV2("Direct-cache V3 packet failed signature, device binding, source, sequence, digest or expiry validation.")
+            return ["accepted":false,"reason":"direct-v3-packet-invalid"]
+        }
+        if let generation=directCacheWatchV3PairGeneration,generation != value.pairGeneration {
+            clearLicensedScorecardV2("Watch pairing generation changed; direct-cache data rejected.")
+            return ["accepted":false,"reason":"direct-v3-pair-generation-changed"]
+        }
+        if let active=licensedScorecardV2,active.memberScope != value.memberScope {
+            clearLicensedScorecardV2("Account changed; previous temporary course facts cleared.")
+            return ["accepted":false,"reason":"direct-v3-member-changed"]
+        }
+        clearLicensedScorecardV2("Authorized Stony Ford scorecard · temporary on Watch · not live GPS.")
+        licensedScorecardV2=value
+        directCacheWatchV3Sequence=value.sequence
+        directCacheWatchV3PairGeneration=value.pairGeneration
+        directCacheWatchV3PairRevision=value.pairRevision
+        directCacheWatchV3RoundRevisions[value.roundId]=value.roundRevision
+        directCacheWatchV3Seen.insert(value.digest)
+        if directCacheWatchV3Seen.count>64,let first=directCacheWatchV3Seen.first{directCacheWatchV3Seen.remove(first)}
+        let validUntil=min(value.expiresAt,value.sourceExpiresAt,value.accessValidUntil,value.pairValidUntil,value.roundValidUntil,value.entitlementAccessUntil)
+        licensedScorecardV2Expiry=Task{@MainActor [weak self] in
+            try? await Task.sleep(nanoseconds:UInt64(max(0,Double(validUntil-Int64(Date().timeIntervalSince1970*1000)))*1_000_000))
+            guard !Task.isCancelled,let self,self.licensedScorecardV2?.digest==value.digest else{return}
+            self.clearLicensedScorecardV2("Authorized Stony Ford scorecard expired; temporary course facts cleared.")
+        }
+        return ["accepted":true,"deliveryMode":"direct-cache-v3-volatile","sequence":value.sequence,"holes":value.holes.count]
     }
 
     /// Dedicated signed V2 receiver. Licensed fields are held in RAM only.
@@ -740,6 +804,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         if message["type"] as? String == "soulgolf.watch.scorecard.v2" {
             Task { @MainActor in replyHandler(self.receiveScorecardV2(message, session: session)) }; return
+        }
+        if message["type"] as? String == "soulgolf.watch.scorecard.v3" {
+            Task { @MainActor in replyHandler(self.receiveDirectCacheWatchV3(message,session:session)) }; return
         }
         if message["type"] as? String == "soulgolf-derived-watch-prepare-v1" {
             guard let answer=derivedGolf.prepare(message:message,session:session) else { replyHandler(["accepted":false,"reason":"watch-not-ready"]); return }

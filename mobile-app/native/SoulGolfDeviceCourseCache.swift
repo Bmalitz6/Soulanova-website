@@ -342,7 +342,10 @@ final class SoulGolfDeviceCourseCache {
   var values = URLResourceValues(); values.isExcludedFromBackup = true; try file.setResourceValues(values)
  }
  struct Selection: Codable { let courseIdJSON: String?; let teeIdJSON: String?; let holeNumber: Int; var frontTeeIdJSON: String? = nil; var backTeeIdJSON: String? = nil }
- struct Read { let signedPermission: Signed; let signedAcquisition: Signed; let normalized: Data; let record: Record; let permissionSHA256: String; let accessValidUntil: Int64; let selection: Selection? }
+ /// `signedAccessDecision` is populated only for the V2 cloud-access path and
+ /// is the original signedDecision envelope retained in Keychain. It is never
+ /// reconstructed from decoded fields or relabelled as a V1 access proof.
+ struct Read { let signedPermission: Signed; let signedAcquisition: Signed; let signedAccessDecision: Signed?; let signedAccessSignerKeyId: String?; let normalized: Data; let record: Record; let permissionSHA256: String; let accessValidUntil: Int64; let selection: Selection? }
  func restore(publicId: String, access: Signed) throws -> Read? {
   mutex.lock(); defer { mutex.unlock() }
   guard !locked else { throw Failure.closed }
@@ -361,7 +364,7 @@ final class SoulGolfDeviceCourseCache {
    r.expiresAt == r.fetchedAt + Self.year, r.normalizedSHA256 == Self.hash(stored.normalized), stored.normalized.count <= 16_777_216 else { throw Failure.closed }
   guard now < r.expiresAt, r.providerUpdateSequence == s.minimumUpdateSequence else { try removeFile(publicId); throw Failure.expired }
   let proof = try verify(access, Access.self)
-  return Read(signedPermission: stored.permission, signedAcquisition: stored.acquisition, normalized: stored.normalized, record: r, permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: proof.validUntil, selection: try preferences(publicId, normalized: stored.normalized))
+  return Read(signedPermission: stored.permission, signedAcquisition: stored.acquisition, signedAccessDecision: nil, signedAccessSignerKeyId: nil, normalized: stored.normalized, record: r, permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: proof.validUntil, selection: try preferences(publicId, normalized: stored.normalized))
  }
  // Cloud V2 decisions are separately signed by the Development function key. They
  // authorize reads of an existing encrypted record only; they never rewrite its
@@ -437,7 +440,7 @@ final class SoulGolfDeviceCourseCache {
    decision.providerUpdateSequence==stored.record.providerUpdateSequence,decision.normalizedSHA256==stored.record.normalizedSHA256,
    let validUntil = decision.validUntil, validUntil > currentTime(),validUntil<=decision.courseExpiresAt,
    validUntil-decision.checkedAt<=2_592_000_000 else { throw Failure.suspended }
-  return Read(signedPermission: stored.permission, signedAcquisition: stored.acquisition, normalized: stored.normalized, record: stored.record,
+  return Read(signedPermission: stored.permission, signedAcquisition: stored.acquisition, signedAccessDecision: proof, signedAccessSignerKeyId: decision.signerKeyId, normalized: stored.normalized, record: stored.record,
    permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: validUntil,
    selection: try preferences(publicId, normalized: stored.normalized))
  }

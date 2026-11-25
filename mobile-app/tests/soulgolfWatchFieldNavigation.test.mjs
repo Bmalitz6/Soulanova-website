@@ -49,8 +49,12 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   assert.match(ownerBuild, /CURRENT_PROJECT_VERSION=\$\{OWNER_FIELD_BUILD_NUMBER\}/);
   assert.match(appInfo, /<key>SoulGolfDerivedWatchEnabled<\/key>\s*<string>\$\(SOULGOLF_DERIVED_WATCH_ENABLED\)<\/string>/);
   assert.match(appInfo, /<key>SoulGolfNativeIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);
-  assert.match(phoneHost, /group\.sourceClass==='STRACKA_INTERNAL'&&!sameActiveSelection\)return\{accepted:false,reason:'round-not-active'\}/,
-    'provider course transfer is blocked until the selected member-bound phone scoring round exists');
+  assert.match(phoneHost, /active\.serverReady\|\|typeof roundRevision!=='number'\|\|!Number\.isSafeInteger\(roundRevision\)/,
+    'real Stony Ford delivery requires a persisted, account-synced member round and revision');
+  assert.match(phoneHost, /EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'\)return\{accepted:false,reason:'direct-cache-v3-disabled'\}/,
+    'real direct-cache transfer remains disabled until explicitly enabled for an approved Development runtime');
+  assert.match(phoneHost, /runDirectCacheWatchV3\(\{memberId,accessToken:session\.access_token,roundId:active\.roundId,roundRevision/,
+    'the active Stony Ford round enters the signed V3 direct-cache coordinator');
   assert.match(phoneHost, /if\(!receipt\)[\s\S]{0,300}Stony Ford has no signed Watch packet in this session; no background delivery is queued/,
     'a phone round without a matching signed course receipt reports that Watch delivery did not occur');
   assert.match(phoneHost, /send\(receipt\.group,identity\.hole,identity\.courseId,identity\.teeId/,
