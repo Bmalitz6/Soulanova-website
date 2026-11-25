@@ -1,7 +1,7 @@
 # Session 1 — SoulFuel scanner and diary handoff
 
-**Branch:** `codex/session1-soulfuel-premium-2026-11-19`  
-**Worktree:** `/Users/bob/Documents/Soulanova/Soulanova-SoulFuel-Premium-Mobile-2026-11-19`  
+**Branch:** `codex/session1-soulfuel-premium-2026-11-19`
+**Worktree:** `/Users/bob/Documents/Soulanova/Soulanova-SoulFuel-Premium-Mobile-2026-11-19`
 **Baseline:** `81813e7a4182caa2ea7e4338e2b76a1f16ffac29`
 
 ## Mobile implementation
