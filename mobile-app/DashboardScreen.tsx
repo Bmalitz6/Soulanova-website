@@ -17,6 +17,9 @@ import {APPROVED_PROGRAMS} from './programLineup';
 import {defaultDashboardPreferences,loadDashboardPreferences,saveDashboardPreferences,type DashboardPreferences} from './dashboardPreferences';
 import {nutritionTotalsForDay,localDiaryDay,memberScopedValue,memberMeasurementsKey,normalizeLocalMeasurements,calculateBmi,displayWeight,displayHeight,emptyLocalMeasurements,type LocalMeasurements,type NutritionTotals} from './dashboardNutrition';
 import {soulFuelDiaryStorageKey} from './foodScoreDiary';
+import {GOAL_PROFILE_KEY_PREFIX,loadMemberNutritionGoals,memberStorageKey,type MemberNutritionGoals} from './foodDiaryUiCore';
+import {TodaysNutritionSummary} from './soulfuel/TodaysNutritionSummary';
+import {loadNutritionSummaryVisible,saveNutritionSummaryVisible} from './soulfuel/nutritionSummaryPreference';
 import {supabase} from './supabase';
 import {
   activityDateKey, buildSevenDayTrend, safeGoal, programProgress, combineMemberWorkoutHistory, combineMemberSoulWalkHistory,
@@ -39,6 +42,10 @@ function formatDate(value:string|Date){
 }
 function formatDuration(value:number|null|undefined){
   return typeof value==='number'&&Number.isFinite(value)&&value>=0?Math.round(value)+' min':'Duration unavailable';
+}
+function nutritionGoalLabel(goal:string|undefined){
+  const labels:Record<string,string>={lose_weight:'Lose weight',maintain:'Maintain weight',build_muscle:'Build muscle',custom:'Custom'};
+  return labels[goal??'']??'Personal target';
 }
 function TrendChart({trend,provider}:{trend:ReturnType<typeof buildSevenDayTrend>;provider:string}){
   const known=trend.days.flatMap(day=>day.exerciseMinutes===null?[]:[day.exerciseMinutes]);
@@ -64,7 +71,7 @@ function TrendChart({trend,provider}:{trend:ReturnType<typeof buildSevenDayTrend
   </View>;
 }
 
-export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,userId,email,focusProgress=false}:{onBack:()=>void;onOpenAccount:()=>void;onOpenProgram:(program:string)=>void;userId:string|null;email:string|null;focusProgress?:boolean}){
+export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOpenSoulFuel,userId,email,focusProgress=false}:{onBack:()=>void;onOpenAccount:()=>void;onOpenProgram:(program:string)=>void;onOpenSoulFuel:()=>void;userId:string|null;email:string|null;focusProgress?:boolean}){
   const [workouts,setWorkouts]=useState<WorkoutRow[]>([]);
   const [walks,setWalks]=useState<WalkRow[]>([]);
   const [workoutState,setWorkoutState]=useState<LoadState>(userId?'loading':'signed-out');
@@ -75,6 +82,11 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
   const [nutrition,setNutrition]=useState<NutritionTotals|null>(null);
   const [diaryReadAt,setDiaryReadAt]=useState<string|null>(null);
   const [nutritionOwner,setNutritionOwner]=useState<string|null>(null);
+  const [nutritionGoals,setNutritionGoals]=useState<MemberNutritionGoals|null>(null);
+  const [nutritionGoalsOwner,setNutritionGoalsOwner]=useState<string|null>(null);
+  const [nutritionGoalProfile,setNutritionGoalProfile]=useState<{goal?:string}|null>(null);
+  const [nutritionSummaryVisible,setNutritionSummaryVisible]=useState(true);
+  const [nutritionPreferenceOwner,setNutritionPreferenceOwner]=useState<string|null>(null);
   const [localMeasurements,setLocalMeasurements]=useState<LocalMeasurements>(emptyLocalMeasurements);
   const [measurementsOwner,setMeasurementsOwner]=useState<string|null>(null);
   const [measurementEditor,setMeasurementEditor]=useState(false);
@@ -145,9 +157,15 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
     void Promise.all([
       AsyncStorage.getItem(soulFuelDiaryStorageKey(userId)),
       AsyncStorage.getItem(memberMeasurementsKey(userId)),
-    ]).then(([diaryRaw,measurementsRaw])=>{
+      loadMemberNutritionGoals(AsyncStorage,userId),
+      AsyncStorage.getItem(memberStorageKey(GOAL_PROFILE_KEY_PREFIX,userId)),
+      loadNutritionSummaryVisible(AsyncStorage,userId),
+    ]).then(([diaryRaw,measurementsRaw,savedNutritionGoals,profileRaw,summaryVisible])=>{
       if(!active)return;
       setNutritionOwner(userId);setMeasurementsOwner(userId);
+      setNutritionGoalsOwner(userId);setNutritionGoals(savedNutritionGoals);
+      try{setNutritionGoalProfile(profileRaw?JSON.parse(profileRaw):null)}catch{setNutritionGoalProfile(null)}
+      setNutritionPreferenceOwner(userId);setNutritionSummaryVisible(summaryVisible);
       try{const entries=diaryRaw?JSON.parse(diaryRaw):[];if(Array.isArray(entries)){setNutrition(nutritionTotalsForDay(entries,localDiaryDay(new Date())));setDiaryReadAt(new Date().toISOString())}else setNutrition(null)}catch{setNutrition(null)}
       try{setLocalMeasurements(normalizeLocalMeasurements(measurementsRaw?JSON.parse(measurementsRaw):null))}catch{setLocalMeasurements(emptyLocalMeasurements())}
     }).catch(()=>{if(active){setNutritionOwner(userId);setMeasurementsOwner(userId);setNutrition(null);setDiaryReadAt(null);setLocalMeasurements(emptyLocalMeasurements());setMeasurementMessage('On-device wellness data could not be loaded. Existing data was left unchanged.')}});
@@ -167,6 +185,9 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
   const todaySummary=healthSummaries.find(summary=>activityDateKey(summary.date)===todayKey)??null;
   const fresh=health.data.dayKey===todayKey;
   const memberNutrition=memberScopedValue(nutrition,nutritionOwner,userId);
+  const memberNutritionGoals=memberScopedValue(nutritionGoals,nutritionGoalsOwner,userId);
+  const memberNutritionProfile=memberScopedValue(nutritionGoalProfile,nutritionGoalsOwner,userId);
+  const memberNutritionSummaryVisible=memberScopedValue(nutritionSummaryVisible,nutritionPreferenceOwner,userId)??true;
   const memberDiaryReadAt=memberScopedValue(diaryReadAt,nutritionOwner,userId);
   const memberMeasurements=memberScopedValue(localMeasurements,measurementsOwner,userId)??emptyLocalMeasurements();
   const snapshot=activityRingReadings(todayKey,health.data);
@@ -177,6 +198,12 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
     if(!userId||!goalsReady)throw Error('Sign in and wait for preferences to load.');
     const saved=await saveDashboardPreferences(AsyncStorage,userId,next);
     setPreferences(saved);
+  };
+  const toggleNutritionSummary=async()=>{
+    if(!userId||nutritionPreferenceOwner!==userId)throw Error('Sign in and wait for your nutrition preferences to load.');
+    const next=!nutritionSummaryVisible;
+    await saveNutritionSummaryVisible(AsyncStorage,userId,next);
+    setNutritionSummaryVisible(next);setNutritionPreferenceOwner(userId);
   };
   const saveMeasurements=async()=>{
     if(!userId){setMeasurementMessage('Sign in to save measurements separately to this device for your member account.');return}
@@ -288,6 +315,19 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
         </View>}
       </View>}
 
+      {userId&&nutritionPreferenceOwner===userId&&<TodaysNutritionSummary
+        caloriesLogged={memberNutrition?memberNutrition.calories:memberDiaryReadAt?0:null}
+        calorieGoal={memberNutritionGoals?.calories??null}
+        proteinLogged={memberNutrition?memberNutrition.protein:memberDiaryReadAt?0:null}
+        proteinGoal={memberNutritionGoals?.protein??null}
+        selectedGoalLabel={memberNutritionGoals&&(memberNutritionGoals.calories||memberNutritionGoals.protein)
+          ?`Saved active goal · ${nutritionGoalLabel(memberNutritionProfile?.goal)}`
+          :'No saved active goal'}
+        visible={memberNutritionSummaryVisible}
+        onToggleVisibility={()=>void toggleNutritionSummary().catch(()=>setMeasurementMessage('Nutrition card preference could not be saved.'))}
+        onOpenSoulFuel={onOpenSoulFuel}
+      />}
+
       <View style={styles.metricGrid}>
         {preferences.order.filter(id=>!preferences.hidden.includes(id)).map(id=>{
           const metric=metrics.find(item=>item.id===id);if(!metric)return null;
@@ -364,7 +404,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,user
       {Platform.OS==='android'&&<HealthConnectWorkoutHistory key={userId||'signed-out'} memberId={userId}/>}
       <Text style={styles.footerNote}>Health measurements come from {healthProvider} on this {Platform.OS==='ios'?'iPhone':'device'}. Program progress uses your saved Soulanova history. Unavailable measurements are never estimated.</Text>
     </ScrollView>
-    {settingsOpen&&<DashboardSettings preferences={preferences} goals={preferences.goals} onClose={()=>setSettingsOpen(false)} onSave={persistPreferences}/>}
+    {settingsOpen&&<DashboardSettings preferences={preferences} goals={preferences.goals} nutritionSummaryVisible={memberNutritionSummaryVisible} onToggleNutritionSummary={toggleNutritionSummary} onClose={()=>setSettingsOpen(false)} onSave={persistPreferences}/>}
   </SafeAreaView>;
 }
 

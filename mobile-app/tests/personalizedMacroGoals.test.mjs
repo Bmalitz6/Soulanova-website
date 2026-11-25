@@ -107,12 +107,14 @@ test('legacy manual goal validation accepts ordinary whole-gram rounding, still 
 
 test('member UI keeps old DRI release gate separate and only persists after explicit apply', () => {
   const screen = readFileSync(new URL('../SoulFuelScreen.tsx', import.meta.url), 'utf8');
+  const core = readFileSync(new URL('../foodDiaryUiCore.ts', import.meta.url), 'utf8');
   const planner = readFileSync(new URL('../soulfuel/PersonalizedGoalsPlanner.tsx', import.meta.url), 'utf8');
-  assert.match(screen, /soulanova-soulfuel-goal-profile-v1:/);
+  assert.match(core, /soulanova-soulfuel-goal-profile-v1:/);
+  assert.match(screen, /GOAL_PROFILE_KEY_PREFIX/);
   assert.match(screen, /Replace current goals\?/);
   assert.match(screen, /memberStorageKey\(GOALS_KEY_PREFIX,owner\)/);
   assert.match(screen, /memberStorageKey\(GOAL_PROFILE_KEY_PREFIX,owner\)/);
-  assert.match(planner, /Why these numbers\?/);
-  assert.match(planner, /Use these daily goals/);
+  assert.match(planner, /Calculation assumptions/);
+  assert.match(planner, /Use Recommended Goals|Save Recommended Goals/);
   assert.match(planner, /accessibilityRole="checkbox"/);
 });

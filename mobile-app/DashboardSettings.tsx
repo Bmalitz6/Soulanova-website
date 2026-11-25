@@ -4,8 +4,8 @@ import {Modal,SafeAreaView,ScrollView,StyleSheet,Switch,Text,TextInput,Touchable
 import {HEALTH_CARDS,GOAL_LIMITS,defaultDashboardPreferences,moveDashboardCard,type DashboardPreferences,type DashboardGoalKey} from './dashboardPreferences';
 import {safeGoal} from './dashboardActivity';
 
-type Props={preferences:DashboardPreferences;goals:Partial<Record<DashboardGoalKey,number>>;onClose:()=>void;onSave:(next:DashboardPreferences)=>Promise<void>};
-export default function DashboardSettings({preferences,goals,onClose,onSave}:Props){
+type Props={preferences:DashboardPreferences;goals:Partial<Record<DashboardGoalKey,number>>;nutritionSummaryVisible:boolean;onToggleNutritionSummary:()=>Promise<void>;onClose:()=>void;onSave:(next:DashboardPreferences)=>Promise<void>};
+export default function DashboardSettings({preferences,goals,nutritionSummaryVisible,onToggleNutritionSummary,onClose,onSave}:Props){
  const [draft,setDraft]=useState(preferences);
  const [goalDraft,setGoalDraft]=useState(()=>Object.fromEntries(Object.entries(goals).map(([key,value])=>[key,value==null?'':String(value)])));
  const [resetGoals,setResetGoals]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
@@ -26,6 +26,7 @@ export default function DashboardSettings({preferences,goals,onClose,onSave}:Pro
    <View style={styles.row}><Text accessibilityRole="header" style={styles.title}>Dashboard Settings</Text><TouchableOpacity accessibilityRole="button" onPress={onClose} disabled={busy} style={styles.control}><Text style={styles.action}>Cancel</Text></TouchableOpacity></View>
    <Text style={styles.note}>Choose cards, units and optional goals. Preferences stay on this device for your member account. Hiding a card never deletes source records or changes permissions.</Text>
    <View style={styles.row}><Text style={styles.label}>Activity rings</Text><Switch accessibilityLabel="Show activity rings" value={draft.rings} disabled={busy} onValueChange={rings=>setDraft(previous=>({...previous,rings}))}/></View>
+   <View style={styles.row}><View style={styles.flex}><Text style={styles.label}>Today&apos;s Nutrition card</Text><Text style={styles.note}>Uses this member&apos;s saved SoulFuel goal and today&apos;s diary entries.</Text></View><Switch accessibilityLabel="Show Today’s Nutrition card" value={nutritionSummaryVisible} disabled={busy} onValueChange={()=>void onToggleNutritionSummary().catch(()=>setMessage('Could not save this member’s nutrition-card preference.'))}/></View>
    <Text style={styles.heading}>Units</Text><View style={styles.unitRow}>{(['us','metric'] as const).map(units=><TouchableOpacity key={units} accessibilityRole="button" accessibilityState={{selected:draft.units===units}} disabled={busy} onPress={()=>setDraft(previous=>({...previous,units}))} style={[styles.unitButton,draft.units===units&&styles.unitSelected]}><Text style={[styles.action,draft.units===units&&styles.unitSelectedText]}>{units==='us'?'U.S. customary':'Metric'}</Text></TouchableOpacity>)}</View>
    <Text style={styles.heading}>Health cards</Text><Text style={styles.note}>Turn on a supported measurement to add it. Use arrows to change its position in the two-column grid. Missing readings stay unavailable.</Text>
    {draft.order.map((id,index)=>{

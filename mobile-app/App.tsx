@@ -204,7 +204,7 @@ export default function App() {
   if (screen === 'chairYoga' && chairYogaOwnerPreview && session?.user.id) {
     return <ChairYogaScreen key={session.user.id} onBack={() => setScreen('yogaSelection')} />;
   }
-  if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
+  if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenSoulFuel={()=>setScreen('fuel')} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
   return frame(
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />

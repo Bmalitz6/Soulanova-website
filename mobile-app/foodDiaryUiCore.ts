@@ -4,6 +4,7 @@ export const FAVORITES_KEY_PREFIX = 'soulanova-soulfuel-favorites-v1:';
 export const SAVED_MEALS_KEY_PREFIX = 'soulanova-soulfuel-saved-meals-v1:';
 export const SAVED_RECIPES_KEY_PREFIX = 'soulanova-soulfuel-saved-recipes-v1:';
 export const GOALS_KEY_PREFIX = 'soulanova-soulfuel-goals-v1:';
+export const GOAL_PROFILE_KEY_PREFIX = 'soulanova-soulfuel-goal-profile-v1:';
 
 export function toggleSavedRecipeId(recipeIds: readonly string[], recipeId: string): string[] {
   if (!recipeId.trim()) throw new Error('Choose a recipe to save.');
@@ -14,6 +15,26 @@ export function toggleSavedRecipeId(recipeIds: readonly string[], recipeId: stri
 export function memberStorageKey(prefix: string, memberId: string | null): string {
   if (!memberId) throw new Error('Sign in to save this to your member account.');
   return `${prefix}${memberId}`;
+}
+
+export type MemberNutritionGoals = Partial<Record<'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'water', number>>;
+type GoalStorage = { getItem: (key: string) => Promise<string | null>; setItem: (key: string, value: string) => Promise<void> };
+export async function loadMemberNutritionGoals(storage: Pick<GoalStorage, 'getItem'>, memberId: string): Promise<MemberNutritionGoals> {
+  const raw = await storage.getItem(memberStorageKey(GOALS_KEY_PREFIX, memberId));
+  if (!raw) return {};
+  try { const parsed = JSON.parse(raw) as MemberNutritionGoals; return validateMemberGoalValues(parsed).valid ? parsed : {}; }
+  catch { return {}; }
+}
+export async function saveMemberNutritionGoals(storage: Pick<GoalStorage, 'setItem'>, memberId: string, goals: MemberNutritionGoals): Promise<void> {
+  const validation = validateMemberGoalValues(goals);
+  if (!validation.valid) throw new Error(validation.message);
+  await storage.setItem(memberStorageKey(GOALS_KEY_PREFIX, memberId), JSON.stringify(goals));
+}
+export function applyRecommendedGoalSet(current: MemberNutritionGoals, recommended: Required<Pick<MemberNutritionGoals, 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber'>>): MemberNutritionGoals {
+  return { ...current, ...recommended };
+}
+export function prefillGoalDraft(targets: Partial<MemberNutritionGoals>): Record<'calories' | 'protein' | 'carbs' | 'fat' | 'fiber', string> {
+  return Object.fromEntries((['calories', 'protein', 'carbs', 'fat', 'fiber'] as const).map(key => [key, targets[key] == null ? '' : String(targets[key])])) as Record<'calories' | 'protein' | 'carbs' | 'fat' | 'fiber', string>;
 }
 
 export type TrackedNutrients = 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'water';
@@ -34,6 +55,22 @@ export function validateMemberEnteredGoals(goals: Partial<Record<TrackedNutrient
     }
   }
   return { valid: true as const };
+}
+
+/** Input validity is independent of 4/4/9 rounding and personal recommendations. */
+export function validateMemberGoalValues(goals: Partial<Record<TrackedNutrients, number>>) {
+  const limits: Record<TrackedNutrients, number> = { calories: 50000, protein: 10000, carbs: 10000, fat: 10000, fiber: 10000, water: 100000 };
+  for (const [key, value] of Object.entries(goals) as [TrackedNutrients, number][]) {
+    if (!['calories', 'protein', 'carbs', 'fat', 'fiber', 'water'].includes(key) || !Number.isFinite(value) || value < 0 || value > limits[key] || (key === 'calories' && value === 0)) {
+      return { valid: false as const, message: 'Enter nonnegative daily targets within the input limits. A calorie target must be greater than zero.' };
+    }
+  }
+  return { valid: true as const };
+}
+
+export function macroEnergyDifference(goals: Partial<Record<TrackedNutrients, number>>) {
+  if (goals.calories === undefined || goals.protein === undefined || goals.carbs === undefined || goals.fat === undefined) return null;
+  return Math.round(goals.protein * 4 + goals.carbs * 4 + goals.fat * 9 - goals.calories);
 }
 
 export function calculateDiaryTotals(entries: readonly LocalDiarySyncEntry[], day: string) {
