@@ -40,3 +40,43 @@ No new archive is claimed here: the V3 client is not connected to native methods
 - Session 3: implement native cache-derived digest/challenge proof with the existing Secure Enclave identity; implement pinned V3 authorization verification; add native direct reachable-only `WCSession.sendMessage`; implement a volatile Watch V3 receiver and connect accepted rows to the existing scoring UI; then run native signature/replay/expiry/reconnection tests and prepare one signed Development archive.
 
 Licensed transfer remains disabled. No app data, pairing, cache, Production, backend, provider allowance or device state was changed.
+
+## Native V3 implementation and clean archive — final checkpoint
+
+Date: 2026-11-25
+
+The implementation-only checkpoint above is superseded by the integrated native work below. The original signed V2 cache records are still required at runtime; no synthetic evidence was promoted as real cache evidence.
+
+### Implementation
+
+- Source commit: `df1f7c893e47c5b2f6b625d701f0fcddcc74d186` (`Implement gated SoulGolf Watch direct-cache V3`).
+- Integrated Session 5 contract `SESSION5_SESSION3_SESSION4_WATCH_DIRECT_CACHE_V3_HTTP_CONTRACT_2026-11-25.md`, Session 5 compatibility commit `35b1c5f8cd58b435972412d5423c8f3ab5a38e6a`, and the finalized Session 4 sequence/context interfaces referenced by Session 5 commit `4b3f6a144e509c89e5b901fec633e138ad637651`.
+- Native V3 validates the already-cached V2 `signedDecision` with the approved V2 signer, retains the exact original V2 permission/acquisition/access envelopes, derives the ordered 18-hole digest from the verified device-local cache, signs the challenge with the existing enrolled Secure Enclave identity, and sends metadata/digests only to the owner-local mTLS issuer. It never posts hole/course rows to the issuer or Supabase.
+- After signed authorization verification, the iPhone sends the authorized 18-hole payload only over reachable `WCSession.sendMessage`. The Watch verifies the pinned Development issuer and phone certificate, certificate DER hash, proof/context bindings, expiry, sequence/replay state and recomputed digest. Accepted course data is volatile in-memory state only.
+- The previous backend course-row relay remains unused. Existing score journals, round flows, pairing, and SoulFuel code were not reset or modified by this change.
+- Both JS and native V3 gates remain **OFF** in the owner-field archive. Licensed V2 transfer also remains **OFF**. This prevents activation before the local issuer and physical source evidence are available.
+
+### Validation and Build 54 candidate
+
+- Full mobile suite, serial run: **1055/1055 passed**. A first parallel run collided in a shared temporary native-test harness; isolated V3 tests and the serial full run passed.
+- Focused native V3 signature/transport tests: **39/39 passed** in the focused suite; standalone signed receiver harness passed. TypeScript, Expo lint and `git diff --check` passed.
+- Clean Release archive built from Git snapshot of exactly `df1f7c893e47c5b2f6b625d701f0fcddcc74d186`; concurrent Daily Inspiration working-tree changes were excluded.
+- Archive: `/private/tmp/Soulanova-OwnerField-SoulGolf-DirectCacheV3-Build54-df1f7c8-clean.xcarchive`.
+- Manifest: `/private/tmp/Soulanova-OwnerField-SoulGolf-DirectCacheV3-Build54-df1f7c8-clean-feature-manifest.json` (SHA-256 `9e8ecc480815bfc1913a8d1bf41197ae7b8571fdf3a89097662e18e51602395e`). Archive Info.plist SHA-256 `c50e8c4621bd4b59a452413f1a27d779bbc5dde0494858f191cf01daffb99ef2`.
+- iPhone `com.soulanova.wellness` / Watch `com.soulanova.wellness.watchkitapp`; both version `1.0.0`, build `54`. Both signatures passed `codesign --verify --deep --strict`, same Apple Development identity/team `3TYC2X852W`; HealthKit and development `get-task-allow` entitlements are present. Embedded Watch receiver commit matches the source commit. Supabase Development configuration postflight passed with values withheld. V3 and licensed Watch feature keys are `NO` in both targets.
+- The earlier archive created from the dirty live worktree, `/private/tmp/Soulanova-OwnerField-SoulGolf-DirectCacheV3-Build54-df1f7c8.xcarchive`, is superseded by the clean-snapshot archive above and should not be installed.
+- Xcode archive succeeded. It emitted existing Swift actor-isolation/concurrency and dependency deprecation/script-phase warnings; no compile or signing failures.
+- No installation, backend deployment/activation, provider request, credit use, data reset, pairing reset, or Production change occurred.
+
+### Actual-cache and physical acceptance blockers
+
+- This run could not read the owner's live encrypted iPhone cache or its retained signed envelopes. The installed app's protected cache and Secure Enclave identity are not available as readable host files, and no V3 bridge was invoked on a device. Therefore the original V2 permission, acquisition and access signatures have **not** been verified against the owner's actual records in this run. Synthetic key fixtures validate code behavior only; they do not stand in for that evidence.
+- The owner-local TLS 8449 V3 route is documented as implemented but disabled unless its private Development configuration is reviewed and enabled. This run did not enable it, change secrets, or deploy anything. No real challenge, signed authorization, Watch message, or physical Stony Ford display has been verified.
+- The clean Build 54 archive is a Development implementation candidate only, not an activated or physically accepted transfer. A separate owner-approved installation is required before device validation; route/config activation requires its own authorization. Once allowed, the native cache snapshot path must validate all three original signed envelopes with their respective pins and report sanitized hashes/stages before challenge issuance.
+
+### Next actions
+
+1. Owner installs the exact clean Build 54 archive only after separate approval, preserving the existing app containers and pairing.
+2. Use the new native V3 snapshot diagnostic on the physical iPhone to confirm all original signed V2 records, pins, member/course/installation binding, expiry and 18-hole digest; export only sanitized verification status/hashes.
+3. Separately review/enable the owner-local Development mTLS route and required Session 4 sequence/context configuration. Keep Production and the obsolete row relay untouched.
+4. Enable V3 only in that specifically designated owner Development configuration after route and cache evidence pass; then perform one physical paired-Watch transfer and verify volatile display and expiry/account invalidation.
