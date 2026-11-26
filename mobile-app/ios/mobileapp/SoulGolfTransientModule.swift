@@ -96,7 +96,21 @@ final class SoulGolfTransientModule: NSObject {
               let token=config["accessToken"] as? String,let round=config["roundId"] as? String,
               let revision=(config["roundRevision"] as? NSNumber)?.int64Value,let course=config["courseId"] as? String,
               let tee=config["teeId"] as? String,let digest=config["holesSnapshotSHA256"] as? String else{reject("GOLF_WATCH_V3_CLOSED","Direct Watch challenge is unavailable.",nil);return}
-        deviceCache.directV3Challenge(member:member,token:token,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_WATCH_V3_CHALLENGE_FAILED","Signed Development challenge was not verified.",nil)}}
+        deviceCache.directV3Challenge(member:member,token:token,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest){result in
+            switch result{
+            case .success(let value): resolve(value)
+            case .failure(let error):
+                if let failure=error as? SoulGolfDirectCacheWatchV3Transport.Failure {
+                    switch failure {
+                    case .serviceUnavailable: reject("GOLF_WATCH_V3_SERVICE_UNAVAILABLE","Development course authorization is temporarily unavailable. Your iPhone course and round remain saved; try again later.",nil)
+                    case .authenticationRequired: reject("GOLF_WATCH_V3_AUTH_REQUIRED","Sign in to the enrolled account before starting Watch authorization.",nil)
+                    case .sourceExpired: reject("GOLF_WATCH_V3_SOURCE_EXPIRED","Stony Ford authorization has expired. Refresh it through the approved course access flow before sending to Watch.",nil)
+                    case .sourceRejected: reject("GOLF_WATCH_V3_SOURCE_REJECTED","Stony Ford source evidence could not be verified. No course data was sent.",nil)
+                    case .closed: reject("GOLF_WATCH_V3_CHALLENGE_FAILED","Signed Development challenge was not verified.",nil)
+                    }
+                } else { reject("GOLF_WATCH_V3_CHALLENGE_FAILED","Signed Development challenge was not verified.",nil) }
+            }
+        }
     }
     @objc func deviceCacheVerifyWatchV3Challenge(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,

@@ -15,3 +15,26 @@ test('V3 authorization rejects tampering, unknown keys, wrong recipient and stal
 test('V3 auth parser checks envelope encoding but leaves cryptographic verification to native pin validation',()=>{const m=load();assert.equal(m.inspectDirectCacheV3Authorization({...signed(payload()),signatureBase64:'!'},context,now),false);assert.equal(m.inspectDirectCacheV3Authorization({algorithm:'ECDSA-SHA256',payloadBase64:'%%%bad',signatureBase64:'AA=='},context,now),false);assert.equal(m.inspectDirectCacheV3Authorization(signed(payload()),context,now),true);});
 test('V3 orchestration defaults off and never calls authorization or sender without native V3 issuer methods',async()=>{const m=load();const result=await m.runDirectCacheWatchV3({memberId:'member-a',accessToken:'fixture',roundId:'round-a',roundRevision:0,courseId:'course-a',teeId:'tee-white',holesSnapshotSHA256:hash('3'),currentMember:()=> 'member-a',currentRound:()=> 'round-a',currentSelection:()=>true},{native:{},verifyChallenge:async()=>true});assert.equal(result.accepted,false);assert.ok(['feature-gate','native-v3-issuer'].includes(result.stage));});
 test('V3 client has no durable Watch delivery API and requires a native cache-bound sender',()=>{const src=fs.readFileSync(new URL('../soulgolf/directCacheWatchV3.ts',import.meta.url),'utf8');assert.doesNotMatch(src,/transferUserInfo|updateApplicationContext|transferFile/);assert.match(src,/deviceCacheSendAuthorizedWatchV3/);assert.match(src,/deviceCacheVerifyWatchV3Authorization/);});
+
+test('native V3 transport and renewal match the stable-host metadata-only contract',()=>{
+ const access=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
+ const transport=fs.readFileSync(new URL('../native/SoulGolfDirectCacheWatchV3.swift',import.meta.url),'utf8');
+ assert.match(transport,/https:\/\/golf-dev\.soulanova\.com/);
+ assert.match(transport,/SecTrustEvaluateWithError\(trust, nil\)/);
+ assert.doesNotMatch(transport,/origin\.port == 8449|NSURLAuthenticationMethodClientCertificate|setAnchorCertificates\(/);
+ assert.match(access,/soulgolf\.device-profile\.renewal-request\.v3/);
+ assert.match(transport,/soulgolf\.device-profile\.renewal-proof\.v3/);
+ assert.match(transport,/SecKeyCreateSignature\(signingKey,\.ecdsaSignatureMessageX962SHA256/);
+ assert.match(access,/com\.soulanova\.golf\.gps\.native-review\.v3/);
+ assert.match(access,/kSecAttrAccessibleWhenUnlockedThisDeviceOnly/);
+ assert.match(access,/verifyRenewedV3Session\(/);
+ assert.match(access,/transport\.post\(action:"renew"/);
+ assert.match(access,/certificateValidity\(SecCertificateCopyData\(enrolledCertificate\)/,
+  'renewal expiry is constrained by the actual retained client certificate, not a field absent from the signed profile');
+ assert.match(access,/end<=now\+8\*60\*60\*1000/,
+  'the signed renewal session is capped at the issuer contract maximum');
+ assert.match(access,/verifyRenewedV3Session\(member:member,installation:identityValue\.installationScope/,
+  'V3 challenge issuance is blocked unless the signed member/install/round session verifies');
+ const renewal=access.slice(access.indexOf('private func renewProfileV3'),access.indexOf('private func directV3SourceEnvelopes'));
+ assert.doesNotMatch(renewal,/courseData/);
+});

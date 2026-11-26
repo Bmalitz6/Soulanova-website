@@ -196,6 +196,17 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         const result=await runDirectCacheWatchV3({memberId,accessToken:session.access_token,roundId:active.roundId,roundRevision,courseId,teeId,holesSnapshotSHA256:snapshot.holesSnapshotSHA256,
           currentMember:currentMemberId,currentRound:()=>phoneRoundIdentity?.roundId??null,
           currentSelection:()=>AppState.currentState==='active'&&phoneRoundIdentity?.memberId===memberId&&phoneRoundIdentity.publicId==='2XS4FGGP'&&phoneRoundIdentity.courseId===courseId&&phoneRoundIdentity.teeId===teeId&&phoneRoundIdentity.serverRevision===roundRevision&&(isCurrentScope?.()??true)},{});
+        if(!result.accepted){
+          const messages:Record<string,string>={
+            'authorization-service-unavailable':'Stony Ford Watch authorization service is unavailable. Your iPhone round and course remain saved; try again later.',
+            'authenticated-session-required':'Sign in to the enrolled account before sending this round to Watch.',
+            'source-authorization-expired':'Stony Ford authorization expired. Refresh approved course access before sending to Watch.',
+            'source-evidence-invalid':'Stony Ford source evidence could not be verified. No course data was sent.',
+            'account-round-revision-unavailable':'Sync this round to your account before requesting Watch course authorization.',
+            'member-or-lifecycle-changed':'Account or app state changed. Return to the selected round and try again.',
+          };
+          setWatchRoundDeliveryStatus(messages[result.reason??'']??'Stony Ford Watch authorization did not complete. No course data was sent.');
+        }
         return result.accepted?{accepted:true}:{accepted:false,reason:result.reason??result.stage};
       }
       // The receipt was already authenticated/validated by Status. Publish before Watch I/O so navigation cannot discard it.

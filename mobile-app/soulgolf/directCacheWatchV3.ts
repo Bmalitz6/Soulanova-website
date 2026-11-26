@@ -92,6 +92,15 @@ export async function runDirectCacheWatchV3(input:DirectCacheV3Input,adapters:Ad
     // WCSession.sendMessage. No rows are passed to this JS function or issuer.
     const delivered=await api.deviceCacheSendAuthorizedWatchV3({memberId:input.memberId,roundId:input.roundId,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:nativeDigest.holesSnapshotSHA256,signedAuthorization:result.signedAuthorization,phoneProof,context:result.context});
     return delivered.accepted===true?{accepted:true,stage:'direct-watch-delivery',holes:delivered.holes}:{accepted:false,stage:'direct-watch-delivery',reason:delivered.reason??'watch-not-reachable'};
-  }catch{return{accepted:false,stage:'direct-cache-v3',reason:'challenge-proof-authorization-or-direct-delivery-failed'};}
+  }catch(error){
+    const code=error&&typeof error==='object'&&'code' in error?String((error as {code?:unknown}).code??''):'';
+    const reason:Record<string,string>={
+      GOLF_WATCH_V3_SERVICE_UNAVAILABLE:'authorization-service-unavailable',
+      GOLF_WATCH_V3_AUTH_REQUIRED:'authenticated-session-required',
+      GOLF_WATCH_V3_SOURCE_EXPIRED:'source-authorization-expired',
+      GOLF_WATCH_V3_SOURCE_REJECTED:'source-evidence-invalid',
+    };
+    return{accepted:false,stage:'direct-cache-v3',reason:reason[code]??'challenge-proof-authorization-or-direct-delivery-failed'};
+  }
 }
 export function clearDirectCacheV3ReplayTestState():void{consumed.clear();}

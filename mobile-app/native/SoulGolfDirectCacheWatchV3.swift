@@ -14,6 +14,8 @@ enum SoulGolfDirectCacheWatchV3 {
     static let authorizationSchema = "soulgolf.scorecard-watch.authorization.v3"
     static let accessSchema = "soulgolf.course-cache-access.v2"
     static let safeInteger: Int64 = 9_007_199_254_740_991
+    static let renewalChallengeKeys = Set("schemaVersion challengeId nonceBase64 memberScope installationScope clientCertificateSHA256 publicKeyX963SHA256 watchInstallationScope pairGeneration pairRevision roundId roundRevision coursePublicId courseId teeId providerId sourcePermissionSHA256 sourceAcquisitionSHA256 sourceAccessSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil sourceAccessSchemaVersion sourceAccessSignerKeyId entitlementRevision providerUpdateRevision profileRevision issuedAt expiresAt".split(separator: " ").map(String.init))
+    static let renewalProofKeys = Set("schemaVersion canonicalization purpose challengeId challengePayloadSHA256 challengeNonceSHA256 memberScope installationScope clientCertificateSHA256 publicKeyX963SHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceAccessSHA256 sourceNormalizedSHA256 providerId coursePublicId sourceFetchedAt sourceExpiresAt profileRevision issuedAt expiresAt".split(separator: " ").map(String.init))
 
     static let challengeKeys = Set("schemaVersion challengeId nonceBase64 memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil providerId sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt".split(separator: " ").map(String.init))
     static let proofKeys = Set("schemaVersion canonicalization purpose challengeId challengeNonceSHA256 challengePayloadSHA256 memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holeCount holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId providerId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt watchPersistence serverCourseDataPersistence providerRequests paidRequestsAuthorized".split(separator: " ").map(String.init))
@@ -50,6 +52,54 @@ enum SoulGolfDirectCacheWatchV3 {
               let signature = Data(base64Encoded: signatureText), !signature.isEmpty, signature.base64EncodedString() == signatureText,
               let key = SecCertificateCopyKey(ca), SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil) else { throw Failure.signature }
         return payload
+    }
+    static func verifyRenewalChallenge(_ envelope:[String:Any],ca:SecCertificate,identity:Identity,snapshot:Snapshot,
+                                       now:Int64)->(payload:[String:Any],bytes:Data)?{
+        guard let bytes=try? signedPayload(envelope,ca:ca,maximum:8_192),
+              let p=try? object(bytes,maximum:8_192), exact(p,renewalChallengeKeys),
+              p["schemaVersion"] as? String == "soulgolf.device-profile.renewal-challenge.v3",
+              p["memberScope"] as? String == identity.memberScope,
+              p["installationScope"] as? String == identity.installationScope,
+              p["clientCertificateSHA256"] as? String == identity.phoneCertificateSHA256,
+              p["publicKeyX963SHA256"] as? String == identity.phonePublicKeySHA256,
+              p["watchInstallationScope"] as? String == identity.watchInstallationScope,
+              p["roundId"] as? String == identity.roundId, integer(p["roundRevision"]) == identity.roundRevision,
+              p["coursePublicId"] as? String == "2XS4FGGP", p["courseId"] as? String == identity.courseId,
+              p["teeId"] as? String == identity.teeId, p["providerId"] as? String == "STRACKA_GI",
+              p["sourcePermissionSHA256"] as? String == snapshot.permissionSHA256,
+              p["sourceAcquisitionSHA256"] as? String == snapshot.acquisitionSHA256,
+              p["sourceAccessSHA256"] as? String == snapshot.sourceAccessSHA256,
+              p["sourceNormalizedSHA256"] as? String == snapshot.normalizedSHA256,
+              integer(p["sourceFetchedAt"]) == snapshot.fetchedAt,
+              integer(p["sourceExpiresAt"]) == snapshot.expiresAt,
+              integer(p["sourceAccessValidUntil"]) == snapshot.accessValidUntil,
+              p["sourceAccessSchemaVersion"] as? String == accessSchema,
+              p["sourceAccessSignerKeyId"] as? String == snapshot.sourceAccessSignerKeyId,
+              integer(p["profileRevision"]) != nil,
+              let id=p["challengeId"] as? String,id.range(of:"^[A-Za-z0-9_-]{32}$",options:.regularExpression) != nil,
+              let nonceText=p["nonceBase64"] as? String,let nonce=Data(base64Encoded:nonceText),nonce.count==32,nonce.base64EncodedString()==nonceText,
+              let issued=integer(p["issuedAt"]),let expires=integer(p["expiresAt"]),issued<=now,now<expires,
+              expires-issued<=60_000,expires<=snapshot.expiresAt,expires<=snapshot.accessValidUntil,
+              integer(p["pairGeneration"]).map({$0>0}) == true,integer(p["pairRevision"]).map({$0>0}) == true else{return nil}
+        return(p,bytes)
+    }
+    static func renewalProof(challenge:[String:Any],challengeBytes:Data,identity:Identity,snapshot:Snapshot,
+                             profileRevision:Int64,signingKey:SecKey,now:Int64)throws->[String:Any]{
+        guard let nonceText=challenge["nonceBase64"] as? String,let nonce=Data(base64Encoded:nonceText),nonce.count==32,
+              let id=challenge["challengeId"] as? String,let issued=integer(challenge["issuedAt"]),
+              let expires=integer(challenge["expiresAt"]),expires>now,issued<=now else{throw Failure.identity}
+        let value:[String:Any]=["schemaVersion":"soulgolf.device-profile.renewal-proof.v3",
+          "canonicalization":"sorted-keys-utf8-v1","purpose":"soulgolf.device-profile.renewal.v3",
+          "challengeId":id,"challengePayloadSHA256":sha(challengeBytes),"challengeNonceSHA256":sha(nonce),
+          "memberScope":identity.memberScope,"installationScope":identity.installationScope,
+          "clientCertificateSHA256":identity.phoneCertificateSHA256,"publicKeyX963SHA256":identity.phonePublicKeySHA256,
+          "sourcePermissionSHA256":snapshot.permissionSHA256,"sourceAcquisitionSHA256":snapshot.acquisitionSHA256,
+          "sourceAccessSHA256":snapshot.sourceAccessSHA256,"sourceNormalizedSHA256":snapshot.normalizedSHA256,
+          "providerId":"STRACKA_GI","coursePublicId":"2XS4FGGP","sourceFetchedAt":snapshot.fetchedAt,
+          "sourceExpiresAt":snapshot.expiresAt,"profileRevision":profileRevision,"issuedAt":issued,"expiresAt":expires]
+        guard exact(value,renewalProofKeys),let bytes=try? sortedJSON(value),bytes.count<=8_192,
+              let signature=SecKeyCreateSignature(signingKey,.ecdsaSignatureMessageX962SHA256,bytes as CFData,nil) as Data? else{throw Failure.signature}
+        return ["algorithm":"ECDSA-SHA256","payloadBase64":bytes.base64EncodedString(),"signatureBase64":signature.base64EncodedString()]
     }
     static func sortedJSON(_ value: [String: Any]) throws -> Data {
         try canonicalJSON(value)
@@ -385,40 +435,41 @@ enum SoulGolfDirectCacheWatchV3 {
     }
 }
 
-/// Ephemeral mTLS client for the owner-local V3 metadata route. No retries,
-/// redirects, cookies, response cache, or logging. Course rows are never passed
-/// to this transport.
+/// Ephemeral bearer-authenticated client for the stable Development V3 service.
+/// TLS uses system PKI and hostname validation; issuer envelopes are still
+/// verified separately against the enrolled Development CA. No redirects,
+/// cookies, response cache, retries, or logging. Course rows never enter this
+/// transport.
 final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegate, @unchecked Sendable {
-    enum Failure: Error { case closed }
+    enum Failure: Error { case closed, serviceUnavailable, authenticationRequired, sourceExpired, sourceRejected }
     private let lock = NSRecursiveLock()
     private let origin: URL
-    private let anchor: SecCertificate
-    private let identity: SecIdentity
-    private let serverHash: String
+    private let path: String
     private var session: URLSession?
     private var task: URLSessionDataTask?
     private var body = Data()
+    private var responseStatus = 0
     private var peerVerified = false
-    private var clientVerified = false
     private var completion: ((Result<[String: Any], Error>) -> Void)?
 
-    init(origin: URL, anchor: SecCertificate, identity: SecIdentity, serverHash: String) throws {
-        guard origin.scheme == "https", origin.port == 8449, origin.user == nil, origin.password == nil,
-              origin.query == nil, origin.fragment == nil, origin.path.isEmpty || origin.path == "/",
-              let host = origin.host, !["localhost", "127.0.0.1", "0.0.0.0", "::1"].contains(host),
-              serverHash.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { throw Failure.closed }
-        self.origin = origin; self.anchor = anchor; self.identity = identity; self.serverHash = serverHash
+    init(origin: URL, path: String = "/session5/scorecard-watch-direct-v3") throws {
+        guard origin.absoluteString == "https://golf-dev.soulanova.com",
+              origin.scheme == "https", origin.host == "golf-dev.soulanova.com", origin.port == nil,
+              origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
+              origin.path.isEmpty || origin.path == "/",
+              [Self.routePath, Self.renewalPath].contains(path) else { throw Failure.closed }
+        self.origin = origin; self.path = path
         super.init()
     }
 
     func post(action: String, payload: [String: Any], accessToken: String,
               finish: @escaping (Result<[String: Any], Error>) -> Void) {
         lock.lock(); defer { lock.unlock() }
-        guard completion == nil, ["challenge", "authorize"].contains(action),
+        guard completion == nil, ["challenge", "authorize", "renew"].contains(action),
               accessToken.utf8.count <= 16_384, !accessToken.isEmpty,
               !accessToken.contains("\r"), !accessToken.contains("\n"),
               var components = URLComponents(url: origin, resolvingAgainstBaseURL: false) else { finish(.failure(Failure.closed)); return }
-        components.path = Self.routePath
+        components.path = path
         guard let url = components.url,
               let bytes = try? SoulGolfDirectCacheWatchV3.sortedJSON(payload), bytes.count <= 65_536 else { finish(.failure(Failure.closed)); return }
         let configuration = URLSessionConfiguration.ephemeral
@@ -426,7 +477,7 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
         configuration.httpShouldSetCookies = false; configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.timeoutIntervalForRequest = 20; configuration.timeoutIntervalForResource = 20
         let session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
-        self.session = session; self.completion = finish; body.removeAll(keepingCapacity: false); peerVerified = false; clientVerified = false
+        self.session = session; self.completion = finish; body.removeAll(keepingCapacity: false); peerVerified = false; responseStatus = 0
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 20)
         request.httpMethod = "POST"; request.httpBody = bytes
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -437,6 +488,7 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
     }
 
     private static let routePath = "/session5/scorecard-watch-direct-v3"
+    private static let renewalPath = "/device/profile-renewal-v3"
     private func finish(_ result: Result<[String: Any], Error>) {
         let callback = completion; completion = nil; task = nil
         session?.finishTasksAndInvalidate(); session = nil; body.removeAll(keepingCapacity: false)
@@ -455,29 +507,29 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
         lock.lock(); defer { lock.unlock() }
         guard session === self.session, challenge.protectionSpace.host == origin.host else { completionHandler(.cancelAuthenticationChallenge, nil); return }
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-           let trust = challenge.protectionSpace.serverTrust {
-            SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, origin.host! as CFString))
-            SecTrustSetAnchorCertificates(trust, [anchor] as CFArray); SecTrustSetAnchorCertificatesOnly(trust, true)
-            SecTrustSetNetworkFetchAllowed(trust, false)
-            guard SecTrustEvaluateWithError(trust, nil),
-                  let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
-                  SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(leaf) as Data) == serverHash else { completionHandler(.cancelAuthenticationChallenge, nil); return }
-            peerVerified = true; completionHandler(.useCredential, URLCredential(trust: trust)); return
+        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust else {
+            completionHandler(.cancelAuthenticationChallenge, nil); return
         }
-        if challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodClientCertificate {
-            clientVerified = true; completionHandler(.useCredential, URLCredential(identity: identity, certificates: nil, persistence: .none)); return
+        SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, origin.host! as CFString))
+        guard SecTrustEvaluateWithError(trust, nil) else {
+            completionHandler(.cancelAuthenticationChallenge, nil); return
         }
-        completionHandler(.cancelAuthenticationChallenge, nil)
+        peerVerified = true
+        completionHandler(.performDefaultHandling, nil)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         lock.lock(); defer { lock.unlock() }
-        guard session === self.session, peerVerified, clientVerified, let http = response as? HTTPURLResponse,
-              http.statusCode == 200, http.mimeType == "application/json",
+        guard session === self.session, peerVerified, let http = response as? HTTPURLResponse,
+              [200, 401, 403, 423].contains(http.statusCode), http.mimeType == "application/json",
               http.expectedContentLength <= 65_536,
               let cacheControl = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased(),
-              cacheControl.contains("private"), cacheControl.contains("no-store"), cacheControl.contains("max-age=0") else {
+              cacheControl.contains("no-store") else {
+            completionHandler(.cancel); finish(.failure(Failure.closed)); return
+        }
+        responseStatus=http.statusCode
+        if http.statusCode==200 && (!cacheControl.contains("private") || !cacheControl.contains("max-age=0")) {
             completionHandler(.cancel); finish(.failure(Failure.closed)); return
         }
         completionHandler(.allow)
@@ -491,8 +543,18 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
         lock.lock(); defer { lock.unlock() }
         guard session === self.session, completion != nil else { return }
         do {
-            guard error == nil, peerVerified, clientVerified, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw Failure.closed }
+            guard error == nil, peerVerified, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw Failure.closed }
+            if responseStatus != 200 {
+                switch object["error"] as? String ?? "" {
+                case "PROFILE_RENEWAL_UNAVAILABLE", "WATCH_DIRECT_V3_UNAVAILABLE": throw Failure.serviceUnavailable
+                case "AUTH_REQUIRED", "AUTH_INVALID": throw Failure.authenticationRequired
+                case "PROFILE_RENEWAL_EXPIRED", "PROFILE_RENEWAL_SOURCE_EXPIRY_INVALID": throw Failure.sourceExpired
+                case "PROFILE_RENEWAL_SOURCE_INVALID", "PROFILE_RENEWAL_SOURCE_ENVELOPE_INVALID": throw Failure.sourceRejected
+                default: throw Failure.closed
+                }
+            }
+            guard object["providerRequests"] as? Int == 0, object["paidRequestsAuthorized"] as? Int == 0 else { throw Failure.closed }
             finish(.success(object))
-        } catch { finish(.failure(Failure.closed)) }
+        } catch { finish(.failure(error)) }
     }
 }

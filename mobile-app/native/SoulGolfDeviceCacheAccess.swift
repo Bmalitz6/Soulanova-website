@@ -428,8 +428,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  private static func identityCertificate(_ identity:SecIdentity)->SecCertificate?{var certificate:SecCertificate?;guard SecIdentityCopyCertificate(identity,&certificate)==errSecSuccess else{return nil};return certificate}
  private func directV3Identity(member:String,courseId:String,teeId:String,roundId:String,roundRevision:Int64)throws->(SoulGolfDirectCacheWatchV3.Identity,SoulGolfDirectCacheWatchV3.Snapshot,SoulGolfPairedWatch.Pair,Data,SecCertificate,SecIdentity,URL,String){
   let(snapshot,pair,certificateDER)=try directV3Read(member:member,courseId:courseId,teeId:teeId)
-  guard let identity,let anchor,let originText=profile["origin"] as? String,let origin=URL(string:originText),
-        let serverHash=profile["serverCertificateSHA256"] as? String,
+  guard let identity,let anchor,let origin=URL(string:"https://golf-dev.soulanova.com"),
         let installation=profile["installationScope"] as? String,
         let certificateSHA=profile["clientCertificateSHA256"] as? String,
         let publicKeySHA=profile["publicKeyX963SHA256"] as? String,
@@ -438,13 +437,174 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         roundRevision>=0,roundRevision<=SoulGolfDirectCacheWatchV3.safeInteger,
         let certificate=Self.identityCertificate(identity),let certificateKey=SecCertificateCopyKey(certificate),
         let point=SecKeyCopyExternalRepresentation(certificateKey,nil) as Data?,
-        point.count==65,point.first==0x04,SoulGolfDirectCacheWatchV3.sha(point)==publicKeySHA,
-        origin.port==8449,serverHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else{throw Failure.closed}
+        point.count==65,point.first==0x04,SoulGolfDirectCacheWatchV3.sha(point)==publicKeySHA else{throw Failure.closed}
   let value=SoulGolfDirectCacheWatchV3.Identity(memberScope:member,installationScope:installation,phoneCertificateSHA256:certificateSHA,phonePublicKeySHA256:publicKeySHA,watchInstallationScope:pair.watchInstallation,pairingBindingSHA256:pair.pairingBindingSHA256,roundId:roundId,courseId:courseId,teeId:teeId,roundRevision:roundRevision)
-  // `anchor` is loaded only after the signed native enrollment profile and its
-  // signed session have been verified by `load`; the profile's host pin is used
-  // for the owner-local route's second, server-leaf pin.
-  return(value,snapshot,pair,certificateDER,anchor,identity,origin,serverHash)
+  // The enrolled CA verifies signed metadata. TLS for the fixed stable service
+  // uses system PKI/hostname validation; no client certificate is sent.
+  return(value,snapshot,pair,certificateDER,anchor,identity,origin,"")
+ }
+
+ private func renewalStoreAccount(member:String,installation:String)->String{"\(member):\(installation)"}
+ private func persistRenewedV3(profileEnvelope:[String:Any],sessionEnvelope:[String:Any],member:String,installation:String)throws{
+  let value:[String:Any] = ["schemaVersion":"soulgolf.device-profile-store.v3","memberScope":member,"installationScope":installation,
+                            "signedProfile":profileEnvelope,"signedSession":sessionEnvelope]
+  let data=try JSONSerialization.data(withJSONObject:value,options:[.sortedKeys])
+  guard data.count<=16_384 else{throw Failure.closed}
+  let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.soulanova.golf.gps.native-review.v3",
+                          kSecAttrAccount as String:renewalStoreAccount(member:member,installation:installation)]
+  let attrs:[String:Any]=[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+  let status=SecItemUpdate(query as CFDictionary,attrs as CFDictionary)
+  if status==errSecItemNotFound{var add=query;for(k,v) in attrs{add[k]=v};guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else{throw Failure.closed}}
+  else if status != errSecSuccess{throw Failure.closed}
+ }
+ private func verifyRenewedV3Session(member:String,installation:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,
+                                     ca:SecCertificate,snapshot:SoulGolfDirectCacheWatchV3.Snapshot,identity:SoulGolfDirectCacheWatchV3.Identity)throws{
+  var result:CFTypeRef?
+  let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.soulanova.golf.gps.native-review.v3",
+                          kSecAttrAccount as String:renewalStoreAccount(member:member,installation:installation),kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+  guard SecItemCopyMatching(query as CFDictionary,&result)==errSecSuccess,let data=(result as? [String:Any])?[kSecValueData as String] as? Data,data.count<=16_384,
+        let value=try? JSONSerialization.jsonObject(with:data) as? [String:Any],value["schemaVersion"] as? String=="soulgolf.device-profile-store.v3",
+        value["memberScope"] as? String==member,value["installationScope"] as? String==installation,
+        let profileEnvelope=value["signedProfile"] as? [String:Any],let sessionEnvelope=value["signedSession"] as? [String:Any],
+        let profileBytes=try? SoulGolfDirectCacheWatchV3.signedPayload(profileEnvelope,ca:ca,maximum:8192),
+        let profile=try? SoulGolfDirectCacheWatchV3.object(profileBytes,maximum:8192),
+        let sessionBytes=try? SoulGolfDirectCacheWatchV3.signedPayload(sessionEnvelope,ca:ca,maximum:8192),
+        let session=try? SoulGolfDirectCacheWatchV3.object(sessionBytes,maximum:8192) else{throw Failure.closed}
+  let now=Int64(Date().timeIntervalSince1970*1000)
+  guard profile["schemaVersion"] as? String=="soulgolf.device-profile.v3",profile["origin"] as? String=="https://golf-dev.soulanova.com",
+        profile["authorizationPath"] as? String=="/session5/scorecard-watch-direct-v3",profile["tlsTrust"] as? String=="system-pki-hostname-validated",
+        profile["memberScope"] as? String==member,profile["installationScope"] as? String==installation,
+        profile["clientCertificateSHA256"] as? String==identity.phoneCertificateSHA256,profile["publicKeyX963SHA256"] as? String==identity.phonePublicKeySHA256,
+        profile["deviceKeyReplacement"] as? Bool==false,profile["clientCertificateReplacement"] as? Bool==false,
+        profile["serverCourseDataPersistence"] as? Bool==false,profile["providerRequests"] as? Int==0,profile["paidRequestsAuthorized"] as? Int==0,
+        profile["sourcePermissionSHA256"] as? String==snapshot.permissionSHA256,profile["sourceAcquisitionSHA256"] as? String==snapshot.acquisitionSHA256,
+        profile["sourceAccessSHA256"] as? String==snapshot.sourceAccessSHA256,profile["sourceNormalizedSHA256"] as? String==snapshot.normalizedSHA256,
+        SoulGolfDirectCacheWatchV3.integer(profile["sourceFetchedAt"])==snapshot.fetchedAt,SoulGolfDirectCacheWatchV3.integer(profile["sourceExpiresAt"])==snapshot.expiresAt,
+        SoulGolfDirectCacheWatchV3.integer(profile["courseDataExpiresAt"])==snapshot.expiresAt,
+        let profileEnd=SoulGolfDirectCacheWatchV3.integer(profile["expiresAt"]),profileEnd>now,
+        session["schemaVersion"] as? String=="soulgolf.device-session.v3",session["memberScope"] as? String==member,
+        session["installationScope"] as? String==installation,session["clientCertificateSHA256"] as? String==identity.phoneCertificateSHA256,
+        session["publicKeyX963SHA256"] as? String==identity.phonePublicKeySHA256,
+        session["watchInstallationScope"] as? String==identity.watchInstallationScope,
+        session["roundId"] as? String==roundId,SoulGolfDirectCacheWatchV3.integer(session["roundRevision"])==roundRevision,
+        session["coursePublicId"] as? String=="2XS4FGGP",session["courseId"] as? String==courseId,session["teeId"] as? String==teeId,
+        session["sourcePermissionSHA256"] as? String==snapshot.permissionSHA256,session["sourceAcquisitionSHA256"] as? String==snapshot.acquisitionSHA256,
+        session["sourceAccessSHA256"] as? String==snapshot.sourceAccessSHA256,session["sourceNormalizedSHA256"] as? String==snapshot.normalizedSHA256,
+        SoulGolfDirectCacheWatchV3.integer(session["sourceFetchedAt"])==snapshot.fetchedAt,
+        SoulGolfDirectCacheWatchV3.integer(session["courseDataExpiresAt"])==snapshot.expiresAt,
+        session["watchPersistence"] as? Bool==false,session["serverCourseDataPersistence"] as? Bool==false,
+        session["providerRequests"] as? Int==0,session["paidRequestsAuthorized"] as? Int==0,
+        let sessionEnd=SoulGolfDirectCacheWatchV3.integer(session["expiresAt"]),sessionEnd>now,sessionEnd<=now+8*60*60*1000,sessionEnd<=profileEnd,sessionEnd<=snapshot.expiresAt,
+        sessionEnd<=snapshot.accessValidUntil else{throw Failure.closed}
+ }
+
+ private func verifyRenewedV3Response(profileEnvelope:[String:Any],sessionEnvelope:[String:Any],member:String,roundId:String,roundRevision:Int64,
+                                     courseId:String,teeId:String,renewalChallenge:[String:Any],snapshot:SoulGolfDirectCacheWatchV3.Snapshot,
+                                     identity:SoulGolfDirectCacheWatchV3.Identity,ca:SecCertificate)throws{
+  guard let profileBytes=try? SoulGolfDirectCacheWatchV3.signedPayload(profileEnvelope,ca:ca,maximum:8_192),
+        let profile=try? SoulGolfDirectCacheWatchV3.object(profileBytes,maximum:8_192),
+        let sessionBytes=try? SoulGolfDirectCacheWatchV3.signedPayload(sessionEnvelope,ca:ca,maximum:8_192),
+        let session=try? SoulGolfDirectCacheWatchV3.object(sessionBytes,maximum:8_192) else{throw Failure.closed}
+  let now=Int64(Date().timeIntervalSince1970*1000)
+  // The renewal profile deliberately does not duplicate enrollment or
+  // certificate deadlines. Bound it against the existing enrollment and the
+  // actual certificate attached to the retained Secure Enclave identity.
+  var enrolledCertificate:SecCertificate?
+  guard let enrollmentEnd=(self.profile["enrollmentExpiresAt"] as? NSNumber)?.int64Value,
+        let phoneIdentity=self.identity,
+        SecIdentityCopyCertificate(phoneIdentity,&enrolledCertificate)==errSecSuccess,
+        let enrolledCertificate,
+        let certEnd=try? SoulGolfDerivedWatchPermission.certificateValidity(SecCertificateCopyData(enrolledCertificate) as Data).notAfter else { throw Failure.closed }
+  guard Set(profile.keys)==Set("schemaVersion profileRevision issuedAt expiresAt origin authorizationPath tlsTrust memberScope installationScope clientCertificateSHA256 publicKeyX963SHA256 sourceClass publicId sourcePermissionSHA256 sourceAcquisitionSHA256 sourceAccessSHA256 sourceAccessSchemaVersion sourceAccessSignerKeyId sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt courseDataExpiresAt providerId providerUpdateRevision entitlementRevision deviceKeyReplacement clientCertificateReplacement serverCourseDataPersistence providerRequests paidRequestsAuthorized".split(separator:" ").map(String.init)),
+        profile["schemaVersion"] as? String=="soulgolf.device-profile.v3",profile["origin"] as? String=="https://golf-dev.soulanova.com",
+        profile["authorizationPath"] as? String=="/session5/scorecard-watch-direct-v3",profile["tlsTrust"] as? String=="system-pki-hostname-validated",
+        profile["memberScope"] as? String==member,profile["installationScope"] as? String==identity.installationScope,
+        profile["clientCertificateSHA256"] as? String==identity.phoneCertificateSHA256,profile["publicKeyX963SHA256"] as? String==identity.phonePublicKeySHA256,
+        profile["sourceClass"] as? String=="STRACKA_INTERNAL",profile["publicId"] as? String=="2XS4FGGP",
+        profile["sourcePermissionSHA256"] as? String==snapshot.permissionSHA256,profile["sourceAcquisitionSHA256"] as? String==snapshot.acquisitionSHA256,
+        profile["sourceAccessSHA256"] as? String==snapshot.sourceAccessSHA256,profile["sourceNormalizedSHA256"] as? String==snapshot.normalizedSHA256,
+        SoulGolfDirectCacheWatchV3.integer(profile["sourceFetchedAt"])==snapshot.fetchedAt,
+        SoulGolfDirectCacheWatchV3.integer(profile["sourceExpiresAt"])==snapshot.expiresAt,
+        SoulGolfDirectCacheWatchV3.integer(profile["courseDataExpiresAt"])==snapshot.expiresAt,
+        profile["deviceKeyReplacement"] as? Bool==false,profile["clientCertificateReplacement"] as? Bool==false,
+        profile["serverCourseDataPersistence"] as? Bool==false,profile["providerRequests"] as? Int==0,profile["paidRequestsAuthorized"] as? Int==0,
+        let profileRevision=SoulGolfDirectCacheWatchV3.integer(profile["profileRevision"]),
+        let profileIssued=SoulGolfDirectCacheWatchV3.integer(profile["issuedAt"]),profileIssued<=now,
+        let profileEnd=SoulGolfDirectCacheWatchV3.integer(profile["expiresAt"]),profileEnd>now,
+        profileEnd<=min(now+30*24*60*60*1000,enrollmentEnd,certEnd),
+        Set(session.keys)==Set("schemaVersion sessionId issuedAt expiresAt memberScope installationScope clientCertificateSHA256 publicKeyX963SHA256 watchInstallationScope pairGeneration pairRevision roundId roundRevision coursePublicId courseId teeId sourcePermissionSHA256 sourceAcquisitionSHA256 sourceAccessSHA256 sourceAccessSchemaVersion sourceAccessSignerKeyId sourceNormalizedSHA256 sourceFetchedAt courseDataExpiresAt entitlementRevision providerUpdateRevision providerId profileRevision providerRequests paidRequestsAuthorized watchPersistence serverCourseDataPersistence".split(separator:" ").map(String.init)),
+        session["schemaVersion"] as? String=="soulgolf.device-session.v3",session["memberScope"] as? String==member,
+        session["installationScope"] as? String==identity.installationScope,session["clientCertificateSHA256"] as? String==identity.phoneCertificateSHA256,
+        session["publicKeyX963SHA256"] as? String==identity.phonePublicKeySHA256,session["watchInstallationScope"] as? String==identity.watchInstallationScope,
+        SoulGolfDirectCacheWatchV3.integer(session["pairGeneration"])==SoulGolfDirectCacheWatchV3.integer(renewalChallenge["pairGeneration"]),
+        SoulGolfDirectCacheWatchV3.integer(session["pairRevision"])==SoulGolfDirectCacheWatchV3.integer(renewalChallenge["pairRevision"]),
+        session["roundId"] as? String==roundId,SoulGolfDirectCacheWatchV3.integer(session["roundRevision"])==roundRevision,
+        session["coursePublicId"] as? String=="2XS4FGGP",session["courseId"] as? String==courseId,session["teeId"] as? String==teeId,
+        session["sourcePermissionSHA256"] as? String==snapshot.permissionSHA256,session["sourceAcquisitionSHA256"] as? String==snapshot.acquisitionSHA256,
+        session["sourceAccessSHA256"] as? String==snapshot.sourceAccessSHA256,session["sourceNormalizedSHA256"] as? String==snapshot.normalizedSHA256,
+        SoulGolfDirectCacheWatchV3.integer(session["sourceFetchedAt"])==snapshot.fetchedAt,
+        SoulGolfDirectCacheWatchV3.integer(session["courseDataExpiresAt"])==snapshot.expiresAt,
+        SoulGolfDirectCacheWatchV3.integer(session["profileRevision"])==profileRevision,session["providerId"] as? String=="STRACKA_GI",
+        session["watchPersistence"] as? Bool==false,session["serverCourseDataPersistence"] as? Bool==false,
+        session["providerRequests"] as? Int==0,session["paidRequestsAuthorized"] as? Int==0,
+        let issued=SoulGolfDirectCacheWatchV3.integer(session["issuedAt"]),issued<=now,
+        let end=SoulGolfDirectCacheWatchV3.integer(session["expiresAt"]),end>now,end<=now+8*60*60*1000,
+        end<=profileEnd,end<=snapshot.expiresAt,end<=snapshot.accessValidUntil else{throw Failure.closed}
+ }
+
+ private func renewProfileV3(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,
+                             completion:@escaping(Result<Void,Error>)->Void){
+  lock.lock()
+  do{
+   guard UIApplication.shared.applicationState == .active,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member,token.utf8.count<=16_384,!token.isEmpty else{throw Failure.closed}
+   let(snapshot,_,_)=try directV3Read(member:member,courseId:courseId,teeId:teeId)
+   guard snapshot.digest==digest else{throw Failure.closed}
+   let current=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
+   let sources=try directV3SourceEnvelopes(snapshot,member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
+   let challengeBody:[String:Any] = ["schemaVersion":"soulgolf.device-profile.renewal-request.v3","action":"challenge",
+      "installationScope":current.0.installationScope,"publicId":"2XS4FGGP","signedPermission":sources.0["signedPermission"]!,
+      "signedAcquisition":sources.0["signedAcquisition"]!,"signedAccess":sources.0["signedAccess"]!]
+   let transport=try SoulGolfDirectCacheWatchV3Transport(origin:current.6,path:"/device/profile-renewal-v3")
+   directWatchV3Transport=transport;lock.unlock()
+   transport.post(action:"challenge",payload:challengeBody,accessToken:token){[weak self] result in
+    guard let self else{completion(.failure(Failure.closed));return};self.lock.lock()
+    do{
+     let response=try result.get()
+     guard Set(response.keys)==Set(["schemaVersion","signedChallenge","providerRequests","paidRequestsAuthorized"]),
+           response["schemaVersion"] as? String=="soulgolf.device-profile.renewal-challenge-response.v3",
+           response["providerRequests"] as? Int==0,response["paidRequestsAuthorized"] as? Int==0,
+           let signedChallenge=response["signedChallenge"] as? [String:Any],
+           let validated=SoulGolfDirectCacheWatchV3.verifyRenewalChallenge(signedChallenge,ca:current.4,identity:current.0,snapshot:snapshot,
+               now:Int64(Date().timeIntervalSince1970*1000)),
+           let profileRevision=SoulGolfDirectCacheWatchV3.integer(validated.payload["profileRevision"]),
+           let key=try? Self.privateKey(current.5),let attrs=SecKeyCopyAttributes(key) as? [String:Any],
+           attrs[kSecAttrTokenID as String] as? String==kSecAttrTokenIDSecureEnclave as String else{throw Failure.closed}
+     let proof=try SoulGolfDirectCacheWatchV3.renewalProof(challenge:validated.payload,challengeBytes:validated.bytes,identity:current.0,
+        snapshot:snapshot,profileRevision:profileRevision,signingKey:key,now:Int64(Date().timeIntervalSince1970*1000))
+     let renewBody:[String:Any] = ["schemaVersion":"soulgolf.device-profile.renewal-request.v3","action":"renew",
+       "installationScope":current.0.installationScope,"publicId":"2XS4FGGP","signedChallenge":signedChallenge,"phoneProof":proof,
+       "signedPermission":sources.0["signedPermission"]!,"signedAcquisition":sources.0["signedAcquisition"]!,"signedAccess":sources.0["signedAccess"]!]
+     self.lock.unlock()
+     // This is intentionally a one-shot renewal. An ambiguous result is never retried automatically.
+     transport.post(action:"renew",payload:renewBody,accessToken:token){[weak self] renewal in
+      guard let self else{completion(.failure(Failure.closed));return};self.lock.lock();defer{self.lock.unlock()}
+      do{
+       let result=try renewal.get()
+       guard Set(result.keys)==Set(["schemaVersion","signedProfile","signedSession","providerRequests","paidRequestsAuthorized"]),
+             result["schemaVersion"] as? String=="soulgolf.device-profile.renewal-response.v3",
+             result["providerRequests"] as? Int==0,result["paidRequestsAuthorized"] as? Int==0,
+             let profile=result["signedProfile"] as? [String:Any],let session=result["signedSession"] as? [String:Any] else{throw Failure.closed}
+       try self.verifyRenewedV3Response(profileEnvelope:profile,sessionEnvelope:session,member:member,roundId:roundId,roundRevision:roundRevision,
+           courseId:courseId,teeId:teeId,renewalChallenge:validated.payload,snapshot:snapshot,identity:current.0,ca:current.4)
+       try self.persistRenewedV3(profileEnvelope:profile,sessionEnvelope:session,member:member,installation:current.0.installationScope)
+       completion(.success(()))
+      }catch{completion(.failure(error))}
+     }
+    }catch{self.lock.unlock();completion(.failure(error))}
+   }
+  }catch{lock.unlock();completion(.failure(error))}
  }
 
  private func directV3SourceEnvelopes(_ snapshot:SoulGolfDirectCacheWatchV3.Snapshot,member:String,courseId:String,teeId:String,roundId:String,roundRevision:Int64)throws->([String:Any],SoulGolfDirectCacheWatchV3.Identity,SoulGolfPairedWatch.Pair,Data,SecCertificate,SecIdentity,URL,String){
@@ -467,6 +627,12 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  }
 
  func directV3Challenge(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,completion:@escaping(Result<[String:Any],Error>)->Void){
+  renewProfileV3(member:member,token:token,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,digest:digest){[weak self] result in
+   guard let self else{completion(.failure(Failure.closed));return}
+   switch result{case .failure(let error):completion(.failure(error));case .success: self.directV3IssueChallenge(member:member,token:token,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,digest:digest,completion:completion)}
+  }
+ }
+ private func directV3IssueChallenge(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,completion:@escaping(Result<[String:Any],Error>)->Void){
   lock.lock()
   do{
    guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
@@ -480,9 +646,10 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    guard digest==snapshot.digest,pair.publicId=="2XS4FGGP",
          let (identityValue,_,_,_,ca,phoneIdentity,origin,serverHash)=try? directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision),
          SoulGolfDirectCacheWatchV3.sha(certificateDER)==identityValue.phoneCertificateSHA256 else{throw Failure.closed}
+   try verifyRenewedV3Session(member:member,installation:identityValue.installationScope,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,ca:ca,snapshot:snapshot,identity:identityValue)
    let read=try directV3SourceEnvelopes(snapshot,member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
    let body:[String:Any]=["action":"challenge","schemaVersion":SoulGolfDirectCacheWatchV3.requestSchema,"installationScope":identityValue.installationScope,"publicId":"2XS4FGGP","courseId":courseId,"teeId":teeId,"roundId":roundId,"roundRevision":roundRevision,"holesSnapshotSHA256":snapshot.digest,"signedPermission":read.0["signedPermission"]!,"signedAcquisition":read.0["signedAcquisition"]!,"signedAccess":read.0["signedAccess"]!]
-   let transport=try SoulGolfDirectCacheWatchV3Transport(origin:origin,anchor:ca,identity:phoneIdentity,serverHash:serverHash);directWatchV3Transport=transport;lock.unlock()
+   let transport=try SoulGolfDirectCacheWatchV3Transport(origin:origin);directWatchV3Transport=transport;lock.unlock()
    transport.post(action:"challenge",payload:body,accessToken:token){[weak self] result in
     guard let self else{completion(.failure(Failure.closed));return};self.lock.lock();defer{self.lock.unlock()}
     do{let response=try result.get();guard Set(response.keys)==Set(["schemaVersion","signedChallenge","providerRequests","paidRequestsAuthorized"]),response["schemaVersion"] as? String=="soulgolf.scorecard-watch.authorization-challenge-response.v3",response["providerRequests"] as? Int==0,response["paidRequestsAuthorized"] as? Int==0,let signed=response["signedChallenge"] as? [String:Any] else{throw Failure.closed}
@@ -525,12 +692,13 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    let(snapshot,_,_)=try directV3Read(member:member,courseId:courseId,teeId:teeId)
    let current=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
    guard digest==snapshot.digest,
+         (try? verifyRenewedV3Session(member:member,installation:current.0.installationScope,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,ca:current.4,snapshot:snapshot,identity:current.0)) != nil,
          let challengeBytes=try? SoulGolfDirectCacheWatchV3.signedPayload(signedChallenge,ca:current.4,maximum:8192),
          let challenge=try? SoulGolfDirectCacheWatchV3.verifyChallenge(signedChallenge,ca:current.4,snapshot:snapshot,identity:current.0,roundRevision:roundRevision,now:Int64(Date().timeIntervalSince1970*1000)),
          (try? SoulGolfDirectCacheWatchV3.verifyPhoneProof(phoneProof,certificateDER:current.3,challenge:challenge.payload,challengeBytes:challengeBytes,identity:current.0,snapshot:snapshot,roundRevision:roundRevision,now:Int64(Date().timeIntervalSince1970*1000))) != nil else{throw Failure.closed}
    let sources=try directV3SourceEnvelopes(snapshot,member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
    let body:[String:Any]=["action":"authorize","schemaVersion":SoulGolfDirectCacheWatchV3.requestSchema,"installationScope":current.0.installationScope,"publicId":"2XS4FGGP","signedChallenge":signedChallenge,"phoneProof":phoneProof,"signedPermission":sources.0["signedPermission"]!,"signedAcquisition":sources.0["signedAcquisition"]!,"signedAccess":sources.0["signedAccess"]!]
-   let transport=try SoulGolfDirectCacheWatchV3Transport(origin:current.6,anchor:current.4,identity:current.5,serverHash:current.7);directWatchV3Transport=transport;lock.unlock()
+   let transport=try SoulGolfDirectCacheWatchV3Transport(origin:current.6);directWatchV3Transport=transport;lock.unlock()
    transport.post(action:"authorize",payload:body,accessToken:token){[weak self] result in
     guard let self else{completion(.failure(Failure.closed));return};self.lock.lock();defer{self.lock.unlock()}
     do{let response=try result.get();guard Set(response.keys)==Set(["schemaVersion","signedAuthorization","context","providerRequests","paidRequestsAuthorized"]),response["schemaVersion"] as? String=="soulgolf.scorecard-watch.authorization-response.v3",response["providerRequests"] as? Int==0,response["paidRequestsAuthorized"] as? Int==0,let signed=response["signedAuthorization"] as? [String:Any],let context=response["context"] as? [String:Any] else{throw Failure.closed}
@@ -563,6 +731,8 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    guard let roundRevision=SoulGolfDirectCacheWatchV3.integer(context["roundRevision"]) else{throw Failure.closed}
    let current=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
    let now=Int64(Date().timeIntervalSince1970*1000)
+   try verifyRenewedV3Session(member:member,installation:current.0.installationScope,roundId:roundId,roundRevision:roundRevision,
+       courseId:courseId,teeId:teeId,ca:current.4,snapshot:snapshot,identity:current.0)
    let authorization=try SoulGolfDirectCacheWatchV3.verifyAuthorization(signedAuthorization,context:context,ca:current.4,identity:current.0,snapshot:snapshot,roundRevision:roundRevision,now:now)
    guard digest==snapshot.digest,
          let cert=Self.identityCertificate(current.5),SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(cert) as Data)==current.0.phoneCertificateSHA256 else{throw Failure.closed}
