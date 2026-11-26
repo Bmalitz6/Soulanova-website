@@ -78,6 +78,14 @@ test('phone UI keeps GIR informational, saves before advancing and exposes the v
   assert.match(source,/writeAndVerifyPhoneFieldRounds\(encryptedRounds,memberId,next/);
 });
 
+test('opening an existing round from Rounds uses the journal-read and account-registration resume path once',()=>{
+  const source=fs.readFileSync(path.resolve('soulgolf/PhoneFieldScoring.tsx'),'utf8');
+  assert.match(source,/initialResumeStarted\.current===initialRoundId/);
+  assert.match(source,/initialResumeStarted\.current=initialRoundId;void resume\(saved\)/);
+  assert.match(source,/recovered=await readJournal\(r\)/);
+  assert.match(source,/recovered\.publicId&&startRound&&\(recovered\.sync!==\x27saved\x27\|\|!Number\.isSafeInteger\(recovered\.serverRevision\)\)/);
+});
+
 test('Stony Ford phone round reports the V3 authorization gate and never queues licensed data',()=>{
   const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
