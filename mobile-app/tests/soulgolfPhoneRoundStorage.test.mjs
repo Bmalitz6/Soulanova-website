@@ -82,8 +82,9 @@ test('Stony Ford phone round reports the V3 authorization gate and never queues 
   const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
   const sender=fs.readFileSync(path.resolve('soulgolf/licensedWatchScorecardV2.ts'),'utf8');
-  assert.match(host,/Round is saved on iPhone\. Sync the round to your account before requesting Watch authorization\. No licensed data was sent\./);
-  assert.match(host,/Account round revision verified\. Waiting for a current signed direct-cache Watch authorization\./);
+  assert.match(host,/Your round is saved on this iPhone\. Sync it to your account before starting the Watch round\./);
+  assert.match(host,/account-round-revision-unavailable/);
+  assert.match(host,/Sync this round to your account before requesting Watch course authorization\./);
   assert.match(host,/Stony Ford has no signed Watch packet in this session; no background delivery is queued/);
   assert.match(host,/current member session is not verified/);
   assert.match(host,/current verified course receipt does not match this course and tee/);
