@@ -216,8 +216,11 @@ export function verifyOwnerFieldMealRecognitionGate(appInfo, expectedEnabled) {
 export function verifyOwnerFieldMealRecognitionBundle(bundlePath, expectedEnabled) {
   const bundle = fs.readFileSync(bundlePath);
   const expectedMarker = MEAL_RECOGNITION_BUNDLE_MARKER[expectedEnabled ? 'enabled' : 'disabled'];
-  const oppositeMarker = MEAL_RECOGNITION_BUNDLE_MARKER[expectedEnabled ? 'disabled' : 'enabled'];
-  if (!bundle.includes(Buffer.from(expectedMarker, 'utf8')) || bundle.includes(Buffer.from(oppositeMarker, 'utf8'))) {
+  // Hermes retains the opposite-state literal from the runtime validator,
+  // even when the generated config selects one state. The archived native
+  // Info.plist is checked separately by verifyOwnerFieldMealRecognitionGate;
+  // the bundle check proves the selected generated marker is embedded.
+  if (!bundle.includes(Buffer.from(expectedMarker, 'utf8'))) {
     throw new Error('Archived Hermes bundle does not contain the exact effective meal-recognition configuration marker.');
   }
   return { marker: expectedMarker, bundleSha256: createHash('sha256').update(bundle).digest('hex') };

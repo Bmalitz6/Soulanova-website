@@ -72,7 +72,7 @@ test('archive pin check accepts only the exact approved V2 signer and V3 bundle 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('meal recognition generated config and Hermes bundle verify the effective gate, not only app metadata', () => {
+test('meal recognition generated config and Hermes bundle verify the selected marker alongside native gate metadata', () => {
   assert.equal(verifyOwnerFieldMealRecognitionGate({ SoulFuelMealRecognitionOwnerFieldGate: 'development-enabled' }, true), true);
   assert.equal(verifyOwnerFieldMealRecognitionGate({ SoulFuelMealRecognitionOwnerFieldGate: 'disabled' }, false), true);
   assert.throws(() => verifyOwnerFieldMealRecognitionGate({ SoulFuelMealRecognitionOwnerFieldGate: 'disabled' }, true), /does not match the explicit owner-field Development build configuration/);
@@ -90,6 +90,10 @@ test('meal recognition generated config and Hermes bundle verify the effective g
     assert.equal(verifyOwnerFieldMealRecognitionBundle(bundle, false).marker, MEAL_RECOGNITION_BUNDLE_MARKER.disabled);
     assert.throws(() => verifyOwnerFieldMealRecognitionBundle(bundle, true), /exact effective meal-recognition configuration/);
     fs.writeFileSync(bundle, `both ${MEAL_RECOGNITION_BUNDLE_MARKER.enabled} ${MEAL_RECOGNITION_BUNDLE_MARKER.disabled}`);
+    assert.equal(verifyOwnerFieldMealRecognitionBundle(bundle, true).marker, MEAL_RECOGNITION_BUNDLE_MARKER.enabled,
+      'Hermes retains the opposite-state validator literal; the independently signed Info.plist gate check establishes the selected state');
+    assert.equal(verifyOwnerFieldMealRecognitionBundle(bundle, false).marker, MEAL_RECOGNITION_BUNDLE_MARKER.disabled);
+    fs.writeFileSync(bundle, `only ${MEAL_RECOGNITION_BUNDLE_MARKER.disabled}`);
     assert.throws(() => verifyOwnerFieldMealRecognitionBundle(bundle, true), /exact effective meal-recognition configuration/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
