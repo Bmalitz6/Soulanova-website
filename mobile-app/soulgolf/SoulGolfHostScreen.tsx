@@ -41,7 +41,7 @@ import { createGolfWatchSnapshotAdapter } from './watchSnapshot';
 import {permittedWatchFeedback} from './watchFeedback';
 import {preparePermittedWatchMetadata,sendPermittedWatchMetadata,permittedCourseRoundId,readPermittedWatchConnection} from './permittedWatchRound';
 import {validateWatchRoundEvents,type SyncedWatchScore} from './watchRoundEvents';
-import {createPhoneRoundSyncClient,developmentRoundSyncAllowed} from './roundSync';
+import {createPhoneRoundSyncClient,developmentRoundSyncAllowed,isPhoneRoundServerReady} from './roundSync';
 import type {FieldRound} from './fieldRound';
 import {createDeliveredCourseState} from './deliveredCourseState';
 import {DeliveredCourseExplorer} from './DeliveredCourseExplorer';
@@ -116,8 +116,8 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [activeRound,setActiveRound]=useState<{memberId:string;value:PremiumRoundSummary}|null>(null);
   const [phoneRoundIdentity,setPhoneRoundIdentity]=useState<{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null>(null);
   const [watchRoundDeliveryStatus,setWatchRoundDeliveryStatus]=useState('No active phone round.');
-  const publishPhoneRoundIdentity=useCallback((value:{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null)=>{setPhoneRoundIdentity(value);if(!value)setActiveRound(null);setWatchRoundDeliveryStatus(!value?'No active phone round.':value.publicId==='2XS4FGGP'&&!value.serverReady?'Round is saved on iPhone. Account sync is required before Watch authorization; no licensed data was sent.':value.publicId==='2XS4FGGP'?'Account round revision verified. Waiting for a current signed direct-cache Watch authorization.':'Round saved on iPhone. No Watch course packet was sent.');},[]);
-  const publishPhoneHoleScore=useCallback((round:FieldRound,nextHole:number)=>{if(round.memberId!==memberId||currentMemberId()!==memberId||!round.publicId)return;const hole=Math.max(1,Math.min(round.holesToPlay===9?9:18,nextHole));publishPhoneRoundIdentity({memberId,roundId:round.id,publicId:round.publicId,courseId:round.courseId,teeId:round.teeId,courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:round.sync==='saved'&&Number.isSafeInteger(round.serverRevision),serverRevision:round.serverRevision});},[memberId,currentMemberId,publishPhoneRoundIdentity]);
+  const publishPhoneRoundIdentity=useCallback((value:{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null)=>{setPhoneRoundIdentity(value);if(!value)setActiveRound(null);setWatchRoundDeliveryStatus(!value?'No active phone round.':value.publicId==='2XS4FGGP'&&!value.serverReady?'Your round is saved on this iPhone. Sync it to your account before starting the Watch round.':value.publicId==='2XS4FGGP'?'Your round is synced. Watch course access is waiting for authorization.':'Your round is saved on this iPhone. Watch course delivery is unavailable for this course.');},[]);
+  const publishPhoneHoleScore=useCallback((round:FieldRound,nextHole:number)=>{if(round.memberId!==memberId||currentMemberId()!==memberId||!round.publicId)return;const hole=Math.max(1,Math.min(round.holesToPlay===9?9:18,nextHole));publishPhoneRoundIdentity({memberId,roundId:round.id,publicId:round.publicId,courseId:round.courseId,teeId:round.teeId,courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:isPhoneRoundServerReady(round),serverRevision:round.serverRevision});},[memberId,currentMemberId,publishPhoneRoundIdentity]);
   const [watchRoundScores,setWatchRoundScores]=useState<{roundId:string;events:SyncedWatchScore[]}|null>(null);
   const [teeSession,setTeeSession]=useState(initialTeeSession);
   const teeDiscovery=useMemo(()=>new CourseBookingDiscovery(new MappedCourseDirectory(),new ZippopotamusProvider()),[]);
@@ -240,7 +240,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     const report=(status:string)=>queueMicrotask(()=>setWatchRoundDeliveryStatus(status));
     if(currentMemberId()!==memberId){report('Watch update not attempted: the signed-in account does not match this round.');return;}
     if(!runtime?.auth.isCurrent()){report('Watch update not attempted: the current member session is not verified.');return;}
-    if(identity.publicId==='2XS4FGGP'&&!identity.serverReady){report('Round is saved on iPhone. Sync the round to your account before requesting Watch authorization. No licensed data was sent.');return;}
+    if(identity.publicId==='2XS4FGGP'&&!identity.serverReady){report('Your round is saved on this iPhone. Sync it to your account before starting the Watch round.');return;}
     if(!receipt){report(identity.publicId==='2XS4FGGP'?'Round saved on iPhone. Stony Ford has no signed Watch packet in this session; no background delivery is queued.':'Round saved on iPhone. No verified course receipt is available for Watch delivery.');return;}
     if(identity.publicId!==receipt.group.publicId||String(identity.courseId)!==String(receipt.selection.courseId)||String(identity.teeId)!==String(receipt.selection.teeId)){
       report('Round saved on iPhone. The current verified course receipt does not match this course and tee; nothing was sent to Watch.');return;
@@ -251,8 +251,8 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     report('Requesting the currently authorized hole for Watch…');
     const send=sendDeliveredRef.current;if(!send){report('Round saved on iPhone. Watch delivery handler is unavailable; no course packet was queued.');return;}
     void send(receipt.group,identity.hole,identity.courseId,identity.teeId,()=>currentMemberId()===memberId&&phoneRoundIdentity?.roundId===identity.roundId).then(result=>{
-      setWatchRoundDeliveryStatus(result.accepted?'Watch acknowledged the selected authorized hole.':'Round saved on iPhone. Watch did not receive a course packet: '+(result.reason??'delivery was not accepted')+'.');
-    }).catch(()=>setWatchRoundDeliveryStatus('Round saved on iPhone. Watch delivery failed; no course packet was queued.'));
+      setWatchRoundDeliveryStatus(result.accepted?'Your Watch received the selected course hole.':'Your round is saved on this iPhone. The Watch could not receive the course. Try again later.');
+    }).catch(()=>setWatchRoundDeliveryStatus('Your round is saved on this iPhone. The Watch could not receive the course. Try again later.'));
   },[phoneRoundIdentity,received,memberId,currentMemberId,runtime]);
   const watchConnectionStatus=useCallback(async()=>{const v=await readPermittedWatchConnection();return v.ready?'Watch reachable; no new hole has been sent.':permittedWatchFeedback({accepted:false,reason:v.reason});},[]);
   const outlineHost=useMemo<GPSHost>(()=>({

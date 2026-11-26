@@ -1,5 +1,5 @@
 import {fieldRoundHoleCount,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
-import {makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,type RoundSyncResult} from './roundSync';
+import {makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,reconcileAcceptedPhoneEventIds,type RoundSyncResult} from './roundSync';
 
 export type PhoneFieldRoundStorage = Readonly<{
   readPhoneFieldRounds?: (config:{memberScope:string})=>Promise<{schemaVersion:string;memberScope:string;rounds:FieldRound[]}>;
@@ -36,9 +36,9 @@ export async function readMemberPhoneRounds(storage:PhoneFieldRoundStorage|undef
   return rounds.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
 }
 
-export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on this iPhone'|`Account synced · revision ${number}`|'Saved on this iPhone · sync pending'{
+export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on this iPhone'|'Saved to your Soulanova account.'|'Saved on this iPhone. Account sync is pending.'{
   if(!round.publicId)return'Manual · saved on this iPhone';
-  return round.sync==='saved'&&typeof round.serverRevision==='number'&&Number.isSafeInteger(round.serverRevision)?`Account synced · revision ${round.serverRevision}`:'Saved on this iPhone · sync pending';
+  return round.sync==='saved'&&!round.deletion&&!(round.pendingEvents?.length)&&typeof round.serverRevision==='number'&&Number.isSafeInteger(round.serverRevision)?'Saved to your Soulanova account.':'Saved on this iPhone. Account sync is pending.';
 }
 
 export type PhoneCourseRoundSelection=Readonly<{
@@ -97,7 +97,7 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const sameScore=prior.strokes===input.strokes&&prior.putts===input.putts;
   const matchingEvents=[...(round.pendingEvents??[]),...journalEvents].filter(event=>event.kind==='score'&&event.hole===input.selection.hole&&event.strokes===input.strokes&&event.putts===input.putts),hasMatchingEvent=matchingEvents.length>0;
   if(sameScore&&hasMatchingEvent){
-    if(round.pendingEvents?.length&&input.sync){const submitted=round.pendingEvents.map(event=>event.id),result=await input.sync(round,input.selection.hole);if(result.ok&&current()){round=reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,submitted);round={...round,sync:round.pendingEvents?.length?'pending':'saved'};const rows=upsertFieldRound(read.rounds,round,input.memberId);await persistRoundSet(storage,input.memberId,rows,current);}}
+    if(round.pendingEvents?.length&&input.sync){const submitted=round.pendingEvents.map(event=>event.id),result=await input.sync(round,input.selection.hole);if(result.ok&&current()){round=result.acceptedEventIds?reconcileAcceptedPhoneEventIds(round,result.acceptedEventIds,result.revision??round.serverRevision??0,submitted):reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,submitted);round={...round,sync:round.pendingEvents?.length?'pending':'saved'};const rows=upsertFieldRound(read.rounds,round,input.memberId);await persistRoundSet(storage,input.memberId,rows,current);}}
     const pendingIds=new Set((round.pendingEvents??[]).map(event=>event.id)),matchingAlreadySynced=matchingEvents.some(event=>round.syncedEventIds?.includes(event.id)&&!pendingIds.has(event.id));
     return{round,sync:round.sync==='saved'||matchingAlreadySynced?'saved':'pending'};
   }
@@ -112,7 +112,7 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   // is also updated when available; a failure leaves the encrypted local queue recoverable.
   if(storage.appendPhoneRoundEvent){try{const appended=await storage.appendPhoneRoundEvent({memberScope:input.memberId,event});if(appended.saved&&appended.memberScope===input.memberId&&appended.roundId===round.id&&current()){const latest=mergeRoundEvents(round,appended.events);if(JSON.stringify(latest.pendingEvents)!==JSON.stringify(round.pendingEvents)){round=latest;await persistRoundSet(storage,input.memberId,upsertFieldRound(rows,round,input.memberId),current);}}}catch{/* Keep the verified encrypted round queue for later recovery. */}}
   let sync:'saved'|'pending'='pending';
-  if(input.sync&&current()){try{const result=await input.sync(round,input.selection.hole);if(result.ok&&current()){const ids=round.pendingEvents??[];round=reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,ids.map(value=>value.id));sync=round.pendingEvents?.length?'pending':'saved';round={...round,sync};rows=await persistRoundSet(storage,input.memberId,upsertFieldRound(rows,round,input.memberId),current);}}catch{/* Leave the encrypted pending event intact when offline or conflicted. */}}
+  if(input.sync&&current()){try{const result=await input.sync(round,input.selection.hole);if(result.ok&&current()){const ids=round.pendingEvents??[];round=result.acceptedEventIds?reconcileAcceptedPhoneEventIds(round,result.acceptedEventIds,result.revision??round.serverRevision??0,ids.map(value=>value.id)):reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,ids.map(value=>value.id));sync=round.pendingEvents?.length?'pending':'saved';round={...round,sync};rows=await persistRoundSet(storage,input.memberId,upsertFieldRound(rows,round,input.memberId),current);}}catch{/* Leave the encrypted pending event intact when offline or conflicted. */}}
   return{round,sync};
 }
 

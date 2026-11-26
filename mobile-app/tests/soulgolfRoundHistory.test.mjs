@@ -83,7 +83,7 @@ test('server readback requires identity, current revision, round state and match
 
 test('premium rounds exposes completion state, click-through scorecards and distinct sync/readback labels',()=>{
  const source=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
- assert.match(source,/Round history/);assert.match(source,/Hole-by-hole scorecard/);assert.match(source,/Server readback verified/);assert.match(source,/Server readback not confirmed/);assert.match(source,/ready to complete/);assert.match(source,/paddingBottom:132/);assert.match(source,/All rounds/);assert.match(source,/Fairway accuracy/);assert.match(source,/Greens in regulation/);
+ assert.match(source,/Round history/);assert.match(source,/Hole-by-hole scorecard/);assert.match(source,/Account copy verified/);assert.match(source,/Account copy not confirmed yet/);assert.match(source,/ready to complete/);assert.match(source,/paddingBottom:132/);assert.match(source,/All rounds/);assert.match(source,/Fairway accuracy/);assert.match(source,/Greens in regulation/);
 });
 
 test('Home active-round summary is not inferred from a selected course preview',()=>{

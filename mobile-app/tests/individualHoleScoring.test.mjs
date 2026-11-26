@@ -75,8 +75,9 @@ test('Rounds reads local encrypted rounds and labels manual data separately from
  f.setRounds([{...manual,holes:manual.holes.map((hole,index)=>index===0?{...hole,strokes:5,putts:2}:hole)},f.rounds()[0]]);
  const rounds=await readMemberPhoneRounds(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true});
  assert.equal(rounds.length,2);assert.equal(rounds[0].id,manual.id);assert.equal(rounds[0].holes[0].strokes,5);assert.equal(phoneRoundPersistenceLabel(rounds[0]),'Manual · saved on this iPhone');
- assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'saved',serverRevision:4}),'Account synced · revision 4');
- assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'pending'}),'Saved on this iPhone · sync pending');
+ assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'saved',serverRevision:4,pendingEvents:[]}),'Saved to your Soulanova account.');
+ assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'pending'}),'Saved on this iPhone. Account sync is pending.');
+ assert.equal(phoneRoundPersistenceLabel({...rounds[1],sync:'saved',serverRevision:4,pendingEvents:[{id:'pending-event'}]}),'Saved on this iPhone. Account sync is pending.');
 });
 
 test('hole screen exposes compact score inputs, verified-save action, and keeps map/GPS modes above the canvas',()=>{
