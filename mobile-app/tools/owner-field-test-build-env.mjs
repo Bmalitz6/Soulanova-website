@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Build 55 carries the explicit Development-only direct-cache Watch V3 opt-in.
-export const OWNER_FIELD_BUILD_NUMBER = 58;
+export const OWNER_FIELD_BUILD_NUMBER = 59;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -310,13 +310,13 @@ async function main() {
         if (!signature.includes(`TeamIdentifier=${expectedTeam}`)) throw new Error('Archived app signing team does not match the approved Development team.');
       }
       if (String(appInfo.CFBundleVersion) !== String(OWNER_FIELD_BUILD_NUMBER) || String(watchInfo.CFBundleVersion) !== String(OWNER_FIELD_BUILD_NUMBER)) {
-        throw new Error('Archived iPhone and Watch build numbers do not both match the requested Build 58.');
+        throw new Error('Archived iPhone and Watch build numbers do not both match the requested Build 59.');
       }
       if (appInfo.CFBundleIdentifier !== 'com.soulanova.wellness' || watchInfo.CFBundleIdentifier !== 'com.soulanova.wellness.watchkitapp') {
         throw new Error('Archived iPhone or Watch bundle identifier does not match the approved Development application.');
       }
       const manifest = {
-        product: 'Soulanova Development owner-field SoulGolf Build 58 candidate',
+        product: 'Soulanova Development owner-field SoulGolf Build 59 candidate',
         buildNumber: OWNER_FIELD_BUILD_NUMBER,
         sourceCommit,
         archive: archivePath,
@@ -332,6 +332,14 @@ async function main() {
           contract: 'round revision and accepted event count; conflict readback returns exact event receipts bound to submitted event IDs and sequences',
           watchReadiness: 'active member round, confirmed server revision, and zero pending score events',
           licensedCourseRowsSentToBackend: false,
+        },
+        savedRoundRegistration: {
+          selectedRoundResumeReadsEncryptedJournal: true,
+          registrationAttemptOccursOnMemberResumeAction: true,
+          registrationAttemptOccursOnHistoryView: false,
+          registrationUsesExistingAuthenticatedStartContract: true,
+          preservesQueuedScoreEventIdsAndSequences: true,
+          physicalRegistrationVerified: false,
         },
         featureGates: {
           mealRecognitionDevelopment: env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' ? 'enabled by explicit owner-field opt-in' : 'disabled',
