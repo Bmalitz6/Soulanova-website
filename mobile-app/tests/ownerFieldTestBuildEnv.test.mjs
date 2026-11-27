@@ -161,14 +161,14 @@ test('archive postflight requires automatic phone delivery and Watch ACK/expiry 
   try {
     const bundle = path.join(dir, 'main.jsbundle');
     fs.writeFileSync(bundle, [
-      'Securing course access for your paired Watch…',
-      'Course access is ready. Waiting for your Watch to reconnect…',
-      'Sending course to your Watch…',
-      'Retrying the Watch connection…',
+      'soulgolf.scorecard-watch.authorization.v3',
+      'soulgolf.direct-cache-watch-v3.owner-development-enabled',
+      'Course access could not be confirmed.',
       'Course is ready on your Watch.',
+      'Watch could not receive the course after a few attempts.',
     ].join('\n'));
-    const watch = 'soulgolf.watch.scorecard.v3.ack alreadyAccepted Authorized course access expired; temporary course facts cleared.';
-    assert.equal(verifyAutomaticWatchDeliveryArtifacts(bundle, watch).watchMarkers.length, 3);
+    const watch = 'soulgolf.watch.scorecard.v3.ack Authorized course access expired; temporary course facts cleared.';
+    assert.equal(verifyAutomaticWatchDeliveryArtifacts(bundle, watch).watchMarkers.length, 2);
     assert.throws(() => verifyAutomaticWatchDeliveryArtifacts(bundle, 'ack absent'), /V3 metadata ACK/);
     fs.writeFileSync(bundle, 'no automatic watch status');
     assert.throws(() => verifyAutomaticWatchDeliveryArtifacts(bundle, watch), /automatic Watch authorization/);

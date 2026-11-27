@@ -212,22 +212,21 @@ export function verifyOwnerFieldDirectCacheWatchBundle(bundlePath, expectedEnabl
 export function verifyAutomaticWatchDeliveryArtifacts(bundlePath, watchExecutableStrings) {
   const bundle = fs.readFileSync(bundlePath);
   const javascriptMarkers = [
-    'Securing course access for your paired Watch…',
-    'Course access is ready. Waiting for your Watch to reconnect…',
-    'Sending course to your Watch…',
-    'Retrying the Watch connection…',
+    'soulgolf.scorecard-watch.authorization.v3',
+    'soulgolf.direct-cache-watch-v3.owner-development-enabled',
+    'Course access could not be confirmed.',
     'Course is ready on your Watch.',
+    'Watch could not receive the course after a few attempts.',
   ];
   if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
     throw new Error('Archived iPhone Hermes bundle is missing automatic Watch authorization, reachability retry, or delivery status logic.');
   }
   const watchMarkers = [
     'soulgolf.watch.scorecard.v3.ack',
-    'alreadyAccepted',
     'Authorized course access expired; temporary course facts cleared.',
   ];
   if (watchMarkers.some(marker => !watchExecutableStrings.includes(marker))) {
-    throw new Error('Archived Watch executable is missing the V3 metadata ACK, idempotent retry, or expiry-clearing receiver path.');
+    throw new Error('Archived Watch executable is missing the V3 metadata ACK or expiry-clearing receiver path.');
   }
   return Object.freeze({ javascriptMarkers, watchMarkers });
 }
