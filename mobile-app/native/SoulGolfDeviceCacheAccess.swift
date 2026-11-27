@@ -627,9 +627,26 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  }
 
  func directV3Challenge(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,completion:@escaping(Result<[String:Any],Error>)->Void){
-  renewProfileV3(member:member,token:token,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,digest:digest){[weak self] result in
+  // A normal round start does not need to renew an already-valid device
+  // profile/session. Reuse it when it still verifies against the current cache,
+  // identity, pair and round; renew only the metadata session when it does not.
+  lock.lock()
+  let reusable:Bool
+  do{
+   let(snapshot,_,_)=try directV3Read(member:member,courseId:courseId,teeId:teeId)
+   guard digest==snapshot.digest else{throw Failure.closed}
+   let identity=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
+   reusable=(try? verifyRenewedV3Session(member:member,installation:identity.0.installationScope,roundId:roundId,
+       roundRevision:roundRevision,courseId:courseId,teeId:teeId,ca:identity.4,snapshot:snapshot,identity:identity.0)) != nil
+   lock.unlock()
+  }catch{lock.unlock();completion(.failure(error));return}
+  let issue={ [weak self] in
    guard let self else{completion(.failure(Failure.closed));return}
-   switch result{case .failure(let error):completion(.failure(error));case .success: self.directV3IssueChallenge(member:member,token:token,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,digest:digest,completion:completion)}
+   self.directV3IssueChallenge(member:member,token:token,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,digest:digest,completion:completion)
+  }
+  if reusable{issue();return}
+  renewProfileV3(member:member,token:token,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,digest:digest){result in
+   switch result{case .failure(let error):completion(.failure(error));case .success:issue()}
   }
  }
  private func directV3IssueChallenge(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,completion:@escaping(Result<[String:Any],Error>)->Void){
@@ -686,7 +703,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  func directV3Authorize(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,signedChallenge:[String:Any],phoneProof:[String:Any],completion:@escaping(Result<[String:Any],Error>)->Void){
   lock.lock()
   do{
-   guard UIApplication.shared.applicationState == .active,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+   guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member,
          token.utf8.count<=16_384,!token.isEmpty else{throw Failure.closed}
    let(snapshot,_,_)=try directV3Read(member:member,courseId:courseId,teeId:teeId)
@@ -723,7 +740,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  func directV3Send(member:String,roundId:String,courseId:String,teeId:String,digest:String,signedAuthorization:[String:Any],phoneProof:[String:Any],context:[String:Any],completion:@escaping(Result<[String:Any],Error>)->Void){
   lock.lock()
   do{
-   guard UIApplication.shared.applicationState == .active,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+   guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member,
          let session=WCSession.isSupported() ? WCSession.default : nil,
          session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{throw Failure.closed}
@@ -748,10 +765,26 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          packet.count<=65_536 else{throw Failure.closed}
    guard session.activationState == .activated,session.isReachable else{throw Failure.closed}
    guard let message=try JSONSerialization.jsonObject(with:packet) as? [String:Any] else{throw Failure.closed}
+   guard let authorizationText=signedAuthorization["payloadBase64"] as? String,let authorizationBytes=Data(base64Encoded:authorizationText),
+         authorizationBytes.base64EncodedString()==authorizationText,
+         let expectedSequence=SoulGolfDirectCacheWatchV3.integer(context["sequence"]),
+         let authorizationIssuedAt=SoulGolfDirectCacheWatchV3.integer(context["issuedAt"]),
+         let authorizationExpiry=SoulGolfDirectCacheWatchV3.integer(context["expiresAt"]) else{throw Failure.closed}
+   let authorizationId=SoulGolfDirectCacheWatchV3.sha(authorizationBytes)
    lock.unlock()
    session.sendMessage(message,replyHandler:{reply in
-    guard reply["accepted"] as? Bool==true,reply["holes"] as? Int==18 else{completion(.success(["accepted":false,"reason":reply["reason"] as? String ?? "watch-rejected"]));return}
-    completion(.success(["accepted":true,"holes":18]))
+    let exactKeys=Set(["type","authorizationId","sequence","courseId","teeId","holesSnapshotSHA256","result","receivedAt"])
+    guard Set(reply.keys)==exactKeys,reply["type"] as? String=="soulgolf.watch.scorecard.v3.ack",
+          reply["authorizationId"] as? String==authorizationId,
+          SoulGolfDirectCacheWatchV3.integer(reply["sequence"])==expectedSequence,
+          reply["courseId"] as? String==courseId,reply["teeId"] as? String==teeId,
+          reply["holesSnapshotSHA256"] as? String==digest,
+          let result=reply["result"] as? String,["accepted","alreadyAccepted"].contains(result),
+          let receivedAt=SoulGolfDirectCacheWatchV3.integer(reply["receivedAt"]),receivedAt>=authorizationIssuedAt,receivedAt<=authorizationExpiry,receivedAt<=Int64(Date().timeIntervalSince1970*1000)+5_000 else{
+      completion(.success(["reason":reply["reason"] as? String ?? "watch-acknowledgement-invalid"]));return
+    }
+    completion(.success(["authorizationId":authorizationId,"sequence":expectedSequence,"courseId":courseId,"teeId":teeId,
+                         "holesSnapshotSHA256":digest,"result":result,"receivedAt":receivedAt]))
    },errorHandler:{_ in completion(.success(["accepted":false,"reason":"watch-unreachable-or-message-failed"]))})
   }catch{lock.unlock();completion(.failure(error))}
  }

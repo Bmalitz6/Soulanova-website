@@ -103,7 +103,10 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   const cacheAccessPath='mobile-app/native/SoulGolfDeviceCacheAccess.swift';
   const cacheAccessCurrent=fs.readFileSync(path.join(root,cacheAccessPath),'utf8');
   const cacheAccessAtHead=execFileSync('git',['show',`HEAD:${cacheAccessPath}`],{encoding:'utf8'});
-  assert.equal(cacheAccessCurrent,cacheAccessAtHead.replace('guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? Bool == true else{completion(.failure(Failure.closed));return}', 'guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? String == "YES", publicId != "2XS4FGGP" else{completion(.failure(Failure.closed));return}'), 'V2 Stony Ford is explicitly excluded from the legacy V1 Watch proof path');
+  assert.match(cacheAccessCurrent,/Bundle\.main\.object\(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled"\) as\? String == "YES", publicId != "2XS4FGGP"/,'V2 Stony Ford remains excluded from the legacy V1 proof path');
+  assert.match(cacheAccessCurrent,/let exactKeys=Set\(\["type","authorizationId","sequence","courseId","teeId","holesSnapshotSHA256","result","receivedAt"\]\)/,'V3 Watch ACKs use the metadata-only signed delivery receipt contract');
+  assert.match(cacheAccessCurrent,/reply\["authorizationId"\] as\? String==authorizationId/,'V3 receipt must acknowledge this exact signed authorization');
+  assert.match(cacheAccessAtHead,/session\.sendMessage\(message,replyHandler:/,'the pinned source already used reachable-only direct WatchConnectivity');
 
   assert.equal(digest('mobile-app/package-lock.json'),m.dependencyPins.lockfileSha256);
   assert.equal(digest('mobile-app/package.json'),m.dependencyPins.packageJsonSha256);

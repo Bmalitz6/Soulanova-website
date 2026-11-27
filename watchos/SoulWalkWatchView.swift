@@ -566,7 +566,7 @@ struct SoulWalkWatchView: View {
 
     @ViewBuilder private var golfDashboard: some View {
         Group {
-        if let scorecard = golf.licensedScorecardV2 {
+        if let scorecard = golf.licensedScorecardV2ForDisplay {
             GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status, onSoulWalk: { showingGolf = false })
         } else if golf.scorecardV2Round.count == 18 {
             GolfSyntheticScorecardV2WatchCard(snapshots: golf.scorecardV2Round, status: golf.scorecardV2Status, onSoulWalk: { showingGolf = false })

@@ -11,6 +11,7 @@ struct Expected:Decodable {
     let now:Int64,afterSequence:Int64,afterPairRevision:Int64,afterRoundRevision:Int64
     let ownerMember,watchScope,pairingBindingSHA256:String
     let seen:[String]
+    let allowIdenticalRetry:Bool?
 }
 struct AnyCodable:Decodable {
     let value:Any
@@ -37,7 +38,7 @@ for item in input.cases {
         ownerMember:item.expected.ownerMember,watchScope:item.expected.watchScope,
         pairingBinding:item.expected.pairingBindingSHA256,now:item.expected.now,
         afterSequence:item.expected.afterSequence,afterPairRevision:item.expected.afterPairRevision,
-        afterRoundRevision:item.expected.afterRoundRevision,seen:Set(item.expected.seen))
+        afterRoundRevision:item.expected.afterRoundRevision,seen:Set(item.expected.seen),allowIdenticalRetry:item.expected.allowIdenticalRetry ?? false)
     if (value != nil) != item.accept {failures.append(item.name);continue}
     if let value, value.holes.count != 18 || value.holes.map(\.number) != Array(1...18) || value.roundId != "round-fixture" {
         failures.append("accepted-facts-\(item.name)")

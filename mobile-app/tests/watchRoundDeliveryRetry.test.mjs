@@ -1,0 +1,85 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {programVisualSource} from './support/programVisualSource.mjs';
+
+const timerHarness=()=>{const pending=[];return{pending,setTimeout:(callback,delay)=>{const token={callback,delay};pending.push(token);return token;},setInterval:(callback,delay)=>{const token={callback,delay};pending.push(token);return token;}};};
+const load=()=>programVisualSource(390,844,undefined,{timers:timerHarness()}).load('soulgolf/watchRoundDeliveryRetry.ts');
+const intent=Object.freeze({memberId:'member-a',roundId:'round-a',roundRevision:7,courseId:'stony-ford',teeId:'white'});
+const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
+const auth=(value='auth-1',expiresAt=Date.now()+60_000)=>Object.freeze({value,expiresAt});
+
+test('authorization starts while Watch is unreachable and delivery waits for reachability',async()=>{
+ const m=load();let reachable=false,prepares=0,sends=0,status='';
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>reachable,prepare:async()=>{prepares++;return auth();},deliver:async()=>{sends++;return{accepted:true};},onStatus:value=>{status=value;}});
+ retry.setIntent(intent);await flush();
+ assert.equal(prepares,1);assert.equal(sends,0);assert.match(status,/Waiting for your Watch to reconnect/);
+ assert.equal(retry.inspect().hasTimer,true);assert.equal(retry.inspect().hasIntent,true);assert.equal(retry.inspect().hasPreparedAuthorization,true);assert.equal(retry.inspect().hasCoursePayload,false);assert.equal(retry.inspect().authorizationCycles,1);
+ reachable=true;retry.reachabilityChanged(true);await flush();
+ assert.equal(prepares,1);assert.equal(sends,1);assert.equal(retry.inspect().hasIntent,false);assert.equal(status,'Course is ready on your Watch.');
+});
+
+test('a late status read cannot erase a newer reachability callback',async()=>{
+ const m=load();let resolveStatus,sends=0;
+ const retry=m.createWatchRoundDeliveryRetry({
+  isReachable:()=>new Promise(resolve=>{resolveStatus=resolve;}),
+  prepare:async()=>auth(),
+  deliver:async()=>{sends++;return{accepted:true};},
+  onStatus:()=>{},
+ });
+ retry.setIntent(intent);await flush();
+ // The first reachability check is waiting on native status; a delegate callback
+ // reports reachable before that older status promise resolves.
+ retry.reachabilityChanged(true);await flush();
+ resolveStatus(false);await flush();
+ assert.equal(sends,1);
+ assert.equal(retry.inspect().hasIntent,false);
+});
+
+test('bounded delivery retries reuse the exact prepared authorization and acknowledge accepted/already accepted',async()=>{
+ const m=load();let sends=0,status='';const timers=[];const prepared=auth('same-authorization');const references=[];
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>true,prepare:async()=>prepared,deliver:async(_intent,value)=>{references.push(value);sends++;return sends<3?{accepted:false,reason:'delivery-timeout'}:{accepted:true};},onStatus:value=>{status=value;},retryDelaysMs:[5,15],schedule:(callback,delay)=>{const token={callback,delay};timers.push(token);return token;},cancel:token=>{const i=timers.indexOf(token);if(i>=0)timers.splice(i,1);}});
+ retry.setIntent(intent);await flush();assert.equal(sends,1);
+ const firstRetry=timers.find(t=>t.delay===5);assert.ok(firstRetry);timers.splice(timers.indexOf(firstRetry),1);firstRetry.callback();await flush();assert.equal(sends,2);
+ const secondRetry=timers.find(t=>t.delay===15);assert.ok(secondRetry);timers.splice(timers.indexOf(secondRetry),1);secondRetry.callback();await flush();assert.equal(sends,3);
+ assert.equal(references[0],prepared);assert.equal(references[1],prepared);assert.equal(references[2],prepared);
+ assert.equal(timers.length,0);assert.equal(retry.inspect().hasIntent,false);assert.equal(status,'Course is ready on your Watch.');
+});
+
+test('round/account/course/tee/revision changes invalidate prior authorization and stale replies',async()=>{
+ const m=load();let resolves=[],prepares=0,sends=0;const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>true,prepare:async()=>{prepares++;return auth(`auth-${prepares}`);},deliver:async()=>{sends++;return new Promise(resolve=>resolves.push(resolve));},onStatus:()=>{}});
+ retry.setIntent(intent);await flush();assert.equal(prepares,1);assert.equal(sends,1);
+ retry.setIntent({...intent,roundRevision:8});await flush();assert.equal(prepares,1);assert.equal(sends,1,'stale in-flight delivery is not duplicated');
+ resolves[0]({accepted:false,reason:'delivery-timeout'});await flush();assert.equal(prepares,2);assert.equal(sends,2);
+ assert.equal(retry.inspect().hasIntent,true);assert.equal(retry.inspect().attempts,1);
+ retry.cancel();assert.equal(retry.inspect().hasPreparedAuthorization,false);
+});
+
+test('authorization expiry triggers at most one bounded fresh authorization cycle',async()=>{
+ const m=load();let clock=100,prepared=0,sends=0;const timers=[];
+ const retry=m.createWatchRoundDeliveryRetry({now:()=>clock,isReachable:async()=>false,prepare:async()=>{prepared++;return auth(`auth-${prepared}`,prepared===1?150:300);},deliver:async()=>{sends++;return{accepted:false};},onStatus:()=>{},schedule:(callback,delay)=>{const token={callback,delay};timers.push(token);return token;},cancel:token=>{const i=timers.indexOf(token);if(i>=0)timers.splice(i,1);}});
+ retry.setIntent(intent);await flush();assert.equal(prepared,1);assert.equal(sends,0);
+ clock=151;const expiry=timers.find(t=>t.delay===50);assert.ok(expiry);expiry.callback();await flush();assert.equal(prepared,2);
+ clock=301;for(const t of [...timers])if(t.delay>0)t.callback();await flush();assert.equal(prepared,2);assert.equal(sends,0);
+});
+
+test('identity, source, round-end, entitlement and changed-pair failures do not retry delivery',async()=>{
+ const m=load();for(const reason of ['direct-v3-cache-or-identity-invalid','round-selection-mismatch','account-changed','source-evidence-invalid','paired-watch-changed','round-ended','entitlement-denied']){
+  let sends=0;const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>true,prepare:async()=>auth(),deliver:async()=>{sends++;return{accepted:false,reason};},onStatus:()=>{},retryDelaysMs:[1]});
+  retry.setIntent(intent);await flush();assert.equal(sends,1,reason);assert.equal(retry.inspect().hasIntent,false,reason);
+ }
+});
+
+test('authorization and evidence failures show member-friendly status without exposing protocol codes',async()=>{
+ const m=load();let status='';
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>false,prepare:async()=>({accepted:false,reason:'source-evidence-invalid'}),deliver:async()=>({accepted:false}),onStatus:value=>{status=value;}});
+ retry.setIntent(intent);await flush();
+ assert.match(status,/Course details could not be verified/);
+ assert.doesNotMatch(status,/source-evidence-invalid|V3|authorization-request/);
+ retry.cancel();
+});
+
+test('malformed intent is rejected; invalidation cancels delivery and authorization expiry timers',async()=>{
+ const m=load();let prepares=0,sends=0,status='';const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>true,prepare:async()=>{prepares++;return auth();},deliver:async()=>{sends++;return{accepted:true};},onStatus:value=>{status=value;}});
+ assert.equal(m.isValidWatchRoundDeliveryIntent({...intent,roundRevision:-1}),false);
+ assert.throws(()=>retry.setIntent({...intent,roundRevision:-1}));status='Sync this round to your account before connecting Apple Watch.';retry.setIntent(null);retry.foregrounded();await flush();assert.equal(prepares,0);assert.equal(sends,0);assert.equal(status,'Sync this round to your account before connecting Apple Watch.');
+});

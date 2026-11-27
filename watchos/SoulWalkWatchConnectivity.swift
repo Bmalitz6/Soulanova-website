@@ -19,6 +19,15 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
     @Published private(set) var licensedScorecardV2Status = "No signed Stony Ford round packet has been received from iPhone."
+    var licensedScorecardV2ForDisplay: GolfLicensedScorecardV2.Snapshot? {
+        guard let value = licensedScorecardV2 else { return nil }
+        let deadline = min(value.expiresAt, value.sourceExpiresAt, value.accessValidUntil, value.pairValidUntil, value.roundValidUntil, value.entitlementAccessUntil)
+        guard Int64(Date().timeIntervalSince1970 * 1000) < deadline else {
+            clearLicensedScorecardV2("Authorized course access expired; temporary course facts cleared.")
+            return nil
+        }
+        return value
+    }
     @Published private(set) var appForegroundState = "unknown"
     @Published private(set) var wcActivationState = "notActivated"
     @Published private(set) var wcCompanionInstalled = false
@@ -114,9 +123,18 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               watchScope:watchScope,pairingBinding:pairing,now:now,afterSequence:directCacheWatchV3Sequence,
               afterPairRevision:directCacheWatchV3PairRevision,
               afterRoundRevision:directCacheWatchV3RoundRevisions[proposalRound] ?? 0,
-              seen:directCacheWatchV3Seen) else {
+              seen:directCacheWatchV3Seen,allowIdenticalRetry:true) else {
             clearLicensedScorecardV2("Direct-cache V3 packet failed signature, device binding, source, sequence, digest or expiry validation.")
             return ["accepted":false,"reason":"direct-v3-packet-invalid"]
+        }
+        guard let courseData=message["courseData"] as? [String:Any],let holesSnapshotSHA256=courseData["holesSnapshotSHA256"] as? String else {
+            return ["accepted":false,"reason":"direct-v3-course-digest-missing"]
+        }
+        if value.sequence == directCacheWatchV3Sequence, directCacheWatchV3Seen.contains(value.digest),
+           licensedScorecardV2?.digest == value.digest {
+            return ["type":"soulgolf.watch.scorecard.v3.ack","authorizationId":value.digest,"sequence":value.sequence,
+                    "courseId":value.courseId,"teeId":value.teeId,"holesSnapshotSHA256":holesSnapshotSHA256,
+                    "result":"alreadyAccepted","receivedAt":now]
         }
         if let generation=directCacheWatchV3PairGeneration,generation != value.pairGeneration {
             clearLicensedScorecardV2("Watch pairing generation changed; direct-cache data rejected.")
@@ -140,7 +158,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             guard !Task.isCancelled,let self,self.licensedScorecardV2?.digest==value.digest else{return}
             self.clearLicensedScorecardV2("Authorized Stony Ford scorecard expired; temporary course facts cleared.")
         }
-        return ["accepted":true,"deliveryMode":"direct-cache-v3-volatile","sequence":value.sequence,"holes":value.holes.count]
+        return ["type":"soulgolf.watch.scorecard.v3.ack","authorizationId":value.digest,"sequence":value.sequence,
+                "courseId":value.courseId,"teeId":value.teeId,"holesSnapshotSHA256":holesSnapshotSHA256,
+                "result":"accepted","receivedAt":now]
     }
 
     /// Dedicated signed V2 receiver. Licensed fields are held in RAM only.
@@ -853,7 +873,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256
         let currentPairingBinding = SoulGolfWatchInstallation.pairingBindingSHA256()
         SoulGolfWatchInstallation.announce(session)
-        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil; if self.licensedScorecardV2 != nil { self.clearLicensedScorecardV2("Watch unavailable; temporary licensed details cleared.") } }; if !session.isCompanionAppInstalled || (priorPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding)) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || (priorLicensedPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding)) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") } }
+        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil }; if !session.isCompanionAppInstalled || (priorPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding)) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || (priorLicensedPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding)) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in publishSnapshot() }
     }

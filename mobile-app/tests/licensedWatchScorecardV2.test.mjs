@@ -97,7 +97,9 @@ test('iPhone adapter remains default-off and sends licensed packets only through
  assert.doesNotMatch(native,/transferUserInfo\(payload|updateApplicationContext\(payload|transferFile\(/);
  const watch=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
  assert.match(watch,/soulgolf\.scorecard-watch\.v2/);assert.match(watch,/session\.isReachable/);
- assert.match(watch,/clearLicensedScorecardV2\("Watch unavailable/);assert.match(watch,/clearLicensedScorecardV2\("Licensed scorecard expired/);
+ assert.doesNotMatch(watch,/if !session\.isReachable \{[^}]*clearLicensedScorecardV2/,'temporary reachability loss must not discard a still-valid volatile authorization');
+ assert.match(watch,/clearLicensedScorecardV2\("Licensed scorecard expired/);
+ assert.match(watch,/licensedScorecardV2ForDisplay/,'Watch UI checks hard expiry before presenting temporary licensed facts');
  assert.match(watch,/clearLicensedScorecardV2\("Member changed/);
  assert.match(watch,/pairGeneration.*pairRevision.*roundRevision/);
  assert.doesNotMatch(watch,/licensedScorecardV2[^\n]*UserDefaults|UserDefaults[^\n]*licensedScorecardV2|SoulGolfWatchVault[^\n]*licensedScorecardV2/);

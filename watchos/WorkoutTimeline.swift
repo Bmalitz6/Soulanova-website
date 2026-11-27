@@ -493,7 +493,7 @@ enum GolfDirectCacheWatchV3 {
         return leaf
     }
     static func decode(_ message:[String:Any],caDER:Data,caSHA256:String,ownerMember:String,watchScope:String,pairingBinding:String,
-                       now:Int64,afterSequence:Int64,afterPairRevision:Int64,afterRoundRevision:Int64,seen:Set<String>) -> GolfLicensedScorecardV2.Snapshot? {
+                       now:Int64,afterSequence:Int64,afterPairRevision:Int64,afterRoundRevision:Int64,seen:Set<String>,allowIdenticalRetry:Bool = false) -> GolfLicensedScorecardV2.Snapshot? {
         guard message["type"] as? String=="soulgolf.watch.scorecard.v3",message["action"] as? String=="upsertAuthorizedRound18",
               Set(message.keys)==Set(["type","action","signedAuthorization","phoneProof","phoneCertificateDERBase64","courseData"]),
               let ca=SecCertificateCreateWithData(nil,caDER as CFData),sha(caDER)==caSHA256,
@@ -505,6 +505,9 @@ enum GolfDirectCacheWatchV3 {
               let packet=try? JSONSerialization.data(withJSONObject:message,options:[.sortedKeys,.withoutEscapingSlashes]),packet.count<=65_536 else{return nil}
         do {
             let (authBytes,auth)=try signaturePayload(envelope,certificate:ca,maximum:32_768)
+            let authorizationID=sha(authBytes)
+            let authSequence=integer(auth["sequence"])
+            let identicalRetry=allowIdenticalRetry && seen.contains(authorizationID) && authSequence==afterSequence
             guard exact(auth,authKeys),auth["schemaVersion"] as? String=="soulgolf.scorecard-watch.authorization.v3",
                   auth["memberScope"] as? String==ownerMember,auth["watchInstallationScope"] as? String==watchScope,
                   auth["pairingBindingSHA256"] as? String==pairingBinding,auth["courseId"] as? String==courseId,auth["teeId"] as? String==teeId,
@@ -513,7 +516,7 @@ enum GolfDirectCacheWatchV3 {
                   auth["dataTransferMode"] as? String=="paired-phone-direct-volatile",
                   auth["watchPersistence"] as? Bool==false,auth["serverCourseDataPersistence"] as? Bool==false,
                   integer(auth["providerRequests"])==0,integer(auth["paidRequestsAuthorized"])==0,
-                  let sequence=integer(auth["sequence"]),sequence>afterSequence,let generation=integer(auth["pairGeneration"]),generation>0,
+                  let sequence=integer(auth["sequence"]),(sequence>afterSequence || identicalRetry),let generation=integer(auth["pairGeneration"]),generation>0,
                   let pairRevision=integer(auth["pairRevision"]),pairRevision>=afterPairRevision,
                   let round=auth["roundId"] as? String,!round.isEmpty,let roundRevision=integer(auth["roundRevision"]),roundRevision>=afterRoundRevision,
                   let phone=auth["phoneInstallationScope"] as? String,!phone.isEmpty,let certHash=auth["phoneCertificateSHA256"] as? String,
@@ -529,7 +532,7 @@ enum GolfDirectCacheWatchV3 {
                   let accessSHA=auth["sourceAccessSHA256"] as? String,accessSHA.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
                   let signer=auth["sourceAccessSignerKeyId"] as? String,signer.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
                   ["sourcePermissionSHA256","sourceAcquisitionSHA256","sourceNormalizedSHA256"].allSatisfy({(auth[$0] as? String)?.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil}),
-                  !seen.contains(sha(authBytes)) else{return nil}
+                  (!seen.contains(authorizationID) || identicalRetry) else{return nil}
             let leaf=try trustedPhoneCertificate(certDER,ca:ca,expectedSHA:certHash,now:Date(timeIntervalSince1970:Double(now)/1000))
             let (_,proof)=try signaturePayload(proofEnvelope,certificate:leaf,maximum:8_192)
             guard exact(proof,proofKeys),proof["schemaVersion"] as? String=="soulgolf.scorecard-watch.cache-proof.v3",

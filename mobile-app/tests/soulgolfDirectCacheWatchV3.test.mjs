@@ -16,6 +16,16 @@ test('V3 auth parser checks envelope encoding but leaves cryptographic verificat
 test('V3 orchestration defaults off and never calls authorization or sender without native V3 issuer methods',async()=>{const m=load();const result=await m.runDirectCacheWatchV3({memberId:'member-a',accessToken:'fixture',roundId:'round-a',roundRevision:0,courseId:'course-a',teeId:'tee-white',holesSnapshotSHA256:hash('3'),currentMember:()=> 'member-a',currentRound:()=> 'round-a',currentSelection:()=>true},{native:{},verifyChallenge:async()=>true});assert.equal(result.accepted,false);assert.ok(['feature-gate','native-v3-issuer'].includes(result.stage));});
 test('V3 client has no durable Watch delivery API and requires a native cache-bound sender',()=>{const src=fs.readFileSync(new URL('../soulgolf/directCacheWatchV3.ts',import.meta.url),'utf8');assert.doesNotMatch(src,/transferUserInfo|updateApplicationContext|transferFile/);assert.match(src,/deviceCacheSendAuthorizedWatchV3/);assert.match(src,/deviceCacheVerifyWatchV3Authorization/);});
 
+test('prepared authorization may be sent from a backgrounded phone only through reachable WCSession',()=>{
+ const src=fs.readFileSync(new URL('../soulgolf/directCacheWatchV3.ts',import.meta.url),'utf8');
+ const sender=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
+ const send=sender.slice(sender.indexOf('func directV3Send('),sender.indexOf('func commit('));
+ assert.doesNotMatch(src,/AppState\.currentState!=='active'.*selection-changed-before-direct-send/);
+ assert.doesNotMatch(send,/UIApplication\.shared\.applicationState == \.active/);
+ assert.match(send,/session\.activationState == \.activated,session\.isPaired,session\.isWatchAppInstalled,session\.isReachable/);
+ assert.match(src,/sendPreparedDirectCacheWatchV3\(input,prepared/);
+});
+
 test('native V3 transport and renewal match the stable-host metadata-only contract',()=>{
  const access=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
  const transport=fs.readFileSync(new URL('../native/SoulGolfDirectCacheWatchV3.swift',import.meta.url),'utf8');
@@ -29,6 +39,10 @@ test('native V3 transport and renewal match the stable-host metadata-only contra
  assert.match(access,/kSecAttrAccessibleWhenUnlockedThisDeviceOnly/);
  assert.match(access,/verifyRenewedV3Session\(/);
  assert.match(access,/transport\.post\(action:"renew"/);
+ const challenge=access.slice(access.indexOf('func directV3Challenge('),access.indexOf('private func directV3IssueChallenge'));
+ assert.match(challenge,/verifyRenewedV3Session/,'an existing signed phone session is reused when it remains valid');
+ assert.match(challenge,/if reusable\{issue\(\);return\}/,'profile renewal is not repeated for every round authorization');
+ assert.match(challenge,/renewProfileV3\(/,'an invalid/expired signed session follows the existing identity renewal flow');
  assert.match(access,/certificateValidity\(SecCertificateCopyData\(enrolledCertificate\)/,
   'renewal expiry is constrained by the actual retained client certificate, not a field absent from the signed profile');
  assert.match(access,/end<=now\+8\*60\*60\*1000/,

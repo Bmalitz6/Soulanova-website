@@ -15,7 +15,7 @@ const now=Date.now()+10_000;
 const holes=Array.from({length:18},(_,i)=>({id:'fixture-hole-'+(i+1),number:i+1,par:[4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4][i],scorecardDistance:310+i*5,distanceUnit:'yd'}));
 const snapshotHash=sha('soulgolf.scorecard-watch.v2.round18.snapshot.v1\n'+holes.map(h=>h.number+'\tS'+Buffer.byteLength(h.id)+':'+h.id+'\t'+h.par+'\t'+h.scorecardDistance*1000+'\t'+h.distanceUnit+'\n').join(''));
 
-function makeIssuerCase(dir,{name='valid',mutateAuth={},mutateProof={},afterSequence=0,afterPairRevision=0,afterRoundRevision=0,seen=[],wrongProofKey=false,wrongCert=false,nowMS=now}={}){
+function makeIssuerCase(dir,{name='valid',mutateAuth={},mutateProof={},afterSequence=0,afterPairRevision=0,afterRoundRevision=0,seen=[],wrongProofKey=false,wrongCert=false,nowMS=now,allowIdenticalRetry=false,acceptOverride}={}){
  const caKey=readFileSync(path.join(dir,'ca.key'));
  const leafKey=readFileSync(path.join(dir,wrongProofKey?'other-phone.key':'phone.key')),leafDER=readFileSync(path.join(dir,wrongCert?'other-phone.der':'phone.der'));
  const certHash=sha(readFileSync(path.join(dir,'phone.der')));
@@ -26,7 +26,7 @@ function makeIssuerCase(dir,{name='valid',mutateAuth={},mutateProof={},afterSequ
  const proof={schemaVersion:'soulgolf.scorecard-watch.cache-proof.v3',canonicalization:'sorted-keys-utf8-v1',purpose:'soulgolf.scorecard-watch.authorization.v3',challengeId:'A'.repeat(24),challengeNonceSHA256:sha(Buffer.from(nonce,'base64')),challengePayloadSHA256:'d'.repeat(64),memberScope:auth.memberScope,phoneInstallationScope:auth.phoneInstallationScope,phoneCertificateSHA256:auth.phoneCertificateSHA256,watchInstallationScope:auth.watchInstallationScope,pairingBindingSHA256:auth.pairingBindingSHA256,pairGeneration:auth.pairGeneration,pairRevision:auth.pairRevision,roundId:auth.roundId,roundRevision:auth.roundRevision,sequence:auth.sequence,courseId:auth.courseId,teeId:auth.teeId,holeCount:18,holesSnapshotSHA256:auth.holesSnapshotSHA256,sourcePermissionSHA256:auth.sourcePermissionSHA256,sourceAcquisitionSHA256:auth.sourceAcquisitionSHA256,sourceNormalizedSHA256:auth.sourceNormalizedSHA256,sourceFetchedAt:auth.sourceFetchedAt,sourceExpiresAt:auth.sourceExpiresAt,sourceAccessValidUntil:auth.sourceAccessValidUntil,sourceAccessSchemaVersion:auth.sourceAccessSchemaVersion,sourceAccessSHA256:auth.sourceAccessSHA256,sourceAccessSignerKeyId:auth.sourceAccessSignerKeyId,providerId:auth.providerId,entitlementRevision:auth.entitlementRevision,providerUpdateRevision:auth.providerUpdateRevision,pairValidUntil:auth.pairValidUntil,roundValidUntil:auth.roundValidUntil,entitlementAccessUntil:auth.entitlementAccessUntil,issuedAt:nowMS-200,expiresAt:auth.expiresAt,watchPersistence:false,serverCourseDataPersistence:false,providerRequests:0,paidRequestsAuthorized:0,...mutateProof};
  const proofBytes=Buffer.from(JSON.stringify(canonical(proof))),phoneProof={algorithm:'ECDSA-SHA256',payloadBase64:proofBytes.toString('base64'),signatureBase64:sign('sha256',proofBytes,leafKey).toString('base64')};
  const message={type:'soulgolf.watch.scorecard.v3',action:'upsertAuthorizedRound18',signedAuthorization,phoneProof,phoneCertificateDERBase64:leafDER.toString('base64'),courseData:{courseId:auth.courseId,teeId:auth.teeId,holes,holesSnapshotSHA256:snapshotHash}};
- return{name,accept:name==='valid',message,expected:{now:nowMS,afterSequence,afterPairRevision,afterRoundRevision,ownerMember:'fixture-member',watchScope:auth.watchInstallationScope,pairingBindingSHA256:auth.pairingBindingSHA256,seen}};
+ return{name,accept:acceptOverride??name==='valid',message,expected:{now:nowMS,afterSequence,afterPairRevision,afterRoundRevision,ownerMember:'fixture-member',watchScope:auth.watchInstallationScope,pairingBindingSHA256:auth.pairingBindingSHA256,seen,allowIdenticalRetry}};
 }
 
 test('native Watch V3 verifier accepts only an ephemeral, recipient-bound signed 18-hole packet',()=>{
@@ -47,6 +47,7 @@ test('native Watch V3 verifier accepts only an ephemeral, recipient-bound signed
   const cases=[valid,
    makeIssuerCase(dir,{name:'replay-sequence',afterSequence:7}),
    makeIssuerCase(dir,{name:'replay-signed-authorization',seen:[authHash]}),
+   makeIssuerCase(dir,{name:'idempotent-identical-retry',seen:[authHash],afterSequence:7,allowIdenticalRetry:true,acceptOverride:true}),
    makeIssuerCase(dir,{name:'stale-pair-revision',afterPairRevision:3}),
    makeIssuerCase(dir,{name:'stale-round-revision',afterRoundRevision:9}),
    makeIssuerCase(dir,{name:'wrong-owner',mutateAuth:{memberScope:'other-member'}}),
@@ -62,7 +63,7 @@ test('native Watch V3 verifier accepts only an ephemeral, recipient-bound signed
   writeFileSync(fixture,JSON.stringify({caDERBase64:caDER.toString('base64'),caSHA256:sha(caDER),cases}),{mode:0o600});
   const repo=path.resolve(new URL('../..',import.meta.url).pathname);
   execFileSync('/usr/bin/swiftc',['watchos/WorkoutTimeline.swift','mobile-app/tests/native-scorecard-watch-direct-v3/main.swift','-o',binary],{cwd:repo,stdio:'pipe'});
-  assert.match(execFileSync(binary,[fixture],{encoding:'utf8'}),/PASS: 12 V3 Watch verifier cases/);
+  assert.match(execFileSync(binary,[fixture],{encoding:'utf8'}),/PASS: 13 V3 Watch verifier cases/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -76,10 +77,13 @@ test('V3 sender reads the encrypted cache, preserves signed V2 evidence and uses
  assert.match(access,/session\.sendMessage\(message/);
  assert.doesNotMatch(access,/transferUserInfo|transferFile|updateApplicationContext/);
  const host=readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
- assert.match(host,/runDirectCacheWatchV3/);
+ assert.match(host,/prepareDirectCacheWatchV3/);assert.match(host,/sendPreparedDirectCacheWatchV3/);
  assert.doesNotMatch(host,/sendPermittedDerivedWatchHole/);
  const build=readFileSync(new URL('../tools/owner-field-test-build-env.mjs',import.meta.url),'utf8');
  assert.match(build,/directCacheWatchV3 \? 'YES' : 'NO'/);
  assert.match(build,/directCacheWatchV3Enabled \? 'true' : 'false'/);
  assert.match(readFileSync(new URL('../soulgolf/directCacheWatchV3.ts',import.meta.url),'utf8'),/soulgolf\.direct-cache-watch-v3\.owner-development-enabled/);
+ assert.match(access,/soulgolf\.watch\.scorecard\.v3\.ack/);
+ const watch=readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
+ assert.match(watch,/result":"alreadyAccepted"/);assert.match(watch,/allowIdenticalRetry:true/);
 });

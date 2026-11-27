@@ -49,16 +49,23 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   assert.match(ownerBuild, /CURRENT_PROJECT_VERSION=\$\{OWNER_FIELD_BUILD_NUMBER\}/);
   assert.match(appInfo, /<key>SoulGolfDerivedWatchEnabled<\/key>\s*<string>\$\(SOULGOLF_DERIVED_WATCH_ENABLED\)<\/string>/);
   assert.match(appInfo, /<key>SoulGolfNativeIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);
-  assert.match(phoneHost, /active\.serverReady\|\|typeof roundRevision!=='number'\|\|!Number\.isSafeInteger\(roundRevision\)/,
+  assert.match(phoneHost, /if\(!active\.serverReady\|\|!Number\.isSafeInteger\(active\.serverRevision\)\|\|!runtimeNow\?\.auth\.isCurrent\(\)\)/,
     'real Stony Ford delivery requires a persisted, account-synced member round and revision');
   assert.match(phoneHost, /EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'\)return\{accepted:false,reason:'direct-cache-v3-disabled'\}/,
     'real direct-cache transfer remains disabled until explicitly enabled for an approved Development runtime');
-  assert.match(phoneHost, /runDirectCacheWatchV3\(\{memberId,accessToken:session\.access_token,roundId:active\.roundId,roundRevision/,
-    'the active Stony Ford round enters the signed V3 direct-cache coordinator');
-  assert.match(phoneHost, /if\(!receipt\)[\s\S]{0,300}Stony Ford has no signed Watch packet in this session; no background delivery is queued/,
-    'a phone round without a matching signed course receipt reports that Watch delivery did not occur');
-  assert.match(phoneHost, /send\(receipt\.group,identity\.hole,identity\.courseId,identity\.teeId/,
-    'the host sends only after a matching current receipt and round selection are verified');
+  assert.match(phoneHost, /prepareDirectCacheWatchV3\(input,\{\}\)/,
+    'the active Stony Ford round enters the signed V3 direct-cache coordinator without a Development preview receipt');
+  assert.match(phoneHost, /sendPreparedDirectCacheWatchV3\(input,prepared,\{\}\)/,
+    'delivery reuses the one prepared signed authorization');
+  assert.match(phoneHost, /watchRoundRetry\.setIntent\(\{memberId,roundId:identity\.roundId,roundRevision:Number\(identity\.serverRevision\),courseId:identity\.courseId,teeId:identity\.teeId\}\)/,
+    'round readiness automatically starts a metadata-only delivery intent');
+  assert.match(phoneHost, /if\(!identity\|\|identity\.memberId!==memberId\|\|identity\.publicId==='2XS4FGGP'\)return/,
+    'the legacy preview receipt path cannot launch a duplicate real-course transfer');
+  const retry = read('mobile-app/soulgolf/watchRoundDeliveryRetry.ts');
+  assert.match(retry, /hasCoursePayload: false/);
+  assert.match(retry, /maxDeliveryAttempts/);
+  assert.match(retry, /maxAuthorizationCycles/);
+  assert.match(retry, /Waiting for your Watch to reconnect/);
   assert.match(sender, /ownerFieldTestEnabled/);
   assert.match(sender, /group\.publicId==='2XS4FGGP'\)return\{accepted:false,reason:'watch-cloud-protocol-unavailable'\}/, 'Stony Ford V2 is never downgraded into the legacy V1 Watch proof bundle');
   assert.match(phoneNative, /publicId != \"2XS4FGGP\"/);
