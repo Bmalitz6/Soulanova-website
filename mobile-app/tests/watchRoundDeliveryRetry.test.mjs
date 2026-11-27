@@ -18,6 +18,20 @@ test('authorization starts while Watch is unreachable and delivery waits for rea
  assert.equal(prepares,1);assert.equal(sends,1);assert.equal(retry.inspect().hasIntent,false);assert.equal(status,'Course is ready on your Watch.');
 });
 
+test('an already-open eligible round resumes its armed handoff on foreground without another Resume action',async()=>{
+ const m=load();let reachable=false,prepares=0,sends=0,status='';
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>reachable,prepare:async selected=>{prepares++;assert.deepEqual(selected,intent);return auth('same-round-authorization');},deliver:async(_selected,prepared)=>{sends++;assert.equal(prepared.value,'same-round-authorization');return{accepted:true};},onStatus:value=>{status=value;}});
+ // Host publishes the READY round identity once when its scorecard is opened.
+ retry.setIntent(intent);await flush();
+ assert.equal(prepares,1);assert.equal(sends,0);assert.equal(retry.inspect().hasIntent,true);
+ // iOS may suspend JS while the phone sleeps. On foreground, the existing
+ // intent is pumped again; no new round selection or Resume action is needed.
+ reachable=true;retry.foregrounded();await flush();
+ assert.equal(prepares,1,'foreground reuses the still-valid authorization');
+ assert.equal(sends,1);assert.equal(retry.inspect().hasIntent,false);
+ assert.equal(status,'Course is ready on your Watch.');
+});
+
 test('a late status read cannot erase a newer reachability callback',async()=>{
  const m=load();let resolveStatus,sends=0;
  const retry=m.createWatchRoundDeliveryRetry({
