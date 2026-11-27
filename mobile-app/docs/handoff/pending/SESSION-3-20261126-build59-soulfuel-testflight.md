@@ -38,3 +38,12 @@ Date: 2026-11-26
 3. Coordinate one V3 attempt with Session 5 only after routes are explicitly approved and the account round is ready; keep licensed provider calls off.
 4. For meal photo testing, wait for Session 4’s sanitized runtime-config/source verification and separate Development test approval. Do not enable the server flag or submit an image before then.
 5. Complete the TestFlight release gates above before any upload.
+
+## Owner-approved Build 59 installation — 2026-11-26
+
+- Reverified the approved manifest SHA-256, embedded iPhone/Watch signatures, bundle identifiers and build 59 metadata before installing. The target physical iPhone 18 Pro Max and paired physical Apple Watch Ultra 3 were connected. Both had Build 58 before the update.
+- Installed the iPhone app in place with `devicectl device install app`, then installed the signed embedded Watch app in place on the connected paired Watch. No uninstall, reset, data-clearing, enrollment change, pairing change or backend action was used.
+- Post-install `devicectl device info apps` reports iPhone `com.soulanova.wellness` 1.0.0 (59), container accessible; Watch `com.soulanova.wellness.watchkitapp` 1.0.0 (59), container accessible. No container contents were read or changed.
+- `devicectl device process launch` returned success for both bundle IDs. The iPhone post-launch screenshot showed Soulanova Home. The Watch screenshot showed its clock face, so a visible foreground SoulGolf screen is **not confirmed**; owner should open SoulGolf from the Watch app grid.
+- No visual confirmation of the saved Stony Ford round, account revision, event receipt count, or zero-pending-event gate was available. The owner was asked to use **SoulGolf → Rounds → existing Stony Ford round → Resume Phone Scorecard once** and report the status. No registration is inferred from launch/history, and no V3 challenge/authorization was invoked. V3 routes remain unactivated pending confirmed round readiness and coordinated Session 5 action.
+- Physical acceptance remains open: confirm existing round/account contents after install; verify resume produces the authenticated revision and zero queued events; then—only if ready—coordinate one approved V3 attempt and immediate route closure with Session 5. Confirm actual Stony Ford information on the foreground Watch; installation is not course-delivery acceptance.
