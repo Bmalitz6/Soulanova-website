@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -121,7 +121,8 @@ test('owner build does not accept inherited Production settings over a missing D
 test('Development Release archive accepts only the approved public signer identity and injects owner-field compiler marker', () => {
   const pin = parseApprovedDevelopmentSignerPin(pinText);
   assert.equal(pin.keyId, APPROVED_DEV_SIGNER_KEY_ID);
-  const settings = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit);
+  const archiveArgs = ['-configuration', 'Release', '-scheme', 'mobileapp', '-destination', 'generic/platform=iOS', 'archive'];
+  const settings = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit);
   assert.ok(settings.includes('SOULGOLF_CACHE_SIGNER_ENV=development-owner-field-test'));
   assert.ok(settings.includes('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST'));
   assert.ok(settings.some(value => value.startsWith('SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963=')));
@@ -134,13 +135,14 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 60);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 61);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
-  const mealEnabledSettings = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true, mealRecognitionEnabled: true });
+  const mealEnabledSettings = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true, mealRecognitionEnabled: true });
   assert.ok(mealEnabledSettings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
-  const enabled = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true });
+  const enabled = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true });
   assert.ok(enabled.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
   assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled' }).EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
   assert.equal(verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'YES', true), true);
@@ -152,6 +154,25 @@ test('archive postflight rejects licensed Watch transfer enabled in either app t
   assert.equal(verifyLicensedWatchTransferDisabled(target => target === 'iPhone' ? 'NO' : 'false'), true);
   assert.throws(() => verifyLicensedWatchTransferDisabled(target => target === 'iPhone' ? 'true' : 'NO'), /unexpectedly enables licensed Watch transfer in the iPhone target/);
   assert.throws(() => verifyLicensedWatchTransferDisabled(target => target === 'Watch' ? 'YES' : 'NO'), /unexpectedly enables licensed Watch transfer in the Watch target/);
+});
+
+test('archive postflight requires automatic phone delivery and Watch ACK/expiry logic in compiled artifacts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulgolf-auto-delivery-'));
+  try {
+    const bundle = path.join(dir, 'main.jsbundle');
+    fs.writeFileSync(bundle, [
+      'Securing course access for your paired Watch…',
+      'Course access is ready. Waiting for your Watch to reconnect…',
+      'Sending course to your Watch…',
+      'Retrying the Watch connection…',
+      'Course is ready on your Watch.',
+    ].join('\n'));
+    const watch = 'soulgolf.watch.scorecard.v3.ack alreadyAccepted Authorized course access expired; temporary course facts cleared.';
+    assert.equal(verifyAutomaticWatchDeliveryArtifacts(bundle, watch).watchMarkers.length, 3);
+    assert.throws(() => verifyAutomaticWatchDeliveryArtifacts(bundle, 'ack absent'), /V3 metadata ACK/);
+    fs.writeFileSync(bundle, 'no automatic watch status');
+    assert.throws(() => verifyAutomaticWatchDeliveryArtifacts(bundle, watch), /automatic Watch authorization/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('owner-field Watch archive must embed the exact reviewed receiver commit', () => {
@@ -206,6 +227,7 @@ test('Development signer settings reject wrong key, malformed public point, and 
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'build'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /only for an explicit mobileapp Xcode Release archive/);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Debug', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /only for an explicit mobileapp Xcode Release archive/);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'other-app', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /only for an explicit mobileapp Xcode Release archive/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, 'not-a-uuid', sourceCommit), /verified Development owner UUID/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID), /exact reviewed 40-character source commit/);
+  const archiveArgs = ['-configuration', 'Release', '-scheme', 'mobileapp', '-destination', 'generic/platform=iOS', 'archive'];
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, 'not-a-uuid', sourceCommit), /verified Development owner UUID/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID), /exact reviewed 40-character source commit/);
 });

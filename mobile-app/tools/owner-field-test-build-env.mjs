@@ -15,8 +15,8 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
   'EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF',
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
-// Build 55 carries the explicit Development-only direct-cache Watch V3 opt-in.
-export const OWNER_FIELD_BUILD_NUMBER = 60;
+// Owner-field archive build number; Production versioning is managed separately.
+export const OWNER_FIELD_BUILD_NUMBER = 61;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -55,6 +55,10 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
   const schemeIndex = xcodeArgs.indexOf('-scheme');
   if (!['xcodebuild', 'xcrun'].includes(executable) || !xcodeArgs.includes('archive') || !xcodeArgs.includes('-configuration') || xcodeArgs[xcodeArgs.indexOf('-configuration') + 1] !== 'Release' || schemeIndex < 0 || xcodeArgs[schemeIndex + 1] !== 'mobileapp') {
     throw new Error('Development owner signer settings are allowed only for an explicit mobileapp Xcode Release archive.');
+  }
+  const destinationIndex = xcodeArgs.indexOf('-destination');
+  if (destinationIndex < 0 || xcodeArgs[destinationIndex + 1] !== 'generic/platform=iOS' || xcodeArgs.includes('-sdk')) {
+    throw new Error('Owner iPhone + Watch archive must use -destination generic/platform=iOS without forcing an SDK, so Xcode selects the embedded watchOS SDK for the companion target.');
   }
   const pin = parseApprovedDevelopmentSignerPin(pinText);
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerUUID || '')) {
@@ -205,6 +209,29 @@ export function verifyOwnerFieldDirectCacheWatchBundle(bundlePath, expectedEnabl
   return true;
 }
 
+export function verifyAutomaticWatchDeliveryArtifacts(bundlePath, watchExecutableStrings) {
+  const bundle = fs.readFileSync(bundlePath);
+  const javascriptMarkers = [
+    'Securing course access for your paired Watch…',
+    'Course access is ready. Waiting for your Watch to reconnect…',
+    'Sending course to your Watch…',
+    'Retrying the Watch connection…',
+    'Course is ready on your Watch.',
+  ];
+  if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
+    throw new Error('Archived iPhone Hermes bundle is missing automatic Watch authorization, reachability retry, or delivery status logic.');
+  }
+  const watchMarkers = [
+    'soulgolf.watch.scorecard.v3.ack',
+    'alreadyAccepted',
+    'Authorized course access expired; temporary course facts cleared.',
+  ];
+  if (watchMarkers.some(marker => !watchExecutableStrings.includes(marker))) {
+    throw new Error('Archived Watch executable is missing the V3 metadata ACK, idempotent retry, or expiry-clearing receiver path.');
+  }
+  return Object.freeze({ javascriptMarkers, watchMarkers });
+}
+
 export function verifyOwnerFieldMealRecognitionGate(appInfo, expectedEnabled) {
   const expected = expectedEnabled ? 'development-enabled' : 'disabled';
   if (appInfo?.SoulFuelMealRecognitionOwnerFieldGate !== expected) {
@@ -304,6 +331,10 @@ async function main() {
       const mealBundle = verifyOwnerFieldMealRecognitionBundle(path.join(appPath, 'main.jsbundle'), env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
       const readinessDiagnostic = verifyOwnerFieldRoundReadinessDiagnosticBundle(path.join(appPath, 'main.jsbundle'));
       const standalone = verifyOwnerFieldStandaloneBundle(appPath);
+      const automaticWatchDelivery = verifyAutomaticWatchDeliveryArtifacts(
+        path.join(appPath, 'main.jsbundle'),
+        execFileSync('/usr/bin/strings', [path.join(appPath, 'Watch/SoulwalkWatch Watch App.app/SoulwalkWatch Watch App')], { encoding: 'utf8' }),
+      );
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
@@ -364,6 +395,14 @@ async function main() {
           mealRecognitionProduction: 'fail-closed',
           licensedWatchScorecardV2: 'disabled',
           directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; service routes remain separately controlled' : 'disabled',
+        },
+        automaticWatchDelivery: {
+          implementation: 'round-driven metadata authorization; direct reachable-only WatchConnectivity send; bounded retry and authorization cycles; metadata ACK validation; hard expiry clearing',
+          iPhoneHermesMarkersVerified: automaticWatchDelivery.javascriptMarkers,
+          watchExecutableMarkersVerified: automaticWatchDelivery.watchMarkers,
+          licensedDataQueueOrWatchPersistence: false,
+          productionServiceEnabled: false,
+          physicalDeliveryVerified: false,
         },
         signing: { team: expectedTeam, codesignDeepStrictVerified: true },
         providerRequestMade: false,
