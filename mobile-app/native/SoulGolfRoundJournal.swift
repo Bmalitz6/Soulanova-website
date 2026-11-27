@@ -7,8 +7,8 @@ final class SoulGolfRoundJournal {
     // A process-wide lock is required because phone bridge callbacks and
     // WatchConnectivity delivery can construct separate journal instances.
     private static let lock = NSRecursiveLock()
-    init(directory: URL, keychainService: String) throws {
-        vault = try SoulGolfWatchVault(directory: directory, service: keychainService)
+    init(directory: URL, keychainService: String, readOnly: Bool = false) throws {
+        vault = try SoulGolfWatchVault(directory: directory, service: keychainService, prepareStorage: !readOnly)
     }
     private func key(_ roundId: String) -> String {
         SoulGolfWatchVault.subject(["soulgolf-round-events.v1", roundId])

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -134,7 +134,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 59);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 60);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
   const mealEnabledSettings = ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true, mealRecognitionEnabled: true });
@@ -187,6 +187,16 @@ test('archive postflight reports only the missing setting when the client key wa
   try { verifyOwnerFieldSupabaseBundle(bundlePath, valid); } catch (error) { message = error.message; }
   assert.match(message, /EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
   assert.equal(message.includes(valid.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('archive postflight requires the owner Watch readiness diagnostic labels in the embedded Hermes bundle', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulanova-owner-readiness-'));
+  const bundlePath = path.join(dir, 'main.jsbundle');
+  fs.writeFileSync(bundlePath, 'Refresh Readiness · Course: · Tee: · Active / incomplete: · Pending score events: · Server revision valid: · READY · NOT READY');
+  assert.equal(verifyOwnerFieldRoundReadinessDiagnosticBundle(bundlePath).embedded, true);
+  fs.writeFileSync(bundlePath, 'Refresh Readiness · NOT READY');
+  assert.throws(() => verifyOwnerFieldRoundReadinessDiagnosticBundle(bundlePath), /missing the owner-only round-readiness diagnostic UI/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

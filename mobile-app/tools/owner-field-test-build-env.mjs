@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Build 55 carries the explicit Development-only direct-cache Watch V3 opt-in.
-export const OWNER_FIELD_BUILD_NUMBER = 59;
+export const OWNER_FIELD_BUILD_NUMBER = 60;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -226,6 +226,15 @@ export function verifyOwnerFieldMealRecognitionBundle(bundlePath, expectedEnable
   return { marker: expectedMarker, bundleSha256: createHash('sha256').update(bundle).digest('hex') };
 }
 
+export function verifyOwnerFieldRoundReadinessDiagnosticBundle(bundlePath) {
+  const bundle = fs.readFileSync(bundlePath);
+  const required = ['Refresh Readiness', 'Course:', 'Tee:', 'Active / incomplete:', 'Server revision valid:', 'Pending score events:', 'READY', 'NOT READY'];
+  if (required.some(value => !bundle.includes(Buffer.from(value, 'utf8')))) {
+    throw new Error('Archived Hermes bundle is missing the owner-only round-readiness diagnostic UI.');
+  }
+  return { embedded: true, requiredLabels: required };
+}
+
 export function verifyOwnerFieldStandaloneBundle(appPath) {
   const bundlePath = path.join(appPath, 'main.jsbundle');
   const expoPlistPath = path.join(appPath, 'Expo.plist');
@@ -293,6 +302,7 @@ async function main() {
       verifyOwnerFieldMealRecognitionGate(appInfo, env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
       const appPath = path.join(archivePath, 'Products/Applications/mobileapp.app');
       const mealBundle = verifyOwnerFieldMealRecognitionBundle(path.join(appPath, 'main.jsbundle'), env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
+      const readinessDiagnostic = verifyOwnerFieldRoundReadinessDiagnosticBundle(path.join(appPath, 'main.jsbundle'));
       const standalone = verifyOwnerFieldStandaloneBundle(appPath);
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
@@ -310,13 +320,13 @@ async function main() {
         if (!signature.includes(`TeamIdentifier=${expectedTeam}`)) throw new Error('Archived app signing team does not match the approved Development team.');
       }
       if (String(appInfo.CFBundleVersion) !== String(OWNER_FIELD_BUILD_NUMBER) || String(watchInfo.CFBundleVersion) !== String(OWNER_FIELD_BUILD_NUMBER)) {
-        throw new Error('Archived iPhone and Watch build numbers do not both match the requested Build 59.');
+        throw new Error(`Archived iPhone and Watch build numbers do not both match the requested Build ${OWNER_FIELD_BUILD_NUMBER}.`);
       }
       if (appInfo.CFBundleIdentifier !== 'com.soulanova.wellness' || watchInfo.CFBundleIdentifier !== 'com.soulanova.wellness.watchkitapp') {
         throw new Error('Archived iPhone or Watch bundle identifier does not match the approved Development application.');
       }
       const manifest = {
-        product: 'Soulanova Development owner-field SoulGolf Build 59 candidate',
+        product: `Soulanova Development owner-field SoulGolf Build ${OWNER_FIELD_BUILD_NUMBER} candidate`,
         buildNumber: OWNER_FIELD_BUILD_NUMBER,
         sourceCommit,
         archive: archivePath,
@@ -341,6 +351,14 @@ async function main() {
           preservesQueuedScoreEventIdsAndSequences: true,
           physicalRegistrationVerified: false,
         },
+        ownerRoundReadinessDiagnostic: {
+          embedded: readinessDiagnostic.embedded,
+          source: 'member-scoped native encrypted round reader plus encrypted event journal reader',
+          computation: 'existing isPhoneRoundServerReady predicate after journal merge',
+          readOnly: true,
+          productionAndExternalTestFlight: 'unavailable',
+          physicalStateRead: false,
+        },
         featureGates: {
           mealRecognitionDevelopment: env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' ? 'enabled by explicit owner-field opt-in' : 'disabled',
           mealRecognitionProduction: 'fail-closed',
@@ -361,6 +379,7 @@ async function main() {
       console.log(`SoulFuel real photo recognition matches explicit Development build opt-in (${env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' ? 'enabled' : 'disabled'}); Production builds remain fail-closed.`);
       console.log(`Archived Hermes bundle contains the exact effective meal-recognition configuration (${mealBundle.marker}); manifest SHA-256 ${manifestSha256}.`);
       console.log('Embedded Hermes bundle is standalone; Expo Updates is disabled.');
+      console.log('Owner-only read-only Watch round-readiness diagnostic is embedded in the Development Hermes bundle.');
       console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
       process.exitCode = 0;
     } catch (error) {

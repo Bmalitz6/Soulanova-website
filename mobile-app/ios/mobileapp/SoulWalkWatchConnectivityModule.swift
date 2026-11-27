@@ -159,10 +159,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
 
     private func phoneRoundVault(memberScope: String, createDirectory: Bool) throws -> SoulGolfWatchVault {
         guard memberScope.range(of: "^[0-9a-fA-F-]{36}$", options: .regularExpression) != nil else { throw SoulGolfRoundEvent.Failure.invalid }
-        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfPhoneRounds", isDirectory: true)
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: createDirectory).appendingPathComponent("SoulGolfPhoneRounds", isDirectory: true)
         if createDirectory { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.complete, .posixPermissions: 0o700]) }
         let suffix = SoulGolfWatchVault.subject(["soulanova-phone-rounds-v1", memberScope]).prefix(32)
-        return try SoulGolfWatchVault(directory: root, service: "com.soulanova.golf.phone-rounds.\(suffix)")
+        return try SoulGolfWatchVault(directory: root, service: "com.soulanova.golf.phone-rounds.\(suffix)", prepareStorage: createDirectory)
     }
 
     private func phoneRoundExists(memberScope: String, roundId: String, publicId: String? = nil) throws -> Bool {
@@ -176,10 +176,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return rounds.contains { ($0["memberId"] as? String) == memberScope && ($0["id"] as? String) == roundId && (publicId == nil || ($0["publicId"] as? String) == publicId) }
     }
 
-    private func phoneRoundJournal(memberScope: String) throws -> SoulGolfRoundJournal {
-        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
+    private func phoneRoundJournal(memberScope: String, readOnly: Bool = false) throws -> SoulGolfRoundJournal {
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: !readOnly).appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
         let suffix = SoulGolfWatchVault.subject([memberScope]).prefix(32)
-        return try SoulGolfRoundJournal(directory: root, keychainService: "com.soulanova.golf.round.\(suffix)")
+        return try SoulGolfRoundJournal(directory: root, keychainService: "com.soulanova.golf.round.\(suffix)", readOnly: readOnly)
     }
 
     private func serializedRoundEvents(_ events: [SoulGolfRoundEvent]) -> [[String: Any]] {
@@ -228,7 +228,13 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                   roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) != nil,
                   let publicId = roundId.split(separator: "-").dropFirst().first.map(String.init),
                   try phoneRoundExists(memberScope: memberScope, roundId: roundId, publicId: publicId) else { throw SoulGolfRoundEvent.Failure.invalid }
-            let events = try phoneRoundJournal(memberScope: memberScope).read(roundId: roundId)
+            let appSupport = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+            let eventsRoot = appSupport.appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
+            guard FileManager.default.fileExists(atPath: eventsRoot.path) else {
+                resolve(["roundId": roundId, "events": []])
+                return
+            }
+            let events = try phoneRoundJournal(memberScope: memberScope, readOnly: true).read(roundId: roundId)
             resolve(["roundId": roundId, "events": serializedRoundEvents(events)])
         } catch { reject("GOLF_PHONE_EVENTS_UNAVAILABLE", "This member's encrypted round journal is unavailable.", nil) }
         #else
@@ -241,7 +247,13 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
         do {
             guard let memberScope = config["memberScope"] as? String else { throw SoulGolfRoundEvent.Failure.invalid }
-            let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: true)
+            let appSupport = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+            let roundsRoot = appSupport.appendingPathComponent("SoulGolfPhoneRounds", isDirectory: true)
+            guard FileManager.default.fileExists(atPath: roundsRoot.path) else {
+                resolve(["schemaVersion": "soulanova.phone-field-rounds.v1", "memberScope": memberScope, "rounds": []])
+                return
+            }
+            let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: false)
             let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
             guard let data = try vault.get(key) else {
                 resolve(["schemaVersion": "soulanova.phone-field-rounds.v1", "memberScope": memberScope, "rounds": []])
