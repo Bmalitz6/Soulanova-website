@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 62;
+export const OWNER_FIELD_BUILD_NUMBER = 63;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,

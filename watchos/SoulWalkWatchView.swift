@@ -567,7 +567,14 @@ struct SoulWalkWatchView: View {
     @ViewBuilder private var golfDashboard: some View {
         Group {
         if let scorecard = golf.licensedScorecardV2ForDisplay {
-            GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status, onSoulWalk: { showingGolf = false })
+            GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status,
+                savedIdentity: golf.licensedScoreOnlyIdentity,
+                onSelectedHole: { golf.selectLicensedScoreOnlyHole($0) },
+                onSoulWalk: { showingGolf = false })
+        } else if golf.licensedScoreOnlyAvailable, let identity = golf.licensedScoreOnlyIdentity {
+            GolfLicensedScoreOnlyWatchCard(identity: identity, status: golf.licensedScorecardV2Status,
+                onSelectedHole: { golf.selectLicensedScoreOnlyHole($0) },
+                onSoulWalk: { showingGolf = false })
         } else if golf.syntheticScorecardRoundForDisplay.count == 18 {
             GolfSyntheticScorecardV2WatchCard(snapshots: golf.syntheticScorecardRoundForDisplay, status: golf.scorecardV2Status,
                 progress: golf.syntheticScorecardProgress, onProgressChange: { golf.updateSyntheticScorecardProgress($0) },
@@ -695,16 +702,24 @@ struct SoulWalkWatchView: View {
 }
 
 struct GolfLicensedScorecardV2WatchCard: View {
+    enum Page: Int { case holeMap, distances, scorecard }
     let snapshot: GolfLicensedScorecardV2.Snapshot
     let status: String
+    let savedIdentity: GolfLicensedScoreOnlyIdentity?
+    let onSelectedHole: (Int) -> Void
     let onSoulWalk: () -> Void
+    @State private var page: Page = .holeMap
     @State private var selectedHole = 1
     @State private var events: [SoulGolfRoundEvent] = []
     @State private var notice = ""
     @State private var draft = GolfLicensedScorecardDraft()
+
     private var publicId: String? {
         guard let match = snapshot.roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) else { return nil }
         return String(snapshot.roundId[match].split(separator: "-")[1])
+    }
+    private var scoresByHole: [Int: SoulGolfRoundEvent] {
+        Dictionary(events.filter { $0.kind == .score }.compactMap { event in event.hole.map { ($0, event) } }, uniquingKeysWith: { old, new in old.sequence > new.sequence ? old : new })
     }
     private var totalStrokes: Int { scoresByHole.values.reduce(0) { $0 + ($1.strokes ?? 0) } }
     private var totalPutts: Int? {
@@ -712,113 +727,226 @@ struct GolfLicensedScorecardV2WatchCard: View {
         guard !scored.isEmpty, scored.allSatisfy({ $0.putts != nil }) else { return nil }
         return scored.reduce(0) { $0 + ($1.putts ?? 0) }
     }
-    private var scoresByHole: [Int: SoulGolfRoundEvent] {
-        Dictionary(events.filter { $0.kind == .score }.compactMap { event in event.hole.map { ($0, event) } }, uniquingKeysWith: { old, new in old.sequence > new.sequence ? old : new })
+    private var relativeToPar: Int? {
+        let facts = Dictionary(uniqueKeysWithValues: snapshot.holes.map { ($0.number, $0.par) })
+        let scored = scoresByHole
+        guard !scored.isEmpty, scored.allSatisfy({ facts[$0.key] != nil && $0.value.strokes != nil }) else { return nil }
+        return scored.reduce(0) { $0 + ($1.value.strokes ?? 0) - (facts[$1.key] ?? 0) }
     }
+    private var currentFacts: GolfLicensedScorecardV2.RoundHole? { snapshot.holes.first(where: { $0.number == selectedHole }) }
 
     var body: some View {
-        TabView(selection: $selectedHole) {
-            ForEach(1...18, id: \.self) { number in holePage(number).tag(number) }
-            scorecardPage.tag(19)
+        TabView(selection: $page) {
+            holeMapPage.tag(Page.holeMap)
+            distancePage.tag(Page.distances)
+            scorecardPage.tag(Page.scorecard)
         }
         .tabViewStyle(.page(indexDisplayMode: .automatic))
-        .background(Color.black).foregroundStyle(Color(red:248/255,green:245/255,blue:237/255))
+        .background(Color.black).foregroundStyle(GolfWatchPremiumPalette.cream)
         .task(id: "\(snapshot.memberScope):\(snapshot.roundId)") {
-            selectedHole = snapshot.holeNumber
+            selectedHole = savedIdentity?.roundId == snapshot.roundId ? (savedIdentity?.selectedHole ?? snapshot.holeNumber) : snapshot.holeNumber
             loadEvents()
         }
-        .onChange(of: snapshot.holeNumber) { _, value in selectedHole = value }
-        .onChange(of: selectedHole) { _, value in if (1...18).contains(value) { loadDraft(for: value) } }
+        .onChange(of: snapshot.holeNumber) { _, value in if events.isEmpty { selectHole(value) } }
+        .onChange(of: selectedHole) { _, value in
+            guard (1...18).contains(value) else { return }
+            loadDraft(for: value)
+            onSelectedHole(value)
+        }
     }
 
-    private func holePage(_ number: Int) -> some View {
-        let facts = snapshot.holes.first(where: { $0.number == number })
-        return ScrollView {
-            VStack(spacing: 7) {
-                header
-                Text(snapshot.courseName).font(.system(size: 14, weight: .semibold, design: .serif)).multilineTextAlignment(.center).lineLimit(2)
-                Text(snapshot.teeName + " Tee").font(.system(size: 10)).foregroundStyle(.secondary)
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    VStack { Text("HOLE").font(.system(size: 8)); Text(String(format: "%02d", number)).font(.system(size: 34, weight: .semibold, design: .serif)).monospacedDigit() }
-                    if let facts {
-                        VStack { Text("PAR").font(.system(size: 8)); Text("\(facts.par)").font(.system(size: 20, weight: .medium, design: .serif)) }
-                        VStack { Text("CARD").font(.system(size: 8)); Text("\(Int(facts.scorecardDistance.rounded())) \(facts.distanceUnit)").font(.system(size: 16, weight: .medium, design: .serif)).monospacedDigit() }
+    private var holeMapPage: some View {
+        ScrollView {
+            VStack(spacing: 9) {
+                header(title: "HOLE MAP")
+                courseTitle
+                holeIdentity
+                VStack(spacing: 7) {
+                    Image(systemName: "map.fill").font(.system(size: 27, weight: .light)).foregroundStyle(GolfWatchPremiumPalette.gold)
+                    Text("No authorized hole illustration is included in this packet.")
+                        .font(.system(size: 11, weight: .medium)).multilineTextAlignment(.center)
+                    Text("Hole identity and signed scorecard facts are available. No course geometry is shown.")
+                        .font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 102).padding(10)
+                .background(GolfWatchPremiumPalette.panel, in: RoundedRectangle(cornerRadius: 16))
+                scoreEntry
+                holeNavigation
+                footer("Swipe between Hole Map, Distances and Scorecard")
+            }.padding(.horizontal, 10).padding(.vertical, 6)
+        }
+    }
+
+    private var distancePage: some View {
+        ScrollView {
+            VStack(spacing: 11) {
+                header(title: "DISTANCES")
+                courseTitle
+                holeIdentity
+                VStack(spacing: 4) {
+                    Text("REFERENCE YARDAGE").font(.system(size: 9, weight: .bold)).tracking(0.7).foregroundStyle(.secondary)
+                    if let facts = currentFacts {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Text("\(Int(facts.scorecardDistance.rounded()))")
+                                .font(.system(size: 42, weight: .medium, design: .serif)).monospacedDigit().foregroundStyle(GolfWatchPremiumPalette.gold)
+                            Text(facts.distanceUnit).font(.system(size: 14, weight: .semibold)).foregroundStyle(.secondary)
+                        }
+                        Text("Published scorecard distance · not live GPS")
+                            .font(.system(size: 10)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                    } else {
+                        Text("—").font(.system(size: 42, weight: .medium, design: .serif)).foregroundStyle(.secondary)
+                        Text("Reference yardage is unavailable for this hole.").font(.system(size: 10)).multilineTextAlignment(.center)
                     }
                 }
-                if facts != nil {
-                    Text("Scorecard distance · not live GPS").font(.system(size: 8)).foregroundStyle(.orange)
-                } else {
-                    Image(systemName: "map").font(.system(size: 23)).foregroundStyle(Color(red:197/255,green:165/255,blue:104/255))
-                    Text("No authorized hole illustration is included in this signed scorecard.")
-                        .font(.system(size: 9)).multilineTextAlignment(.center).foregroundStyle(.secondary)
-                }
-                if !snapshot.disclosure.isEmpty {
-                    Text(snapshot.disclosure).font(.system(size: 7)).multilineTextAlignment(.center).foregroundStyle(.secondary).lineLimit(3)
-                }
-                Text("STROKES").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
-                scoreControl("Strokes", value: draft.strokes, minimum: 0) { delta in draft.strokes = max(0, min(30, draft.strokes + delta)) }
-                scoreControl("Putts", value: draft.putts) { delta in draft.putts = max(0, min(30, (draft.putts ?? 0) + delta)) }
-                scoreControl("Penalties", value: draft.penalties) { delta in draft.penalties = max(0, min(30, draft.penalties + delta)) }
-                if let facts, draft.strokes > 0 {
-                    let relative = draft.strokes - facts.par
-                    Text(relative > 0 ? "+\(relative) to par" : "\(relative) to par").font(.system(size: 9)).foregroundStyle(.secondary)
-                }
-                Button { saveAndAdvance(number) } label: {
-                    Label(number == 18 ? "Save Hole 18" : "Save & Next Hole", systemImage: "checkmark.circle.fill")
-                        .font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 42)
-                }.buttonStyle(.borderedProminent).tint(Color(red:18/255,green:61/255,blue:50/255))
-                    .disabled(draft.strokes < 1 || publicId == nil)
-                if !notice.isEmpty { Text(notice).font(.system(size: 8)).foregroundStyle(Color(red:197/255,green:165/255,blue:104/255)).multilineTextAlignment(.center) }
-                Text("Swipe to move between holes · scores save on this Watch and sync when reachable")
-                    .font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Text(status).font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.padding(.horizontal, 9).padding(.bottom, 8)
+                .frame(maxWidth: .infinity, minHeight: 128).padding(10)
+                .background(GolfWatchPremiumPalette.panel, in: RoundedRectangle(cornerRadius: 18))
+                VStack(spacing: 6) {
+                    Image(systemName: "location.slash").font(.system(size: 17)).foregroundStyle(GolfWatchPremiumPalette.gold)
+                    Text("Live GPS unavailable").font(.system(size: 12, weight: .semibold))
+                    Text("This signed course packet contains reference yardage only. No live location or target distances were supplied.")
+                        .font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }.padding(.horizontal, 8)
+                holeNavigation
+                footer("GPS distances appear only when a verified live source is available")
+            }.padding(.horizontal, 10).padding(.vertical, 6)
         }
     }
 
     private var scorecardPage: some View {
         ScrollView {
-            VStack(spacing: 6) {
-                header
-                Text("18-HOLE SCORECARD").font(.system(size: 12, weight: .bold)).tracking(0.5)
-                Text(snapshot.courseName).font(.system(size: 11, weight: .medium, design: .serif)).lineLimit(2)
-                HStack { Text("HOLE"); Spacer(); Text("STROKES"); Text("PUTTS").frame(width: 42, alignment: .trailing) }
-                    .font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+            VStack(spacing: 7) {
+                header(title: "SCORECARD")
+                Text("18-HOLE SCORECARD").font(.system(size: 11, weight: .bold)).tracking(0.5)
+                courseTitle
+                HStack(spacing: 6) {
+                    totalTile("HOLES", "\(scoresByHole.count)/18")
+                    totalTile("STROKES", "\(totalStrokes)")
+                    totalTile("PUTTS", totalPutts.map(String.init) ?? "—")
+                }
+                if let relativeToPar {
+                    Text(relativeToPar == 0 ? "Even to par" : "\(relativeToPar > 0 ? "+" : "")\(relativeToPar) to par")
+                        .font(.system(size: 11, weight: .semibold, design: .serif)).foregroundStyle(GolfWatchPremiumPalette.gold)
+                } else {
+                    Text("Score relative to par is unavailable until verified hole scores are recorded.")
+                        .font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                HStack { Text("HOLE"); Spacer(); Text("PAR").frame(width: 28); Text("STROKES").frame(width: 44, alignment: .trailing); Text("PUTTS").frame(width: 38, alignment: .trailing) }
+                    .font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary).padding(.horizontal, 3)
                 ForEach(1...18, id: \.self) { number in
                     let score = scoresByHole[number]
-                    Button { selectedHole = number } label: {
-                        HStack { Text(String(format: "%02d", number)).monospacedDigit(); Spacer(); Text(score?.strokes.map(String.init) ?? "—").frame(width: 48, alignment: .trailing); Text(score?.putts.map(String.init) ?? "—").frame(width: 42, alignment: .trailing) }
-                            .font(.system(size: 10, weight: number == snapshot.holeNumber ? .semibold : .regular))
-                            .padding(.vertical, 4)
-                            .foregroundStyle(number == snapshot.holeNumber ? Color(red:197/255,green:165/255,blue:104/255) : Color(red:248/255,green:245/255,blue:237/255))
-                    }.buttonStyle(.plain).accessibilityLabel("Open hole \(number)")
+                    let facts = snapshot.holes.first(where: { $0.number == number })
+                    Button { selectHole(number); page = .holeMap } label: {
+                        HStack {
+                            Text(String(format: "%02d", number)).monospacedDigit().frame(width: 28, alignment: .leading)
+                            Spacer(minLength: 3)
+                            Text(facts.map { String($0.par) } ?? "—").frame(width: 28)
+                            Text(score?.strokes.map(String.init) ?? "—").frame(width: 44, alignment: .trailing)
+                            Text(score?.putts.map(String.init) ?? "—").frame(width: 38, alignment: .trailing)
+                        }
+                        .font(.system(size: 11, weight: number == selectedHole ? .bold : .medium, design: .rounded)).monospacedDigit()
+                        .foregroundStyle(number == selectedHole ? GolfWatchPremiumPalette.gold : GolfWatchPremiumPalette.cream)
+                        .frame(minHeight: 44).padding(.horizontal, 7)
+                        .background(number == selectedHole ? GolfWatchPremiumPalette.green.opacity(0.5) : Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 9))
+                    }.buttonStyle(.plain).accessibilityLabel("Open hole \(number), strokes \(score?.strokes.map(String.init) ?? "not entered"), putts \(score?.putts.map(String.init) ?? "not entered")")
                 }
-                Divider()
-                Text("\(scoresByHole.count) holes scored · \(totalStrokes) strokes · \(totalPutts.map(String.init) ?? "—") putts")
-                    .font(.system(size: 10, weight: .semibold, design: .serif)).monospacedDigit()
-                Text("Par and yardage totals appear only when verified for those holes.").font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                Text(status).font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }.padding(.horizontal, 10).padding(.bottom, 8)
+                Button { page = .holeMap } label: { Label("Return to Hole \(String(format: "%02d", selectedHole))", systemImage: "arrow.uturn.backward") }
+                    .font(.system(size: 11, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 44).buttonStyle(.borderedProminent).tint(GolfWatchPremiumPalette.green)
+                footer("Scores are stored in the encrypted round journal and queued to iPhone when available")
+            }.padding(.horizontal, 9).padding(.vertical, 6)
         }
     }
 
-    private var header: some View {
-        HStack {
-            Text("SOULGOLF").font(.system(size: 10, weight: .bold)).tracking(0.7)
+    private var scoreEntry: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 8) {
+                scoreControl("STROKES", value: draft.strokes, minimum: 0) { draft.strokes = max(0, min(30, draft.strokes + $0)) }
+                scoreControl("PUTTS", value: draft.putts) { draft.putts = max(0, min(30, (draft.putts ?? 0) + $0)) }
+            }
+            scoreControl("PENALTIES", value: draft.penalties) { draft.penalties = max(0, min(30, draft.penalties + $0)) }
+            Button { saveAndAdvance(selectedHole) } label: {
+                Label(selectedHole == 18 ? "Save Hole 18" : "Save & Next Hole", systemImage: "checkmark.circle.fill")
+                    .font(.system(size: 12, weight: .bold)).frame(maxWidth: .infinity, minHeight: 46)
+            }.buttonStyle(.borderedProminent).tint(GolfWatchPremiumPalette.green).disabled(draft.strokes < 1 || publicId == nil)
+            if !notice.isEmpty { Text(notice).font(.system(size: 9, weight: .medium)).foregroundStyle(GolfWatchPremiumPalette.gold).multilineTextAlignment(.center) }
+        }.padding(9).background(GolfWatchPremiumPalette.panel, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private var holeIdentity: some View {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(spacing: 1) {
+                Text("HOLE").font(.system(size: 8, weight: .bold)).tracking(0.5).foregroundStyle(.secondary)
+                Text(String(format: "%02d", selectedHole)).font(.system(size: 35, weight: .medium, design: .serif)).monospacedDigit()
+            }
+            Rectangle().fill(Color.white.opacity(0.16)).frame(width: 1, height: 34)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(currentFacts.map { "PAR \($0.par)" } ?? "PAR —").font(.system(size: 11, weight: .semibold))
+                Text(currentFacts.map { "\(Int($0.scorecardDistance.rounded())) \($0.distanceUnit) reference" } ?? "Yardage unavailable")
+                    .font(.system(size: 9)).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+        }.padding(.horizontal, 11).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
+            .background(GolfWatchPremiumPalette.panel, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private var courseTitle: some View {
+        VStack(spacing: 2) {
+            Text(snapshot.courseName).font(.system(size: 14, weight: .semibold, design: .serif)).multilineTextAlignment(.center).lineLimit(2)
+            Text("\(snapshot.teeName) Tee · \(snapshot.holes.count) verified holes")
+                .font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+        }
+    }
+
+    private var holeNavigation: some View {
+        HStack(spacing: 10) {
+            Button { selectHole(max(1, selectedHole - 1)) } label: { Label("Previous", systemImage: "chevron.left") }
+                .frame(minWidth: 78, minHeight: 44)
+                .disabled(selectedHole <= 1)
             Spacer()
-            Text("\(totalStrokes) STROKES").font(.system(size: 8, weight: .semibold)).foregroundStyle(Color(red:197/255,green:165/255,blue:104/255))
-            Button(action: onSoulWalk) { Image(systemName: "figure.walk").frame(width: 36, height: 36) }
+            Text("\(selectedHole) OF 18").font(.system(size: 9, weight: .bold)).monospacedDigit().foregroundStyle(.secondary)
+            Spacer()
+            Button { selectHole(min(18, selectedHole + 1)) } label: { Label("Next", systemImage: "chevron.right") }
+                .frame(minWidth: 70, minHeight: 44)
+                .disabled(selectedHole >= 18)
+        }.font(.system(size: 10, weight: .semibold)).buttonStyle(.bordered).tint(GolfWatchPremiumPalette.gold)
+    }
+
+    private func header(title: String) -> some View {
+        HStack {
+            Text("SOULGOLF").font(.system(size: 9, weight: .bold)).tracking(0.9).foregroundStyle(GolfWatchPremiumPalette.gold)
+            Spacer()
+            Text(title).font(.system(size: 9, weight: .bold)).tracking(0.5).foregroundStyle(.secondary)
+            Button(action: onSoulWalk) { Image(systemName: "figure.walk").frame(width: 40, height: 40) }
                 .buttonStyle(.plain).accessibilityLabel("Return to SoulWalk")
         }
     }
 
+    private func totalTile(_ title: String, _ value: String) -> some View {
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 7, weight: .bold)).tracking(0.4).foregroundStyle(.secondary)
+            Text(value).font(.system(size: 15, weight: .semibold, design: .serif)).monospacedDigit().foregroundStyle(GolfWatchPremiumPalette.cream)
+        }.frame(maxWidth: .infinity, minHeight: 43).background(GolfWatchPremiumPalette.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
+
     private func scoreControl(_ title: String, value: Int?, minimum: Int = 0, change: @escaping (Int) -> Void) -> some View {
-        HStack {
-            Text(title).font(.system(size: 9, weight: .medium)).frame(maxWidth: .infinity, alignment: .leading)
-            Button { change(-1) } label: { Image(systemName: "minus").frame(width: 36, height: 36) }.disabled((value ?? minimum) <= minimum)
-            Text(value == nil || value == 0 ? "—" : "\(value!)").font(.system(size: 20, weight: .semibold, design: .serif)).monospacedDigit().frame(width: 30)
-            Button { change(1) } label: { Image(systemName: "plus").frame(width: 36, height: 36) }
-        }.buttonStyle(.bordered).tint(Color(red:18/255,green:61/255,blue:50/255))
+        VStack(spacing: 2) {
+            Text(title).font(.system(size: 8, weight: .bold)).tracking(0.3).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Button { change(-1) } label: { Image(systemName: "minus").frame(minWidth: 44, minHeight: 44) }.disabled((value ?? minimum) <= minimum)
+                Text(value == nil || value == 0 ? "—" : "\(value!)")
+                    .font(.system(size: 22, weight: .semibold, design: .serif)).monospacedDigit().frame(minWidth: 30)
+                Button { change(1) } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
+            }.buttonStyle(.bordered).tint(GolfWatchPremiumPalette.green)
+        }.frame(maxWidth: .infinity).padding(3).background(Color.white.opacity(0.035), in: RoundedRectangle(cornerRadius: 11))
+    }
+
+    private func footer(_ value: String) -> some View {
+        Text(value).font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.top, 2)
+    }
+
+    private func selectHole(_ hole: Int) {
+        guard (1...18).contains(hole) else { return }
+        selectedHole = hole
+        onSelectedHole(hole)
     }
 
     private func saveScore(_ hole: Int) -> Bool {
@@ -830,15 +958,15 @@ struct GolfLicensedScorecardV2WatchCard: View {
             try event.validate()
             events = try store.append(event)
             sendToPhone(event)
-            notice = "Saved on Watch · sync queued"
+            notice = "Score saved on this Watch. Sync is queued if the phone is offline."
             return true
-        } catch { notice = "Score could not be saved securely."; return false }
+        } catch { notice = "Score could not be saved securely. Keep this screen open and try again."; return false }
     }
 
     private func saveAndAdvance(_ hole: Int) {
         guard saveScore(hole) else { return }
-        if hole < 18 { selectedHole = hole + 1 }
-        else { selectedHole = 19; notice = "18-hole scorecard saved." }
+        if hole < 18 { selectHole(hole + 1) }
+        else { page = .scorecard; notice = "Hole 18 saved. Review the scorecard to finish the round on iPhone." }
     }
 
     private func loadEvents() {
@@ -874,6 +1002,132 @@ struct GolfLicensedScorecardV2WatchCard: View {
         var penalties = 0
     }
 }
+
+private enum GolfWatchPremiumPalette {
+    static let green = Color(red: 18/255, green: 61/255, blue: 50/255)
+    static let cream = Color(red: 248/255, green: 245/255, blue: 237/255)
+    static let gold = Color(red: 197/255, green: 165/255, blue: 104/255)
+    static let panel = Color(red: 0.075, green: 0.12, blue: 0.105)
+}
+
+/// Licensed course facts are deliberately absent. The encrypted record binds
+/// only the golfer's round identity and selected hole; score events stay in the
+/// existing encrypted journal and remain editable while authorization refreshes.
+struct GolfLicensedScoreOnlyWatchCard: View {
+    let identity: GolfLicensedScoreOnlyIdentity
+    let status: String
+    let onSelectedHole: (Int) -> Void
+    let onSoulWalk: () -> Void
+    @State private var selectedHole: Int
+    @State private var events: [SoulGolfRoundEvent] = []
+    @State private var strokes = 0
+    @State private var putts: Int? = nil
+    @State private var penalties = 0
+    @State private var notice = ""
+
+    init(identity: GolfLicensedScoreOnlyIdentity, status: String, onSelectedHole: @escaping (Int) -> Void, onSoulWalk: @escaping () -> Void) {
+        self.identity = identity; self.status = status; self.onSelectedHole = onSelectedHole; self.onSoulWalk = onSoulWalk
+        _selectedHole = State(initialValue: identity.selectedHole)
+    }
+    private var scoresByHole: [Int: SoulGolfRoundEvent] {
+        Dictionary(events.filter { $0.kind == .score }.compactMap { event in event.hole.map { ($0, event) } }, uniquingKeysWith: { old, new in old.sequence > new.sequence ? old : new })
+    }
+    private var totalStrokes: Int { scoresByHole.values.reduce(0) { $0 + ($1.strokes ?? 0) } }
+    private var totalPutts: Int? {
+        let rows = Array(scoresByHole.values)
+        guard !rows.isEmpty, rows.allSatisfy({ $0.putts != nil }) else { return nil }
+        return rows.reduce(0) { $0 + ($1.putts ?? 0) }
+    }
+    private var publicId: String? {
+        guard let match = identity.roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) else { return nil }
+        return String(identity.roundId[match].split(separator: "-")[1])
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 10) {
+                HStack {
+                    Text("SOULGOLF").font(.system(size: 10, weight: .bold)).tracking(0.9).foregroundStyle(GolfWatchPremiumPalette.gold)
+                    Spacer()
+                    Button(action: onSoulWalk) { Image(systemName: "figure.walk").frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel("Return to SoulWalk")
+                }
+                Text("Saved round scores").font(.system(size: 17, weight: .semibold, design: .serif))
+                Text("Course details expired. Your saved round and scores remain on this Watch.")
+                    .font(.system(size: 10)).multilineTextAlignment(.center).foregroundStyle(.secondary)
+                Text("Open SoulGolf on iPhone while connected to refresh course access. You can continue scoring here.")
+                    .font(.system(size: 9)).multilineTextAlignment(.center).foregroundStyle(GolfWatchPremiumPalette.gold)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("HOLE").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                    Text(String(format: "%02d", selectedHole)).font(.system(size: 38, weight: .medium, design: .serif)).monospacedDigit()
+                    Text("/ 18").font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 8) {
+                    scoreControl("STROKES", value: strokes, minimum: 0) { strokes = max(0, min(30, strokes + $0)); saveCurrentHole() }
+                    scoreControl("PUTTS", value: putts) { putts = max(0, min(30, (putts ?? 0) + $0)); saveCurrentHole() }
+                }
+                scoreControl("PENALTIES", value: penalties) { penalties = max(0, min(30, penalties + $0)); saveCurrentHole() }
+                Button { saveCurrentHole() } label: { Label("Save Score", systemImage: "checkmark.circle.fill").font(.system(size: 12, weight: .bold)).frame(maxWidth: .infinity, minHeight: 46) }
+                    .buttonStyle(.borderedProminent).tint(GolfWatchPremiumPalette.green).disabled(strokes < 1 || publicId == nil)
+                HStack {
+                    Button("‹ Previous") { select(max(1, selectedHole - 1)) }.disabled(selectedHole <= 1)
+                    Spacer()
+                    Button(selectedHole == 18 ? "Round Summary" : "Next ›") { select(min(18, selectedHole + 1)) }.disabled(selectedHole >= 18)
+                }.font(.system(size: 11, weight: .semibold)).buttonStyle(.bordered).tint(GolfWatchPremiumPalette.gold)
+                HStack(spacing: 8) { summary("HOLES", "\(scoresByHole.count)/18"); summary("STROKES", "\(totalStrokes)"); summary("PUTTS", totalPutts.map(String.init) ?? "—") }
+                if !notice.isEmpty { Text(notice).font(.system(size: 9)).foregroundStyle(GolfWatchPremiumPalette.gold).multilineTextAlignment(.center) }
+                Text(status == "" ? "Waiting for iPhone to refresh authorized course details." : "Course details will return after iPhone refreshes authorization.")
+                    .font(.system(size: 8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }.padding(.horizontal, 10).padding(.vertical, 8)
+        }.background(Color.black).foregroundStyle(GolfWatchPremiumPalette.cream)
+            .task(id: identity.roundId) { selectedHole = identity.selectedHole; loadEvents() }
+            .onChange(of: selectedHole) { _, hole in onSelectedHole(hole); loadDraft(for: hole) }
+    }
+
+    private func loadEvents() {
+        do { events = try journal().read(roundId: identity.roundId); loadDraft(for: selectedHole) }
+        catch { notice = "Saved scores could not be read from the encrypted journal." }
+    }
+    private func loadDraft(for hole: Int) {
+        let event = scoresByHole[hole]; strokes = event?.strokes ?? 0; putts = event?.putts; penalties = event?.penalties ?? 0
+    }
+    private func select(_ hole: Int) { guard (1...18).contains(hole) else { return }; selectedHole = hole; onSelectedHole(hole) }
+    private func saveCurrentHole() {
+        guard let publicId, strokes > 0 else { notice = "Enter strokes before saving."; return }
+        do {
+            let store = try journal(), all = try store.read(roundId: identity.roundId)
+            let sequence = (all.filter { $0.sequence % 2 == 1 }.map(\.sequence).max() ?? -1) + 2
+            let event = SoulGolfRoundEvent(schemaVersion: 1, id: UUID().uuidString, roundId: identity.roundId, publicId: publicId, sequence: sequence, kind: .score, hole: selectedHole, strokes: strokes, putts: putts, puttFeet: [], teeClubId: "", fairway: nil, bunkerShots: 0, penalties: penalties, occurredAt: Int64(Date().timeIntervalSince1970 * 1000))
+            try event.validate(); events = try store.append(event); sendToPhone(event); notice = "Score saved on this Watch; sync will continue when iPhone is reachable."
+        } catch { notice = "Score could not be saved securely. Your previous saved scores are unchanged." }
+    }
+    private func journal() throws -> SoulGolfRoundJournal {
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
+        let member = SoulGolfWatchVault.subject([identity.memberScope])
+        return try SoulGolfRoundJournal(directory: root, keychainService: "com.soulanova.golf.round.\(member.prefix(32))")
+    }
+    private func sendToPhone(_ event: SoulGolfRoundEvent) {
+        let session = WCSession.default
+        guard session.activationState == .activated, let bytes = try? JSONEncoder().encode(event), let object = try? JSONSerialization.jsonObject(with: bytes) else { return }
+        let payload: [String: Any] = ["type": "soulgolf-round-event-v1", "event": object]
+        if session.isReachable { session.sendMessage(payload, replyHandler: { reply in if reply["accepted"] as? Bool != true { session.transferUserInfo(payload) } }, errorHandler: { _ in session.transferUserInfo(payload) }) }
+        else { session.transferUserInfo(payload) }
+    }
+    private func scoreControl(_ label: String, value: Int?, minimum: Int = 0, change: @escaping (Int) -> Void) -> some View {
+        VStack(spacing: 2) {
+            Text(label).font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                Button { change(-1) } label: { Image(systemName: "minus").frame(minWidth: 44, minHeight: 44) }.disabled((value ?? minimum) <= minimum)
+                Text(value == nil || value == 0 ? "—" : "\(value!)").font(.system(size: 21, weight: .semibold, design: .serif)).monospacedDigit().frame(minWidth: 26)
+                Button { change(1) } label: { Image(systemName: "plus").frame(minWidth: 44, minHeight: 44) }
+            }.buttonStyle(.bordered).tint(GolfWatchPremiumPalette.green)
+        }.frame(maxWidth: .infinity).padding(3).background(GolfWatchPremiumPalette.panel, in: RoundedRectangle(cornerRadius: 12))
+    }
+    private func summary(_ title: String, _ value: String) -> some View {
+        VStack(spacing: 2) { Text(title).font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary); Text(value).font(.system(size: 14, weight: .semibold, design: .serif)).monospacedDigit() }
+            .frame(maxWidth: .infinity, minHeight: 42).background(GolfWatchPremiumPalette.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
 
 
 extension SoulWalkWorkout: HKLiveWorkoutBuilderDelegate {

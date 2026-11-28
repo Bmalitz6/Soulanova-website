@@ -39,6 +39,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
     @Published private(set) var licensedScorecardV2Status = "No signed Stony Ford round packet has been received from iPhone."
+    @Published private(set) var licensedScoreOnlyIdentity: GolfLicensedScoreOnlyIdentity?
+    @Published private(set) var licensedScoreOnlyAvailable = false
     var licensedScorecardV2ForDisplay: GolfLicensedScorecardV2.Snapshot? {
         guard let value = licensedScorecardV2 else { return nil }
         let deadline = min(value.expiresAt, value.sourceExpiresAt, value.accessValidUntil, value.pairValidUntil, value.roundValidUntil, value.entitlementAccessUntil)
@@ -92,6 +94,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private let syntheticScoreProgressVaultID = SoulGolfWatchVault.subject(["soulgolf.synthetic-score-progress.v1"])
     private var syntheticScoreProgressRecord: GolfSyntheticScoreProgressRecord?
     private var licensedScorecardV2Expiry: Task<Void, Never>?
+    private var licensedScoreContinuityVault: SoulGolfWatchVault?
+    private let licensedScoreIdentityVaultID = SoulGolfWatchVault.subject(["soulgolf.licensed-score-only-identity.v1"])
     private var licensedScorecardV2Sequence: Int64 = 0
     private var licensedScorecardV2Seen = Set<String>()
     private var licensedScorecardV2PairGeneration: Int64?
@@ -113,6 +117,85 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         let vault = try SoulGolfWatchVault(directory: base, service: "com.soulanova.golf.watch.synthetic-scorecard.v1")
         syntheticScorecardVault = vault
         return vault
+    }
+
+    private func licensedScoreVault() throws -> SoulGolfWatchVault {
+        if let licensedScoreContinuityVault { return licensedScoreContinuityVault }
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("SoulGolfScoreContinuity", isDirectory: true)
+        let vault = try SoulGolfWatchVault(directory: base, service: "com.soulanova.golf.watch.score-only.v1")
+        licensedScoreContinuityVault = vault
+        return vault
+    }
+
+    private func persistLicensedScoreIdentity(_ snapshot: GolfLicensedScorecardV2.Snapshot, selectedHole: Int? = nil) {
+        guard let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+              let watch = SoulGolfWatchInstallation.existingScope(), watch == snapshot.watchInstallationScope,
+              let pairing = SoulGolfWatchInstallation.pairingBindingSHA256(watchInstallationScope: watch),
+              pairing == snapshot.pairingBindingSHA256 else { return }
+        let prior = licensedScoreOnlyIdentity
+        let hole = selectedHole ?? ((prior?.roundId == snapshot.roundId && prior?.memberScope == snapshot.memberScope) ? prior!.selectedHole : snapshot.holeNumber)
+        let record = GolfLicensedScoreOnlyIdentity(schema: 1, memberScope: snapshot.memberScope,
+            phoneInstallationScope: snapshot.phoneInstallationScope, watchInstallationScope: snapshot.watchInstallationScope,
+            pairingBindingSHA256: snapshot.pairingBindingSHA256, roundId: snapshot.roundId,
+            pairGeneration: snapshot.pairGeneration,
+            selectedHole: hole, updatedAt: Int64(Date().timeIntervalSince1970 * 1000))
+        guard record.isValid(owner: owner, watch: watch, pairing: pairing),
+              let bytes = try? JSONEncoder().encode(record), let vault = try? licensedScoreVault() else { return }
+        do {
+            try vault.put(bytes, id: licensedScoreIdentityVaultID)
+            licensedScoreOnlyIdentity = record
+            licensedScoreOnlyAvailable = true
+        } catch { syncLogger.error("licensed score identity save failed") }
+    }
+
+    private func restoreLicensedScoreOnlyIdentity() {
+        guard let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+              let watch = SoulGolfWatchInstallation.existingScope(),
+              let pairing = SoulGolfWatchInstallation.pairingBindingSHA256(watchInstallationScope: watch),
+              let vault = try? licensedScoreVault() else { return }
+        let stored: Data?
+        do { stored = try vault.get(licensedScoreIdentityVaultID) } catch { return }
+        guard let bytes = stored else { return }
+        guard bytes.count <= 16_384,
+              let record = try? JSONDecoder().decode(GolfLicensedScoreOnlyIdentity.self, from: bytes),
+              record.isValid(owner: owner, watch: watch, pairing: pairing) else {
+            try? vault.remove(licensedScoreIdentityVaultID)
+            licensedScoreOnlyIdentity = nil
+            licensedScoreOnlyAvailable = false
+            return
+        }
+        licensedScoreOnlyIdentity = record
+        licensedScoreOnlyAvailable = true
+    }
+
+    func selectLicensedScoreOnlyHole(_ hole: Int) {
+        guard (1...18).contains(hole), var record = licensedScoreOnlyIdentity,
+              let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+              let watch = SoulGolfWatchInstallation.existingScope(),
+              let pairing = SoulGolfWatchInstallation.pairingBindingSHA256(watchInstallationScope: watch) else { return }
+        record.selectedHole = hole
+        record.updatedAt = Int64(Date().timeIntervalSince1970 * 1000)
+        guard record.isValid(owner: owner, watch: watch, pairing: pairing),
+              let bytes = try? JSONEncoder().encode(record), let vault = try? licensedScoreVault() else { return }
+        do { try vault.put(bytes, id: licensedScoreIdentityVaultID); licensedScoreOnlyIdentity = record }
+        catch { syncLogger.error("licensed score navigation save failed") }
+    }
+
+    private func clearLicensedScoreOnlyIdentity() {
+        licensedScoreOnlyIdentity = nil
+        licensedScoreOnlyAvailable = false
+        if let vault = try? licensedScoreVault() { try? vault.remove(licensedScoreIdentityVaultID) }
+    }
+
+    private func retainLicensedRoundIdentity(_ snapshot: GolfLicensedScorecardV2.Snapshot) {
+        if let prior = licensedScoreOnlyIdentity,
+           prior.memberScope != snapshot.memberScope || prior.phoneInstallationScope != snapshot.phoneInstallationScope ||
+           prior.watchInstallationScope != snapshot.watchInstallationScope || prior.pairingBindingSHA256 != snapshot.pairingBindingSHA256 ||
+           prior.pairGeneration != snapshot.pairGeneration {
+            clearLicensedScoreOnlyIdentity()
+        }
+        persistLicensedScoreIdentity(snapshot)
     }
 
     private func persistSyntheticScorecard() {
@@ -348,14 +431,18 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         if let generation=directCacheWatchV3PairGeneration,generation != value.pairGeneration {
             clearLicensedScorecardV2("Watch pairing generation changed; direct-cache data rejected.")
+            clearLicensedScoreOnlyIdentity()
             return ["accepted":false,"reason":"direct-v3-pair-generation-changed"]
         }
         if let active=licensedScorecardV2,active.memberScope != value.memberScope {
             clearLicensedScorecardV2("Account changed; previous temporary course facts cleared.")
+            clearLicensedScoreOnlyIdentity()
             return ["accepted":false,"reason":"direct-v3-member-changed"]
         }
+        if let identity = licensedScoreOnlyIdentity, identity.memberScope != value.memberScope { clearLicensedScoreOnlyIdentity() }
         clearLicensedScorecardV2("Authorized Stony Ford scorecard · temporary on Watch · not live GPS.")
         licensedScorecardV2=value
+        retainLicensedRoundIdentity(value)
         directCacheWatchV3Sequence=value.sequence
         directCacheWatchV3PairGeneration=value.pairGeneration
         directCacheWatchV3PairRevision=value.pairRevision
@@ -418,6 +505,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
                 return ["accepted": false, "reason": "licensed-scorecard-clear-invalid"]
             }
             licensedScorecardV2Sequence = sequence
+            if reason == "account-changed" { clearLicensedScoreOnlyIdentity() }
             clearLicensedScorecardV2("Licensed course details cleared: \(reason).")
             return ["accepted": true]
         }
@@ -458,14 +546,18 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         if let priorGeneration = licensedScorecardV2PairGeneration, priorGeneration != value.pairGeneration {
             clearLicensedScorecardV2("Pair generation changed; signed re-enrollment is required.")
+            clearLicensedScoreOnlyIdentity()
             return ["accepted": false, "reason": "pair-generation-stale-or-mismatched"]
         }
         if let active = licensedScorecardV2, active.memberScope != value.memberScope {
             clearLicensedScorecardV2("Member changed; previous licensed details cleared. Send the new member permission again.")
+            clearLicensedScoreOnlyIdentity()
             return ["accepted": false, "reason": "member-change-cleared"]
         }
+        if let identity = licensedScoreOnlyIdentity, identity.memberScope != value.memberScope { clearLicensedScoreOnlyIdentity() }
         clearLicensedScorecardV2("Licensed scorecard received.")
         licensedScorecardV2 = value
+        retainLicensedRoundIdentity(value)
         licensedScorecardV2Sequence = value.sequence
         licensedScorecardV2PairGeneration = value.pairGeneration
         licensedScorecardV2PairRevision = value.pairRevision
@@ -563,10 +655,13 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         if let active = licensedScorecardV2, active.memberScope != value.memberScope {
             clearLicensedScorecardV2("Account changed; previous temporary course details cleared.")
+            clearLicensedScoreOnlyIdentity()
             return ["accepted": false, "reason": "round18-member-changed"]
         }
+        if let identity = licensedScoreOnlyIdentity, identity.memberScope != value.memberScope { clearLicensedScoreOnlyIdentity() }
         clearLicensedScorecardV2("Authorized 18-hole scorecard received · not live GPS.")
         licensedScorecardV2 = value
+        retainLicensedRoundIdentity(value)
         licensedScorecardV2Sequence = value.sequence
         licensedScorecardV2PairGeneration = value.pairGeneration
         licensedScorecardV2PairRevision = value.pairRevision
@@ -732,6 +827,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private override init() {
         super.init()
         restoreSyntheticScorecard()
+        restoreLicensedScoreOnlyIdentity()
         if UserDefaults.standard.object(forKey: "soulgolf.synthetic.round.revision") != nil { golfRoundRevision = UserDefaults.standard.integer(forKey: "soulgolf.synthetic.round.revision") }
         if let data = UserDefaults.standard.data(forKey: "soulgolf.synthetic.round") { golfRound = GolfRoundMetadata.restored(data); golfRoundActive = golfRound != nil }
     }
@@ -1100,9 +1196,10 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         refreshConnectivityDiagnostics(session)
         let priorPairing = scorecardV2?.pairingBindingSHA256
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256
+        let priorLicensedScoreIdentityPairing = licensedScoreOnlyIdentity?.pairingBindingSHA256
         let currentPairingBinding = SoulGolfWatchInstallation.pairingBindingSHA256()
         SoulGolfWatchInstallation.announce(session)
-        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil }; if !session.isCompanionAppInstalled || (priorPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding)) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || (priorLicensedPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding)) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") } }
+        Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil }; if !session.isCompanionAppInstalled || (priorPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding)) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) || GolfScorecardV2PairingBinding.changed(stored: priorLicensedScoreIdentityPairing, current: currentPairingBinding) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared."); self.clearLicensedScoreOnlyIdentity() } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in publishSnapshot() }
     }
@@ -1114,6 +1211,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         refreshConnectivityDiagnostics(session)
         let priorPairing = scorecardV2?.pairingBindingSHA256
         let priorLicensedPairing = licensedScorecardV2?.pairingBindingSHA256
+        let priorLicensedScoreIdentityPairing = licensedScoreOnlyIdentity?.pairingBindingSHA256
         let currentPairingBinding = SoulGolfWatchInstallation.pairingBindingSHA256()
         if activationState == .activated { SoulGolfWatchInstallation.announce(session) }
         if let error {
@@ -1124,7 +1222,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         Task { @MainActor in
             if let priorPairing, GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding) { clearScorecardV2("Watch pairing changed; course details were cleared.") }
-            if let priorLicensedPairing, GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) { clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared.") }
+            if GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) || GolfScorecardV2PairingBinding.changed(stored: priorLicensedScoreIdentityPairing, current: currentPairingBinding) { clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared."); clearLicensedScoreOnlyIdentity() }
             publishSnapshot()
         }
     }

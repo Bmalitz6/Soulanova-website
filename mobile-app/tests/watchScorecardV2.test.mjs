@@ -154,7 +154,7 @@ test('all 18 received synthetic holes survive normal WatchConnectivity callbacks
   assert.match(callback,/GolfScorecardV2PairingBinding\.changed\(stored:/);
   assert.doesNotMatch(callback,/pendingChallenge\(\)\?\.sha/);
  }
- assert.match(ui,/golf\.scorecardV2Round\.count == 18/);
- assert.match(ui,/GolfSyntheticScorecardV2WatchCard\(snapshots: golf\.scorecardV2Round/);
+ assert.match(ui,/golf\.syntheticScorecardRoundForDisplay\.count == 18/);
+ assert.match(ui,/GolfSyntheticScorecardV2WatchCard\(snapshots: golf\.syntheticScorecardRoundForDisplay/);
  assert.match(ui,/onSoulWalk: \{ showingGolf = false \}/);
 });

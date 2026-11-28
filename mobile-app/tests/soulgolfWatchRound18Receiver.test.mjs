@@ -86,9 +86,9 @@ test('round18 Watch remains separate from synthetic route and licensed transfer 
  const view=readFileSync(new URL('../../watchos/SoulWalkWatchView.swift',import.meta.url),'utf8');
  assert.match(view,/if let scorecard = golf\.licensedScorecardV2/);
  const card=view.slice(view.indexOf('struct GolfLicensedScorecardV2WatchCard: View {'),view.indexOf('\nextension SoulWalkWorkout: HKLiveWorkoutBuilderDelegate'));
- assert.match(card,/ForEach\(1\.\.\.18/);assert.match(card,/TabView\(selection: \$selectedHole\)/);
+ assert.match(card,/ForEach\(1\.\.\.18/);assert.match(card,/enum Page: Int \{ case holeMap, distances, scorecard \}/);assert.match(card,/TabView\(selection: \$page\)/);
  assert.match(card,/store\.append\(event\)/);assert.match(card,/store\.read\(roundId: snapshot\.roundId\)/);
- assert.match(card,/Scorecard distance · not live GPS/);assert.match(card,/No authorized hole illustration is included in this signed scorecard/);
+ assert.match(card,/Published scorecard distance · not live GPS/);assert.match(card,/No authorized hole illustration is included in this packet/);
 });
 
 test('round18 signed packet adapter binds the active round and verified recipient before native delivery',async()=>{

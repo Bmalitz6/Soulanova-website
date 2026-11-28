@@ -16,7 +16,7 @@ test('Watch synthetic scorecard has navigable per-hole strokes and putts without
  assert.match(card,/relativeToPar/);
  assert.match(card,/Scorecard reference · not live GPS/);
  assert.match(card,/fictional scorecard/);
- assert.match(card,/this watch session only/);
+ assert.match(card,/scores kept on this Watch/);
  assert.match(card,/Club guidance unavailable/);
  assert.doesNotMatch(card,/SoulGolfRoundJournal|UserDefaults|applicationContext|transferUserInfo/);
 });
@@ -38,11 +38,13 @@ test('signed real-course Watch card supports 18-hole navigation and encrypted of
  assert.match(card,/\.tabViewStyle\(\.page/);
  assert.match(card,/Save & Next Hole/);
  assert.match(card,/18-HOLE SCORECARD/);
+ assert.match(card,/enum Page: Int \{ case holeMap, distances, scorecard \}/);
+ assert.match(card,/TabView\(selection: \$page\)/);
  assert.match(card,/SoulGolfRoundJournal/);
  assert.match(card,/store\.append\(event\)/);
  assert.match(card,/sendToPhone\(event\)/);
  assert.match(card,/transferUserInfo\(payload\)/);
- assert.match(card,/No authorized hole illustration is included in this signed scorecard/);
- assert.match(card,/Scorecard distance · not live GPS/);
+ assert.match(card,/No authorized hole illustration is included in this packet/);
+ assert.match(card,/Published scorecard distance · not live GPS/);
  assert.doesNotMatch(card,/licensedScorecardV2Enabled\s*=\s*true|SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=YES/);
 });

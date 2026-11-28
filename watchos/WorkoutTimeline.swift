@@ -744,6 +744,30 @@ struct GolfSyntheticScoreProgressRecord: Equatable, Codable {
     }
 }
 
+/// Encrypted continuity marker for a golfer-owned V3 round. It contains only
+/// member/device/round identity and the selected hole; authorized course facts
+/// remain volatile and are never copied into this record.
+struct GolfLicensedScoreOnlyIdentity: Equatable, Codable {
+    let schema: Int
+    let memberScope: String
+    let phoneInstallationScope: String
+    let watchInstallationScope: String
+    let pairingBindingSHA256: String
+    let roundId: String
+    let pairGeneration: Int64
+    var selectedHole: Int
+    var updatedAt: Int64
+
+    func isValid(owner: String, watch: String, pairing: String) -> Bool {
+        schema == 1 && memberScope == owner && !memberScope.isEmpty && memberScope.utf8.count <= 200 &&
+        !phoneInstallationScope.isEmpty && phoneInstallationScope.utf8.count <= 200 &&
+        watchInstallationScope == watch && !watchInstallationScope.isEmpty && watchInstallationScope.utf8.count <= 200 &&
+        pairingBindingSHA256 == pairing && pairing.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil &&
+        !roundId.isEmpty && roundId.utf8.count <= 200 && roundId.rangeOfCharacter(from: .controlCharacters) == nil &&
+        pairGeneration > 0 && (1...18).contains(selectedHole) && updatedAt > 0
+    }
+}
+
 /// Display-only projection; does not refresh timestamps, acquire GPS or change payload contracts.
 struct GolfWatchPresentation {
     let hole: Int?
