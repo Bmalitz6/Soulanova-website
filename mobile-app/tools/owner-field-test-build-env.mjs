@@ -321,8 +321,8 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'snapshot_source_evidence',
     'snapshot_hole_identity',
     'snapshot_course_facts',
-    'Watch Authorization Request',
-    'Refresh diagnostics',
+    'Owner V3 request diagnostics',
+    'Refresh Watch authorization diagnostics',
   ];
   if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
     throw new Error('Archived Hermes bundle is missing the owner-only native snapshot failure diagnostics.');

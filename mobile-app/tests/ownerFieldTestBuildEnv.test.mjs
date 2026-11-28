@@ -165,7 +165,7 @@ test('Build 67 archive postflight requires owner-only native snapshot rejection 
       'nativeSnapshotFailureDiagnostic','snapshot_encrypted_cache_or_signed_access',
       'snapshot_cache_access_rejected','snapshot_cache_access_suspended','snapshot_cache_expired',
       'snapshot_trusted_clock','snapshot_source_evidence','snapshot_hole_identity','snapshot_course_facts',
-      'Watch Authorization Request','Refresh diagnostics',
+      'Owner V3 request diagnostics','Refresh Watch authorization diagnostics',
     ].join('\n'));
     const binary=[
       'GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_REJECTED','GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_SUSPENDED',
