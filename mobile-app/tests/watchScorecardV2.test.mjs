@@ -123,7 +123,7 @@ test('Watch status is explicit while authorization is unavailable and legacy syn
  assert.match(watchSource,/GolfScorecardV2Snapshot\.appending\(value, to: scorecardV2Round\)/);
  assert.match(receiverSource,/courseId == "fixture-course-soulanova-18"/);
  assert.match(receiverSource,/courseName == "Fictional Test Course"/);
- assert.match(ui,/GolfSyntheticScorecardV2WatchCard/);assert.match(ui,/Synthetic fixture · not licensed course data or live GPS/);
+ assert.match(ui,/GolfSyntheticScorecardV2WatchCard/);assert.match(ui,/Synthetic fixture · not licensed course data/);
 });
 
 test('Watch synthetic receiver keeps fresh challenge validation but compares the packet to the stable paired-key binding',()=>{

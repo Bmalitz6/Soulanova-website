@@ -92,7 +92,7 @@ test('Stony Ford phone round reports the V3 authorization gate and never queues 
   const sender=fs.readFileSync(path.resolve('soulgolf/licensedWatchScorecardV2.ts'),'utf8');
   assert.match(host,/Your round is saved on this iPhone\. Sync it to your account before starting the Watch round\./);
   assert.match(host,/account-round-revision-unavailable/);
-  assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:identity\.roundId,roundRevision:Number\(identity\.serverRevision\),courseId:identity\.courseId,teeId:identity\.teeId\}\)/);
+  assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id,roundRevision:Number\(round\.serverRevision\),courseId:String\(round\.courseId\),teeId:String\(round\.teeId\)\}\)/);
   const retry=fs.readFileSync(path.resolve('soulgolf/watchRoundDeliveryRetry.ts'),'utf8');
   assert.match(retry,/Course access is ready\. Waiting for your Watch to reconnect/);
   assert.match(retry,/authorizationCycles/);

@@ -11,13 +11,18 @@ test('Watch synthetic scorecard has navigable per-hole strokes and putts without
  assert.match(card,/_putts=State\(initialValue:progress\.putts\)/);
  assert.match(card,/onProgressChange: \(GolfSyntheticScorecardProgress\) -> Void/);
  assert.match(card,/Button\("‹ Previous"\)/);
- assert.match(card,/Button\(selectedHole == 18 \? \(finished \? "Round Complete" : "Finish"\) : "Next ›"\)/);
+ assert.match(card,/Button \{ page = \.holeMap; if selectedHole == 18 && !finished \{ finished = true; publishProgress\(\) \} \}/);
+ assert.match(card,/GolfWatchRoundMenu\(isPaused: \$isPaused, showingEndConfirmation: \$showingEndConfirmation/);
+ assert.match(card,/GolfWatchEndRoundConfirmation\(showing: \$showingEndConfirmation\)/);
+ assert.match(card,/endedOnWatch = true[\s\S]*?finished = true[\s\S]*?publishProgress\(\)/);
  assert.match(card,/scoreControl\("PENALTIES"/);
  assert.match(card,/relativeToPar/);
- assert.match(card,/Scorecard reference · not live GPS/);
+ assert.match(card,/Fictional scorecard value · not live GPS/);
  assert.match(card,/fictional scorecard/);
  assert.match(card,/scores kept on this Watch/);
- assert.match(card,/Club guidance unavailable/);
+ assert.match(card,/Live GPS unavailable/);
+ assert.match(source,/Label\("End Round", systemImage: "flag\.checkered"\)/);
+ assert.match(source,/Your saved scores stay on this Watch\. This does not delete scores or complete the account round; finish it on iPhone\./);
  assert.doesNotMatch(card,/SoulGolfRoundJournal|UserDefaults|applicationContext|transferUserInfo/);
 });
 

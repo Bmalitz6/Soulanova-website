@@ -31,7 +31,7 @@ test('active Stony Ford round starts V3 delivery independently from preview rece
  assert.match(source,/if\(!active\.serverReady\|\|!Number\.isSafeInteger\(active\.serverRevision\)\|\|!runtimeNow\?\.auth\.isCurrent\(\)\)/);
  assert.match(source,/prepareDirectCacheWatchV3\(input,\{onStage:/);
  assert.match(source,/sendPreparedDirectCacheWatchV3\(input,prepared,\{onStage:/);
- assert.match(source,/watchRoundRetry\.setIntent\(\{memberId,roundId:identity\.roundId,roundRevision:Number\(identity\.serverRevision\),courseId:identity\.courseId,teeId:identity\.teeId\}\)/);
+ assert.match(source,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id,roundRevision:Number\(round\.serverRevision\),courseId:String\(round\.courseId\),teeId:String\(round\.teeId\)\}\)/);
  assert.match(source,/!ownerFieldTestEnabled\|\|process\.env\.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'/);
  assert.match(source,/direct-cache-v3-disabled/);
  assert.match(source,/if\(!identity\|\|identity\.memberId!==memberId\|\|identity\.publicId==='2XS4FGGP'\)return/);

@@ -58,8 +58,8 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
     'the active Stony Ford round enters the signed V3 direct-cache coordinator without a Development preview receipt');
   assert.match(phoneHost, /sendPreparedDirectCacheWatchV3\(input,prepared,\{onStage:/,
     'delivery reuses the one prepared signed authorization');
-  assert.match(phoneHost, /watchRoundRetry\.setIntent\(\{memberId,roundId:identity\.roundId,roundRevision:Number\(identity\.serverRevision\),courseId:identity\.courseId,teeId:identity\.teeId\}\)/,
-    'round readiness automatically starts a metadata-only delivery intent');
+  assert.match(phoneHost, /watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id,roundRevision:Number\(round\.serverRevision\),courseId:String\(round\.courseId\),teeId:String\(round\.teeId\)\}\)/,
+    'round readiness arms delivery from the encrypted server-ready round snapshot, normalizing IDs only at the V3 boundary');
   assert.match(phoneHost, /if\(!identity\|\|identity\.memberId!==memberId\|\|identity\.publicId==='2XS4FGGP'\)return/,
     'the legacy preview receipt path cannot launch a duplicate real-course transfer');
   const retry = read('mobile-app/soulgolf/watchRoundDeliveryRetry.ts');
