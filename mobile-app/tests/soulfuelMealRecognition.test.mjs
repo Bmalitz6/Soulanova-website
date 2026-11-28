@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry } from '../foodDiarySyncCore.ts';
 
-const image = Buffer.from(Array.from({length:128},(_,i)=>i%251)).toString('base64');
+const image = Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.from(Array.from({length:125},(_,i)=>i%251))]).toString('base64');
 const input = (overrides={}) => ({ requestId:'11111111-1111-4111-8111-111111111111', imageMimeType:'image/jpeg', imageBase64:image, processingConsent:true, ...overrides });
 const matchedNutrition = {status:'usda_matched',recordMatch:'unique_category_label',portionStatus:'visual_estimate',reviewRequired:true,source:'USDA FoodData Central',foodId:'12345',recordName:'Cooked rice',dataType:'SR Legacy',basis:'per_100g',estimatedPortionGrams:158,nutrientsPer100g:{caloriesKcal:130,proteinG:2.7,carbohydratesG:28.2,fatG:.3,fiberG:.4}};
 const unavailableNutrition = {status:'unavailable',source:null,foodId:null,recordName:null,dataType:null,basis:null,estimatedPortionGrams:158,nutrientsPer100g:null};
@@ -23,6 +23,21 @@ test('photo analysis requires explicit consent, valid media, bounded size and re
   assert.equal(validateMealRecognitionInput(input({imageMimeType:'image/svg+xml'})),null);
   assert.equal(validateMealRecognitionInput(input({imageBase64:'not base64'.repeat(30)})),null);
   assert.equal(validateMealRecognitionInput(input({imageBase64:Buffer.alloc(MEAL_SCAN_MAX_IMAGE_BYTES+1,1).toString('base64')})),null);
+});
+
+test('photo signature must match picker MIME before any scan reservation or provider request',()=>{
+  const png=Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(48,7)]).toString('base64');
+  const webp=Buffer.concat([Buffer.from('RIFF'),Buffer.from([40,0,0,0]),Buffer.from('WEBP'),Buffer.alloc(40,7)]).toString('base64');
+  assert.equal(mealImageSignatureMatches('image/jpeg',image),true);
+  assert.equal(mealImageSignatureMatches('image/png',png),true);
+  assert.equal(mealImageSignatureMatches('image/webp',webp),true);
+  assert.equal(mealImageSignatureMatches('image/png',image),false);
+  assert.equal(validateMealRecognitionInput(input({imageMimeType:'image/png'})),null);
+  assert.equal(validateMealRecognitionInput(input({imageBase64:`data:image/jpeg;base64,${image}`}))?.imageBase64,image);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  const analyze=screen.slice(screen.indexOf('const analyzeMealPhoto='),screen.indexOf('const runFoodSearch=',screen.indexOf('const analyzeMealPhoto=')));
+  assert.ok(analyze.indexOf('mealImageSignatureMatches') < analyze.indexOf('reserveMealScanAttempt'));
+  assert.match(analyze,/did not use a scan attempt/);
 });
 
 test('owner meal-photo attempts are member-scoped, capped at three per UTC day and reset at UTC midnight',async()=>{
@@ -76,7 +91,8 @@ test('all-uncertain results, including an empty uncertain list, remain a member-
 
 test('backend failure statuses map to actionable client categories without changing the recognition gate',()=>{
   assert.equal(mealRecognitionFailureCategory('entitlement_required'),'entitlement_required');
-  assert.equal(mealRecognitionFailureCategory('invalid_request_or_missing_processing_consent'),'consent_required');
+  assert.equal(mealRecognitionFailureCategory('invalid_request_or_missing_processing_consent'),'invalid_image');
+  assert.equal(mealRecognitionFailureCategory('invalid_request'),'invalid_image');
   assert.equal(mealRecognitionFailureCategory('access_unavailable'),'service_unavailable');
   assert.equal(mealRecognitionFailureCategory('limiter_unavailable'),'service_unavailable');
   assert.equal(mealRecognitionFailureCategory(undefined,'FunctionsFetchError'),'network_error');

@@ -4,6 +4,7 @@ export const SOULFUEL_MEAL_SCAN_DAILY_LIMIT = 3;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const nutrientKeys = ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'] as const;
 const estimateKeys = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
+const base64Alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 type Confidence = 'low' | 'medium' | 'high';
 type UncertainConfidence = 'low' | 'medium';
 
@@ -51,6 +52,31 @@ export type MealRecognitionResult = {
   disclaimer: string;
 };
 
+/** Validate the actual encoded image signature against picker MIME metadata. */
+export function mealImageSignatureMatches(imageMimeType: string, imageBase64: string): boolean {
+  if (!imageTypes.has(imageMimeType) || typeof imageBase64 !== 'string') return false;
+  const encoded = imageBase64.replace(/^data:image\/(?:jpeg|png|webp);base64,/i, '');
+  const header: number[] = [];
+  let accumulator = 0;
+  let bits = 0;
+  for (const character of encoded) {
+    if (character === '=') break;
+    const value = base64Alphabet.indexOf(character);
+    if (value < 0) return false;
+    accumulator = (accumulator << 6) | value;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      header.push((accumulator >> bits) & 0xff);
+      accumulator &= (1 << bits) - 1;
+      if (header.length >= 12) break;
+    }
+  }
+  if (imageMimeType === 'image/jpeg') return header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+  if (imageMimeType === 'image/png') return [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => header[index] === byte);
+  return header.length >= 12 && String.fromCharCode(...header.slice(0, 4)) === 'RIFF' && String.fromCharCode(...header.slice(8, 12)) === 'WEBP';
+}
+
 export function validateMealRecognitionInput(value: unknown): MealRecognitionInput | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const item = value as Record<string, unknown>;
@@ -62,6 +88,7 @@ export function validateMealRecognitionInput(value: unknown): MealRecognitionInp
   if (base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null;
   const bytes = Math.floor(base64.length * 3 / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
   if (bytes < 32 || bytes > MEAL_SCAN_MAX_IMAGE_BYTES) return null;
+  if (!mealImageSignatureMatches(item.imageMimeType, base64)) return null;
   return { requestId: item.requestId, imageMimeType: item.imageMimeType, imageBase64: base64, processingConsent: true };
 }
 
@@ -158,7 +185,7 @@ export function editUncertainMealReview(rows: readonly UncertainMealReview[], id
   return rows.map(row => row.id === id ? { ...row, editedDescription: normalized } : row);
 }
 
-export type MealRecognitionFailureCategory = 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'service_unavailable' | 'network_error' | 'provider_error';
+export type MealRecognitionFailureCategory = 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'invalid_image' | 'service_unavailable' | 'network_error' | 'provider_error';
 export function isOwnerFieldDevelopmentMealRecognitionEnabled(config: {
   enabled: unknown;
   ownerField: unknown;
@@ -178,7 +205,7 @@ export function mealRecognitionFailureCategory(status: unknown, transportName?: 
   if (status === 'daily_photo_limit') return 'daily_limit';
   if (status === 'daily_budget_limit') return 'budget_limit';
   if (status === 'request_already_used') return 'duplicate';
-  if (status === 'invalid_request_or_missing_processing_consent') return 'consent_required';
+  if (status === 'invalid_request_or_missing_processing_consent' || status === 'invalid_request') return 'invalid_image';
   if (status === 'access_unavailable' || status === 'limiter_unavailable' || status === 'forbidden') return 'service_unavailable';
   return 'provider_error';
 }

@@ -1040,43 +1040,94 @@ private struct GolfWatchRoundMenu: View {
     @Binding var showingEndConfirmation: Bool
     let onExit: () -> Void
     @State private var expanded = false
+    @State private var pendingEndConfirmation = false
 
     var body: some View {
-        VStack(alignment: .trailing, spacing: 4) {
-            Button { expanded.toggle() } label: {
-                Image(systemName: expanded ? "xmark.circle" : "ellipsis.circle")
-                    .font(.system(size: 17, weight: .semibold))
-                    .frame(width: 44, height: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(expanded ? "Close round controls" : "Open round controls")
-
-            if expanded {
-                Button {
-                    isPaused.toggle()
-                    expanded = false
-                } label: {
-                    Label(isPaused ? "Resume Round" : "Pause Round",
-                          systemImage: isPaused ? "play.fill" : "pause.fill")
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                Button(role: .destructive) {
-                    expanded = false
-                    showingEndConfirmation = true
-                } label: {
-                    Label("End Round", systemImage: "flag.checkered")
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-                Button {
-                    expanded = false
-                    onExit()
-                } label: {
-                    Label("Exit SoulGolf", systemImage: "xmark.circle")
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                }
-            }
+        Button { expanded = true } label: {
+            Image(systemName: "ellipsis.circle")
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Open round controls")
+        .sheet(isPresented: $expanded, onDismiss: {
+            // Present the destructive confirmation only after the full-width
+            // controls sheet is gone; watchOS cannot stack these presentations.
+            if pendingEndConfirmation {
+                pendingEndConfirmation = false
+                showingEndConfirmation = true
+            }
+        }) {
+            GolfWatchRoundControlsSheet(
+                isPaused: $isPaused,
+                onEnd: { pendingEndConfirmation = true; expanded = false },
+                onExit: { expanded = false; onExit() }
+            )
+        }
+    }
+}
+
+/// Separate full-width controls avoid compressing labels into the trailing
+/// header column. Text uses Dynamic Type and wraps vertically on narrow Watch
+/// layouts; scrolling keeps every action reachable at larger accessibility sizes.
+private struct GolfWatchRoundControlsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var isPaused: Bool
+    let onEnd: () -> Void
+    let onExit: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("ROUND CONTROLS")
+                    .font(.headline.weight(.bold))
+                    .foregroundStyle(GolfWatchPremiumPalette.gold)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                actionButton(isPaused ? "Resume Round" : "Pause Round",
+                             symbol: isPaused ? "play.fill" : "pause.fill") {
+                    isPaused.toggle()
+                    dismiss()
+                }
+                actionButton("End Round", symbol: "flag.checkered", role: .destructive) {
+                    onEnd()
+                }
+                actionButton("Exit SoulGolf", symbol: "xmark.circle") {
+                    onExit()
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Color.black)
+        .foregroundStyle(GolfWatchPremiumPalette.cream)
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
+    }
+
+    @ViewBuilder
+    private func actionButton(_ title: String, symbol: String, role: ButtonRole? = nil,
+                              action: @escaping () -> Void) -> some View {
+        Button(role: role, action: action) {
+            Label {
+                Text(title)
+                    .font(.headline.weight(.semibold))
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } icon: {
+                Image(systemName: symbol).font(.headline.weight(.semibold))
+            }
+            .frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .tint(role == .destructive ? Color.red.opacity(0.8) : GolfWatchPremiumPalette.green)
+        .frame(maxWidth: .infinity)
+        .accessibilityLabel(title)
     }
 }
 

@@ -18,7 +18,7 @@ export const SOULFUEL_MEAL_SCAN_ENABLED = SOULFUEL_MEAL_SCAN_BUILD_CONFIG.enable
 });
 
 export class MealRecognitionError extends Error {
-  constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'service_unavailable' | 'network_error' | 'provider_error') {
+  constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'invalid_image' | 'service_unavailable' | 'network_error' | 'provider_error') {
     super(category === 'not_configured' ? 'Meal photo analysis is not enabled in this Development environment.'
       : category === 'unauthenticated' ? 'Sign in again before analyzing a meal photo.'
       : category === 'entitlement_required' ? 'Meal photo analysis is not included with this account. You can still search or enter foods manually.'
@@ -26,6 +26,7 @@ export class MealRecognitionError extends Error {
       : category === 'budget_limit' ? 'Meal photo analysis is temporarily unavailable. You can still add foods manually.'
       : category === 'duplicate' ? 'This photo request was already used. Start a new review to submit another request.'
       : category === 'consent_required' ? 'Photo processing consent is required. Your photo was not analyzed.'
+      : category === 'invalid_image' ? 'This photo could not be verified as a JPEG, PNG, or WebP image. Choose another photo and confirm upload consent. No meal was analyzed or saved.'
       : category === 'service_unavailable' ? 'Meal photo analysis is temporarily unavailable. You can search or enter foods manually.'
       : category === 'network_error' ? 'Meal analysis could not reach the service. Your photo remains unsaved.'
       : 'Meal analysis could not complete. Your photo remains unsaved.');

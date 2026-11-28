@@ -48,13 +48,28 @@ test('expired licensed and synthetic score-only rounds use three swipe pages and
 });
 
 test('Watch round menu pauses locally, confirms ending, and keeps saved scores with truthful account status', () => {
-  assert.match(view, /Label\(isPaused \? "Resume Round" : "Pause Round"/);
-  assert.match(view, /Label\("End Round", systemImage: "flag\.checkered"\)/);
-  assert.match(view, /Label\("Exit SoulGolf", systemImage: "xmark\.circle"\)/);
+  assert.match(view, /actionButton\(isPaused \? "Resume Round" : "Pause Round"/);
+  assert.match(view, /actionButton\("End Round", symbol: "flag\.checkered"/);
+  assert.match(view, /actionButton\("Exit SoulGolf", symbol: "xmark\.circle"/);
   assert.match(view, /confirmationDialog\("End this Watch round\?"/);
   assert.match(view, /This does not delete scores or complete the account round; finish it on iPhone/);
   assert.match(view, /Watch round ended\. Scores remain saved; finish the account round on iPhone/);
   assert.match(view, /scoreEntry\.disabled\(isPaused \|\| endedOnWatch\)/);
+});
+
+test('round actions use a full-width readable sheet instead of a cramped trailing column', () => {
+  const menu = section(view, 'private struct GolfWatchRoundMenu: View {', 'private struct GolfWatchEndRoundConfirmation: ViewModifier');
+  const sheet = section(view, 'private struct GolfWatchRoundControlsSheet: View {', 'private struct GolfWatchEndRoundConfirmation: ViewModifier');
+  assert.match(menu, /\.sheet\(isPresented: \$expanded/);
+  assert.match(menu, /onDismiss:[\s\S]*?showingEndConfirmation = true/);
+  assert.doesNotMatch(menu, /VStack\(alignment: \.trailing/);
+  assert.match(sheet, /ScrollView\s*\{/);
+  assert.match(sheet, /\.presentationDetents\(\[\.large\]\)/);
+  assert.match(sheet, /\.frame\(maxWidth: \.infinity, minHeight: 56/);
+  assert.match(sheet, /\.controlSize\(\.large\)/);
+  assert.match(sheet, /\.fixedSize\(horizontal: false, vertical: true\)/);
+  assert.match(sheet, /accessibilityLabel\(title\)/);
+  for (const label of ['Pause Round', 'Resume Round', 'End Round', 'Exit SoulGolf']) assert.ok(view.includes(label));
 });
 
 test('expired licensed course facts fall back to encrypted score-only identity and the existing score journal', () => {

@@ -21,7 +21,7 @@ test('Watch synthetic scorecard has navigable per-hole strokes and putts without
  assert.match(card,/fictional scorecard/);
  assert.match(card,/scores kept on this Watch/);
  assert.match(card,/Live GPS unavailable/);
- assert.match(source,/Label\("End Round", systemImage: "flag\.checkered"\)/);
+ assert.match(source,/actionButton\("End Round", symbol: "flag\.checkered"/);
  assert.match(source,/Your saved scores stay on this Watch\. This does not delete scores or complete the account round; finish it on iPhone\./);
  assert.doesNotMatch(card,/SoulGolfRoundJournal|UserDefaults|applicationContext|transferUserInfo/);
 });
