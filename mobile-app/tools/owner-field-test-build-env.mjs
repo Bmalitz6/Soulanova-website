@@ -173,8 +173,12 @@ export function verifyOwnerFieldWatchReceiverCommit(infoPlistPath, sourceCommit,
 export function verifyOwnerFieldNativeCourseIdBinding(nativePath, projectPath) {
   const native = fs.readFileSync(nativePath, 'utf8');
   const project = fs.readFileSync(projectPath, 'utf8');
+  const sourceIdPath = path.join(path.dirname(nativePath), 'SoulGolfSourceID.swift');
+  const sourceId = fs.readFileSync(sourceIdPath, 'utf8');
   if (!native.includes('SoulGolfSourceID.canonicalText(fromJSON: selectedCourse) == courseId') ||
-      !native.includes('SoulGolfSourceID.encodedJSON($0["courseId"]) == selectedCourse') ||
+      !native.includes('SoulGolfSourceID.uniqueSelectionIndex(') ||
+      !sourceId.includes('static func uniqueSelectionIndex(') ||
+      !sourceId.includes('guard found == nil else { return nil }') ||
       !project.includes('SoulGolfSourceID.swift in Sources') ||
       !project.includes('path = ../native/SoulGolfSourceID.swift')) {
     throw new Error('Owner field-test archive source is missing typed cache ID matching for the V3 native snapshot.');
