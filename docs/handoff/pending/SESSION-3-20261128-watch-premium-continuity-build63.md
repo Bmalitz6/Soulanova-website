@@ -44,3 +44,17 @@ The authenticated Development Supabase project was accessible. Its secrets API r
 Owner-side action: have the authorized configuration operator run a read-only redacted verifier at the secret source. It should confirm model, per-call reservation, shared daily budget, three-scan cap, the budget inequality, and the unchanged $5 monthly hard limit, emitting only nonsecret values/status. No paid request or configuration change is needed for that verification.
 
 Canonical master handoff was not overwritten; append this pending entry during the established shared-lock receipt reconciliation.
+
+## Owner-approved Build 63 installation result
+
+- Approval: explicit owner approval for one in-place installation on the named physical iPhone and paired Watch.
+- Archive manifest SHA-256 reverified before install: `a06b19d3fc7625aacc39eda90a75c41a345fb0738e80bf9f8956edf750f01a85`.
+- Pre-install physical inventory: iPhone 18 Pro Max UDID `00008160-00127D3E3690000A` and Apple Watch Ultra 3 UDID `00008310-0001029E3A60E01E` were connected; both reported Build 62.
+- Installed the iPhone Build 63 app in place with `devicectl`; command succeeded. Readback: `com.soulanova.wellness`, version `1.0.0`, build `63`.
+- Installed the signed Watch companion in place with `devicectl`; command succeeded. Readback: `com.soulanova.wellness.watchkitapp`, version `1.0.0`, build `63`.
+- Both apps launched successfully by bundle identifier. `devicectl --require-container-access` returned each app entry, confirming container access is available. Neither app was uninstalled; no reset, data clearing, pairing change, provider call or V3 route activation occurred.
+- Physical iPhone screenshot after launch showed Soulanova Home. It did not establish that the prior Stony Ford White round was opened or readable inside SoulGolf; owner confirmation is still needed for that in-app state.
+- Physical Watch screenshot after launch showed “Ready for your round” and “No signed Stony Ford round packet has been received from iPhone.” Thus Build 63's packet-driven Hole Map, Distances and Scorecard pages were not physically exercised, and there was no signed course data on Watch to inspect. No V3 request or licensed transfer was attempted.
+- The synthetic fixture expiry/relaunch scoring flow was not exercised during this installation. Physical score retention after expiry remains unverified.
+
+Post-install physical acceptance remains: owner opens the existing Stony Ford White round on iPhone; confirm data remains present; then a separately authorized and coordinated Development authorization test must deliver a valid packet before the three packet-driven Watch pages can be physically tested. Current gateway routes remained closed during this installation.
