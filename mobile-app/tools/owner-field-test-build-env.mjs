@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 66;
+export const OWNER_FIELD_BUILD_NUMBER = 67;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -309,6 +309,45 @@ export function verifyOwnerFieldStandaloneBundle(appPath) {
   return { embeddedHermesBundle: true, expoUpdatesEnabled: false };
 }
 
+export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecutableStrings) {
+  const bundle = fs.readFileSync(bundlePath);
+  const javascriptMarkers = [
+    'nativeSnapshotFailureDiagnostic',
+    'snapshot_encrypted_cache_or_signed_access',
+    'snapshot_cache_access_rejected',
+    'snapshot_cache_access_suspended',
+    'snapshot_cache_expired',
+    'snapshot_trusted_clock',
+    'snapshot_source_evidence',
+    'snapshot_hole_identity',
+    'snapshot_course_facts',
+    'Watch Authorization Request',
+    'Refresh diagnostics',
+  ];
+  if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
+    throw new Error('Archived Hermes bundle is missing the owner-only native snapshot failure diagnostics.');
+  }
+  const nativeMarkers = [
+    'GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_REJECTED',
+    'GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_SUSPENDED',
+    'GOLF_WATCH_V3_SNAPSHOT_CACHE_EXPIRED',
+    'GOLF_WATCH_V3_SNAPSHOT_TRUSTED_CLOCK',
+    'GOLF_WATCH_V3_SNAPSHOT_SOURCE_EVIDENCE',
+    'GOLF_WATCH_V3_SNAPSHOT_HOLE_IDENTITY',
+    'GOLF_WATCH_V3_SNAPSHOT_COURSE_FACTS',
+    'GOLF_WATCH_V3_SNAPSHOT_ENCODING',
+  ];
+  if (nativeMarkers.some(marker => !nativeExecutableStrings.includes(marker))) {
+    throw new Error('Archived iPhone native executable is missing a sanitized snapshot failure category.');
+  }
+  return Object.freeze({
+    embedded: true,
+    productionAndExternalTestFlight: 'unavailable',
+    javascriptMarkers,
+    nativeMarkers,
+  });
+}
+
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const appRoot = path.resolve(here, '..');
@@ -372,6 +411,10 @@ async function main() {
       const watchRoundContinuity = verifyWatchRoundRecoveryAndContinuityArtifacts(
         path.join(appPath, 'main.jsbundle'),
         execFileSync('/usr/bin/strings', [path.join(appPath, 'Watch/SoulwalkWatch Watch App.app/SoulwalkWatch Watch App')], { encoding: 'utf8' }),
+      );
+      const nativeSnapshotDiagnostics = verifyNativeSnapshotDiagnosticArtifacts(
+        path.join(appPath, 'main.jsbundle'),
+        execFileSync('/usr/bin/strings', [path.join(appPath, 'mobileapp')], { encoding: 'utf8' }),
       );
       const nativeCourseIdBinding = verifyOwnerFieldNativeCourseIdBinding(
         path.join(appRoot, 'native/SoulGolfDirectCacheWatchV3.swift'),
@@ -453,6 +496,7 @@ async function main() {
           licensedCourseFactsPersistence: false,
           physicalRestartAndRedeliveryVerified: false,
         },
+        nativeSnapshotDiagnostics,
         nativeCourseIdBinding,
         signing: { team: expectedTeam, codesignDeepStrictVerified: true },
         providerRequestMade: false,
@@ -470,6 +514,7 @@ async function main() {
       console.log('Embedded Hermes bundle is standalone; Expo Updates is disabled.');
       console.log('Owner-only read-only Watch round-readiness diagnostic is embedded in the Development Hermes bundle.');
       console.log('Archived phone round-recovery and Watch continuity markers are present; licensed Watch facts remain volatile.');
+      console.log('Owner-only native cache snapshot failure categories are embedded in the iPhone diagnostics and binary.');
       console.log('Native V3 cache selection preserves typed source IDs while binding canonical string IDs.');
       console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
       process.exitCode = 0;
