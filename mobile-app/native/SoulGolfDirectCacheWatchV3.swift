@@ -201,8 +201,17 @@ enum SoulGolfDirectCacheWatchV3 {
         guard let unitSource = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String,
               ["yards", "meters"].contains(unitSource) else { throw Failure.schema }
         guard let teeCards = root["teeCards"] as? [[String: Any]], teeCards.count <= 6_400 else { throw Failure.selection }
-        let matching = teeCards.filter { SoulGolfSourceID.encodedJSON($0["courseId"]) == selectedCourse && SoulGolfSourceID.encodedJSON($0["teeId"]) == selectedTee }
-        guard matching.count == 1, let card = matching.first,
+        let matchingIndex = SoulGolfSourceID.uniqueSelectionIndex(
+            courseValues: teeCards.map { $0["courseId"] },
+            teeValues: teeCards.map { $0["teeId"] },
+            selectedCourseJSON: selectedCourse,
+            selectedTeeJSON: selectedTee,
+            courseID: courseId,
+            teeID: teeId
+        )
+        guard let matchingIndex, teeCards.indices.contains(matchingIndex) else { throw Failure.selection }
+        let card = teeCards[matchingIndex]
+        guard
               SoulGolfSourceID.canonicalText(card["courseId"]) == courseId,
               SoulGolfSourceID.canonicalText(card["teeId"]) == teeId,
               let rows = card["holes"] as? [[String: Any]], rows.count == 18 else { throw Failure.selection }

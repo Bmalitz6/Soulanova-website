@@ -36,4 +36,29 @@ enum SoulGolfSourceID {
               encodedJSON(value) == json else { return nil }
         return canonicalText(value)
     }
+
+    /// Resolve a stored course/tee selection against normalized source rows at
+    /// the V3 string-ID boundary. The encrypted source keeps its original JSON
+    /// types and hash; only comparison uses the shared canonical ID form.
+    /// Ambiguous numeric/string aliases fail closed instead of selecting one.
+    static func uniqueSelectionIndex(
+        courseValues: [Any?],
+        teeValues: [Any?],
+        selectedCourseJSON: String,
+        selectedTeeJSON: String,
+        courseID: String,
+        teeID: String
+    ) -> Int? {
+        guard courseValues.count == teeValues.count,
+              canonicalText(fromJSON: selectedCourseJSON) == courseID,
+              canonicalText(fromJSON: selectedTeeJSON) == teeID else { return nil }
+        var found: Int?
+        for index in courseValues.indices {
+            guard canonicalText(courseValues[index]) == courseID,
+                  canonicalText(teeValues[index]) == teeID else { continue }
+            guard found == nil else { return nil }
+            found = index
+        }
+        return found
+    }
 }
