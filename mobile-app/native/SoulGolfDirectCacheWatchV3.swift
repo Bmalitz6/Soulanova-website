@@ -171,8 +171,12 @@ enum SoulGolfDirectCacheWatchV3 {
               value.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil else { return false }
         return true
     }
-    private static func sourceTextID(_ value: Any?) -> String? {
-        guard let text = value as? String, safeID(text) else { return nil }
+    private static func canonicalSourceID(_ value: Any?) -> String? {
+        // The normalized provider cache stores hole IDs as integral numbers,
+        // while the V3 envelope carries IDs as text. Canonicalize only safe
+        // string/integer IDs; the sourceNormalizedSHA256 still binds the exact
+        // original typed cache and unsupported values remain rejected.
+        guard let text = SoulGolfSourceID.canonicalText(value), safeID(text) else { return nil }
         return text
     }
     static func hashString(_ value: Any?) -> Bool { (value as? String)?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
@@ -204,7 +208,7 @@ enum SoulGolfDirectCacheWatchV3 {
         var holes = [[String: Any]](), seenIDs = Set<String>()
         for (index, row) in rows.enumerated() {
             guard row["canonicalHoleNumber"] as? Int == index + 1,
-                  let holeId = sourceTextID(row["holeId"]), seenIDs.insert(holeId).inserted,
+                  let holeId = canonicalSourceID(row["holeId"]), seenIDs.insert(holeId).inserted,
                   let facts = row["facts"] as? [String: Any],
                   let parFact = facts["par"] as? [String: Any], (["STRACKA_GI", "STRACKA"].contains(parFact["providedBy"] as? String ?? "")),
                   let par = integer(parFact["value"]), (3...6).contains(par),
@@ -239,7 +243,7 @@ enum SoulGolfDirectCacheWatchV3 {
         for index in 0..<18 {
             let hole = holes[index]
             guard exact(hole, Set(["id", "number", "par", "scorecardDistance", "distanceUnit"])),
-                  let id = sourceTextID(hole["id"]), seen.insert(id).inserted,
+                  let id = canonicalSourceID(hole["id"]), seen.insert(id).inserted,
                   integer(hole["number"]) == Int64(index + 1), let par = integer(hole["par"]), (3...6).contains(par),
                   let distance = hole["scorecardDistance"] as? NSNumber, CFGetTypeID(distance) != CFBooleanGetTypeID(),
                   distance.doubleValue.isFinite, distance.doubleValue > 0, distance.doubleValue <= 1_000,
