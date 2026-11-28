@@ -61,6 +61,7 @@ import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './wat
 import {recordWatchV3Diagnostic} from './watchV3RequestDiagnostics';
 import {OwnerWatchV3RequestDiagnostic} from './OwnerWatchV3RequestDiagnostic';
 import {readReadyStonyFordRoundForWatch,firstUnplayedWatchHole} from './watchRoundRecovery';
+import {createWatchRoundDeliveryIntent} from './watchRoundIntent';
 import type {PhoneFieldRoundStorage} from './phoneRoundStorage';
 import type {GolfWatchObservation,WatchDeliveryResult} from './watchDemo';
 import type {GolfOwnerContext} from './ownerPreview';
@@ -197,12 +198,18 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     if(!supabase||Platform.OS!=='ios'){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','authenticated_ios_client_unavailable');return{accepted:false,reason:'authorization-service-unavailable'};}
     try{
       recordWatchV3Diagnostic(memberId,'authorization_preflight_started','session_check_started');
-      await runtimeNow.auth.verify();
-      const sessionResult=await supabase.auth.getSession(),session=sessionResult.data.session;
+      try{await runtimeNow.auth.verify();}
+      catch{recordWatchV3Diagnostic(memberId,'round_preflight_rejected','member_session_verification_failed');return{accepted:false,reason:'authenticated-session-required'};}
+      let sessionResult:Awaited<ReturnType<typeof supabase.auth.getSession>>;
+      try{sessionResult=await supabase.auth.getSession();}
+      catch{recordWatchV3Diagnostic(memberId,'round_preflight_rejected','member_session_read_failed');return{accepted:false,reason:'authenticated-session-required'};}
+      const session=sessionResult.data.session;
       if(sessionResult.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','member_session_invalid');return{accepted:false,reason:'account-changed'};}
       const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3Snapshot?:(value:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>}|undefined;
       if(!native?.deviceCacheWatchV3Snapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','course_cache_snapshot_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
-      const snapshot=await native.deviceCacheWatchV3Snapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});
+      let snapshot:{holesSnapshotSHA256:string};
+      try{snapshot=await native.deviceCacheWatchV3Snapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
+      catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','native_cache_snapshot_failed','watch_authorization');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
       recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
       const input={memberId,accessToken:session.access_token,roundId:intent.roundId,roundRevision:intent.roundRevision,courseId:intent.courseId,teeId:intent.teeId,holesSnapshotSHA256:snapshot.holesSnapshotSHA256,
         currentMember:currentMemberId,currentRound:()=>phoneRoundIdentityRef.current?.roundId??null,
@@ -217,7 +224,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     }catch(error){
       const code=error&&typeof error==='object'&&'code'in error?String((error as {code?:unknown}).code??''):'';
       const diagnosticCode:Record<string,string>={GOLF_WATCH_V3_SERVICE_UNAVAILABLE:'native_service_unavailable',GOLF_WATCH_V3_AUTH_REQUIRED:'native_authentication_required',GOLF_WATCH_V3_SOURCE_EXPIRED:'source_authorization_expired',GOLF_WATCH_V3_SOURCE_REJECTED:'source_evidence_rejected',GOLF_WATCH_V3_CHALLENGE_FAILED:'native_challenge_failed'};
-      recordWatchV3Diagnostic(memberId,'client_flow_failed',diagnosticCode[code]??'native_snapshot_or_challenge_failed','watch_authorization');
+      recordWatchV3Diagnostic(memberId,'client_flow_failed',diagnosticCode[code]??'challenge_stage_failed','watch_authorization');
       const reason:Record<string,string>={GOLF_WATCH_V3_SERVICE_UNAVAILABLE:'authorization-service-unavailable',GOLF_WATCH_V3_AUTH_REQUIRED:'authenticated-session-required',GOLF_WATCH_V3_SOURCE_EXPIRED:'source-authorization-expired',GOLF_WATCH_V3_SOURCE_REJECTED:'source-evidence-invalid'};
       return{accepted:false,reason:reason[code]??'authorization-service-unavailable'};
     }
@@ -303,14 +310,15 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   },[watchRoundRetry,memberId,restoreWatchRoundIntent,runtime]);
   useEffect(()=>{
     const identity=phoneRoundIdentity;
-    if(!identity||identity.memberId!==memberId||identity.publicId!=='2XS4FGGP'||!identity.serverReady||typeof identity.courseId!=='string'||typeof identity.teeId!=='string'||!Number.isSafeInteger(identity.serverRevision)||Number(identity.serverRevision)<0){
-      if(identity?.publicId==='2XS4FGGP')recordWatchV3Diagnostic(memberId,'round_intent_blocked',!identity.serverReady?'server_revision_unconfirmed':'round_identity_not_eligible');
+    const result=createWatchRoundDeliveryIntent(identity,memberId);
+    if(!result.eligible){
+      if(identity?.publicId==='2XS4FGGP')recordWatchV3Diagnostic(memberId,'round_intent_blocked',result.reason);
       watchRoundRetry.setIntent(null);
       return;
     }
     if(currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_intent_blocked','current_member_mismatch');watchRoundRetry.setIntent(null);queueMicrotask(()=>setWatchRoundDeliveryStatus('Sign in to the account that owns this round to connect Apple Watch.'));return;}
     recordWatchV3Diagnostic(memberId,'round_intent_armed','eligible_round_selected');
-    watchRoundRetry.setIntent({memberId,roundId:identity.roundId,roundRevision:Number(identity.serverRevision),courseId:identity.courseId,teeId:identity.teeId});
+    watchRoundRetry.setIntent(result.intent);
   },[phoneRoundIdentity,memberId,currentMemberId,watchRoundRetry]);
   const sendDelivered=async(group:DeliveredGroup,hole:number,courseId?:string|number,teeId?:string|number,isCurrentScope?:()=>boolean):Promise<WatchDeliveryResult>=>{
     if(!runtime)return{accepted:false,reason:'member-or-lifecycle-changed'};
