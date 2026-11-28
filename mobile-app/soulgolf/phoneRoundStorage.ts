@@ -1,5 +1,5 @@
 import {fieldRoundHoleCount,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
-import {makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,reconcileAcceptedPhoneEventIds,type RoundSyncResult} from './roundSync';
+import {isPhoneRoundServerReady,makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,reconcileAcceptedPhoneEventIds,type RoundSyncResult} from './roundSync';
 
 export type PhoneFieldRoundStorage = Readonly<{
   readPhoneFieldRounds?: (config:{memberScope:string})=>Promise<{schemaVersion:string;memberScope:string;rounds:FieldRound[]}>;
@@ -60,6 +60,30 @@ export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStora
   const saved=verified.find(value=>value.id===round.id);
   if(!saved)throw Error('The new course round was not present in encrypted readback. No score entry was enabled.');
   return{round:saved,resumed:false};
+}
+
+/** Register a selected course round through the existing authenticated sync contract before marking it Watch-ready. */
+export async function registerPhoneCourseRoundForWatch(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;round:FieldRound;currentHole:number;startRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>}):Promise<{round:FieldRound;ready:boolean;attempted:boolean;reason?:RoundSyncResult['reason']|'storage-unavailable'}>{
+  const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
+  if(!current()||input.round.memberId!==input.memberId)throw Error('Your signed-in account changed. Reopen SoulGolf to continue.');
+  if(isPhoneRoundServerReady(input.round))return{round:input.round,ready:true,attempted:false};
+  if(!input.round.publicId||input.round.completedAt||input.round.deletion||!input.startRound)return{round:input.round,ready:false,attempted:false,reason:'not-configured'};
+  let result:RoundSyncResult;
+  try{result=await input.startRound(input.round,input.currentHole);}catch{return{round:input.round,ready:false,attempted:true,reason:'unavailable'};}
+  if(!result.ok||!Number.isSafeInteger(result.revision)||Number(result.revision)<(input.round.serverRevision??0))return{round:input.round,ready:false,attempted:true,reason:result.reason??'invalid-response'};
+  if(!current())return{round:input.round,ready:false,attempted:true,reason:'account-changed'};
+  if(!storage?.readPhoneFieldRounds||!storage.writePhoneFieldRounds)return{round:input.round,ready:false,attempted:true,reason:'storage-unavailable'};
+  try{
+    const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
+    const latest=rounds.find(value=>value.id===input.round.id);
+    if(!latest||latest.publicId!==input.round.publicId||String(latest.courseId)!==String(input.round.courseId)||String(latest.teeId)!==String(input.round.teeId)||latest.completedAt||latest.deletion||!current())return{round:input.round,ready:false,attempted:true,reason:'conflict'};
+    if((latest.serverRevision??-1)>Number(result.revision))return{round:latest,ready:isPhoneRoundServerReady(latest),attempted:true,reason:'conflict'};
+    const updated={...latest,serverRevision:Number(result.revision),sync:latest.pendingEvents?.length?'pending' as const:'saved' as const};
+    const verified=await persistRoundSet(storage,input.memberId,upsertFieldRound(rounds,updated,input.memberId),current);
+    const saved=verified.find(value=>value.id===updated.id);
+    if(!saved)return{round:latest,ready:false,attempted:true,reason:'storage-unavailable'};
+    return{round:saved,ready:isPhoneRoundServerReady(saved),attempted:true};
+  }catch{return{round:input.round,ready:false,attempted:true,reason:'storage-unavailable'};}
 }
 
 export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null}>{

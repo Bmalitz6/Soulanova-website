@@ -8,7 +8,7 @@ const root=path.resolve(import.meta.dirname,'..');
 const cache=new Map();
 function load(file){file=path.resolve(file);if(!path.extname(file))file+='.ts';if(cache.has(file))return cache.get(file).exports;const m={exports:{}};cache.set(file,m);const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',js)((id)=>load(path.resolve(path.dirname(file),id)),m,m.exports);return m.exports;}
 const {newFieldRound}=load('soulgolf/fieldRound.ts');
-const {saveIndividualHoleScore,startOrResumePhoneCourseRound,readIndividualHoleScore,readMemberPhoneRounds,phoneRoundPersistenceLabel}=load('soulgolf/phoneRoundStorage.ts');
+const {saveIndividualHoleScore,startOrResumePhoneCourseRound,registerPhoneCourseRoundForWatch,readIndividualHoleScore,readMemberPhoneRounds,phoneRoundPersistenceLabel}=load('soulgolf/phoneRoundStorage.ts');
 const member='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 function fixture({holesToPlay=18,readbackMismatch=false}={}){
  let rounds=[newFieldRound({id:'round-2XS4FGGP-1732464000000-test',memberId:member,publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null),holesToPlay},'2026-11-24T12:00:00.000Z')],events=[];
@@ -38,6 +38,33 @@ test('starting a course round preserves separate manual rounds and does not sele
  const first=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:selected,now:'2026-11-24T14:00:00.000Z',randomSuffix:'first'});
  const otherTee=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:{...selected,teeId:'white',teeName:'White'},now:'2026-11-24T14:01:00.000Z',randomSuffix:'second'});
  assert.notEqual(first.round.id,otherTee.round.id);assert.equal(f.rounds().length,3);assert.equal(f.rounds().find(round=>round.id===manual.id)?.publicId,undefined);assert.equal(f.rounds().find(round=>round.id===manual.id)?.holesToPlay,9);
+});
+
+test('Courses preserves an existing server-ready Stony Ford round identity instead of demoting it',async()=>{
+ const f=fixture(),ready={...f.rounds()[0],serverRevision:8,sync:'saved',pendingEvents:[]};f.setRounds([ready]);
+ const selected=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null)}});
+ let registrations=0;const readiness=await registerPhoneCourseRoundForWatch(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,round:selected.round,currentHole:1,startRound:async()=>{registrations++;return{ok:true,revision:9};}});
+ assert.equal(selected.resumed,true);assert.equal(readiness.ready,true);assert.equal(readiness.attempted,false);assert.equal(readiness.round.id,ready.id);assert.equal(readiness.round.serverRevision,8);assert.equal(registrations,0);
+});
+
+test('Courses registers a newly selected round before publishing it as Watch-ready',async()=>{
+ const f=fixture();f.setRounds([]);const selected=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null)}});
+ assert.equal(selected.resumed,false);assert.equal(selected.round.serverRevision,0);assert.notEqual(selected.round.sync,'saved');
+ const readiness=await registerPhoneCourseRoundForWatch(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,round:selected.round,currentHole:1,startRound:async(round,hole)=>{assert.equal(round.id,selected.round.id);assert.equal(hole,1);return{ok:true,revision:3,acceptedEventIds:[]};}});
+ assert.equal(readiness.ready,true);assert.equal(readiness.attempted,true);assert.equal(readiness.round.serverRevision,3);assert.equal(readiness.round.sync,'saved');assert.equal(f.rounds()[0].serverRevision,3);
+});
+
+test('Courses registration cannot turn a round with queued score events into Watch-ready',async()=>{
+ const f=fixture();f.setRounds([]);const selected=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null)}});
+ await saveIndividualHoleScore(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection,strokes:5,putts:2});const before=f.rounds()[0],ids=before.pendingEvents.map(event=>event.id);
+ const readiness=await registerPhoneCourseRoundForWatch(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,round:before,currentHole:2,startRound:async()=>({ok:true,revision:3,acceptedEventIds:[]})});
+ assert.equal(readiness.ready,false);assert.deepEqual(readiness.round.pendingEvents.map(event=>event.id),ids);assert.equal(readiness.round.serverRevision,3);assert.equal(readiness.round.holes[0].strokes,5);assert.equal(readiness.round.holes[0].putts,2);
+});
+
+test('failed Courses registration keeps the local round and does not falsely enable Watch readiness',async()=>{
+ const f=fixture();f.setRounds([]);const selected=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null)}});
+ const readiness=await registerPhoneCourseRoundForWatch(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,round:selected.round,currentHole:1,startRound:async()=>({ok:false,reason:'unavailable'})});
+ assert.equal(readiness.ready,false);assert.equal(readiness.attempted,true);assert.equal(readiness.round.id,selected.round.id);assert.equal(f.rounds()[0].id,selected.round.id);assert.equal(f.rounds()[0].serverRevision,0);assert.notEqual(f.rounds()[0].sync,'saved');
 });
 
 test('course round creation refuses account changes and failed encrypted readback',async()=>{
@@ -91,5 +118,6 @@ test('hole screen exposes compact score inputs, verified-save action, and keeps 
  const storage=fs.readFileSync(path.join(root,'soulgolf/phoneRoundStorage.ts'),'utf8');assert.match(storage,/writeAndVerifyPhoneFieldRounds\(storage/);assert.doesNotMatch(source,/GIR[\s\S]{0,120}saveIndividualHoleScore/);
  const overview=fs.readFileSync(path.join(root,'soulgolf/SoulGolfRoundOverview.tsx'),'utf8');assert.match(overview,/readMemberPhoneRounds\(phoneRoundsStorage/);assert.match(overview,/phoneRoundPersistenceLabel\(activeLocal\)/);assert.match(overview,/Resume Phone Scorecard/);assert.match(overview,/orderedRounds\.length\?orderedRounds\.map\(renderRoundCard\)/,'Rounds must display the readable local round history before its empty state');assert.doesNotMatch(overview,/No active round selected\./);
  const host=fs.readFileSync(path.join(root,'soulgolf/SoulGolfHostScreen.tsx'),'utf8');assert.match(host,/RoundOverview:[\s\S]*?memberSessionCurrent=\{phoneScoreSessionCurrent\}/);assert.doesNotMatch(host,/RoundOverview:[\s\S]*?memberSessionCurrent=\{\(\)=>runtime\.auth\.isCurrent\(\)/);
- assert.match(source,/testID="start-resume-course-round"/);assert.match(source,/startOrResumePhoneCourseRound\(phoneRoundsStorage/);assert.match(source,/testID="soulgolf-hole-keyboard-safe"/);assert.match(source,/testID="soulgolf-hole-scroll"/);assert.match(source,/keyboardShouldPersistTaps="handled"/);assert.match(source,/paddingBottom:132/);assert.match(source,/height:holeCanvasHeight/);
+ assert.match(host,/NearbyCourses:[\s\S]*?startPhoneRound=\{startPhoneRound\}/);const courses=fs.readFileSync(path.join(root,'soulgolf/memberCourses/MemberCoursesScreen.tsx'),'utf8');assert.match(courses,/startPhoneRound=\{startPhoneRound\}/);
+ assert.match(source,/testID="start-resume-course-round"/);assert.match(source,/startOrResumePhoneCourseRound\(phoneRoundsStorage/);assert.match(source,/registerPhoneCourseRoundForWatch\(phoneRoundsStorage/);assert.match(source,/startRound:startPhoneRound/);assert.match(source,/testID="soulgolf-hole-keyboard-safe"/);assert.match(source,/testID="soulgolf-hole-scroll"/);assert.match(source,/keyboardShouldPersistTaps="handled"/);assert.match(source,/paddingBottom:132/);assert.match(source,/height:holeCanvasHeight/);
 });
