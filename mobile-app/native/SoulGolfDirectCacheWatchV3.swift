@@ -172,17 +172,6 @@ enum SoulGolfDirectCacheWatchV3 {
         return true
     }
     static func hashString(_ value: Any?) -> Bool { (value as? String)?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
-    private static func encodedID(_ value: Any?) throws -> String {
-        guard let value, value is String || (value is NSNumber && CFGetTypeID(value as CFTypeRef) != CFBooleanGetTypeID()),
-              let bytes = try? JSONSerialization.data(withJSONObject: value, options: [.fragmentsAllowed, .sortedKeys]),
-              let text = String(data: bytes, encoding: .utf8) else { throw Failure.source }
-        return text
-    }
-    private static func sourceTextID(_ value: Any?) -> String? {
-        guard let value = value as? String, safeID(value) else { return nil }
-        return value
-    }
-
     /// Builds only the exact 18 scorecard facts allowed by the V3 wire format,
     /// from the verified encrypted cache read. Missing/unsupported rows fail shut.
     static func snapshot(read: SoulGolfDeviceCourseCache.Read, courseId: String, teeId: String) throws -> Snapshot {
@@ -195,17 +184,18 @@ enum SoulGolfDirectCacheWatchV3 {
               accessObject["signerKeyId"] as? String == read.signedAccessSignerKeyId else { throw Failure.source }
         guard let selection = read.selection, let selectedCourse = selection.courseIdJSON,
               let selectedTee = selection.teeIdJSON,
-              selectedCourse == (try encodedID(courseId)), selectedTee == (try encodedID(teeId)),
+              SoulGolfSourceID.canonicalText(fromJSON: selectedCourse) == courseId,
+              SoulGolfSourceID.canonicalText(fromJSON: selectedTee) == teeId,
               let root = try? JSONSerialization.jsonObject(with: read.normalized) as? [String: Any],
               root["schemaVersion"] as? String == "soulgolf.complete-course-normalized.v1",
               root["publicId"] as? String == "2XS4FGGP",
               let unitSource = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String,
               ["yards", "meters"].contains(unitSource),
               let teeCards = root["teeCards"] as? [[String: Any]], teeCards.count <= 6_400 else { throw Failure.selection }
-        let matching = teeCards.filter { (try? encodedID($0["courseId"])) == selectedCourse && (try? encodedID($0["teeId"])) == selectedTee }
+        let matching = teeCards.filter { SoulGolfSourceID.encodedJSON($0["courseId"]) == selectedCourse && SoulGolfSourceID.encodedJSON($0["teeId"]) == selectedTee }
         guard matching.count == 1, let card = matching.first,
-              sourceTextID(card["courseId"] as? String) == courseId,
-              sourceTextID(card["teeId"] as? String) == teeId,
+              SoulGolfSourceID.canonicalText(card["courseId"]) == courseId,
+              SoulGolfSourceID.canonicalText(card["teeId"]) == teeId,
               let rows = card["holes"] as? [[String: Any]], rows.count == 18 else { throw Failure.selection }
         var holes = [[String: Any]](), seenIDs = Set<String>()
         for (index, row) in rows.enumerated() {

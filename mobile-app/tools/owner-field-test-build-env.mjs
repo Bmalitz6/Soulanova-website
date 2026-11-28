@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 64;
+export const OWNER_FIELD_BUILD_NUMBER = 65;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -168,6 +168,18 @@ export function verifyOwnerFieldWatchReceiverCommit(infoPlistPath, sourceCommit,
   catch { throw new Error('Owner field-test Watch archive is missing its native receiver commit.'); }
   if (actual !== sourceCommit) throw new Error('Owner field-test Watch receiver commit does not match the archived source.');
   return true;
+}
+
+export function verifyOwnerFieldNativeCourseIdBinding(nativePath, projectPath) {
+  const native = fs.readFileSync(nativePath, 'utf8');
+  const project = fs.readFileSync(projectPath, 'utf8');
+  if (!native.includes('SoulGolfSourceID.canonicalText(fromJSON: selectedCourse) == courseId') ||
+      !native.includes('SoulGolfSourceID.encodedJSON($0["courseId"]) == selectedCourse') ||
+      !project.includes('SoulGolfSourceID.swift in Sources') ||
+      !project.includes('path = ../native/SoulGolfSourceID.swift')) {
+    throw new Error('Owner field-test archive source is missing typed cache ID matching for the V3 native snapshot.');
+  }
+  return Object.freeze({ typedCacheJSONMatched: true, V3WireIDsCanonicalStrings: true, includedInIOSBuild: true });
 }
 
 export function verifyLicensedWatchTransferDisabled(readValue) {
@@ -361,6 +373,10 @@ async function main() {
         path.join(appPath, 'main.jsbundle'),
         execFileSync('/usr/bin/strings', [path.join(appPath, 'Watch/SoulwalkWatch Watch App.app/SoulwalkWatch Watch App')], { encoding: 'utf8' }),
       );
+      const nativeCourseIdBinding = verifyOwnerFieldNativeCourseIdBinding(
+        path.join(appRoot, 'native/SoulGolfDirectCacheWatchV3.swift'),
+        path.join(appRoot, 'ios/mobileapp.xcodeproj/project.pbxproj'),
+      );
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
@@ -437,6 +453,7 @@ async function main() {
           licensedCourseFactsPersistence: false,
           physicalRestartAndRedeliveryVerified: false,
         },
+        nativeCourseIdBinding,
         signing: { team: expectedTeam, codesignDeepStrictVerified: true },
         providerRequestMade: false,
         installed: false,
@@ -453,6 +470,7 @@ async function main() {
       console.log('Embedded Hermes bundle is standalone; Expo Updates is disabled.');
       console.log('Owner-only read-only Watch round-readiness diagnostic is embedded in the Development Hermes bundle.');
       console.log('Archived phone round-recovery and Watch continuity markers are present; licensed Watch facts remain volatile.');
+      console.log('Native V3 cache selection preserves typed source IDs while binding canonical string IDs.');
       console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
       process.exitCode = 0;
     } catch (error) {

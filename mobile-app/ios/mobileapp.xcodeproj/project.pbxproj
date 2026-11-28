@@ -116,6 +116,8 @@
 		D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = mobileapp/SoulWalkWatchConnectivityBridge.m; sourceTree = "<group>"; };
 		D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulWalkWatchConnectivity.swift; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000002 /* SoulWalkWorkoutMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = mobileapp/SoulWalkWorkoutMirror.swift; sourceTree = "<group>"; };
+		D30000000000000000000001 /* SoulGolfSourceID.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* SoulGolfSourceID.swift */; };
+		D30000000000000000000002 /* SoulGolfSourceID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfSourceID.swift; sourceTree = SOURCE_ROOT; };
 		ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SoulGolfTransientBridge.m; path = mobileapp/SoulGolfTransientBridge.m; sourceTree = SOURCE_ROOT; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = mobileapp/AppDelegate.swift; sourceTree = "<group>"; };
@@ -257,6 +259,7 @@
 				A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */,
 				A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */,
 				A19300000000000000000006 /* SoulGolfDirectCacheWatchV3.swift */,
+				D30000000000000000000002 /* SoulGolfSourceID.swift */,
 				A60100000000000000000002 /* SoulGolfDeviceLocalScorecardProof.swift */,
 				A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */,
 				A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */,
@@ -590,6 +593,7 @@
 				A19300000000000000000001 /* SoulGolfDeviceCourseCache.swift in Sources */,
 				A19300000000000000000003 /* SoulGolfDeviceCacheAccess.swift in Sources */,
 				A19300000000000000000005 /* SoulGolfDirectCacheWatchV3.swift in Sources */,
+				D30000000000000000000001 /* SoulGolfSourceID.swift in Sources */,
 				A60100000000000000000001 /* SoulGolfDeviceLocalScorecardProof.swift in Sources */,
 				A10500000000000000000001 /* SoulGolfCompleteCoursePolicy.swift in Sources */,
 				A553B7000000000000000003 /* SoulGolfGPSProvisioning.swift in Sources */,
