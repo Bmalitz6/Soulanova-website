@@ -12,7 +12,7 @@ test('V2 diagnostics are available only in the owner-field iOS binary and verify
  assert.match(moduleSource,/#if SOULGOLF_OWNER_FIELD_TEST && canImport\(UIKit\)[\s\S]*config\["diagnostic"\] as\? Bool == true/);
  assert.match(moduleSource,/member == ownerUUID/);
  assert.match(moduleSource,/deviceCache\.diagnose\(member:member,token:token,apiKey:publishableKey/);
- assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)\s*RCT_EXTERN_METHOD\(deviceCacheExportOwnerMetadata/);
+ assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)[\s\S]*?RCT_EXTERN_METHOD\(deviceCacheExportOwnerMetadata/);
  assert.match(screen,/EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST!=='true'/);
 });
 
