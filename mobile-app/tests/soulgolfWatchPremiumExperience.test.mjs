@@ -29,6 +29,34 @@ test('hole navigation, accessible scoring controls, save journal and totals rema
   assert.match(card, /selectHole\(number\); page = \.holeMap/); assert.match(card, /onSelectedHole\(value\)/);
 });
 
+test('expired licensed and synthetic score-only rounds use three swipe pages and preserve hole selection', () => {
+  for (const name of ['GolfLicensedScoreOnlyWatchCard', 'GolfSyntheticScoreOnlyWatchCard']) {
+    const card = section(view, `struct ${name}: View {`, name === 'GolfLicensedScoreOnlyWatchCard'
+      ? '/// Full 18-hole preview assembled only from the existing synthetic fixture messages.'
+      : 'struct GolfWatchDashboardContent: View {');
+    assert.match(card, /enum Page: Int \{ case holeMap, distances, scorecard \}/);
+    assert.match(card, /TabView\(selection: \$page\)/);
+    assert.match(card, /\.tabViewStyle\(\.page\(indexDisplayMode: \.automatic\)\)/);
+    assert.match(card, /holeMapPage|expiredMapPage/);
+    assert.match(card, /distancesPage|expiredDistancesPage/);
+    assert.match(card, /scorecardPage/);
+    assert.match(card, /@State private var selectedHole/);
+    assert.match(card, /@State private var page/);
+    assert.match(card, /holeNavigation/);
+    assert.match(card, /ForEach\(1\.\.\.18/);
+  }
+});
+
+test('Watch round menu pauses locally, confirms ending, and keeps saved scores with truthful account status', () => {
+  assert.match(view, /Label\(isPaused \? "Resume Round" : "Pause Round"/);
+  assert.match(view, /Label\("End Round", systemImage: "flag\.checkered"\)/);
+  assert.match(view, /Label\("Exit SoulGolf", systemImage: "xmark\.circle"\)/);
+  assert.match(view, /confirmationDialog\("End this Watch round\?"/);
+  assert.match(view, /This does not delete scores or complete the account round; finish it on iPhone/);
+  assert.match(view, /Watch round ended\. Scores remain saved; finish the account round on iPhone/);
+  assert.match(view, /scoreEntry\.disabled\(isPaused \|\| endedOnWatch\)/);
+});
+
 test('expired licensed course facts fall back to encrypted score-only identity and the existing score journal', () => {
   assert.match(model, /struct GolfLicensedScoreOnlyIdentity: Equatable, Codable/);
   const identity = section(model, 'struct GolfLicensedScoreOnlyIdentity: Equatable, Codable', '/// Display-only projection');
@@ -41,9 +69,9 @@ test('expired licensed course facts fall back to encrypted score-only identity a
   assert.match(connectivity, /func selectLicensedScoreOnlyHole\(_ hole: Int\)/);
   assert.match(connectivity, /prior\.pairGeneration != snapshot\.pairGeneration/);
   assert.match(view, /else if golf\.licensedScoreOnlyAvailable, let identity = golf\.licensedScoreOnlyIdentity/);
-  const recovery = section(view, 'struct GolfLicensedScoreOnlyWatchCard: View {', 'extension SoulWalkWorkout:');
+  const recovery = section(view, 'struct GolfLicensedScoreOnlyWatchCard: View {', 'extension SoulWalkWorkout: HKLiveWorkoutBuilderDelegate {');
   assert.match(recovery, /Course details expired\. Your saved round and scores remain on this Watch/);
-  assert.match(recovery, /Open SoulGolf on iPhone while connected to refresh course access/);
+  assert.match(recovery, /Refresh course access on iPhone to view authorized details/);
   assert.match(recovery, /try store\.append\(event\)/); assert.match(recovery, /SoulGolfRoundJournal\(directory: root/);
   assert.doesNotMatch(recovery, /courseName|yardage|scorecardDistance|\bpar\b|geometry/);
 });
