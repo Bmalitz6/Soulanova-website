@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyWatchRoundRecoveryAndContinuityArtifacts, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -135,7 +135,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 61);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 62);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -172,6 +172,19 @@ test('archive postflight requires automatic phone delivery and Watch ACK/expiry 
     assert.throws(() => verifyAutomaticWatchDeliveryArtifacts(bundle, 'ack absent'), /V3 metadata ACK/);
     fs.writeFileSync(bundle, 'no automatic watch status');
     assert.throws(() => verifyAutomaticWatchDeliveryArtifacts(bundle, watch), /automatic Watch authorization/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('Build 62 postflight requires phone round recovery and synthetic-only Watch continuity artifacts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulgolf-watch-continuity-'));
+  try {
+    const bundle = path.join(dir, 'main.jsbundle');
+    fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','readReadyStonyFordRoundForWatch','phone_not_foregrounded'].join('\n'));
+    const watch = ['com.soulanova.golf.watch.synthetic-scorecard.v1','soulgolf.synthetic-scorecard-continuity.v1','restoreSyntheticScorecard','Authorized course access expired; temporary course facts cleared.'].join(' ');
+    const result = verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, watch);
+    assert.equal(result.phoneMarkers.length, 4);
+    assert.equal(result.watchMarkers.length, 4);
+    assert.throws(() => verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, 'licensed marker only'), /synthetic-only continuity/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

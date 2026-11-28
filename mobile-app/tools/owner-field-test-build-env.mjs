@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 61;
+export const OWNER_FIELD_BUILD_NUMBER = 62;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -231,6 +231,29 @@ export function verifyAutomaticWatchDeliveryArtifacts(bundlePath, watchExecutabl
   return Object.freeze({ javascriptMarkers, watchMarkers });
 }
 
+export function verifyWatchRoundRecoveryAndContinuityArtifacts(bundlePath, watchExecutableStrings) {
+  const bundle = fs.readFileSync(bundlePath);
+  const phoneMarkers = [
+    'round_state_restore_started',
+    'round_state_restored',
+    'readReadyStonyFordRoundForWatch',
+    'phone_not_foregrounded',
+  ];
+  if (phoneMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
+    throw new Error('Archived iPhone Hermes bundle is missing authenticated round recovery or the foreground-safe V3 trigger.');
+  }
+  const watchMarkers = [
+    'com.soulanova.golf.watch.synthetic-scorecard.v1',
+    'soulgolf.synthetic-scorecard-continuity.v1',
+    'restoreSyntheticScorecard',
+    'Authorized course access expired; temporary course facts cleared.',
+  ];
+  if (watchMarkers.some(marker => !watchExecutableStrings.includes(marker))) {
+    throw new Error('Archived Watch executable is missing synthetic-only continuity or licensed V3 expiry clearing.');
+  }
+  return Object.freeze({ phoneMarkers, watchMarkers });
+}
+
 export function verifyOwnerFieldMealRecognitionGate(appInfo, expectedEnabled) {
   const expected = expectedEnabled ? 'development-enabled' : 'disabled';
   if (appInfo?.SoulFuelMealRecognitionOwnerFieldGate !== expected) {
@@ -334,6 +357,10 @@ async function main() {
         path.join(appPath, 'main.jsbundle'),
         execFileSync('/usr/bin/strings', [path.join(appPath, 'Watch/SoulwalkWatch Watch App.app/SoulwalkWatch Watch App')], { encoding: 'utf8' }),
       );
+      const watchRoundContinuity = verifyWatchRoundRecoveryAndContinuityArtifacts(
+        path.join(appPath, 'main.jsbundle'),
+        execFileSync('/usr/bin/strings', [path.join(appPath, 'Watch/SoulwalkWatch Watch App.app/SoulwalkWatch Watch App')], { encoding: 'utf8' }),
+      );
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
@@ -403,6 +430,13 @@ async function main() {
           productionServiceEnabled: false,
           physicalDeliveryVerified: false,
         },
+        watchRoundContinuity: {
+          phoneRoundRecoveryMarkersVerified: watchRoundContinuity.phoneMarkers,
+          watchContinuityMarkersVerified: watchRoundContinuity.watchMarkers,
+          syntheticFixtureOnlyEncryptedContinuity: true,
+          licensedCourseFactsPersistence: false,
+          physicalRestartAndRedeliveryVerified: false,
+        },
         signing: { team: expectedTeam, codesignDeepStrictVerified: true },
         providerRequestMade: false,
         installed: false,
@@ -418,6 +452,7 @@ async function main() {
       console.log(`Archived Hermes bundle contains the exact effective meal-recognition configuration (${mealBundle.marker}); manifest SHA-256 ${manifestSha256}.`);
       console.log('Embedded Hermes bundle is standalone; Expo Updates is disabled.');
       console.log('Owner-only read-only Watch round-readiness diagnostic is embedded in the Development Hermes bundle.');
+      console.log('Archived phone round-recovery and Watch continuity markers are present; licensed Watch facts remain volatile.');
       console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
       process.exitCode = 0;
     } catch (error) {
