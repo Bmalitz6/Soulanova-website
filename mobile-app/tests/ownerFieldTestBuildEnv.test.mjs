@@ -41,6 +41,25 @@ test('SoulFuel photo recognition requires a distinct exact owner-field Developme
   assert.throws(() => prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'true' }), /exactly enabled or disabled/);
 });
 
+
+test('combined owner-field build opts keep SoulGolf V3 and SoulFuel recognition enabled together while V2 stays disabled', () => {
+  const env = prepareOwnerFieldTestEnvironment(envText, {
+    SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled',
+    SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled',
+  });
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
+  const settings = ownerFieldArchiveBuildSettings(
+    'xcodebuild', ['-configuration','Release','-scheme','mobileapp','-destination','generic/platform=iOS','archive'],
+    pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit,
+    { directCacheWatchV3: env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED === 'YES', mealRecognitionEnabled: env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' },
+  );
+  assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
+  assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
+  assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
+});
+
 test('owner archive forcibly overrides a stale licensed Watch enable flag from local env or inherited process config', () => {
   const staleFile = `${envText}\nEXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED="true"`;
   const env = prepareOwnerFieldTestEnvironment(staleFile, { EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'true' });
@@ -135,12 +154,13 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 68);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 69);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
   const mealEnabledSettings = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true, mealRecognitionEnabled: true });
   assert.ok(mealEnabledSettings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
+  assert.ok(mealEnabledSettings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'), 'enabling SoulFuel must not disable the separately opted-in Development V3 gate');
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
   const enabled = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true });
   assert.ok(enabled.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
@@ -150,14 +170,14 @@ test('Development Release archive accepts only the approved public signer identi
   assert.throws(() => verifyDirectCacheWatchV3Gate(() => 'YES', false), /archived iPhone target/);
 });
 
-test('Build 68 retains native V3 snapshot canonicalization without changing cache binding',()=>{
+test('Build 69 retains native V3 snapshot canonicalization without changing cache binding',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldNativeCourseIdBinding(pathTo('native/SoulGolfDirectCacheWatchV3.swift'),pathTo('ios/mobileapp.xcodeproj/project.pbxproj'));
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,includedInIOSBuild:true});
 });
 
-test('Build 68 archive postflight requires owner-only native snapshot rejection categories in Hermes and iPhone binary',()=>{
+test('Build 69 archive postflight requires owner-only native snapshot rejection categories in Hermes and iPhone binary',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'soulgolf-snapshot-diagnostics-'));
   try{
     const bundle=path.join(dir,'main.jsbundle');
