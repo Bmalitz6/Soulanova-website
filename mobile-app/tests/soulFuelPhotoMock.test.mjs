@@ -53,6 +53,10 @@ test('member photo workflow removes synthetic candidates and gates real AI behin
   const mockCore=readFileSync(resolve(import.meta.dirname,'../soulFuelPhotoMockCore.ts'),'utf8');
   const config=JSON.parse(readFileSync(resolve(import.meta.dirname,'../app.json'),'utf8'));
   assert.match(screen,/requestMediaLibraryPermissionsAsync/);
+  assert.match(screen,/getMediaLibraryPermissionsAsync/);
+  assert.match(screen,/Linking\.openSettings\(\)/);
+  assert.match(screen,/Photo-library access is disabled/);
+  assert.match(screen,/Open Settings/);
   assert.match(screen,/launchImageLibraryAsync/);
   assert.match(screen,/Camera permission was denied/);
   assert.doesNotMatch(screen,/DEVELOPMENT MOCK — NOT PHOTO RECOGNITION/);
