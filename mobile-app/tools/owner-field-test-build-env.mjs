@@ -414,7 +414,7 @@ async function main() {
       );
       const nativeSnapshotDiagnostics = verifyNativeSnapshotDiagnosticArtifacts(
         path.join(appPath, 'main.jsbundle'),
-        execFileSync('/usr/bin/strings', [path.join(appPath, 'mobileapp')], { encoding: 'utf8' }),
+        execFileSync('/usr/bin/strings', [path.join(appPath, 'mobileapp')], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }),
       );
       const nativeCourseIdBinding = verifyOwnerFieldNativeCourseIdBinding(
         path.join(appRoot, 'native/SoulGolfDirectCacheWatchV3.swift'),

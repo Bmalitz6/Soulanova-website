@@ -180,6 +180,8 @@ test('Build 67 archive postflight requires owner-only native snapshot rejection 
     fs.writeFileSync(bundle,'incomplete');
     assert.throws(()=>verifyNativeSnapshotDiagnosticArtifacts(bundle,binary),/Hermes bundle is missing/);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
+  const buildTool=fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs',import.meta.url),'utf8');
+  assert.match(buildTool,/maxBuffer:\s*16\s*\*\s*1024\s*\*\s*1024/,'native executable string verification handles the complete signed binary');
 });
 
 test('archive postflight rejects licensed Watch transfer enabled in either app target', () => {
