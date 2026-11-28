@@ -38,6 +38,6 @@ test('host arms the coordinator from the normalized eligibility result and recor
  assert.doesNotMatch(host,/typeof identity\.courseId!==\s*'string'\|\|typeof identity\.teeId!==\s*'string'/);
  assert.match(host,/member_session_verification_failed/);
  assert.match(host,/member_session_read_failed/);
- assert.match(host,/native_cache_snapshot_failed/);
+ assert.match(host,/nativeSnapshotFailureDiagnostic\(error\)/);
  assert.match(host,/challenge_stage_failed/);
 });

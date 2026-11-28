@@ -38,7 +38,7 @@ import CoreFoundation
 /// Shared, cache-bound V3 schema and cryptographic primitives. It never reads
 /// course rows from JavaScript and never stores licensed course data.
 enum SoulGolfDirectCacheWatchV3 {
-    enum Failure: Error { case schema, source, identity, signature, expiry, selection, encoding }
+    enum Failure: Error { case schema, source, sourceEvidence, courseFacts, holeIdentity, identity, signature, expiry, selection, encoding }
     static let route = "/session5/scorecard-watch-direct-v3"
     static let requestSchema = "soulgolf.scorecard-watch.authorization-request.v3"
     static let challengeSchema = "soulgolf.scorecard-watch.authorization-challenge.v3"
@@ -183,23 +183,24 @@ enum SoulGolfDirectCacheWatchV3 {
     /// Builds only the exact 18 scorecard facts allowed by the V3 wire format,
     /// from the verified encrypted cache read. Missing/unsupported rows fail shut.
     static func snapshot(read: SoulGolfDeviceCourseCache.Read, courseId: String, teeId: String) throws -> Snapshot {
-        guard safeID(courseId), safeID(teeId), read.record.publicId == "2XS4FGGP",
-              read.record.memberScope.count >= 1, read.accessValidUntil > 0,
-              let signedAccess = read.signedAccessDecision,
+        guard safeID(courseId), safeID(teeId) else { throw Failure.selection }
+        guard read.record.publicId == "2XS4FGGP", read.record.memberScope.count >= 1 else { throw Failure.identity }
+        guard read.accessValidUntil > 0 else { throw Failure.expiry }
+        guard let signedAccess = read.signedAccessDecision,
               let accessSignerKeyId = read.signedAccessSignerKeyId,
               let accessBytes = Data(base64Encoded: signedAccess.payloadBase64),
               let accessObject = try? object(accessBytes), accessObject["schemaVersion"] as? String == accessSchema,
-              accessObject["signerKeyId"] as? String == read.signedAccessSignerKeyId else { throw Failure.source }
+              accessObject["signerKeyId"] as? String == read.signedAccessSignerKeyId else { throw Failure.sourceEvidence }
         guard let selection = read.selection, let selectedCourse = selection.courseIdJSON,
               let selectedTee = selection.teeIdJSON,
               SoulGolfSourceID.canonicalText(fromJSON: selectedCourse) == courseId,
-              SoulGolfSourceID.canonicalText(fromJSON: selectedTee) == teeId,
-              let root = try? JSONSerialization.jsonObject(with: read.normalized) as? [String: Any],
+              SoulGolfSourceID.canonicalText(fromJSON: selectedTee) == teeId else { throw Failure.selection }
+        guard let root = try? JSONSerialization.jsonObject(with: read.normalized) as? [String: Any],
               root["schemaVersion"] as? String == "soulgolf.complete-course-normalized.v1",
-              root["publicId"] as? String == "2XS4FGGP",
-              let unitSource = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String,
-              ["yards", "meters"].contains(unitSource),
-              let teeCards = root["teeCards"] as? [[String: Any]], teeCards.count <= 6_400 else { throw Failure.selection }
+              root["publicId"] as? String == "2XS4FGGP" else { throw Failure.schema }
+        guard let unitSource = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String,
+              ["yards", "meters"].contains(unitSource) else { throw Failure.schema }
+        guard let teeCards = root["teeCards"] as? [[String: Any]], teeCards.count <= 6_400 else { throw Failure.selection }
         let matching = teeCards.filter { SoulGolfSourceID.encodedJSON($0["courseId"]) == selectedCourse && SoulGolfSourceID.encodedJSON($0["teeId"]) == selectedTee }
         guard matching.count == 1, let card = matching.first,
               SoulGolfSourceID.canonicalText(card["courseId"]) == courseId,
@@ -208,17 +209,17 @@ enum SoulGolfDirectCacheWatchV3 {
         var holes = [[String: Any]](), seenIDs = Set<String>()
         for (index, row) in rows.enumerated() {
             guard row["canonicalHoleNumber"] as? Int == index + 1,
-                  let holeId = canonicalSourceID(row["holeId"]), seenIDs.insert(holeId).inserted,
-                  let facts = row["facts"] as? [String: Any],
+                  let holeId = canonicalSourceID(row["holeId"]), seenIDs.insert(holeId).inserted else { throw Failure.holeIdentity }
+            guard let facts = row["facts"] as? [String: Any],
                   let parFact = facts["par"] as? [String: Any], (["STRACKA_GI", "STRACKA"].contains(parFact["providedBy"] as? String ?? "")),
                   let par = integer(parFact["value"]), (3...6).contains(par),
                   let distanceFact = facts["publishedDistance"] as? [String: Any], (["STRACKA_GI", "STRACKA"].contains(distanceFact["providedBy"] as? String ?? "")),
                   let sourceUnit = distanceFact["unit"] as? String, sourceUnit == unitSource,
                   let distanceNumber = distanceFact["value"] as? NSNumber, CFGetTypeID(distanceNumber) != CFBooleanGetTypeID(),
-                  distanceNumber.doubleValue.isFinite, distanceNumber.doubleValue > 0, distanceNumber.doubleValue <= 1_000 else { throw Failure.source }
+                  distanceNumber.doubleValue.isFinite, distanceNumber.doubleValue > 0, distanceNumber.doubleValue <= 1_000 else { throw Failure.courseFacts }
             let distance = distanceNumber.doubleValue
             let milli = (distance * 1_000).rounded()
-            guard milli > 0, milli <= 1_000_000, Double(milli) / 1_000 == distance else { throw Failure.source }
+            guard milli > 0, milli <= 1_000_000, Double(milli) / 1_000 == distance else { throw Failure.courseFacts }
             holes.append(["id": holeId, "number": index + 1, "par": Int(par), "scorecardDistance": distance,
                           "distanceUnit": unitSource == "yards" ? "yd" : "m"])
         }
@@ -228,7 +229,7 @@ enum SoulGolfDirectCacheWatchV3 {
         guard let permissionBytes = Data(base64Encoded: permission.payloadBase64),
               let acquisitionBytes = Data(base64Encoded: acquisition.payloadBase64),
               permissionBytes.count <= 6_144, acquisitionBytes.count <= 6_144,
-              let v2 = try? JSONDecoder().decode(SoulGolfDeviceCourseCache.CloudDecision.self, from: accessBytes) else { throw Failure.source }
+              let v2 = try? JSONDecoder().decode(SoulGolfDeviceCourseCache.CloudDecision.self, from: accessBytes) else { throw Failure.sourceEvidence }
         return Snapshot(courseData: ["courseId": courseId, "teeId": teeId, "holes": holes, "holesSnapshotSHA256": digest],
             digest: digest, permissionSHA256: sha(permissionBytes), acquisitionSHA256: sha(acquisitionBytes),
             normalizedSHA256: read.record.normalizedSHA256, fetchedAt: read.record.fetchedAt,
@@ -238,7 +239,7 @@ enum SoulGolfDirectCacheWatchV3 {
             sourceAccessSignerKeyId: accessSignerKeyId)
     }
     static func snapshotDigest(_ holes: [[String: Any]]) throws -> String {
-        guard holes.count == 18 else { throw Failure.source }
+        guard holes.count == 18 else { throw Failure.holeIdentity }
         var seen = Set<String>(), rows = ""
         for index in 0..<18 {
             let hole = holes[index]
@@ -248,7 +249,7 @@ enum SoulGolfDirectCacheWatchV3 {
                   let distance = hole["scorecardDistance"] as? NSNumber, CFGetTypeID(distance) != CFBooleanGetTypeID(),
                   distance.doubleValue.isFinite, distance.doubleValue > 0, distance.doubleValue <= 1_000,
                   let milli = integer(NSNumber(value: distance.doubleValue * 1_000)), Double(milli) / 1_000 == distance.doubleValue,
-                  let unit = hole["distanceUnit"] as? String, ["yd", "m"].contains(unit) else { throw Failure.source }
+                  let unit = hole["distanceUnit"] as? String, ["yd", "m"].contains(unit) else { throw Failure.courseFacts }
             // Keep the already-reviewed round18 canonical order: number, then
             // typed/canonical ID, then scorecard facts. Watch recomputes this.
             rows += "\(index + 1)\tS\(id.utf8.count):\(id)\t\(par)\t\(milli)\t\(unit)\n"

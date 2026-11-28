@@ -15,6 +15,54 @@ import WatchConnectivity
 // Read-only authenticated cache proof transport. No course/API/download URL exists here.
 final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchecked Sendable {
  enum Failure: Error { case closed }
+ enum DirectWatchSnapshotFailure: Error {
+  case ownerFieldGate
+  case memberContext, developmentConfiguration, deviceProfile, trustAnchor, pairingBinding
+  case signerPin, encryptedCacheOrSignedAccess, cacheAccessRejected, cacheAccessSuspended, cacheExpired, cacheClock, cacheStorage, cacheBinding, phoneCertificate
+  case sourcePermissionOrCourseFacts, sourceEvidence, courseFacts, holeIdentity, courseSelection, snapshotSchema, snapshotSignature, snapshotExpiry, snapshotEncoding
+  var diagnosticCode: String {
+   switch self {
+   case .ownerFieldGate: return "GOLF_WATCH_V3_SNAPSHOT_OWNER_FIELD_GATE"
+   case .memberContext: return "GOLF_WATCH_V3_SNAPSHOT_MEMBER_CONTEXT"
+   case .developmentConfiguration: return "GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION"
+   case .deviceProfile: return "GOLF_WATCH_V3_SNAPSHOT_DEVICE_PROFILE"
+   case .trustAnchor: return "GOLF_WATCH_V3_SNAPSHOT_TRUST_ANCHOR"
+   case .pairingBinding: return "GOLF_WATCH_V3_SNAPSHOT_PAIRING_BINDING"
+   case .signerPin: return "GOLF_WATCH_V3_SNAPSHOT_SIGNER_PIN"
+   case .encryptedCacheOrSignedAccess: return "GOLF_WATCH_V3_SNAPSHOT_ENCRYPTED_CACHE_OR_ACCESS"
+   case .cacheAccessRejected: return "GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_REJECTED"
+   case .cacheAccessSuspended: return "GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_SUSPENDED"
+   case .cacheExpired: return "GOLF_WATCH_V3_SNAPSHOT_CACHE_EXPIRED"
+   case .cacheClock: return "GOLF_WATCH_V3_SNAPSHOT_TRUSTED_CLOCK"
+   case .cacheStorage: return "GOLF_WATCH_V3_SNAPSHOT_CACHE_STORAGE"
+   case .cacheBinding: return "GOLF_WATCH_V3_SNAPSHOT_CACHE_BINDING"
+   case .phoneCertificate: return "GOLF_WATCH_V3_SNAPSHOT_PHONE_CERTIFICATE"
+   case .sourcePermissionOrCourseFacts: return "GOLF_WATCH_V3_SNAPSHOT_SOURCE_FACTS"
+   case .sourceEvidence: return "GOLF_WATCH_V3_SNAPSHOT_SOURCE_EVIDENCE"
+   case .courseFacts: return "GOLF_WATCH_V3_SNAPSHOT_COURSE_FACTS"
+   case .holeIdentity: return "GOLF_WATCH_V3_SNAPSHOT_HOLE_IDENTITY"
+   case .courseSelection: return "GOLF_WATCH_V3_SNAPSHOT_COURSE_SELECTION"
+   case .snapshotSchema: return "GOLF_WATCH_V3_SNAPSHOT_SCHEMA"
+   case .snapshotSignature: return "GOLF_WATCH_V3_SNAPSHOT_SIGNATURE"
+   case .snapshotExpiry: return "GOLF_WATCH_V3_SNAPSHOT_EXPIRY"
+   case .snapshotEncoding: return "GOLF_WATCH_V3_SNAPSHOT_ENCODING"
+   }
+  }
+  static func map(_ failure: SoulGolfDirectCacheWatchV3.Failure) -> Self {
+   switch failure {
+   case .selection: return .courseSelection
+   case .schema: return .snapshotSchema
+   case .signature: return .snapshotSignature
+   case .expiry: return .snapshotExpiry
+   case .encoding: return .snapshotEncoding
+   case .source: return .sourcePermissionOrCourseFacts
+   case .sourceEvidence: return .sourceEvidence
+   case .courseFacts: return .courseFacts
+   case .holeIdentity: return .holeIdentity
+   case .identity: return .cacheBinding
+   }
+  }
+ }
  enum WatchPairingAttestationFailure: Error {
   case developmentChallengeSignatureInvalid
   case developmentSignerPinMissingOrUntrusted
@@ -402,26 +450,47 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  // MARK: - Session 5 signed V3 direct-cache Watch delivery
 
  private func directV3Read(member:String,courseId:String,teeId:String)throws->(SoulGolfDirectCacheWatchV3.Snapshot,SoulGolfPairedWatch.Pair,Data){
-  try load(member)
+  do { try load(member) } catch { throw DirectWatchSnapshotFailure.memberContext }
   guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
         Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment") as? String=="development-owner-field-test",
         Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
-        Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member,
-        loadedMember==member,expectedCourse=="2XS4FGGP",let cache,let identity,let anchor,
-        profile["memberScope"] as? String==member,
+        Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member else { throw DirectWatchSnapshotFailure.developmentConfiguration }
+  guard loadedMember==member else { throw DirectWatchSnapshotFailure.memberContext }
+  guard expectedCourse=="2XS4FGGP" else { throw DirectWatchSnapshotFailure.courseSelection }
+  guard let cache else { throw DirectWatchSnapshotFailure.encryptedCacheOrSignedAccess }
+  guard let identity else { throw DirectWatchSnapshotFailure.phoneCertificate }
+  guard let anchor else { throw DirectWatchSnapshotFailure.trustAnchor }
+  guard profile["memberScope"] as? String==member,
         let installation=profile["installationScope"] as? String,
         let certificateSHA=profile["clientCertificateSHA256"] as? String,
-        let publicKeySHA=profile["publicKeyX963SHA256"] as? String,
-        let caDER=profile["caDERBase64"] as? String,let ca=Data(base64Encoded:caDER),
-        SoulGolfDirectCacheWatchV3.sha(ca)==SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(anchor) as Data),
-        let pair=SoulGolfPairedWatch.current(),pair.watchInstallation.range(of:"^watch-[a-f0-9-]{36}$",options:.regularExpression) != nil,
-        pair.pairingBindingSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else{throw Failure.closed}
+        let publicKeySHA=profile["publicKeyX963SHA256"] as? String else { throw DirectWatchSnapshotFailure.deviceProfile }
+  guard let caDER=profile["caDERBase64"] as? String,let ca=Data(base64Encoded:caDER),
+        SoulGolfDirectCacheWatchV3.sha(ca)==SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(anchor) as Data) else { throw DirectWatchSnapshotFailure.trustAnchor }
+  guard let pair=SoulGolfPairedWatch.current(),pair.watchInstallation.range(of:"^watch-[a-f0-9-]{36}$",options:.regularExpression) != nil,
+        pair.pairingBindingSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw DirectWatchSnapshotFailure.pairingBinding }
   let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
-  guard !pins.isEmpty,let read=try cache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:pins,devicePublicKeyX963SHA256:publicKeySHA,clientCertificateSHA256:certificateSHA),
-        read.record.memberScope==member,read.record.installationScope==installation,read.record.publicId=="2XS4FGGP",
-        let certHash=profile["clientCertificateSHA256"] as? String,certHash==certificateSHA,
-        let certificate=Self.identityCertificate(identity),SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(certificate) as Data)==certificateSHA else{throw Failure.closed}
-  let snapshot=try SoulGolfDirectCacheWatchV3.snapshot(read:read,courseId:courseId,teeId:teeId)
+  guard !pins.isEmpty else { throw DirectWatchSnapshotFailure.signerPin }
+  let read:SoulGolfDeviceCourseCache.Read
+  do { guard let restored=try cache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:pins,devicePublicKeyX963SHA256:publicKeySHA,clientCertificateSHA256:certificateSHA) else { throw DirectWatchSnapshotFailure.encryptedCacheOrSignedAccess }; read=restored }
+  catch let failure as DirectWatchSnapshotFailure { throw failure }
+  catch let failure as SoulGolfDeviceCourseCache.Failure {
+   switch failure {
+   case .closed: throw DirectWatchSnapshotFailure.cacheAccessRejected
+   case .suspended: throw DirectWatchSnapshotFailure.cacheAccessSuspended
+   case .expired: throw DirectWatchSnapshotFailure.cacheExpired
+   case .clock: throw DirectWatchSnapshotFailure.cacheClock
+   case .storage: throw DirectWatchSnapshotFailure.cacheStorage
+   }
+  }
+  catch { throw DirectWatchSnapshotFailure.encryptedCacheOrSignedAccess }
+  guard read.record.memberScope==member,read.record.installationScope==installation,read.record.publicId=="2XS4FGGP",
+        let certHash=profile["clientCertificateSHA256"] as? String,certHash==certificateSHA else { throw DirectWatchSnapshotFailure.cacheBinding }
+  guard read.accessValidUntil>Int64(Date().timeIntervalSince1970*1000) else { throw DirectWatchSnapshotFailure.cacheExpired }
+  guard let certificate=Self.identityCertificate(identity),SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(certificate) as Data)==certificateSHA else { throw DirectWatchSnapshotFailure.phoneCertificate }
+  let snapshot:SoulGolfDirectCacheWatchV3.Snapshot
+  do { snapshot=try SoulGolfDirectCacheWatchV3.snapshot(read:read,courseId:courseId,teeId:teeId) }
+  catch let failure as SoulGolfDirectCacheWatchV3.Failure { throw DirectWatchSnapshotFailure.map(failure) }
+  catch { throw DirectWatchSnapshotFailure.snapshotEncoding }
   return(snapshot,pair,SecCertificateCopyData(certificate) as Data)
  }
 
@@ -622,7 +691,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
 
  func directV3SnapshotDigest(member:String,courseId:String,teeId:String)throws->String{
   lock.lock();defer{lock.unlock()}
-  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe" else{throw Failure.closed}
+  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe" else{throw DirectWatchSnapshotFailure.developmentConfiguration}
   return try directV3Read(member:member,courseId:courseId,teeId:teeId).0.digest
  }
 

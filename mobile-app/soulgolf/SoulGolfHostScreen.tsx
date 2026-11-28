@@ -59,6 +59,7 @@ import {canOpenGolfOwnerPreview} from './ownerPreview';
 import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
 import {recordWatchV3Diagnostic} from './watchV3RequestDiagnostics';
+import {nativeSnapshotFailureDiagnostic} from './nativeSnapshotFailureDiagnostic';
 import {OwnerWatchV3RequestDiagnostic} from './OwnerWatchV3RequestDiagnostic';
 import {readReadyStonyFordRoundForWatch,firstUnplayedWatchHole} from './watchRoundRecovery';
 import {createWatchRoundDeliveryIntent} from './watchRoundIntent';
@@ -209,7 +210,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       if(!native?.deviceCacheWatchV3Snapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','course_cache_snapshot_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
       let snapshot:{holesSnapshotSHA256:string};
       try{snapshot=await native.deviceCacheWatchV3Snapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
-      catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','native_cache_snapshot_failed','watch_authorization');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
+      catch(error){recordWatchV3Diagnostic(memberId,'client_flow_failed',nativeSnapshotFailureDiagnostic(error),'watch_authorization');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
       recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
       const input={memberId,accessToken:session.access_token,roundId:intent.roundId,roundRevision:intent.roundRevision,courseId:intent.courseId,teeId:intent.teeId,holesSnapshotSHA256:snapshot.holesSnapshotSHA256,
         currentMember:currentMemberId,currentRound:()=>phoneRoundIdentityRef.current?.roundId??null,
