@@ -180,7 +180,7 @@ test('Build 62 postflight requires phone round recovery and synthetic-only Watch
   try {
     const bundle = path.join(dir, 'main.jsbundle');
     fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','readReadyStonyFordRoundForWatch','phone_not_foregrounded'].join('\n'));
-    const watch = ['com.soulanova.golf.watch.synthetic-scorecard.v1','soulgolf.synthetic-scorecard-continuity.v1','restoreSyntheticScorecard','Authorized course access expired; temporary course facts cleared.'].join(' ');
+    const watch = ['com.soulanova.golf.watch.synthetic-scorecard.v1','soulgolf.synthetic-scorecard-continuity.v1','syntheticScorecardVaultID','Authorized course access expired; temporary course facts cleared.'].join(' ');
     const result = verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, watch);
     assert.equal(result.phoneMarkers.length, 4);
     assert.equal(result.watchMarkers.length, 4);

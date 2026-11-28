@@ -245,7 +245,7 @@ export function verifyWatchRoundRecoveryAndContinuityArtifacts(bundlePath, watch
   const watchMarkers = [
     'com.soulanova.golf.watch.synthetic-scorecard.v1',
     'soulgolf.synthetic-scorecard-continuity.v1',
-    'restoreSyntheticScorecard',
+    'syntheticScorecardVaultID',
     'Authorized course access expired; temporary course facts cleared.',
   ];
   if (watchMarkers.some(marker => !watchExecutableStrings.includes(marker))) {
