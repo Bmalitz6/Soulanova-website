@@ -5,9 +5,11 @@ import fs from 'node:fs';
 test('Watch synthetic scorecard has navigable per-hole strokes and putts without persisting licensed facts',()=>{
  const source=fs.readFileSync(new URL('../../watchos/SoulWalkWatchView.swift',import.meta.url),'utf8');
  const card=source.slice(source.indexOf('struct GolfSyntheticScorecardV2WatchCard: View {'),source.indexOf('\nstruct GolfWatchDashboardContent: View {'));
- assert.match(card,/@State private var selectedHole = 1/);
- assert.match(card,/@State private var strokes: \[Int: Int\] = \[:\]/);
- assert.match(card,/@State private var putts: \[Int: Int\] = \[:\]/);
+ assert.match(card,/@State private var selectedHole: Int/);
+ assert.match(card,/_selectedHole=State\(initialValue:progress\.selectedHole\)/);
+ assert.match(card,/_strokes=State\(initialValue:progress\.strokes\)/);
+ assert.match(card,/_putts=State\(initialValue:progress\.putts\)/);
+ assert.match(card,/onProgressChange: \(GolfSyntheticScorecardProgress\) -> Void/);
  assert.match(card,/Button\("‹ Previous"\)/);
  assert.match(card,/Button\(selectedHole == 18 \? \(finished \? "Round Complete" : "Finish"\) : "Next ›"\)/);
  assert.match(card,/scoreControl\("PENALTIES"/);

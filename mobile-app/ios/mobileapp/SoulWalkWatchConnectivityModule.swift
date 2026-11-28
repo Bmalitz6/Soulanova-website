@@ -927,6 +927,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             let accepted = SoulGolfPairedWatch.receive(message, session: session)
             pairingProofStatusLock.lock(); lastWatchPairingProofOutcome = accepted ? "accepted" : "rejected"; pairingProofStatusLock.unlock()
             syncLogger.info("watch pairing proof received accepted=\(accepted) activation=\(self.activationName(session.activationState), privacy: .public) paired=\(session.isPaired) installed=\(session.isWatchAppInstalled) reachable=\(session.isReachable)")
+            if accepted { DispatchQueue.main.async { self.publishStatus() } }
             replyHandler(["accepted": accepted]); return
         }
         if message["type"] as? String == "soulgolf-round-event-v1" { replyHandler(["accepted": receiveSoulGolfRoundEvent(message, session: session)]); return }

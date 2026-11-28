@@ -50,6 +50,22 @@ final class SoulGolfTransientModule: NSObject {
         deviceCache.open(member:member,token:token,publicId:id,apiKey:publishableKey){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_CACHE_SUSPENDED","Saved course access could not be verified. No download was made.",nil)}}
     }
 #if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
+    @objc func deviceCacheWatchV3DiagnosticRecord(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,member==Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
+              let stage=config["stage"] as? String,let code=config["code"] as? String,let route=config["route"] as? String,
+              let timestamp=(config["timestamp"] as? NSNumber)?.int64Value else{reject("GOLF_WATCH_V3_DIAGNOSTIC_CLOSED","Owner Development diagnostics unavailable.",nil);return}
+        let status=(config["httpStatus"] as? NSNumber)?.intValue
+        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:stage,code:code,route:route,httpStatus:status,timestamp:timestamp)
+        resolve(true)
+    }
+    @objc func deviceCacheWatchV3DiagnosticRead(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,member==Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String else{reject("GOLF_WATCH_V3_DIAGNOSTIC_CLOSED","Owner Development diagnostics unavailable.",nil);return}
+        resolve(["events":SoulGolfDirectCacheWatchV3Diagnostics.read()])
+    }
     @objc func deviceCacheExportOwnerMetadata(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,
               let accessToken=config["accessToken"] as? String,

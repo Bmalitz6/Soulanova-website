@@ -573,7 +573,7 @@ enum GolfDirectCacheWatchV3 {
 
 /// Separate volatile V2 scorecard snapshot. It accepts synthetic data only until
 /// Session 5 supplies and activates the signed, recipient-bound provider grant.
-struct GolfScorecardV2Snapshot: Equatable {
+struct GolfScorecardV2Snapshot: Equatable, Codable {
     let messageId: String
     let sequence: Int
     let memberId: String
@@ -668,6 +668,33 @@ struct GolfScorecardV2Snapshot: Equatable {
             pairingBindingSHA256: pairing, courseId: courseId, courseName: courseName, teeId: teeId, teeName: teeName, holeId: holeId,
             holeNumber: number, par: par, scorecardDistance: distance, distanceUnit: unit, observedAt: observed,
             sourceExpiresAt: sourceExpiry, permissionExpiresAt: permissionExpiry)
+    }
+}
+
+/// Test-only score state. This model is never used for licensed V3 course facts.
+struct GolfSyntheticScorecardProgress: Equatable, Codable {
+    var selectedHole: Int
+    var strokes: [Int: Int]
+    var putts: [Int: Int]
+    var penalties: [Int: Int]
+    var finished: Bool
+    init(selectedHole: Int = 1, strokes: [Int: Int] = [:], putts: [Int: Int] = [:], penalties: [Int: Int] = [:], finished: Bool = false) {
+        self.selectedHole=selectedHole;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.finished=finished
+    }
+    func isValid(for rows: [GolfScorecardV2Snapshot], now: Int64, member: String, watch: String, pairing: String) -> Bool {
+        guard !rows.isEmpty, rows.count <= 18, rows.enumerated().allSatisfy({ index,row in
+            row.holeNumber == index + 1 && row.memberId == member && row.watchInstallationScope == watch && row.pairingBindingSHA256 == pairing &&
+            row.phoneInstallationScope == rows[0].phoneInstallationScope && row.courseId == rows[0].courseId && row.teeId == rows[0].teeId &&
+            row.messageId.hasPrefix("fixture-") && row.phoneInstallationScope.hasPrefix("fixture-phone-") &&
+            row.courseId == "fixture-course-soulanova-18" && row.courseName == "Fictional Test Course" && row.teeId == "fixture-tee-blue" &&
+            row.holeId == "fixture-hole-\(index+1)" && row.permissionExpiresAt > now && row.sourceExpiresAt > now && row.permissionExpiresAt <= row.sourceExpiresAt &&
+            row.par == [4,4,3,5,4,4,3,5,4,4,5,3,4,4,4,3,5,4][index] &&
+            row.scorecardDistance == Double([325,340,155,430,360,335,145,455,350,345,440,160,365,330,375,150,465,355][index])
+        }), (1...18).contains(selectedHole),
+        [strokes,putts,penalties].allSatisfy({ values in values.allSatisfy({ key,value in (1...18).contains(key) && rows.contains(where:{$0.holeNumber==key}) && value >= 0 }) }),
+        strokes.values.allSatisfy({ (1...30).contains($0) }), putts.allSatisfy({ (0...10).contains($0.value) && ($0.value <= (strokes[$0.key] ?? 30)) }),
+        penalties.values.allSatisfy({ (0...10).contains($0) }) else { return false }
+        return true
     }
 }
 

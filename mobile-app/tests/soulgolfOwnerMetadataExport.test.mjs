@@ -12,7 +12,7 @@ const host=read('../soulgolf/SoulGolfHostScreen.tsx');
 
 test('owner metadata native method and Objective-C bridge are compile-time gated',()=>{
  assert.match(native,/#if SOULGOLF_OWNER_FIELD_TEST && canImport\(UIKit\)[\s\S]*deviceCacheExportOwnerMetadata/);
- assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)\s*RCT_EXTERN_METHOD\(deviceCacheExportOwnerMetadata/);
+ assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)[\s\S]*?RCT_EXTERN_METHOD\(deviceCacheExportOwnerMetadata/);
  assert.match(host,/(?:ownerFieldTestEnabled|!__DEV__&&process\.env\.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST==='true')&&<OwnerDeviceMetadataExport/);
 });
 

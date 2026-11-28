@@ -34,7 +34,9 @@ export type DirectCacheV3Input=Readonly<{
   currentMember:()=>string|null;currentRound:()=>string|null;currentSelection:()=>boolean;
 }>;
 export type DirectCacheV3Result=Readonly<{accepted:boolean;stage:string;reason?:string;holes?:number}>;
-type Adapters={native?:NativeV3;verifyChallenge?:(v:SignedV3Envelope)=>Promise<boolean>};
+type V3Stage='feature_gate_rejected'|'round_preflight_rejected'|'native_bridge_missing'|'authorization_preflight_started'|'cache_snapshot_verified'|'profile_or_challenge_call_started'|'profile_or_challenge_call_returned'|'challenge_verified'|'phone_proof_created'|'authorization_call_started'|'authorization_call_returned'|'authorization_verified'|'watch_send_call_started'|'watch_send_call_returned'|'client_flow_failed';
+type Adapters={native?:NativeV3;verifyChallenge?:(v:SignedV3Envelope)=>Promise<boolean>;onStage?:(stage:V3Stage,code:string,route:'profile_renewal'|'watch_authorization'|'none',httpStatus?:number)=>void};
+const stage=(adapters:Adapters,name:V3Stage,code:string=name,route:'profile_renewal'|'watch_authorization'|'none'='none',httpStatus?:number)=>{try{adapters.onStage?.(name,code,route,httpStatus);}catch{}};
 
 const HASH=/^[a-f0-9]{64}$/;
 const BASE64=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
@@ -76,10 +78,10 @@ export type PreparedDirectCacheV3=Readonly<{
 type NativeReady={api:NativeV3;current:()=>boolean};
 function directCacheReady(input:DirectCacheV3Input,adapters:Adapters):NativeReady|DirectCacheV3Result{
   const current=()=>input.currentMember()===input.memberId&&input.currentRound()===input.roundId&&input.currentSelection();
-  if(DIRECT_CACHE_WATCH_V3_BUILD_GATE!=='soulgolf.direct-cache-watch-v3.owner-development-enabled')return{accepted:false,stage:'feature-gate',reason:'watch-direct-cache-v3-disabled'};
-  if(Platform.OS!=='ios'||!safeId(input.memberId)||!safeId(input.roundId)||!safeId(input.courseId)||!safeId(input.teeId)||!HASH.test(input.holesSnapshotSHA256)||!Number.isSafeInteger(input.roundRevision)||input.roundRevision<0||!current())return{accepted:false,stage:'active-round',reason:'member-round-or-selection-invalid'};
+  if(DIRECT_CACHE_WATCH_V3_BUILD_GATE!=='soulgolf.direct-cache-watch-v3.owner-development-enabled'){stage(adapters,'feature_gate_rejected','v3_gate_off');return{accepted:false,stage:'feature-gate',reason:'watch-direct-cache-v3-disabled'};}
+  if(Platform.OS!=='ios'||!safeId(input.memberId)||!safeId(input.roundId)||!safeId(input.courseId)||!safeId(input.teeId)||!HASH.test(input.holesSnapshotSHA256)||!Number.isSafeInteger(input.roundRevision)||input.roundRevision<0||!current()){stage(adapters,'round_preflight_rejected','round_or_selection_invalid');return{accepted:false,stage:'active-round',reason:'member-round-or-selection-invalid'};}
   const api=adapters.native??native();
-  if(!api?.deviceCacheWatchV3Snapshot||!api.deviceCacheWatchV3Challenge||!api.deviceCacheVerifyWatchV3Challenge||!api.deviceCacheCreateWatchV3Proof||!api.deviceCacheAuthorizeWatchV3||!api.deviceCacheVerifyWatchV3Authorization||!api.deviceCacheSendAuthorizedWatchV3)return{accepted:false,stage:'native-v3-issuer',reason:'metadata-only-v3-issuer-bridge-unavailable'};
+  if(!api?.deviceCacheWatchV3Snapshot||!api.deviceCacheWatchV3Challenge||!api.deviceCacheVerifyWatchV3Challenge||!api.deviceCacheCreateWatchV3Proof||!api.deviceCacheAuthorizeWatchV3||!api.deviceCacheVerifyWatchV3Authorization||!api.deviceCacheSendAuthorizedWatchV3){stage(adapters,'native_bridge_missing','native_v3_method_missing');return{accepted:false,stage:'native-v3-issuer',reason:'metadata-only-v3-issuer-bridge-unavailable'};}
   return{api,current};
 }
 function currentFailure():DirectCacheV3Result{return{accepted:false,stage:'active-round',reason:'member-round-or-selection-invalid'};}
@@ -94,22 +96,31 @@ function mappedFailure(error:unknown,stage='direct-cache-v3'):DirectCacheV3Resul
 export async function prepareDirectCacheWatchV3(input:DirectCacheV3Input,adapters:Adapters={}):Promise<{prepared:PreparedDirectCacheV3}|DirectCacheV3Result>{
   const ready=directCacheReady(input,adapters);if('accepted'in ready)return ready;
   const {api,current}=ready;
+  stage(adapters,'authorization_preflight_started','authorization_flow_started');
   try{
-    if(!input.accessToken)return{accepted:false,stage:'authentication',reason:'authenticated-session-required'};
+    if(!input.accessToken){stage(adapters,'client_flow_failed','access_token_missing');return{accepted:false,stage:'authentication',reason:'authenticated-session-required'};}
     const nativeDigest=await api.deviceCacheWatchV3Snapshot!({memberId:input.memberId,courseId:input.courseId,teeId:input.teeId});
-    if(!HASH.test(nativeDigest.holesSnapshotSHA256)||nativeDigest.holesSnapshotSHA256!==input.holesSnapshotSHA256||!current())return{accepted:false,stage:'verified-cache',reason:'native-cache-selection-or-digest-mismatch'};
+    if(!HASH.test(nativeDigest.holesSnapshotSHA256)||nativeDigest.holesSnapshotSHA256!==input.holesSnapshotSHA256||!current()){stage(adapters,'client_flow_failed','cache_selection_or_digest_mismatch');return{accepted:false,stage:'verified-cache',reason:'native-cache-selection-or-digest-mismatch'};}
+    stage(adapters,'cache_snapshot_verified','cache_digest_verified');
+    stage(adapters,'profile_or_challenge_call_started','challenge_native_call','watch_authorization');
     const challenge=await api.deviceCacheWatchV3Challenge!({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:input.holesSnapshotSHA256,accessToken:input.accessToken});
+    stage(adapters,'profile_or_challenge_call_returned','challenge_native_call_returned','watch_authorization');
     const challengeVerified=await api.deviceCacheVerifyWatchV3Challenge!({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:input.holesSnapshotSHA256,signedChallenge:challenge});
-    if(!current()||AppState.currentState!=='active'||challengeVerified!==true||(adapters.verifyChallenge&&!(await adapters.verifyChallenge(challenge))))return{accepted:false,stage:'challenge-verification',reason:'challenge-untrusted-or-selection-changed'};
+    if(!current()||AppState.currentState!=='active'||challengeVerified!==true||(adapters.verifyChallenge&&!(await adapters.verifyChallenge(challenge)))){stage(adapters,'client_flow_failed','challenge_verification_or_lifecycle_rejected');return{accepted:false,stage:'challenge-verification',reason:'challenge-untrusted-or-selection-changed'};}
+    stage(adapters,'challenge_verified','challenge_signature_and_binding_verified','watch_authorization');
     const nonceKey=`${challenge.payloadBase64}:${challenge.signatureBase64}`;if(consumed.has(nonceKey))return{accepted:false,stage:'replay',reason:'challenge-already-consumed'};consumed.add(nonceKey);if(consumed.size>512){const oldest=consumed.values().next().value as string|undefined;if(oldest)consumed.delete(oldest);}
     const phoneProof=await api.deviceCacheCreateWatchV3Proof!({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:nativeDigest.holesSnapshotSHA256,signedChallenge:challenge});
-    if(!current())return{accepted:false,stage:'phone-proof',reason:'identity-or-round-changed'};
+    if(!current()){stage(adapters,'client_flow_failed','identity_or_round_changed');return{accepted:false,stage:'phone-proof',reason:'identity-or-round-changed'};}
+    stage(adapters,'phone_proof_created','secure_enclave_proof_created','watch_authorization');
+    stage(adapters,'authorization_call_started','authorization_native_call','watch_authorization');
     const result=await api.deviceCacheAuthorizeWatchV3!({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,accessToken:input.accessToken,signedChallenge:challenge,phoneProof});
-    if(!current()||!inspectDirectCacheV3Authorization(result.signedAuthorization,result.context))return{accepted:false,stage:'authorization-validation',reason:'signed-v3-authorization-context-invalid'};
-    if(!(await api.deviceCacheVerifyWatchV3Authorization!({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:input.holesSnapshotSHA256,signedAuthorization:result.signedAuthorization,context:result.context})))return{accepted:false,stage:'authorization-signature',reason:'issuer-signature-or-cache-binding-invalid'};
+    stage(adapters,'authorization_call_returned','authorization_native_call_returned','watch_authorization');
+    if(!current()||!inspectDirectCacheV3Authorization(result.signedAuthorization,result.context)){stage(adapters,'client_flow_failed','authorization_context_invalid','watch_authorization');return{accepted:false,stage:'authorization-validation',reason:'signed-v3-authorization-context-invalid'};}
+    if(!(await api.deviceCacheVerifyWatchV3Authorization!({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:input.holesSnapshotSHA256,signedAuthorization:result.signedAuthorization,context:result.context}))){stage(adapters,'client_flow_failed','authorization_signature_or_cache_binding_invalid','watch_authorization');return{accepted:false,stage:'authorization-signature',reason:'issuer-signature-or-cache-binding-invalid'};}
     if(!current())return currentFailure();
+    stage(adapters,'authorization_verified','authorization_signature_and_binding_verified','watch_authorization');
     return{prepared:Object.freeze({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:nativeDigest.holesSnapshotSHA256,sequence:result.context.sequence,expiresAt:result.context.expiresAt,signedAuthorization:result.signedAuthorization,phoneProof,context:result.context})};
-  }catch(error){return mappedFailure(error,'challenge-proof-authorization');}
+  }catch(error){stage(adapters,'client_flow_failed',safeDiagnosticCode(error),'watch_authorization');return mappedFailure(error,'challenge-proof-authorization');}
 }
 /** Reuses the exact signed authorization/proof on retries; native code rereads the
  * authorized encrypted cache and the Watch must ACK the matching sequence and digest. */
@@ -118,13 +129,16 @@ export async function sendPreparedDirectCacheWatchV3(input:DirectCacheV3Input,pr
   const {api,current}=ready;
   if(prepared.memberId!==input.memberId||prepared.roundId!==input.roundId||prepared.roundRevision!==input.roundRevision||prepared.courseId!==input.courseId||prepared.teeId!==input.teeId||prepared.holesSnapshotSHA256!==input.holesSnapshotSHA256||prepared.expiresAt<=Date.now())return{accepted:false,stage:'authorization-expired-or-mismatched',reason:prepared.expiresAt<=Date.now()?'source-authorization-expired':'round-selection-mismatch'};
   try{
+    stage(adapters,'watch_send_call_started','watch_send_native_call','watch_authorization');
     if(!current()||!(await api.deviceCacheVerifyWatchV3Authorization!({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:input.holesSnapshotSHA256,signedAuthorization:prepared.signedAuthorization,context:prepared.context})))return{accepted:false,stage:'authorization-signature',reason:'issuer-signature-or-cache-binding-invalid'};
     if(!current())return{accepted:false,stage:'delivery',reason:'selection-changed-before-direct-send'};
     const delivered=await api.deviceCacheSendAuthorizedWatchV3!({memberId:input.memberId,roundId:input.roundId,courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:prepared.holesSnapshotSHA256,signedAuthorization:prepared.signedAuthorization,phoneProof:prepared.phoneProof,context:prepared.context});
+    stage(adapters,'watch_send_call_returned',delivered.accepted?'watch_acknowledged':safeDiagnosticCode(delivered.reason),'watch_authorization');
     if(prepared.expiresAt<=Date.now()||delivered.sequence!==prepared.sequence||delivered.holesSnapshotSHA256!==prepared.holesSnapshotSHA256||delivered.courseId!==prepared.courseId||delivered.teeId!==prepared.teeId||typeof delivered.authorizationId!=='string'||!HASH.test(delivered.authorizationId)||!Number.isSafeInteger(delivered.receivedAt)||(delivered.receivedAt??0)>prepared.expiresAt||!['accepted','alreadyAccepted'].includes(delivered.result??''))return{accepted:false,stage:'direct-watch-delivery',reason:delivered.reason??(prepared.expiresAt<=Date.now()?'source-authorization-expired':'watch-acknowledgement-invalid')};
     return{accepted:true,stage:'direct-watch-delivery',holes:18};
-  }catch(error){return mappedFailure(error,'direct-watch-delivery');}
+  }catch(error){stage(adapters,'client_flow_failed',safeDiagnosticCode(error),'watch_authorization');return mappedFailure(error,'direct-watch-delivery');}
 }
+function safeDiagnosticCode(value:unknown):string{const raw=value&&typeof value==='object'&&'code'in value?String((value as {code?:unknown}).code??''):'unknown';return /^[A-Z0-9_-]{1,64}$/.test(raw)?raw.toLowerCase().replace(/_/g,'-'):'native-or-network-error';}
 /** Compatibility one-shot wrapper; the automatic member coordinator uses the
  * prepare/send split so it can authorize ahead of reachability and retry safely. */
 export async function runDirectCacheWatchV3(input:DirectCacheV3Input,adapters:Adapters):Promise<DirectCacheV3Result>{

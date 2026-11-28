@@ -29,10 +29,11 @@ test('owner-field Release permits only the existing signed STRACKA bridge and Pr
 test('active Stony Ford round starts V3 delivery independently from preview receipts',()=>{
  const source=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
  assert.match(source,/if\(!active\.serverReady\|\|!Number\.isSafeInteger\(active\.serverRevision\)\|\|!runtimeNow\?\.auth\.isCurrent\(\)\)/);
- assert.match(source,/prepareDirectCacheWatchV3\(input,\{\}\)/);
- assert.match(source,/sendPreparedDirectCacheWatchV3\(input,prepared,\{\}\)/);
+ assert.match(source,/prepareDirectCacheWatchV3\(input,\{onStage:/);
+ assert.match(source,/sendPreparedDirectCacheWatchV3\(input,prepared,\{onStage:/);
  assert.match(source,/watchRoundRetry\.setIntent\(\{memberId,roundId:identity\.roundId,roundRevision:Number\(identity\.serverRevision\),courseId:identity\.courseId,teeId:identity\.teeId\}\)/);
- assert.match(source,/EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'\)return\{accepted:false,reason:'direct-cache-v3-disabled'\}/);
+ assert.match(source,/!ownerFieldTestEnabled\|\|process\.env\.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'/);
+ assert.match(source,/direct-cache-v3-disabled/);
  assert.match(source,/if\(!identity\|\|identity\.memberId!==memberId\|\|identity\.publicId==='2XS4FGGP'\)return/);
  assert.match(source,/automatic-member-round-delivery/);
  assert.doesNotMatch(source,/sendPermittedDerivedWatchHole\(\{memberId,accessToken:session\.access_token,group,courseId,teeId,hole,roundId,isCurrent/);

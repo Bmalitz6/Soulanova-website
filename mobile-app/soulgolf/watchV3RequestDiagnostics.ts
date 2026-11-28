@@ -1,0 +1,53 @@
+import {NativeModules, Platform} from 'react-native';
+import {ownerFieldTestEnabled} from './ownerFieldTest';
+
+/** Owner-field-only, data-free request-path diagnostics. Never include IDs,
+ * tokens, signed envelopes, course facts, URLs, or exception descriptions. */
+export type WatchV3DiagnosticStage =
+  | 'round_intent_armed' | 'round_intent_blocked' | 'app_foregrounded' | 'app_backgrounded'
+  | 'round_state_restore_started' | 'round_state_restored' | 'round_state_restore_rejected'
+  | 'feature_gate_rejected' | 'round_preflight_rejected' | 'native_bridge_missing'
+  | 'authorization_preflight_started' | 'cache_snapshot_verified'
+  | 'profile_or_challenge_call_started' | 'profile_or_challenge_call_returned'
+  | 'challenge_verified' | 'phone_proof_created'
+  | 'authorization_call_started' | 'authorization_call_returned'
+  | 'authorization_verified' | 'watch_send_call_started' | 'watch_send_call_returned'
+  | 'client_flow_failed' | 'native_request_created' | 'native_request_sent' | 'native_tls_rejected'
+  | 'native_http_response' | 'native_http_rejected' | 'native_transport_failed'
+  | 'native_response_contract_rejected' | 'native_preflight_rejected';
+export type WatchV3DiagnosticRoute = 'profile_renewal' | 'watch_authorization' | 'none';
+export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number}>;
+
+const stages = new Set<WatchV3DiagnosticStage>([
+  'round_intent_armed','round_intent_blocked','app_foregrounded','app_backgrounded','feature_gate_rejected',
+  'round_state_restore_started','round_state_restored','round_state_restore_rejected',
+  'round_preflight_rejected','native_bridge_missing','authorization_preflight_started','cache_snapshot_verified',
+  'profile_or_challenge_call_started','profile_or_challenge_call_returned','challenge_verified','phone_proof_created',
+  'authorization_call_started','authorization_call_returned','authorization_verified','watch_send_call_started',
+  'watch_send_call_returned','client_flow_failed','native_request_created','native_request_sent','native_tls_rejected',
+  'native_http_response','native_http_rejected','native_transport_failed','native_response_contract_rejected','native_preflight_rejected',
+]);
+const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','none']);
+
+export function recordWatchV3Diagnostic(memberId:string,stage:WatchV3DiagnosticStage,code:string,route:WatchV3DiagnosticRoute='none',httpStatus?:number):void {
+  if (!ownerFieldTestEnabled || Platform.OS!=='ios' || !memberId || !stages.has(stage) || !routes.has(route)) return;
+  const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3DiagnosticRecord?:(v:{memberId:string;stage:string;code:string;route:string;timestamp:number;httpStatus?:number})=>Promise<unknown>}|undefined;
+  if (!native?.deviceCacheWatchV3DiagnosticRecord) return;
+  const safeCode=/^[a-z0-9_-]{1,64}$/.test(code)?code:'unspecified';
+  void native.deviceCacheWatchV3DiagnosticRecord({memberId,stage,code:safeCode,route,timestamp:Date.now(),...(Number.isInteger(httpStatus)&&httpStatus!>=100&&httpStatus!<=599?{httpStatus}: {})}).catch(()=>{});
+}
+
+export async function readWatchV3Diagnostics(memberId:string):Promise<WatchV3Diagnostic[]>{
+  if(!ownerFieldTestEnabled||Platform.OS!=='ios'||!memberId)return [];
+  const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3DiagnosticRead?:(v:{memberId:string})=>Promise<unknown>}|undefined;
+  if(!native?.deviceCacheWatchV3DiagnosticRead)return [];
+  try{
+    const value=await native.deviceCacheWatchV3DiagnosticRead({memberId});
+    if(!value||typeof value!=='object'||!Array.isArray((value as Record<string,unknown>).events))return [];
+    return ((value as {events:unknown[]}).events).flatMap(item=>{
+      if(!item||typeof item!=='object')return[];const x=item as Record<string,unknown>;
+      if(typeof x.stage!=='string'||!stages.has(x.stage as WatchV3DiagnosticStage)||typeof x.code!=='string'||!routes.has(x.route as WatchV3DiagnosticRoute)||!Number.isSafeInteger(x.timestamp))return[];
+      return [Object.freeze({stage:x.stage as WatchV3DiagnosticStage,code:x.code,route:x.route as WatchV3DiagnosticRoute,timestamp:x.timestamp as number,...(Number.isInteger(x.httpStatus)?{httpStatus:x.httpStatus as number}:{})})];
+    });
+  }catch{return [];}
+}

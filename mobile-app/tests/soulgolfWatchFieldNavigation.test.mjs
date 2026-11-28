@@ -51,11 +51,12 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   assert.match(appInfo, /<key>SoulGolfNativeIntegrationCommit<\/key>\s*<string>\$\(SOULGOLF_NATIVE_INTEGRATION_COMMIT\)<\/string>/);
   assert.match(phoneHost, /if\(!active\.serverReady\|\|!Number\.isSafeInteger\(active\.serverRevision\)\|\|!runtimeNow\?\.auth\.isCurrent\(\)\)/,
     'real Stony Ford delivery requires a persisted, account-synced member round and revision');
-  assert.match(phoneHost, /EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'\)return\{accepted:false,reason:'direct-cache-v3-disabled'\}/,
+  assert.match(phoneHost, /!ownerFieldTestEnabled\|\|process\.env\.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'/,
     'real direct-cache transfer remains disabled until explicitly enabled for an approved Development runtime');
-  assert.match(phoneHost, /prepareDirectCacheWatchV3\(input,\{\}\)/,
+  assert.match(phoneHost,/direct-cache-v3-disabled/,'disabled V3 delivery returns its existing fail-closed status');
+  assert.match(phoneHost, /prepareDirectCacheWatchV3\(input,\{onStage:/,
     'the active Stony Ford round enters the signed V3 direct-cache coordinator without a Development preview receipt');
-  assert.match(phoneHost, /sendPreparedDirectCacheWatchV3\(input,prepared,\{\}\)/,
+  assert.match(phoneHost, /sendPreparedDirectCacheWatchV3\(input,prepared,\{onStage:/,
     'delivery reuses the one prepared signed authorization');
   assert.match(phoneHost, /watchRoundRetry\.setIntent\(\{memberId,roundId:identity\.roundId,roundRevision:Number\(identity\.serverRevision\),courseId:identity\.courseId,teeId:identity\.teeId\}\)/,
     'round readiness automatically starts a metadata-only delivery intent');

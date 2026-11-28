@@ -1,5 +1,37 @@
 import Foundation
 import Security
+
+/// Stores only a bounded owner-field diagnostic trail. No account/device/round
+/// identifiers, URL, headers, payload, signature or error description are kept.
+enum SoulGolfDirectCacheWatchV3Diagnostics {
+    private static let key = "soulgolf.direct-cache-watch-v3.diagnostics.v1"
+    private static let stages:Set<String> = [
+        "round_intent_armed","round_intent_blocked","app_foregrounded","app_backgrounded",
+        "round_state_restore_started","round_state_restored","round_state_restore_rejected",
+        "feature_gate_rejected","round_preflight_rejected","native_bridge_missing","authorization_preflight_started",
+        "cache_snapshot_verified","profile_or_challenge_call_started","profile_or_challenge_call_returned",
+        "challenge_verified","phone_proof_created","authorization_call_started","authorization_call_returned",
+        "authorization_verified","watch_send_call_started","watch_send_call_returned","client_flow_failed",
+        "native_request_created","native_request_sent","native_tls_rejected","native_http_response",
+        "native_http_rejected","native_transport_failed","native_response_contract_rejected","native_preflight_rejected"
+    ]
+    private static let routes:Set<String> = ["profile_renewal","watch_authorization","none"]
+    static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
+        guard stages.contains(stage),routes.contains(route),code.range(of:"^[a-z0-9_-]{1,64}$",options:.regularExpression) != nil else{return}
+        var events=UserDefaults.standard.array(forKey:key) as? [[String:Any]] ?? []
+        events.removeAll { (($0["timestamp"] as? NSNumber)?.int64Value ?? 0) < timestamp-24*60*60*1000 }
+        var event:[String:Any] = ["stage":stage,"code":code,"route":route,"timestamp":timestamp]
+        if let httpStatus,httpStatus>=100,httpStatus<=599{event["httpStatus"]=httpStatus}
+        events.append(event)
+        if events.count>32{events.removeFirst(events.count-32)}
+        UserDefaults.standard.set(events,forKey:key)
+    }
+    static func read()->[[String:Any]] {
+        let cutoff=Int64(Date().timeIntervalSince1970*1000)-24*60*60*1000
+        let events=(UserDefaults.standard.array(forKey:key) as? [[String:Any]] ?? []).filter{(($0["timestamp"] as? NSNumber)?.int64Value ?? 0)>=cutoff}
+        return Array(events.suffix(32))
+    }
+}
 import CryptoKit
 import CoreFoundation
 
@@ -457,7 +489,10 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
               origin.scheme == "https", origin.host == "golf-dev.soulanova.com", origin.port == nil,
               origin.user == nil, origin.password == nil, origin.query == nil, origin.fragment == nil,
               origin.path.isEmpty || origin.path == "/",
-              [Self.routePath, Self.renewalPath].contains(path) else { throw Failure.closed }
+              [Self.routePath, Self.renewalPath].contains(path) else {
+            SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_preflight_rejected",code:"endpoint_configuration_invalid",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization")
+            throw Failure.closed
+        }
         self.origin = origin; self.path = path
         super.init()
     }
@@ -465,13 +500,14 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
     func post(action: String, payload: [String: Any], accessToken: String,
               finish: @escaping (Result<[String: Any], Error>) -> Void) {
         lock.lock(); defer { lock.unlock() }
+        let route = path == Self.renewalPath ? "profile_renewal" : "watch_authorization"
         guard completion == nil, ["challenge", "authorize", "renew"].contains(action),
               accessToken.utf8.count <= 16_384, !accessToken.isEmpty,
               !accessToken.contains("\r"), !accessToken.contains("\n"),
-              var components = URLComponents(url: origin, resolvingAgainstBaseURL: false) else { finish(.failure(Failure.closed)); return }
+              var components = URLComponents(url: origin, resolvingAgainstBaseURL: false) else { SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_preflight_rejected",code:"request_configuration_invalid",route:route);finish(.failure(Failure.closed)); return }
         components.path = path
         guard let url = components.url,
-              let bytes = try? SoulGolfDirectCacheWatchV3.sortedJSON(payload), bytes.count <= 65_536 else { finish(.failure(Failure.closed)); return }
+              let bytes = try? SoulGolfDirectCacheWatchV3.sortedJSON(payload), bytes.count <= 65_536 else { SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_preflight_rejected",code:"request_encoding_invalid",route:route);finish(.failure(Failure.closed)); return }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil; configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
         configuration.httpShouldSetCookies = false; configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
@@ -484,7 +520,9 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
         request.setValue("Bearer " + accessToken, forHTTPHeaderField: "Authorization")
         request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
+        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_request_created",code:action,route:route)
         let task = session.dataTask(with: request); self.task = task; task.resume()
+        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_request_sent",code:action,route:route)
     }
 
     private static let routePath = "/session5/scorecard-watch-direct-v3"
@@ -509,10 +547,12 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
         guard session === self.session, challenge.protectionSpace.host == origin.host else { completionHandler(.cancelAuthenticationChallenge, nil); return }
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust else {
+            SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_tls_rejected",code:"server_trust_unavailable",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization")
             completionHandler(.cancelAuthenticationChallenge, nil); return
         }
         SecTrustSetPolicies(trust, SecPolicyCreateSSL(true, origin.host! as CFString))
         guard SecTrustEvaluateWithError(trust, nil) else {
+            SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_tls_rejected",code:"system_pki_validation_failed",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization")
             completionHandler(.cancelAuthenticationChallenge, nil); return
         }
         peerVerified = true
@@ -526,10 +566,13 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
               http.expectedContentLength <= 65_536,
               let cacheControl = http.value(forHTTPHeaderField: "Cache-Control")?.lowercased(),
               cacheControl.contains("no-store") else {
+            SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_http_rejected",code:"response_policy_rejected",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization",httpStatus:(response as? HTTPURLResponse)?.statusCode)
             completionHandler(.cancel); finish(.failure(Failure.closed)); return
         }
         responseStatus=http.statusCode
+        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_http_response",code:"response_received",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization",httpStatus:http.statusCode)
         if http.statusCode==200 && (!cacheControl.contains("private") || !cacheControl.contains("max-age=0")) {
+            SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_http_rejected",code:"success_cache_policy_rejected",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization",httpStatus:http.statusCode)
             completionHandler(.cancel); finish(.failure(Failure.closed)); return
         }
         completionHandler(.allow)
@@ -543,8 +586,19 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
         lock.lock(); defer { lock.unlock() }
         guard session === self.session, completion != nil else { return }
         do {
-            guard error == nil, peerVerified, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { throw Failure.closed }
+            if let error {
+                let ns=error as NSError
+                let code:String
+                if ns.domain==NSURLErrorDomain,URLError.Code(rawValue:ns.code) == .timedOut {code="timeout"}
+                else if ns.domain==NSURLErrorDomain,URLError.Code(rawValue:ns.code) == .cancelled {code="cancelled"}
+                else if ns.domain==NSURLErrorDomain {code="connection_or_dns"}
+                else {code="transport_error"}
+                SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_transport_failed",code:code,route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization",httpStatus:responseStatus == 0 ? nil:responseStatus)
+                throw Failure.closed
+            }
+            guard peerVerified, let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else {SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_response_contract_rejected",code:"response_unverified_or_invalid_json",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization",httpStatus:responseStatus == 0 ? nil:responseStatus);throw Failure.closed}
             if responseStatus != 200 {
+                SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_http_rejected",code:"gateway_rejected_request",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization",httpStatus:responseStatus)
                 switch object["error"] as? String ?? "" {
                 case "PROFILE_RENEWAL_UNAVAILABLE", "WATCH_DIRECT_V3_UNAVAILABLE": throw Failure.serviceUnavailable
                 case "AUTH_REQUIRED", "AUTH_INVALID": throw Failure.authenticationRequired
@@ -553,7 +607,7 @@ final class SoulGolfDirectCacheWatchV3Transport: NSObject, URLSessionDataDelegat
                 default: throw Failure.closed
                 }
             }
-            guard object["providerRequests"] as? Int == 0, object["paidRequestsAuthorized"] as? Int == 0 else { throw Failure.closed }
+            guard object["providerRequests"] as? Int == 0, object["paidRequestsAuthorized"] as? Int == 0 else {SoulGolfDirectCacheWatchV3Diagnostics.record(stage:"native_response_contract_rejected",code:"response_budget_fields_invalid",route:path == Self.renewalPath ? "profile_renewal" : "watch_authorization",httpStatus:responseStatus);throw Failure.closed}
             finish(.success(object))
         } catch { finish(.failure(error)) }
     }
