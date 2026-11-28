@@ -171,6 +171,10 @@ enum SoulGolfDirectCacheWatchV3 {
               value.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil else { return false }
         return true
     }
+    private static func sourceTextID(_ value: Any?) -> String? {
+        guard let text = value as? String, safeID(text) else { return nil }
+        return text
+    }
     static func hashString(_ value: Any?) -> Bool { (value as? String)?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
     /// Builds only the exact 18 scorecard facts allowed by the V3 wire format,
     /// from the verified encrypted cache read. Missing/unsupported rows fail shut.
