@@ -681,6 +681,18 @@ struct GolfSyntheticScorecardProgress: Equatable, Codable {
     init(selectedHole: Int = 1, strokes: [Int: Int] = [:], putts: [Int: Int] = [:], penalties: [Int: Int] = [:], finished: Bool = false) {
         self.selectedHole=selectedHole;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.finished=finished
     }
+    /// Scorekeeping is member-entered data, independent of a temporary course
+    /// permission. This validator intentionally has no course-row or expiry input.
+    func isValidScoreOnly() -> Bool {
+        guard (1...18).contains(selectedHole),
+              [strokes, putts, penalties].allSatisfy({ values in
+                  values.allSatisfy { (1...18).contains($0.key) && $0.value >= 0 }
+              }),
+              strokes.values.allSatisfy({ (1...30).contains($0) }),
+              putts.allSatisfy({ (0...10).contains($0.value) && $0.value <= (strokes[$0.key] ?? 30) }),
+              penalties.values.allSatisfy({ (0...10).contains($0) }) else { return false }
+        return true
+    }
     func isValid(for rows: [GolfScorecardV2Snapshot], now: Int64, member: String, watch: String, pairing: String) -> Bool {
         guard !rows.isEmpty, rows.count <= 18, rows.enumerated().allSatisfy({ index,row in
             row.holeNumber == index + 1 && row.memberId == member && row.watchInstallationScope == watch && row.pairingBindingSHA256 == pairing &&
@@ -695,6 +707,40 @@ struct GolfSyntheticScorecardProgress: Equatable, Codable {
         strokes.values.allSatisfy({ (1...30).contains($0) }), putts.allSatisfy({ (0...10).contains($0.value) && ($0.value <= (strokes[$0.key] ?? 30)) }),
         penalties.values.allSatisfy({ (0...10).contains($0) }) else { return false }
         return true
+    }
+}
+
+/// Encrypted continuity for member-entered fictional round scores only. It
+/// deliberately contains no course name, hole facts, permission, source data,
+/// or expiry that could extend the course authorization.
+struct GolfSyntheticScoreProgressRecord: Equatable, Codable {
+    static func roundID(for messageID: String) -> String? {
+        if let range = messageID.range(of: "^fixture-round-([0-9]{10,13})-(?:[1-9]|1[0-8])$", options: .regularExpression) {
+            let value = String(messageID[range])
+            let holeSuffixLength = value.split(separator: "-").last?.count ?? 0
+            return String(value.dropLast(holeSuffixLength + 1))
+        }
+        if messageID.range(of: "^fixture-[0-9]{10,13}$", options: .regularExpression) != nil { return messageID }
+        return nil
+    }
+    static func isValidRoundID(_ value: String) -> Bool {
+        roundID(for: value + "-1") == value || value.range(of: "^fixture-[0-9]{10,13}$", options: .regularExpression) != nil
+    }
+    let schema: Int
+    let roundID: String
+    let memberID: String
+    let phoneScope: String
+    let watchScope: String
+    let pairingBinding: String
+    var progress: GolfSyntheticScorecardProgress
+    var updatedAt: Int64
+
+    func isValid(owner: String, watch: String, pairing: String, now: Int64) -> Bool {
+        schema == 1 && Self.isValidRoundID(roundID) && memberID == owner &&
+        phoneScope.hasPrefix("fixture-phone-") && phoneScope.utf8.count <= 100 &&
+        watchScope == watch && !watchScope.isEmpty && watchScope.utf8.count <= 100 &&
+        pairingBinding == pairing && pairing.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil &&
+        updatedAt > 0 && updatedAt <= now + 60_000 && progress.isValidScoreOnly()
     }
 }
 

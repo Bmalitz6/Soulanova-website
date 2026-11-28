@@ -568,11 +568,15 @@ struct SoulWalkWatchView: View {
         Group {
         if let scorecard = golf.licensedScorecardV2ForDisplay {
             GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status, onSoulWalk: { showingGolf = false })
-        } else if golf.scorecardV2Round.count == 18 {
-            GolfSyntheticScorecardV2WatchCard(snapshots: golf.scorecardV2Round, status: golf.scorecardV2Status,
+        } else if golf.syntheticScorecardRoundForDisplay.count == 18 {
+            GolfSyntheticScorecardV2WatchCard(snapshots: golf.syntheticScorecardRoundForDisplay, status: golf.scorecardV2Status,
                 progress: golf.syntheticScorecardProgress, onProgressChange: { golf.updateSyntheticScorecardProgress($0) },
                 onSoulWalk: { showingGolf = false })
-        } else if let scorecard = golf.scorecardV2 {
+        } else if golf.syntheticScoreOnlyAvailable {
+            GolfSyntheticScoreOnlyWatchCard(progress: golf.syntheticScorecardProgress,
+                status: golf.scorecardV2Status, onProgressChange: { golf.updateSyntheticScorecardProgress($0) },
+                onSoulWalk: { showingGolf = false })
+        } else if let scorecard = golf.syntheticScorecardForDisplay {
             GolfScorecardV2WatchCard(snapshot: scorecard, status: golf.scorecardV2Status, onSoulWalk: { showingGolf = false })
         } else if let hole = derivedGolf.hole,
            let memberScope = derivedGolf.memberScope,
@@ -1018,7 +1022,7 @@ struct GolfSyntheticScorecardV2WatchCard: View {
                         Spacer()
                         Button(selectedHole == 18 ? (finished ? "Round Complete" : "Finish") : "Next ›") { if selectedHole == 18 { finished = true; publishProgress() } else { selectHole(selectedHole + 1) } }.disabled(finished)
                     }.font(.system(size: 11, weight: .semibold)).buttonStyle(.bordered).tint(GolfSyntheticPalette.gold)
-                    Text(finished ? "Fictional round complete · \(strokes.count) holes · \(totalStrokes) strokes" : "\(strokes.count) holes scored · \(totalStrokes) strokes · \(penalties.values.reduce(0, +)) penalties · this watch session only").font(.system(size: 8)).foregroundStyle(.secondary)
+                    Text(finished ? "Fictional round complete · \(strokes.count) holes · \(totalStrokes) strokes" : "\(strokes.count) holes scored · \(totalStrokes) strokes · \(penalties.values.reduce(0, +)) penalties · scores kept on this Watch").font(.system(size: 8)).foregroundStyle(.secondary)
                     Text("Club guidance unavailable for fictional data. Use the verified Golf Bag on iPhone for real recommendations.").font(.system(size: 8)).multilineTextAlignment(.center).foregroundStyle(.secondary)
                     HStack(spacing: 3) {
                         ForEach(rows, id: \.messageId) { row in
@@ -1057,6 +1061,96 @@ struct GolfSyntheticScorecardV2WatchCard: View {
     }
     private func publishProgress(selectedHole: Int? = nil) {
         onProgressChange(GolfSyntheticScorecardProgress(selectedHole:selectedHole ?? self.selectedHole,strokes:strokes,putts:putts,penalties:penalties,finished:finished))
+    }
+    private func scoreControl(_ label: String, value: Int, minimum: Int = 0, change: @escaping (Int) -> Void) -> some View {
+        VStack(spacing: 2) {
+            Text(label).font(.system(size: 7, weight: .bold)).foregroundStyle(.secondary)
+            HStack(spacing: 5) {
+                Button { change(-1) } label: { Image(systemName: "minus").frame(width: 30, height: 36) }.disabled(value <= minimum)
+                Text(value == 0 ? "—" : "\(value)").font(.system(size: 20, weight: .semibold, design: .serif)).monospacedDigit().frame(minWidth: 20)
+                Button { change(1) } label: { Image(systemName: "plus").frame(width: 30, height: 36) }
+            }.buttonStyle(.bordered).tint(GolfSyntheticPalette.green)
+        }.frame(maxWidth: .infinity).padding(4).background(GolfSyntheticPalette.green.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// A permission-free score-only resume view. It intentionally presents no
+/// expired course name, par, yardage, geometry, or other course facts.
+struct GolfSyntheticScoreOnlyWatchCard: View {
+    let progress: GolfSyntheticScorecardProgress
+    let status: String
+    let onProgressChange: (GolfSyntheticScorecardProgress) -> Void
+    let onSoulWalk: () -> Void
+    @State private var selectedHole: Int
+    @State private var strokes: [Int: Int]
+    @State private var putts: [Int: Int]
+    @State private var penalties: [Int: Int]
+    @State private var finished: Bool
+
+    init(progress: GolfSyntheticScorecardProgress, status: String,
+         onProgressChange: @escaping (GolfSyntheticScorecardProgress) -> Void, onSoulWalk: @escaping () -> Void) {
+        self.progress = progress; self.status = status; self.onProgressChange = onProgressChange; self.onSoulWalk = onSoulWalk
+        _selectedHole = State(initialValue: progress.selectedHole); _strokes = State(initialValue: progress.strokes)
+        _putts = State(initialValue: progress.putts); _penalties = State(initialValue: progress.penalties)
+        _finished = State(initialValue: progress.finished)
+    }
+
+    private var totalStrokes: Int { strokes.values.reduce(0, +) }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 8) {
+                HStack {
+                    Text("SOULGOLF").font(.system(size: 11, weight: .bold)).tracking(0.7)
+                    Spacer()
+                    Button(action: onSoulWalk) { Image(systemName: "figure.walk").frame(width: 40, height: 40) }
+                        .buttonStyle(.plain).accessibilityLabel("Return to SoulWalk")
+                }
+                Text("Saved round scores").font(.system(size: 15, weight: .semibold, design: .serif))
+                Text("Course details expired · scores kept on this Watch")
+                    .font(.system(size: 9)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("HOLE").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                    Text(String(format: "%02d", selectedHole)).font(.system(size: 34, weight: .medium, design: .serif)).monospacedDigit()
+                    Text("/ 18").font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+                HStack(spacing: 10) {
+                    scoreControl("STROKES", value: strokes[selectedHole] ?? 0, minimum: 1) { adjust("strokes", change: $0) }
+                    scoreControl("PUTTS", value: putts[selectedHole] ?? 0) { adjust("putts", change: $0) }
+                }
+                scoreControl("PENALTIES", value: penalties[selectedHole] ?? 0) { adjust("penalties", change: $0) }
+                Text("\(strokes.count) holes scored · \(totalStrokes) strokes")
+                    .font(.system(size: 9)).foregroundStyle(.secondary)
+                HStack {
+                    Button("‹ Previous") { select(max(1, selectedHole - 1)) }.disabled(selectedHole <= 1)
+                    Spacer()
+                    Button(selectedHole == 18 ? (finished ? "Round Complete" : "Finish") : "Next ›") {
+                        if selectedHole == 18 { finished = true; publish() } else { select(selectedHole + 1) }
+                    }.disabled(finished)
+                }.font(.system(size: 11, weight: .semibold)).buttonStyle(.bordered).tint(GolfSyntheticPalette.gold)
+                Text(status).font(.system(size: 8)).foregroundStyle(.secondary).lineLimit(2)
+            }.padding(.horizontal, 8).padding(.bottom, 6)
+        }.background(Color.black).foregroundStyle(GolfSyntheticPalette.ivory)
+            .onChange(of: progress) { _, value in
+                if selectedHole != value.selectedHole { selectedHole = value.selectedHole }
+                if strokes != value.strokes { strokes = value.strokes }
+                if putts != value.putts { putts = value.putts }
+                if penalties != value.penalties { penalties = value.penalties }
+                if finished != value.finished { finished = value.finished }
+            }
+    }
+
+    private func select(_ hole: Int) { selectedHole = hole; publish(selectedHole: hole) }
+    private func adjust(_ field: String, change: Int) {
+        switch field {
+        case "strokes": strokes[selectedHole] = max(1, (strokes[selectedHole] ?? 0) + change)
+        case "putts": putts[selectedHole] = max(0, (putts[selectedHole] ?? 0) + change)
+        default: penalties[selectedHole] = max(0, (penalties[selectedHole] ?? 0) + change)
+        }
+        publish()
+    }
+    private func publish(selectedHole: Int? = nil) {
+        onProgressChange(GolfSyntheticScorecardProgress(selectedHole: selectedHole ?? self.selectedHole,
+            strokes: strokes, putts: putts, penalties: penalties, finished: finished))
     }
     private func scoreControl(_ label: String, value: Int, minimum: Int = 0, change: @escaping (Int) -> Void) -> some View {
         VStack(spacing: 2) {

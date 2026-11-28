@@ -17,6 +17,25 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var scorecardV2: GolfScorecardV2Snapshot?
     @Published private(set) var scorecardV2Round: [GolfScorecardV2Snapshot] = []
     @Published private(set) var syntheticScorecardProgress = GolfSyntheticScorecardProgress()
+    @Published private(set) var syntheticScoreOnlyAvailable = false
+    var syntheticScorecardRoundForDisplay: [GolfScorecardV2Snapshot] {
+        guard !scorecardV2Round.isEmpty else { return [] }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        guard scorecardV2Round.allSatisfy({ min($0.permissionExpiresAt, $0.sourceExpiresAt) > now }) else {
+            clearScorecardV2("Synthetic permission expired; course details were cleared and scores were kept.", preserveSyntheticProgress: true)
+            return []
+        }
+        return scorecardV2Round
+    }
+    var syntheticScorecardForDisplay: GolfScorecardV2Snapshot? {
+        guard let value = scorecardV2 else { return nil }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        guard min(value.permissionExpiresAt, value.sourceExpiresAt) > now else {
+            clearScorecardV2("Synthetic permission expired; course details were cleared and scores were kept.", preserveSyntheticProgress: true)
+            return nil
+        }
+        return value
+    }
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
     @Published private(set) var licensedScorecardV2Status = "No signed Stony Ford round packet has been received from iPhone."
@@ -59,15 +78,19 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private var scorecardV2Seen = Set<String>()
     private struct SyntheticContinuityRecord: Codable {
         let schema: Int
+        let roundID: String?
         let memberId, phoneScope, watchScope, pairingBinding: String
         let snapshots: [GolfScorecardV2Snapshot]
         let progress: GolfSyntheticScorecardProgress
+        let progressUpdatedAt: Int64?
         let sequence: Int
         let seen: [String]
         let expiresAt: Int64
     }
     private var syntheticScorecardVault: SoulGolfWatchVault?
     private let syntheticScorecardVaultID = SoulGolfWatchVault.subject(["soulgolf.synthetic-scorecard-continuity.v1"])
+    private let syntheticScoreProgressVaultID = SoulGolfWatchVault.subject(["soulgolf.synthetic-score-progress.v1"])
+    private var syntheticScoreProgressRecord: GolfSyntheticScoreProgressRecord?
     private var licensedScorecardV2Expiry: Task<Void, Never>?
     private var licensedScorecardV2Sequence: Int64 = 0
     private var licensedScorecardV2Seen = Set<String>()
@@ -93,61 +116,152 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     }
 
     private func persistSyntheticScorecard() {
+        let progressUpdatedAt = Int64(Date().timeIntervalSince1970 * 1000)
         guard !scorecardV2Round.isEmpty, let first = scorecardV2Round.first,
+              let roundID = GolfSyntheticScoreProgressRecord.roundID(for: first.messageId),
               let expiresAt = scorecardV2Round.map({ min($0.permissionExpiresAt, $0.sourceExpiresAt) }).min(),
               let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String, owner == first.memberId,
-              let bytes = try? JSONEncoder().encode(SyntheticContinuityRecord(schema: 1, memberId: first.memberId,
+              let bytes = try? JSONEncoder().encode(SyntheticContinuityRecord(schema: 1, roundID: roundID, memberId: first.memberId,
                 phoneScope: first.phoneInstallationScope, watchScope: first.watchInstallationScope, pairingBinding: first.pairingBindingSHA256,
-                snapshots: scorecardV2Round, progress: syntheticScorecardProgress, sequence: scorecardV2Sequence,
+                snapshots: scorecardV2Round, progress: syntheticScorecardProgress, progressUpdatedAt: progressUpdatedAt, sequence: scorecardV2Sequence,
                 seen: Array(scorecardV2Seen).sorted().suffix(64).map { $0 }, expiresAt: expiresAt)),
               let vault = try? syntheticVault() else { return }
+        persistSyntheticScoreOnlyProgress(member: first.memberId, phone: first.phoneInstallationScope,
+            watch: first.watchInstallationScope, pairing: first.pairingBindingSHA256, roundID: roundID, updatedAt: progressUpdatedAt)
         do { try vault.put(bytes, id: syntheticScorecardVaultID) }
         catch { syncLogger.error("synthetic scorecard continuity save failed") }
     }
 
+    private func persistSyntheticScoreOnlyProgress(member: String, phone: String, watch: String, pairing: String,
+                                                   roundID: String? = nil, updatedAt: Int64? = nil) {
+        guard syntheticScorecardProgress.isValidScoreOnly(),
+              let roundID = roundID ?? scorecardV2Round.first.flatMap({ GolfSyntheticScoreProgressRecord.roundID(for: $0.messageId) }) ?? syntheticScoreProgressRecord?.roundID,
+              let vault = try? syntheticVault() else { return }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let persistedAt = updatedAt ?? now
+        let record = GolfSyntheticScoreProgressRecord(schema: 1, roundID: roundID,
+            memberID: member, phoneScope: phone, watchScope: watch, pairingBinding: pairing,
+            progress: syntheticScorecardProgress, updatedAt: persistedAt)
+        guard record.isValid(owner: member, watch: watch, pairing: pairing, now: now),
+              let bytes = try? JSONEncoder().encode(record) else { return }
+        do {
+            try vault.put(bytes, id: syntheticScoreProgressVaultID)
+            syntheticScoreProgressRecord = record
+            syntheticScoreOnlyAvailable = scorecardV2Round.isEmpty
+        } catch { syncLogger.error("synthetic score progress save failed") }
+    }
+
+    private func restoreSyntheticScoreOnlyProgress(owner: String, watch: String, pairing: String, now: Int64) {
+        guard let vault = try? syntheticVault() else { return }
+        let stored: Data?
+        do { stored = try vault.get(syntheticScoreProgressVaultID) } catch { return }
+        guard let bytes = stored else { return }
+        guard bytes.count <= 32_768,
+              let record = try? JSONDecoder().decode(GolfSyntheticScoreProgressRecord.self, from: bytes),
+              record.isValid(owner: owner, watch: watch, pairing: pairing, now: now) else {
+            try? vault.remove(syntheticScoreProgressVaultID)
+            syntheticScoreProgressRecord = nil
+            syntheticScoreOnlyAvailable = false
+            return
+        }
+        syntheticScoreProgressRecord = record
+        syntheticScorecardProgress = record.progress
+        syntheticScoreOnlyAvailable = true
+    }
+
     private func restoreSyntheticScorecard() {
         guard let vault = try? syntheticVault() else { return }
+        guard let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+              let watch = SoulGolfWatchInstallation.existingScope(),
+              let pairing = SoulGolfWatchInstallation.pairingBindingSHA256(watchInstallationScope: watch) else {
+            return
+        }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        // Restore the score-only journal even when expiry already removed the
+        // separate course snapshot record in the previous process.
+        restoreSyntheticScoreOnlyProgress(owner: owner, watch: watch, pairing: pairing, now: now)
         let stored: Data?
         do { stored = try vault.get(syntheticScorecardVaultID) } catch { return }
         guard let bytes = stored, bytes.count <= 1_500_000 else { return }
         guard let record = try? JSONDecoder().decode(SyntheticContinuityRecord.self, from: bytes) else {
             try? vault.remove(syntheticScorecardVaultID); return
         }
-        guard let owner = Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
-              let watch = SoulGolfWatchInstallation.existingScope(),
-              let pairing = SoulGolfWatchInstallation.pairingBindingSHA256(watchInstallationScope: watch) else {
-            try? vault.remove(syntheticScorecardVaultID); return
-        }
-        let now = Int64(Date().timeIntervalSince1970 * 1000)
         let rows = record.snapshots.sorted { $0.holeNumber < $1.holeNumber }
-        guard record.schema == 1, record.memberId == owner, record.watchScope == watch, record.pairingBinding == pairing,
-              record.phoneScope == rows.first?.phoneInstallationScope,
-              record.expiresAt > now, record.expiresAt == rows.map({ min($0.permissionExpiresAt, $0.sourceExpiresAt) }).min(),
+        let roundID = rows.first.flatMap({ GolfSyntheticScoreProgressRecord.roundID(for: $0.messageId) })
+        let identityValid = record.schema == 1 && record.memberId == owner && record.watchScope == watch && record.pairingBinding == pairing &&
+            record.phoneScope == rows.first?.phoneInstallationScope && record.progress.isValidScoreOnly() &&
+            roundID != nil && (record.roundID == nil || record.roundID == roundID)
+        guard identityValid else {
+            try? vault.remove(syntheticScorecardVaultID)
+            try? vault.remove(syntheticScoreProgressVaultID)
+            syntheticScoreProgressRecord = nil
+            syntheticScoreOnlyAvailable = false
+            return
+        }
+        guard let roundID else { return }
+        let progressToRestore: GolfSyntheticScorecardProgress
+        if let scoreOnlyRecord = syntheticScoreProgressRecord, scoreOnlyRecord.roundID == roundID,
+           scoreOnlyRecord.updatedAt >= (record.progressUpdatedAt ?? 0) {
+            progressToRestore = scoreOnlyRecord.progress
+        } else {
+            progressToRestore = record.progress
+            syntheticScorecardProgress = progressToRestore
+            persistSyntheticScoreOnlyProgress(member: record.memberId, phone: record.phoneScope,
+                watch: record.watchScope, pairing: record.pairingBinding, roundID: roundID,
+                updatedAt: record.progressUpdatedAt ?? now)
+        }
+        guard record.expiresAt > now else {
+            // Migrate scores from Build 62's combined record before removing
+            // its expired course snapshots. Scores have no course facts or
+            // permission and remain bound to the same member and Watch.
+            syntheticScorecardProgress = progressToRestore
+            persistSyntheticScoreOnlyProgress(member: record.memberId, phone: record.phoneScope,
+                watch: record.watchScope, pairing: record.pairingBinding, roundID: roundID)
+            try? vault.remove(syntheticScorecardVaultID)
+            scorecardV2 = nil; scorecardV2Round = []
+            scorecardV2Status = "Course authorization expired; saved score progress remains on this Watch."
+            return
+        }
+        guard record.expiresAt == rows.map({ min($0.permissionExpiresAt, $0.sourceExpiresAt) }).min(),
               record.sequence >= (rows.map(\.sequence).max() ?? Int.max),
-              record.progress.isValid(for: rows, now: now, member: owner, watch: watch, pairing: pairing),
+              progressToRestore.isValid(for: rows, now: now, member: owner, watch: watch, pairing: pairing),
               Set(record.seen).count == record.seen.count, record.seen.count <= 64,
               rows.allSatisfy({ record.seen.contains($0.messageId) }) else {
             try? vault.remove(syntheticScorecardVaultID)
+            scorecardV2Status = "Course details could not be restored; saved score progress remains on this Watch."
             return
         }
         scorecardV2Round = rows; scorecardV2 = rows.last; scorecardV2Sequence = record.sequence
-        scorecardV2Seen = Set(record.seen); syntheticScorecardProgress = record.progress
+        scorecardV2Seen = Set(record.seen); syntheticScorecardProgress = progressToRestore
+        syntheticScoreOnlyAvailable = false
         scorecardV2Status = "Synthetic test scorecard restored · fictional data only."
         scorecardV2Expiry?.cancel()
         scorecardV2Expiry = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(max(0, Double(record.expiresAt - Int64(Date().timeIntervalSince1970 * 1000))) * 1_000_000))
             guard !Task.isCancelled, let self, self.scorecardV2Round.last?.messageId == rows.last?.messageId else { return }
-            self.clearScorecardV2("Synthetic permission expired; course details were cleared.")
+            self.clearScorecardV2("Synthetic permission expired; course details were cleared and scores were kept.", preserveSyntheticProgress: true)
         }
     }
 
     func updateSyntheticScorecardProgress(_ progress: GolfSyntheticScorecardProgress) {
         let now = Int64(Date().timeIntervalSince1970 * 1000)
-        guard let first = scorecardV2Round.first,
-              progress.isValid(for: scorecardV2Round, now: now, member: first.memberId, watch: first.watchInstallationScope,
-                               pairing: first.pairingBindingSHA256) else { return }
+        guard progress.isValidScoreOnly() else { return }
+        if let first = scorecardV2Round.first {
+            let expiry = scorecardV2Round.map { min($0.permissionExpiresAt, $0.sourceExpiresAt) }.min() ?? 0
+            if expiry <= now {
+                clearScorecardV2("Synthetic permission expired; course details were cleared and scores were kept.", preserveSyntheticProgress: true)
+            } else {
+                guard progress.isValid(for: scorecardV2Round, now: now, member: first.memberId,
+                    watch: first.watchInstallationScope, pairing: first.pairingBindingSHA256) else { return }
+                syntheticScorecardProgress = progress
+                persistSyntheticScorecard()
+                return
+            }
+        }
+        guard syntheticScoreOnlyAvailable, let record = syntheticScoreProgressRecord else { return }
         syntheticScorecardProgress = progress
-        persistSyntheticScorecard()
+        persistSyntheticScoreOnlyProgress(member: record.memberID, phone: record.phoneScope,
+            watch: record.watchScope, pairing: record.pairingBinding, roundID: record.roundID)
     }
 
     private func positiveRevision(_ raw: Any?) -> Int64? {
@@ -164,10 +278,25 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return number.int64Value
     }
 
-    private func clearScorecardV2(_ status: String) {
+    private func clearScorecardV2(_ status: String, preserveSyntheticProgress: Bool = false) {
+        let priorRound = scorecardV2Round
         scorecardV2Expiry?.cancel(); scorecardV2Expiry = nil
         scorecardV2 = nil; scorecardV2Round = []; scorecardV2Status = status
-        syntheticScorecardProgress = GolfSyntheticScorecardProgress()
+        if preserveSyntheticProgress, let record = syntheticScoreProgressRecord ?? priorRound.first.flatMap({ row -> GolfSyntheticScoreProgressRecord? in
+            guard let roundID = GolfSyntheticScoreProgressRecord.roundID(for: row.messageId) else { return nil }
+            return GolfSyntheticScoreProgressRecord(schema: 1, roundID: roundID,
+                memberID: row.memberId, phoneScope: row.phoneInstallationScope, watchScope: row.watchInstallationScope,
+                pairingBinding: row.pairingBindingSHA256, progress: syntheticScorecardProgress,
+                updatedAt: Int64(Date().timeIntervalSince1970 * 1000))
+        }) {
+            persistSyntheticScoreOnlyProgress(member: record.memberID, phone: record.phoneScope,
+                watch: record.watchScope, pairing: record.pairingBinding, roundID: record.roundID)
+        } else if !preserveSyntheticProgress {
+            syntheticScorecardProgress = GolfSyntheticScorecardProgress()
+            syntheticScoreOnlyAvailable = false
+            syntheticScoreProgressRecord = nil
+            if let vault = try? syntheticVault() { try? vault.remove(syntheticScoreProgressVaultID) }
+        }
         if let vault = try? syntheticVault() { try? vault.remove(syntheticScorecardVaultID) }
     }
 
@@ -461,14 +590,14 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               Int64(Date().timeIntervalSince1970 * 1000) >= pairing.issuedAt,
               Int64(Date().timeIntervalSince1970 * 1000) - pairing.issuedAt <= 120_000,
               let pairingBinding = SoulGolfWatchInstallation.pairingBindingSHA256() else {
-            clearScorecardV2("Watch authorization unavailable; no course details are displayed.")
+            clearScorecardV2("Watch authorization unavailable; saved score progress remains on this Watch.", preserveSyntheticProgress: true)
             return ["accepted": false, "reason": "watch-authorization-unavailable"]
         }
         guard message["type"] as? String == "soulgolf.watch.scorecard.v2",
               message["schemaVersion"] as? Int == 2,
               message["sourceClass"] as? String == "SYNTHETIC_FIXTURE",
               let action = message["action"] as? String else {
-            clearScorecardV2("Authorization unavailable; course details were cleared.")
+            clearScorecardV2("Authorization unavailable; course details were cleared and score progress was kept.", preserveSyntheticProgress: true)
             return ["accepted": false, "reason": "invalid-scorecard-v2"]
         }
         if action == "clear" {
@@ -481,7 +610,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
                   recipient["memberId"] as? String == scorecardV2?.memberId,
                   let reason = message["reason"] as? String,
                   ["account-changed", "course-changed", "authorization-invalid"].contains(reason) else {
-                clearScorecardV2("Authorization unavailable; previous course details were cleared.")
+                clearScorecardV2("Authorization unavailable; course details were cleared and score progress was kept.", preserveSyntheticProgress: true)
                 return ["accepted": false, "reason": "scorecard-v2-clear-rejected"]
             }
             scorecardV2Sequence = seq
@@ -491,12 +620,24 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         guard action == "upsert",
               let value = GolfScorecardV2Snapshot.decode(message, now: Int64(Date().timeIntervalSince1970 * 1000), after: scorecardV2Sequence,
                   seen: scorecardV2Seen, expectedWatchScope: watchScope, expectedPairingBindingSHA256: pairingBinding) else {
-            clearScorecardV2("Authorization unavailable or expired; course details were cleared.")
+            clearScorecardV2("Authorization unavailable or expired; course details were cleared and score progress was kept.", preserveSyntheticProgress: true)
             return ["accepted": false, "reason": "scorecard-v2-authorization-unavailable"]
         }
         if let active = scorecardV2, active.memberId != value.memberId {
             clearScorecardV2("Member changed; old course details were cleared.")
             return ["accepted": false, "reason": "member-changed-clear-required"]
+        }
+        guard let incomingRoundID = GolfSyntheticScoreProgressRecord.roundID(for: value.messageId) else {
+            return ["accepted": false, "reason": "synthetic-round-identity-invalid"]
+        }
+        if let progressRecord = syntheticScoreProgressRecord,
+           (progressRecord.memberID != value.memberId || progressRecord.phoneScope != value.phoneInstallationScope ||
+            progressRecord.watchScope != value.watchInstallationScope || progressRecord.pairingBinding != value.pairingBindingSHA256) {
+            clearScorecardV2("Synthetic round identity changed; prior score progress was cleared.")
+            return ["accepted": false, "reason": "synthetic-round-identity-changed"]
+        }
+        if let progressRecord = syntheticScoreProgressRecord, progressRecord.roundID != incomingRoundID {
+            clearScorecardV2("A new synthetic round started; prior round scores were kept separate.")
         }
         // Accumulate only a contiguous synthetic fixture sequence for one course/tee.
         // It remains volatile and is replaced when selection, identity, or order changes.
@@ -506,7 +647,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         scorecardV2Seen.insert(value.messageId)
         if scorecardV2Seen.count > 64, let first = scorecardV2Seen.first { scorecardV2Seen.remove(first) }
         scorecardV2Status = "Synthetic test data only; licensed course authorization is unavailable."
-        if !syntheticScorecardProgress.isValid(for: scorecardV2Round, now: Int64(Date().timeIntervalSince1970 * 1000), member: value.memberId,
+        if scorecardV2Round.count == 18 && !syntheticScorecardProgress.isValid(for: scorecardV2Round,
+            now: Int64(Date().timeIntervalSince1970 * 1000), member: value.memberId,
             watch: value.watchInstallationScope, pairing: value.pairingBindingSHA256) {
             syntheticScorecardProgress = GolfSyntheticScorecardProgress()
         }
@@ -514,7 +656,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         scorecardV2Expiry = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(max(0, Double(expiry - Int64(Date().timeIntervalSince1970 * 1000))) * 1_000_000))
             guard !Task.isCancelled, let self, self.scorecardV2?.messageId == value.messageId else { return }
-            self.clearScorecardV2("Synthetic permission expired; course details were cleared.")
+            self.clearScorecardV2("Synthetic permission expired; course details were cleared and scores were kept.", preserveSyntheticProgress: true)
         }
         persistSyntheticScorecard()
         return ["accepted": true, "sourceClass": "SYNTHETIC_FIXTURE", "sequence": value.sequence]
