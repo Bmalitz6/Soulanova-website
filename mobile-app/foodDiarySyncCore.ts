@@ -46,6 +46,32 @@ export function parseLocalDiaryEntries(raw: string | null): LocalDiarySyncEntry[
   return parsed as LocalDiarySyncEntry[];
 }
 
+/** Verify the fields needed to recover a reviewed photo meal before leaving review. */
+export function reviewedDiaryEntriesReadBack(expected: readonly LocalDiarySyncEntry[], actual: readonly LocalDiarySyncEntry[]): boolean {
+  const byId = new Map(actual.map(entry => [entry.id, entry]));
+  const keys: readonly (keyof LocalDiarySyncEntry)[] = [
+    'id','name','day','meal','portion','quantity','calories','protein','carbs','fat','fiber',
+    'nutritionStatus','source','sourceAttribution','providerRecordId','nutritionSource','nutritionBasis',
+    'nutritionDataType','nutritionRecordName','nutritionBasisValues',
+  ];
+  return expected.length > 0 && expected.every(entry => {
+    const saved = byId.get(entry.id);
+    return Boolean(saved && keys.every(key => JSON.stringify(saved[key] ?? null) === JSON.stringify(entry[key] ?? null)));
+  });
+}
+
+export async function persistReviewedDiaryEntriesWithReadback(
+  storage: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> },
+  key: string,
+  entries: readonly LocalDiarySyncEntry[],
+  expected: readonly LocalDiarySyncEntry[],
+): Promise<LocalDiarySyncEntry[]> {
+  await storage.setItem(key, JSON.stringify(entries));
+  const readBack = parseLocalDiaryEntries(await storage.getItem(key));
+  if (!reviewedDiaryEntriesReadBack(expected, readBack)) throw new Error('Saved diary readback did not match the reviewed entries.');
+  return readBack;
+}
+
 const MEAL_TO_DB: Record<string, string> = { Breakfast: 'breakfast', Lunch: 'lunch', Dinner: 'dinner', Snack: 'snack', Snacks: 'snack' };
 const DB_TO_MEAL: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack' };
 const finite = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;

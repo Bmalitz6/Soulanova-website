@@ -17,7 +17,7 @@ export type MealRecognitionInput = {
 
 export type MealNutritionProvenance = {
   status: 'usda_matched' | 'unavailable';
-  recordMatch?: 'unique_category_label' | null;
+  recordMatch?: 'unique_category_label' | 'member_selected_search' | null;
   portionStatus?: 'visual_estimate' | null;
   reviewRequired?: true;
   source: 'USDA FoodData Central' | null;
@@ -212,6 +212,44 @@ export function mealRecognitionFailureCategory(status: unknown, transportName?: 
 
 export type MealReview = { id: string; estimate: MealEstimate; name: string; grams: number; identityEdited?: boolean };
 
+/**
+ * Convert only the USDA record the member explicitly chose into meal-review
+ * provenance. Search results are suggestions; this function never chooses a
+ * candidate by name or ranking. Branded records are excluded because the food
+ * label and portion cannot be safely equated to the visual identification.
+ */
+export function memberSelectedUsdaNutrition(candidate: unknown, portionGrams: number): MealNutritionProvenance | null {
+  if (!isObject(candidate) || candidate.provider !== 'USDA FoodData Central' ||
+      !Number.isFinite(portionGrams) || portionGrams < 1 || portionGrams > 2000) return null;
+  const foodId = candidate.providerRecordId;
+  const recordName = typeof candidate.name === 'string' ? candidate.name.trim() : '';
+  const dataType = candidate.fdcDataType;
+  if (typeof foodId !== 'string' || !/^\d+$/.test(foodId) || !recordName ||
+      !['Foundation', 'SR Legacy', 'Survey (FNDDS)'].includes(String(dataType))) return null;
+  const per100g = candidate.per100g;
+  if (!isObject(per100g)) return null;
+  const values = {
+    caloriesKcal: per100g.caloriesKcal,
+    proteinG: per100g.proteinG,
+    carbohydratesG: per100g.carbohydratesG,
+    fatG: per100g.fatG,
+    fiberG: per100g.fiberG,
+  };
+  if (nutrientKeys.some(key => !boundedNullableNumber(values[key]))) return null;
+  if (Object.values(values).every(value => value === null)) return null;
+  return {
+    status: 'usda_matched', recordMatch: 'member_selected_search', portionStatus: 'visual_estimate', reviewRequired: true,
+    source: 'USDA FoodData Central', foodId, recordName,
+    dataType: dataType as MealNutritionProvenance['dataType'], basis: 'per_100g',
+    estimatedPortionGrams: Math.round(portionGrams), nutrientsPer100g: values as Record<typeof nutrientKeys[number], number | null>,
+  };
+}
+
+export function applyMemberSelectedUsdaMatch(estimate: MealEstimate, candidate: unknown, portionGrams: number): MealEstimate | null {
+  const nutrition = memberSelectedUsdaNutrition(candidate, portionGrams);
+  return nutrition ? { ...estimate, nutrition } : null;
+}
+
 export function scaleMealEstimate(estimate: MealEstimate, grams: number) {
   if (!Number.isFinite(grams) || grams < 1 || grams > 2000) throw new Error('Enter a portion from 1 to 2,000 grams.');
   const scale = (value: number | null) => value === null ? null : round(value * grams / 100);
@@ -241,8 +279,9 @@ export function confirmedMealReviewsToDiaryEntries(rows: readonly MealReview[], 
     const matched = !corrected && row.estimate.nutrition.status === 'usda_matched';
     const scaled = matched ? scaleMealEstimate(row.estimate, row.grams) : null;
     const nutritionAvailable = Boolean(scaled && Object.values(scaled).some(value => value !== null));
+    const matchDescription = row.estimate.nutrition.recordMatch === 'member_selected_search' ? 'member-selected USDA search record' : 'USDA FoodData Central record';
     const provenance = matched && nutritionAvailable
-      ? `USDA FoodData Central record ${row.estimate.nutrition.foodId} (${row.estimate.nutrition.recordName}; ${row.estimate.nutrition.dataType}; values per 100 g) scaled to member-reviewed visual portion ${Math.round(row.grams)} g. AI identification confidence: ${row.estimate.confidence}.${row.estimate.uncertainty ? ` ${row.estimate.uncertainty}` : ''}`
+      ? `${matchDescription} ${row.estimate.nutrition.foodId} (${row.estimate.nutrition.recordName}; ${row.estimate.nutrition.dataType}; values per 100 g) scaled to member-reviewed visual portion ${Math.round(row.grams)} g. AI identification confidence: ${row.estimate.confidence}.${row.estimate.uncertainty ? ` ${row.estimate.uncertainty}` : ''}`
       : corrected
         ? `Member corrected AI photo label (original estimate: ${row.estimate.name}); USDA association and nutrients cleared because they may describe a different food. Nutrition is unavailable until entered or matched to a verified source.`
         : `AI visual estimate, ${row.estimate.confidence} confidence; member-confirmed approximate ${Math.round(row.grams)} g portion. USDA nutrition unavailable for this food; no nutrients were inferred.${row.estimate.uncertainty ? ` ${row.estimate.uncertainty}` : ''}`;

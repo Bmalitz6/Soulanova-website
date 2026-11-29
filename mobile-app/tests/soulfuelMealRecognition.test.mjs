@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
-import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry } from '../foodDiarySyncCore.ts';
+import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 
 const image = Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.from(Array.from({length:125},(_,i)=>i%251))]).toString('base64');
 const input = (overrides={}) => ({ requestId:'11111111-1111-4111-8111-111111111111', imageMimeType:'image/jpeg', imageBase64:image, processingConsent:true, ...overrides });
@@ -120,6 +120,51 @@ test('portion edits scale only USDA per-100-gram values and unknown nutrients re
   assert.deepEqual(scaleMealEstimate(unavailable,200),{calories:null,protein:null,carbs:null,fat:null,fiber:null});
 });
 
+test('recognized common foods require an explicit eligible USDA record selection before nutrition is attached',()=>{
+  const noNutrition=validateMealRecognitionResponse(estimated([row({calories:null,protein:null,carbs:null,fat:null,fiber:null,nutrition:unavailableNutrition})])).foods[0];
+  const chicken={provider:'USDA FoodData Central',providerRecordId:'171077',name:'Chicken, broilers or fryers, breast, meat only, cooked, roasted',fdcDataType:'SR Legacy',per100g:{caloriesKcal:165,proteinG:31,carbohydratesG:0,fatG:3.6,fiberG:null}};
+  const cucumber={...chicken,providerRecordId:'168409',name:'Cucumber, with peel, raw',fdcDataType:'Foundation',per100g:{caloriesKcal:15,proteinG:.65,carbohydratesG:3.63,fatG:.11,fiberG:.5}};
+  const candidates=[chicken,cucumber].map(candidate=>memberSelectedUsdaNutrition(candidate,240));
+  assert.equal(candidates[0].foodId,'171077'); assert.equal(candidates[1].foodId,'168409');
+  assert.equal(noNutrition.nutrition.status,'unavailable');
+  const selected=applyMemberSelectedUsdaMatch(noNutrition,chicken,240);
+  assert.equal(selected.nutrition.recordMatch,'member_selected_search');
+  assert.deepEqual(scaleMealEstimate(selected,240),{calories:396,protein:74.4,carbs:0,fat:8.6,fiber:null});
+  assert.equal(noNutrition.nutrition.status,'unavailable','search candidates must not mutate the recognized estimate');
+  assert.equal(memberSelectedUsdaNutrition({...chicken,provider:'Open Food Facts'},240),null);
+  assert.equal(memberSelectedUsdaNutrition({...chicken,fdcDataType:'Branded'},240),null);
+  assert.equal(memberSelectedUsdaNutrition({...chicken,providerRecordId:'fdc:171077'},240),null);
+  assert.equal(memberSelectedUsdaNutrition({...chicken,per100g:{caloriesKcal:null,proteinG:null,carbohydratesG:null,fatG:null,fiberG:null}},240),null);
+  assert.equal(memberSelectedUsdaNutrition({...chicken,per100g:{...chicken.per100g,proteinG:NaN}},240),null);
+});
+
+test('member-selected USDA nutrition is portion-scaled and saved with truthful provenance for local and account round trips',async()=>{
+  const noNutrition=validateMealRecognitionResponse(estimated([row({name:'Grilled chicken breast',calories:null,protein:null,carbs:null,fat:null,fiber:null,nutrition:unavailableNutrition})])).foods[0];
+  const candidate={provider:'USDA FoodData Central',providerRecordId:'171077',name:'Chicken, broilers or fryers, breast, meat only, cooked, roasted',fdcDataType:'SR Legacy',per100g:{caloriesKcal:165,proteinG:31,carbohydratesG:0,fatG:3.6,fiberG:null}};
+  const selected=applyMemberSelectedUsdaMatch(noNutrition,candidate,240);
+  const reviewed={...selected,name:'Grilled chicken breast'};
+  const [entry]=confirmedMealReviewsToDiaryEntries([{id:'photo-chicken',estimate:reviewed,name:'Grilled chicken breast',grams:240}],'11111111-1111-4111-8111-111111111111','2026-11-28','Lunch');
+  assert.equal(entry.nutritionStatus,'member-confirmed-estimate');
+  assert.equal(entry.calories,396); assert.equal(entry.protein,74.4); assert.equal(entry.carbs,0); assert.equal(entry.fat,8.6); assert.equal(entry.fiber,null);
+  assert.equal(entry.providerRecordId,'171077'); assert.equal(entry.nutritionRecordName,candidate.name);
+  assert.match(entry.sourceAttribution,/member-selected USDA search record 171077/);
+  const localStorage=new Map();
+  const storage={async getItem(key){return localStorage.get(key)??null},async setItem(key,value){localStorage.set(key,value)}};
+  const localReadBack=await persistReviewedDiaryEntriesWithReadback(storage,'member-food-diary',[entry],[entry]);
+  assert.equal(reviewedDiaryEntriesReadBack([entry],localReadBack),true);
+  assert.equal(reviewedDiaryEntriesReadBack([entry],[{...localReadBack[0],protein:77}]),false);
+  const failingStorage={...storage,async getItem(key){const value=JSON.parse(localStorage.get(key));value[0].calories=1;return JSON.stringify(value)}};
+  await assert.rejects(()=>persistReviewedDiaryEntriesWithReadback(failingStorage,'member-food-diary',[entry],[entry]),/readback/);
+  const payload=makeRemoteDiaryPayload(entry);
+  assert.equal(payload.p_nutrients.nutrition_status,'member-confirmed-estimate');
+  assert.equal(payload.p_nutrients.calories,396); assert.equal(payload.p_nutrients.fiber,null);
+  assert.equal(payload.p_nutrients.provider_record_id,'171077');
+  const restored=normalizeRemoteDiaryEntry({id:entry.id,consumed_at:'2026-11-28T12:00:00.000Z',meal_type:'lunch',food_name:entry.name,quantity:240,serving_description:'240 g',nutrients:payload.p_nutrients,source:'custom',barcode:null});
+  assert.equal(restored.syncStatus,'synced'); assert.equal(restored.nutritionStatus,'member-confirmed-estimate');
+  assert.equal(restored.calories,396); assert.equal(restored.protein,74.4); assert.equal(restored.fiber,null); assert.equal(restored.providerRecordId,'171077');
+  assert.match(restored.sourceAttribution,/member-selected USDA search record/);
+});
+
 test('confirmed diary entry preserves USDA record provenance and account-scoped sync round-trips it',()=>{
   const estimate=result().foods[0];
   const [entry]=confirmedMealReviewsToDiaryEntries([{id:'food-1',estimate,name:'Cooked rice',grams:158}],'11111111-1111-4111-8111-111111111111','2026-11-23','Dinner');
@@ -195,7 +240,11 @@ test('photo client enforces the explicit owner-field Development opt-in and pres
   assert.match(screen,/Review and confirm meal/);
   assert.match(screen,/setMealRecognitionStatus\(null\)/);
   assert.match(screen,/I understand portions and nutrients are estimates and API abuse-monitoring may retain the image up to 30 days by default/);
-  assert.match(screen,/USDA ID \$\{provenance\.foodId\}/);
+  assert.match(screen,/member-reviewed match/);
+  assert.match(screen,/Search uses the existing authenticated USDA food search/);
+  assert.match(screen,/No result is selected automatically/);
+  assert.match(screen,/searchMealUsdaMatches/);
+  assert.match(screen,/applyMemberSelectedUsdaMatch/);
   assert.match(screen,/per 100 g/);
   assert.match(screen,/identityEdited/);
   assert.doesNotMatch(screen,/DEVELOPMENT MOCK|Load synthetic candidates|runDevelopmentPhotoMock/);
