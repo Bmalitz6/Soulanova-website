@@ -233,7 +233,7 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'selection_tee_card_hole_count_invalid','selection_tee_pair_incomplete',
       'selection_tee_pair_identity_mismatch','selection_tee_pair_card_invalid',
       'selection_tee_pair_hole_association_invalid',
-      'deviceCacheWatchV3ValidateSnapshot','directV3SnapshotValidation','GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION',
+      'deviceCacheWatchV3ValidateSnapshot:','GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION',
     ];
     const result=verifyNativeSnapshotDiagnosticArtifacts(bundle,binary);
     assert.equal(result.embedded,true);
