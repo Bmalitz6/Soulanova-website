@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 
@@ -163,6 +163,18 @@ test('member-selected USDA nutrition is portion-scaled and saved with truthful p
   assert.equal(restored.syncStatus,'synced'); assert.equal(restored.nutritionStatus,'member-confirmed-estimate');
   assert.equal(restored.calories,396); assert.equal(restored.protein,74.4); assert.equal(restored.fiber,null); assert.equal(restored.providerRecordId,'171077');
   assert.match(restored.sourceAttribution,/member-selected USDA search record/);
+});
+
+test('already-saved incomplete photo foods can be matched without another image request or changing their diary identity',()=>{
+  const saved={id:'existing-photo-entry',name:'Grilled chicken breast',day:'2026-11-28',meal:'Lunch',portion:'240 g',quantity:240,calories:null,protein:null,carbs:null,fat:null,fiber:null,source:'AI photo estimate',nutritionStatus:'incomplete',syncStatus:'pending',providerRecordId:null};
+  const candidate={provider:'USDA FoodData Central',providerRecordId:'171077',name:'Chicken, broilers or fryers, breast, meat only, cooked, roasted',fdcDataType:'SR Legacy',per100g:{caloriesKcal:165,proteinG:31,carbohydratesG:0,fatG:3.6,fiberG:null}};
+  const updated=applyMemberSelectedUsdaMatchToDiaryEntry(saved,candidate,240);
+  assert.equal(updated.id,saved.id); assert.equal(updated.name,saved.name); assert.equal(updated.day,saved.day); assert.equal(updated.meal,saved.meal);
+  assert.equal(updated.calories,396); assert.equal(updated.protein,74.4); assert.equal(updated.fat,8.6); assert.equal(updated.fiber,null);
+  assert.equal(updated.providerRecordId,'171077'); assert.equal(updated.nutritionStatus,'member-confirmed-estimate'); assert.equal(updated.syncStatus,'pending');
+  assert.match(updated.sourceAttribution,/selected by the member/);
+  assert.equal(applyMemberSelectedUsdaMatchToDiaryEntry({...saved,source:'Manual entry'},candidate,240),null);
+  assert.equal(applyMemberSelectedUsdaMatchToDiaryEntry({...saved,providerRecordId:'12345'},candidate,240),null);
 });
 
 test('confirmed diary entry preserves USDA record provenance and account-scoped sync round-trips it',()=>{

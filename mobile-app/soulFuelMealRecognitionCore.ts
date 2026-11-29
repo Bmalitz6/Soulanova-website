@@ -250,15 +250,42 @@ export function applyMemberSelectedUsdaMatch(estimate: MealEstimate, candidate: 
   return nutrition ? { ...estimate, nutrition } : null;
 }
 
-export function scaleMealEstimate(estimate: MealEstimate, grams: number) {
+export function scaleUsdaNutrition(nutrition: MealNutritionProvenance, grams: number) {
   if (!Number.isFinite(grams) || grams < 1 || grams > 2000) throw new Error('Enter a portion from 1 to 2,000 grams.');
+  if (nutrition.status !== 'usda_matched' || !nutrition.nutrientsPer100g) return { calories: null, protein: null, carbs: null, fat: null, fiber: null };
   const scale = (value: number | null) => value === null ? null : round(value * grams / 100);
-  if (estimate.nutrition.status !== 'usda_matched' || !estimate.nutrition.nutrientsPer100g) {
-    return { calories: null, protein: null, carbs: null, fat: null, fiber: null };
-  }
-  const per100g = estimate.nutrition.nutrientsPer100g;
-  return { calories: scale(per100g.caloriesKcal), protein: scale(per100g.proteinG), carbs: scale(per100g.carbohydratesG),
-    fat: scale(per100g.fatG), fiber: scale(per100g.fiberG) };
+  const basis = nutrition.nutrientsPer100g;
+  return { calories: scale(basis.caloriesKcal), protein: scale(basis.proteinG), carbs: scale(basis.carbohydratesG), fat: scale(basis.fatG), fiber: scale(basis.fiberG) };
+}
+
+type MatchablePhotoDiaryEntry = {
+  id: string; name: string; source?: string; nutritionStatus?: string; providerRecordId?: string | null;
+  calories: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber?: number | null;
+  sourceAttribution?: string | null; nutritionSource?: string | null; nutritionBasis?: string | null;
+  nutritionDataType?: string | null; nutritionRecordName?: string | null; nutritionBasisValues?: Record<string, number | null> | null;
+  syncStatus?: string; [key: string]: unknown;
+};
+
+/** Replace nutrition on one previously saved, incomplete AI-photo entry only. */
+export function applyMemberSelectedUsdaMatchToDiaryEntry<T extends MatchablePhotoDiaryEntry>(entry: T, candidate: unknown, portionGrams: number): T | null {
+  if (entry.source !== 'AI photo estimate' || entry.nutritionStatus !== 'incomplete' || entry.providerRecordId) return null;
+  const nutrition = memberSelectedUsdaNutrition(candidate, portionGrams);
+  if (!nutrition) return null;
+  const scaled = scaleUsdaNutrition(nutrition, portionGrams);
+  if (Object.values(scaled).every(value => value === null)) return null;
+  return {
+    ...entry,
+    calories: scaled.calories, protein: scaled.protein, carbs: scaled.carbs, fat: scaled.fat, fiber: scaled.fiber,
+    nutritionStatus: 'member-confirmed-estimate',
+    sourceAttribution: `USDA FoodData Central record ${nutrition.foodId} (${nutrition.recordName}; ${nutrition.dataType}; values per 100 g) was selected by the member for the recognized photo food “${entry.name}” and scaled to its previously reviewed ${Math.round(portionGrams)} g portion. Photo identification remains an estimate; no food identity or nutrient value was inferred automatically.`,
+    providerRecordId: nutrition.foodId, nutritionSource: nutrition.source, nutritionBasis: nutrition.basis,
+    nutritionDataType: nutrition.dataType, nutritionRecordName: nutrition.recordName, nutritionBasisValues: nutrition.nutrientsPer100g,
+    syncStatus: 'pending',
+  };
+}
+
+export function scaleMealEstimate(estimate: MealEstimate, grams: number) {
+  return scaleUsdaNutrition(estimate.nutrition, grams);
 }
 
 export function canApplyMealRecognitionResult(requestMemberId: string, activeMemberId: string | null) {
