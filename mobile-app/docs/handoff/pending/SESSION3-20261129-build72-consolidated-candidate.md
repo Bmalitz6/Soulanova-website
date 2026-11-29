@@ -19,15 +19,25 @@ Date: 2026-11-29
 - Xcode workspace scheme discovery: `mobileapp` present.
 - Full mobile suite: **1,121/1,125 passed**. Four unrelated environment/fixture failures: one missing website Meditation production-audio directory (`/private/tmp/Soulanova-website/app/meditation-audio/production`) and three tests requiring absent sibling Session 5 checkouts under `/private/tmp/SoulGolf-Session5-STRACKA-GPS`. No failures were in the combined readiness, Watch, photo recognition, USDA, diary, or archive-gate tests.
 - Owner-field preflight with both opt-ins and Development signer-pin validation passed; configuration values were withheld.
+- Xcode Release archive with embedded Watch target: **ARCHIVE SUCCEEDED**. Xcode emitted existing third-party deprecation/concurrency and run-script-output warnings; they did not prevent either target from compiling or signing.
 
-## Archive blocker
+## Archive and signing evidence
 
-No archive was created. The required Development signing team is `3TYC2X852W`, while the only valid Apple Development identity currently available to `security find-identity -v -p codesigning` is for team `67VN533435`. The iOS and Watch project targets require `3TYC2X852W`; using the available identity would violate the approved signing identity. No alternate team, certificate, provisioning profile, or replacement credential was selected or generated.
-
-Minimum prerequisite: restore the existing authorized Apple Development signing identity and matching provisioning access for team `3TYC2X852W` to the Mac's signing environment. Then rerun the owner-field archive wrapper with both explicit Development opt-ins and the exact source commit above. Build 72 remains unarchived and uninstalled pending that prerequisite.
+- Archive: `/private/tmp/Soulanova-OwnerField-SoulGolf-SoulFuel-Combined-Build72-cbee6c9.xcarchive`.
+- Feature manifest: `/private/tmp/Soulanova-OwnerField-SoulGolf-SoulFuel-Combined-Build72-cbee6c9-feature-manifest.json`.
+- iPhone: `com.soulanova.wellness`, version 1.0.0/build 72. Watch: `com.soulanova.wellness.watchkitapp`, version 1.0.0/build 72.
+- Both bundles pass `codesign --verify --deep --strict`; both signed team entitlements and embedded profile team/application IDs match `3TYC2X852W` and their respective bundle IDs. Both profiles are valid, include the currently available leaf certificate, and carry Development `get-task-allow`.
+- The earlier identity concern was a display-name interpretation error: certificate suffix `67VN533435` is not the signing Team ID. The Build 71 archive leaf certificate SHA-1 exactly matches the existing valid identity in the login keychain. The same existing app and Watch profiles were available in Xcode's profile store and successfully used. No certificate was generated or replaced, and no team was changed.
+- Manifest SHA-256: `67d906bd7dbc188afb41f6e86849729c49e25fe82161c85842376d8084969503`.
+- Embedded Hermes bundle SHA-256: `1977dafdadd6604e78b16b45dd736064c9ca62d7c475a7f8d9fd133dfe76bb92`.
+- iPhone executable SHA-256: `841e50621a5b5ed6880f4cfdb2e4e3334a641f42f165add4f2bd96c832df15ea`.
+- Watch executable SHA-256: `687bf256247d6d7c1bc12e1c3afbc550318b2912653ce32807d8bb6290f2b285`.
+- Embedded iPhone profile SHA-256: `48a9ff4a81c2eca25120fa2d0f4f26c7be2b51829a37ed0d09e5a7ce8111347c`.
+- Embedded Watch profile SHA-256: `e8b88fbec1d13180fd1c0eea9f2c4828b0a449bb8f57f7ef8c0087a59d986042`.
+- Archive manifest confirms both Development gates enabled, Production meal recognition fail-closed, licensed Watch V2 disabled, standalone Hermes bundle (Expo Updates disabled), and `installed: false`.
 
 ## Remaining acceptance gates
 
-- **SoulGolf:** The latest physical Stony Ford encrypted-cache snapshot has not produced `cache_snapshot_verified`; a signed Development archive and a fresh on-device diagnostic are still required. No V3 route was activated.
+- **SoulGolf:** The latest physical Stony Ford encrypted-cache snapshot has not produced `cache_snapshot_verified`. The signed Build 72 candidate contains the corrected readiness selector, but the native snapshot and real Watch delivery remain physical acceptance gates. No V3 route was activated.
 - **SoulFuel:** Recognition, USDA matching, and local diary round-trip are covered by fixtures. Existing physical diary rows remain pending sync; deployed RPC/feature-flag account-sync readback was not verified in this task. No provider request, database mutation, budget change, or paid call was made.
 - No installation, gateway activation, provider request, data reset, or Production change was performed.
