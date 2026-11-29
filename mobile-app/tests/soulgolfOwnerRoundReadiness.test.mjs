@@ -47,10 +47,29 @@ test('readiness rejects stale identity, wrong course/tee and invalid server revi
   assert.equal(JSON.stringify(sourceRound),snapshot);
 });
 
+test('round readiness uses the exact active Stony course/tee IDs like Watch recovery, not provider display-label spelling',async()=>{
+  const modules=source(),model=modules.load('soulgolf/fieldRound.ts'),{readOwnerStonyFordReadiness}=modules.load('soulgolf/ownerRoundReadiness.ts'),{readReadyStonyFordRoundForWatch}=modules.load('soulgolf/watchRoundRecovery.ts'),{createWatchRoundDeliveryIntent}=modules.load('soulgolf/watchRoundIntent.ts');
+  const round=makeRound(model,{courseName:'STONY FORD · OWNER CACHE',teeName:'WHT'}),reads=[];
+  const nativeReader={async readPhoneFieldRounds(input){reads.push(['rounds',input]);return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope:'member-a',rounds:[round]};},async readPhoneRoundEvents(input){reads.push(['events',input]);return{roundId:round.id,events:[]};}};
+  const context={memberId:'member-a',currentMember:()=>'member-a',sessionCurrent:()=>true};
+  const recovered=await readReadyStonyFordRoundForWatch(nativeReader,{...context,roundId:round.id});
+  assert.equal(recovered?.id,round.id,'Watch recovery identifies the exact saved round by its Stony provider ID and account readiness');
+  const intent=createWatchRoundDeliveryIntent({memberId:round.memberId,roundId:round.id,publicId:round.publicId,courseId:round.courseId,teeId:round.teeId,serverReady:true,serverRevision:round.serverRevision},'member-a');
+  assert.equal(intent.eligible,true);
+  const readiness=await readOwnerStonyFordReadiness(nativeReader,{...context,selectedRoundId:round.id,selectedCourseId:round.courseId,selectedTeeId:round.teeId});
+  assert.deepEqual(readiness,{course:'STONY FORD · OWNER CACHE',tee:'WHT',activeIncomplete:true,serverRevisionValid:true,pendingScoreEventCount:0,ready:true});
+  assert.ok(reads.every(([,input])=>input.memberScope==='member-a'),'both readers stay member-scoped');
+  const mismatched=await readOwnerStonyFordReadiness(nativeReader,{...context,selectedRoundId:round.id,selectedCourseId:'other-course',selectedTeeId:round.teeId});
+  assert.equal(mismatched.ready,false,'the readiness diagnostic still rejects a selected course ID mismatch');
+  const mismatchedTee=await readOwnerStonyFordReadiness(nativeReader,{...context,selectedRoundId:round.id,selectedCourseId:round.courseId,selectedTeeId:'other-tee'});
+  assert.equal(mismatchedTee.ready,false,'the readiness diagnostic still rejects a selected tee ID mismatch');
+});
+
 test('physical Development diagnostic uses native readers and remains absent from Production/TestFlight routes',()=>{
   const root=path.resolve('.'),component=fs.readFileSync(path.join(root,'soulgolf/OwnerWatchReadinessDiagnostic.tsx'),'utf8'),host=fs.readFileSync(path.join(root,'soulgolf/SoulGolfHostScreen.tsx'),'utf8'),native=fs.readFileSync(path.join(root,'ios/mobileapp/SoulWalkWatchConnectivityModule.swift'),'utf8'),vault=fs.readFileSync(path.join(root,'native/SoulGolfWatchVault.swift'),'utf8'),journal=fs.readFileSync(path.join(root,'native/SoulGolfRoundJournal.swift'),'utf8'),nav=fs.readFileSync(path.join(root,'soulgolf/SoulGolfBetaNavigator.tsx'),'utf8');
   assert.match(component,/NativeModules\.SoulWalkWatchConnectivityModule/);assert.match(component,/readOwnerStonyFordReadiness\(native/);assert.match(component,/Refresh Readiness/);assert.doesNotMatch(component,/writePhoneFieldRounds|appendPhoneRoundEvent|\.sync\(/);
   assert.match(host,/ownerFieldTestEnabled&&ownerLayoutsAllowed&&<OwnerWatchReadinessDiagnostic/);assert.match(host,/selectedRoundId=/);
+  assert.match(host,/selectedCourseId=\{phoneRoundIdentity[\s\S]{0,180}selectedTeeId=\{phoneRoundIdentity/,'readiness diagnostics receive the current round’s course and tee IDs');
   assert.match(native,/@objc\(readPhoneFieldRounds:resolver:rejecter:\)[\s\S]*?#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/);assert.match(native,/@objc\(readPhoneRoundEvents:resolver:rejecter:\)[\s\S]*?#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/);
   assert.match(native,/readPhoneFieldRounds[\s\S]*?phoneRoundVault\(memberScope: memberScope, createDirectory: false\)/);assert.match(native,/phoneRoundJournal\(memberScope: memberScope, readOnly: true\)/);assert.match(vault,/prepareStorage:Bool=true/);assert.match(journal,/readOnly: Bool = false/);
   assert.match(nav,/developmentAvailable\?renderers\.Development\?\.\(\):<Text>Development tools unavailable\.<\/Text>/);

@@ -19,6 +19,8 @@ export async function readOwnerStonyFordReadiness(
     currentMember: () => string | null;
     sessionCurrent: () => boolean;
     selectedRoundId?: string | null;
+    selectedCourseId?: string | number | null;
+    selectedTeeId?: string | number | null;
   }>,
 ): Promise<OwnerRoundReadiness> {
   const rounds = await readMemberPhoneRounds(storage, {
@@ -26,10 +28,15 @@ export async function readOwnerStonyFordReadiness(
     currentMember: input.currentMember,
     sessionCurrent: input.sessionCurrent,
   });
-  const candidates = rounds.filter(round => isStonyFordWhiteRound(round) && !round.deletion);
+  // When the host has selected a round, mirror the Watch recovery identity:
+  // member-scoped round ID + Stony Ford provider ID + exact selected course/tee
+  // IDs. Display labels are presentation data and may differ from provider names.
   const selected = input.selectedRoundId
-    ? candidates.find(round => round.id === input.selectedRoundId)
-    : candidates.find(round => !round.completedAt) ?? candidates[0];
+    ? rounds.find(round => round.id === input.selectedRoundId && round.publicId === '2XS4FGGP' &&
+      (input.selectedCourseId == null || String(round.courseId) === String(input.selectedCourseId)) &&
+      (input.selectedTeeId == null || String(round.teeId) === String(input.selectedTeeId)))
+    : rounds.filter(round => isStonyFordWhiteRound(round) && !round.deletion)
+      .find(round => !round.completedAt) ?? rounds.find(isStonyFordWhiteRound);
   if (!selected) {
     return Object.freeze({
       course: 'Unavailable',

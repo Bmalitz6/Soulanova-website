@@ -14,12 +14,16 @@ export function OwnerWatchReadinessDiagnostic({
   currentMember,
   verifySession,
   selectedRoundId,
+  selectedCourseId,
+  selectedTeeId,
 }: {
   enabled: boolean;
   memberId: string;
   currentMember: () => string | null;
   verifySession: () => Promise<void>;
   selectedRoundId?: string | null;
+  selectedCourseId?: string | number | null;
+  selectedTeeId?: string | number | null;
 }) {
   const [result,setResult]=useState<OwnerRoundReadiness>(unavailable);
   const [busy,setBusy]=useState(false);
@@ -32,13 +36,13 @@ export function OwnerWatchReadinessDiagnostic({
       await verifySession();
       if(currentMember()!==memberId)return;
       const native=NativeModules.SoulWalkWatchConnectivityModule as NativeRoundReaders|undefined;
-      const next=await readOwnerStonyFordReadiness(native,{memberId,currentMember,sessionCurrent:()=>currentMember()===memberId,selectedRoundId});
+      const next=await readOwnerStonyFordReadiness(native,{memberId,currentMember,sessionCurrent:()=>currentMember()===memberId,selectedRoundId,selectedCourseId,selectedTeeId});
       await verifySession();
       if(currentMember()===memberId)setResult(next);
     }catch{
       if(currentMember()===memberId)setResult(unavailable);
     }finally{busyRef.current=false;setBusy(false);}
-  },[enabled,currentMember,memberId,selectedRoundId,verifySession]);
+  },[enabled,currentMember,memberId,selectedRoundId,selectedCourseId,selectedTeeId,verifySession]);
 
   if(!enabled)return null;
   return <View accessibilityLabel="Owner Watch round readiness" style={{marginTop:spacing.md,padding:spacing.md,borderRadius:14,borderWidth:1,borderColor:colors.controlBorder,backgroundColor:colors.onDark,gap:8}}>
