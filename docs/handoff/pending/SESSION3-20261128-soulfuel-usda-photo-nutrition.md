@@ -2,7 +2,7 @@
 
 Date: 2026-11-28
 
-Mobile source commit: `a22f6d4c9a16f44fb543468a6aeee89bf85ba56a`
+Mobile source commit: `6bc91f32f77b8ae962519f121fdfde4b87edd8a6`
 
 ## Physical finding and cause
 
