@@ -24,6 +24,22 @@ test('native snapshot failure diagnostics map only explicitly allowlisted native
  assert.equal(map({code:'GOLF_WATCH_V3_PAIRING_WATCH_UNREACHABLE'}),'snapshot_pairing_watch_unreachable');
  assert.equal(map({code:'GOLF_WATCH_V3_SNAPSHOT_SOURCE_UNIT_EVIDENCE'}),'snapshot_source_unit_evidence');
  assert.equal(map({code:'GOLF_WATCH_V3_SNAPSHOT_EXPIRY'}),'snapshot_expiry');
+  const selectionMappings={
+    GOLF_WATCH_V3_SELECTION_REQUESTED_IDENTITY_INVALID:'snapshot_selection_requested_identity_invalid',
+    GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_MISSING:'snapshot_selection_cache_selection_missing',
+    GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_IDENTITY_MISMATCH:'snapshot_selection_cache_identity_mismatch',
+    GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_TEE_PAIR_MISMATCH:'snapshot_selection_cache_tee_pair_mismatch',
+    GOLF_WATCH_V3_SELECTION_TEE_CARD_TABLE_INVALID:'snapshot_selection_tee_card_table_invalid',
+    GOLF_WATCH_V3_SELECTION_TEE_CARD_MISSING:'snapshot_selection_tee_card_missing',
+    GOLF_WATCH_V3_SELECTION_TEE_CARD_AMBIGUOUS:'snapshot_selection_tee_card_ambiguous',
+    GOLF_WATCH_V3_SELECTION_TEE_CARD_IDENTITY_MISMATCH:'snapshot_selection_tee_card_identity_mismatch',
+    GOLF_WATCH_V3_SELECTION_TEE_CARD_HOLE_COUNT_INVALID:'snapshot_selection_tee_card_hole_count_invalid',
+    GOLF_WATCH_V3_SELECTION_TEE_PAIR_INCOMPLETE:'snapshot_selection_tee_pair_incomplete',
+    GOLF_WATCH_V3_SELECTION_TEE_PAIR_IDENTITY_MISMATCH:'snapshot_selection_tee_pair_identity_mismatch',
+    GOLF_WATCH_V3_SELECTION_TEE_PAIR_CARD_INVALID:'snapshot_selection_tee_pair_card_invalid',
+    GOLF_WATCH_V3_SELECTION_TEE_PAIR_HOLE_ASSOCIATION_INVALID:'snapshot_selection_tee_pair_hole_association_invalid',
+  };
+  for(const [code,expected] of Object.entries(selectionMappings))assert.equal(map({code}),expected,code);
  assert.equal(map({code:'SOME_UNEXPECTED_NATIVE_ERROR',message:'do not persist'}),'native_cache_snapshot_failed');
  assert.equal(map(new Error('do not persist')),'native_cache_snapshot_failed');
  assert.equal(map(null),'native_cache_snapshot_failed');

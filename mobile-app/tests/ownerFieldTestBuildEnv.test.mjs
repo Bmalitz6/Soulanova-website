@@ -217,11 +217,7 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'nativeSnapshotFailureDiagnostic','snapshot_encrypted_cache_or_signed_access',
       'snapshot_cache_access_rejected','snapshot_cache_access_suspended','snapshot_cache_expired',
       'snapshot_trusted_clock','snapshot_source_evidence','snapshot_hole_identity','snapshot_course_facts',
-      'snapshot_selection_requested_identity_invalid','snapshot_selection_cache_selection_missing',
-      'snapshot_selection_cache_selection_identity_mismatch','snapshot_selection_tee_card_missing',
-      'snapshot_selection_tee_card_ambiguous','snapshot_selection_tee_card_hole_count_invalid',
-      'snapshot_selection_tee_pair_incomplete','snapshot_selection_tee_pair_identity_mismatch',
-      'snapshot_selection_tee_pair_card_invalid','snapshot_selection_tee_pair_hole_association_invalid',
+      'snapshot_selection_requested_identity_invalid','snapshot_selection_tee_card_missing',
       'Owner V3 request diagnostics','Refresh Watch authorization diagnostics',
     ].join('\n'));
     const binary=[
@@ -229,13 +225,13 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'GOLF_WATCH_V3_SNAPSHOT_CACHE_EXPIRED','GOLF_WATCH_V3_SNAPSHOT_TRUSTED_CLOCK',
       'GOLF_WATCH_V3_SNAPSHOT_SOURCE_EVIDENCE','GOLF_WATCH_V3_SNAPSHOT_HOLE_IDENTITY',
       'GOLF_WATCH_V3_SNAPSHOT_COURSE_FACTS','GOLF_WATCH_V3_SNAPSHOT_ENCODING',
-      'GOLF_WATCH_V3_SELECTION_REQUESTED_IDENTITY_INVALID','GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_MISSING',
-      'GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_IDENTITY_MISMATCH','GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_TEE_PAIR_MISMATCH',
-      'GOLF_WATCH_V3_SELECTION_TEE_CARD_TABLE_INVALID','GOLF_WATCH_V3_SELECTION_TEE_CARD_MISSING',
-      'GOLF_WATCH_V3_SELECTION_TEE_CARD_AMBIGUOUS','GOLF_WATCH_V3_SELECTION_TEE_CARD_IDENTITY_MISMATCH',
-      'GOLF_WATCH_V3_SELECTION_TEE_CARD_HOLE_COUNT_INVALID','GOLF_WATCH_V3_SELECTION_TEE_PAIR_INCOMPLETE',
-      'GOLF_WATCH_V3_SELECTION_TEE_PAIR_IDENTITY_MISMATCH','GOLF_WATCH_V3_SELECTION_TEE_PAIR_CARD_INVALID',
-      'GOLF_WATCH_V3_SELECTION_TEE_PAIR_HOLE_ASSOCIATION_INVALID',
+      'selection_requested_identity_invalid','selection_cache_selection_missing',
+      'selection_cache_identity_mismatch','selection_cache_tee_pair_mismatch',
+      'selection_tee_card_table_invalid','selection_tee_card_missing',
+      'selection_tee_card_ambiguous','selection_tee_card_identity_mismatch',
+      'selection_tee_card_hole_count_invalid','selection_tee_pair_incomplete',
+      'selection_tee_pair_identity_mismatch','selection_tee_pair_card_invalid',
+      'selection_tee_pair_hole_association_invalid',
     ];
     const result=verifyNativeSnapshotDiagnosticArtifacts(bundle,binary);
     assert.equal(result.embedded,true);
