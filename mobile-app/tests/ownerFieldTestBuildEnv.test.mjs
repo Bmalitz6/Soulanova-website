@@ -154,7 +154,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 72);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 73);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -180,7 +180,7 @@ test('Owner-field build retains native V3 snapshot canonicalization without chan
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,includedInIOSBuild:true});
 });
 
-test('Build 72 archive requires the exact pairing and Stony cache-unit corrections in the iPhone target',()=>{
+test('Build 73 archive requires the exact pairing and Stony cache-unit corrections in the iPhone target',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldV3SnapshotCorrections(
@@ -252,6 +252,7 @@ test('archive postflight requires automatic phone delivery and Watch ACK/expiry 
       'Course access could not be confirmed.',
       'Course is ready on your Watch.',
       'Watch could not receive the course after a few attempts.',
+      'coordinator_resume_requested',
     ].join('\n'));
     const watch = 'soulgolf.watch.scorecard.v3.ack Authorized course access expired; temporary course facts cleared.';
     assert.equal(verifyAutomaticWatchDeliveryArtifacts(bundle, watch).watchMarkers.length, 2);
@@ -265,10 +266,10 @@ test('owner-field postflight requires phone round recovery and synthetic-only Wa
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulgolf-watch-continuity-'));
   try {
     const bundle = path.join(dir, 'main.jsbundle');
-    fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','readReadyStonyFordRoundForWatch','phone_not_foregrounded'].join('\n'));
+    fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','readReadyStonyFordRoundForWatch','phone_not_foregrounded','coordinator_resume_requested'].join('\n'));
     const watch = ['com.soulanova.golf.watch.synthetic-scorecard.v1','soulgolf.synthetic-scorecard-continuity.v1','syntheticScorecardVaultID','Authorized course access expired; temporary course facts cleared.'].join(' ');
     const result = verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, watch);
-    assert.equal(result.phoneMarkers.length, 4);
+    assert.equal(result.phoneMarkers.length, 5);
     assert.equal(result.watchMarkers.length, 4);
     assert.throws(() => verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, 'licensed marker only'), /synthetic-only continuity/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }

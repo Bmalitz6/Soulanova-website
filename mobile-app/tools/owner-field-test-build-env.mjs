@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 72;
+export const OWNER_FIELD_BUILD_NUMBER = 73;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -272,6 +272,7 @@ export function verifyAutomaticWatchDeliveryArtifacts(bundlePath, watchExecutabl
     'Course access could not be confirmed.',
     'Course is ready on your Watch.',
     'Watch could not receive the course after a few attempts.',
+    'coordinator_resume_requested',
   ];
   if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
     throw new Error('Archived iPhone Hermes bundle is missing automatic Watch authorization, reachability retry, or delivery status logic.');
@@ -293,6 +294,7 @@ export function verifyWatchRoundRecoveryAndContinuityArtifacts(bundlePath, watch
     'round_state_restored',
     'readReadyStonyFordRoundForWatch',
     'phone_not_foregrounded',
+    'coordinator_resume_requested',
   ];
   if (phoneMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
     throw new Error('Archived iPhone Hermes bundle is missing authenticated round recovery or the foreground-safe V3 trigger.');
@@ -535,11 +537,12 @@ async function main() {
           directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; service routes remain separately controlled' : 'disabled',
         },
         automaticWatchDelivery: {
-          implementation: 'round-driven metadata authorization; direct reachable-only WatchConnectivity send; bounded retry and authorization cycles; metadata ACK validation; hard expiry clearing',
+          implementation: 'round-driven metadata authorization; foreground resume retry for the unchanged intent; direct reachable-only WatchConnectivity send; bounded retry and authorization cycles; metadata ACK validation; hard expiry clearing',
           iPhoneHermesMarkersVerified: automaticWatchDelivery.javascriptMarkers,
           watchExecutableMarkersVerified: automaticWatchDelivery.watchMarkers,
           licensedDataQueueOrWatchPersistence: false,
           productionServiceEnabled: false,
+          foregroundResumeMarkerVerified: automaticWatchDelivery.javascriptMarkers.includes('coordinator_resume_requested'),
           physicalDeliveryVerified: false,
         },
         watchRoundContinuity: {
