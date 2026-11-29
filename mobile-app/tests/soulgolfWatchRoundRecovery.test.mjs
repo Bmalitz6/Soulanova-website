@@ -33,6 +33,7 @@ test('host retries restore after authenticated runtime becomes ready, explicitly
  assert.match(host,/\},\[watchRoundRetry,memberId,restoreWatchRoundIntent,runtime\]\);/);
  assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id/);
  assert.match(host,/AppState\.currentState!==\s*'active'\).*phone_not_foregrounded/s);
+ assert.match(host,/state==='active'\)\{[^}]*watchRoundRetry\.foregrounded\(\);void restoreWatchRoundIntent\('phone-foreground'\)/);
  assert.match(host,/readReadyStonyFordRoundForWatch\(storage/);
  assert.match(host,/roundId:current\?\.roundId/);
  assert.doesNotMatch(host,/restoreWatchRoundIntent[\s\S]{0,1800}\.start\(round/);

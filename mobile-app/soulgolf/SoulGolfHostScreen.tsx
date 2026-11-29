@@ -304,7 +304,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         if(reachable)void restoreWatchRoundIntent('watch-reachable');
       }
     });
-    const appState=AppState.addEventListener('change',state=>{if(state==='active'){recordWatchV3Diagnostic(memberId,'app_foregrounded','app_active');void restoreWatchRoundIntent('phone-foreground');}else recordWatchV3Diagnostic(memberId,'app_backgrounded','app_inactive');});
+    const appState=AppState.addEventListener('change',state=>{if(state==='active'){recordWatchV3Diagnostic(memberId,'app_foregrounded','app_active');watchRoundRetry.foregrounded();void restoreWatchRoundIntent('phone-foreground');}else recordWatchV3Diagnostic(memberId,'app_backgrounded','app_inactive');});
     void readWatchConnection().then(status=>watchRoundRetry.reachabilityChanged(!!(status.supported&&status.activated&&status.paired&&status.appInstalled&&status.reachable))).catch(()=>{});
     if(AppState.currentState==='active')void restoreWatchRoundIntent('host-ready');
     return()=>{subscription();appState.remove();watchRoundRetry.cancel();};

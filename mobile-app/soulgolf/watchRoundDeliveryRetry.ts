@@ -69,6 +69,7 @@ export function createWatchRoundDeliveryRetry(options: Options) {
   let cycles = 0;
   let busy = false;
   let activeWork = 0;
+  let foregroundRetryRequested = false;
   let reachable = false;
   // Do not overwrite a newer delegate callback with a status request that was
   // already in flight when reachability changed.
@@ -83,13 +84,18 @@ export function createWatchRoundDeliveryRetry(options: Options) {
   };
   const status = (value: string) => options.onStatus(value);
   const current = (g: number) => generation === g && intent !== null;
-  const reset = () => { stopTimers(); intent = null; prepared = null; attempts = 0; cycles = 0; };
+  const reset = () => { stopTimers(); intent = null; prepared = null; attempts = 0; cycles = 0; foregroundRetryRequested = false; };
   const finish = (mayPump: boolean) => {
     activeWork = Math.max(0, activeWork - 1);
     busy = activeWork > 0;
     if (!busy && intent) {
       const activeGeneration = generation;
-      if (!prepared && cycles === 0) void prepare(activeGeneration);
+      if (foregroundRetryRequested) {
+        foregroundRetryRequested = false;
+        if (!prepared && cycles < maxCycles) void prepare(activeGeneration);
+        else if (mayPump && prepared && attempts === 0) void pump(activeGeneration);
+      }
+      else if (!prepared && cycles === 0) void prepare(activeGeneration);
       else if (mayPump && prepared && attempts === 0) void pump(activeGeneration);
     }
   };
@@ -202,6 +208,7 @@ export function createWatchRoundDeliveryRetry(options: Options) {
     },
     foregrounded() {
       if (!intent) return;
+      if (busy) { foregroundRetryRequested = true; return; }
       if (prepared && prepared.expiresAt <= now() && cycles < maxCycles) { stopTimers(); prepared = null; attempts = 0; void prepare(generation); }
       else if (prepared) void pump(generation);
       else if (!busy && cycles < maxCycles) void prepare(generation);

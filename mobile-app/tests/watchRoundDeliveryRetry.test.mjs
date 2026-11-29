@@ -32,6 +32,23 @@ test('an already-open eligible round resumes its armed handoff on foreground wit
  assert.equal(status,'Course is ready on your Watch.');
 });
 
+test('foreground retries the unchanged round intent when preparation was suspended in the background',async()=>{
+ const m=load();let resolveFirst,prepares=0,sends=0;
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>false,prepare:async()=>{
+   prepares++;
+   if(prepares===1)return new Promise(resolve=>{resolveFirst=resolve;});
+   return auth('foreground-retry');
+ },deliver:async()=>{sends++;return{accepted:true};},onStatus:()=>{}});
+ retry.setIntent(intent);await flush();assert.equal(prepares,1);
+ // iOS suspends the in-flight authorization while the phone is backgrounded.
+ // Foregrounding marks a retry; a later identical recovered intent is a no-op.
+ retry.foregrounded();
+ resolveFirst({accepted:false,reason:'phone-not-foregrounded'});await flush();
+ assert.equal(prepares,2,'the unchanged intent gets one bounded foreground preparation retry');
+ assert.equal(sends,0,'delivery still waits for Watch reachability');
+ assert.equal(retry.inspect().hasPreparedAuthorization,true);
+});
+
 test('a late status read cannot erase a newer reachability callback',async()=>{
  const m=load();let resolveStatus,sends=0;
  const retry=m.createWatchRoundDeliveryRetry({
