@@ -288,7 +288,14 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       const identity={memberId,roundId:round.id,publicId:round.publicId!,courseId:round.courseId,teeId:round.teeId,
         courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:true,serverRevision:round.serverRevision};
       publishPhoneRoundIdentity(identity);
-      watchRoundRetry.setIntent({memberId,roundId:round.id,roundRevision:Number(round.serverRevision),courseId:String(round.courseId),teeId:String(round.teeId)});
+      const intentChanged=watchRoundRetry.setIntent({memberId,roundId:round.id,roundRevision:Number(round.serverRevision),courseId:String(round.courseId),teeId:String(round.teeId)});
+      // Resume an unchanged delivery only after encrypted round recovery has
+      // published the authoritative identity. A foreground callback before
+      // this point can spend the bounded retry against a stale ref.
+      if(reason==='phone-foreground'&&!intentChanged){
+        recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');
+        watchRoundRetry.foregrounded();
+      }
     }catch{
       watchRoundRetry.setIntent(null);
       if(current)publishPhoneRoundIdentity({...current,serverReady:false});
@@ -304,7 +311,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         if(reachable)void restoreWatchRoundIntent('watch-reachable');
       }
     });
-    const appState=AppState.addEventListener('change',state=>{if(state==='active'){recordWatchV3Diagnostic(memberId,'app_foregrounded','app_active');if(watchRoundRetry.inspect().hasIntent){recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');watchRoundRetry.foregrounded();}void restoreWatchRoundIntent('phone-foreground');}else recordWatchV3Diagnostic(memberId,'app_backgrounded','app_inactive');});
+    const appState=AppState.addEventListener('change',state=>{if(state==='active'){recordWatchV3Diagnostic(memberId,'app_foregrounded','app_active');void restoreWatchRoundIntent('phone-foreground');}else recordWatchV3Diagnostic(memberId,'app_backgrounded','app_inactive');});
     void readWatchConnection().then(status=>watchRoundRetry.reachabilityChanged(!!(status.supported&&status.activated&&status.paired&&status.appInstalled&&status.reachable))).catch(()=>{});
     if(AppState.currentState==='active')void restoreWatchRoundIntent('host-ready');
     return()=>{subscription();appState.remove();watchRoundRetry.cancel();};

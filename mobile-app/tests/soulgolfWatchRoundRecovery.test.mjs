@@ -33,8 +33,16 @@ test('host retries restore after authenticated runtime becomes ready, explicitly
  assert.match(host,/\},\[watchRoundRetry,memberId,restoreWatchRoundIntent,runtime\]\);/);
  assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id/);
  assert.match(host,/AppState\.currentState!==\s*'active'\).*phone_not_foregrounded/s);
- assert.ok(host.includes("recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');watchRoundRetry.foregrounded();"));
- assert.ok(host.includes("void restoreWatchRoundIntent('phone-foreground')"));
+ const appStateHandler=host.match(/const appState=AppState\.addEventListener\('change',state=>\{[^\n]+/);
+ assert.ok(appStateHandler);
+ assert.match(appStateHandler[0],/restoreWatchRoundIntent\('phone-foreground'\)/);
+ assert.doesNotMatch(appStateHandler[0],/watchRoundRetry\.foregrounded\(\)/,'foreground retry waits for encrypted round restoration');
+ const restoredIntent=host.indexOf('const intentChanged=watchRoundRetry.setIntent({memberId,roundId:round.id');
+ const resumeAfterRestore=host.indexOf("if(reason==='phone-foreground'&&!intentChanged)",restoredIntent);
+ const foregroundResume=host.indexOf('watchRoundRetry.foregrounded()',resumeAfterRestore);
+ assert.ok(restoredIntent>=0&&resumeAfterRestore>restoredIntent&&foregroundResume>resumeAfterRestore,
+  'same-intent foreground retry follows authoritative encrypted-round restoration');
+ assert.ok(host.includes("recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');"));
  assert.match(host,/readReadyStonyFordRoundForWatch\(storage/);
  assert.match(host,/roundId:current\?\.roundId/);
  assert.doesNotMatch(host,/restoreWatchRoundIntent[\s\S]{0,1800}\.start\(round/);

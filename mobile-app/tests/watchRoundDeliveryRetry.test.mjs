@@ -49,6 +49,26 @@ test('foreground retries the unchanged round intent when preparation was suspend
  assert.equal(retry.inspect().hasPreparedAuthorization,true);
 });
 
+test('foreground restoration waits for recovered identity before retrying the deduplicated intent',async()=>{
+ const m=load();let ready=false,prepares=0;
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>false,prepare:async()=>{
+   prepares++;
+   return ready?auth('restored-identity'): {accepted:false,reason:'round-selection-mismatch'};
+ },deliver:async()=>({accepted:false}),onStatus:()=>{}});
+ assert.equal(retry.setIntent(intent),true);
+ await flush();assert.equal(prepares,1);assert.equal(retry.inspect().authorizationCycles,1);
+ // Foreground starts asynchronous encrypted-round restoration. Once that
+ // restoration publishes the identity, arming the same intent is deduped;
+ // only then should the coordinator spend its final bounded preparation cycle.
+ ready=true;
+ assert.equal(retry.setIntent(intent),false,'restored identity matches the already-armed intent');
+ retry.foregrounded();
+ await flush();
+ assert.equal(prepares,2);
+ assert.equal(retry.inspect().authorizationCycles,2);
+ assert.equal(retry.inspect().hasPreparedAuthorization,true);
+});
+
 test('a late status read cannot erase a newer reachability callback',async()=>{
  const m=load();let resolveStatus,sends=0;
  const retry=m.createWatchRoundDeliveryRetry({

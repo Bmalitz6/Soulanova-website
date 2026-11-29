@@ -195,10 +195,11 @@ export function createWatchRoundDeliveryRetry(options: Options) {
     setIntent(value: WatchRoundDeliveryIntent | null) {
       if (value && !isValidWatchRoundDeliveryIntent(value)) throw Error('Invalid Watch round delivery intent');
       const changed = JSON.stringify(value) !== JSON.stringify(intent);
-      if (!changed) return;
+      if (!changed) return false;
       generation += 1; reset(); intent = value;
-      if (!value) return;
+      if (!value) return true;
       void prepare(generation);
+      return true;
     },
     reachabilityChanged(value: boolean) {
       reachabilityRevision += 1;
