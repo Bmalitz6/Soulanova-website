@@ -201,6 +201,35 @@ export function createWatchRoundDeliveryRetry(options: Options) {
       void prepare(generation);
       return true;
     },
+    /** Explicit member Resume is distinct from publishing an intent. It resumes
+     * an identical idle job, but coalesces with any in-flight native/network
+     * operation so a repeated tap cannot duplicate authorization or delivery. */
+    resume(value: WatchRoundDeliveryIntent | null = intent) {
+      if (!value) return false;
+      if (!isValidWatchRoundDeliveryIntent(value)) throw Error('Invalid Watch round delivery intent');
+      const changed = JSON.stringify(value) !== JSON.stringify(intent);
+      if (changed) {
+        this.setIntent(value);
+        return true;
+      }
+      if (busy) {
+        foregroundRetryRequested = true;
+        return false;
+      }
+      stopTimers();
+      if (prepared && prepared.expiresAt > now()) {
+        attempts = 0;
+        void pump(generation);
+        return true;
+      }
+      prepared = null;
+      attempts = 0;
+      // A user initiated Resume starts a new bounded authorization cycle after
+      // a prior terminal failure/expiry. The configured per-cycle cap remains.
+      cycles = 0;
+      void prepare(generation);
+      return true;
+    },
     reachabilityChanged(value: boolean) {
       reachabilityRevision += 1;
       reachable = value;

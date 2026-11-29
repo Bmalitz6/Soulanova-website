@@ -52,3 +52,20 @@ test('host retries restore after authenticated runtime becomes ready, explicitly
  assert.match(native,/if accepted \{ DispatchQueue\.main\.async \{ self\.publishStatus\(\) \} \}/);
  assert.match(native,/SoulGolfPairedWatch\.receive\(message, session: session\)/);
 });
+
+test('explicit Phone Scorecard Resume invokes the coordinator only after encrypted round recovery',()=>{
+ const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
+ assert.match(host,/const resumeWatchRoundDelivery=useCallback\(\(\)=>\{/);
+ assert.match(host,/watchRoundRetry\.resume\(selected\.intent\)/);
+ assert.match(host,/recordWatchV3Diagnostic\(memberId,'coordinator_resume_requested'/);
+ assert.doesNotMatch(host,/Your round is synced\. Connecting to Apple Watch/,'round server readiness is not a Watch-connection acknowledgement');
+ assert.match(host,/Your round is synced to your account\. Watch course delivery has not been confirmed\./);
+ assert.match(host,/onResumeRound=\{resumeWatchRoundDelivery\}/);
+ const phone=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');
+ const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
+ assert.match(resume,/setActiveRound\(recovered\)[\s\S]*?onResumeRound\?\.\(\)/,'resume must publish the authoritative restored identity before requesting coordinator resume');
+ assert.match(phone,/onResumeRound\?:\(\)=>void/);
+ // Course preview and read-only history do not call the explicit resume API.
+ const preview=host.slice(host.indexOf('const presentDelivered='),host.indexOf('const prepareDirectV3Round='));
+ assert.doesNotMatch(preview,/resumeWatchRoundDelivery|\.resume\(/);
+});

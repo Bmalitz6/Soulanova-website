@@ -6,6 +6,7 @@ import {ownerFieldTestEnabled} from './ownerFieldTest';
 export type WatchV3DiagnosticStage =
   | 'round_intent_armed' | 'round_intent_blocked' | 'app_foregrounded' | 'app_backgrounded'
   | 'round_state_restore_started' | 'round_state_restored' | 'round_state_restore_rejected'
+  | 'coordinator_resume_requested'
   | 'feature_gate_rejected' | 'round_preflight_rejected' | 'native_bridge_missing'
   | 'authorization_preflight_started' | 'cache_snapshot_verified'
   | 'profile_or_challenge_call_started' | 'profile_or_challenge_call_returned'
@@ -21,6 +22,7 @@ export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:stri
 const stages = new Set<WatchV3DiagnosticStage>([
   'round_intent_armed','round_intent_blocked','app_foregrounded','app_backgrounded','feature_gate_rejected',
   'round_state_restore_started','round_state_restored','round_state_restore_rejected',
+  'coordinator_resume_requested',
   'round_preflight_rejected','native_bridge_missing','authorization_preflight_started','cache_snapshot_verified',
   'profile_or_challenge_call_started','profile_or_challenge_call_returned','challenge_verified','phone_proof_created',
   'authorization_call_started','authorization_call_returned','authorization_verified','watch_send_call_started',

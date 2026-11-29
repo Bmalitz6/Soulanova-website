@@ -129,6 +129,46 @@ test('authorization and evidence failures show member-friendly status without ex
  retry.cancel();
 });
 
+test('Build 75 regression: explicit Resume restarts preparation for the already-armed round',async()=>{
+ const m=load();let prepares=0,sends=0;
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>false,prepare:async()=>{prepares++;return prepares===1?{accepted:false,reason:'service-unavailable'}:auth('resumed-round');},deliver:async()=>{sends++;return{accepted:true};},onStatus:()=>{}});
+ retry.setIntent(intent);await flush();
+ assert.equal(prepares,1);assert.equal(retry.inspect().hasPreparedAuthorization,false);
+ // Build 75's Phone Scorecard Resume republishes the same identity. Previously
+ // setIntent deduped it and no preparation stage followed the second arm event.
+ retry.setIntent(intent);await flush();assert.equal(prepares,1,'re-publishing an unchanged intent alone remains a no-op');
+ retry.resume(intent);await flush();
+ assert.equal(prepares,2,'explicit Resume restarts one bounded preparation cycle');
+ assert.equal(sends,0,'authorization preparation does not bypass Watch reachability');
+ assert.equal(retry.inspect().hasPreparedAuthorization,true);
+});
+
+test('repeated Resume while preparation is in flight coalesces into at most one bounded retry',async()=>{
+ const m=load();let resolveFirst,prepares=0;
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>false,prepare:async()=>{
+  prepares++;
+  if(prepares===1)return new Promise(resolve=>{resolveFirst=resolve;});
+  return auth('coalesced-resume');
+ },deliver:async()=>({accepted:false}),onStatus:()=>{}});
+ retry.setIntent(intent);await flush();assert.equal(prepares,1);
+ retry.resume(intent);retry.resume(intent);retry.resume(intent);
+ assert.equal(prepares,1,'no second native/network operation starts while the first is in flight');
+ resolveFirst({accepted:false,reason:'service-unavailable'});await flush();
+ assert.equal(prepares,2,'the repeated requests coalesce into one bounded retry after settlement');
+ assert.equal(retry.inspect().authorizationCycles,2);
+ assert.equal(retry.inspect().hasPreparedAuthorization,true);
+});
+
+test('each later explicit Resume starts a fresh bounded cycle after a prior terminal failure',async()=>{
+ const m=load();let prepares=0;
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>false,prepare:async()=>{prepares++;return{accepted:false,reason:'service-unavailable'};},deliver:async()=>({accepted:false}),onStatus:()=>{}});
+ retry.setIntent(intent);await flush();assert.equal(prepares,1);
+ retry.resume(intent);await flush();assert.equal(prepares,2,'explicit Resume restarts preparation after the earlier terminal failure');
+ assert.equal(retry.inspect().authorizationCycles,1,'new user action starts within a fresh bounded cycle');
+ retry.resume(intent);await flush();assert.equal(prepares,3,'a later explicit user Resume can retry after that cycle terminates');
+ assert.equal(retry.inspect().authorizationCycles,1);
+});
+
 test('malformed intent is rejected; invalidation cancels delivery and authorization expiry timers',async()=>{
  const m=load();let prepares=0,sends=0,status='';const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>true,prepare:async()=>{prepares++;return auth();},deliver:async()=>{sends++;return{accepted:true};},onStatus:value=>{status=value;}});
  assert.equal(m.isValidWatchRoundDeliveryIntent({...intent,roundRevision:-1}),false);
