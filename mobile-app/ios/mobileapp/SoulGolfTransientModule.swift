@@ -120,6 +120,25 @@ final class SoulGolfTransientModule: NSObject {
         }
         readSnapshot(12)
     }
+    /// Local-only Build 76 owner control. It runs the same native encrypted-cache
+    /// read/schema validator as V3 preparation and intentionally has no access
+    /// token input or calls to renewal, challenge, authorization, or Watch send.
+    @objc func deviceCacheWatchV3ValidateSnapshot(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled else{reject("GOLF_WATCH_V3_SNAPSHOT_OWNER_FIELD_GATE","Snapshot validation is unavailable.",nil);return}
+        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES" else{reject("GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION","Snapshot validation is unavailable.",nil);return}
+        guard let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let course=config["courseId"] as? String,let tee=config["teeId"] as? String else{reject("GOLF_WATCH_V3_SNAPSHOT_COURSE_SELECTION","Snapshot validation is unavailable.",nil);return}
+        func validate(_ attemptsRemaining:Int){
+            do{resolve(try deviceCache.directV3SnapshotValidation(member:member,courseId:course,teeId:tee))}
+            catch let failure as SoulGolfDeviceCacheAccess.DirectWatchSnapshotFailure {
+                guard failure.transientPairingReadiness,attemptsRemaining>0 else{reject(failure.diagnosticCode,"The existing Stony Ford course snapshot could not be verified.",nil);return}
+                DispatchQueue.main.asyncAfter(deadline:.now()+.milliseconds(250)){validate(attemptsRemaining-1)}
+            }
+            catch{reject("GOLF_WATCH_V3_SNAPSHOT_UNCLASSIFIED","The existing Stony Ford course snapshot could not be verified.",nil)}
+        }
+        validate(12)
+    }
     @objc func deviceCacheWatchV3Challenge(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
               let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,

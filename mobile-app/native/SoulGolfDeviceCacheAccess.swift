@@ -733,6 +733,22 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   return try directV3Read(member:member,courseId:courseId,teeId:teeId).0.digest
  }
 
+ /// Development owner diagnostic. It deliberately reuses the production V3
+ /// encrypted-cache read and snapshot validator, but returns only identity/count
+ /// metadata. This method has no transport, renewal, issuer or Watch-send calls.
+ func directV3SnapshotValidation(member:String,courseId:String,teeId:String)throws->[String:Any]{
+  lock.lock();defer{lock.unlock()}
+  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe" else{throw DirectWatchSnapshotFailure.developmentConfiguration}
+  let snapshot=try directV3Read(member:member,courseId:courseId,teeId:teeId).0
+  let publicId=snapshot.courseData["courseId"] as? String ?? "unavailable"
+  return ["validated":true,"publicCourseId":"2XS4FGGP","courseId":publicId,
+          "courseName":snapshot.courseDisplayName ?? "Stony Ford",
+          "selectedTeeIds":snapshot.selectedTeeIDs,"selectedTeeNames":snapshot.selectedTeeNames,
+          "holeCount":(snapshot.courseData["holes"] as? [Any])?.count ?? 0,
+          "geometryHoleCount":snapshot.geometryHoleCount,
+          "geometryAvailability":snapshot.geometryHoleCount > 0 ? "available-in-cache" : "not-present-in-cache"]
+ }
+
  func directV3Challenge(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,completion:@escaping(Result<[String:Any],Error>)->Void){
   // A normal round start does not need to renew an already-valid device
   // profile/session. Reuse it when it still verifies against the current cache,

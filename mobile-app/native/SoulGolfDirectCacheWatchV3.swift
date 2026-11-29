@@ -72,6 +72,10 @@ enum SoulGolfDirectCacheWatchV3 {
     struct Snapshot {
         let courseData: [String: Any]
         let digest: String
+        let courseDisplayName: String?
+        let selectedTeeIDs: [String]
+        let selectedTeeNames: [String]
+        let geometryHoleCount: Int
         let permissionSHA256: String
         let acquisitionSHA256: String
         let normalizedSHA256: String
@@ -271,11 +275,13 @@ enum SoulGolfDirectCacheWatchV3 {
         guard let storedUnit = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String else { throw Failure.schema }
         guard let teeCards = root["teeCards"] as? [[String: Any]], !teeCards.isEmpty, teeCards.count <= 6_400 else { throw Failure.selectionDetail(.teeCardTableInvalid) }
         let rows: [[String: Any]]
+        var selectedTeeIDs = [String]()
         var unitReviewColor: String?, unitReviewDistance: Double?, unitReviewProvider: String?, unitReviewUnit: String?
         if selection.frontTeeIdJSON != nil || selection.backTeeIdJSON != nil {
             guard let frontJSON = selection.frontTeeIdJSON, let backJSON = selection.backTeeIdJSON,
                   let frontId = SoulGolfSourceID.canonicalText(fromJSON: frontJSON),
                   let backId = SoulGolfSourceID.canonicalText(fromJSON: backJSON) else { throw Failure.selectionDetail(.teePairIncomplete) }
+            selectedTeeIDs = [frontId, backId]
             let frontCard: [String: Any], backCard: [String: Any]
             switch selectedCard(courseId: courseId, teeId: frontId, teeCards: teeCards) {
             case .failure(let failure): throw Failure.selectionDetail(failure)
@@ -306,6 +312,7 @@ enum SoulGolfDirectCacheWatchV3 {
         } else {
             guard let selectedTee = selection.teeIdJSON else { throw Failure.selectionDetail(.cacheSelectionMissing) }
             guard SoulGolfSourceID.canonicalText(fromJSON: selectedTee) == teeId else { throw Failure.selectionDetail(.cacheSelectionIdentityMismatch) }
+            selectedTeeIDs = [teeId]
             let card: [String: Any]
             switch selectedCard(courseId: courseId, teeId: teeId, teeCards: teeCards) {
             case .failure(let failure): throw Failure.selectionDetail(failure)
@@ -374,8 +381,20 @@ enum SoulGolfDirectCacheWatchV3 {
               let acquisitionBytes = Data(base64Encoded: acquisition.payloadBase64),
               permissionBytes.count <= 6_144, acquisitionBytes.count <= 6_144,
               let v2 = try? JSONDecoder().decode(SoulGolfDeviceCourseCache.CloudDecision.self, from: accessBytes) else { throw Failure.sourceEvidence }
+        let selectedTeeNames = selectedTeeIDs.compactMap { selectedId -> String? in
+            guard case .success(let card) = selectedCard(courseId: courseId, teeId: selectedId, teeCards: teeCards),
+                  let name = card["teeName"] as? String, !name.isEmpty, name.utf8.count <= 80 else { return nil }
+            return name
+        }
+        let geometryHoleCount = (root["holes"] as? [[String: Any]] ?? []).filter { row in
+            guard let geometry = row["geometry"] as? [Any] else { return false }
+            return !geometry.isEmpty
+        }.count
+        let displayName = root["name"] as? String
         return Snapshot(courseData: ["courseId": courseId, "teeId": teeId, "holes": holes, "holesSnapshotSHA256": digest],
-            digest: digest, permissionSHA256: sha(permissionBytes), acquisitionSHA256: sha(acquisitionBytes),
+            digest: digest, courseDisplayName: displayName, selectedTeeIDs: selectedTeeIDs,
+            selectedTeeNames: selectedTeeNames, geometryHoleCount: geometryHoleCount,
+            permissionSHA256: sha(permissionBytes), acquisitionSHA256: sha(acquisitionBytes),
             normalizedSHA256: read.record.normalizedSHA256, fetchedAt: read.record.fetchedAt,
             expiresAt: read.record.expiresAt, accessValidUntil: read.accessValidUntil,
             providerUpdateSequence: read.record.providerUpdateSequence, providerUpdateRevision: v2.providerStatusRevision,

@@ -154,7 +154,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 75);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 76);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -180,7 +180,7 @@ test('Owner-field build retains native V3 snapshot canonicalization without chan
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,explicitNineHolePairSupported:true,includedInIOSBuild:true});
 });
 
-test('Build 75 archive requires the exact pairing, Stony cache-unit, and pair-selection corrections in the iPhone target',()=>{
+test('Build 76 archive requires the exact pairing, Stony cache-unit, and pair-selection corrections in the iPhone target',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldV3SnapshotCorrections(
@@ -218,7 +218,8 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'snapshot_cache_access_rejected','snapshot_cache_access_suspended','snapshot_cache_expired',
       'snapshot_trusted_clock','snapshot_source_evidence','snapshot_hole_identity','snapshot_course_facts',
       'snapshot_selection_requested_identity_invalid','snapshot_selection_tee_card_missing',
-      'Owner V3 request diagnostics','Refresh Watch authorization diagnostics',
+      'Owner V3 request diagnostics','Refresh Watch authorization diagnostics','Validate Course Snapshot',
+      'Local encrypted-cache validation only.','not-present-in-cache',
     ].join('\n'));
     const binary=[
       'GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_REJECTED','GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_SUSPENDED',
@@ -232,10 +233,12 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'selection_tee_card_hole_count_invalid','selection_tee_pair_incomplete',
       'selection_tee_pair_identity_mismatch','selection_tee_pair_card_invalid',
       'selection_tee_pair_hole_association_invalid',
+      'deviceCacheWatchV3ValidateSnapshot','directV3SnapshotValidation','GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION',
     ];
     const result=verifyNativeSnapshotDiagnosticArtifacts(bundle,binary);
     assert.equal(result.embedded,true);
     assert.equal(result.productionAndExternalTestFlight,'unavailable');
+    assert.equal(result.snapshotOnlyValidation,true);
     assert.throws(()=>verifyNativeSnapshotDiagnosticArtifacts(bundle,binary.slice(1)),/native executable is missing/);
     fs.writeFileSync(bundle,'incomplete');
     assert.throws(()=>verifyNativeSnapshotDiagnosticArtifacts(bundle,binary),/Hermes bundle is missing/);

@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 75;
+export const OWNER_FIELD_BUILD_NUMBER = 76;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -372,6 +372,9 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'snapshot_selection_tee_card_missing',
     'Owner V3 request diagnostics',
     'Refresh Watch authorization diagnostics',
+    'Validate Course Snapshot',
+    'Local encrypted-cache validation only.',
+    'not-present-in-cache',
   ];
   if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
     throw new Error('Archived Hermes bundle is missing the owner-only native snapshot failure diagnostics.');
@@ -398,6 +401,9 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'selection_tee_pair_identity_mismatch',
     'selection_tee_pair_card_invalid',
     'selection_tee_pair_hole_association_invalid',
+    'deviceCacheWatchV3ValidateSnapshot',
+    'directV3SnapshotValidation',
+    'GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION',
   ];
   if (nativeMarkers.some(marker => !nativeExecutableStrings.includes(marker))) {
     throw new Error('Archived iPhone native executable is missing a sanitized snapshot failure category.');
@@ -407,6 +413,7 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     productionAndExternalTestFlight: 'unavailable',
     javascriptMarkers,
     nativeMarkers,
+    snapshotOnlyValidation: true,
   });
 }
 
@@ -570,6 +577,18 @@ async function main() {
           physicalRestartAndRedeliveryVerified: false,
         },
         nativeSnapshotDiagnostics,
+        snapshotOnlyCourseValidation: {
+          embedded: nativeSnapshotDiagnostics.snapshotOnlyValidation === true,
+          scope: 'owner-field Development screen only',
+          reads: 'existing member-scoped encrypted course cache through the same native V3 snapshot validator',
+          reports: ['course identity', 'selected tee identities', 'validated hole count', 'geometry availability', 'sanitized native failure stage'],
+          networkAuthorization: false,
+          profileRenewal: false,
+          providerRequests: 0,
+          watchDelivery: false,
+          productionAndExternalTestFlight: 'unavailable',
+          physicalValidationPerformed: false,
+        },
         nativeCourseIdBinding,
         nativeSnapshotCorrections,
         signing: { team: expectedTeam, codesignDeepStrictVerified: true },
@@ -589,6 +608,7 @@ async function main() {
       console.log('Owner-only read-only Watch round-readiness diagnostic is embedded in the Development Hermes bundle.');
       console.log('Archived phone round-recovery and Watch continuity markers are present; licensed Watch facts remain volatile.');
       console.log('Owner-only native cache snapshot failure categories are embedded in the iPhone diagnostics and binary.');
+      console.log('Owner-only snapshot validation is embedded; its native method reads and validates locally and cannot invoke authorization, renewal, provider requests, or Watch delivery.');
       console.log('Native V3 cache selection preserves typed source IDs while binding canonical string IDs.');
       console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
       process.exitCode = 0;

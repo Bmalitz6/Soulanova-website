@@ -11,10 +11,14 @@ private func row(_ number: Int, _ id: Int, distance: Int) -> [String: Any] {
                "publishedDistance": ["providedBy": "STRACKA_GI", "unit": "yards", "value": distance]]]
 }
 private func makeCard(_ tee: Int, numbers: ClosedRange<Int>, ids: [Int], offset: Int) -> [String: Any] {
-    ["courseId": 101, "teeId": tee, "holes": numbers.map { row($0, ids[$0 - 1], distance: 300 + $0 + offset) }]
+    ["courseId": 101, "teeId": tee, "teeName": "TEE-\(tee)", "holes": numbers.map { row($0, ids[$0 - 1], distance: 300 + $0 + offset) }]
 }
-private func normalized(cards: [[String: Any]], ids: [Int]) -> Data {
-    let holes = (1...18).map { ["canonicalHoleNumber": $0, "holeId": ids[$0 - 1]] as [String: Any] }
+private func normalized(cards: [[String: Any]], ids: [Int], geometry: Bool = false) -> Data {
+    let holes = (1...18).map { number -> [String: Any] in
+        var value: [String: Any] = ["canonicalHoleNumber": number, "holeId": ids[number - 1]]
+        if geometry && number <= 2 { value["geometry"] = [["kind": "fixture-only"]] }
+        return value
+    }
     return try! JSONSerialization.data(withJSONObject: ["schemaVersion": "soulgolf.complete-course-normalized.v1",
         "publicId": "2XS4FGGP", "scorecardUnit": ["unit": "yards"], "holes": holes, "teeCards": cards])
 }
@@ -57,11 +61,13 @@ let sixCards = [makeCard(501, numbers: 1...9, ids: ids, offset: 0), makeCard(502
                 makeCard(602, numbers: 10...18, ids: ids, offset: 5), makeCard(603, numbers: 10...18, ids: ids, offset: 10)]
 let selection = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(502), holeNumber: 1,
     frontTeeIdJSON: idJSON(502), backTeeIdJSON: idJSON(602))
-let paired = try snapshot(read(normalized(cards: sixCards, ids: ids), selection: selection))
+let paired = try snapshot(read(normalized(cards: sixCards, ids: ids, geometry: true), selection: selection))
 let pairedHoles = paired.courseData["holes"] as! [[String: Any]]
 check(pairedHoles.count == 18, "explicit front/back selection must produce eighteen rows")
 check((pairedHoles.first?["id"] as? String) == "1001" && (pairedHoles.last?["id"] as? String) == "1018", "paired rows must follow verified root hole order")
 check(pairedHoles.allSatisfy { ($0["distanceUnit"] as? String) == "yd" }, "paired scorecard facts remain source verified")
+check(paired.selectedTeeIDs == ["502", "602"] && paired.selectedTeeNames == ["TEE-502", "TEE-602"], "diagnostic retains the exact verified selected tee IDs and source labels")
+check(paired.geometryHoleCount == 2 && paired.courseDisplayName == nil, "diagnostic reports only a count of cached geometry, not geometry coordinates or rows")
 
 let singleNine = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(502), holeNumber: 1)
 check(failure(read(normalized(cards: sixCards, ids: ids), selection: singleNine)) == .teeCardHoleCountInvalid,

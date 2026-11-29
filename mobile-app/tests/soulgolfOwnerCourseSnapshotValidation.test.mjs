@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import {programVisualSource} from './support/programVisualSource.mjs';
+
+const source=enabled=>programVisualSource(390,844,file=>{
+ const text=fs.readFileSync(path.join(path.resolve('.'),file),'utf8');
+ if(file==='soulgolf/ownerFieldTest.ts')return text.replace('export const ownerFieldTestEnabled = isOwnerFieldTestBuild(','export const ownerFieldTestEnabled = '+(enabled?'true':'false')+' ? true : isOwnerFieldTestBuild(');
+ return text;
+});
+
+test('snapshot-only diagnostic calls the local cache validator once and never invokes auth, renewal, authorization, provider, or Watch APIs',async()=>{
+ const visual=source(true),{validateOwnerCourseSnapshot}=visual.load('soulgolf/ownerCourseSnapshotValidation.ts'),calls=[];
+ const bridge={
+  async deviceCacheWatchV3ValidateSnapshot(value){calls.push(['snapshot',value]);return{validated:true,publicCourseId:'2XS4FGGP',courseId:'stony-white-course',courseName:'Stony Ford Golf Course',selectedTeeIds:['12','13'],selectedTeeNames:['White','White'],holeCount:18,geometryHoleCount:0,geometryAvailability:'not-present-in-cache'};},
+  deviceCacheWatchV3Challenge(){calls.push(['challenge']);throw Error('must not issue challenge');},
+  deviceCacheCreateWatchV3Proof(){calls.push(['proof']);throw Error('must not sign for authorization');},
+  deviceCacheAuthorizeWatchV3(){calls.push(['authorize']);throw Error('must not authorize');},
+  deviceCacheSendAuthorizedWatchV3(){calls.push(['watch-send']);throw Error('must not send to Watch');},
+  renewProfileV3(){calls.push(['renew']);throw Error('must not renew');},
+  request(){calls.push(['provider']);throw Error('must not request provider');},
+ };
+ const result=await validateOwnerCourseSnapshot({memberId:'member-a',courseId:'stony-white-course',teeId:'12'},bridge);
+ assert.deepEqual(calls,[['snapshot',{memberId:'member-a',courseId:'stony-white-course',teeId:'12'}]]);
+ assert.deepEqual(result,{validated:true,courseIdentity:{publicCourseId:'2XS4FGGP',courseId:'stony-white-course',name:'Stony Ford Golf Course'},selectedTeeIds:['12','13'],selectedTeeNames:['White','White'],holeCount:18,geometryHoleCount:0,geometryAvailability:'not-present-in-cache'});
+});
+
+test('diagnostic is unavailable outside the owner Development build and does not call the native cache',async()=>{
+ const visual=source(false),{validateOwnerCourseSnapshot}=visual.load('soulgolf/ownerCourseSnapshotValidation.ts');let calls=0;
+ const result=await validateOwnerCourseSnapshot({memberId:'member-a',courseId:'1',teeId:'2'},{async deviceCacheWatchV3ValidateSnapshot(){calls++;return{};}});
+ assert.deepEqual(result,{validated:false,failureStage:'development-owner-build-required'});assert.equal(calls,0);
+});
+
+test('native snapshot failure category is retained without exposing error text or signed cache data',async()=>{
+ const visual=source(true),{validateOwnerCourseSnapshot}=visual.load('soulgolf/ownerCourseSnapshotValidation.ts');
+ const result=await validateOwnerCourseSnapshot({memberId:'member-a',courseId:'1',teeId:'2'},{async deviceCacheWatchV3ValidateSnapshot(){const error=new Error('private cache payload and key');error.code='GOLF_WATCH_V3_SNAPSHOT_SOURCE_EVIDENCE';throw error;}});
+ assert.deepEqual(result,{validated:false,failureStage:'GOLF_WATCH_V3_SNAPSHOT_SOURCE_EVIDENCE'});assert.equal(JSON.stringify(result).includes('private'),false);
+});
+
+test('screen and native bridge are owner-field Development-only and snapshot method has no network or delivery path',()=>{
+ const host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8'),bridge=fs.readFileSync('ios/mobileapp/SoulGolfTransientBridge.m','utf8'),module=fs.readFileSync('ios/mobileapp/SoulGolfTransientModule.swift','utf8'),access=fs.readFileSync('native/SoulGolfDeviceCacheAccess.swift','utf8'),schema=fs.readFileSync('native/SoulGolfDirectCacheWatchV3.swift','utf8');
+ assert.match(host,/ownerFieldTestEnabled&&ownerLayoutsAllowed&&<OwnerCourseSnapshotDiagnostic/);
+ assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)[\s\S]*deviceCacheWatchV3ValidateSnapshot/);
+ const nativeMethod=module.slice(module.indexOf('func deviceCacheWatchV3ValidateSnapshot('),module.indexOf('func deviceCacheWatchV3Challenge('));
+ assert.match(nativeMethod,/ownerFieldTestCacheEnabled/);assert.match(nativeMethod,/directV3SnapshotValidation/);
+ assert.doesNotMatch(nativeMethod,/accessToken|URLSession|transport\.post|directV3Challenge|directV3Send|deviceCacheAuthorizeWatchV3|deviceCacheSendAuthorizedWatchV3/);
+ const validator=access.slice(access.indexOf('func directV3SnapshotValidation('),access.indexOf('func directV3Challenge('));
+ assert.match(validator,/directV3Read\(member:member,courseId:courseId,teeId:teeId\)/);
+ assert.doesNotMatch(validator,/transport|renewProfileV3|directV3Challenge|directV3Send|authorize|sendAuthorized/);
+ assert.match(schema,/func snapshot\(read: SoulGolfDeviceCourseCache\.Read, courseId: String, teeId: String\)/);
+ assert.match(schema,/selectedTeeIDs/);assert.match(schema,/geometryHoleCount/);
+});
