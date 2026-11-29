@@ -154,7 +154,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 74);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 75);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -180,7 +180,7 @@ test('Owner-field build retains native V3 snapshot canonicalization without chan
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,explicitNineHolePairSupported:true,includedInIOSBuild:true});
 });
 
-test('Build 74 archive requires the exact pairing and Stony cache-unit corrections in the iPhone target',()=>{
+test('Build 75 archive requires the exact pairing, Stony cache-unit, and pair-selection corrections in the iPhone target',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldV3SnapshotCorrections(
@@ -217,6 +217,11 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'nativeSnapshotFailureDiagnostic','snapshot_encrypted_cache_or_signed_access',
       'snapshot_cache_access_rejected','snapshot_cache_access_suspended','snapshot_cache_expired',
       'snapshot_trusted_clock','snapshot_source_evidence','snapshot_hole_identity','snapshot_course_facts',
+      'snapshot_selection_requested_identity_invalid','snapshot_selection_cache_selection_missing',
+      'snapshot_selection_cache_selection_identity_mismatch','snapshot_selection_tee_card_missing',
+      'snapshot_selection_tee_card_ambiguous','snapshot_selection_tee_card_hole_count_invalid',
+      'snapshot_selection_tee_pair_incomplete','snapshot_selection_tee_pair_identity_mismatch',
+      'snapshot_selection_tee_pair_card_invalid','snapshot_selection_tee_pair_hole_association_invalid',
       'Owner V3 request diagnostics','Refresh Watch authorization diagnostics',
     ].join('\n'));
     const binary=[
@@ -224,6 +229,13 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'GOLF_WATCH_V3_SNAPSHOT_CACHE_EXPIRED','GOLF_WATCH_V3_SNAPSHOT_TRUSTED_CLOCK',
       'GOLF_WATCH_V3_SNAPSHOT_SOURCE_EVIDENCE','GOLF_WATCH_V3_SNAPSHOT_HOLE_IDENTITY',
       'GOLF_WATCH_V3_SNAPSHOT_COURSE_FACTS','GOLF_WATCH_V3_SNAPSHOT_ENCODING',
+      'GOLF_WATCH_V3_SELECTION_REQUESTED_IDENTITY_INVALID','GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_MISSING',
+      'GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_IDENTITY_MISMATCH','GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_TEE_PAIR_MISMATCH',
+      'GOLF_WATCH_V3_SELECTION_TEE_CARD_TABLE_INVALID','GOLF_WATCH_V3_SELECTION_TEE_CARD_MISSING',
+      'GOLF_WATCH_V3_SELECTION_TEE_CARD_AMBIGUOUS','GOLF_WATCH_V3_SELECTION_TEE_CARD_IDENTITY_MISMATCH',
+      'GOLF_WATCH_V3_SELECTION_TEE_CARD_HOLE_COUNT_INVALID','GOLF_WATCH_V3_SELECTION_TEE_PAIR_INCOMPLETE',
+      'GOLF_WATCH_V3_SELECTION_TEE_PAIR_IDENTITY_MISMATCH','GOLF_WATCH_V3_SELECTION_TEE_PAIR_CARD_INVALID',
+      'GOLF_WATCH_V3_SELECTION_TEE_PAIR_HOLE_ASSOCIATION_INVALID',
     ];
     const result=verifyNativeSnapshotDiagnosticArtifacts(bundle,binary);
     assert.equal(result.embedded,true);

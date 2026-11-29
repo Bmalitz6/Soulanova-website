@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 74;
+export const OWNER_FIELD_BUILD_NUMBER = 75;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -368,6 +368,16 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'snapshot_source_evidence',
     'snapshot_hole_identity',
     'snapshot_course_facts',
+    'snapshot_selection_requested_identity_invalid',
+    'snapshot_selection_cache_selection_missing',
+    'snapshot_selection_cache_selection_identity_mismatch',
+    'snapshot_selection_tee_card_missing',
+    'snapshot_selection_tee_card_ambiguous',
+    'snapshot_selection_tee_card_hole_count_invalid',
+    'snapshot_selection_tee_pair_incomplete',
+    'snapshot_selection_tee_pair_identity_mismatch',
+    'snapshot_selection_tee_pair_card_invalid',
+    'snapshot_selection_tee_pair_hole_association_invalid',
     'Owner V3 request diagnostics',
     'Refresh Watch authorization diagnostics',
   ];
@@ -383,6 +393,19 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'GOLF_WATCH_V3_SNAPSHOT_HOLE_IDENTITY',
     'GOLF_WATCH_V3_SNAPSHOT_COURSE_FACTS',
     'GOLF_WATCH_V3_SNAPSHOT_ENCODING',
+    'GOLF_WATCH_V3_SELECTION_REQUESTED_IDENTITY_INVALID',
+    'GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_MISSING',
+    'GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_IDENTITY_MISMATCH',
+    'GOLF_WATCH_V3_SELECTION_CACHE_SELECTION_TEE_PAIR_MISMATCH',
+    'GOLF_WATCH_V3_SELECTION_TEE_CARD_TABLE_INVALID',
+    'GOLF_WATCH_V3_SELECTION_TEE_CARD_MISSING',
+    'GOLF_WATCH_V3_SELECTION_TEE_CARD_AMBIGUOUS',
+    'GOLF_WATCH_V3_SELECTION_TEE_CARD_IDENTITY_MISMATCH',
+    'GOLF_WATCH_V3_SELECTION_TEE_CARD_HOLE_COUNT_INVALID',
+    'GOLF_WATCH_V3_SELECTION_TEE_PAIR_INCOMPLETE',
+    'GOLF_WATCH_V3_SELECTION_TEE_PAIR_IDENTITY_MISMATCH',
+    'GOLF_WATCH_V3_SELECTION_TEE_PAIR_CARD_INVALID',
+    'GOLF_WATCH_V3_SELECTION_TEE_PAIR_HOLE_ASSOCIATION_INVALID',
   ];
   if (nativeMarkers.some(marker => !nativeExecutableStrings.includes(marker))) {
     throw new Error('Archived iPhone native executable is missing a sanitized snapshot failure category.');
