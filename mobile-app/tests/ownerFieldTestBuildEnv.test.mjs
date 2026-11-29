@@ -154,10 +154,13 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 71);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 72);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
+  const combinedEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled', SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
+  assert.equal(combinedEnabledEnv.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  assert.equal(combinedEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
   const mealEnabledSettings = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true, mealRecognitionEnabled: true });
   assert.ok(mealEnabledSettings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(mealEnabledSettings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'), 'enabling SoulFuel must not disable the separately opted-in Development V3 gate');
@@ -177,7 +180,7 @@ test('Owner-field build retains native V3 snapshot canonicalization without chan
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,includedInIOSBuild:true});
 });
 
-test('Build 71 archive requires the exact pairing and Stony cache-unit corrections in the iPhone target',()=>{
+test('Build 72 archive requires the exact pairing and Stony cache-unit corrections in the iPhone target',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldV3SnapshotCorrections(
