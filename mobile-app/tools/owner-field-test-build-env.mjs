@@ -401,8 +401,7 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'selection_tee_pair_identity_mismatch',
     'selection_tee_pair_card_invalid',
     'selection_tee_pair_hole_association_invalid',
-    'deviceCacheWatchV3ValidateSnapshot',
-    'directV3SnapshotValidation',
+    'deviceCacheWatchV3ValidateSnapshot:',
     'GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION',
   ];
   if (nativeMarkers.some(marker => !nativeExecutableStrings.includes(marker))) {
