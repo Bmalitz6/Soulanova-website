@@ -133,7 +133,7 @@ final class SoulGolfTransientModule: NSObject {
             do{resolve(try deviceCache.directV3SnapshotValidation(member:member,courseId:course,teeId:tee))}
             catch let failure as SoulGolfDeviceCacheAccess.DirectWatchSnapshotFailure {
                 guard failure.transientPairingReadiness,attemptsRemaining>0 else{reject(failure.diagnosticCode,"The existing Stony Ford course snapshot could not be verified.",nil);return}
-                DispatchQueue.main.asyncAfter(deadline:.now()+.milliseconds(250)){validate(attemptsRemaining-1)}
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) { validate(attemptsRemaining - 1) }
             }
             catch{reject("GOLF_WATCH_V3_SNAPSHOT_UNCLASSIFIED","The existing Stony Ford course snapshot could not be verified.",nil)}
         }
