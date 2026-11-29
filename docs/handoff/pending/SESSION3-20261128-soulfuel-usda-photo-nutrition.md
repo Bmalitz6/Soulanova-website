@@ -2,7 +2,7 @@
 
 Date: 2026-11-28
 
-Mobile source commit: `6bc91f32f77b8ae962519f121fdfde4b87edd8a6`
+Mobile source commits: `6bc91f32f77b8ae962519f121fdfde4b87edd8a6`, `8e5b9166ea5ffe96a6e5d23cd015a85ed8611b6b`
 
 ## Physical finding and cause
 
@@ -17,12 +17,13 @@ Mobile source commit: `6bc91f32f77b8ae962519f121fdfde4b87edd8a6`
 - Only USDA FoodData Central records with numeric FDC IDs, supported non-branded types (Foundation, SR Legacy, Survey/FNDDS), and at least one valid nutrient are eligible. Open Food Facts, Branded records, malformed IDs and empty/unmapped nutrient records are rejected.
 - The displayed AI food name/portion remain member-reviewable. Selecting a candidate records `member_selected_search` provenance. Name edits clear that association; portion edits rescale only USDA per-100 g values. Missing nutrients remain null. Final diary addition still requires the existing explicit confirmation.
 - Photo meal confirmation now writes to the member-scoped local diary and verifies readback of IDs, food names, day/meal, portion, nutrient values and USDA provenance before navigating away or starting account sync. A failed readback keeps the review available and does not start sync.
+- Existing saved, incomplete `AI photo estimate` entries now expose “Find USDA nutrition.” The member can match a saved row without reanalyzing/reuploading the photo. Applying a selected match preserves the existing diary ID, name, day, meal and portion, verifies the local readback, then attempts the existing idempotent member-scoped upsert; the item remains pending if that path is unavailable.
 - Recognition, explicit photo consent, daily limit, authenticated USDA endpoint, account isolation, and existing SoulGolf code are unchanged. No photo was reanalyzed and no USDA/OpenAI request was made in this work.
 
 ## Validation
 
-- `tests/soulfuelMealRecognition.test.mjs` and `tests/foodDiarySync.test.mjs`: **28/28 passed**.
-- Coverage includes supported and rejected USDA candidates, no automatic selection, member-selected chicken match, portion-scaled nutrients with null preservation, member-scoped local readback, account RPC payload/readback projection, and failed local readback.
+- `tests/soulfuelMealRecognition.test.mjs` and `tests/foodDiarySync.test.mjs`: **29/29 passed**.
+- Coverage includes supported and rejected USDA candidates, no automatic selection, member-selected chicken match, updating an already-saved photo entry without changing its identity, portion-scaled nutrients with null preservation, member-scoped local readback, account RPC payload/readback projection, and failed local readback.
 - `npx tsc --noEmit`: passed.
 - `git diff --check`: passed.
 - No archive or device installation was performed.
