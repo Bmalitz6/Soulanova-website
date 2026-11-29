@@ -62,6 +62,14 @@ export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStora
   return{round:saved,resumed:false};
 }
 
+/** Read the existing in-progress round for this course regardless of tee. This is
+ * used only to warn before an explicit start would switch the active round to a
+ * different tee; browsing course details never calls a round writer. */
+export async function readActivePhoneCourseRound(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;selection:Pick<PhoneCourseRoundSelection,'publicId'|'courseId'>}):Promise<FieldRound|null>{
+  const rounds=await readMemberPhoneRounds(storage,input);
+  return rounds.find(round=>!round.deletion&&!round.completedAt&&round.publicId===input.selection.publicId&&String(round.courseId)===String(input.selection.courseId))??null;
+}
+
 /** Register a selected course round through the existing authenticated sync contract before marking it Watch-ready. */
 export async function registerPhoneCourseRoundForWatch(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;round:FieldRound;currentHole:number;startRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>}):Promise<{round:FieldRound;ready:boolean;attempted:boolean;reason?:RoundSyncResult['reason']|'storage-unavailable'}>{
   const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();

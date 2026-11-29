@@ -8,7 +8,7 @@ const root=path.resolve(import.meta.dirname,'..');
 const cache=new Map();
 function load(file){file=path.resolve(file);if(!path.extname(file))file+='.ts';if(cache.has(file))return cache.get(file).exports;const m={exports:{}};cache.set(file,m);const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',js)((id)=>load(path.resolve(path.dirname(file),id)),m,m.exports);return m.exports;}
 const {newFieldRound}=load('soulgolf/fieldRound.ts');
-const {saveIndividualHoleScore,startOrResumePhoneCourseRound,registerPhoneCourseRoundForWatch,readIndividualHoleScore,readMemberPhoneRounds,phoneRoundPersistenceLabel}=load('soulgolf/phoneRoundStorage.ts');
+const {saveIndividualHoleScore,startOrResumePhoneCourseRound,registerPhoneCourseRoundForWatch,readActivePhoneCourseRound,readIndividualHoleScore,readMemberPhoneRounds,phoneRoundPersistenceLabel}=load('soulgolf/phoneRoundStorage.ts');
 const member='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 function fixture({holesToPlay=18,readbackMismatch=false}={}){
  let rounds=[newFieldRound({id:'round-2XS4FGGP-1732464000000-test',memberId:member,publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null),holesToPlay},'2026-11-24T12:00:00.000Z')],events=[];
@@ -45,6 +45,16 @@ test('Courses preserves an existing server-ready Stony Ford round identity inste
  const selected=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null)}});
  let registrations=0;const readiness=await registerPhoneCourseRoundForWatch(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,round:selected.round,currentHole:1,startRound:async()=>{registrations++;return{ok:true,revision:9};}});
  assert.equal(selected.resumed,true);assert.equal(readiness.ready,true);assert.equal(readiness.attempted,false);assert.equal(readiness.round.id,ready.id);assert.equal(readiness.round.serverRevision,8);assert.equal(registrations,0);
+});
+
+test('passive Stony Ford course inspection retains the existing ready round; a different tee is a separate explicit start',async()=>{
+ const f=fixture(),ready={...f.rounds()[0],serverRevision:8,sync:'saved',pendingEvents:[]};f.setRounds([ready]);
+ const identity={publicId:'2XS4FGGP',courseId:'stony-course'};
+ const inspected=await readActivePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:identity});
+ assert.equal(inspected.id,ready.id);assert.equal(inspected.teeId,ready.teeId);assert.equal(f.rounds().length,1);assert.equal(f.rounds()[0].id,ready.id);assert.equal(f.rounds()[0].serverRevision,8);
+ const otherTee={publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'white',teeName:'White',pars:Array(18).fill(null)};
+ const started=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:otherTee,now:'2026-11-24T16:00:00.000Z',randomSuffix:'explicit'});
+ assert.equal(started.resumed,false);assert.notEqual(started.round.id,ready.id);assert.equal(f.rounds().find(round=>round.id===ready.id).serverRevision,8);assert.equal(f.rounds().length,2);
 });
 
 test('Courses registers a newly selected round before publishing it as Watch-ready',async()=>{
@@ -110,6 +120,9 @@ test('Rounds reads local encrypted rounds and labels manual data separately from
 test('hole screen exposes compact score inputs, verified-save action, and keeps map/GPS modes above the canvas',()=>{
  const source=fs.readFileSync(path.join(root,'soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');
  assert.match(source,/testID="hole-score-entry"/);assert.match(source,/\['Strokes','Putts'\]/);assert.match(source,/accessibilityLabel=\{label\}/);assert.match(source,/saveIndividualHoleScore\(phoneRoundsStorage/);assert.match(source,/testID="save-hole-score-next"/);
+ const courseStart=source.indexOf('const startCourseRound=async'),readActive=source.indexOf('readActivePhoneCourseRound(phoneRoundsStorage',courseStart),startExisting=source.indexOf('startOrResumePhoneCourseRound(phoneRoundsStorage',courseStart),confirm=source.indexOf('Start separate round',courseStart);
+ assert.ok(courseStart>=0&&readActive>courseStart&&startExisting>readActive&&confirm>readActive,'an active course round must be read before a different-tee round can replace the selected Watch identity');
+ const courseList=fs.readFileSync(path.join(root,'soulgolf/memberCourses/CourseSelectionView.tsx'),'utf8');assert.match(courseList,/accessibilityLabel=\{'View course map: '\+course\.name\}[\s\S]*?onPress=\{\(\)=>\{void flow\.preview\(course\);\}\}/,'opening a course is a preview action, never a round start');
  assert.match(source,/testID="hole-map-mode-controls"[\s\S]*?testID="hole-map-row"/);assert.match(source,/Save & Next Hole/);assert.match(source,/testID="hole-map-canvas"/);assert.match(source,/Previous Hole/);assert.match(source,/Next Hole/);assert.match(source,/scoreDraftCache\.current\.set\(scoreScope/);
  assert.match(source,/readIndividualHoleScore\(phoneRoundsStorage/);assert.match(source,/value\.strokes===null\?'':String\(value\.strokes\)/);assert.match(source,/value\.putts===null\?'':String\(value\.putts\)/);
  const saveStart=source.indexOf('const saveHoleScore=async()=>'),persist=source.indexOf('saveIndividualHoleScore(phoneRoundsStorage',saveStart),advance=source.indexOf('if(next){if(map?.selectHole(next))',saveStart);
