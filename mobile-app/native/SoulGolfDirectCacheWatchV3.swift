@@ -38,7 +38,7 @@ import CoreFoundation
 /// Shared, cache-bound V3 schema and cryptographic primitives. It never reads
 /// course rows from JavaScript and never stores licensed course data.
 enum SoulGolfDirectCacheWatchV3 {
-    enum Failure: Error { case schema, source, sourceEvidence, courseFacts, holeIdentity, identity, signature, expiry, selection, encoding }
+    enum Failure: Error { case schema, source, sourceEvidence, sourceUnitEvidence, courseFacts, holeIdentity, identity, signature, expiry, selection, encoding }
     static let route = "/session5/scorecard-watch-direct-v3"
     static let requestSchema = "soulgolf.scorecard-watch.authorization-request.v3"
     static let challengeSchema = "soulgolf.scorecard-watch.authorization-challenge.v3"
@@ -198,8 +198,7 @@ enum SoulGolfDirectCacheWatchV3 {
         guard let root = try? JSONSerialization.jsonObject(with: read.normalized) as? [String: Any],
               root["schemaVersion"] as? String == "soulgolf.complete-course-normalized.v1",
               root["publicId"] as? String == "2XS4FGGP" else { throw Failure.schema }
-        guard let unitSource = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String,
-              ["yards", "meters"].contains(unitSource) else { throw Failure.schema }
+        guard let storedUnit = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String else { throw Failure.schema }
         guard let teeCards = root["teeCards"] as? [[String: Any]], teeCards.count <= 6_400 else { throw Failure.selection }
         let matchingIndex = SoulGolfSourceID.uniqueSelectionIndex(
             courseValues: teeCards.map { $0["courseId"] },
@@ -215,6 +214,37 @@ enum SoulGolfDirectCacheWatchV3 {
               SoulGolfSourceID.canonicalText(card["courseId"]) == courseId,
               SoulGolfSourceID.canonicalText(card["teeId"]) == teeId,
               let rows = card["holes"] as? [[String: Any]], rows.count == 18 else { throw Failure.selection }
+        let unitSource: String
+        if ["yards", "meters"].contains(storedUnit) {
+            unitSource = storedUnit
+        } else if storedUnit == "provider-unconfirmed" {
+            let cardFact = card["publishedDistance"] as? [String: Any]
+            guard let cardDistance = cardFact?["value"] as? NSNumber,
+                  CFGetTypeID(cardDistance) != CFBooleanGetTypeID(), cardDistance.doubleValue.isFinite,
+                  let cardProvider = cardFact?["providedBy"] as? String,
+                  let cardUnit = cardFact?["unit"] as? String else { throw Failure.sourceUnitEvidence }
+            var reviewHoles = [SoulGolfStonyYardReview.Hole]()
+            for row in rows {
+                guard let holeID = canonicalSourceID(row["holeId"]),
+                      let facts = row["facts"] as? [String: Any],
+                      let parFact = facts["par"] as? [String: Any],
+                      let parProvider = parFact["providedBy"] as? String,
+                      let par = integer(parFact["value"]),
+                      let distanceFact = facts["publishedDistance"] as? [String: Any],
+                      let distanceProvider = distanceFact["providedBy"] as? String,
+                      let distanceUnit = distanceFact["unit"] as? String,
+                      let distance = distanceFact["value"] as? NSNumber,
+                      CFGetTypeID(distance) != CFBooleanGetTypeID(), distance.doubleValue.isFinite else { throw Failure.sourceUnitEvidence }
+                reviewHoles.append(.init(number: integer(row["canonicalHoleNumber"]) ?? -1, id: holeID, par: par,
+                    parProvider: parProvider, distance: distance.doubleValue, distanceProvider: distanceProvider, distanceUnit: distanceUnit))
+            }
+            guard let reviewed = SoulGolfStonyYardReview.reviewedUnit(publicId: read.record.publicId, fetchedAt: read.record.fetchedAt,
+                storedUnit: storedUnit, teeColor: card["teeColorType"] as? String, teeDistance: cardDistance.doubleValue,
+                teeDistanceProvider: cardProvider, teeDistanceUnit: cardUnit, holes: reviewHoles) else { throw Failure.sourceUnitEvidence }
+            unitSource = reviewed
+        } else {
+            throw Failure.schema
+        }
         var holes = [[String: Any]](), seenIDs = Set<String>()
         for (index, row) in rows.enumerated() {
             guard row["canonicalHoleNumber"] as? Int == index + 1,
@@ -223,7 +253,7 @@ enum SoulGolfDirectCacheWatchV3 {
                   let parFact = facts["par"] as? [String: Any], (["STRACKA_GI", "STRACKA"].contains(parFact["providedBy"] as? String ?? "")),
                   let par = integer(parFact["value"]), (3...6).contains(par),
                   let distanceFact = facts["publishedDistance"] as? [String: Any], (["STRACKA_GI", "STRACKA"].contains(distanceFact["providedBy"] as? String ?? "")),
-                  let sourceUnit = distanceFact["unit"] as? String, sourceUnit == unitSource,
+                  let sourceUnit = distanceFact["unit"] as? String, sourceUnit == storedUnit,
                   let distanceNumber = distanceFact["value"] as? NSNumber, CFGetTypeID(distanceNumber) != CFBooleanGetTypeID(),
                   distanceNumber.doubleValue.isFinite, distanceNumber.doubleValue > 0, distanceNumber.doubleValue <= 1_000 else { throw Failure.courseFacts }
             let distance = distanceNumber.doubleValue

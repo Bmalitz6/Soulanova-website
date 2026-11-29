@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 70;
+export const OWNER_FIELD_BUILD_NUMBER = 71;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -184,6 +184,45 @@ export function verifyOwnerFieldNativeCourseIdBinding(nativePath, projectPath) {
     throw new Error('Owner field-test archive source is missing typed cache ID matching for the V3 native snapshot.');
   }
   return Object.freeze({ typedCacheJSONMatched: true, V3WireIDsCanonicalStrings: true, includedInIOSBuild: true });
+}
+
+export function verifyOwnerFieldV3SnapshotCorrections(pairingPath, yardReviewPath, pairedWatchPath, cacheAccessPath, snapshotPath, bridgePath, projectPath, iphoneBinaryStrings) {
+  const pairing = fs.readFileSync(pairingPath, 'utf8');
+  const yardReview = fs.readFileSync(yardReviewPath, 'utf8');
+  const pairedWatch = fs.readFileSync(pairedWatchPath, 'utf8');
+  const cacheAccess = fs.readFileSync(cacheAccessPath, 'utf8');
+  const snapshot = fs.readFileSync(snapshotPath, 'utf8');
+  const bridge = fs.readFileSync(bridgePath, 'utf8');
+  const project = fs.readFileSync(projectPath, 'utf8');
+  const requiredPairing = ['session-unsupported', 'session-not-activated', 'watch-unreachable', 'proof-not-received', 'proof-stale', 'invalid-watch-scope', 'invalid-pairing-binding'];
+  if (!requiredPairing.every(code => pairing.includes(code)) ||
+      !project.includes('SoulGolfV3PairingReadiness.swift in Sources') ||
+      !project.includes('SoulGolfStonyYardReview.swift in Sources') ||
+      !pairedWatch.includes('static func readinessState(') ||
+      !cacheAccess.includes('let pairingState = SoulGolfPairedWatch.readinessState()') ||
+      !cacheAccess.includes('case .sourceUnitEvidence: return .sourceUnitEvidence') ||
+      !snapshot.includes('SoulGolfStonyYardReview.reviewedUnit(') ||
+      !snapshot.includes('normalizedSHA256: read.record.normalizedSHA256') ||
+      !bridge.includes('failure.transientPairingReadiness,attemptsRemaining>0')) {
+    throw new Error('Owner field-test archive source is missing the fail-closed V3 pairing readiness categories.');
+  }
+  const requiredReview = ['OWNER-STONY-TEE-YARDS-20261119-2028', '1_795_130_336_364', '2XS4FGGP', '6148', '6548', '5504'];
+  if (!requiredReview.every(value => yardReview.includes(value))) {
+    throw new Error('Owner field-test archive source is missing the exact Stony Ford cache-bound unit review.');
+  }
+  const binary = String(iphoneBinaryStrings);
+  if (!binary.includes('GOLF_WATCH_V3_SNAPSHOT_SOURCE_UNIT_EVIDENCE') ||
+      !binary.includes('GOLF_WATCH_V3_PAIRING_PROOF_STALE') ||
+      !binary.includes('GOLF_WATCH_V3_PAIRING_WATCH_UNREACHABLE')) {
+    throw new Error('Owner field-test iPhone binary is missing sanitized V3 pairing or source-unit failure codes.');
+  }
+  return Object.freeze({
+    precisePairingReadinessCategories: true,
+    transientPairingProofRetry: true,
+    ownerReviewedCacheUnitEvidence: 'OWNER-STONY-TEE-YARDS-20261119-2028',
+    originalNormalizedCacheBytesUnchanged: true,
+    includedInIOSBuild: true,
+  });
 }
 
 export function verifyLicensedWatchTransferDisabled(readValue) {
@@ -424,6 +463,16 @@ async function main() {
         path.join(appRoot, 'native/SoulGolfDirectCacheWatchV3.swift'),
         path.join(appRoot, 'ios/mobileapp.xcodeproj/project.pbxproj'),
       );
+      const nativeSnapshotCorrections = verifyOwnerFieldV3SnapshotCorrections(
+        path.join(appRoot, 'native/SoulGolfV3PairingReadiness.swift'),
+        path.join(appRoot, 'native/SoulGolfStonyYardReview.swift'),
+        path.join(appRoot, 'native/SoulGolfPairedWatch.swift'),
+        path.join(appRoot, 'native/SoulGolfDeviceCacheAccess.swift'),
+        path.join(appRoot, 'native/SoulGolfDirectCacheWatchV3.swift'),
+        path.join(appRoot, 'ios/mobileapp/SoulGolfTransientModule.swift'),
+        path.join(appRoot, 'ios/mobileapp.xcodeproj/project.pbxproj'),
+        execFileSync('/usr/bin/strings', [path.join(appPath, 'mobileapp')], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }),
+      );
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
@@ -502,6 +551,7 @@ async function main() {
         },
         nativeSnapshotDiagnostics,
         nativeCourseIdBinding,
+        nativeSnapshotCorrections,
         signing: { team: expectedTeam, codesignDeepStrictVerified: true },
         providerRequestMade: false,
         installed: false,

@@ -98,15 +98,27 @@ final class SoulGolfTransientModule: NSObject {
 
     // V3 sends only signed metadata/digests to the owner-local issuer. The
     // native cache reader alone constructs the 18-hole Watch payload.
-    @objc func deviceCacheWatchV3Snapshot(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+    @objc func deviceCacheWatchV3Snapshot(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled else{reject("GOLF_WATCH_V3_SNAPSHOT_OWNER_FIELD_GATE","Direct Watch authorization is unavailable.",nil);return}
         guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
               Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES" else{reject("GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION","Direct Watch authorization is unavailable.",nil);return}
         guard let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner else{reject("GOLF_WATCH_V3_SNAPSHOT_MEMBER_CONTEXT","Direct Watch authorization is unavailable.",nil);return}
         guard let course=config["courseId"] as? String,let tee=config["teeId"] as? String else{reject("GOLF_WATCH_V3_SNAPSHOT_COURSE_SELECTION","Direct Watch authorization is unavailable.",nil);return}
-        do{resolve(["holesSnapshotSHA256":try deviceCache.directV3SnapshotDigest(member:member,courseId:course,teeId:tee)])}
-        catch let failure as SoulGolfDeviceCacheAccess.DirectWatchSnapshotFailure{reject(failure.diagnosticCode,"The existing Stony Ford course access could not be verified.",nil)}
-        catch{reject("GOLF_WATCH_V3_SNAPSHOT_UNCLASSIFIED","The existing Stony Ford course access could not be verified.",nil)}
+        // A Watch can announce its signed installation proof just after the
+        // phone foregrounds. Wait briefly for that existing proof; never create
+        // or replace an identity, and keep every retry behind the same native
+        // reachability/freshness/binding checks.
+        func readSnapshot(_ attemptsRemaining:Int) {
+            do{resolve(["holesSnapshotSHA256":try deviceCache.directV3SnapshotDigest(member:member,courseId:course,teeId:tee)])}
+            catch let failure as SoulGolfDeviceCacheAccess.DirectWatchSnapshotFailure {
+                guard failure.transientPairingReadiness,attemptsRemaining>0 else {
+                    reject(failure.diagnosticCode,"The existing Stony Ford course access could not be verified.",nil);return
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) { readSnapshot(attemptsRemaining - 1) }
+            }
+            catch{reject("GOLF_WATCH_V3_SNAPSHOT_UNCLASSIFIED","The existing Stony Ford course access could not be verified.",nil)}
+        }
+        readSnapshot(12)
     }
     @objc func deviceCacheWatchV3Challenge(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",

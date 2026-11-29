@@ -18,8 +18,10 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  enum DirectWatchSnapshotFailure: Error {
   case ownerFieldGate
   case memberContext, developmentConfiguration, deviceProfile, trustAnchor, pairingBinding
+  case pairingSessionUnavailable, pairingSessionInactive, pairingWatchUnpaired, pairingWatchAppMissing
+  case pairingWatchUnreachable, pairingProofMissing, pairingProofClockInvalid, pairingProofStale
   case signerPin, encryptedCacheOrSignedAccess, cacheAccessRejected, cacheAccessSuspended, cacheExpired, cacheClock, cacheStorage, cacheBinding, phoneCertificate
-  case sourcePermissionOrCourseFacts, sourceEvidence, courseFacts, holeIdentity, courseSelection, snapshotSchema, snapshotSignature, snapshotExpiry, snapshotEncoding
+  case sourcePermissionOrCourseFacts, sourceEvidence, sourceUnitEvidence, courseFacts, holeIdentity, courseSelection, snapshotSchema, snapshotSignature, snapshotExpiry, snapshotEncoding
   var diagnosticCode: String {
    switch self {
    case .ownerFieldGate: return "GOLF_WATCH_V3_SNAPSHOT_OWNER_FIELD_GATE"
@@ -28,6 +30,14 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    case .deviceProfile: return "GOLF_WATCH_V3_SNAPSHOT_DEVICE_PROFILE"
    case .trustAnchor: return "GOLF_WATCH_V3_SNAPSHOT_TRUST_ANCHOR"
    case .pairingBinding: return "GOLF_WATCH_V3_SNAPSHOT_PAIRING_BINDING"
+   case .pairingSessionUnavailable: return "GOLF_WATCH_V3_PAIRING_SESSION_UNAVAILABLE"
+   case .pairingSessionInactive: return "GOLF_WATCH_V3_PAIRING_SESSION_INACTIVE"
+   case .pairingWatchUnpaired: return "GOLF_WATCH_V3_PAIRING_WATCH_UNPAIRED"
+   case .pairingWatchAppMissing: return "GOLF_WATCH_V3_PAIRING_WATCH_APP_MISSING"
+   case .pairingWatchUnreachable: return "GOLF_WATCH_V3_PAIRING_WATCH_UNREACHABLE"
+   case .pairingProofMissing: return "GOLF_WATCH_V3_PAIRING_PROOF_MISSING"
+   case .pairingProofClockInvalid: return "GOLF_WATCH_V3_PAIRING_PROOF_CLOCK_INVALID"
+   case .pairingProofStale: return "GOLF_WATCH_V3_PAIRING_PROOF_STALE"
    case .signerPin: return "GOLF_WATCH_V3_SNAPSHOT_SIGNER_PIN"
    case .encryptedCacheOrSignedAccess: return "GOLF_WATCH_V3_SNAPSHOT_ENCRYPTED_CACHE_OR_ACCESS"
    case .cacheAccessRejected: return "GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_REJECTED"
@@ -39,6 +49,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    case .phoneCertificate: return "GOLF_WATCH_V3_SNAPSHOT_PHONE_CERTIFICATE"
    case .sourcePermissionOrCourseFacts: return "GOLF_WATCH_V3_SNAPSHOT_SOURCE_FACTS"
    case .sourceEvidence: return "GOLF_WATCH_V3_SNAPSHOT_SOURCE_EVIDENCE"
+   case .sourceUnitEvidence: return "GOLF_WATCH_V3_SNAPSHOT_SOURCE_UNIT_EVIDENCE"
    case .courseFacts: return "GOLF_WATCH_V3_SNAPSHOT_COURSE_FACTS"
    case .holeIdentity: return "GOLF_WATCH_V3_SNAPSHOT_HOLE_IDENTITY"
    case .courseSelection: return "GOLF_WATCH_V3_SNAPSHOT_COURSE_SELECTION"
@@ -57,9 +68,16 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    case .encoding: return .snapshotEncoding
    case .source: return .sourcePermissionOrCourseFacts
    case .sourceEvidence: return .sourceEvidence
+   case .sourceUnitEvidence: return .sourceUnitEvidence
    case .courseFacts: return .courseFacts
    case .holeIdentity: return .holeIdentity
    case .identity: return .cacheBinding
+   }
+  }
+  var transientPairingReadiness: Bool {
+   switch self {
+   case .pairingSessionInactive, .pairingWatchUnreachable, .pairingProofMissing, .pairingProofStale: return true
+   default: return false
    }
   }
  }
@@ -466,7 +484,25 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         let publicKeySHA=profile["publicKeyX963SHA256"] as? String else { throw DirectWatchSnapshotFailure.deviceProfile }
   guard let caDER=profile["caDERBase64"] as? String,let ca=Data(base64Encoded:caDER),
         SoulGolfDirectCacheWatchV3.sha(ca)==SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(anchor) as Data) else { throw DirectWatchSnapshotFailure.trustAnchor }
-  guard let pair=SoulGolfPairedWatch.current(),pair.watchInstallation.range(of:"^watch-[a-f0-9-]{36}$",options:.regularExpression) != nil,
+  let pairingState = SoulGolfPairedWatch.readinessState()
+  let pair: SoulGolfPairedWatch.Pair
+  switch pairingState {
+  case .ready(let readyPair):
+   pair = readyPair
+  case .failed(let reason):
+   switch reason {
+   case .sessionUnsupported: throw DirectWatchSnapshotFailure.pairingSessionUnavailable
+   case .sessionNotActivated: throw DirectWatchSnapshotFailure.pairingSessionInactive
+   case .watchNotPaired: throw DirectWatchSnapshotFailure.pairingWatchUnpaired
+   case .watchAppNotInstalled: throw DirectWatchSnapshotFailure.pairingWatchAppMissing
+   case .watchUnreachable: throw DirectWatchSnapshotFailure.pairingWatchUnreachable
+   case .proofNotReceived: throw DirectWatchSnapshotFailure.pairingProofMissing
+   case .deviceClockBeforeProof: throw DirectWatchSnapshotFailure.pairingProofClockInvalid
+   case .proofStale: throw DirectWatchSnapshotFailure.pairingProofStale
+   case .invalidWatchScope, .invalidPairingBinding: throw DirectWatchSnapshotFailure.pairingBinding
+   }
+  }
+  guard pair.watchInstallation.range(of:"^watch-[a-f0-9-]{36}$",options:.regularExpression) != nil,
         pair.pairingBindingSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw DirectWatchSnapshotFailure.pairingBinding }
   let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
   guard !pins.isEmpty else { throw DirectWatchSnapshotFailure.signerPin }

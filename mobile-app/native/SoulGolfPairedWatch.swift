@@ -24,6 +24,10 @@ final class SoulGolfPairedWatch {
         let publicId: String?
         let holeNumber: Int?
     }
+    enum ReadinessState {
+        case ready(Pair)
+        case failed(SoulGolfV3PairingReadiness.Failure)
+    }
     private static let lock = NSLock()
     private static var observed: Pair?
     private static var consumedProofs = Set<String>()
@@ -84,16 +88,35 @@ final class SoulGolfPairedWatch {
         #endif
     }
 
-    static func current(now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Pair? {
+    /// Evaluates the live WCSession state and signed installation proof under
+    /// one lock so a transient callback cannot turn a precise failure into a
+    /// generic binding mismatch between two separate reads.
+    static func readinessState(now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> ReadinessState {
         #if os(iOS)
         lock.lock(); defer { lock.unlock() }
         let session = WCSession.default
-        guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable,
-              let value = observed, now >= value.verifiedAt, now - value.verifiedAt <= 120_000 else { return nil }
-        return value
+        if let failure = SoulGolfV3PairingReadiness.failure(sessionSupported: WCSession.isSupported(), activated: session.activationState == .activated,
+              paired: session.isPaired, appInstalled: session.isWatchAppInstalled, reachable: session.isReachable,
+              verifiedAt: observed?.verifiedAt, watchScope: observed?.watchInstallation,
+              pairingBinding: observed?.pairingBindingSHA256, now: now) {
+            return .failed(failure)
+        }
+        guard let value = observed else { return .failed(.proofNotReceived) }
+        return .ready(value)
         #else
-        return nil
+        return .failed(.sessionUnsupported)
         #endif
+    }
+    static func current(now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> Pair? {
+        if case let .ready(pair) = readinessState(now: now) { return pair }
+        return nil
+    }
+    /// Returns a sanitized reason for a missing live pairing observation. It
+    /// deliberately distinguishes a temporary WCSession/proof state from an
+    /// invalid scope or binding digest; callers must never relax the latter.
+    static func currentReadinessFailure(now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> SoulGolfV3PairingReadiness.Failure? {
+        if case let .failed(failure) = readinessState(now: now) { return failure }
+        return nil
     }
     static func clear() { lock.lock(); observed = nil; lock.unlock() }
 }

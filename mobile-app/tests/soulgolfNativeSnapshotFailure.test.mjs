@@ -17,6 +17,9 @@ test('native snapshot failure diagnostics map only explicitly allowlisted native
  assert.equal(map({code:'GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_SUSPENDED'}),'snapshot_cache_access_suspended');
  assert.equal(map({code:'GOLF_WATCH_V3_SNAPSHOT_CACHE_EXPIRED'}),'snapshot_cache_expired');
  assert.equal(map({code:'GOLF_WATCH_V3_SNAPSHOT_TRUSTED_CLOCK'}),'snapshot_trusted_clock');
+ assert.equal(map({code:'GOLF_WATCH_V3_PAIRING_PROOF_STALE'}),'snapshot_pairing_proof_stale');
+ assert.equal(map({code:'GOLF_WATCH_V3_PAIRING_WATCH_UNREACHABLE'}),'snapshot_pairing_watch_unreachable');
+ assert.equal(map({code:'GOLF_WATCH_V3_SNAPSHOT_SOURCE_UNIT_EVIDENCE'}),'snapshot_source_unit_evidence');
  assert.equal(map({code:'GOLF_WATCH_V3_SNAPSHOT_EXPIRY'}),'snapshot_expiry');
  assert.equal(map({code:'SOME_UNEXPECTED_NATIVE_ERROR',message:'do not persist'}),'native_cache_snapshot_failed');
  assert.equal(map(new Error('do not persist')),'native_cache_snapshot_failed');
@@ -29,7 +32,8 @@ test('snapshot bridge preserves failure classification without exposing native d
  const native=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
  assert.match(host,/nativeSnapshotFailureDiagnostic\(error\)/);
  assert.doesNotMatch(host,/recordWatchV3Diagnostic\([^\n]*localizedDescription/);
- assert.match(bridge,/catch let failure as SoulGolfDeviceCacheAccess\.DirectWatchSnapshotFailure\{reject\(failure\.diagnosticCode/);
+ assert.match(bridge,/catch let failure as SoulGolfDeviceCacheAccess\.DirectWatchSnapshotFailure/);
+ assert.match(bridge,/failure\.diagnosticCode,"The existing Stony Ford course access could not be verified\."/);
  assert.match(native,/case \.signerPin: return "GOLF_WATCH_V3_SNAPSHOT_SIGNER_PIN"/);
  assert.match(native,/case \.phoneCertificate: return "GOLF_WATCH_V3_SNAPSHOT_PHONE_CERTIFICATE"/);
  assert.match(native,/case \.expired: throw DirectWatchSnapshotFailure\.cacheExpired/);

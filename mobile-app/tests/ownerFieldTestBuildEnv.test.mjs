@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyNativeSnapshotDiagnosticArtifacts, verifyOwnerFieldNativeCourseIdBinding, verifyWatchRoundRecoveryAndContinuityArtifacts, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyNativeSnapshotDiagnosticArtifacts, verifyOwnerFieldNativeCourseIdBinding, verifyOwnerFieldV3SnapshotCorrections, verifyWatchRoundRecoveryAndContinuityArtifacts, verifyDirectCacheWatchV3Gate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -154,7 +154,7 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=disabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 69);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 71);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText, { SOULFUEL_OWNER_FIELD_MEAL_SCAN: 'enabled' });
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -170,14 +170,43 @@ test('Development Release archive accepts only the approved public signer identi
   assert.throws(() => verifyDirectCacheWatchV3Gate(() => 'YES', false), /archived iPhone target/);
 });
 
-test('Build 69 retains native V3 snapshot canonicalization without changing cache binding',()=>{
+test('Owner-field build retains native V3 snapshot canonicalization without changing cache binding',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldNativeCourseIdBinding(pathTo('native/SoulGolfDirectCacheWatchV3.swift'),pathTo('ios/mobileapp.xcodeproj/project.pbxproj'));
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,includedInIOSBuild:true});
 });
 
-test('Build 69 archive postflight requires owner-only native snapshot rejection categories in Hermes and iPhone binary',()=>{
+test('Build 71 archive requires the exact pairing and Stony cache-unit corrections in the iPhone target',()=>{
+  const root=new URL('..',import.meta.url);
+  const pathTo=(value)=>new URL(value,root).pathname;
+  const result=verifyOwnerFieldV3SnapshotCorrections(
+    pathTo('native/SoulGolfV3PairingReadiness.swift'),
+    pathTo('native/SoulGolfStonyYardReview.swift'),
+    pathTo('native/SoulGolfPairedWatch.swift'),
+    pathTo('native/SoulGolfDeviceCacheAccess.swift'),
+    pathTo('native/SoulGolfDirectCacheWatchV3.swift'),
+    pathTo('ios/mobileapp/SoulGolfTransientModule.swift'),
+    pathTo('ios/mobileapp.xcodeproj/project.pbxproj'),
+    'GOLF_WATCH_V3_SNAPSHOT_SOURCE_UNIT_EVIDENCE GOLF_WATCH_V3_PAIRING_PROOF_STALE GOLF_WATCH_V3_PAIRING_WATCH_UNREACHABLE',
+  );
+  assert.equal(result.precisePairingReadinessCategories,true);
+  assert.equal(result.transientPairingProofRetry,true);
+  assert.equal(result.ownerReviewedCacheUnitEvidence,'OWNER-STONY-TEE-YARDS-20261119-2028');
+  assert.equal(result.originalNormalizedCacheBytesUnchanged,true);
+  assert.throws(()=>verifyOwnerFieldV3SnapshotCorrections(
+    pathTo('native/SoulGolfV3PairingReadiness.swift'),
+    pathTo('native/SoulGolfStonyYardReview.swift'),
+    pathTo('native/SoulGolfPairedWatch.swift'),
+    pathTo('native/SoulGolfDeviceCacheAccess.swift'),
+    pathTo('native/SoulGolfDirectCacheWatchV3.swift'),
+    pathTo('ios/mobileapp/SoulGolfTransientModule.swift'),
+    pathTo('ios/mobileapp.xcodeproj/project.pbxproj'),
+    'missing codes',
+  ),/iPhone binary is missing/);
+});
+
+test('Owner-field archive postflight requires owner-only native snapshot rejection categories in Hermes and iPhone binary',()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'soulgolf-snapshot-diagnostics-'));
   try{
     const bundle=path.join(dir,'main.jsbundle');
