@@ -21,7 +21,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   case pairingSessionUnavailable, pairingSessionInactive, pairingWatchUnpaired, pairingWatchAppMissing
   case pairingWatchUnreachable, pairingProofMissing, pairingProofClockInvalid, pairingProofStale
   case signerPin, encryptedCacheOrSignedAccess, cacheAccessRejected, cacheAccessSuspended, cacheExpired, cacheClock, cacheStorage, cacheBinding, phoneCertificate
-  case sourcePermissionOrCourseFacts, sourceEvidence, sourceUnitEvidence, courseFacts, holeIdentity, courseSelection, snapshotSchema, snapshotSignature, snapshotExpiry, snapshotEncoding
+  case sourcePermissionOrCourseFacts, sourceEvidence, sourceUnitEvidence, courseFacts, holeIdentity, courseSelection, courseSelectionDetail(SoulGolfDirectCacheWatchV3.SelectionFailure), snapshotSchema, snapshotSignature, snapshotExpiry, snapshotEncoding
   var diagnosticCode: String {
    switch self {
    case .ownerFieldGate: return "GOLF_WATCH_V3_SNAPSHOT_OWNER_FIELD_GATE"
@@ -53,6 +53,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    case .courseFacts: return "GOLF_WATCH_V3_SNAPSHOT_COURSE_FACTS"
    case .holeIdentity: return "GOLF_WATCH_V3_SNAPSHOT_HOLE_IDENTITY"
    case .courseSelection: return "GOLF_WATCH_V3_SNAPSHOT_COURSE_SELECTION"
+   case .courseSelectionDetail(let detail): return "GOLF_WATCH_V3_" + detail.rawValue.uppercased()
    case .snapshotSchema: return "GOLF_WATCH_V3_SNAPSHOT_SCHEMA"
    case .snapshotSignature: return "GOLF_WATCH_V3_SNAPSHOT_SIGNATURE"
    case .snapshotExpiry: return "GOLF_WATCH_V3_SNAPSHOT_EXPIRY"
@@ -62,6 +63,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   static func map(_ failure: SoulGolfDirectCacheWatchV3.Failure) -> Self {
    switch failure {
    case .selection: return .courseSelection
+   case .selectionDetail(let detail): return .courseSelectionDetail(detail)
    case .schema: return .snapshotSchema
    case .signature: return .snapshotSignature
    case .expiry: return .snapshotExpiry

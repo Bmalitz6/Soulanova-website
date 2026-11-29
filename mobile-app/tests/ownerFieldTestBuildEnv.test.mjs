@@ -177,7 +177,7 @@ test('Owner-field build retains native V3 snapshot canonicalization without chan
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldNativeCourseIdBinding(pathTo('native/SoulGolfDirectCacheWatchV3.swift'),pathTo('ios/mobileapp.xcodeproj/project.pbxproj'));
-  assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,includedInIOSBuild:true});
+  assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,explicitNineHolePairSupported:true,includedInIOSBuild:true});
 });
 
 test('Build 74 archive requires the exact pairing and Stony cache-unit corrections in the iPhone target',()=>{

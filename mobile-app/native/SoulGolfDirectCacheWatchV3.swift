@@ -38,7 +38,22 @@ import CoreFoundation
 /// Shared, cache-bound V3 schema and cryptographic primitives. It never reads
 /// course rows from JavaScript and never stores licensed course data.
 enum SoulGolfDirectCacheWatchV3 {
-    enum Failure: Error { case schema, source, sourceEvidence, sourceUnitEvidence, courseFacts, holeIdentity, identity, signature, expiry, selection, encoding }
+    enum SelectionFailure: String, Error {
+        case requestedIdentityInvalid = "selection_requested_identity_invalid"
+        case cacheSelectionMissing = "selection_cache_selection_missing"
+        case cacheSelectionIdentityMismatch = "selection_cache_identity_mismatch"
+        case cacheSelectionTeePairMismatch = "selection_cache_tee_pair_mismatch"
+        case teeCardTableInvalid = "selection_tee_card_table_invalid"
+        case teeCardMissing = "selection_tee_card_missing"
+        case teeCardAmbiguous = "selection_tee_card_ambiguous"
+        case teeCardIdentityMismatch = "selection_tee_card_identity_mismatch"
+        case teeCardHoleCountInvalid = "selection_tee_card_hole_count_invalid"
+        case teePairIncomplete = "selection_tee_pair_incomplete"
+        case teePairIdentityMismatch = "selection_tee_pair_identity_mismatch"
+        case teePairCardInvalid = "selection_tee_pair_card_invalid"
+        case teePairHoleAssociationInvalid = "selection_tee_pair_hole_association_invalid"
+    }
+    enum Failure: Error { case schema, source, sourceEvidence, sourceUnitEvidence, courseFacts, holeIdentity, identity, signature, expiry, selection, selectionDetail(SelectionFailure), encoding }
     static let route = "/session5/scorecard-watch-direct-v3"
     static let requestSchema = "soulgolf.scorecard-watch.authorization-request.v3"
     static let challengeSchema = "soulgolf.scorecard-watch.authorization-challenge.v3"
@@ -171,6 +186,63 @@ enum SoulGolfDirectCacheWatchV3 {
               value.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil else { return false }
         return true
     }
+    private static func selectedCard(courseId: String, teeId: String, teeCards: [[String: Any]]) -> Result<[String: Any], SelectionFailure> {
+        let matches = teeCards.filter {
+            SoulGolfSourceID.canonicalText($0["courseId"]) == courseId &&
+            SoulGolfSourceID.canonicalText($0["teeId"]) == teeId
+        }
+        guard !matches.isEmpty else { return .failure(.teeCardMissing) }
+        guard matches.count == 1 else { return .failure(.teeCardAmbiguous) }
+        let card = matches[0]
+        guard SoulGolfSourceID.canonicalText(card["courseId"]) == courseId,
+              SoulGolfSourceID.canonicalText(card["teeId"]) == teeId else { return .failure(.teeCardIdentityMismatch) }
+        return .success(card)
+    }
+    /// Assemble an explicitly selected 18-hole member pairing from the exact
+    /// front/back source cards. No colors, names, ordering, or ratings are used
+    /// to infer a pair here; the encrypted member selection supplies both IDs.
+    private static func pairedNineRows(courseId: String, roundTeeId: String, selection: SoulGolfDeviceCourseCache.Selection,
+                                       teeCards: [[String: Any]], root: [String: Any]) -> Result<[[String: Any]], SelectionFailure> {
+        guard let frontJSON = selection.frontTeeIdJSON, let backJSON = selection.backTeeIdJSON,
+              let frontId = SoulGolfSourceID.canonicalText(fromJSON: frontJSON),
+              let backId = SoulGolfSourceID.canonicalText(fromJSON: backJSON), frontId != backId else { return .failure(.teePairIncomplete) }
+        // UnifiedTeeChoice IDs are the explicit front tee ID. The side currently
+        // shown on the course screen may be either member of that same pair.
+        guard roundTeeId == frontId,
+              let currentTeeId = SoulGolfSourceID.canonicalText(fromJSON: selection.teeIdJSON),
+              currentTeeId == frontId || currentTeeId == backId else { return .failure(.teePairIdentityMismatch) }
+        let front: [String: Any], back: [String: Any]
+        switch selectedCard(courseId: courseId, teeId: frontId, teeCards: teeCards) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let value): front = value
+        }
+        switch selectedCard(courseId: courseId, teeId: backId, teeCards: teeCards) {
+        case .failure(let failure): return .failure(failure)
+        case .success(let value): back = value
+        }
+        guard let frontRows = front["holes"] as? [[String: Any]], frontRows.count == 9,
+              let backRows = back["holes"] as? [[String: Any]], backRows.count == 9 else { return .failure(.teePairCardInvalid) }
+        guard let rootRows = root["holes"] as? [[String: Any]], rootRows.count == 18 else { return .failure(.teePairHoleAssociationInvalid) }
+        var rootIDs = [Int: String]()
+        for (index, row) in rootRows.enumerated() {
+            guard integer(row["canonicalHoleNumber"]) == Int64(index + 1),
+                  let id = canonicalSourceID(row["holeId"]), rootIDs[index + 1] == nil else { return .failure(.teePairHoleAssociationInvalid) }
+            rootIDs[index + 1] = id
+        }
+        var joined = [[String: Any]](), seenIDs = Set<String>()
+        for (rows, expected) in [(frontRows, 1...9), (backRows, 10...18)] {
+            guard Set(rows.compactMap { integer($0["canonicalHoleNumber"]) }).count == 9 else { return .failure(.teePairCardInvalid) }
+            for number in expected {
+                guard let row = rows.first(where: { integer($0["canonicalHoleNumber"]) == Int64(number) }),
+                      let id = canonicalSourceID(row["holeId"]), rootIDs[number] == id, seenIDs.insert(id).inserted else {
+                    return .failure(.teePairHoleAssociationInvalid)
+                }
+                joined.append(row)
+            }
+        }
+        guard joined.count == 18, seenIDs.count == 18 else { return .failure(.teePairHoleAssociationInvalid) }
+        return .success(joined)
+    }
     private static func canonicalSourceID(_ value: Any?) -> String? {
         // The normalized provider cache stores hole IDs as integral numbers,
         // while the V3 envelope carries IDs as text. Canonicalize only safe
@@ -183,7 +255,7 @@ enum SoulGolfDirectCacheWatchV3 {
     /// Builds only the exact 18 scorecard facts allowed by the V3 wire format,
     /// from the verified encrypted cache read. Missing/unsupported rows fail shut.
     static func snapshot(read: SoulGolfDeviceCourseCache.Read, courseId: String, teeId: String) throws -> Snapshot {
-        guard safeID(courseId), safeID(teeId) else { throw Failure.selection }
+        guard safeID(courseId), safeID(teeId) else { throw Failure.selectionDetail(.requestedIdentityInvalid) }
         guard read.record.publicId == "2XS4FGGP", read.record.memberScope.count >= 1 else { throw Failure.identity }
         guard read.accessValidUntil > 0 else { throw Failure.expiry }
         guard let signedAccess = read.signedAccessDecision,
@@ -191,38 +263,71 @@ enum SoulGolfDirectCacheWatchV3 {
               let accessBytes = Data(base64Encoded: signedAccess.payloadBase64),
               let accessObject = try? object(accessBytes), accessObject["schemaVersion"] as? String == accessSchema,
               accessObject["signerKeyId"] as? String == read.signedAccessSignerKeyId else { throw Failure.sourceEvidence }
-        guard let selection = read.selection, let selectedCourse = selection.courseIdJSON,
-              let selectedTee = selection.teeIdJSON,
-              SoulGolfSourceID.canonicalText(fromJSON: selectedCourse) == courseId,
-              SoulGolfSourceID.canonicalText(fromJSON: selectedTee) == teeId else { throw Failure.selection }
+        guard let selection = read.selection, let selectedCourse = selection.courseIdJSON else { throw Failure.selectionDetail(.cacheSelectionMissing) }
+        guard SoulGolfSourceID.canonicalText(fromJSON: selectedCourse) == courseId else { throw Failure.selectionDetail(.cacheSelectionIdentityMismatch) }
         guard let root = try? JSONSerialization.jsonObject(with: read.normalized) as? [String: Any],
               root["schemaVersion"] as? String == "soulgolf.complete-course-normalized.v1",
               root["publicId"] as? String == "2XS4FGGP" else { throw Failure.schema }
         guard let storedUnit = (root["scorecardUnit"] as? [String: Any])?["unit"] as? String else { throw Failure.schema }
-        guard let teeCards = root["teeCards"] as? [[String: Any]], teeCards.count <= 6_400 else { throw Failure.selection }
-        let matchingIndex = SoulGolfSourceID.uniqueSelectionIndex(
-            courseValues: teeCards.map { $0["courseId"] },
-            teeValues: teeCards.map { $0["teeId"] },
-            selectedCourseJSON: selectedCourse,
-            selectedTeeJSON: selectedTee,
-            courseID: courseId,
-            teeID: teeId
-        )
-        guard let matchingIndex, teeCards.indices.contains(matchingIndex) else { throw Failure.selection }
-        let card = teeCards[matchingIndex]
-        guard
-              SoulGolfSourceID.canonicalText(card["courseId"]) == courseId,
-              SoulGolfSourceID.canonicalText(card["teeId"]) == teeId,
-              let rows = card["holes"] as? [[String: Any]], rows.count == 18 else { throw Failure.selection }
+        guard let teeCards = root["teeCards"] as? [[String: Any]], !teeCards.isEmpty, teeCards.count <= 6_400 else { throw Failure.selectionDetail(.teeCardTableInvalid) }
+        let rows: [[String: Any]]
+        var unitReviewColor: String?, unitReviewDistance: Double?, unitReviewProvider: String?, unitReviewUnit: String?
+        if selection.frontTeeIdJSON != nil || selection.backTeeIdJSON != nil {
+            guard let frontJSON = selection.frontTeeIdJSON, let backJSON = selection.backTeeIdJSON,
+                  let frontId = SoulGolfSourceID.canonicalText(fromJSON: frontJSON),
+                  let backId = SoulGolfSourceID.canonicalText(fromJSON: backJSON) else { throw Failure.selectionDetail(.teePairIncomplete) }
+            let frontCard: [String: Any], backCard: [String: Any]
+            switch selectedCard(courseId: courseId, teeId: frontId, teeCards: teeCards) {
+            case .failure(let failure): throw Failure.selectionDetail(failure)
+            case .success(let value): frontCard = value
+            }
+            switch selectedCard(courseId: courseId, teeId: backId, teeCards: teeCards) {
+            case .failure(let failure): throw Failure.selectionDetail(failure)
+            case .success(let value): backCard = value
+            }
+            unitReviewColor = frontCard["teeColorType"] as? String
+            if let frontFact = frontCard["publishedDistance"] as? [String: Any],
+               let backFact = backCard["publishedDistance"] as? [String: Any],
+               let frontDistance = frontFact["value"] as? NSNumber, CFGetTypeID(frontDistance) != CFBooleanGetTypeID(),
+               let backDistance = backFact["value"] as? NSNumber, CFGetTypeID(backDistance) != CFBooleanGetTypeID(),
+               let frontProvider = frontFact["providedBy"] as? String, let backProvider = backFact["providedBy"] as? String,
+               let frontUnit = frontFact["unit"] as? String, let backUnit = backFact["unit"] as? String,
+               frontDistance.doubleValue.isFinite, backDistance.doubleValue.isFinite,
+               frontDistance.doubleValue > 0, backDistance.doubleValue > 0,
+               frontProvider == backProvider, frontUnit == backUnit {
+                unitReviewDistance = frontDistance.doubleValue + backDistance.doubleValue
+                unitReviewProvider = frontProvider
+                unitReviewUnit = frontUnit
+            }
+            switch pairedNineRows(courseId: courseId, roundTeeId: teeId, selection: selection, teeCards: teeCards, root: root) {
+            case .failure(let failure): throw Failure.selectionDetail(failure)
+            case .success(let value): rows = value
+            }
+        } else {
+            guard let selectedTee = selection.teeIdJSON else { throw Failure.selectionDetail(.cacheSelectionMissing) }
+            guard SoulGolfSourceID.canonicalText(fromJSON: selectedTee) == teeId else { throw Failure.selectionDetail(.cacheSelectionIdentityMismatch) }
+            let card: [String: Any]
+            switch selectedCard(courseId: courseId, teeId: teeId, teeCards: teeCards) {
+            case .failure(let failure): throw Failure.selectionDetail(failure)
+            case .success(let value): card = value
+            }
+            unitReviewColor = card["teeColorType"] as? String
+            if let fact = card["publishedDistance"] as? [String: Any],
+               let distance = fact["value"] as? NSNumber, CFGetTypeID(distance) != CFBooleanGetTypeID(),
+               distance.doubleValue.isFinite, distance.doubleValue > 0 {
+                unitReviewDistance = distance.doubleValue
+                unitReviewProvider = fact["providedBy"] as? String
+                unitReviewUnit = fact["unit"] as? String
+            }
+            guard let cardRows = card["holes"] as? [[String: Any]], cardRows.count == 18 else { throw Failure.selectionDetail(.teeCardHoleCountInvalid) }
+            rows = cardRows
+        }
         let unitSource: String
         if ["yards", "meters"].contains(storedUnit) {
             unitSource = storedUnit
         } else if storedUnit == "provider-unconfirmed" {
-            let cardFact = card["publishedDistance"] as? [String: Any]
-            guard let cardDistance = cardFact?["value"] as? NSNumber,
-                  CFGetTypeID(cardDistance) != CFBooleanGetTypeID(), cardDistance.doubleValue.isFinite,
-                  let cardProvider = cardFact?["providedBy"] as? String,
-                  let cardUnit = cardFact?["unit"] as? String else { throw Failure.sourceUnitEvidence }
+            guard let cardDistance = unitReviewDistance, cardDistance.isFinite,
+                  let cardProvider = unitReviewProvider, let cardUnit = unitReviewUnit else { throw Failure.sourceUnitEvidence }
             var reviewHoles = [SoulGolfStonyYardReview.Hole]()
             for row in rows {
                 guard let holeID = canonicalSourceID(row["holeId"]),
@@ -239,7 +344,7 @@ enum SoulGolfDirectCacheWatchV3 {
                     parProvider: parProvider, distance: distance.doubleValue, distanceProvider: distanceProvider, distanceUnit: distanceUnit))
             }
             guard let reviewed = SoulGolfStonyYardReview.reviewedUnit(publicId: read.record.publicId, fetchedAt: read.record.fetchedAt,
-                storedUnit: storedUnit, teeColor: card["teeColorType"] as? String, teeDistance: cardDistance.doubleValue,
+                storedUnit: storedUnit, teeColor: unitReviewColor, teeDistance: cardDistance,
                 teeDistanceProvider: cardProvider, teeDistanceUnit: cardUnit, holes: reviewHoles) else { throw Failure.sourceUnitEvidence }
             unitSource = reviewed
         } else {

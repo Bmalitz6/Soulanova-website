@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {programVisualSource} from './support/programVisualSource.mjs';
 
 const load=()=>programVisualSource().load('soulgolf/nativeSnapshotFailureDiagnostic.ts');
@@ -46,4 +49,23 @@ test('snapshot bridge preserves failure classification without exposing native d
  assert.match(snapshot,/else \{ throw Failure\.holeIdentity \}/);
  assert.match(snapshot,/else \{ throw Failure\.courseFacts \}/);
  assert.match(snapshot,/else \{ throw Failure\.schema \}/);
+});
+
+test('native V3 snapshot composes the existing explicit Stony Ford 9+9 tee pair and keeps failure reasons sanitized',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'soulgolf-v3-snapshot-pair-'));
+ try{
+  const root=path.resolve(new URL('..',import.meta.url).pathname),binary=path.join(dir,'snapshot-test');
+  execFileSync('xcrun',['swiftc',
+   path.join(root,'native/SoulGolfSourceID.swift'),
+   path.join(root,'native/SoulGolfStonyYardReview.swift'),
+   path.join(root,'native/SoulGolfDeviceCourseCache.swift'),
+   path.join(root,'native/SoulGolfDirectCacheWatchV3.swift'),
+   path.join(root,'tests/native-direct-cache-v3/main.swift'),'-o',binary],{cwd:root,timeout:240_000,stdio:'pipe'});
+  assert.match(execFileSync(binary,[],{cwd:root,encoding:'utf8',timeout:20}),/PASS native direct-cache snapshot: paired 9\+9/);
+  const source=fs.readFileSync(path.join(root,'native/SoulGolfDeviceCacheAccess.swift'),'utf8');
+  assert.match(source,/case \.selectionDetail\(let detail\): return \.courseSelectionDetail\(detail\)/);
+  const map=load().nativeSnapshotFailureDiagnostic;
+  assert.equal(map({code:'GOLF_WATCH_V3_SELECTION_TEE_CARD_HOLE_COUNT_INVALID',message:'private IDs omitted'}),'snapshot_selection_tee_card_hole_count_invalid');
+  assert.equal(map({code:'GOLF_WATCH_V3_SELECTION_TEE_PAIR_HOLE_ASSOCIATION_INVALID'}),'snapshot_selection_tee_pair_hole_association_invalid');
+ }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

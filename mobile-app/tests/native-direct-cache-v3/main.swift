@@ -1,0 +1,85 @@
+import Foundation
+
+private func check(_ value: Bool, _ message: String) {
+    if !value { fatalError("FAIL: \(message)") }
+}
+
+private func idJSON(_ value: Int) -> String { "\(value)" }
+private func row(_ number: Int, _ id: Int, distance: Int) -> [String: Any] {
+    ["canonicalHoleNumber": number, "holeId": id,
+     "facts": ["par": ["providedBy": "STRACKA_GI", "value": number % 4 == 0 ? 5 : 4],
+               "publishedDistance": ["providedBy": "STRACKA_GI", "unit": "yards", "value": distance]]]
+}
+private func makeCard(_ tee: Int, numbers: ClosedRange<Int>, ids: [Int], offset: Int) -> [String: Any] {
+    ["courseId": 101, "teeId": tee, "holes": numbers.map { row($0, ids[$0 - 1], distance: 300 + $0 + offset) }]
+}
+private func normalized(cards: [[String: Any]], ids: [Int]) -> Data {
+    let holes = (1...18).map { ["canonicalHoleNumber": $0, "holeId": ids[$0 - 1]] as [String: Any] }
+    return try! JSONSerialization.data(withJSONObject: ["schemaVersion": "soulgolf.complete-course-normalized.v1",
+        "publicId": "2XS4FGGP", "scorecardUnit": ["unit": "yards"], "holes": holes, "teeCards": cards])
+}
+private func read(_ normalized: Data, selection: SoulGolfDeviceCourseCache.Selection) -> SoulGolfDeviceCourseCache.Read {
+    let now: Int64 = 1_795_130_336_364, digest = SoulGolfDirectCacheWatchV3.sha(normalized)
+    let access: [String: Any] = ["schemaVersion": "soulgolf.course-cache-access.v2", "decision": "allow", "purge": false,
+        "signerKeyId": String(repeating: "a", count: 64), "publicId": "2XS4FGGP", "memberScope": "fixture-member",
+        "installationScope": "fixture-install", "sourcePermissionSHA256": String(repeating: "b", count: 64),
+        "devicePublicKeyX963SHA256": String(repeating: "c", count: 64), "clientCertificateSHA256": String(repeating: "d", count: 64),
+        "normalizedSHA256": digest, "checkedAt": now, "courseFetchedAt": now - 1_000, "courseExpiresAt": now + 31_535_999_000,
+        "providerUpdateSequence": 1, "providerStatusActive": true, "memberActive": true, "accountActive": true,
+        "deviceActive": true, "providerStatusRevision": 1, "memberEntitlementRevision": 1, "decisionSequence": 1,
+        "validUntil": now + 60_000, "providerRequests": 0, "serverCoursePayloadPersistence": false]
+    let accessData = try! JSONSerialization.data(withJSONObject: access)
+    do { _ = try JSONDecoder().decode(SoulGolfDeviceCourseCache.CloudDecision.self, from: accessData) }
+    catch { fatalError("fixture CloudDecision decode failed: \(error)") }
+    let signed = SoulGolfDeviceCourseCache.Signed(algorithm: "ECDSA-SHA256", payloadBase64: accessData.base64EncodedString(), signatureBase64: "fixture")
+    let permission = SoulGolfDeviceCourseCache.Signed(algorithm: "ECDSA-SHA256", payloadBase64: Data("permission".utf8).base64EncodedString(), signatureBase64: "fixture")
+    let acquisition = SoulGolfDeviceCourseCache.Signed(algorithm: "ECDSA-SHA256", payloadBase64: Data("acquisition".utf8).base64EncodedString(), signatureBase64: "fixture")
+    let record = SoulGolfDeviceCourseCache.Record(schemaVersion: "soulgolf.course-device-cache-record.v1", publicId: "2XS4FGGP",
+        memberScope: "fixture-member", installationScope: "fixture-install", acquisitionPolicySHA256: String(repeating: "e", count: 64),
+        associationSourceSHA256: String(repeating: "f", count: 64), fetchedAt: now - 1_000, expiresAt: now + 31_535_999_000,
+        normalizedSHA256: digest, providerUpdateSequence: 1, representation: "normalized")
+    return .init(signedPermission: permission, signedAcquisition: acquisition, signedAccessDecision: signed,
+        signedAccessSignerKeyId: access["signerKeyId"] as? String, normalized: normalized, record: record,
+        permissionSHA256: String(repeating: "1", count: 64), accessValidUntil: now + 60_000, selection: selection)
+}
+private func snapshot(_ source: SoulGolfDeviceCourseCache.Read, tee: String = "502") throws -> SoulGolfDirectCacheWatchV3.Snapshot {
+    try SoulGolfDirectCacheWatchV3.snapshot(read: source, courseId: "101", teeId: tee)
+}
+private func failure(_ source: SoulGolfDeviceCourseCache.Read, tee: String = "502") -> SoulGolfDirectCacheWatchV3.SelectionFailure? {
+    do { _ = try snapshot(source, tee: tee); return nil }
+    catch SoulGolfDirectCacheWatchV3.Failure.selectionDetail(let value) { return value }
+    catch { return nil }
+}
+
+let ids = Array(1_001...1_018)
+let sixCards = [makeCard(501, numbers: 1...9, ids: ids, offset: 0), makeCard(502, numbers: 1...9, ids: ids, offset: 5),
+                makeCard(503, numbers: 1...9, ids: ids, offset: 10), makeCard(601, numbers: 10...18, ids: ids, offset: 0),
+                makeCard(602, numbers: 10...18, ids: ids, offset: 5), makeCard(603, numbers: 10...18, ids: ids, offset: 10)]
+let selection = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(502), holeNumber: 1,
+    frontTeeIdJSON: idJSON(502), backTeeIdJSON: idJSON(602))
+let paired = try snapshot(read(normalized(cards: sixCards, ids: ids), selection: selection))
+let pairedHoles = paired.courseData["holes"] as! [[String: Any]]
+check(pairedHoles.count == 18, "explicit front/back selection must produce eighteen rows")
+check((pairedHoles.first?["id"] as? String) == "1001" && (pairedHoles.last?["id"] as? String) == "1018", "paired rows must follow verified root hole order")
+check(pairedHoles.allSatisfy { ($0["distanceUnit"] as? String) == "yd" }, "paired scorecard facts remain source verified")
+
+let singleNine = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(502), holeNumber: 1)
+check(failure(read(normalized(cards: sixCards, ids: ids), selection: singleNine)) == .teeCardHoleCountInvalid,
+      "legacy single-nine selection must report the actual missing 18-row card condition")
+let wrongRoundTee = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(501), holeNumber: 1,
+    frontTeeIdJSON: idJSON(502), backTeeIdJSON: idJSON(602))
+check(failure(read(normalized(cards: sixCards, ids: ids), selection: wrongRoundTee)) == .teePairIdentityMismatch,
+      "round tee ID must equal the explicit pair's front identity")
+let mismatchedBack = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(502), holeNumber: 1,
+    frontTeeIdJSON: idJSON(502), backTeeIdJSON: idJSON(699))
+check(failure(read(normalized(cards: sixCards, ids: ids), selection: mismatchedBack)) == .teeCardMissing,
+      "unknown selected back tee must fail closed")
+let badIds = ids.enumerated().map { $0.offset == 9 ? $0.element + 100 : $0.element }
+check(failure(read(normalized(cards: sixCards, ids: badIds), selection: selection)) == .teePairHoleAssociationInvalid,
+      "every selected row must join to its exact root hole identity")
+
+let fullCard = makeCard(702, numbers: 1...18, ids: ids, offset: 0)
+let fullSelection = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(702), holeNumber: 1)
+let full = try snapshot(read(normalized(cards: [fullCard], ids: ids), selection: fullSelection), tee: "702")
+check((full.courseData["holes"] as? [[String: Any]])?.count == 18, "existing single 18-hole tee cards remain supported")
+print("PASS native direct-cache snapshot: paired 9+9, exact root identity, fail-closed selection, and single 18-hole tee")

@@ -176,14 +176,16 @@ export function verifyOwnerFieldNativeCourseIdBinding(nativePath, projectPath) {
   const sourceIdPath = path.join(path.dirname(nativePath), 'SoulGolfSourceID.swift');
   const sourceId = fs.readFileSync(sourceIdPath, 'utf8');
   if (!native.includes('SoulGolfSourceID.canonicalText(fromJSON: selectedCourse) == courseId') ||
-      !native.includes('SoulGolfSourceID.uniqueSelectionIndex(') ||
-      !sourceId.includes('static func uniqueSelectionIndex(') ||
-      !sourceId.includes('guard found == nil else { return nil }') ||
+      !native.includes('selectedCard(courseId: courseId, teeId: teeId, teeCards: teeCards)') ||
+      !native.includes('pairedNineRows(courseId: courseId, roundTeeId: teeId, selection: selection, teeCards: teeCards, root: root)') ||
+      !native.includes('canonicalText(fromJSON: frontJSON)') ||
+      !native.includes('canonicalText(fromJSON: backJSON)') ||
+      !sourceId.includes('static func canonicalText(fromJSON json:') ||
       !project.includes('SoulGolfSourceID.swift in Sources') ||
       !project.includes('path = ../native/SoulGolfSourceID.swift')) {
-    throw new Error('Owner field-test archive source is missing typed cache ID matching for the V3 native snapshot.');
+    throw new Error('Owner field-test archive source is missing typed cache ID matching or explicit 9+9 tee-pair selection for the V3 native snapshot.');
   }
-  return Object.freeze({ typedCacheJSONMatched: true, V3WireIDsCanonicalStrings: true, includedInIOSBuild: true });
+  return Object.freeze({ typedCacheJSONMatched: true, V3WireIDsCanonicalStrings: true, explicitNineHolePairSupported: true, includedInIOSBuild: true });
 }
 
 export function verifyOwnerFieldV3SnapshotCorrections(pairingPath, yardReviewPath, pairedWatchPath, cacheAccessPath, snapshotPath, bridgePath, projectPath, iphoneBinaryStrings) {

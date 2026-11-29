@@ -11,10 +11,10 @@ test('native V3 snapshot preserves typed cache selection while sending canonical
   const source=fs.readFileSync(path.join(root,'native/SoulGolfDirectCacheWatchV3.swift'),'utf8');
   const completeCourse=fs.readFileSync(path.join(root,'soulgolf/completeCourse/session.ts'),'utf8');
   assert.match(source,/canonicalText\(fromJSON: selectedCourse\) == courseId/);
-  assert.match(source,/uniqueSelectionIndex\(/,'V3 tee membership uses canonical source-ID comparison');
-  assert.match(source,/courseValues: teeCards\.map \{ \$0\["courseId"\] \}/);
-  assert.match(source,/teeValues: teeCards\.map \{ \$0\["teeId"\] \}/);
-  assert.match(source,/canonicalText\(card\["teeId"\]\) == teeId/);
+  assert.match(source,/selectedCard\(courseId: courseId, teeId: teeId, teeCards: teeCards\)/,'V3 resolves one exact card by canonical source IDs');
+  assert.match(source,/pairedNineRows\(courseId: courseId, roundTeeId: teeId, selection: selection, teeCards: teeCards, root: root\)/,'V3 supports explicitly selected front/back 9-hole cards');
+  assert.match(source,/canonicalText\(fromJSON: frontJSON\)/);
+  assert.match(source,/canonicalText\(fromJSON: backJSON\)/);
   assert.match(completeCourse,/type CardHole=\{sourceIndex:number;id:number;/,'verified course normalization emits numeric source hole IDs');
   assert.match(source,/canonicalSourceID\(row\["holeId"\]\)/,'V3 canonicalizes the numeric cached hole ID at the wire boundary');
   assert.match(source,/normalizedSHA256: read\.record\.normalizedSHA256/,'source hash remains bound to the original typed cache');
