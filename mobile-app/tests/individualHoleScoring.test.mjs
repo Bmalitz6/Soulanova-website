@@ -9,6 +9,7 @@ const cache=new Map();
 function load(file){file=path.resolve(file);if(!path.extname(file))file+='.ts';if(cache.has(file))return cache.get(file).exports;const m={exports:{}};cache.set(file,m);const js=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;new Function('require','module','exports',js)((id)=>load(path.resolve(path.dirname(file),id)),m,m.exports);return m.exports;}
 const {newFieldRound}=load('soulgolf/fieldRound.ts');
 const {saveIndividualHoleScore,startOrResumePhoneCourseRound,registerPhoneCourseRoundForWatch,readActivePhoneCourseRound,readIndividualHoleScore,readMemberPhoneRounds,phoneRoundPersistenceLabel}=load('soulgolf/phoneRoundStorage.ts');
+const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
 const member='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 function fixture({holesToPlay=18,readbackMismatch=false}={}){
  let rounds=[newFieldRound({id:'round-2XS4FGGP-1732464000000-test',memberId:member,publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'blue',teeName:'Blue',pars:Array(18).fill(null),holesToPlay},'2026-11-24T12:00:00.000Z')],events=[];
@@ -47,14 +48,37 @@ test('Courses preserves an existing server-ready Stony Ford round identity inste
  assert.equal(selected.resumed,true);assert.equal(readiness.ready,true);assert.equal(readiness.attempted,false);assert.equal(readiness.round.id,ready.id);assert.equal(readiness.round.serverRevision,8);assert.equal(registrations,0);
 });
 
-test('passive Stony Ford course inspection retains the existing ready round; a different tee is a separate explicit start',async()=>{
- const f=fixture(),ready={...f.rounds()[0],serverRevision:8,sync:'saved',pendingEvents:[]};f.setRounds([ready]);
+test('resume Stony Ford White → READY → browse Courses → return remains READY; explicit tee start registers separately',async()=>{
+ const f=fixture(),ready={...f.rounds()[0],teeId:'white',teeName:'White',serverRevision:8,sync:'saved',pendingEvents:[]};f.setRounds([ready]);
+ const memberContext={memberId:member,currentMember:()=>member,sessionCurrent:()=>true};
+ // Resume the existing White round, then run the same registration/readiness
+ // predicate used by Start/Resume. A server-confirmed revision must be reused.
+ const resumed=await startOrResumePhoneCourseRound(f.storage,{...memberContext,selection:{publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'white',teeName:'White',pars:Array(18).fill(null)}});
+ assert.equal(resumed.resumed,true);assert.equal(resumed.round.id,ready.id);
+ let registrations=0;
+ const beforeBrowse=await registerPhoneCourseRoundForWatch(f.storage,{...memberContext,round:resumed.round,currentHole:1,startRound:async()=>{registrations++;return{ok:true,revision:9};}});
+ assert.equal(beforeBrowse.ready,true);assert.equal(beforeBrowse.attempted,false);assert.equal(beforeBrowse.round.serverRevision,8);
+ const course={key:'stony-ford-preview',name:'Stony Ford Golf Course',city:'Fictional City',state:'NY',source:'verified-directory',course:{id:'stony-course'}};
+ let courseReceives=0;
+ const courseFlow=createMemberCourseFlow({member,currentMember:()=>member,verify:async()=>{},foreground:()=>true,
+  provider:{id:'course-discovery-official-links',directory:()=>({courses:[course],note:'Existing directory fixture'}),search:async()=>({courses:[],note:''})},
+  nearby:async()=>({latitude:0,longitude:0}),geometry:{customerReceive:false,selectionIdentity:value=>String(value.course?.id),clear(){},dispose(){},readiness:async()=>{courseReceives++;return{ready:false,reason:'not requested'};},receive:async()=>{courseReceives++;throw Error('passive preview must not receive course data');}}});
+ assert.equal(await courseFlow.preview(course),true,'opening the Stony Ford result follows the existing passive preview action');
+ assert.equal(courseFlow.getSnapshot().selected,course);assert.equal(courseReceives,0,'browsing does not request or receive course data');
+ courseFlow.back();assert.equal(courseFlow.getSnapshot().view,'results');courseFlow.dispose();
  const identity={publicId:'2XS4FGGP',courseId:'stony-course'};
- const inspected=await readActivePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:identity});
- assert.equal(inspected.id,ready.id);assert.equal(inspected.teeId,ready.teeId);assert.equal(f.rounds().length,1);assert.equal(f.rounds()[0].id,ready.id);assert.equal(f.rounds()[0].serverRevision,8);
+ const inspected=await readActivePhoneCourseRound(f.storage,{...memberContext,selection:identity});
+ assert.equal(inspected.id,ready.id);assert.equal(inspected.teeId,'white');assert.equal(f.rounds().length,1);assert.equal(f.rounds()[0].id,ready.id);assert.equal(f.rounds()[0].serverRevision,8);
+ // Returning from Courses refreshes the active round from the same encrypted
+ // store and reevaluates, rather than re-registering, it.
+ const returned=await readActivePhoneCourseRound(f.storage,{...memberContext,selection:identity});
+ const afterBrowse=await registerPhoneCourseRoundForWatch(f.storage,{...memberContext,round:returned,currentHole:1,startRound:async()=>{registrations++;return{ok:true,revision:9};}});
+ assert.equal(afterBrowse.ready,true);assert.equal(afterBrowse.attempted,false);assert.equal(afterBrowse.round.id,ready.id);assert.equal(afterBrowse.round.serverRevision,8);assert.equal(registrations,0);
  const otherTee={publicId:'2XS4FGGP',courseId:'stony-course',courseName:'Stony Ford',teeId:'white',teeName:'White',pars:Array(18).fill(null)};
- const started=await startOrResumePhoneCourseRound(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:otherTee,now:'2026-11-24T16:00:00.000Z',randomSuffix:'explicit'});
+ const started=await startOrResumePhoneCourseRound(f.storage,{...memberContext,selection:{...otherTee,teeId:'blue',teeName:'Blue'},now:'2026-11-24T16:00:00.000Z',randomSuffix:'explicit'});
  assert.equal(started.resumed,false);assert.notEqual(started.round.id,ready.id);assert.equal(f.rounds().find(round=>round.id===ready.id).serverRevision,8);assert.equal(f.rounds().length,2);
+ const newReadiness=await registerPhoneCourseRoundForWatch(f.storage,{...memberContext,round:started.round,currentHole:1,startRound:async(round,hole)=>{assert.equal(round.id,started.round.id);assert.equal(hole,1);return{ok:true,revision:1,acceptedEventIds:[]};}});
+ assert.equal(newReadiness.ready,true);assert.equal(newReadiness.attempted,true);assert.equal(newReadiness.round.serverRevision,1);assert.equal(newReadiness.round.sync,'saved');
 });
 
 test('Courses registers a newly selected round before publishing it as Watch-ready',async()=>{
