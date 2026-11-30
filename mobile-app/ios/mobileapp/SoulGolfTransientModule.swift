@@ -120,7 +120,7 @@ final class SoulGolfTransientModule: NSObject {
         }
         readSnapshot(12)
     }
-    /// Local-only Build 76 owner control. It runs the same native encrypted-cache
+    /// Local-only Build 77 owner control. It runs the same native encrypted-cache
     /// read/schema validator as V3 preparation and intentionally has no access
     /// token input or calls to renewal, challenge, authorization, or Watch send.
     @objc func deviceCacheWatchV3ValidateSnapshot(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
