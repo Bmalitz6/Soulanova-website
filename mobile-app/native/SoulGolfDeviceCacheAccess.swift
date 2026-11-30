@@ -390,7 +390,9 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   }
   guard let selected else { throw Failure.closed }
   let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true).appendingPathComponent("SoulGolfDeviceCourseCache", isDirectory: true)
-  cache = try SoulGolfDeviceCourseCache(ca: ca, member: member, installation: install, directory: root, keychainService: "com.soulanova.golf.device-course-cache.v1")
+  cache = try SoulGolfDeviceCourseCache(ca: ca, member: member, installation: install, directory: root,
+   keychainService: "com.soulanova.golf.device-course-cache.v1",
+   sourceOrigin: p["origin"] as? String, sourceLeafSHA256: p["serverCertificateSHA256"] as? String)
   signedProfile = signed; profile = p; anchor = ca; identity = selected; loadedMember = member
  }
  private func signed<T: Decodable>(_ value: Any, _: T.Type) throws -> T { try JSONDecoder().decode(T.self, from: JSONSerialization.data(withJSONObject: value)) }
@@ -1440,10 +1442,16 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    guard let identity,let anchor,let origin=profile["origin"] as? String,
          let serverHash=profile["serverCertificateSHA256"] as? String,
          token.utf8.count<=16384,!token.isEmpty,!token.contains("\r"),!token.contains("\n"),
-         let envelope=try? signed(signedAcquisition,SoulGolfDeviceCourseCache.Signed.self),
-         let acquisition: SoulGolfDeviceCourseCache.Acquisition=try? verified(envelope,SoulGolfDeviceCourseCache.Acquisition.self),
-         acquisition.schemaVersion=="soulgolf.course-device-cache-acquisition.v1",acquisition.publicId=="2XS4FGGP",
-         acquisition.memberScope==member,acquisition.installationScope==profile["installationScope"] as? String,
+         let envelope=try? signed(signedAcquisition,SoulGolfDeviceCourseCache.Signed.self) else{throw Failure.closed}
+   let acquisition: SoulGolfDeviceCourseCache.Acquisition?
+   if envelope.algorithm == "ECDSA-SHA256-TLS-LEAF-V2" {
+    acquisition = try? SoulGolfDeviceCourseCache.verifyTLSLeafAcquisition(envelope,host:"golf-dev.soulanova.com",expectedLeafSHA256:serverHash)
+   } else { acquisition = try? verified(envelope,SoulGolfDeviceCourseCache.Acquisition.self) }
+   guard let acquisition,
+         ["soulgolf.device-course-cache-acquisition.v1","soulgolf.course-device-cache-acquisition.v2"].contains(acquisition.schemaVersion),
+         (acquisition.schemaVersion != "soulgolf.course-device-cache-acquisition.v2" || acquisition.signerCertificateSHA256 == serverHash),
+         acquisition.publicId=="2XS4FGGP",acquisition.memberScope==member,
+         acquisition.installationScope==profile["installationScope"] as? String,
          acquisition.permissionSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else{throw Failure.closed}
    let generationStart=generation,expectedInstall=profile["installationScope"] as? String ?? ""
    let transport=try CacheAuthorityTransport(origin:origin,serverHash:serverHash,anchor:anchor,identity:identity,token:token,

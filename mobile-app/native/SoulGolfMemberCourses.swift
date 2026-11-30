@@ -31,7 +31,15 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   // listener to the stable Development gateway. The fixed origin is never
   // accepted from a response, redirect, or member-supplied profile field.
   if completeCourse {
+   let signedOrigin=URL(string:profile["origin"] as? String ?? "")
    guard profile["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
+         signedOrigin?.scheme == "https",signedOrigin?.host == "golf-dev.soulanova.com",
+         signedOrigin?.user == nil,signedOrigin?.password == nil,
+         signedOrigin?.query == nil,signedOrigin?.fragment == nil,
+         signedOrigin?.path.isEmpty == true || signedOrigin?.path == "/",
+         signedOrigin?.port == nil || signedOrigin?.port == 443,
+         let pin=profile["serverCertificateSHA256"] as? String,
+         pin.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
          origin.absoluteString == stableDevelopmentOrigin,
          origin.host == "golf-dev.soulanova.com",
          origin.port == nil || origin.port == 443 else { return nil }
@@ -58,6 +66,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  private var policyHash="",ticket="",statusUntil=0.0,mode="",bytes=Data(),envelope:[String:Any]?
  private var session:URLSession?,task:URLSessionDataTask?,completion:((Result<[String:Any],Error>)->Void)?
  private var peer=false,client=false,attempted=Set<String>(),sentAt=0.0,sentUptime=0.0
+ private var peerLeafDER:Data?
  private var observers:[NSObjectProtocol]=[]
  private var foreground=false
  private var eventPolicyHash="",eventRows=[[String:Any]]()
@@ -193,7 +202,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  private func start(mode:String,token:String,body:[String:Any],finish:@escaping(Result<[String:Any],Error>)->Void){
   #if (DEBUG || SOULGOLF_OWNER_FIELD_TEST) && canImport(UIKit)
   guard foreground,completion==nil,let p=policy,let until=p["displayUntil"] as? Double,until>now,let origin=base?["origin"] as? String,let data=try? JSONSerialization.data(withJSONObject:body),data.count<=2048,!token.isEmpty,token.utf8.count<=16384,!token.contains("\r"),!token.contains("\n"),let url=URL(string:origin.trimmingCharacters(in:CharacterSet(charactersIn:"/"))+(completeCourse ? (mode=="status" ? "/session5/course-detail-status":"/course-once"):(mode=="discovery" ? "/session5/course-discovery":mode=="status" ? "/session5/course-enrollment-status":"/session5/course-gps-once"))) else{finish(.failure(Failure.closed));return}
-  self.mode=mode;requestToken=token;completion=finish;peer=false;client=false;bytes.removeAll();envelope=nil;sentAt=now;sentUptime=ProcessInfo.processInfo.systemUptime
+  self.mode=mode;requestToken=token;completion=finish;peer=false;client=false;peerLeafDER=nil;deviceCacheAcquisition=nil;bytes.removeAll();envelope=nil;sentAt=now;sentUptime=ProcessInfo.processInfo.systemUptime
   let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData;config.httpCookieStorage=nil;config.httpShouldSetCookies=false;config.urlCredentialStorage=nil;config.timeoutIntervalForRequest=min(30,(until-now)/1000);config.timeoutIntervalForResource=config.timeoutIntervalForRequest
   var request=URLRequest(url:url);request.httpMethod="POST";request.httpBody=data;request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization");request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("no-store",forHTTPHeaderField:"Cache-Control");let s=URLSession(configuration:config,delegate:self,delegateQueue:nil);session=s;task=s.dataTask(with:request);task?.resume()
   #else
@@ -230,7 +239,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   throw Failure.closed
   #endif
  }
- func clear(reason:String="native-clear"){lock.lock();defer{lock.unlock()};if let member=(policy?["binding"] as? [String:Any])?["memberScope"] as? String{try? recordEvent(member:member,ticket:ticket,event:["stage":"clear","reason":reason])};let finish=completion;completion=nil;task?.cancel();task=nil;session?.invalidateAndCancel();session=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;policy=nil;policyHash="";ticket="";statusUntil=0;requestToken="";peer=false;client=false;finish?(.failure(Failure.closed))}
+ func clear(reason:String="native-clear"){lock.lock();defer{lock.unlock()};if let member=(policy?["binding"] as? [String:Any])?["memberScope"] as? String{try? recordEvent(member:member,ticket:ticket,event:["stage":"clear","reason":reason])};let finish=completion;completion=nil;task?.cancel();task=nil;session?.invalidateAndCancel();session=nil;bytes.removeAll(keepingCapacity:false);envelope=nil;policy=nil;policyHash="";ticket="";statusUntil=0;requestToken="";peer=false;client=false;peerLeafDER=nil;deviceCacheAcquisition=nil;finish?(.failure(Failure.closed))}
  func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
  func urlSession(_ session:URLSession,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
   lock.lock();defer{lock.unlock()};guard session===self.session,let p=base,let url=URL(string:p["origin"] as? String ?? ""),challenge.protectionSpace.host==url.host else{completionHandler(.cancelAuthenticationChallenge,nil);return}
@@ -245,9 +254,10 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
    // legacy migrated-profile mode additionally checks its signed leaf pin;
    // complete-course uses the source-controlled exact Development hostname.
    guard SecTrustEvaluateWithError(trust,nil) else{completionHandler(.cancelAuthenticationChallenge,nil);return}
-   if mode == .systemPKIWithSignedLeafPin {
+   if mode == .systemPKIWithSignedLeafPin || mode == .developmentSystemPKI {
     guard let cert=(SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,
           hash(SecCertificateCopyData(cert) as Data)==p["serverCertificateSHA256"] as? String else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+    if mode == .developmentSystemPKI { peerLeafDER = SecCertificateCopyData(cert) as Data }
    }
    peer=true;completionHandler(.useCredential,URLCredential(trust:trust));return
   }
@@ -258,7 +268,14 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   lock.lock();defer{lock.unlock()};guard session===self.session,foreground,clockCurrent(),peer,client,let http=response as? HTTPURLResponse,http.statusCode==200,http.mimeType=="application/json",http.expectedContentLength<=(mode=="course" ? 8388608:32768),http.value(forHTTPHeaderField:"Cache-Control")?.lowercased().split(separator:",").map({$0.trimmingCharacters(in:.whitespaces)}).contains("no-store")==true else{completionHandler(.cancel);clear(reason:"native-response-rejected");return}
   if mode=="course"&&completeCourse {
    deviceCacheAcquisition=nil
-   if let text=http.value(forHTTPHeaderField:"X-SoulGolf-Device-Cache-Acquisition"),text.count<=65536,let data=Data(base64Encoded:text),data.count<=49152,let object=try? JSONSerialization.jsonObject(with:data) as? [String:Any]{deviceCacheAcquisition=object}
+   guard let text=http.value(forHTTPHeaderField:"X-SoulGolf-Device-Cache-Acquisition"),text.count<=65536,
+         let data=Data(base64Encoded:text),data.count<=49152,
+         let object=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+         Set(object.keys)==Set(["algorithm","signerCertificateChainDERBase64","payloadBase64","signatureBase64"]),
+         let signed=try? JSONDecoder().decode(SoulGolfDeviceCourseCache.Signed.self,from:data),
+         let pin=base?["serverCertificateSHA256"] as? String,
+         (try? SoulGolfDeviceCourseCache.verifyTLSLeafAcquisition(signed,host:"golf-dev.soulanova.com",expectedLeafSHA256:pin,expectedPeerLeafDER:peerLeafDER,now:Int64(now))) != nil else{completionHandler(.cancel);clear(reason:"native-acquisition-receipt-rejected");return}
+   deviceCacheAcquisition=object
    guard let text=http.value(forHTTPHeaderField:"X-SoulGolf-Complete-Course-Envelope"),text.count<=8192,let data=Data(base64Encoded:text),data.count<=6144,let e=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let p=policy,SoulGolfCompleteCoursePolicy.envelope(e,policy:p,policyHash:policyHash,now:now,sentAt:sentAt) else{completionHandler(.cancel);clear(reason:"native-response-rejected");return};envelope=e}else if mode=="course" {guard let text=http.value(forHTTPHeaderField:"X-SoulGolf-Course-Envelope"),text.count<=8192,let data=Data(base64Encoded:text),data.count<=6144,let e=try? JSONSerialization.jsonObject(with:data) as? [String:Any],let p=policy,e["schemaVersion"] as? String=="soulgolf.gps-course-delivery.v2",e["selection"]==nil,e["sourceClass"] as? String=="STRACKA_INTERNAL",SoulGolfGPSV2.same(e["publicId"],p["publicId"]),e["endpoint"] as? String=="/courses/getCourseGroupGPS",e["coursePolicySHA256"] as? String==policyHash,SoulGolfGPSV2.same(e["binding"],p["binding"]),e["initialHoleNumber"] as? Int==1,e["contractCommit"] as? String=="19ffb90f05d983eac16194dc87e494bcfdfe38ce",e["parserCommit"] as? String=="cbe43755dbffd68a60da860b4db34f17d78e4e88",e["devicePersistence"] as? Bool==false,e["serverPersistence"] as? Bool==false,let fetched=e["fetchedAt"] as? Double,fetched>=sentAt-5000,fetched>=(p["approvedAt"] as? Double ?? now),fetched<=now,let end=e["displayUntil"] as? Double,end>now,end<=(p["displayUntil"] as? Double ?? 0) else{completionHandler(.cancel);clear(reason:"native-response-rejected");return};envelope=e};completionHandler(.allow)
  }
  func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};let limit=mode=="course" ? 8388608:32768;guard session===self.session,foreground,clockCurrent(),data.count<=limit,bytes.count<=limit-data.count else{clear(reason:"native-response-rejected");return};bytes.append(data)}

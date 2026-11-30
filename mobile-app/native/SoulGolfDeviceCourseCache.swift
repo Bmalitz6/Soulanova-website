@@ -7,7 +7,23 @@ import CryptoKit
 // No API, acquisition, background refresh or logging is implemented here.
 final class SoulGolfDeviceCourseCache {
  enum Failure: Error { case closed, suspended, expired, clock, storage }
- struct Signed: Codable { let algorithm: String; let payloadBase64: String; let signatureBase64: String }
+ struct Signed: Codable {
+  let algorithm: String
+  let payloadBase64: String
+  let signatureBase64: String
+  // V2 acquisition receipts are signed by the stable gateway TLS leaf. This
+  // optional field keeps existing CA-signed V1 records decodable as-is.
+  let signerCertificateChainDERBase64: [String]?
+  private enum CodingKeys: String, CodingKey { case algorithm, payloadBase64, signatureBase64, signerCertificateChainDERBase64 }
+  init(algorithm: String, payloadBase64: String, signatureBase64: String, signerCertificateChainDERBase64: [String]? = nil) {
+   self.algorithm=algorithm;self.payloadBase64=payloadBase64;self.signatureBase64=signatureBase64;self.signerCertificateChainDERBase64=signerCertificateChainDERBase64
+  }
+  init(from decoder: Decoder) throws {
+   let c=try decoder.container(keyedBy:CodingKeys.self)
+   algorithm=try c.decode(String.self,forKey:.algorithm);payloadBase64=try c.decode(String.self,forKey:.payloadBase64)
+   signatureBase64=try c.decode(String.self,forKey:.signatureBase64);signerCertificateChainDERBase64=try c.decodeIfPresent([String].self,forKey:.signerCertificateChainDERBase64)
+  }
+ }
  struct Permission: Codable {
   let schemaVersion, publicId, memberScope, installationScope: String
   let acquisitionPolicySHA256, associationSourceSHA256, nativeIntegrationCommit: String
@@ -45,6 +61,7 @@ final class SoulGolfDeviceCourseCache {
   let acquisitionPolicySHA256, associationSourceSHA256, nativeIntegrationCommit: String
   let fetchedAt, expiresAt, providerUpdateSequence, issuedAt: Int64
   let normalizedSHA256, representation, permissionSHA256, rawBodySHA256: String
+  let signerCertificateSHA256: String?
   let normalizedPayloadBytes: Int
  }
  struct Record: Codable {
@@ -181,13 +198,26 @@ final class SoulGolfDeviceCourseCache {
  }
 #endif
  private let ca: SecCertificate, member: String, installation: String, directory: URL, service: String
+ private let sourceHost: String?, sourceLeafSHA256: String?
+ private let sourceTrustRootForTest: SecCertificate?
  private static let sharedMutex = NSRecursiveLock()
  private let mutex = SoulGolfDeviceCourseCache.sharedMutex
  private var locked = false
  private let currentTime: () -> Int64
- init(ca: SecCertificate, member: String, installation: String, directory: URL, keychainService: String, now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) throws {
+ init(ca: SecCertificate, member: String, installation: String, directory: URL, keychainService: String,
+      sourceOrigin: String? = nil, sourceLeafSHA256: String? = nil, sourceTrustRootForTest: SecCertificate? = nil,
+      now: @escaping () -> Int64 = { Int64(Date().timeIntervalSince1970 * 1000) }) throws {
   guard Self.id(member), Self.id(installation), directory.isFileURL, !keychainService.isEmpty else { throw Failure.closed }
+  #if !SOULGOLF_OWNER_FIELD_TEST
+  guard sourceTrustRootForTest == nil else { throw Failure.closed }
+  #endif
   self.ca = ca; self.member = member; self.installation = installation; self.directory = directory; self.service = keychainService; self.currentTime = now
+  self.sourceTrustRootForTest = sourceTrustRootForTest
+  if let sourceOrigin, let url = URL(string: sourceOrigin), url.scheme == "https", url.host == "golf-dev.soulanova.com", url.port == nil || url.port == 443,
+     url.path.isEmpty || url.path == "/", url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+     let sourceLeafSHA256, Self.sha(sourceLeafSHA256) {
+   self.sourceHost = url.host; self.sourceLeafSHA256 = sourceLeafSHA256
+  } else { self.sourceHost = nil; self.sourceLeafSHA256 = nil }
   #if os(iOS)
   let directoryAttributes: [FileAttributeKey: Any] = [.protectionKey: FileProtectionType.complete, .posixPermissions: 0o700]
   #else
@@ -201,6 +231,52 @@ final class SoulGolfDeviceCourseCache {
  private static func id(_ value: String) -> Bool { value.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil }
  private static func uuid(_ value:String)->Bool { value.range(of:"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",options:.regularExpression) != nil }
  private static func hash(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+ /// Validate the gateway-signed acquisition receipt. The CA-signed profile
+ /// pins the leaf; platform PKI validates its chain and hostname. During the
+ /// HTTP response, `expectedPeerLeafDER` additionally binds this receipt to
+ /// the actual TLS peer that delivered the course.
+ static func verifyTLSLeafAcquisition(_ signed: Signed, host: String, expectedLeafSHA256: String,
+                                      expectedPeerLeafDER: Data? = nil,
+                                      now: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+                                      trustedRootForTest: SecCertificate? = nil) throws -> Acquisition {
+  guard signed.algorithm == "ECDSA-SHA256-TLS-LEAF-V2", host == "golf-dev.soulanova.com",
+        Self.sha(expectedLeafSHA256), let encodedChain = signed.signerCertificateChainDERBase64,
+        (1...5).contains(encodedChain.count), encodedChain.allSatisfy({ $0.utf8.count <= 24_000 }) else { throw Failure.closed }
+  var chainDER = [Data](); chainDER.reserveCapacity(encodedChain.count)
+  for item in encodedChain { guard let der = Data(base64Encoded: item), !der.isEmpty, der.count <= 16_384 else { throw Failure.closed }; chainDER.append(der) }
+  guard let leafDER = chainDER.first, Self.hash(leafDER) == expectedLeafSHA256,
+        expectedPeerLeafDER == nil || expectedPeerLeafDER == leafDER,
+        let payload = Data(base64Encoded: signed.payloadBase64), !payload.isEmpty, payload.count <= 16_384,
+        let signature = Data(base64Encoded: signed.signatureBase64), !signature.isEmpty, signature.count <= 256,
+        let leaf = SecCertificateCreateWithData(nil, leafDER as CFData), let key = SecCertificateCopyKey(leaf) else { throw Failure.closed }
+  let attributes = SecKeyCopyAttributes(key) as? [String: Any] ?? [:]
+  guard attributes[kSecAttrKeyType as String] as? String == (kSecAttrKeyTypeECSECPrimeRandom as String),
+        (attributes[kSecAttrKeySizeInBits as String] as? NSNumber)?.intValue == 256,
+        SecKeyVerifySignature(key, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil) else { throw Failure.closed }
+  let certificates = try chainDER.map { der -> SecCertificate in
+   guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else { throw Failure.closed }
+   return certificate
+  }
+  var trust: SecTrust?
+  guard SecTrustCreateWithCertificates(certificates as CFArray, SecPolicyCreateSSL(true, host as CFString), &trust) == errSecSuccess,
+        let trust else { throw Failure.closed }
+  #if SOULGOLF_OWNER_FIELD_TEST
+  if let trustedRootForTest {
+   guard SecTrustSetAnchorCertificates(trust, [trustedRootForTest] as CFArray) == errSecSuccess,
+         SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess else { throw Failure.closed }
+  }
+  #else
+  guard trustedRootForTest == nil else { throw Failure.closed }
+  #endif
+  guard SecTrustEvaluateWithError(trust, nil) else { throw Failure.closed }
+  guard let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any],
+        Set(object.keys) == Set(["schemaVersion","publicId","memberScope","installationScope","acquisitionPolicySHA256","associationSourceSHA256","fetchedAt","expiresAt","normalizedSHA256","providerUpdateSequence","representation","issuedAt","permissionSHA256","rawBodySHA256","normalizedPayloadBytes","nativeIntegrationCommit","signerCertificateSHA256"]) else { throw Failure.closed }
+  let value = try JSONDecoder().decode(Acquisition.self, from: payload)
+  guard value.schemaVersion == "soulgolf.course-device-cache-acquisition.v2",
+        value.signerCertificateSHA256 == expectedLeafSHA256,
+        value.issuedAt >= value.fetchedAt, value.issuedAt <= now else { throw Failure.closed }
+  return value
+ }
  private static func sha(_ value: String) -> Bool { value.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
  private func name(_ publicId: String) throws -> String {
   guard Self.id(publicId) else { throw Failure.closed }
@@ -416,9 +492,16 @@ final class SoulGolfDeviceCourseCache {
  }
  private func removeFile(_ id: String) throws { for file in [try url(id), try url(id).appendingPathExtension("selection")] { if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) } } }
  private func acquisition(_ signed: Signed, permission p: Permission, signedPermission: Signed, normalized: Data) throws -> Acquisition {
-  let a = try verify(signed, Acquisition.self)
+  let a: Acquisition
+  if signed.algorithm == "ECDSA-SHA256-TLS-LEAF-V2" {
+   guard let sourceHost, let sourceLeafSHA256 else { throw Failure.closed }
+   a = try Self.verifyTLSLeafAcquisition(signed, host: sourceHost, expectedLeafSHA256: sourceLeafSHA256,
+                                        now: currentTime(), trustedRootForTest: sourceTrustRootForTest)
+  } else { a = try verify(signed, Acquisition.self) }
   guard let permissionBytes = Data(base64Encoded: signedPermission.payloadBase64),
-   a.schemaVersion == "soulgolf.device-course-cache-acquisition.v1", a.publicId == p.publicId, a.memberScope == member, a.installationScope == installation,
+   ["soulgolf.device-course-cache-acquisition.v1", "soulgolf.course-device-cache-acquisition.v2"].contains(a.schemaVersion),
+   (a.schemaVersion != "soulgolf.course-device-cache-acquisition.v2" || (a.signerCertificateSHA256 == sourceLeafSHA256 && signed.algorithm == "ECDSA-SHA256-TLS-LEAF-V2")),
+   a.publicId == p.publicId, a.memberScope == member, a.installationScope == installation,
    a.acquisitionPolicySHA256 == p.acquisitionPolicySHA256, a.associationSourceSHA256 == p.associationSourceSHA256,
    a.nativeIntegrationCommit == p.nativeIntegrationCommit, a.permissionSHA256 == Self.hash(permissionBytes), Self.sha(a.rawBodySHA256),
    a.fetchedAt >= p.requestNotBefore, a.fetchedAt < p.requestNotAfter, a.expiresAt == a.fetchedAt + Self.year,
