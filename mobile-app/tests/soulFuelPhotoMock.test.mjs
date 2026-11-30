@@ -66,7 +66,7 @@ test('member photo workflow removes synthetic candidates and gates real AI behin
   assert.match(screen,/MEAL_SCAN_MAX_IMAGE_BYTES/);
   assert.match(screen,/member-confirmed-estimate/);
   assert.match(screen,/identityEdited/);
-  assert.match(screen,/may retain the image up to 30 days by default/);
+  assert.match(screen,/may retain request content for up to 30 days/);
   assert.match(screen,/member-confirmed-estimate/);
   assert.doesNotMatch(ai,/SOULFUEL_MEAL_SCAN_ENABLED|EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED|__DEV__/);
   assert.match(ai,/functions\.invoke\('soulfuel-meal-recognition'/);
