@@ -1,6 +1,6 @@
 import { premiumStyles } from './design/styles';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {Alert,Image,Keyboard,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
+import {Alert,AppState,Image,Keyboard,KeyboardAvoidingView,Linking,Modal,Platform,ScrollView,StyleSheet,Text,TextInput,TouchableOpacity,View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Ionicons} from '@expo/vector-icons';
 import Svg,{Circle} from 'react-native-svg';
@@ -212,6 +212,17 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
   void run();
   return()=>{active=false};
  },[memberId,loaded,loadedForKey,diaryKey,loadFailed,selectedDay,syncRevision,scheduleSyncRetry,clearSyncRetry]);
+ useEffect(()=>{
+  if(!memberId)return;
+  const subscription=AppState.addEventListener('change',nextState=>{
+   if(nextState==='active'&&(syncState==='pending'||syncState==='unavailable')){
+    clearSyncRetry();
+    syncStartedRef.current='';
+    setSyncRevision(value=>value+1);
+   }
+  });
+  return()=>subscription.remove();
+ },[memberId,syncState,clearSyncRetry]);
  useEffect(()=>{if(loaded&&loadedForKey===diaryKey&&!loadFailed&&memberId)void refreshMealReminderSuppression(memberId,entries).catch(()=>undefined)},[entries,loaded,loadedForKey,diaryKey,loadFailed,memberId]);
  const setSection=(next:'home'|'recipes'|'diary'|'lookup'|'recipe'|'foodscore'|'mealScan'|'methodology'|'favorites'|'savedMeals'|'savedRecipes'|'goals')=>{if(section==='mealScan'&&next!=='mealScan'){clearMealPhotoReview();setMealCameraOpen(false);setMealCameraReady(false)}setSectionRaw(next)};
  const today=selectedDay;

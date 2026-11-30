@@ -182,6 +182,8 @@ test('diary sync retries automatically with bounded backoff and no diagnostic re
   assert.equal(diarySyncRetryDelayMs(1.5),null);
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(screen,/scheduleSyncRetry\(\)/);
+  assert.match(screen,/AppState\.addEventListener\('change'/);
+  assert.match(screen,/syncStartedRef\.current='';/);
   assert.match(screen,/will sync automatically/);
   assert.doesNotMatch(screen,/>Retry</);
 });
