@@ -94,3 +94,7 @@ Next: reconcile the Session 4 local registration-migration receipt; obtain separ
 ### Session 4 PostgreSQL validation reconciliation
 
 Session 4 has now completed registration-specific isolated PostgreSQL validation. Receipt: `/private/tmp/soulanova-cas-pg-20261130T150524Z-c22666fa-validation.txt`; harness exit status 0, `RESULT=PASS`, `CLEANUP=PASS own_container_removed`. It checked migration/preflight/postflight hashes, applied the registration SQL locally after the base CAS migration, passed postflight, and exercised synthetic create/revision-1, idempotent retry, altered-proof replay denial, and existing-row conflict. Session 4 recorded the repeatable harness and receipt reconciliation in commit `61f1b563b4d3cc8614b3cb68d3765af96ef529cd`. This is local disposable-database evidence only; the hosted Development route/migration remain unmodified and gated.
+
+### Canonical handoff receipt
+
+First-registration implementation/test result appended and readback-verified under the shared nonblocking `fcntl.flock` on 2026-11-30T15:08:45Z. Canonical SHA-256: `9f862c94141e6c5b01ce60647971fa2aa0b842701fddbd65491efd6ff9ea7e28`. Receipt: `/Users/bob/Documents/Soulanova/Soulanova-website/docs/handoff/receipts/SESSION3-20261130T150845Z-receipt.json`. Prior canonical snapshot archived at `/Users/bob/Documents/Soulanova/Soulanova-website/docs/handoff/history/SESSION3-20261130T150845Z-prior-canonical-44df30b541fa8442.md`.
