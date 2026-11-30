@@ -296,3 +296,18 @@ test('photo client has no build-specific recognition gate and preserves server a
   assert.match(screen,/identityEdited/);
   assert.doesNotMatch(screen,/DEVELOPMENT MOCK|Load synthetic candidates|runDevelopmentPhotoMock/);
 });
+
+test('meal review shows the temporary member photo, allows enlargement and uses a camera fallback',()=>{
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/source=\{\{uri:mealPhotoUri\}\} style=\{styles\.reviewPhoto\} resizeMode="cover"/);
+  assert.match(screen,/accessibilityLabel="Enlarge meal photo" onPress=\{\(\)=>setMealPhotoExpanded\(true\)\}/);
+  assert.match(screen,/Ionicons name="camera-outline"/);
+  assert.match(screen,/Modal visible=\{mealPhotoExpanded&&Boolean\(mealPhotoUri\)\}/);
+  assert.match(screen,/accessibilityLabel="Close enlarged meal photo"/);
+  assert.match(screen,/clearMealPhotoReview=\(\)=>\{[^\n]*setMealPhotoUri\(null\);setMealPhotoExpanded\(false\)/);
+  assert.match(screen,/setMealPhotoUri\(null\);setMealPhotoExpanded\(false\);setMealPhotoBase64\(null\);setSection\('diary'\)/);
+  const review = result().foods[0];
+  const diaryRows = confirmedMealReviewsToDiaryEntries([{id:'review-row',estimate:review,name:review.name,grams:review.estimatedGrams}],input().requestId,'2026-11-30','Lunch');
+  assert.equal(Object.hasOwn(diaryRows[0],'mealPhotoUri'),false);
+  assert.equal(Object.hasOwn(diaryRows[0],'imageBase64'),false);
+});
