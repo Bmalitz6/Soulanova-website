@@ -14,6 +14,13 @@ import WatchConnectivity
 
 // Read-only authenticated cache proof transport. No course/API/download URL exists here.
 final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+ private var ownerFieldTestCacheEnabled: Bool {
+  #if SOULGOLF_OWNER_FIELD_TEST
+  true
+  #else
+  false
+  #endif
+ }
  enum Failure: Error { case closed }
  enum DirectWatchSnapshotFailure: Error {
   case ownerFieldGate
