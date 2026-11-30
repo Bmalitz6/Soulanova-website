@@ -19,7 +19,7 @@ test('native synthetic proof covers signing, tampering, identity/source mismatch
 
 test('production proof source is cache-derived, uses the enrolled Secure Enclave identity, and has no provider request path',()=>{
  const native=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
- const section=native.slice(native.indexOf('func createDeviceLocalScorecardProof'),native.indexOf('\n func clear()'));
+ const section=native.slice(native.indexOf('func createDeviceLocalScorecardProof'),native.indexOf('\n /// Signs the staged-candidate readback proof'));
  assert.match(section,/restoreCloud\(/);assert.match(section,/initial\.normalized/);assert.match(section,/initial\.record\.normalizedSHA256/);
  assert.match(section,/initial\.signedAcquisition/);assert.match(section,/SecIdentityCopyPrivateKey|SoulGolfDeviceLocalScorecardProof\.sign/);
  assert.match(section,/finalRead\.record\.normalizedSHA256==initial\.record\.normalizedSHA256/);

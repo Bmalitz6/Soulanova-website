@@ -17,6 +17,9 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   const allowedDevelopmentChanges=new Set([
     'mobile-app/App.tsx',
     'mobile-app/soulgolf/SoulGolfHostScreen.tsx',
+    // Session 3 wires the owner-field acquisition bridge into the existing native gateway.
+    'mobile-app/soulgolf/completeCourse/nativeGateway.ts',
+    'mobile-app/soulgolf/courseCache/gateway.ts',
     'mobile-app/soulgolf/SoulGolfRoundOverview.tsx',
     'mobile-app/soulgolf/premiumRoundSummary.ts',
     'mobile-app/soulgolf/SoulGolfBetaEntry.tsx',
@@ -42,11 +45,16 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/soulgolf/watchFeedback.ts',
     'mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift',
     'mobile-app/ios/mobileapp/SoulGolfTransientModule.swift',
+    // Session 3 native bridge declarations for the owner-field replacement transaction.
+    'mobile-app/ios/mobileapp/SoulGolfTransientBridge.m',
     'mobile-app/native/SoulGolfDeviceCacheAccess.swift',
+    // Session 3 encrypted candidate staging and atomic activation are owner-field additions.
+    'mobile-app/native/SoulGolfDeviceCourseCache.swift',
     'mobile-app/native/SoulGolfLocalCourseSnapshotValidator.swift',
     'mobile-app/tools/owner-field-test-build-env.mjs',
     'mobile-app/tests/soulgolfWatchFieldNavigation.test.mjs',
     'mobile-app/tests/ownerFieldTestBuildEnv.test.mjs',
+    'mobile-app/tests/soulgolfCacheIntegration.test.mjs',
     'mobile-app/tests/soulgolfLocalSnapshotValidatorNative.test.mjs',
     'mobile-app/tests/soulgolfOwnerCourseSnapshotValidation.test.mjs',
     'mobile-app/tests/soulgolfV3SnapshotGates.test.mjs',

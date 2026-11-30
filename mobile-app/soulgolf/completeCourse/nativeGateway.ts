@@ -17,9 +17,19 @@ export interface CompleteNativeBridge extends Partial<NativeDeviceCourseCacheBri
  completeCourseRecordEvent?(config:unknown):Promise<unknown>;
  completeCourseRecordDiagnostic?(config:unknown):Promise<unknown>;
  completeCourseClear():Promise<unknown>;
+ deviceCacheReplacementAuthority?(config:unknown):Promise<{signedPermission:unknown;signedAccess:unknown}>;
+ deviceCacheReplacementPreflight?(config:unknown):Promise<{ready:boolean;providerRequests:0}>;
+ deviceCacheReplacementStage?(config:unknown):Promise<unknown>;
+ deviceCacheReplacementSignProof?(config:unknown):Promise<unknown>;
+ deviceCacheReplacementRecordProof?(config:unknown):Promise<unknown>;
+ deviceCacheReplacementMarkCommitAttempted?(config:unknown):Promise<unknown>;
+ deviceCacheReplacementPending?(config:unknown):Promise<unknown>;
+ deviceCacheReplacementV2Readback?(config:unknown):Promise<unknown>;
+ deviceCacheReplacementActivate?(config:unknown):Promise<unknown>;
+ deviceCacheReplacementDiscard?(config:unknown):Promise<unknown>;
 }
 // Additive native contract only. No URL, credentials, policy or acquisition allowance is minted in JS.
-function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>):CourseGeometryGateway {
+function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>,cachePermissionPreflight=false):CourseGeometryGateway {
  const now=host.now??Date.now;let revision=0,disposed=false,map:CourseMapSession|null=null,visibility:((s:'active'|'inactive')=>Promise<boolean>)|null=null,pending=Promise.resolve();
  let eventPending=Promise.resolve();
  const emit=(ticket:string,event:CourseEvent)=>{eventPending=eventPending.then(()=>bridge.completeCourseRecordEvent?.({memberId:host.memberId,ticket,event})).then(()=>{},()=>{});};
@@ -35,10 +45,19 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
   async readiness(course:DiscoveryCourse){await pending;const start=revision,accessToken=await verify(),binding=directory(course);const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:binding?.sourceProvider??'OpenGolf',providerId:binding?.sourceCourseId??course.course?.id,name:course.name,city:course.city,state:binding?(reviewedCourses as Record<string,typeof reviewedCourses['2FYFPX7Z']>)[binding.publicId].identityReview.regionCode:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
    if(!allowed()||start!==revision)return{ready:false,reason:'Member changed.'};
    if(!result.ready||!result.ticket||!result.publicId||(binding&&binding.publicId!==result.publicId)||!Object.hasOwn(reviewedCourses,result.publicId)||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
+   if(cachePermissionPreflight&&result.publicId==='2XS4FGGP'){
+    try{
+     const preflight=bridge.deviceCacheReplacementPreflight;
+     if(!preflight)throw Error('Signed cache permission preflight is unavailable.');
+     const preflightResult=await preflight({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,publicId:result.publicId,acquisitionPolicySHA256:result.policySHA256});
+     await verify();
+     if(!allowed()||start!==revision||preflightResult?.ready!==true||preflightResult.providerRequests!==0)throw Error('Signed cache permission is not ready.');
+    }catch{return{ready:false,reason:'A current signed Development cache permission could not be verified. No course request was made.'};}
+   }
    tickets.set(result.ticket,{courseKey:courseIdentity(course),publicId:result.publicId,hash:result.policySHA256,name:result.courseName??course.name});return{ready:true,ticket:result.ticket,reason:''};
   },
   async receive(course,ticket){const expected=tickets.get(ticket),start=revision;if(!expected||expected.courseKey!==courseIdentity(course))throw Error('Course authorization unavailable.');tickets.delete(ticket);
-   const accessToken=await verify();emit(ticket,{stage:'receive-start',reason:'none'});const value=await bridge.completeCourseReceive({memberId:host.memberId,accessToken,ticket});await verify();
+   const accessToken=await verify();emit(ticket,{stage:'receive-start',reason:'none'});const value=await bridge.completeCourseReceive({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,ticket});await verify();
    emit(ticket,{stage:'received',reason:'none'});const p=value.policy,e=value.envelope;
    if(!allowed()||start!==revision||value.schemaVersion!=='soulgolf.complete-course-native-frame.v1'||!value.peerVerified||!value.identityVerified||value.policySHA256!==expected.hash||p?.publicId!==expected.publicId||p.binding?.memberScope!==host.memberId||e?.coursePolicySHA256!==expected.hash||!Number.isSafeInteger(value.statusUntil)||value.statusUntil<=now()||value.statusUntil>now()+30000||typeof value.body!=='string'||value.body.length>8388608)throw Error('Course delivery could not be verified. No automatic retry.');
    const temporaryInactiveAllowed=value.temporaryInactiveAllowed;
@@ -54,7 +73,7 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
    // Capture allowlisted counts immediately, without delaying display or retaining source in a log.
    const snapshot=complete.diagnostic().parseSnapshot;if(snapshot&&bridge.completeCourseRecordDiagnostic)void bridge.completeCourseRecordDiagnostic({memberId:host.memberId,ticket,summary:snapshot}).catch(()=>{});
    let timer:ReturnType<typeof setTimeout>|undefined,poll:ReturnType<typeof setInterval>|undefined;const expire=()=>{clearTimeout(timer);timer=setTimeout(()=>{active=false;clearInterval(poll);complete.clear('STATUS_EXPIRED');},Math.max(0,Math.min(statusUntil,e.displayUntil)-now()));};expire();
-   const renew=():Promise<boolean>=>{if(flight)return flight;const change=lifecycle;flight=(async()=>{try{const accessToken=await verify();const s=await bridge.completeCourseStatus({memberId:host.memberId,accessToken,ticket});if(!active||change!==lifecycle)return false;if(!allowed()||!s.active||s.publicId!==expected.publicId||s.policySHA256!==expected.hash||!Number.isSafeInteger(s.validUntil)||s.validUntil<=now()||s.validUntil>now()+30000)throw Error('Status unavailable');statusUntil=s.validUntil;expire();return true;}catch{if((change!==lifecycle||hidden)&&identity()&&now()<statusUntil)return false;active=false;clearInterval(poll);complete.clear('STATUS_UNAVAILABLE');return false;}finally{flight=null;}})();return flight;};
+   const renew=():Promise<boolean>=>{if(flight)return flight;const change=lifecycle;flight=(async()=>{try{const accessToken=await verify();const s=await bridge.completeCourseStatus({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,ticket});if(!active||change!==lifecycle)return false;if(!allowed()||!s.active||s.publicId!==expected.publicId||s.policySHA256!==expected.hash||!Number.isSafeInteger(s.validUntil)||s.validUntil<=now()||s.validUntil>now()+30000)throw Error('Status unavailable');statusUntil=s.validUntil;expire();return true;}catch{if((change!==lifecycle||hidden)&&identity()&&now()<statusUntil)return false;active=false;clearInterval(poll);complete.clear('STATUS_UNAVAILABLE');return false;}finally{flight=null;}})();return flight;};
    poll=setInterval(()=>{if(active&&!hidden&&!resuming&&allowed())void renew();},15000);
    visibility=async state=>{recordEvent({stage:state==='inactive'?'inactive':'resumed',reason:'none'});lifecycle++;if(state==='inactive'){hidden=true;if(!temporaryInactiveAllowed||now()>=statusUntil){active=false;clearInterval(poll);complete.clear('STATUS_EXPIRED');return false;}return true;}hidden=false;resuming=true;if(!active||now()>=statusUntil||now()>=e.displayUntil){active=false;clearInterval(poll);complete.clear('EXPIRED');resuming=false;return false;}if(flight)await flight;const ok=await renew();resuming=false;return ok&&active;};
    const outline=createCourseOutlineSession(()=>null,now);
@@ -63,4 +82,4 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
  };
 }
 
-export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix']):CourseGeometryGateway{return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host),host,readFix),readFix);}
+export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix'],receiveOptions:Parameters<typeof withDeviceCacheReceive>[2]&{preflightPermission?:boolean;recoverReplacement?:()=>Promise<unknown>}={}):CourseGeometryGateway{return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host,receiveOptions),host,readFix,receiveOptions.preflightPermission===true),readFix,receiveOptions.recoverReplacement?{beforeOpen:receiveOptions.recoverReplacement}:{});}

@@ -26,6 +26,7 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST, 'true');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'false');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
   assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'NO');
   assert.equal(env.EXPO_PUBLIC_SOULFUEL_INTERNAL_FIXTURES, 'true');
   assert.equal(env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'false');
@@ -58,6 +59,13 @@ test('combined owner-field build opts keep SoulGolf V3 and SoulFuel recognition 
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
+});
+
+test('encrypted course-cache replacement is a separate exact owner-field Release opt-in', () => {
+  assert.equal(prepareOwnerFieldTestEnvironment(envText).EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
+  assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: 'enabled' }).EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'true');
+  assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: 'disabled' }).EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
+  assert.throws(() => prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: 'true' }), /exactly enabled or disabled/);
 });
 
 test('owner archive forcibly overrides a stale licensed Watch enable flag from local env or inherited process config', () => {

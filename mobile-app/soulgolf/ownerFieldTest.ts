@@ -10,6 +10,10 @@ export const ownerFieldTestEnabled = isOwnerFieldTestBuild(
   process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST,
 );
 
+/** Member-facing course acquisition is opt-in only in signed owner Development Release builds. */
+export const ownerFieldCacheReplacementEnabled = ownerFieldTestEnabled &&
+  process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT === 'true';
+
 /** A field-test cache miss never falls through to an acquisition or provider gateway. */
 export const ownerFieldCacheOnlyGeometry: CourseGeometryGateway = {
   async readiness() { return {ready:false,reason:'No verified saved course is available on this iPhone.'}; },

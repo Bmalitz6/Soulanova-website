@@ -124,6 +124,11 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     throw new Error('SoulFuel meal recognition opt-in must be exactly enabled or disabled.');
   }
   const mealRecognitionEnabled = mealRecognitionOptIn === 'enabled';
+  const cacheReplacementOptIn = inherited.SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT;
+  if (cacheReplacementOptIn !== undefined && !['enabled', 'disabled'].includes(cacheReplacementOptIn)) {
+    throw new Error('Owner-field cache replacement opt-in must be exactly enabled or disabled.');
+  }
+  const cacheReplacementEnabled = cacheReplacementOptIn === 'enabled';
   const safeInherited = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
   return {
     ...safeInherited,
@@ -134,6 +139,9 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     // owner-field opt-in plus the native owner-only check and Development URL.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
     EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'true' : 'false',
+    // Cache acquisition/replacement is separate from Watch V3 and disabled
+    // unless the exact owner-field Release build explicitly opts in.
+    EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: cacheReplacementEnabled ? 'true' : 'false',
     SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'YES' : 'NO',
     // Exposes synthetic SoulFuel photo-review candidates only in this
     // explicitly designated owner-field Development archive. This does not

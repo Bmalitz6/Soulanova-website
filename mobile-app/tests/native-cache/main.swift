@@ -86,6 +86,7 @@ func stonyNormalized(schemaVersion:String="soulgolf.complete-course-normalized.v
  let course:[String:Any]=["schemaVersion":schemaVersion,"publicId":"2XS4FGGP","name":"STONY SYNTHETIC","scorecardUnit":["unit":"yards"],"holes":holes,"teeCards":[card]]
  return try! JSONSerialization.data(withJSONObject:course,options:[.sortedKeys])
 }
+var cloudFixtureAcquisitionHash=String(repeating:"0",count:64)
 func cloudFixture(_ label:String,normalized override:Data?=nil)throws->(SoulGolfDeviceCourseCache,SoulGolfDeviceCourseCache.Signed,String,String,Int64,Int64){
  let scoped=service+".cloud."+label;now=1800000000000
  let cache=try SoulGolfDeviceCourseCache(ca:ca,member:member,installation:device,directory:root.appendingPathComponent("cloud-"+label),keychainService:scoped,now:{now})
@@ -93,21 +94,62 @@ func cloudFixture(_ label:String,normalized override:Data?=nil)throws->(SoulGolf
  let stonyPayload=override ?? stonyNormalized()
  let fetched=now-500
  var r=receipt;r["publicId"]="2XS4FGGP";r["fetchedAt"]=fetched;r["expiresAt"]=fetched+SoulGolfDeviceCourseCache.year;r["normalizedSHA256"]=sha(stonyPayload);r["normalizedPayloadBytes"]=stonyPayload.count;r["permissionSHA256"]=sha(Data(base64Encoded:pp.payloadBase64)!)
- let acq=try sign(r);var old=access;old["publicId"]="2XS4FGGP";old["sequence"]=0;old["providerUpdateSequence"]=0;old["subscriptionActive"]=true;old["accountActive"]=true;old["memberActive"]=true;old["checkedAt"]=now-100;old["validUntil"]=now+5000
+ let acq=try sign(r);cloudFixtureAcquisitionHash=sha(Data(base64Encoded:acq.payloadBase64)!);var old=access;old["publicId"]="2XS4FGGP";old["sequence"]=0;old["providerUpdateSequence"]=0;old["subscriptionActive"]=true;old["accountActive"]=true;old["memberActive"]=true;old["checkedAt"]=now-100;old["validUntil"]=now+5000
  try cache.commit(permission:pp,access:sign(old),signedAcquisition:acq,normalized:stonyPayload)
  return(cache,pp,sha(Data(base64Encoded:pp.payloadBase64)!),sha(stonyPayload),fetched,fetched+SoulGolfDeviceCourseCache.year)
 }
 func cloudPayload(_ source:String,_ normalized:String,_ fetched:Int64,_ expires:Int64,_ overrides:[String:Any]=[:])->[String:Any]{
- var v:[String:Any] = ["schemaVersion":"soulgolf.course-cache-access.v2","decision":"allow","purge":false,"signerKeyId":pinnedCloud.keyId,"decisionSequence":10,"publicId":"2XS4FGGP","memberScope":member,"installationScope":device,"devicePublicKeyX963SHA256":h,"clientCertificateSHA256":h,"sourcePermissionSHA256":source,"normalizedSHA256":normalized,"providerUpdateSequence":0,"checkedAt":now,"courseFetchedAt":fetched,"courseExpiresAt":expires,"providerStatusActive":true,"providerStatusRevision":3,"memberActive":true,"accountActive":true,"deviceActive":true,"memberEntitlementRevision":7,"validUntil":now+2_592_000_000,"renewal":"on-authenticated-foreground-or-online-refresh","providerRequests":0,"serverCoursePayloadPersistence":false]
+ var v:[String:Any] = ["schemaVersion":"soulgolf.course-cache-access.v2","decision":"allow","purge":false,"signerKeyId":pinnedCloud.keyId,"decisionSequence":10,"bindingRevision":1,"publicId":"2XS4FGGP","memberScope":member,"installationScope":device,"devicePublicKeyX963SHA256":h,"clientCertificateSHA256":h,"sourcePermissionSHA256":source,"normalizedSHA256":normalized,"providerUpdateSequence":0,"checkedAt":now,"courseFetchedAt":fetched,"courseExpiresAt":expires,"providerStatusActive":true,"providerStatusRevision":3,"memberActive":true,"accountActive":true,"deviceActive":true,"memberEntitlementRevision":7,"validUntil":now+2_592_000_000,"renewal":"on-authenticated-foreground-or-online-refresh","providerRequests":0,"serverCoursePayloadPersistence":false]
  overrides.forEach{v[$0.key]=$0.value};return v
 }
 let (cloudCache,_,sourceHash,stonyHash,stonyFetched,stonyExpiry)=try cloudFixture("allow")
-let cloudAllow=try signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry))
+let cloudAllow=try signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,stonyExpiry,["sourceAcquisitionSHA256":cloudFixtureAcquisitionHash]))
 try check(try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:cloudAllow,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"CLOUD_ALLOW")
 let cloudRead=try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
 try check(cloudRead?.record.fetchedAt==stonyFetched && cloudRead?.record.expiresAt==stonyExpiry && cloudRead?.accessValidUntil==now+2_592_000_000,"CLOUD_ALLOW_BINDINGS")
 let stonySelection=SoulGolfDeviceCourseCache.Selection(courseIdJSON:"3182",teeIdJSON:"497961",holeNumber:1)
 try cloudCache.selectCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h,selection:stonySelection)
+// Replacement staging is isolated in a separately encrypted file. It does not
+// replace the active cache or advance its existing signed V2 binding.
+now=stonyFetched+1000
+var replacementPermission:[String:Any]=permit;replacementPermission["publicId"]="2XS4FGGP"
+let replacementSignedPermission=try sign(replacementPermission),replacementNormalized=stonyNormalized()
+var replacementReceipt=receipt;replacementReceipt["publicId"]="2XS4FGGP";replacementReceipt["fetchedAt"]=now
+replacementReceipt["expiresAt"]=now+SoulGolfDeviceCourseCache.year;let replacementExpires=now+SoulGolfDeviceCourseCache.year;replacementReceipt["providerUpdateSequence"]=1
+replacementReceipt["normalizedSHA256"]=sha(replacementNormalized);replacementReceipt["normalizedPayloadBytes"]=replacementNormalized.count
+replacementReceipt["permissionSHA256"]=sha(Data(base64Encoded:replacementSignedPermission.payloadBase64)!)
+replacementReceipt["issuedAt"]=now;replacementReceipt["rawBodySHA256"]=sha(Data("SYNTHETIC RAW SOURCE".utf8))
+let replacementAcquisition=try sign(replacementReceipt)
+var replacementAccess=access;replacementAccess["publicId"]="2XS4FGGP";replacementAccess["sequence"]=1
+replacementAccess["providerUpdateSequence"]=1;replacementAccess["checkedAt"]=now-1;replacementAccess["validUntil"]=now+5000
+let replacementSignedAccess=try sign(replacementAccess)
+let staged=try cloudCache.stageReplacement(permission:replacementSignedPermission,access:replacementSignedAccess,
+ signedAcquisition:replacementAcquisition,normalized:replacementNormalized,pinnedSigners:[pinnedCloud],
+ devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(staged["status"] as? String=="candidate-readback-verified" && staged["expectedBindingRevision"] as? Int64==1,"STAGE_READBACK_METADATA")
+try check(staged["candidateReadback"] != nil && staged["idempotencyKey"] != nil,"STAGE_SIGNED_CAS_INPUTS")
+let pendingStage=cloudCache.pendingReplacement()
+try check(pendingStage?["stageId"] as? String==staged["stageId"] as? String && pendingStage?["phase"] as? String=="staged","STAGED_JOURNAL_RESTORES")
+let pendingJSON=String(data:try JSONSerialization.data(withJSONObject:pendingStage ?? [:],options:[.sortedKeys]),encoding:.utf8) ?? ""
+try check(!pendingJSON.contains("normalizedJSON") && !pendingJSON.contains("courseRows") && !pendingJSON.contains("teeCards") && !pendingJSON.contains("holeId"),"JOURNAL_CONTAINS_NO_COURSE_FACTS")
+let unchangedActive=try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(unchangedActive?.record.normalizedSHA256==stonyHash && unchangedActive?.record.providerUpdateSequence==0,"STAGING_PRESERVES_OLD_CACHE")
+try cloudCache.discardReplacement(stageId:staged["stageId"] as! String)
+try check(try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)?.record.normalizedSHA256==stonyHash,"DISCARD_PRESERVES_OLD_CACHE")
+let stagedForActivation=try cloudCache.stageReplacement(permission:replacementSignedPermission,access:replacementSignedAccess,
+ signedAcquisition:replacementAcquisition,normalized:replacementNormalized,pinnedSigners:[pinnedCloud],
+ devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+let nextBindingRevision:Int64=2
+let acquisitionDigest=sha(Data(base64Encoded:replacementAcquisition.payloadBase64)!)
+let nextDecision=try signCloud(cloudPayload(sha(Data(base64Encoded:replacementSignedPermission.payloadBase64)!),sha(replacementNormalized),now,now+SoulGolfDeviceCourseCache.year,
+ ["decisionSequence":11,"bindingRevision":nextBindingRevision,"sourceAcquisitionSHA256":acquisitionDigest,"providerUpdateSequence":1]))
+let candidateReadback=try cloudCache.verifyReplacementReadback(stageId:stagedForActivation["stageId"] as! String,signedDecision:nextDecision,
+ pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(candidateReadback["status"] as? String=="verified" && candidateReadback["bindingRevision"] as? Int64==nextBindingRevision,"SERVER_V2_CANDIDATE_READBACK")
+try check(try cloudCache.activateReplacement(stageId:stagedForActivation["stageId"] as! String,signedDecision:nextDecision,
+ pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"ACTIVATE_AFTER_SIGNED_READBACK")
+let activated=try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(activated?.record.normalizedSHA256==sha(replacementNormalized) && activated?.record.providerUpdateSequence==1,"ACTIVATED_CACHE_REOPEN")
 for state in ["watch-disconnected","watch-unreachable","watch-powered-off"] {
  let local=try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)
  try check((local.courseData["holes"] as? [[String:Any]])?.count==18,"LOCAL_VALIDATION_INDEPENDENT_OF_\(state.uppercased())")
@@ -175,7 +217,7 @@ try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(owner
 try check(try cloudCache.ownerEnrollmentReceiptMetadata(now:now)["normalizedCacheSHA256"] as? String==stonyHash,"EXPORT_READ_ONLY_CACHE_REMAINS_VALID")
 #endif
 now+=1000
-try check(try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)?.record.expiresAt==stonyExpiry,"CLOUD_OFFLINE_LEASE")
+try check(try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)?.record.expiresAt==replacementExpires,"CLOUD_OFFLINE_LEASE")
 try rejects{_ = try cloudCache.restore(publicId:"2XS4FGGP",access:proof)}
 let cloudBad=SoulGolfDeviceCourseCache.Signed(algorithm:cloudAllow.algorithm,payloadBase64:cloudAllow.payloadBase64,signatureBase64:Data(repeating:0,count:70).base64EncodedString())
 try rejects{_ = try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:cloudBad,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}

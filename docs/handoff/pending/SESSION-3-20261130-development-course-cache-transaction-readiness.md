@@ -1,48 +1,62 @@
-# SESSION 3 — Development course acquisition/cache transaction readiness
+# SESSION 3 — Development course acquisition and encrypted cache transaction
 
-**Timestamp:** 2026-11-30 02:53 UTC
-**Status:** Pending canonical incorporation; canonical shared lock exists and was not taken.
-**Canonical base SHA-256:** `c7e23c18fed2f2e2f43862513e02ab7a78520fb928d204cda0b372a93341db4f`
-**Session 3 worktree:** `/private/tmp/Soulanova-Build69-Source-c32630e`
-**Branch / HEAD:** `codex/build76-snapshot-pairing-separation-2026-11-30` / `3b2f88bfc75cac40f0827baf72d1152290883f7f`
+**Updated:** 2026-11-30
+**Status:** Mobile implementation and synthetic verification complete; real Development acquisition is gated and unverified.
+**Source worktree:** `/private/tmp/Soulanova-Build69-Source-c32630e`
+**Branch:** `codex/build76-snapshot-pairing-separation-2026-11-30`
 
-## Readiness result
+## Result
 
-**NO-GO for Build 78 approval today.** No Development routes, database state, Production, provider balance, or physical device was changed. No STRACKA/provider call was made. The old encrypted Stony Ford cache remains authoritative.
+Integrated the existing Session 4 metadata-only cache-binding CAS contract and Session 5 direct cache-access contract into the existing mobile acquisition flow. Synthetic tests exercise the client transaction; a native Swift harness independently exercises encrypted staging, candidate readback, signed V2 activation and preservation of the currently active cache. No STRACKA request, provider charge, listener startup, backend deployment, route activation, Production change, archive or device installation occurred.
 
-## Findings across Sessions 3–5
+The source is suitable for a **Build 78 review candidate**, but real owner-field acquisition is **not ready for physical acceptance** until the external signer, permission, server deployment/schema and listener gates below are satisfied. Tests do not establish physical or hosted-service behavior.
 
-- **Session 3 mobile:** the normal Stony Ford cache open uses the separate V2 Supabase read decision. That path leaves the V1 signed cache permission/access unavailable to the current device-cache commit. Native `deviceCacheCommit` is compiled only for `DEBUG`; owner-field Release rejects it. The owner-field Release host also mounts cache-only geometry instead of the complete-course acquisition gateway. The complete-course native prepare/receive/status and course-policy reader are Debug-only. Existing normalization uses the reviewed `normalizeCompleteCourse` path and the received raw bytes are cleared after normalization.
-- **Session 5 contract:** V1 permission and acquisition/access envelopes are signed by the enrolled Development CA. The local Stony Ford permission is expired (request window ended Nov 19). The local listener config is `watchDirectV3Only:true`, which omits `/session5/course-cache-access`; the normal listener can expose that read-only V1 route while V3 flags remain off, but no such route was activated. A new valid signed permission must be prepared for the actual policy, source association, native commit and owner/device binding; no permission was issued.
-- **Session 4 backend:** existing `soulgolf-course-cache-access` supports only `challenge` and `authorize`; it does not register new cache hashes. No binding revision/update RPC exists. Session 4 contract proposal is committed at `c49b635742aaa68beccf8b1236978221b43b415c`, file `docs/mobile-integration/SESSION4_DEVICE_CACHE_BINDING_CAS_UPDATE_CONTRACT_2026-11-29.md`. It specifies challenge, native staging/full candidate readback, Secure Enclave proof, metadata-only atomic CAS, authenticated readback and forward recovery. This is documentation only; no endpoint, migration or database update exists.
-- **Session 5 verifier coordination:** Session 5 recommended a server-side pure verifier over exact decoded signed payload bytes for V1 Permission/Acquisition/Access, bound to an independently pinned Development CA DER/SHA and enrolled device row. Never accept a caller-supplied CA or `verified` boolean. Current enrollment schema lacks CA/profile fingerprint linkage; Session 4 is preparing source-only implementation and synthetic tests after this contract handoff. Real verification still requires the approved per-enrollment trust artifact.
+## Integrated transaction
 
-## Cache preservation / transaction safety
+1. The owner-field Development Release uses the exact project `rhkaerduobytsmezllpe`, authenticated current member, foreground/owner checks, and a separate `SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT=enabled` opt-in. Production and default builds remain closed.
+2. Before a course-detail provider request, native code obtains Session 5's CA-signed, member/device/course-bound permission through the authenticated mTLS `/session5/course-cache-access` route. The permission is checked for signer, owner/member/install/course, policy hash, source, request window, retention, and no server/backup/AI persistence. Provider request allowance remains zero in the metadata route.
+3. Complete-course acquisition uses the existing `/session5/course-detail-once` route. The full response remains on-device, is normalized by the existing reviewed course normalizer, and is not sent to Supabase.
+4. Native code verifies the signed permission, signed acquisition and signed access envelope against pinned keys and exact identity/source/expiry/policy bindings. It requires a prior active signed V2 binding and a strictly newer source sequence.
+5. The replacement is AES-GCM encrypted into a separate candidate file and read back/decrypted in full; the candidate digest and exact metadata are checked. A Keychain-backed transaction journal holds only signed envelopes, fixed-size metadata, stage identity and proof state; course rows/geometry are not put in the journal. The prior active cache is left untouched.
+6. The client sends Session 4's exact `binding-update-challenge` request with signed envelopes and the exact five-field `candidateReadback`. It signs the challenge with the existing enrolled Secure Enclave identity and sends the metadata-only `binding-update-commit`. No course payload or normalized rows are sent to the CAS endpoint.
+7. The commit response must match expected revision + 1, source hashes, normalized hash, fetch/expiry and sequence, and assert `providerRequests=0` and `coursePayloadReturned=false`. The client then obtains signed V2 readback and compares all revision/hash/sequence fields before native activation.
+8. Only after the matching signed readback is activation atomic. Pre-CAS failures discard only the staged candidate. Once commit is attempted, an ambiguous response retains the encrypted candidate and journal for idempotent forward recovery; it never rolls server metadata backward or discards the candidate. Recovery uses the same idempotency/challenge proof path and does not reacquire provider data.
 
-Existing encrypted cache commit validates V1 permission/access/acquisition, hashes and expiry, AES-GCM seals the payload, and uses an atomic file write. However, it cannot meet the requested full transaction by itself. A simple write would precede the missing server metadata CAS/readback. Do not enable this path in owner-field Release until the staged-candidate protocol is integrated: old cache remains in place while candidate is staged and read back; metadata is promoted only by a replay-protected CAS; V2 readback must match the candidate revision/hash; only then activate the candidate, retaining recovery state. A post-commit lost response must recover idempotently; never roll server metadata backward or reactivate stale licensed data.
+## Synthetic verification
 
-## Regression suite and environmental fixtures
-
-- Full mobile suite: **1,140/1,140 passed**, 0 failed, 0 skipped. Initial four failures were environmental: missing sibling Session 5 checkout/media paths. Verified existing checkouts were confirmed to contain the test-pinned Git commits and approved meditation assets. Temporary symlinks under `/private/tmp` restored those exact fixture paths; no test or source file was edited to suppress failures.
+- Mobile full suite: **1,152/1,152 passed**, run serially (`node --test --test-concurrency=1 tests/*.test.mjs`). Serial execution avoids a native snapshot test's 20-second child-process timeout observed when multiple Swift-compiler tests run concurrently; the same snapshot test passes alone and in the serial full suite.
+- Focused transaction, acquisition/normalization, native proof, feature-gate, pin and premium navigation tests: **68/68 passed**.
+- Native Swift encrypted-cache harness: passed in both owner-field Development and commercial Release configurations. It covers signed synthetic cache open, staging into separate encrypted storage, full candidate readback, preservation/discard of the prior cache, V2 metadata verification and activation, reopening after activation, 18-hole snapshot validation, member/device/signature/expiry/schema rejection, and replacement with updated acquisition metadata even when normalized data hash is unchanged.
+- Session 4 source tests: **35/35 passed** (CAS schema/handler, exact candidate metadata, signature/device proof, replay, idempotent/concurrent challenge, stale sequence, lost commit response and no-payload constraints).
+- Session 5 source tests: **2/2 passed** (cache-access-only opt-in and route isolation; no listener started).
 - TypeScript: `npx tsc --noEmit` passed.
-- Expo lint: passed with one existing warning (`tests/individualHoleScoring.test.mjs:92`, unused `selected`).
-- Existing native test harnesses compiled and exercised Swift cache/snapshot/receipt validators as part of the full suite. This does not prove physical cache acquisition or server CAS.
-- `git diff --check` passed; source worktree contains no tracked modifications from this status review. Existing untracked `mobile-app/node_modules` and `supabase/.temp/` were not staged.
+- Expo lint passed with one pre-existing warning at `tests/individualHoleScoring.test.mjs:92` (`selected` unused).
+- Swift parser checks passed for cache, access and bridge implementation. `git diff --check` passed.
+- Synthetic JS integration asserts normalized Stony Ford test data contains 18 holes for each of two tee cards, canonical numbering 1–18 and matching hole IDs; CAS sends only metadata; signed V2 readback gates activation. Native cache harness exercises the actual Swift persistence and signature verification with synthetic keys/fixtures. These are separate complementary synthetic layers, not a live server/device E2E test.
 
-## Remaining implementation and release gates
+## External gates and limits
 
-1. Session 4 source-only verifier, additive Development migration/RPC and challenge/commit handlers, with synthetic signature/replay/idempotency/CAS/concurrency/recovery tests. No deployment.
-2. Session 5 exact per-enrollment Development CA trust artifact and fresh, correctly bound V1 signed permission; current permission is expired.
-3. Session 3 owner-field Release bridge/gates for native V1 proof handoff and staged encrypted candidate transaction; change only behind owner-field + exact Development project/owner checks, leaving Production disabled.
-4. Register metadata only after candidate full local verification; retrieve/verify authenticated V2 readback; activate new file only after matching revision/hash; retain previous file for safe recovery.
-5. Integrate against source-only synthetic fixtures. Then owner review of all three session changes and a separate Build 78 approval. No archive or installation is claimed here.
+- Session 4 CAS implementation is source-tested, but the latest canonical receipt states its migration and route are not deployed/applied. No live CAS request was sent. Hosted Development schema/RPC and route availability remain unverified.
+- Session 5 listener implementation is source-tested but listener remains stopped/default-off. No listener request was made. The source's signer trust artifact must match the enrolled device and configured pin.
+- The previously cached Stony Ford permission is expired. No new permission was issued. A fresh exact-policy, current member/install-bound signed permission and compatible signed acquisition/access envelopes are required before provider dispatch. No evidence was fabricated or refreshed.
+- Existing native replacement requires an already active signed V2 cache binding/revision. A first-time binding requires an explicitly implemented and reviewed initial-registration path; this transaction does not invent one.
+- Approved owner-field build configuration currently allows the replacement flow only when the separate explicit opt-in is enabled. This session did not create a signed archive or verify the setting in an archived Hermes bundle.
+- The synthetic acquisition test mocks the provider response and hosted CAS/V2 response, and asserts zero provider calls. It does not make an STRACKA call, invoke either live Session 5 listener route, apply a database migration, prove hosted CAS/V2 readback, consume provider credits, or confirm physical iPhone cache activation.
 
-## Required owner test after Build 78 is separately approved
+## Build 78 disposition
 
-1. On owner-field Development Release, sign in normally and select Stony Ford White.
-2. Use the approved acquisition action only after the exact signed V1 permission is present; do not retry automatically.
-3. Confirm source response → bounded normalization → staged encrypted write → full local readback → metadata-only CAS → V2 readback of matching revision/hash → atomic activation.
-4. Confirm previous encrypted cache remains available through all pre-commit failure cases and that a rejected or interrupted transaction does not replace it.
-5. Only after independent local cache verification and separate renewed owner authorization may a Watch V3 delivery test occur. Keep V3 routes closed throughout this cache transaction milestone.
+**Implementation/test readiness: PASS for source review.  Physical/hosted acquisition readiness: NO-GO pending external gates.  Archive: NOT CREATED.**
 
-No owner credentials, private signing keys, signed provider payload, course geometry, account tokens or other secrets were written to this handoff.
+Required before considering Build 78 for owner approval:
+
+1. Session 4 must complete its Development CAS deployment/migration and provide verified postflight evidence for challenge/commit, metadata-only behavior and signed V2 readback fields.
+2. Session 5 must keep its listener default-off until scheduled, then provide the correct pinned Development signer artifact and fresh signed permission/source evidence for this exact policy, member, installation and course. Routes are not to be activated by this implementation task.
+3. Confirm whether first-time course binding is needed for the owner's current cache. If yes, define and test the separate initial-registration contract before acquisition; do not treat the replacement CAS as initial enrollment.
+4. Re-review native source and opt-in Development build manifest, then prepare an archive only after the external contract gates are verified and a separate build instruction is issued.
+5. At physical acceptance, test an acquisition only under the permitted provider authorization, then verify local signed envelopes → normalized 18-hole/tee associations → encrypted staged readback → metadata CAS receipt → signed V2 readback → activation. Test pre-CAS rollback and post-CAS forward recovery without changing existing rounds/scores.
+
+## Shared handoff
+
+Canonical path: `/Users/bob/Documents/Soulanova/Soulanova-website/docs/SOULANOVA_MASTER_HANDOFF.md`. The canonical checkout had concurrent handoff changes. This detailed receipt is preserved in the pending handoff; append it to the master only after acquiring the shared nonblocking `fcntl.flock`, verifying the current receipt/index hash and timestamp, archiving prior bytes, and rechecking immediately before append. Do not overwrite any intervening Session 4/5 entry.
+
+No credentials, access tokens, private keys, signed real provider payloads, member identifiers, raw course payloads or cache contents are included here.

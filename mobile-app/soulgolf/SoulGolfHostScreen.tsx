@@ -2,7 +2,8 @@ import {createMemberBagCloud} from './touchTarget/memberBagCloud';
 import {createPersistentMemberBag} from './touchTarget/persistentMemberBag';
 import {createCompleteGateway,type CompleteNativeBridge} from './completeCourse/nativeGateway';
 import {withDeviceCourseCache} from './courseCache/gateway';
-import {ownerFieldCacheOnlyGeometry,ownerFieldTestEnabled} from './ownerFieldTest';
+import {ownerFieldCacheOnlyGeometry,ownerFieldCacheReplacementEnabled,ownerFieldTestEnabled} from './ownerFieldTest';
+import {createCacheReplacementTransaction} from './courseCache/replacementTransaction.mjs';
 import type {NativeDiscoveryBridge} from './memberCourses/discovery';
 import {MemberCoursesScreen} from './memberCourses/MemberCoursesScreen';
 import {createMemberCourseFlow} from './memberCourses/flow';
@@ -438,8 +439,21 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     const native=(__DEV__||ownerFieldTestEnabled)&&Platform.OS==='ios'?NativeModules.SoulGolfTransientModule as (MemberCourseNativeBridge&NativeDiscoveryBridge&CompleteNativeBridge)|undefined:undefined;
     const compatible=native&&typeof native.gpsCoursePrepare==='function'&&typeof native.gpsCourseReceive==='function'&&typeof native.gpsCourseStatus==='function'&&typeof native.gpsCourseClear==='function'?native:null;
     let mounted=true,flow:ReturnType<typeof createMemberCourseFlow>|null=null;
-    const fieldCache=native&&ownerFieldTestEnabled?withDeviceCourseCache(native,host,ownerFieldCacheOnlyGeometry):null;
-    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),geometry:fieldCache??(native&&typeof native.completeCoursePrepare==='function'&&typeof native.completeCourseReceive==='function'&&typeof native.completeCourseStatus==='function'&&typeof native.completeCourseClear==='function'?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>host.ownerAllowed()&&host.foreground())):createMemberCourseGateway(compatible,host))});
+    const canUseOwnerReplacement=!!native&&ownerFieldTestEnabled&&ownerFieldCacheReplacementEnabled&&
+      typeof native.deviceCacheReplacementAuthority==='function'&&typeof native.deviceCacheReplacementStage==='function'&&
+      typeof native.deviceCacheReplacementPreflight==='function'&&
+      typeof native.deviceCacheReplacementSignProof==='function'&&typeof native.deviceCacheReplacementRecordProof==='function'&&
+      typeof native.deviceCacheReplacementMarkCommitAttempted==='function'&&typeof native.deviceCacheReplacementPending==='function'&&
+      typeof native.deviceCacheReplacementV2Readback==='function'&&
+      typeof native.deviceCacheReplacementActivate==='function'&&typeof native.deviceCacheReplacementDiscard==='function';
+    const replacement=canUseOwnerReplacement?createCacheReplacementTransaction({native,host,
+      enabled:true,environment:'development-owner-field-test',projectRef:'rhkaerduobytsmezllpe',
+      ownerMemberId:process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID,
+      publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}):null;
+    // Cache-only remains the default. A signed owner-field build must explicitly
+    // opt in after the Session 4 CAS and Session 5 mTLS prerequisites are ready.
+    const fieldCache=native&&ownerFieldTestEnabled&&!canUseOwnerReplacement?withDeviceCourseCache(native,host,ownerFieldCacheOnlyGeometry):null;
+    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),geometry:fieldCache??(native&&typeof native.completeCoursePrepare==='function'&&typeof native.completeCourseReceive==='function'&&typeof native.completeCourseStatus==='function'&&typeof native.completeCourseClear==='function'?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),replacement?{replacement:input=>replacement.replace(input),recoverReplacement:()=>replacement.recover(),requirePersistence:true,preflightPermission:true}:{}):createMemberCourseGateway(compatible,host))});
     memberCourseRef.current=flow;setMemberCourses(flow);}).catch(()=>{});return()=>{mounted=false;memberCourseRef.current=null;flow?.dispose();};
   },[outlineHost,runtime,memberId,currentMemberId,teeDiscovery,diagnosticOnly]);
   const endDelivered=async()=>{setActiveRound(null);delivered.clear();return endSyntheticRound();};
