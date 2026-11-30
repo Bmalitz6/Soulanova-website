@@ -19,5 +19,5 @@ with tempfile.TemporaryDirectory(prefix='soulgolf-synthetic-cache-') as director
  production_plist_path.write_bytes(plistlib.dumps(production_plist))
  for configuration,flags,plist in [('development-owner-field',['-D','SOULGOLF_OWNER_FIELD_TEST'],owner_plist_path),('commercial-release',[],production_plist_path)]:
   binary=p/('test-'+configuration)
-  subprocess.run(['xcrun','swiftc',*flags,str(root/'native/SoulGolfDeviceCourseCache.swift'),str(root/'tests/native-cache/main.swift'),'-o',str(binary)],check=True,timeout=60)
+  subprocess.run(['xcrun','swiftc',*flags,str(root/'native/SoulGolfSourceID.swift'),str(root/'native/SoulGolfStonyYardReview.swift'),str(root/'native/SoulGolfDeviceCourseCache.swift'),str(root/'native/SoulGolfDirectCacheWatchV3.swift'),str(root/'native/SoulGolfLocalCourseSnapshotValidator.swift'),str(root/'tests/native-cache/main.swift'),'-o',str(binary)],check=True,timeout=120)
   subprocess.run([str(binary),directory,str(plist)],check=True,timeout=30)

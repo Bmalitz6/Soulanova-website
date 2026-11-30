@@ -16,6 +16,15 @@ try check(ready(false, now - 1_000, watchScope, binding, now) == .watchUnreachab
 try check(ready(true, nil, watchScope, binding, now) == .proofNotReceived, "missing proof is distinct and fail closed")
 try check(ready(true, now - 120_001, watchScope, binding, now) == .proofStale, "stale proof is distinct and fail closed")
 try check(ready(true, now - 1_000, watchScope, "bad", now) == .invalidPairingBinding, "malformed binding remains rejected")
+try check(SoulGolfV3PairingReadiness.failure(sessionSupported: true, activated: true, paired: false, appInstalled: true,
+    reachable: true, verifiedAt: now - 1_000, watchScope: watchScope, pairingBinding: binding, now: now) == .watchNotPaired,
+    "unpaired delivery target remains rejected")
+try check(SoulGolfV3PairingReadiness.failure(sessionSupported: true, activated: true, paired: true, appInstalled: false,
+    reachable: true, verifiedAt: now - 1_000, watchScope: watchScope, pairingBinding: binding, now: now) == .watchAppNotInstalled,
+    "missing Watch receiver remains rejected")
+try check(SoulGolfV3PairingReadiness.failure(sessionSupported: false, activated: true, paired: true, appInstalled: true,
+    reachable: true, verifiedAt: now - 1_000, watchScope: watchScope, pairingBinding: binding, now: now) == .sessionUnsupported,
+    "unsupported WatchConnectivity remains rejected")
 
 let pars = [5,4,3,4,4,4,3,5,4,4,5,3,4,4,4,3,5,5]
 let rows: [[String: Any]] = pars.enumerated().map { index, par in
@@ -37,4 +46,4 @@ try check(reviewed(SoulGolfStonyYardReview.originalFetchedAt + 1) == nil, "diffe
 try check(reviewed(total: 6147) == nil, "mismatched tee total rejected")
 try check(reviewed(holes: Array(reviewHoles.dropLast())) == nil, "incomplete holes rejected")
 try check(reviewed(color: "Unknown") == nil, "unknown tee cannot inherit unit review")
-print("PASS: 10 native pairing and source-unit snapshot gate cases")
+print("PASS: 13 native pairing and source-unit snapshot gate cases")

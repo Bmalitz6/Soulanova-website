@@ -1,0 +1,54 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import fs from 'node:fs';
+
+test('production Swift local validator restores signed encrypted cache without Watch APIs and rejects bad evidence',()=>{
+ const output=execFileSync('python3',['tests/native-cache/run.py'],{encoding:'utf8',timeout:240_000});
+ assert.match(output,/PASS cache restart\/encryption\/member isolation/);
+ assert.match(output,/PASS native direct-cache snapshot validator: disconnected, unreachable, powered-off, signed binding, expiry and schema checks/);
+ const validator=fs.readFileSync('native/SoulGolfLocalCourseSnapshotValidator.swift','utf8');
+ assert.doesNotMatch(validator,/WatchConnectivity|WCSession|readinessState|pairingProof|reachability/);
+ assert.match(validator,/cache\.restoreCloud\(/);
+ assert.match(validator,/SoulGolfDirectCacheWatchV3\.snapshot\(/);
+});
+
+test('diagnostic-only owner entry is isolated from automatic V3 and Watch delivery while normal member auth remains required',()=>{
+ const app=fs.readFileSync('App.tsx','utf8'),host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
+ assert.match(app,/requestGolfOwnerEntry\(supabase,[\s\S]*setScreen\('golfDiagnostics'\)/);
+ assert.match(app,/diagnosticOnly=\{screen==='golfDiagnostics'\}/);
+ assert.match(host,/await link\.boundary\.verify\(\)/);
+ assert.match(host,/const syncPhoneRound=useCallback\(async\(round:FieldRound,currentHole:number\)=>\{\s*if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/);
+ assert.match(host,/const startPhoneRound=useCallback\(async\(round:FieldRound,currentHole:number\)=>\{\s*if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/);
+ assert.match(host,/const loadPhoneRoundHistory=useCallback\(async\(\)=>\{\s*if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/);
+ assert.match(host,/readMemberPhoneRounds\(storage,\{memberId,currentMember:currentMemberId,sessionCurrent:/);
+ assert.match(host,/initialView: diagnosticOnly\?'development':'home'/);
+ assert.match(host,/if\(diagnosticOnly\)return;[\s\S]*watchRoundRetry\.setHandlers/);
+ assert.match(host,/if\(diagnosticOnly\)return;[\s\S]*subscribeWatchWorkout/);
+ assert.match(host,/if\(diagnosticOnly\)return;[\s\S]*setIntent\(result\.intent\)/);
+ assert.match(host,/useEffect\(\(\)=>\{\s*if\(diagnosticOnly\)return;[\s\S]{0,100}const host=\{\.\.\.outlineHost/,'member course/provider discovery setup is not reached by diagnostics');
+ assert.match(host,/if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/,'round sync, start and history callbacks fail closed in diagnostic mode');
+ assert.match(host,/diagnosticOnly \? <>[\s\S]*OwnerCourseSnapshotDiagnostic[\s\S]*OwnerWatchV3RequestDiagnostic[\s\S]*: <>/);
+ assert.match(host,/Development: \(\) => diagnosticOnly \?/);
+ assert.doesNotMatch(host,/diagnosticOnly \? <>[\s\S]{0,500}OwnerWatchReadinessDiagnostic/);
+ const entry=fs.readFileSync('soulgolf/ownerPreview.ts','utf8');
+ const ownerEntry=entry.slice(entry.indexOf('export async function requestGolfOwnerEntry'),entry.indexOf('\n}',entry.indexOf('export async function requestGolfOwnerEntry'))+2);
+ assert.match(ownerEntry,/await auth\.verify\(\)/,'normal online member verification remains required');
+ assert.doesNotMatch(ownerEntry,/deviceCacheWatchV3Challenge|renewProfileV3|authorize|sendAuthorized|NativeModules/);
+});
+
+test('real delivery still requires strict pairing readiness; diagnostics use no WatchConnectivity readiness path',()=>{
+ const access=fs.readFileSync('native/SoulGolfDeviceCacheAccess.swift','utf8'),gate=fs.readFileSync('native/SoulGolfV3PairingReadiness.swift','utf8');
+ const local=access.slice(access.indexOf('private func directV3ReadCache('),access.indexOf('/// Pairing proof and reachability'));
+ const delivery=access.slice(access.indexOf('private func directV3Read(member:'),access.indexOf('private static func identityCertificate'));
+ const diagnostic=access.slice(access.indexOf('func directV3SnapshotValidation('),access.indexOf('func directV3Challenge('));
+ assert.match(access,/private func load\(_ member: String, clearPairingOnMemberChange: Bool = true\)/);
+ assert.match(local,/load\(member, clearPairingOnMemberChange: false\)/,'local snapshot validation must not clear or rewrite the existing Watch pairing proof');
+ assert.doesNotMatch(local,/SoulGolfPairedWatch|readinessState|WCSession/);
+ assert.doesNotMatch(diagnostic,/SoulGolfPairedWatch|readinessState|WCSession|URLSession|renewProfileV3|Challenge\(|Authorize\(|directV3Send/);
+ assert.match(delivery,/SoulGolfPairedWatch\.readinessState\(\)/);
+ assert.match(delivery,/case \.watchUnreachable: throw DirectWatchSnapshotFailure\.pairingWatchUnreachable/);
+ assert.match(delivery,/case \.proofNotReceived: throw DirectWatchSnapshotFailure\.pairingProofMissing/);
+ assert.match(gate,/guard reachable else \{ return \.watchUnreachable \}/);
+ assert.match(gate,/guard paired else \{ return \.watchNotPaired \}/);
+});

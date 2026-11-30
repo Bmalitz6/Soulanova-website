@@ -3,11 +3,11 @@ import {Pressable,Text,View} from 'react-native';
 import {colors,spacing,typography} from '../design/tokens';
 import {validateOwnerCourseSnapshot,type OwnerCourseSnapshotResult} from './ownerCourseSnapshotValidation';
 
-export function OwnerCourseSnapshotDiagnostic({enabled,memberId,courseId,teeId}:{enabled:boolean;memberId:string;courseId:string|null;teeId:string|null}){
+export function OwnerCourseSnapshotDiagnostic({enabled,memberId,courseId,teeId,verifySession}:{enabled:boolean;memberId:string;courseId:string|null;teeId:string|null;verifySession:()=>Promise<void>}){
  const [busy,setBusy]=useState(false),[result,setResult]=useState<OwnerCourseSnapshotResult|null>(null),inFlight=useRef(false);
  if(!enabled)return null;
  const available=!!courseId&&!!teeId;
- const run=async()=>{if(inFlight.current||!available)return;inFlight.current=true;setBusy(true);try{setResult(await validateOwnerCourseSnapshot({memberId,courseId,teeId}));}finally{inFlight.current=false;setBusy(false);}};
+ const run=async()=>{if(inFlight.current||!available)return;inFlight.current=true;setBusy(true);try{await verifySession();setResult(await validateOwnerCourseSnapshot({memberId,courseId,teeId}));await verifySession();}catch{setResult({validated:false,failureStage:'authenticated-member-session-unavailable'});}finally{inFlight.current=false;setBusy(false);}};
  return <View accessibilityLabel="Owner local course snapshot validation" style={{marginTop:spacing.sm,padding:spacing.md,borderRadius:14,borderWidth:1,borderColor:colors.controlBorder,backgroundColor:colors.onDark,gap:6}}>
   <Text style={{...typography.section,color:colors.ink}}>Validate Course Snapshot · Development</Text>
   <Text style={{...typography.caption,color:colors.ink}}>Local encrypted-cache validation only. This does not renew a profile, contact an authorization service, request provider data, or send anything to Apple Watch.</Text>

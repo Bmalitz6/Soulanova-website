@@ -11,7 +11,7 @@ test('native V3 snapshot checks distinguish temporary pairing readiness from inv
   const binary=path.join(dir,'verify');
   execFileSync('/usr/bin/xcrun',['swiftc','native/SoulGolfV3PairingReadiness.swift','native/SoulGolfStonyYardReview.swift',
    'tests/native-v3-snapshot-gates/main.swift','-o',binary],{cwd:root,stdio:'pipe'});
-  assert.match(execFileSync(binary,{encoding:'utf8'}),/PASS: 10 native pairing and source-unit snapshot gate cases/);
+  assert.match(execFileSync(binary,{encoding:'utf8'}),/PASS: 13 native pairing and source-unit snapshot gate cases/);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
@@ -23,7 +23,10 @@ test('native diagnostics expose only allowlisted pairing readiness and source-un
  assert.match(access,/case \.proofStale: throw DirectWatchSnapshotFailure\.pairingProofStale/);
  assert.match(access,/guard pair\.watchInstallation\.range/);
  const bridge=readFileSync(path.join(root,'ios/mobileapp/SoulGolfTransientModule.swift'),'utf8');
- assert.match(bridge,/failure\.transientPairingReadiness,attemptsRemaining>0/);
+ const deliverySnapshot=bridge.slice(bridge.indexOf('func deviceCacheWatchV3Snapshot('),bridge.indexOf('func deviceCacheWatchV3ValidateSnapshot('));
+ const snapshotDiagnostic=bridge.slice(bridge.indexOf('func deviceCacheWatchV3ValidateSnapshot('),bridge.indexOf('func deviceCacheWatchV3Challenge('));
+ assert.match(deliverySnapshot,/failure\.transientPairingReadiness,attemptsRemaining>0/,'delivery preparation retains its bounded pairing-proof retry');
+ assert.doesNotMatch(snapshotDiagnostic,/SoulGolfPairedWatch|WCSession|transientPairingReadiness|DispatchQueue\.main\.asyncAfter/);
  const snapshot=readFileSync(path.join(root,'native/SoulGolfDirectCacheWatchV3.swift'),'utf8');
  assert.match(snapshot,/SoulGolfStonyYardReview\.reviewedUnit\(/);
  assert.match(snapshot,/normalizedSHA256: read\.record\.normalizedSHA256/,'owner review never rewrites the signed source hash');
@@ -31,5 +34,8 @@ test('native diagnostics expose only allowlisted pairing readiness and source-un
  assert.match(paired,/SoulGolfV3PairingReadiness\.failure/);
  assert.match(paired,/static func readinessState\(/);
  assert.match(paired,/if case let \.ready\(pair\) = readinessState\(now: now\)/);
- assert.match(access,/let pairingState = SoulGolfPairedWatch\.readinessState\(\)/);
+ const cacheReader=access.slice(access.indexOf('private func directV3ReadCache('),access.indexOf('/// Pairing proof and reachability'));
+ const deliveryReader=access.slice(access.indexOf('private func directV3Read(member:'),access.indexOf('private static func identityCertificate'));
+ assert.doesNotMatch(cacheReader,/SoulGolfPairedWatch|readinessState|WCSession/);
+ assert.match(deliveryReader,/SoulGolfPairedWatch\.readinessState\(\)/);
 });

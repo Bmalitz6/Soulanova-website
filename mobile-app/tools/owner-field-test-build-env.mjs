@@ -196,17 +196,28 @@ export function verifyOwnerFieldV3SnapshotCorrections(pairingPath, yardReviewPat
   const snapshot = fs.readFileSync(snapshotPath, 'utf8');
   const bridge = fs.readFileSync(bridgePath, 'utf8');
   const project = fs.readFileSync(projectPath, 'utf8');
+  const localReader = cacheAccess.slice(cacheAccess.indexOf('private func directV3ReadCache('), cacheAccess.indexOf('/// Pairing proof and reachability'));
+  const deliveryReader = cacheAccess.slice(cacheAccess.indexOf('private func directV3Read(member:'), cacheAccess.indexOf('private static func identityCertificate'));
+  const deliveryBridge = bridge.slice(bridge.indexOf('func deviceCacheWatchV3Snapshot('), bridge.indexOf('func deviceCacheWatchV3ValidateSnapshot('));
+  const diagnosticBridge = bridge.slice(bridge.indexOf('func deviceCacheWatchV3ValidateSnapshot('), bridge.indexOf('func deviceCacheWatchV3Challenge('));
   const requiredPairing = ['session-unsupported', 'session-not-activated', 'watch-unreachable', 'proof-not-received', 'proof-stale', 'invalid-watch-scope', 'invalid-pairing-binding'];
   if (!requiredPairing.every(code => pairing.includes(code)) ||
       !project.includes('SoulGolfV3PairingReadiness.swift in Sources') ||
       !project.includes('SoulGolfStonyYardReview.swift in Sources') ||
       !pairedWatch.includes('static func readinessState(') ||
-      !cacheAccess.includes('let pairingState = SoulGolfPairedWatch.readinessState()') ||
+      !project.includes('SoulGolfLocalCourseSnapshotValidator.swift in Sources') ||
+      !cacheAccess.includes('private func directV3ReadCache(') ||
+      !cacheAccess.includes('private func directV3Read(member:String,courseId:String,teeId:String)') ||
+      !deliveryReader.includes('switch SoulGolfPairedWatch.readinessState()') ||
+      /SoulGolfPairedWatch|readinessState|WCSession/.test(localReader) ||
+      !deliveryBridge.includes('failure.transientPairingReadiness,attemptsRemaining>0') ||
+      /SoulGolfPairedWatch|WCSession|transientPairingReadiness/.test(diagnosticBridge) ||
       !cacheAccess.includes('case .sourceUnitEvidence: return .sourceUnitEvidence') ||
       !snapshot.includes('SoulGolfStonyYardReview.reviewedUnit(') ||
       !snapshot.includes('normalizedSHA256: read.record.normalizedSHA256') ||
-      !bridge.includes('failure.transientPairingReadiness,attemptsRemaining>0')) {
-    throw new Error('Owner field-test archive source is missing the fail-closed V3 pairing readiness categories.');
+      !cacheAccess.includes('SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(') ||
+      !diagnosticBridge.includes('deviceCache.directV3SnapshotValidation(member:member,courseId:course,teeId:tee)')) {
+    throw new Error('Owner field-test archive source is missing the separated local snapshot validator or strict Watch delivery pairing gate.');
   }
   const requiredReview = ['OWNER-STONY-TEE-YARDS-20261119-2028', '1_795_130_336_364', '2XS4FGGP', '6148', '6548', '5504'];
   if (!requiredReview.every(value => yardReview.includes(value))) {
@@ -220,7 +231,10 @@ export function verifyOwnerFieldV3SnapshotCorrections(pairingPath, yardReviewPat
   }
   return Object.freeze({
     precisePairingReadinessCategories: true,
-    transientPairingProofRetry: true,
+    localSnapshotIndependentOfPairing: true,
+    deliveryPairingReadinessRequired: true,
+    deliveryPairingProofRetry: true,
+    snapshotDiagnosticHasNoPairingRetry: true,
     ownerReviewedCacheUnitEvidence: 'OWNER-STONY-TEE-YARDS-20261119-2028',
     originalNormalizedCacheBytesUnchanged: true,
     includedInIOSBuild: true,

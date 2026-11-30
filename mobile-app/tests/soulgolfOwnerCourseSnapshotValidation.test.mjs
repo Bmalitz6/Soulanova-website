@@ -46,7 +46,8 @@ test('screen and native bridge are owner-field Development-only and snapshot met
  assert.match(nativeMethod,/ownerFieldTestCacheEnabled/);assert.match(nativeMethod,/directV3SnapshotValidation/);
  assert.doesNotMatch(nativeMethod,/accessToken|URLSession|transport\.post|directV3Challenge|directV3Send|deviceCacheAuthorizeWatchV3|deviceCacheSendAuthorizedWatchV3/);
  const validator=access.slice(access.indexOf('func directV3SnapshotValidation('),access.indexOf('func directV3Challenge('));
- assert.match(validator,/directV3Read\(member:member,courseId:courseId,teeId:teeId\)/);
+ assert.match(validator,/directV3ReadCache\(member:member,courseId:courseId,teeId:teeId\)/);
+ assert.doesNotMatch(validator,/readinessState|pairing|WCSession/);
  assert.doesNotMatch(validator,/transport|renewProfileV3|directV3Challenge|directV3Send|authorize|sendAuthorized/);
  assert.match(schema,/func snapshot\(read: SoulGolfDeviceCourseCache\.Read, courseId: String, teeId: String\)/);
  assert.match(schema,/selectedTeeIDs/);assert.match(schema,/geometryHoleCount/);

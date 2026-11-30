@@ -12,7 +12,7 @@ export function createGolfNavigation(options: {
   resetCanonicalState: () => void;
   onExit: () => void;
   now?: () => number;
-  initialView?: 'courses' | 'home';
+  initialView?: 'courses' | 'home' | 'development';
 }) {
   const now = options.now ?? Date.now;
   let state: GolfNavigationSnapshot = Object.freeze({ view: 'entry', memberReady: false, busy: false, selected: null, message: '' });

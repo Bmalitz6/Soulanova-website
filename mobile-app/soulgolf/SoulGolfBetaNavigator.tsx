@@ -17,8 +17,9 @@ export interface SoulGolfRenderers {
   GPS: (props: { onEnable: () => Promise<boolean> }) => React.ReactNode;
 }
 // Host supplies canonical renderers; the root mounts this behind its Development-owner gate.
-export function SoulGolfBetaNavigator({ controller, renderers, privateBetaAvailable, onExit, syntheticOnly = false,developmentAvailable=false,bagPersistenceVerified=false }: { controller: ReturnType<typeof createGolfNavigation>; renderers: SoulGolfRenderers; privateBetaAvailable: boolean; syntheticOnly?: boolean;developmentAvailable?:boolean;bagPersistenceVerified?:boolean; onExit: () => void }) {
+export function SoulGolfBetaNavigator({ controller, renderers, privateBetaAvailable, onExit, syntheticOnly = false,developmentAvailable=false,bagPersistenceVerified=false,diagnosticOnly=false }: { controller: ReturnType<typeof createGolfNavigation>; renderers: SoulGolfRenderers; privateBetaAvailable: boolean; syntheticOnly?: boolean;developmentAvailable?:boolean;bagPersistenceVerified?:boolean;diagnosticOnly?:boolean; onExit: () => void }) {
   const state = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
+  if(diagnosticOnly&&privateBetaAvailable&&state.memberReady&&state.view==='development')return <View style={{flex:1,padding:16,gap:12}}><View style={{flex:1}}>{renderers.Development?.()}</View><Pressable accessibilityRole="button" accessibilityLabel="Exit course diagnostics" onPress={onExit} style={{minHeight:48,justifyContent:'center'}}><Text>← Back to Soulanova</Text></Pressable></View>;
   return renderSoulGolfNavigation(state, controller, renderers, privateBetaAvailable, onExit, syntheticOnly,developmentAvailable,bagPersistenceVerified);
 }
 export function renderSoulGolfNavigation(state: GolfNavigationSnapshot, controller: Pick<ReturnType<typeof createGolfNavigation>, 'open' | 'back' | 'selectCourse' | 'enableGPS'>, renderers: SoulGolfRenderers, privateBetaAvailable: boolean, onExit: () => void, syntheticOnly = false,developmentAvailable=false,bagPersistenceVerified=false) {

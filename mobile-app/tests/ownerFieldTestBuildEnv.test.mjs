@@ -180,7 +180,7 @@ test('Owner-field build retains native V3 snapshot canonicalization without chan
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,explicitNineHolePairSupported:true,includedInIOSBuild:true});
 });
 
-test('Build 76 archive requires the exact pairing, Stony cache-unit, and pair-selection corrections in the iPhone target',()=>{
+test('Build 76 archive requires separated local validation and exact pairing, cache-unit, and pair-selection corrections',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldV3SnapshotCorrections(
@@ -194,7 +194,10 @@ test('Build 76 archive requires the exact pairing, Stony cache-unit, and pair-se
     'GOLF_WATCH_V3_SNAPSHOT_SOURCE_UNIT_EVIDENCE GOLF_WATCH_V3_PAIRING_PROOF_STALE GOLF_WATCH_V3_PAIRING_WATCH_UNREACHABLE',
   );
   assert.equal(result.precisePairingReadinessCategories,true);
-  assert.equal(result.transientPairingProofRetry,true);
+  assert.equal(result.localSnapshotIndependentOfPairing,true);
+  assert.equal(result.deliveryPairingReadinessRequired,true);
+  assert.equal(result.deliveryPairingProofRetry,true);
+  assert.equal(result.snapshotDiagnosticHasNoPairingRetry,true);
   assert.equal(result.ownerReviewedCacheUnitEvidence,'OWNER-STONY-TEE-YARDS-20261119-2028');
   assert.equal(result.originalNormalizedCacheBytesUnchanged,true);
   assert.throws(()=>verifyOwnerFieldV3SnapshotCorrections(

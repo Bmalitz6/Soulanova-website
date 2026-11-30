@@ -15,11 +15,13 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   assert.equal(m.programOrderCommit,'d14f07d99005a02ac32ae7c2ef30c61e8e507e70');
 
   const allowedDevelopmentChanges=new Set([
+    'mobile-app/App.tsx',
     'mobile-app/soulgolf/SoulGolfHostScreen.tsx',
     'mobile-app/soulgolf/SoulGolfRoundOverview.tsx',
     'mobile-app/soulgolf/premiumRoundSummary.ts',
     'mobile-app/soulgolf/SoulGolfBetaEntry.tsx',
     'mobile-app/soulgolf/SoulGolfBetaNavigator.tsx',
+    'mobile-app/soulgolf/navigation.ts',
     'mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json',
     // Approved Session 1 camera/photo-library dependency; exact version and
     // Expo plugin/permission coverage are asserted by SoulFuel integration tests.
@@ -41,9 +43,17 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift',
     'mobile-app/ios/mobileapp/SoulGolfTransientModule.swift',
     'mobile-app/native/SoulGolfDeviceCacheAccess.swift',
+    'mobile-app/native/SoulGolfLocalCourseSnapshotValidator.swift',
     'mobile-app/tools/owner-field-test-build-env.mjs',
     'mobile-app/tests/soulgolfWatchFieldNavigation.test.mjs',
     'mobile-app/tests/ownerFieldTestBuildEnv.test.mjs',
+    'mobile-app/tests/soulgolfLocalSnapshotValidatorNative.test.mjs',
+    'mobile-app/tests/soulgolfOwnerCourseSnapshotValidation.test.mjs',
+    'mobile-app/tests/soulgolfV3SnapshotGates.test.mjs',
+    'mobile-app/tests/soulgolfOutlinesV1.test.mjs',
+    'mobile-app/tests/native-cache/main.swift',
+    'mobile-app/tests/native-cache/run.py',
+    'mobile-app/tests/native-v3-snapshot-gates/main.swift',
     'mobile-app/tests/realGeometryVerification.test.mjs',
     'watchos/SoulWalkWatchView.swift',
     'watchos/SoulWalkWatchConnectivity.swift',

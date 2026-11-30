@@ -70,11 +70,26 @@ try isolated("retention"){value,_ in now=fetched+SoulGolfDeviceCourseCache.year;
 try isolated("termination"){value,_ in var a=access;a["providerUpdateSequence"]=0;a["sequence"]=10;a["subscriptionActive"]=false;try rejects{_ = try value.restore(publicId:course,access:sign(a))};a["subscriptionActive"]=true;a["sequence"]=11;try rejects{_ = try value.restore(publicId:course,access:sign(a))}}
 try isolated("clock"){value,_ in now-=1;try rejects{_ = try value.restore(publicId:course,access:proof)}}
 
-func cloudFixture(_ label:String)throws->(SoulGolfDeviceCourseCache,SoulGolfDeviceCourseCache.Signed,String,String,Int64,Int64){
+func stonyNormalized(schemaVersion:String="soulgolf.complete-course-normalized.v1")->Data{
+ let ids=Array(9_001...9_018)
+ let holes=(1...18).map{["holeNumber":$0,"holeId":ids[$0-1]] as [String:Any]}
+ let teeHoles:[[String:Any]]=(1...18).map{n in
+  let parValue=n%4==0 ? 5:4
+  let par:[String:Any]=["providedBy":"STRACKA_GI","value":parValue]
+  let distance:[String:Any]=["providedBy":"STRACKA_GI","unit":"yards","value":320+n]
+  let facts:[String:Any]=["par":par,"publishedDistance":distance]
+  return ["canonicalHoleNumber":n,"holeId":ids[n-1],"facts":facts]
+ }
+ let teeDistance:[String:Any]=["providedBy":"STRACKA_GI","unit":"yards","value":6500]
+ let card:[String:Any]=["courseId":3182,"teeId":497961,"teeName":"White","teeColorType":"White","publishedDistance":teeDistance,"holes":teeHoles]
+ let course:[String:Any]=["schemaVersion":schemaVersion,"publicId":"2XS4FGGP","name":"STONY SYNTHETIC","scorecardUnit":["unit":"yards"],"holes":holes,"teeCards":[card]]
+ return try! JSONSerialization.data(withJSONObject:course,options:[.sortedKeys])
+}
+func cloudFixture(_ label:String,normalized override:Data?=nil)throws->(SoulGolfDeviceCourseCache,SoulGolfDeviceCourseCache.Signed,String,String,Int64,Int64){
  let scoped=service+".cloud."+label;now=1800000000000
  let cache=try SoulGolfDeviceCourseCache(ca:ca,member:member,installation:device,directory:root.appendingPathComponent("cloud-"+label),keychainService:scoped,now:{now})
  var p=permit;p["publicId"]="2XS4FGGP";let pp=try sign(p)
- let stonyPayload=Data("{\"schemaVersion\":\"soulgolf.complete-course-normalized.v1\",\"publicId\":\"2XS4FGGP\",\"name\":\"STONY SYNTHETIC\",\"holes\":[{\"holeNumber\":1}],\"teeCards\":[]}".utf8)
+ let stonyPayload=override ?? stonyNormalized()
  let fetched=now-500
  var r=receipt;r["publicId"]="2XS4FGGP";r["fetchedAt"]=fetched;r["expiresAt"]=fetched+SoulGolfDeviceCourseCache.year;r["normalizedSHA256"]=sha(stonyPayload);r["normalizedPayloadBytes"]=stonyPayload.count;r["permissionSHA256"]=sha(Data(base64Encoded:pp.payloadBase64)!)
  let acq=try sign(r);var old=access;old["publicId"]="2XS4FGGP";old["sequence"]=0;old["providerUpdateSequence"]=0;old["subscriptionActive"]=true;old["accountActive"]=true;old["memberActive"]=true;old["checkedAt"]=now-100;old["validUntil"]=now+5000
@@ -90,6 +105,42 @@ let cloudAllow=try signCloud(cloudPayload(sourceHash,stonyHash,stonyFetched,ston
 try check(try cloudCache.applyCloudDecision(publicId:"2XS4FGGP",signed:cloudAllow,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"CLOUD_ALLOW")
 let cloudRead=try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
 try check(cloudRead?.record.fetchedAt==stonyFetched && cloudRead?.record.expiresAt==stonyExpiry && cloudRead?.accessValidUntil==now+2_592_000_000,"CLOUD_ALLOW_BINDINGS")
+let stonySelection=SoulGolfDeviceCourseCache.Selection(courseIdJSON:"3182",teeIdJSON:"497961",holeNumber:1)
+try cloudCache.selectCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h,selection:stonySelection)
+for state in ["watch-disconnected","watch-unreachable","watch-powered-off"] {
+ let local=try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)
+ try check((local.courseData["holes"] as? [[String:Any]])?.count==18,"LOCAL_VALIDATION_INDEPENDENT_OF_\(state.uppercased())")
+}
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[unrelatedPairingPin],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:"OTHER-MEMBER",installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:"OTHER-DEVICE",phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:String(repeating:"e",count:64),clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now+2_592_000_001)}
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3183",teeId:"497961",now:now)}
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497962",now:now)}
+let malformedPayload=stonyNormalized(schemaVersion:"unrecognized")
+let (malformedCache,_,malformedPermissionHash,malformedNormalizedHash,malformedFetched,malformedExpires)=try cloudFixture("malformed",normalized:malformedPayload)
+let malformedDecision=try signCloud(cloudPayload(malformedPermissionHash,malformedNormalizedHash,malformedFetched,malformedExpires))
+try check(try malformedCache.applyCloudDecision(publicId:"2XS4FGGP",signed:malformedDecision,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"MALFORMED_CACHE_ACCESS")
+try malformedCache.selectCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h,selection:stonySelection)
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:malformedCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
+var malformedFactsObject=try JSONSerialization.jsonObject(with:stonyNormalized()) as! [String:Any]
+var malformedCards=malformedFactsObject["teeCards"] as! [[String:Any]],malformedCard=malformedCards[0]
+var malformedTeeHoles=malformedCard["holes"] as! [[String:Any]]
+malformedTeeHoles.removeLast();malformedCard["holes"]=malformedTeeHoles;malformedCards[0]=malformedCard;malformedFactsObject["teeCards"]=malformedCards
+let malformedFactsPayload=try JSONSerialization.data(withJSONObject:malformedFactsObject,options:[.sortedKeys])
+let (malformedFactsCache,_,malformedFactsPermission,malformedFactsNormalized,malformedFactsFetched,malformedFactsExpires)=try cloudFixture("malformed-facts",normalized:malformedFactsPayload)
+let malformedFactsDecision=try signCloud(cloudPayload(malformedFactsPermission,malformedFactsNormalized,malformedFactsFetched,malformedFactsExpires))
+try check(try malformedFactsCache.applyCloudDecision(publicId:"2XS4FGGP",signed:malformedFactsDecision,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"MALFORMED_FACTS_CACHE_ACCESS")
+try malformedFactsCache.selectCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h,selection:stonySelection)
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:malformedFactsCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
+let (expiredCourseCache,_,expiredSource,expiredNormalized,expiredFetched,expiredCourseExpiry)=try cloudFixture("source-expired")
+let expiredCourseDecision=try signCloud(cloudPayload(expiredSource,expiredNormalized,expiredFetched,expiredCourseExpiry))
+try check(try expiredCourseCache.applyCloudDecision(publicId:"2XS4FGGP",signed:expiredCourseDecision,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"EXPIRED_SOURCE_FIXTURE_DECISION")
+now=expiredCourseExpiry+1
+try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:expiredCourseCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
+now=1800000000000
+print("PASS native direct-cache snapshot validator: disconnected, unreachable, powered-off, signed binding, expiry and schema checks")
 #if SOULGOLF_OWNER_FIELD_TEST
 let receiptMetadata=try cloudCache.ownerEnrollmentReceiptMetadata(now:now)
 let ownerUUID="71b11ff0-98a1-4150-8635-af480f17a307",exportKey=P256.Signing.PrivateKey(),exportPoint=exportKey.publicKey.x963Representation

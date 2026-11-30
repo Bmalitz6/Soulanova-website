@@ -30,7 +30,7 @@ test('recovery fails closed when the account changes during encrypted journal re
 
 test('host retries restore after authenticated runtime becomes ready, explicitly arms an existing intent, and blocks background network preparation',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
- assert.match(host,/\},\[watchRoundRetry,memberId,restoreWatchRoundIntent,runtime\]\);/);
+ assert.match(host,/\},\[watchRoundRetry,memberId,restoreWatchRoundIntent,runtime,diagnosticOnly\]\);/);
  assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id/);
  assert.match(host,/AppState\.currentState!==\s*'active'\).*phone_not_foregrounded/s);
  const appStateHandler=host.match(/const appState=AppState\.addEventListener\('change',state=>\{[^\n]+/);

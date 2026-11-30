@@ -94,7 +94,7 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics'>('home');
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
   const [golfMemberRevision, setGolfMemberRevision] = useState(0);
@@ -179,13 +179,21 @@ export default function App() {
     if(program.screen)setScreen(program.screen);
     else Alert.alert(program.title,'This mobile program is in development.');
   };
+  const openGolfSnapshotDiagnostics=()=>{
+    if(!ownerFieldTestEnabled||!ownerGolfPreview||!session?.user.id)return;
+    golfOpenSequence.current++;
+    const sequence=golfOpenSequence.current;
+    void requestGolfOwnerEntry(supabase,()=>ownerContextFor(memberId.current,session.user.is_anonymous===true,sequence),()=>setScreen('golfDiagnostics')).then(opened=>{
+      if(!opened)Alert.alert('SoulGolf sign-in required','Sign in with the authorized owner Development account, then try again.');
+    });
+  };
   const navigate=useCallback((tab:'home'|'programs'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
   const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{content}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
     ['home','Home','home-outline'],['programs','Programs','grid-outline'],['progress','Progress','stats-chart-outline'],['account','Account','person-outline'],
   ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
 
-  if (screen === 'golf' && ownerGolfPreview && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/>;
+  if ((screen === 'golf' || screen==='golfDiagnostics') && ownerGolfPreview && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:${screen}`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly={screen==='golfDiagnostics'}/>;
   if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity></View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
   if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('programs')} />;
@@ -236,7 +244,10 @@ export default function App() {
         </View>
 
         {programs.map(item => (
-          <ProgramCard key={item.title} item={item} onOpen={openProgram} />
+          <React.Fragment key={item.title}>
+            <ProgramCard item={item} onOpen={openProgram} />
+            {item.title==='SoulGolf'&&ownerFieldTestEnabled&&ownerGolfPreview&&session?.user.id&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="SoulGolf local course snapshot diagnostics" onPress={openGolfSnapshotDiagnostics} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12}}><Text style={{color:TEAL,fontSize:13,fontWeight:'700'}}>Development · Validate cached course</Text></TouchableOpacity>}
+          </React.Fragment>
         ))}
 
         <TouchableOpacity

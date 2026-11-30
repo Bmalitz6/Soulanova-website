@@ -22,7 +22,8 @@ test('SoulGolf card remains tappable and blocked owner access is explained witho
  assert.match(app,/if\(!ownerGolfPreview\)\{Alert\.alert\('SoulGolf access unavailable'/);
  assert.match(app,/requestGolfOwnerEntry\(supabase,[\s\S]*?\.then\(opened=>\{/);
  assert.match(app,/if\(!opened\)Alert\.alert\('SoulGolf sign-in required'/);
- assert.match(app,/if \(screen === 'golf' && ownerGolfPreview && session\?\.user\.id\)/,'the screen itself stays guarded by the verified owner context');
+ assert.match(app,/if \(\(screen === 'golf' \|\| screen==='golfDiagnostics'\) && ownerGolfPreview && session\?\.user\.id\)/,'both normal and diagnostic routes stay guarded by the verified owner context');
+ assert.match(app,/diagnosticOnly=\{screen==='golfDiagnostics'\}/,'the local diagnostic enters the isolated host mode');
  const route=fs.readFileSync('soulgolf/ownerPreview.ts','utf8');
  assert.match(route,/context\.development && context\.enabled && isGolfDevelopmentProject/);
  assert.match(route,/!context\.anonymous && !!context\.memberId && !!context\.ownerId/);
