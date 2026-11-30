@@ -61,3 +61,32 @@ Required before considering Build 78 for owner approval:
 Summary appended under the shared nonblocking `fcntl.flock` to `/Users/bob/Documents/Soulanova/Soulanova-website/docs/SOULANOVA_MASTER_HANDOFF.md` at `2026-11-30T14:20:12Z`. Canonical SHA-256 after append: `8d4c5d8f51e335a766a3999f5828f94c5d8200d2c996253b2f2878ad7f16009e`. Receipt: `/Users/bob/Documents/Soulanova/Soulanova-website/docs/handoff/receipts/SESSION3-20261130T142012Z-receipt.json`. Prior canonical and receipt ledger snapshots were archived. No intervening Session 4/5 handoff was overwritten.
 
 No credentials, access tokens, private keys, signed real provider payloads, member identifiers, raw course payloads or cache contents are included here.
+
+## Addendum — first-time course binding registration (2026-11-30 15:02 UTC)
+
+**Supersedes the earlier statement that first-time binding is not implemented.** Source implementation is commit `a5400835005c75db956654419b12ea23317e904b`, on top of preserved cache transaction commit `6d1d891342e966f08133513a60ad21d17e81a9a`.
+
+### What changed
+
+- The native staging candidate now has an explicit `register` mode distinct from `replace`. Older encrypted journals decode with the existing `replace` behavior.
+- For initial registration, native code requires that no local encrypted course cache exists, verifies signed permission/acquisition/access facts and source/identity bindings, and stages the complete normalized candidate encrypted separately. If an encrypted file exists but is corrupt or invalid, the operation fails closed; it is not treated as an empty cache. Registration starts at binding revision 0.
+- The phone signs Session 4's exact create-only registration challenge with the enrolled Secure Enclave identity. Registration challenge/commit requests omit `signedAccess` and all course rows; they carry only the contract's signed source envelopes, proof and bounded candidate metadata. The server must reject a pre-existing/revoked binding without mutation and create revision 1 idempotently.
+- The client requires the exact registration receipt for revision 1, then performs signed V2 readback against the same source hashes, normalized hash, metadata and update sequence. Only after readback matches does native code atomically activate the encrypted candidate. A lost/ambiguous commit retains the staged ciphertext and journal for idempotent forward recovery. Existing-cache replacement continues using its update action, previous-binding revision and backup/recovery semantics.
+- Normal course acquisition retains the existing Session 5 mobile `/course-once` contract; it does not send full course rows to Session 4. The separate `/session5/course-detail-once` route has a different request schema and must not be substituted without matching the listener configuration.
+
+### Validation
+
+- Focused mobile acquisition + transaction tests: **30/30 passed**, covering first registration, existing-cache replacement, no source rows in CAS requests, exact `0 -> 1` revision, rejection of a registration conflict, pre-commit cleanup, ambiguous commit forward recovery, and 18-hole/two-tee synthetic normalization.
+- Full serial mobile suite: **1,156/1,156 passed** (`node --test --test-concurrency=1 tests/*.test.mjs`).
+- Native Swift encrypted-cache harness: passed in Development and commercial Release variants, including first registration, signed V2 revision-1 readback, activation, restart restoration, 18-hole validation, and duplicate-registration rejection.
+- TypeScript passed; Expo lint: zero errors and one pre-existing unused-variable warning at `tests/individualHoleScoring.test.mjs:92`; Swift parse and `git diff --check` passed.
+- No live provider request, provider credit, listener startup, backend request, route activation, hosted deployment, archive, install, or member-data mutation occurred.
+
+### Session 4 / 5 coordination and remaining readiness
+
+- Session 4 registration implementation: `29ee79d88dde1c20f3c531306803672a47ed3c31`; contract/documentation correction: `8327610bef5ee7e680bb67ca23b2cc4efd7f79d8`. Contract is the create-only 0-to-1 challenge/proof/commit flow described above. Session 4 reported focused tests and says the owner reports local PostgreSQL validation passed. Its latest clarification says the earlier PostgreSQL receipt covered the replacement migration, not registration SQL; the registration migration's own isolated PostgreSQL receipt is still needed to reconcile those statements. Hosted Development migration/function deployment remains unperformed and requires separate approval.
+- Session 5 sequence alignment: `cbe29c5ed3f031252c5cb5aa16086aa8cfd3baa8`; acquisition route alignment supplied by the owner as `d1f30a5`. The Session 5 reviewer confirms the current mobile `/course-once` request shape is `{publicId, requestId}`; `/session5/course-detail-once` is a distinct route/schema. No listener was started and no fresh source permission was obtained.
+- The mobile workflow automatically selects registration when the local encrypted cache is absent, and replacement when it is present. It removes the per-member manual binding-seed requirement from the client transaction. However, a paying-member production rollout is **not yet verified or ready to claim**: hosted registration migration/route, Production issuer/listener configuration, feature authorization, entitlement and signed source-permission provisioning remain gated. The owner-field implementation stays under the existing Development configuration; no Production gate was enabled.
+- Therefore **source + synthetic test readiness: PASS; hosted/physical Build 78 readiness: NO-GO pending the registration SQL evidence and separately authorized hosted Development prerequisites; archive not created**. No provider permission is inferred from this code change.
+
+Next: reconcile the Session 4 local registration-migration receipt; obtain separate authorization before hosted Development migration/route deployment or a provider request; then prepare a Build 78 archive only when integration configuration and signing gates are verified. Preserve the active-cache replacement and rollback behavior.
