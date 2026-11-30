@@ -59,6 +59,9 @@ let legacyTrustProfile:[String:Any]=["origin":"https://legacy.invalid"]
 precondition(SoulGolfMemberCourses.serverTrustMode(profile:legacyTrustProfile,origin:URL(string:"https://legacy.invalid")!) == .enrollmentCAOnly)
 let migratedTrustProfile:[String:Any]=["origin":SoulGolfMemberCourses.stableDevelopmentOrigin,"tlsTrust":SoulGolfMemberCourses.systemPKISignedLeafPin]
 precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:SoulGolfMemberCourses.stableDevelopmentOrigin)!) == .systemPKIWithSignedLeafPin)
+let caStableProfile:[String:Any]=["origin":SoulGolfMemberCourses.stableDevelopmentMTLSOrigin,"tlsTrust":SoulGolfMemberCourses.enrollmentCASignedLeafPin]
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:caStableProfile,origin:URL(string:SoulGolfMemberCourses.stableDevelopmentMTLSOrigin)!) == .enrollmentCAWithSignedLeafPin)
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:caStableProfile,origin:URL(string:SoulGolfMemberCourses.stableDevelopmentOrigin)!) == nil)
 precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:"https://golf-dev.soulanova.com:8449")!) == nil)
 precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:"https://other.soulanova.com")!) == nil)
 var unknownTrustProfile=migratedTrustProfile;unknownTrustProfile["tlsTrust"]="system-default"

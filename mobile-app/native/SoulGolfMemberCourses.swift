@@ -7,8 +7,10 @@ import UIKit
 // Separate real-course capability. Synthetic enrollment alone can never dispatch a course request.
 final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sendable {
  enum Failure:Error{case unavailable,closed}
- enum ServerTrustMode: Equatable { case enrollmentCAOnly, systemPKIWithSignedLeafPin }
+ enum ServerTrustMode: Equatable { case enrollmentCAOnly, enrollmentCAWithSignedLeafPin, systemPKIWithSignedLeafPin }
  static let stableDevelopmentOrigin = "https://golf-dev.soulanova.com"
+ static let stableDevelopmentMTLSOrigin = "https://golf-dev.soulanova.com:8449"
+ static let enrollmentCASignedLeafPin = "enrollment-ca-hostname-validated+signed-leaf-sha256"
  static let systemPKISignedLeafPin = "system-pki-hostname-validated+signed-leaf-sha256"
  // The mode is part of the CA-signed enrollment profile. Absence retains the
  // historical CA-only behavior; no origin, response header, or UI state can
@@ -18,6 +20,11 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
         origin.query == nil, origin.fragment == nil,
         (origin.path.isEmpty || origin.path == "/") else { return nil }
   guard let declared = profile["tlsTrust"] as? String else { return .enrollmentCAOnly }
+  if declared == enrollmentCASignedLeafPin,
+     origin.absoluteString == stableDevelopmentMTLSOrigin,
+     origin.host == "golf-dev.soulanova.com", origin.port == 8449 {
+   return .enrollmentCAWithSignedLeafPin
+  }
   guard declared == systemPKISignedLeafPin,
         origin.absoluteString == stableDevelopmentOrigin,
         origin.host == "golf-dev.soulanova.com",
@@ -198,7 +205,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust,let trust=challenge.protectionSpace.serverTrust,
     let mode=Self.serverTrustMode(profile:p,origin:url) {
    SecTrustSetPolicies(trust,SecPolicyCreateSSL(true,url.host! as CFString))
-   if mode == .enrollmentCAOnly {
+   if mode == .enrollmentCAOnly || mode == .enrollmentCAWithSignedLeafPin {
     guard let anchor,SecTrustSetAnchorCertificates(trust,[anchor] as CFArray)==errSecSuccess,
           SecTrustSetAnchorCertificatesOnly(trust,true)==errSecSuccess else{completionHandler(.cancelAuthenticationChallenge,nil);return}
    }
