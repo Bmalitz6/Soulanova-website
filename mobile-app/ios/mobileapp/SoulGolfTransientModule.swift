@@ -106,7 +106,7 @@ final class SoulGolfTransientModule: NSObject {
         guard let member=ownerReplacementMember(config) else{reject("GOLF_CACHE_REPLACEMENT_JOURNAL_CLOSED","Replacement recovery is unavailable.",nil);return}
         resolve(deviceCache.pendingCacheReplacement(member:member) ?? NSNull())
     }
-    @objc func deviceCacheReplacementV2Readback(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
+    @objc func deviceCacheReplacementV2Readback(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         guard let member=ownerReplacementMember(config),let stageId=config["stageId"] as? String,
               let token=config["accessToken"] as? String,let apiKey=config["publishableKey"] as? String,
               config["publicId"] as? String=="2XS4FGGP" else{reject("GOLF_CACHE_REPLACEMENT_READBACK_CLOSED","Signed server readback is unavailable.",nil);return}

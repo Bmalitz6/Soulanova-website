@@ -29,8 +29,10 @@ test('Release field build has cache-only geometry and preserves native enrollmen
 
 test('native encrypted-cache replacement guards use a local compile-time owner-field gate', () => {
   const cacheAccess = fs.readFileSync(path.resolve('native/SoulGolfDeviceCacheAccess.swift'), 'utf8');
+  const transient = fs.readFileSync(path.resolve('ios/mobileapp/SoulGolfTransientModule.swift'), 'utf8');
   assert.match(cacheAccess, /final class SoulGolfDeviceCacheAccess[\s\S]{0,260}private var ownerFieldTestCacheEnabled: Bool\s*\{\s*#if SOULGOLF_OWNER_FIELD_TEST\s*true\s*#else\s*false\s*#endif\s*\}/);
   assert.ok((cacheAccess.match(/guard ownerFieldTestCacheEnabled/g) ?? []).length >= 7);
+  assert.match(transient, /deviceCacheReplacementV2Readback\([\s\S]{0,180}resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock/);
 });
 
 test('field-test cache miss fails closed without running any network or acquisition gateway', async () => {
