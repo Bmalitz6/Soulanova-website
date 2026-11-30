@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, reserveMealScanAttempt, utcMealScanDayKey, SOULFUEL_MEAL_SCAN_DAILY_LIMIT, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 
@@ -25,7 +25,7 @@ test('photo analysis requires explicit consent, valid media, bounded size and re
   assert.equal(validateMealRecognitionInput(input({imageBase64:Buffer.alloc(MEAL_SCAN_MAX_IMAGE_BYTES+1,1).toString('base64')})),null);
 });
 
-test('photo signature must match picker MIME before any scan reservation or provider request',()=>{
+test('photo signature must match picker MIME before any network request',()=>{
   const png=Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),Buffer.alloc(48,7)]).toString('base64');
   const webp=Buffer.concat([Buffer.from('RIFF'),Buffer.from([40,0,0,0]),Buffer.from('WEBP'),Buffer.alloc(40,7)]).toString('base64');
   assert.equal(mealImageSignatureMatches('image/jpeg',image),true);
@@ -36,19 +36,27 @@ test('photo signature must match picker MIME before any scan reservation or prov
   assert.equal(validateMealRecognitionInput(input({imageBase64:`data:image/jpeg;base64,${image}`}))?.imageBase64,image);
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   const analyze=screen.slice(screen.indexOf('const analyzeMealPhoto='),screen.indexOf('const runFoodSearch=',screen.indexOf('const analyzeMealPhoto=')));
-  assert.ok(analyze.indexOf('mealImageSignatureMatches') < analyze.indexOf('reserveMealScanAttempt'));
+  assert.ok(analyze.indexOf('mealImageSignatureMatches') < analyze.indexOf('recognizeMealPhoto'));
+  assert.doesNotMatch(analyze,/reserveMealScanAttempt|SOULFUEL_MEAL_SCAN_DAILY_LIMIT/);
   assert.match(analyze,/did not use a scan attempt/);
 });
 
-test('owner meal-photo attempts are member-scoped, capped at three per UTC day and reset at UTC midnight',async()=>{
-  assert.equal(SOULFUEL_MEAL_SCAN_DAILY_LIMIT,3);
-  assert.equal(utcMealScanDayKey(new Date('2026-11-25T23:59:59.000Z')),'2026-11-25');
-  assert.equal(utcMealScanDayKey(new Date('2026-11-26T00:00:00.000Z')),'2026-11-26');
-  const values=new Map(),storage={async getItem(key){return values.get(key)??null},async setItem(key,value){values.set(key,value)}};
-  for(let i=0;i<3;i++)assert.deepEqual(await reserveMealScanAttempt(storage,'member-a',new Date('2026-11-25T23:59:59.000Z')),{allowed:true,used:i+1});
-  assert.deepEqual(await reserveMealScanAttempt(storage,'member-a',new Date('2026-11-25T23:59:59.000Z')),{allowed:false,used:3});
-  assert.deepEqual(await reserveMealScanAttempt(storage,'member-b',new Date('2026-11-25T23:59:59.000Z')),{allowed:true,used:1});
-  assert.deepEqual(await reserveMealScanAttempt(storage,'member-a',new Date('2026-11-26T00:00:00.000Z')),{allowed:true,used:1});
+test('scan allowance is accepted only from a validated server response and UTC reset time',()=>{
+  const scanAllowance={dailyLimit:6,remaining:5,resetsAtUtc:'2026-12-01T00:00:00.000Z'};
+  assert.deepEqual(validateMealScanAllowance(scanAllowance),scanAllowance);
+  assert.deepEqual(result({...estimated(),scanAllowance}).scanAllowance,scanAllowance);
+  assert.equal(validateMealScanAllowance({...scanAllowance,remaining:7}),null);
+  assert.equal(validateMealScanAllowance({...scanAllowance,resetsAtUtc:'2026-12-01T01:00:00.000Z'}),null);
+  assert.equal(validateMealScanAllowance({...scanAllowance,unexpected:'count'}),null);
+  assert.match(formatMealScanResetUtc(scanAllowance.resetsAtUtc),/midnight UTC on Dec 1, 2026/);
+  assert.equal(formatMealScanResetUtc('bad'),'midnight UTC');
+  assert.equal(result(estimated()).scanAllowance,undefined);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/authenticated service controls this daily allowance/);
+  assert.match(screen,/Remaining photo scans today/);
+  assert.match(screen,/Remaining photo scans today: 0/);
+  assert.match(screen,/resets at midnight UTC/);
+  assert.doesNotMatch(screen,/Up to 3 scans per UTC day|SOULFUEL_MEAL_SCAN_DAILY_LIMIT|reserveMealScanAttempt/);
 });
 
 test('USDA match metadata, nullable nutrients and uncertainty survive response validation',()=>{
@@ -234,6 +242,7 @@ test('photo client enforces the explicit owner-field Development opt-in and pres
   assert.match(client,/SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER === expectedEnabledBuildMarker/);
   assert.match(client,/EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED/);
   assert.match(client,/validateMealRecognitionResponse\(response\)/);
+  assert.match(client,/if \(!input\) throw new MealRecognitionError\('invalid_image'\)/);
   assert.match(client,/provider_error/);
   assert.match(client,/supabase\.auth\.getUser\(\)/);
   assert.match(client,/data\.user\.id !== expectedMemberId/);
@@ -241,8 +250,10 @@ test('photo client enforces the explicit owner-field Development opt-in and pres
   assert.doesNotMatch(client,/user_id:|member_id:/);
   assert.match(screen,/I agree to send this meal photo to OpenAI/);
   assert.match(screen,/testID=\{SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER\}/);
-  assert.match(screen,/Up to 3 scans per UTC day/);
-  assert.match(screen,/reserveMealScanAttempt\(AsyncStorage,owner\)/);
+  assert.match(screen,/authenticated service controls this daily allowance/);
+  assert.match(screen,/Remaining photo scans today/);
+  assert.match(screen,/resets at midnight UTC/);
+  assert.doesNotMatch(screen,/Up to 3 scans per UTC day|SOULFUEL_MEAL_SCAN_DAILY_LIMIT|reserveMealScanAttempt/);
   assert.match(screen,/canApplyMealRecognitionResult\(owner,memberIdRef\.current\)/);
   assert.doesNotMatch(screen,/No foods could be identified with enough confidence/);
   assert.match(screen,/mealRecognitionStatus==='uncertain'/);

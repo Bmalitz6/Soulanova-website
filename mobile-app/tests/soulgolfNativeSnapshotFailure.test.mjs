@@ -77,7 +77,7 @@ test('native V3 snapshot composes the existing explicit Stony Ford 9+9 tee pair 
    path.join(root,'native/SoulGolfDeviceCourseCache.swift'),
    path.join(root,'native/SoulGolfDirectCacheWatchV3.swift'),
    path.join(root,'tests/native-direct-cache-v3/main.swift'),'-o',binary],{cwd:root,timeout:240_000,stdio:'pipe'});
-  assert.match(execFileSync(binary,[],{cwd:root,encoding:'utf8',timeout:20}),/PASS native direct-cache snapshot: paired 9\+9/);
+  assert.match(execFileSync(binary,[],{cwd:root,encoding:'utf8',timeout:20_000}),/PASS native direct-cache snapshot: paired 9\+9/);
   const source=fs.readFileSync(path.join(root,'native/SoulGolfDeviceCacheAccess.swift'),'utf8');
   assert.match(source,/case \.selectionDetail\(let detail\): return \.courseSelectionDetail\(detail\)/);
   const map=load().nativeSnapshotFailureDiagnostic;

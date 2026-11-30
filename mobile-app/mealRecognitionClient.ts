@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { isOwnerFieldDevelopmentMealRecognitionEnabled, mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, type MealRecognitionResult } from './soulFuelMealRecognitionCore';
+import { formatMealScanResetUtc, isOwnerFieldDevelopmentMealRecognitionEnabled, mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, validateMealScanAllowance, type MealRecognitionResult, type MealScanAllowance } from './soulFuelMealRecognitionCore';
 import { SOULFUEL_MEAL_SCAN_BUILD_CONFIG } from './soulFuelMealScanBuildConfig.generated';
 
 // Recognition can be enabled only in an explicitly opted-in owner-field
@@ -18,11 +18,11 @@ export const SOULFUEL_MEAL_SCAN_ENABLED = SOULFUEL_MEAL_SCAN_BUILD_CONFIG.enable
 });
 
 export class MealRecognitionError extends Error {
-  constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'invalid_image' | 'service_unavailable' | 'network_error' | 'provider_error') {
+  constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'invalid_image' | 'service_unavailable' | 'network_error' | 'provider_error', readonly scanAllowance?: MealScanAllowance) {
     super(category === 'not_configured' ? 'Meal photo analysis is not enabled in this Development environment.'
       : category === 'unauthenticated' ? 'Sign in again before analyzing a meal photo.'
       : category === 'entitlement_required' ? 'Meal photo analysis is not included with this account. You can still search or enter foods manually.'
-      : category === 'daily_limit' ? 'You have reached today’s meal photo limit. You can still add foods manually.'
+      : category === 'daily_limit' ? `No meal-photo scans remain today. The service allowance resets at ${scanAllowance ? formatMealScanResetUtc(scanAllowance.resetsAtUtc) : 'midnight UTC'}. Food Search and manual entry remain available.`
       : category === 'budget_limit' ? 'Meal photo analysis is temporarily unavailable. You can still add foods manually.'
       : category === 'duplicate' ? 'This photo request was already used. Start a new review to submit another request.'
       : category === 'consent_required' ? 'Photo processing consent is required. Your photo was not analyzed.'
@@ -38,16 +38,16 @@ export async function recognizeMealPhoto(expectedMemberId: string, requestId: st
   if (!SOULFUEL_MEAL_SCAN_ENABLED) throw new MealRecognitionError('not_configured');
   if (!supabase) throw new MealRecognitionError('not_configured');
   const input = validateMealRecognitionInput({ requestId, imageMimeType, imageBase64, processingConsent });
-  if (!input) throw new MealRecognitionError('provider_error');
+  if (!input) throw new MealRecognitionError('invalid_image');
   const { data, error: sessionError } = await supabase.auth.getUser();
   if (sessionError || !data.user || data.user.is_anonymous || data.user.id !== expectedMemberId) throw new MealRecognitionError('unauthenticated');
   const { data: response, error } = await supabase.functions.invoke('soulfuel-meal-recognition', { body: input });
   if (error) {
     const context = (error as { context?: unknown }).context;
-    let status: unknown;
-    if (context instanceof Response) { try { status = (await context.clone().json() as { status?: unknown }).status; } catch { /* do not expose provider responses */ } }
+    let status: unknown, scanAllowance: MealScanAllowance | undefined;
+    if (context instanceof Response) { try { const body = await context.clone().json() as { status?: unknown; scanAllowance?: unknown }; status = body.status; scanAllowance = validateMealScanAllowance(body.scanAllowance) || undefined; } catch { /* do not expose provider responses */ } }
     const category = mealRecognitionFailureCategory(status, error.name);
-    if (category !== 'provider_error') throw new MealRecognitionError(category);
+    if (category !== 'provider_error') throw new MealRecognitionError(category, scanAllowance);
     throw new MealRecognitionError('provider_error');
   }
   const result = validateMealRecognitionResponse(response);

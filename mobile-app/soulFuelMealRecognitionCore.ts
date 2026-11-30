@@ -1,6 +1,5 @@
 export const MEAL_SCAN_MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 export const MEAL_SCAN_MAX_LINES = 6;
-export const SOULFUEL_MEAL_SCAN_DAILY_LIMIT = 3;
 const imageTypes = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const nutrientKeys = ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'] as const;
 const estimateKeys = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
@@ -45,11 +44,13 @@ export type MealEstimate = {
 
 export type UncertainMealFood = { description: string; uncertainty: string; confidence: UncertainConfidence };
 export type UncertainMealReview = UncertainMealFood & { id: string; editedDescription: string };
+export type MealScanAllowance = { dailyLimit: number; remaining: number; resetsAtUtc: string };
 export type MealRecognitionResult = {
   status: 'estimated' | 'uncertain';
   foods: MealEstimate[];
   uncertainFoods: UncertainMealFood[];
   disclaimer: string;
+  scanAllowance?: MealScanAllowance;
 };
 
 /** Validate the actual encoded image signature against picker MIME metadata. */
@@ -90,23 +91,6 @@ export function validateMealRecognitionInput(value: unknown): MealRecognitionInp
   if (bytes < 32 || bytes > MEAL_SCAN_MAX_IMAGE_BYTES) return null;
   if (!mealImageSignatureMatches(item.imageMimeType, base64)) return null;
   return { requestId: item.requestId, imageMimeType: item.imageMimeType, imageBase64: base64, processingConsent: true };
-}
-
-export function utcMealScanDayKey(now: Date = new Date()): string {
-  return now.toISOString().slice(0, 10);
-}
-
-export async function reserveMealScanAttempt(storage: { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> }, memberId: string, now: Date = new Date()): Promise<{ allowed: boolean; used: number }> {
-  if (!memberId || !Number.isFinite(now.getTime())) return { allowed: false, used: 0 };
-  const key = `soulanova-soulfuel-meal-scan-v1:${memberId}:${utcMealScanDayKey(now)}`;
-  const raw = await storage.getItem(key);
-  const current = raw === null ? 0 : Number(raw);
-  if (!Number.isInteger(current) || current < 0 || current >= SOULFUEL_MEAL_SCAN_DAILY_LIMIT) {
-    return { allowed: false, used: Number.isInteger(current) && current >= 0 ? current : SOULFUEL_MEAL_SCAN_DAILY_LIMIT };
-  }
-  const used = current + 1;
-  await storage.setItem(key, String(used));
-  return { allowed: true, used };
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -172,7 +156,26 @@ export function validateMealRecognitionResponse(value: unknown): MealRecognition
         !['low', 'medium'].includes(String(row.confidence))) return null;
     uncertainFoods.push({ description: row.description.trim().slice(0, 120), uncertainty: row.uncertainty.trim().slice(0, 240), confidence: row.confidence as UncertainConfidence });
   }
-  return { status: value.status as MealRecognitionResult['status'], foods, uncertainFoods, disclaimer: value.disclaimer.trim().slice(0, 500) };
+  const scanAllowance = value.scanAllowance === undefined ? undefined : validateMealScanAllowance(value.scanAllowance);
+  if (value.scanAllowance !== undefined && !scanAllowance) return null;
+  return { status: value.status as MealRecognitionResult['status'], foods, uncertainFoods, disclaimer: value.disclaimer.trim().slice(0, 500), ...(scanAllowance ? { scanAllowance } : {}) };
+}
+
+/** Parse only server-reported allowance data; the client never estimates quota or reset time. */
+export function validateMealScanAllowance(value: unknown): MealScanAllowance | null {
+  if (!isObject(value) || Object.keys(value).sort().join(',') !== 'dailyLimit,remaining,resetsAtUtc' ||
+      !Number.isSafeInteger(value.dailyLimit) || (value.dailyLimit as number) < 1 ||
+      !Number.isSafeInteger(value.remaining) || (value.remaining as number) < 0 || (value.remaining as number) > (value.dailyLimit as number) ||
+      typeof value.resetsAtUtc !== 'string' || !/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(value.resetsAtUtc) ||
+      !Number.isFinite(Date.parse(value.resetsAtUtc)) || new Date(value.resetsAtUtc).toISOString() !== value.resetsAtUtc) return null;
+  return { dailyLimit: value.dailyLimit as number, remaining: value.remaining as number, resetsAtUtc: value.resetsAtUtc };
+}
+
+export function formatMealScanResetUtc(resetsAtUtc: string): string {
+  const reset = new Date(resetsAtUtc);
+  if (!Number.isFinite(reset.getTime()) || !/^\d{4}-\d{2}-\d{2}T00:00:00\.000Z$/.test(resetsAtUtc)) return 'midnight UTC';
+  const day = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(reset);
+  return `midnight UTC on ${day}`;
 }
 
 export function createUncertainMealReviewRows(foods: readonly UncertainMealFood[], requestId: string): UncertainMealReview[] {
