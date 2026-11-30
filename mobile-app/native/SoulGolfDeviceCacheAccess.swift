@@ -569,7 +569,11 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
         Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member else { throw DirectWatchSnapshotFailure.developmentConfiguration }
   guard loadedMember==member else { throw DirectWatchSnapshotFailure.memberContext }
-  guard expectedCourse=="2XS4FGGP" else { throw DirectWatchSnapshotFailure.courseSelection }
+  // Cache identity is pinned by restoreCloud(publicId: "2XS4FGGP") in the
+  // validator below. `expectedCourse` is transient UI/open state; local cache
+  // validation and delivery must work when no prior `open()` populated it.
+  // The selected layout courseId/teeId are independently checked against the
+  // restored signed cache by restoreAndValidate.
   guard let cache else { throw DirectWatchSnapshotFailure.encryptedCacheOrSignedAccess }
   guard let identity else { throw DirectWatchSnapshotFailure.phoneCertificate }
   guard let anchor else { throw DirectWatchSnapshotFailure.trustAnchor }
@@ -622,7 +626,10 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         directWatchV3Enabled: Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES"
   ) else { throw DirectWatchSnapshotFailure.developmentConfiguration }
   guard loadedMember==member else { throw DirectWatchSnapshotFailure.memberContext }
-  guard expectedCourse=="2XS4FGGP" else { throw DirectWatchSnapshotFailure.courseSelection }
+  // The owner diagnostic is intentionally a direct encrypted-cache reader, so
+  // it cannot depend on a previous UI `openCloud()` call. The cache key remains
+  // pinned to Stony Ford by restoreReadOnlyForOwnerDiagnostic/restoreCloud;
+  // selected 3182/497961 identities are validated after that signed read.
   guard let cache else { throw DirectWatchSnapshotFailure.encryptedCacheOrSignedAccess }
   guard let identity else { throw DirectWatchSnapshotFailure.phoneCertificate }
   guard let anchor else { throw DirectWatchSnapshotFailure.trustAnchor }

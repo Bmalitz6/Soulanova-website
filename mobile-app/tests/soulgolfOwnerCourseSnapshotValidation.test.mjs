@@ -69,6 +69,21 @@ test('screen and native bridge are owner-field Development-only and snapshot met
  assert.match(access,/func directV3ValidateLocalSnapshot\([\s\S]*directV3RestoreCacheRead\(member:member,ownerDiagnosticReadOnly:true\)[\s\S]*SoulGolfDirectCacheWatchV3\.snapshot/);
 });
 
+test('Stony cache selection is independent of transient expectedCourse UI state while signed publicId and layout IDs remain enforced',()=>{
+ const access=fs.readFileSync('native/SoulGolfDeviceCacheAccess.swift','utf8');
+ const deliveryRead=access.slice(access.indexOf('private func directV3ReadCache('),access.indexOf('/// Pairing proof and reachability'));
+ const restoredRead=access.slice(access.indexOf('private func directV3RestoreCacheRead('),access.indexOf('/// Pairing proof and reachability'));
+ assert.doesNotMatch(deliveryRead,/expectedCourse\s*==\s*"2XS4FGGP"/,'delivery cache read must not require a prior UI open');
+ assert.doesNotMatch(restoredRead,/expectedCourse\s*==\s*"2XS4FGGP"/,'local validation cache read must not require a prior UI open');
+ assert.match(deliveryRead,/restoreAndValidate\(cache:cache[\s\S]*courseId:courseId,teeId:teeId/,'selected source identities remain checked after restore');
+ assert.match(restoredRead,/restoreReadOnlyForOwnerDiagnostic\(cache:cache/,'read-only diagnostic uses the signed cache reader');
+ const validator=fs.readFileSync('native/SoulGolfLocalCourseSnapshotValidator.swift','utf8');
+ assert.match(validator,/restoreCloud\([\s\S]*publicId:\s*"2XS4FGGP"/,'cache partition remains pinned to Stony Ford provider identity');
+ const snapshot=fs.readFileSync('native/SoulGolfDirectCacheWatchV3.swift','utf8');
+ assert.match(snapshot,/canonicalText\(fromJSON: selectedCourse\) == courseId/,'selected layout course ID remains compared with signed cache selection');
+ assert.match(snapshot,/canonicalText\(fromJSON: selectedTee\) == teeId/,'selected tee ID remains compared with signed cache selection');
+});
+
 test('active round validates its local snapshot before the separate Watch-delivery gate, without initiating authorization when closed',()=>{
  const host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
  const prepare=host.slice(host.indexOf('const prepareDirectV3Round='),host.indexOf('const sendDirectV3Round='));
