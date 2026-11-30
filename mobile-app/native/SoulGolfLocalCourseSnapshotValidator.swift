@@ -9,7 +9,7 @@ import Foundation
 /// then verifies the profile binding and runs the same strict V3 course/tee
 /// schema builder used by Watch delivery.
 enum SoulGolfLocalCourseSnapshotValidator {
-    enum Failure: Error { case memberBinding, installationBinding, certificateBinding, accessExpired }
+    enum Failure: Error { case memberBinding, installationBinding, certificateBinding, accessExpired, cacheUnavailable }
 
     private static func validate(
         read: SoulGolfDeviceCourseCache.Read,
@@ -58,5 +58,39 @@ enum SoulGolfLocalCourseSnapshotValidator {
                             phonePublicKeySHA256: phonePublicKeySHA256,
                             clientCertificateSHA256: clientCertificateSHA256,
                             courseId: courseId, teeId: teeId, now: now)
+    }
+
+    /// Owner-only structural inspection uses the identical signed/encrypted
+    /// restore and device-binding checks as normal validation, but returns the
+    /// verified source rows even when a later 18-hole association predicate
+    /// fails. `ownerDiagnosticReadOnly` prevents expiry/invalid-selection
+    /// cleanup from mutating retained cache records during diagnosis.
+    static func restoreReadOnlyForOwnerDiagnostic(
+        cache: SoulGolfDeviceCourseCache,
+        pinnedSigners: [SoulGolfDeviceCourseCache.CloudSignerPin],
+        memberScope: String,
+        installationScope: String,
+        phonePublicKeySHA256: String,
+        clientCertificateSHA256: String,
+        now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) throws -> SoulGolfDeviceCourseCache.Read {
+        guard let read = try cache.restoreCloud(
+            publicId: "2XS4FGGP",
+            pinnedSigners: pinnedSigners,
+            devicePublicKeyX963SHA256: phonePublicKeySHA256,
+            clientCertificateSHA256: clientCertificateSHA256,
+            ownerDiagnosticReadOnly: true
+        ) else { throw Failure.cacheUnavailable }
+        guard read.record.memberScope == memberScope else { throw Failure.memberBinding }
+        guard read.record.installationScope == installationScope else { throw Failure.installationBinding }
+        guard read.record.publicId == "2XS4FGGP",
+              let access = read.signedAccessDecision,
+              let bytes = Data(base64Encoded: access.payloadBase64),
+              let decision = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              decision["devicePublicKeyX963SHA256"] as? String == phonePublicKeySHA256,
+              decision["clientCertificateSHA256"] as? String == clientCertificateSHA256
+        else { throw Failure.certificateBinding }
+        guard read.accessValidUntil > now else { throw Failure.accessExpired }
+        return read
     }
 }

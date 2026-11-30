@@ -255,6 +255,204 @@ enum SoulGolfDirectCacheWatchV3 {
         guard let text = SoulGolfSourceID.canonicalText(value), safeID(text) else { return nil }
         return text
     }
+    /// Owner-only, in-memory structural report over a cache record that has
+    /// already passed signed/encrypted restore and member/device binding.
+    /// It reports every root/front/back association independently so one
+    /// failure does not hide later mismatches. It never returns course facts,
+    /// coordinates, geometry, signatures, or source payloads.
+    static func ownerStructuralDiagnostic(read: SoulGolfDeviceCourseCache.Read, courseId: String, roundTeeId: String) -> [String: Any] {
+        func dictionary(_ value: Any?) -> [String: Any]? { value as? [String: Any] }
+        func rows(_ value: Any?) -> [[String: Any]]? { value as? [[String: Any]] }
+        func idType(_ value: Any?) -> String {
+            guard let value else { return "missing" }
+            if let text = value as? String { return "string:\(text.count)" }
+            if let number = value as? NSNumber {
+                return CFGetTypeID(number) == CFBooleanGetTypeID() ? "boolean" : (number.doubleValue.rounded(.towardZero) == number.doubleValue ? "integer" : "non-integer-number")
+            }
+            return "unsupported"
+        }
+        func safeDisplayID(_ value: Any?) -> String? { canonicalSourceID(value) }
+        func sourceNumber(_ value: Any?) -> Any {
+            guard let value, !(value is NSNull) else { return NSNull() }
+            if let number = integer(value) { return number }
+            if let text = value as? String, text.count <= 32 { return text }
+            return "unsupported"
+        }
+        let root = (try? JSONSerialization.jsonObject(with: read.normalized)).flatMap(dictionary) ?? [:]
+        let rootRows = rows(root["holes"]) ?? []
+        let teeCards = rows(root["teeCards"]) ?? []
+        let selection = read.selection
+        let selectedCourse = selection?.courseIdJSON.flatMap(SoulGolfSourceID.canonicalText(fromJSON:))
+        let selectedFront = selection?.frontTeeIdJSON.flatMap(SoulGolfSourceID.canonicalText(fromJSON:))
+        let selectedBack = selection?.backTeeIdJSON.flatMap(SoulGolfSourceID.canonicalText(fromJSON:))
+        let selectedCurrentTee = selection?.teeIdJSON.flatMap(SoulGolfSourceID.canonicalText(fromJSON:))
+        func storedJSONType(_ value: String?) -> String {
+            guard let value, let data=value.data(using:.utf8), let decoded=try? JSONSerialization.jsonObject(with:data,options:[.fragmentsAllowed]) else { return "missing-or-invalid" }
+            return idType(decoded)
+        }
+        let frontCards = teeCards.filter { SoulGolfSourceID.canonicalText($0["courseId"]) == courseId && SoulGolfSourceID.canonicalText($0["teeId"]) == selectedFront }
+        let backCards = teeCards.filter { SoulGolfSourceID.canonicalText($0["courseId"]) == courseId && SoulGolfSourceID.canonicalText($0["teeId"]) == selectedBack }
+        let frontCard = frontCards.count == 1 ? frontCards[0] : nil
+        let backCard = backCards.count == 1 ? backCards[0] : nil
+        let frontRows = rows(frontCard?["holes"]) ?? []
+        let backRows = rows(backCard?["holes"]) ?? []
+        func rowSummaries(_ values:[[String:Any]]) -> [[String:Any]] {
+            values.enumerated().map { index,row in [
+                "rowIndex":index,
+                "canonicalHoleNumber":integer(row["canonicalHoleNumber"]) as Any? ?? NSNull(),
+                "holeId":canonicalSourceID(row["holeId"]) as Any? ?? NSNull(),
+                "holeIdJSONType":idType(row["holeId"]),
+                "sourceHoleNumber":sourceNumber(row["sourceHoleNumber"]),
+                "sourceAltHoleNumber":sourceNumber(row["sourceAltHoleNumber"])
+            ] }
+        }
+        let frontTeeCandidates=teeCards.filter{SoulGolfSourceID.canonicalText($0["teeId"])==selectedFront}.map{[
+            "courseId":SoulGolfSourceID.canonicalText($0["courseId"]) as Any? ?? NSNull(),
+            "teeId":SoulGolfSourceID.canonicalText($0["teeId"]) as Any? ?? NSNull(),
+            "rowCount":rows($0["holes"])?.count ?? -1
+        ] as [String:Any]}
+        let backTeeCandidates=teeCards.filter{SoulGolfSourceID.canonicalText($0["teeId"])==selectedBack}.map{[
+            "courseId":SoulGolfSourceID.canonicalText($0["courseId"]) as Any? ?? NSNull(),
+            "teeId":SoulGolfSourceID.canonicalText($0["teeId"]) as Any? ?? NSNull(),
+            "rowCount":rows($0["holes"])?.count ?? -1
+        ] as [String:Any]}
+        let geometryHoleCount = rootRows.filter { ($0["geometry"] as? [Any])?.isEmpty == false }.count
+        let rootNumbers = rootRows.map { integer($0["canonicalHoleNumber"]) }
+        let rootIDs = rootRows.map { canonicalSourceID($0["holeId"]) }
+        let rootIDCounts = Dictionary(rootIDs.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
+        let rootIDsOrderedAndUnique = rootRows.count == 18 && rootRows.enumerated().allSatisfy { index, row in
+            integer(row["canonicalHoleNumber"]) == Int64(index + 1) && canonicalSourceID(row["holeId"]) != nil && rootIDCounts[canonicalSourceID(row["holeId"]) ?? ""] == 1
+        }
+        let frontNumbers = frontRows.compactMap { integer($0["canonicalHoleNumber"]) }
+        let backNumbers = backRows.compactMap { integer($0["canonicalHoleNumber"]) }
+        let frontNumberCounts = Dictionary(frontNumbers.map { ($0, 1) }, uniquingKeysWith: +)
+        let backNumberCounts = Dictionary(backNumbers.map { ($0, 1) }, uniquingKeysWith: +)
+        let frontRowsValid = frontRows.count == 9 && Set(frontNumbers).count == 9 && (1...9).allSatisfy { frontNumberCounts[Int64($0)] == 1 }
+        let backRowsValid = backRows.count == 9 && Set(backNumbers).count == 9 && (10...18).allSatisfy { backNumberCounts[Int64($0)] == 1 }
+        var holeResults = [[String: Any]]()
+        for number in 1...18 {
+            let rootRow = rootRows.indices.contains(number - 1) ? rootRows[number - 1] : nil
+            let rootID = rootRow.flatMap { canonicalSourceID($0["holeId"]) }
+            let rootNumber = rootRow.flatMap { integer($0["canonicalHoleNumber"]) }
+            let frontMatches = frontRows.filter { integer($0["canonicalHoleNumber"]) == Int64(number) }
+            let backMatches = backRows.filter { integer($0["canonicalHoleNumber"]) == Int64(number) }
+            let frontIDs = frontMatches.map { canonicalSourceID($0["holeId"]) }
+            let backIDs = backMatches.map { canonicalSourceID($0["holeId"]) }
+            var mismatches = [String]()
+            if rootRow == nil { mismatches.append("root_row_missing") }
+            if rootNumber != Int64(number) { mismatches.append("root_number_not_at_expected_position") }
+            if rootID == nil { mismatches.append("root_hole_id_missing_or_invalid") }
+            if let rootID, rootIDCounts[rootID] != 1 { mismatches.append("root_hole_id_duplicate") }
+            if rootNumbers.compactMap({$0}).filter({$0==Int64(number)}).count > 1 { mismatches.append("root_canonical_number_duplicate") }
+            if !rootNumbers.compactMap({$0}).contains(Int64(number)) { mismatches.append("root_canonical_number_missing") }
+            let frontExpected = number <= 9, backExpected = number >= 10
+            if frontExpected && frontMatches.count != 1 { mismatches.append(frontMatches.isEmpty ? "front_row_missing_for_canonical_hole" : "front_row_number_ambiguous") }
+            if backExpected && backMatches.count != 1 { mismatches.append(backMatches.isEmpty ? "back_row_missing_for_canonical_hole" : "back_row_number_ambiguous") }
+            if !frontExpected && !frontMatches.isEmpty { mismatches.append("front_row_outside_expected_nine") }
+            if !backExpected && !backMatches.isEmpty { mismatches.append("back_row_outside_expected_nine") }
+            if frontExpected && frontIDs.count == 1 && frontIDs[0] == nil { mismatches.append("front_hole_id_missing_or_invalid") }
+            if backExpected && backIDs.count == 1 && backIDs[0] == nil { mismatches.append("back_hole_id_missing_or_invalid") }
+            if frontExpected && frontIDs.count == 1, let rootID, frontIDs[0] != rootID { mismatches.append("front_hole_id_does_not_match_root") }
+            if backExpected && backIDs.count == 1, let rootID, backIDs[0] != rootID { mismatches.append("back_hole_id_does_not_match_root") }
+            let frontSource = frontMatches.first
+            let backSource = backMatches.first
+            holeResults.append([
+                "canonicalHoleNumber": number,
+                "rootArrayPosition": number,
+                "rootCanonicalHoleNumber": rootNumber as Any? ?? NSNull(),
+                "rootHoleId": rootID as Any? ?? NSNull(),
+                "rootHoleIdJSONType": idType(rootRow?["holeId"]),
+                "frontAssociationExpected": frontExpected,
+                "frontRowCountAtNumber": frontMatches.count,
+                "frontHoleIds": frontIDs.map { $0 as Any? ?? NSNull() },
+                "frontHoleIdJSONTypes": frontMatches.map { idType($0["holeId"]) },
+                "frontSourceHoleNumber": sourceNumber(frontSource?["sourceHoleNumber"]),
+                "frontSourceAltHoleNumber": sourceNumber(frontSource?["sourceAltHoleNumber"]),
+                "frontMatchesRoot": frontMatches.count == 1 && frontIDs.first ?? nil == rootID && rootID != nil,
+                "backAssociationExpected": backExpected,
+                "backRowCountAtNumber": backMatches.count,
+                "backHoleIds": backIDs.map { $0 as Any? ?? NSNull() },
+                "backHoleIdJSONTypes": backMatches.map { idType($0["holeId"]) },
+                "backSourceHoleNumber": sourceNumber(backSource?["sourceHoleNumber"]),
+                "backSourceAltHoleNumber": sourceNumber(backSource?["sourceAltHoleNumber"]),
+                "backMatchesRoot": backMatches.count == 1 && backIDs.first ?? nil == rootID && rootID != nil,
+                "mismatches": mismatches
+            ])
+        }
+        let associationMatches = holeResults.allSatisfy { ($0["mismatches"] as? [String])?.isEmpty == true }
+        let frontIDsAll = frontRows.compactMap { canonicalSourceID($0["holeId"]) }
+        let backIDsAll = backRows.compactMap { canonicalSourceID($0["holeId"]) }
+        let joinedIDs = frontIDsAll + backIDsAll
+        let evidenceHash: (SoulGolfDeviceCourseCache.Signed) -> String = { signed in
+            guard let data = Data(base64Encoded: signed.payloadBase64) else { return "unavailable" }
+            return Self.sha(data)
+        }
+        let strictFailure: String
+        do { _ = try snapshot(read: read, courseId: courseId, teeId: roundTeeId); strictFailure = "none" }
+        catch Failure.selectionDetail(let failure) { strictFailure = failure.rawValue }
+        catch Failure.schema { strictFailure = "snapshot_schema" }
+        catch Failure.sourceEvidence { strictFailure = "source_evidence" }
+        catch Failure.sourceUnitEvidence { strictFailure = "source_unit_evidence" }
+        catch Failure.courseFacts { strictFailure = "course_facts" }
+        catch Failure.holeIdentity { strictFailure = "hole_identity" }
+        catch Failure.selection { strictFailure = "selection" }
+        catch Failure.expiry { strictFailure = "expiry" }
+        catch Failure.signature { strictFailure = "signature" }
+        catch Failure.encoding { strictFailure = "encoding" }
+        catch { strictFailure = "other" }
+        return [
+            "schemaVersion": "soulgolf.owner-cache-structure-diagnostic.v1",
+            "readOnly": true,
+            "cryptographicCacheReadVerified": true,
+            "signedPermissionSHA256": read.permissionSHA256,
+            "signedAcquisitionSHA256": evidenceHash(read.signedAcquisition),
+            "signedAccessSHA256": read.signedAccessDecision.map(evidenceHash) ?? "unavailable",
+            "normalizedCacheSHA256": read.record.normalizedSHA256,
+            "cacheFetchedAt": read.record.fetchedAt,
+            "cacheExpiresAt": read.record.expiresAt,
+            "accessValidUntil": read.accessValidUntil,
+            "requestedCourseId": courseId,
+            "roundTeeId": roundTeeId,
+            "storedCourseId": selectedCourse as Any? ?? NSNull(),
+            "storedCourseIdJSONType":storedJSONType(selection?.courseIdJSON),
+            "storedCurrentTeeId": selectedCurrentTee as Any? ?? NSNull(),
+            "storedCurrentTeeIdJSONType":storedJSONType(selection?.teeIdJSON),
+            "selectedFrontTeeId": selectedFront as Any? ?? NSNull(),
+            "selectedFrontTeeIdJSONType":storedJSONType(selection?.frontTeeIdJSON),
+            "selectedBackTeeId": selectedBack as Any? ?? NSNull(),
+            "selectedBackTeeIdJSONType":storedJSONType(selection?.backTeeIdJSON),
+            "selectedFrontTeeName": ((frontCard?["teeName"] as? String).map { String($0.prefix(80)) }) as Any? ?? NSNull(),
+            "selectedBackTeeName": ((backCard?["teeName"] as? String).map { String($0.prefix(80)) }) as Any? ?? NSNull(),
+            "selectedPairIsDistinct": selectedFront != nil && selectedBack != nil && selectedFront != selectedBack,
+            "roundTeeMatchesFront": roundTeeId == selectedFront,
+            "currentTeeBelongsToPair": selectedCurrentTee == selectedFront || selectedCurrentTee == selectedBack,
+            "requestedCourseMatchesStoredSelection": courseId == selectedCourse,
+            "frontCardMatches": frontCards.count == 1,
+            "backCardMatches": backCards.count == 1,
+            "frontTeeCardCandidates":frontTeeCandidates,
+            "backTeeCardCandidates":backTeeCandidates,
+            "frontCardRowCount": frontRows.count,
+            "backCardRowCount": backRows.count,
+            "frontCardRows":rowSummaries(frontRows),
+            "backCardRows":rowSummaries(backRows),
+            "frontCanonicalCoverageValid": frontRowsValid,
+            "backCanonicalCoverageValid": backRowsValid,
+            "frontHoleIdsUnique": Set(frontIDsAll).count == frontIDsAll.count,
+            "backHoleIdsUnique": Set(backIDsAll).count == backIDsAll.count,
+            "pairHoleIdsDisjoint": Set(frontIDsAll).intersection(Set(backIDsAll)).isEmpty,
+            "rootHoleCount": rootRows.count,
+            "rootNumbers": rootNumbers.map { $0 as Any? ?? NSNull() },
+            "rootHoleIds": rootIDs.map { $0 as Any? ?? NSNull() },
+            "rootHoleIdJSONTypes": rootRows.map { idType($0["holeId"]) },
+            "rootCanonicalOrderAndUniqueIdsValid": rootIDsOrderedAndUnique,
+            "associationMatchesRootAtEveryHole": associationMatches,
+            "joinedHoleIdCount": joinedIDs.count,
+            "joinedHoleIdsUnique": Set(joinedIDs).count == joinedIDs.count,
+            "nativeSnapshotValidationFailure": strictFailure,
+            "geometryHoleCount": geometryHoleCount,
+            "holes": holeResults
+        ]
+    }
     static func hashString(_ value: Any?) -> Bool { (value as? String)?.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil }
     /// Builds only the exact 18 scorecard facts allowed by the V3 wire format,
     /// from the verified encrypted cache read. Missing/unsupported rows fail shut.

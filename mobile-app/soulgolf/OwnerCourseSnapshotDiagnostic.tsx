@@ -14,12 +14,34 @@ export function OwnerCourseSnapshotDiagnostic({enabled,memberId,courseId,teeId,v
   {!available&&<Text style={{...typography.caption,color:colors.muted}}>Open the existing Stony Ford round first to select its course and tee.</Text>}
   {available&&<Text style={{...typography.caption,color:colors.ink}}>Selected round identity: course {courseId} · tee {teeId}</Text>}
   {result&&<>
-   <Text accessibilityLiveRegion="polite" style={{...typography.caption,color:result.validated?colors.forest:colors.error}}>{result.validated?'Snapshot validation passed':'Snapshot validation failed'}{result.failureStage?` · ${result.failureStage}`:''}</Text>
-   {!result.validated&&<Text style={{...typography.caption,color:colors.muted}}>Verified hole count and cached geometry: unavailable because validation did not complete.</Text>}
-   {result.validated&&result.courseIdentity&&<>
+   <Text accessibilityLiveRegion="polite" style={{...typography.caption,color:result.validated?colors.forest:colors.error}}>{result.validated?'Snapshot validation passed':result.reportAvailable?'Snapshot validation failed; structural report available':'Snapshot validation failed'}{result.failureStage?` · ${result.failureStage}`:''}</Text>
+   {!result.reportAvailable&&<Text style={{...typography.caption,color:colors.muted}}>Cache structure could not be inspected because the trusted encrypted-cache read did not complete.</Text>}
+   {result.reportAvailable&&result.courseIdentity&&<>
     <Text style={{...typography.caption,color:colors.ink}}>Course: {result.courseIdentity.name} · {result.courseIdentity.publicCourseId} · course {result.courseIdentity.courseId}</Text>
     <Text style={{...typography.caption,color:colors.ink}}>Selected tee IDs: {result.selectedTeeIds?.join(', ')}{result.selectedTeeNames?.length?` · ${result.selectedTeeNames.join(', ')}`:''}</Text>
-    <Text style={{...typography.caption,color:colors.ink}}>Verified holes: {result.holeCount} · geometry: {result.geometryAvailability==='available-in-cache'?`${result.geometryHoleCount} holes in cache`:'not present in cached normalized course data'}</Text>
+    <Text style={{...typography.caption,color:colors.ink}}>Cache SHA-256: {result.normalizedCacheSHA256?.slice(0,16)??'unavailable'}… · signed permission/acquisition/access hashes verified during restore</Text>
+    <Text style={{...typography.caption,color:colors.ink}}>Round tee is selected front: {result.roundTeeMatchesFront?'yes':'NO'} · current tee belongs to pair: {result.currentTeeBelongsToPair?'yes':'NO'}</Text>
+    <Text style={{...typography.caption,color:colors.ink}}>Root rows: {result.rootHoleCount} · ordered unique IDs: {result.rootCanonicalOrderAndUniqueIdsValid?'yes':'NO'} · front/back rows: {result.frontCardRowCount}/{result.backCardRowCount}</Text>
+    <Text style={{...typography.caption,color:colors.ink}}>Front/back canonical coverage: {result.frontCanonicalCoverageValid?'yes':'NO'}/{result.backCanonicalCoverageValid?'yes':'NO'} · IDs disjoint: {result.pairHoleIdsDisjoint?'yes':'NO'} · all 18 match root: {result.associationMatchesRootAtEveryHole?'yes':'NO'} · joined IDs unique: {result.joinedHoleIdsUnique?'yes':'NO'}</Text>
+    <Text style={{...typography.caption,color:colors.ink}}>Cache holes: {result.holeCount} · cached geometry: {result.geometryAvailability==='available-in-cache'?`${result.geometryHoleCount} holes`:'not present'}</Text>
+    {result.holes?.map(h=>{
+      const id=(v:string|null)=>v??'—';
+      const src=(v:number|string|null)=>v===null?'—':String(v);
+      const mismatch=h.mismatches.length?` · MISMATCH: ${h.mismatches.join(', ')}`:'';
+      return <Text key={h.canonicalHoleNumber} style={{...typography.caption,color:h.mismatches.length?colors.error:colors.ink}}>
+        {String(h.canonicalHoleNumber).padStart(2,'0')} root {id(h.rootHoleId)} · front {h.frontAssociationExpected?h.frontHoleIds.map(id).join('/')||'—':'—'} (src {h.frontAssociationExpected?`${src(h.frontSourceHoleNumber)}/${src(h.frontSourceAltHoleNumber)}`:'n/a'}) · back {h.backAssociationExpected?h.backHoleIds.map(id).join('/')||'—':'—'} (src {h.backAssociationExpected?`${src(h.backSourceHoleNumber)}/${src(h.backSourceAltHoleNumber)}`:'n/a'}){mismatch}
+      </Text>;
+    })}
+    <Text style={{...typography.caption,color:colors.ink}}>Stored front-card rows (cache order):</Text>
+    {result.frontCardRows?.map(r=><Text key={`front-${r.rowIndex}`} style={{...typography.caption,color:colors.muted}}>
+      F[{r.rowIndex}] canonical {r.canonicalHoleNumber??'—'} · id {r.holeId??'—'} ({r.holeIdJSONType}) · source {r.sourceHoleNumber??'—'}/{r.sourceAltHoleNumber??'—'}
+    </Text>)}
+    <Text style={{...typography.caption,color:colors.ink}}>Stored back-card rows (cache order):</Text>
+    {result.backCardRows?.map(r=><Text key={`back-${r.rowIndex}`} style={{...typography.caption,color:colors.muted}}>
+      B[{r.rowIndex}] canonical {r.canonicalHoleNumber??'—'} · id {r.holeId??'—'} ({r.holeIdJSONType}) · source {r.sourceHoleNumber??'—'}/{r.sourceAltHoleNumber??'—'}
+    </Text>)}
+    <Text style={{...typography.caption,color:colors.ink}}>Matching tee-card candidates: front {result.frontTeeCardCandidates?.map(c=>`${c.courseId??'—'}/${c.teeId??'—'} (${c.rowCount} rows)`).join('; ')||'none'} · back {result.backTeeCardCandidates?.map(c=>`${c.courseId??'—'}/${c.teeId??'—'} (${c.rowCount} rows)`).join('; ')||'none'}</Text>
+    <Text style={{...typography.caption,color:colors.muted}}>Owner-only diagnostic stays in this screen session; it is not uploaded or written to the cache.</Text>
    </>}
   </>}
   <Pressable accessibilityRole="button" accessibilityLabel="Validate Course Snapshot" onPress={()=>void run()} disabled={busy||!available} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start',paddingHorizontal:12,borderRadius:10,backgroundColor:busy||!available?colors.muted:colors.forest}}>

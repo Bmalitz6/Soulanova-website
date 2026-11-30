@@ -51,6 +51,7 @@ try rejects{try second.select(publicId:course,access:proof,selection:SoulGolfDev
 try rejects{try first.commit(permission:permission,access:proof,signedAcquisition:acquisition,normalized:Data("tampered".utf8))}
 let badSignature=SoulGolfDeviceCourseCache.Signed(algorithm:acquisition.algorithm,payloadBase64:acquisition.payloadBase64,signatureBase64:Data(repeating:0,count:70).base64EncodedString())
 try rejects{try first.commit(permission:permission,access:proof,signedAcquisition:badSignature,normalized:payload)}
+try check(try Data(contentsOf:files[0])==encrypted,"FAILED_CANDIDATE_PRESERVES_EXISTING_ENCRYPTED_CACHE")
 first.logout();try rejects{_ = try first.restore(publicId:course,access:proof)}
 try check(try store().restore(publicId:course,access:proof)?.normalized==payload,"LOGOUT_RETAINED")
 try rejects{_ = try store("OTHER-MEMBER").restore(publicId:course,access:proof)}
@@ -138,6 +139,17 @@ let (expiredCourseCache,_,expiredSource,expiredNormalized,expiredFetched,expired
 let expiredCourseDecision=try signCloud(cloudPayload(expiredSource,expiredNormalized,expiredFetched,expiredCourseExpiry))
 try check(try expiredCourseCache.applyCloudDecision(publicId:"2XS4FGGP",signed:expiredCourseDecision,pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"EXPIRED_SOURCE_FIXTURE_DECISION")
 now=expiredCourseExpiry+1
+do {
+ _ = try SoulGolfLocalCourseSnapshotValidator.restoreReadOnlyForOwnerDiagnostic(cache:expiredCourseCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,now:now)
+ fatalError("READ_ONLY_DIAGNOSTIC_MUST_REJECT_EXPIRED_CACHE")
+} catch SoulGolfDeviceCourseCache.Failure.expired { }
+do {
+ _ = try expiredCourseCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+ fatalError("READ_ONLY_DIAGNOSTIC_MUST_PRESERVE_EXPIRED_CACHE_RECORD")
+} catch SoulGolfDeviceCourseCache.Failure.expired { }
+// The normal restoration path is intentionally destructive for an expired
+// entitlement. Run it only after proving the owner diagnostic itself preserved
+// the encrypted record above.
 try rejects{_ = try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:expiredCourseCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)}
 now=1800000000000
 print("PASS native direct-cache snapshot validator: disconnected, unreachable, powered-off, signed binding, expiry and schema checks")

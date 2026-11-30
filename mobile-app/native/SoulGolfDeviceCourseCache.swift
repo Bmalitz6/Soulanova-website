@@ -413,10 +413,13 @@ final class SoulGolfDeviceCourseCache {
   try writeKeychain(JSONEncoder().encode(signed), "cloud-access-" + (try name(publicId)))
   return true
  }
- func restoreCloud(publicId: String, pinnedSigners: [CloudSignerPin],devicePublicKeyX963SHA256:String,clientCertificateSHA256:String) throws -> Read? {
+ func restoreCloud(publicId: String, pinnedSigners: [CloudSignerPin],devicePublicKeyX963SHA256:String,clientCertificateSHA256:String,ownerDiagnosticReadOnly:Bool = false) throws -> Read? {
   mutex.lock(); defer { mutex.unlock() }
   guard !locked, publicId == "2XS4FGGP" else { throw Failure.closed }
   if let stored=try cloudStored(publicId),currentTime()>=stored.record.expiresAt {
+   // Owner diagnostics inspect the same signed/encrypted record but must not
+   // trigger the normal expiry cleanup (which tombstones and removes it).
+   if ownerDiagnosticReadOnly { throw Failure.expired }
    var s=try state(publicId);s.terminated=true;s.lastTrustedTime=max(s.lastTrustedTime,currentTime());try save(s,publicId);try removeFile(publicId)
    try deleteKeychain("cloud-access-" + (try name(publicId)));try deleteKeychain("key-" + (try name(publicId)));throw Failure.expired
   }
@@ -442,7 +445,7 @@ final class SoulGolfDeviceCourseCache {
    validUntil-decision.checkedAt<=2_592_000_000 else { throw Failure.suspended }
   return Read(signedPermission: stored.permission, signedAcquisition: stored.acquisition, signedAccessDecision: proof, signedAccessSignerKeyId: decision.signerKeyId, normalized: stored.normalized, record: stored.record,
    permissionSHA256: Self.hash(Data(base64Encoded: stored.permission.payloadBase64)!), accessValidUntil: validUntil,
-   selection: try preferences(publicId, normalized: stored.normalized))
+   selection: try preferences(publicId, normalized: stored.normalized,preserveInvalidSelection:ownerDiagnosticReadOnly))
  }
  private func verifyCloudPayload(_ signed: Signed,pins:[CloudSignerPin])throws->(Data,CloudDecision) {
   guard signed.algorithm=="ECDSA-SHA256",let bytes=Data(base64Encoded:signed.payloadBase64),bytes.count<=16384,
@@ -470,12 +473,12 @@ final class SoulGolfDeviceCourseCache {
   }
   return true
  }
- private func preferences(_ id: String, normalized: Data) throws -> Selection? {
+ private func preferences(_ id: String, normalized: Data,preserveInvalidSelection:Bool = false) throws -> Selection? {
   let file=try url(id).appendingPathExtension("selection");guard FileManager.default.fileExists(atPath:file.path) else{return nil}
   do {let v=try file.resourceValues(forKeys:[.fileSizeKey,.isSymbolicLinkKey]);guard v.isSymbolicLink != true,(v.fileSize ?? Int.max)<=8192 else{throw Failure.closed}
    let box=try AES.GCM.SealedBox(combined:Data(contentsOf:file)),data=try AES.GCM.open(box,using:key(id,create:false),authenticating:Data((try name(id)+":selection").utf8)),selection=try JSONDecoder().decode(Selection.self,from:data)
    guard try validSelection(selection,normalized:normalized) else{throw Failure.closed};return selection
-  }catch{try FileManager.default.removeItem(at:file);return nil}
+  }catch{if !preserveInvalidSelection { try FileManager.default.removeItem(at:file) };return nil}
  }
  func select(publicId:String,access:Signed,selection:Selection)throws{
   mutex.lock();defer{mutex.unlock()};guard let read=try restore(publicId:publicId,access:access),try validSelection(selection,normalized:read.normalized) else{throw Failure.closed}

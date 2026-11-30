@@ -62,6 +62,19 @@ let sixCards = [makeCard(501, numbers: 1...9, ids: ids, offset: 0), makeCard(502
 let selection = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(502), holeNumber: 1,
     frontTeeIdJSON: idJSON(502), backTeeIdJSON: idJSON(602))
 let paired = try snapshot(read(normalized(cards: sixCards, ids: ids, geometry: true), selection: selection))
+let validRead = read(normalized(cards: sixCards, ids: ids, geometry: true), selection: selection)
+let validDiagnostic = SoulGolfDirectCacheWatchV3.ownerStructuralDiagnostic(read: validRead, courseId: "101", roundTeeId: "502")
+let validDiagnosticHoles = validDiagnostic["holes"] as! [[String: Any]]
+check(validDiagnosticHoles.count == 18, "owner structural diagnostic returns all eighteen holes")
+check(validDiagnosticHoles.allSatisfy { ($0["mismatches"] as? [String])?.isEmpty == true }, "valid 9+9 rows report all exact associations: \(validDiagnosticHoles.prefix(3))")
+check(validDiagnostic["nativeSnapshotValidationFailure"] as? String == "none", "diagnostic independently runs the strict production snapshot validator")
+check(validDiagnostic["cryptographicCacheReadVerified"] as? Bool == true && validDiagnostic["readOnly"] as? Bool == true,
+      "structural report is explicitly tied to an already verified read-only cache restore")
+check((validDiagnostic["frontCardRows"] as? [[String: Any]])?.count == 9 && (validDiagnostic["backCardRows"] as? [[String: Any]])?.count == 9,
+      "diagnostic returns every stored selected-card row, not only aggregate coverage")
+let validDiagnosticJSON = String(data: try! JSONSerialization.data(withJSONObject: validDiagnostic), encoding: .utf8)!
+check(!validDiagnosticJSON.contains("latitude") && !validDiagnosticJSON.contains("longitude") && !validDiagnosticJSON.contains("facts") && !validDiagnosticJSON.contains("fixture-only"),
+      "owner structural report omits licensed geometry and course facts")
 let pairedHoles = paired.courseData["holes"] as! [[String: Any]]
 check(pairedHoles.count == 18, "explicit front/back selection must produce eighteen rows")
 check((pairedHoles.first?["id"] as? String) == "1001" && (pairedHoles.last?["id"] as? String) == "1018", "paired rows must follow verified root hole order")
@@ -83,9 +96,20 @@ check(failure(read(normalized(cards: sixCards, ids: ids), selection: mismatchedB
 let badIds = ids.enumerated().map { $0.offset == 9 ? $0.element + 100 : $0.element }
 check(failure(read(normalized(cards: sixCards, ids: badIds), selection: selection)) == .teePairHoleAssociationInvalid,
       "every selected row must join to its exact root hole identity")
+let mismatchDiagnostic = SoulGolfDirectCacheWatchV3.ownerStructuralDiagnostic(
+    read: read(normalized(cards: sixCards, ids: badIds), selection: selection), courseId: "101", roundTeeId: "502")
+let mismatchHoles = mismatchDiagnostic["holes"] as! [[String: Any]]
+check(mismatchHoles.count == 18, "failed validation still reports every independently inspectable hole")
+check((mismatchHoles[9]["mismatches"] as? [String])?.contains("back_hole_id_does_not_match_root") == true &&
+      !((mismatchHoles[9]["mismatches"] as? [String]) ?? []).contains("front_hole_id_does_not_match_root"),
+      "diagnostic identifies the exact root/back mismatch at hole ten")
+check((mismatchHoles.enumerated().filter { !(($0.element["mismatches"] as? [String]) ?? []).isEmpty }.map { $0.offset + 1 }) == [10],
+      "diagnostic does not attribute the mismatch to other holes")
+check(mismatchDiagnostic["nativeSnapshotValidationFailure"] as? String == "selection_tee_pair_hole_association_invalid",
+      "diagnostic preserves the production validator failure category")
 
 let fullCard = makeCard(702, numbers: 1...18, ids: ids, offset: 0)
 let fullSelection = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(702), holeNumber: 1)
 let full = try snapshot(read(normalized(cards: [fullCard], ids: ids), selection: fullSelection), tee: "702")
 check((full.courseData["holes"] as? [[String: Any]])?.count == 18, "existing single 18-hole tee cards remain supported")
-print("PASS native direct-cache snapshot: paired 9+9, exact root identity, fail-closed selection, and single 18-hole tee")
+print("PASS native direct-cache snapshot: paired 9+9, exhaustive owner association report, exact mismatch, fail-closed selection, and single 18-hole tee")
