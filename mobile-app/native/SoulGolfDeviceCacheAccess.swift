@@ -1171,8 +1171,13 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         let installation=profile["installationScope"] as? String,let certificateHash=profile["clientCertificateSHA256"] as? String,
         !pins.isEmpty,let envelope=try? signed(signedChallenge,SoulGolfDeviceCourseCache.Signed.self),
         envelope.algorithm=="ECDSA-SHA256",SoulGolfDeviceCourseCache.verifyPinnedServerSignature(envelope,pins:pins),
-        let challengeBytes=Data(base64Encoded:envelope.payloadBase64),let challenge=try JSONSerialization.jsonObject(with:challengeBytes) as? [String:Any],
-        exactObject(challenge,keys:["schemaVersion","challengeId","nonceBase64","memberScope","installationScope","clientCertificateSHA256","publicId","expectedBindingRevision","idempotencyKeySHA256","entitlementRevision","providerRevision","sourcePermissionSHA256","sourceAcquisitionSHA256","sourceAccessSHA256","normalizedSHA256","fetchedAt","expiresAt","providerUpdateSequence","issuedAt","challengeExpiresAt","fullCandidateReadbackRequired","coursePayloadPersistence","providerRequests"]),
+        let challengeBytes=Data(base64Encoded:envelope.payloadBase64),let challenge=try JSONSerialization.jsonObject(with:challengeBytes) as? [String:Any] else{throw Failure.closed}
+  let candidate=try cache.replacementCandidate(stageId:stageId)
+  if candidate.mode=="register" {
+   return try signCacheRegistrationChallenge(challenge,challengeBytes:challengeBytes,candidate:candidate,
+    member:member,installation:installation,certificateHash:certificateHash,identity:identity)
+  }
+  guard exactObject(challenge,keys:["schemaVersion","challengeId","nonceBase64","memberScope","installationScope","clientCertificateSHA256","publicId","expectedBindingRevision","idempotencyKeySHA256","entitlementRevision","providerRevision","sourcePermissionSHA256","sourceAcquisitionSHA256","sourceAccessSHA256","normalizedSHA256","fetchedAt","expiresAt","providerUpdateSequence","issuedAt","challengeExpiresAt","fullCandidateReadbackRequired","coursePayloadPersistence","providerRequests"]),
         challenge["schemaVersion"] as? String=="soulgolf.device-course-cache-binding-update-challenge.v1",
         let challengeId=challenge["challengeId"] as? String,challengeId.range(of:"^[A-Za-z0-9_-]{24,120}$",options:.regularExpression) != nil,
         let nonceText=challenge["nonceBase64"] as? String,let nonce=Data(base64Encoded:nonceText),nonce.count==32,nonce.base64EncodedString()==nonceText,
@@ -1189,7 +1194,6 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         challenge["clientCertificateSHA256"] as? String==certificateHash,challenge["publicId"] as? String=="2XS4FGGP",
         challenge["fullCandidateReadbackRequired"] as? Bool==true,challenge["coursePayloadPersistence"] as? Bool==false,
         challenge["providerRequests"] as? Int==0 else{throw Failure.closed}
-  let candidate=try cache.replacementCandidate(stageId:stageId)
   func envelopeHash(_ value:SoulGolfDeviceCourseCache.Signed)throws->String{guard let bytes=Data(base64Encoded:value.payloadBase64) else{throw Failure.closed};return hash(bytes)}
   guard candidate.expectedBindingRevision==expectedRevision,candidate.memberScope==member,candidate.installationScope==installation,
         candidate.publicId=="2XS4FGGP",candidate.record.fetchedAt==fetchedAt,candidate.record.expiresAt==expiresAt,
@@ -1216,6 +1220,52 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   var privateKey:SecKey?;guard SecIdentityCopyPrivateKey(identity,&privateKey)==errSecSuccess,let privateKey,
         let keyAttributes=SecKeyCopyAttributes(privateKey) as? [String:Any],
         keyAttributes[kSecAttrTokenID as String] as? String==kSecAttrTokenIDSecureEnclave as String,
+        let signature=SecKeyCreateSignature(privateKey,.ecdsaSignatureMessageX962SHA256,proofBytes as CFData,nil) as Data?,
+        !signature.isEmpty,signature.count<=512 else{throw Failure.closed}
+  return ["challengeId":challengeId,"deviceProof":["algorithm":"ECDSA-SHA256","payloadBase64":proofBytes.base64EncodedString(),"signatureBase64":signature.base64EncodedString()]]
+ }
+ private func signCacheRegistrationChallenge(_ challenge:[String:Any],challengeBytes:Data,
+   candidate:SoulGolfDeviceCourseCache.ReplacementCandidate,member:String,installation:String,
+   certificateHash:String,identity:SecIdentity)throws->[String:Any]{
+  let challengeKeys=["schemaVersion","challengeId","nonceBase64","memberScope","installationScope","clientCertificateSHA256","publicId","expectedBindingRevision","idempotencyKeySHA256","entitlementRevision","providerRevision","sourcePermissionSHA256","sourceAcquisitionSHA256","normalizedSHA256","fetchedAt","expiresAt","providerUpdateSequence","issuedAt","challengeExpiresAt","fullCandidateReadbackRequired","coursePayloadPersistence","providerRequests"]
+  let now=Int64(Date().timeIntervalSince1970*1000)
+  func payloadHash(_ value:SoulGolfDeviceCourseCache.Signed)throws->String{guard let bytes=Data(base64Encoded:value.payloadBase64) else{throw Failure.closed};return hash(bytes)}
+  guard exactObject(challenge,keys:challengeKeys),challenge["schemaVersion"] as? String=="soulgolf.device-course-cache-binding-register-challenge.v1",
+        let challengeId=challenge["challengeId"] as? String,challengeId.range(of:"^[A-Za-z0-9_-]{24,120}$",options:.regularExpression) != nil,
+        let nonceText=challenge["nonceBase64"] as? String,let nonce=Data(base64Encoded:nonceText),nonce.count==32,nonce.base64EncodedString()==nonceText,
+        let revision=(challenge["expectedBindingRevision"] as? NSNumber)?.int64Value,revision==0,
+        let entitlementRevision=(challenge["entitlementRevision"] as? NSNumber)?.int64Value,entitlementRevision>=1,
+        let providerRevision=(challenge["providerRevision"] as? NSNumber)?.int64Value,providerRevision>=1,
+        let fetched=(challenge["fetchedAt"] as? NSNumber)?.int64Value,let expires=(challenge["expiresAt"] as? NSNumber)?.int64Value,
+        let sequence=(challenge["providerUpdateSequence"] as? NSNumber)?.int64Value,sequence>=0,
+        let issued=(challenge["issuedAt"] as? NSNumber)?.int64Value,let deadline=(challenge["challengeExpiresAt"] as? NSNumber)?.int64Value,
+        issued>=0,issued<=now,deadline>issued,deadline-issued<=120_000,now<deadline,
+        challenge["memberScope"] as? String==member,challenge["installationScope"] as? String==installation,
+        challenge["clientCertificateSHA256"] as? String==certificateHash,challenge["publicId"] as? String==candidate.publicId,
+        challenge["idempotencyKeySHA256"] as? String==hash(Data(candidate.idempotencyKey.utf8)),
+        try payloadHash(candidate.permission)==challenge["sourcePermissionSHA256"] as? String,
+        try payloadHash(candidate.acquisition)==challenge["sourceAcquisitionSHA256"] as? String,
+        challenge["normalizedSHA256"] as? String==candidate.record.normalizedSHA256,
+        fetched==candidate.record.fetchedAt,expires==candidate.record.expiresAt,sequence==candidate.record.providerUpdateSequence,
+        candidate.mode=="register",candidate.expectedBindingRevision==0,
+        challenge["fullCandidateReadbackRequired"] as? Bool==true,challenge["coursePayloadPersistence"] as? Bool==false,
+        challenge["providerRequests"] as? Int==0 else{throw Failure.closed}
+  let proof:[String:Any]=[
+   "schemaVersion":"soulgolf.device-course-cache-binding-register-proof.v1","canonicalization":"sorted-keys-utf8-v1",
+   "purpose":"soulgolf.device-course-cache-binding-register-challenge.v1","challengeId":challengeId,
+   "challengeNonceSHA256":hash(nonce),"challengePayloadSHA256":hash(challengeBytes),"memberScope":member,
+   "installationScope":installation,"clientCertificateSHA256":certificateHash,"publicId":candidate.publicId,
+   "expectedBindingRevision":0,"idempotencyKeySHA256":hash(Data(candidate.idempotencyKey.utf8)),
+   "sourcePermissionSHA256":try payloadHash(candidate.permission),"sourceAcquisitionSHA256":try payloadHash(candidate.acquisition),
+   "normalizedSHA256":candidate.record.normalizedSHA256,"fetchedAt":candidate.record.fetchedAt,"expiresAt":candidate.record.expiresAt,
+   "providerUpdateSequence":candidate.record.providerUpdateSequence,"entitlementRevision":entitlementRevision,
+   "providerRevision":providerRevision,"issuedAt":now,"proofExpiresAt":deadline,"fullCandidateReadback":true]
+  let proofKeys=["schemaVersion","canonicalization","purpose","challengeId","challengeNonceSHA256","challengePayloadSHA256","memberScope","installationScope","clientCertificateSHA256","publicId","expectedBindingRevision","idempotencyKeySHA256","sourcePermissionSHA256","sourceAcquisitionSHA256","normalizedSHA256","fetchedAt","expiresAt","providerUpdateSequence","entitlementRevision","providerRevision","issuedAt","proofExpiresAt","fullCandidateReadback"]
+  guard JSONSerialization.isValidJSONObject(proof),let proofBytes=try? JSONSerialization.data(withJSONObject:proof,options:[.sortedKeys]),proofBytes.count<=8192,
+        let parsed=try? JSONSerialization.jsonObject(with:proofBytes) as? [String:Any],exactObject(parsed,keys:proofKeys),
+        let encoded=try? JSONSerialization.data(withJSONObject:parsed,options:[.sortedKeys]),encoded==proofBytes else{throw Failure.closed}
+  var privateKey:SecKey?;guard SecIdentityCopyPrivateKey(identity,&privateKey)==errSecSuccess,let privateKey,
+        let attrs=SecKeyCopyAttributes(privateKey) as? [String:Any],attrs[kSecAttrTokenID as String] as? String==kSecAttrTokenIDSecureEnclave as String,
         let signature=SecKeyCreateSignature(privateKey,.ecdsaSignatureMessageX962SHA256,proofBytes as CFData,nil) as Data?,
         !signature.isEmpty,signature.count<=512 else{throw Failure.closed}
   return ["challengeId":challengeId,"deviceProof":["algorithm":"ECDSA-SHA256","payloadBase64":proofBytes.base64EncodedString(),"signatureBase64":signature.base64EncodedString()]]
@@ -1274,8 +1324,13 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         let normalized=normalizedJSON.data(using:.utf8),normalized.count<=16_777_216 else{throw Failure.closed}
   let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
   guard !pins.isEmpty else{throw Failure.closed}
-  return try cache.stageReplacement(permission:permission,access:access,signedAcquisition:acquisition,normalized:normalized,
-   pinnedSigners:pins,devicePublicKeyX963SHA256:deviceHash,clientCertificateSHA256:certHash)
+  let common=(permission,access,acquisition,normalized,pins,deviceHash,certHash)
+  if try cache.hasLocalCourseFile(publicId:"2XS4FGGP"){
+   return try cache.stageReplacement(permission:common.0,access:common.1,signedAcquisition:common.2,normalized:common.3,
+    pinnedSigners:common.4,devicePublicKeyX963SHA256:common.5,clientCertificateSHA256:common.6)
+  }
+  return try cache.stageInitialRegistration(permission:common.0,access:common.1,signedAcquisition:common.2,normalized:common.3,
+   pinnedSigners:common.4,devicePublicKeyX963SHA256:common.5,clientCertificateSHA256:common.6)
  }
  /// Preflights the CA-signed device-cache permission before course-detail dispatch.
  /// This request is metadata-only; the permission remains in memory and no provider request occurs.

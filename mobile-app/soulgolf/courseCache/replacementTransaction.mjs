@@ -1,6 +1,7 @@
 const PROJECT = 'rhkaerduobytsmezllpe';
 const COURSE = '2XS4FGGP';
 const SCHEMA = 'soulgolf.device-course-cache-binding-update.v1';
+const REGISTER_SCHEMA = 'soulgolf.device-course-cache-binding-register.v1';
 const FUNCTION = `https://${PROJECT}.supabase.co/functions/v1/soulgolf-course-cache-access`;
 const HASH = /^[a-f0-9]{64}$/;
 const INSTALL = /^[-A-Za-z0-9_]{1,150}$/;
@@ -34,6 +35,67 @@ function validCommit(value, candidate) {
     value.normalizedSHA256 === candidate.normalizedSHA256 && value.fetchedAt === candidate.fetchedAt &&
     value.expiresAt === candidate.expiresAt && value.providerUpdateSequence === candidate.providerUpdateSequence &&
     value.providerRequests === 0 && value.coursePayloadReturned === false;
+}
+
+function validRegistrationCommit(value, candidate) {
+  const keys = ['schemaVersion', 'result', 'bindingRevision', 'sourcePermissionSHA256', 'sourceAcquisitionSHA256',
+    'normalizedSHA256', 'fetchedAt', 'expiresAt', 'providerUpdateSequence', 'providerRequests', 'coursePayloadReturned'];
+  return exact(value, keys) && value.schemaVersion === 'soulgolf.device-course-cache-binding-register.commit-response.v1' &&
+    value.result === 'registered' && value.bindingRevision === 1 && HASH.test(value.sourcePermissionSHA256) &&
+    HASH.test(value.sourceAcquisitionSHA256) && value.normalizedSHA256 === candidate.normalizedSHA256 &&
+    value.fetchedAt === candidate.fetchedAt && value.expiresAt === candidate.expiresAt &&
+    value.providerUpdateSequence === candidate.providerUpdateSequence && value.providerRequests === 0 &&
+    value.coursePayloadReturned === false;
+}
+
+function stageIsValid(staged) {
+  const registration = staged?.transactionMode === 'register';
+  return ['register', 'replace'].includes(staged?.transactionMode) &&
+    UUID.test(staged.stageId ?? '') && INSTALL.test(staged.installationScope ?? '') &&
+    Number.isSafeInteger(staged.expectedBindingRevision) &&
+    (registration ? staged.expectedBindingRevision === 0 : staged.expectedBindingRevision >= 1) &&
+    typeof staged.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{22,128}$/.test(staged.idempotencyKey) &&
+    validCandidate(staged.candidateReadback) && validSigned(staged.signedPermission) &&
+    validSigned(staged.signedAcquisition) && validSigned(staged.signedAccess);
+}
+
+function challengeRequest(staged) {
+  if (staged.transactionMode === 'register') return {
+    action: 'binding-register-challenge', schemaVersion: REGISTER_SCHEMA,
+    installationScope: staged.installationScope, publicId: COURSE, idempotencyKey: staged.idempotencyKey,
+    signedPermission: staged.signedPermission, signedAcquisition: staged.signedAcquisition,
+    candidateReadback: staged.candidateReadback,
+  };
+  return {
+    action: 'binding-update-challenge', schemaVersion: SCHEMA,
+    installationScope: staged.installationScope, publicId: COURSE,
+    expectedBindingRevision: staged.expectedBindingRevision, idempotencyKey: staged.idempotencyKey,
+    signedPermission: staged.signedPermission, signedAcquisition: staged.signedAcquisition,
+    signedAccess: staged.signedAccess, candidateReadback: staged.candidateReadback,
+  };
+}
+
+function commitRequest(staged, challengeId, deviceProof) {
+  if (staged.transactionMode === 'register') return {
+    action: 'binding-register-commit', schemaVersion: REGISTER_SCHEMA,
+    installationScope: staged.installationScope, publicId: COURSE, challengeId,
+    signedPermission: staged.signedPermission, signedAcquisition: staged.signedAcquisition, deviceProof,
+  };
+  return {
+    action: 'binding-update-commit', schemaVersion: SCHEMA,
+    installationScope: staged.installationScope, publicId: COURSE, challengeId,
+    signedPermission: staged.signedPermission, signedAcquisition: staged.signedAcquisition,
+    signedAccess: staged.signedAccess, deviceProof,
+  };
+}
+
+function challengeResponseValid(response, mode) {
+  const registration = mode === 'register';
+  return exact(response, ['schemaVersion', 'signedChallenge', 'providerRequests']) &&
+    response.schemaVersion === (registration
+      ? 'soulgolf.device-course-cache-binding-register.challenge-response.v1'
+      : 'soulgolf.device-course-cache-binding-update.challenge-response.v1') &&
+    response.providerRequests === 0 && validSigned(response.signedChallenge);
 }
 
 /**
@@ -97,25 +159,10 @@ export function createCacheReplacementTransaction({
           memberId: ownerMemberId, publicId: COURSE, signedPermission, signedAcquisition,
           signedAccess, normalizedJSON,
         });
-        if (!staged || staged.status !== 'candidate-readback-verified' || !UUID.test(staged.stageId ?? '') || !INSTALL.test(staged.installationScope ?? '') ||
-            !Number.isSafeInteger(staged.expectedBindingRevision) || staged.expectedBindingRevision < 1 ||
-            typeof staged.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{22,128}$/.test(staged.idempotencyKey) ||
-            !validCandidate(staged.candidateReadback) || !validSigned(staged.signedPermission) ||
-            !validSigned(staged.signedAcquisition) || !validSigned(staged.signedAccess)) throw Error('CANDIDATE_STAGE_INVALID');
+        if (!staged || staged.status !== 'candidate-readback-verified' || !stageIsValid(staged)) throw Error('CANDIDATE_STAGE_INVALID');
         if (now() < startedAt || now() >= staged.candidateReadback.expiresAt) throw Error('CANDIDATE_EXPIRED');
-        const common = { schemaVersion: SCHEMA, installationScope: staged.installationScope, publicId: COURSE };
-        const challenge = await post(accessToken, {
-          action: 'binding-update-challenge', ...common,
-          expectedBindingRevision: staged.expectedBindingRevision,
-          idempotencyKey: staged.idempotencyKey,
-          signedPermission: staged.signedPermission,
-          signedAcquisition: staged.signedAcquisition,
-          signedAccess: staged.signedAccess,
-          candidateReadback: staged.candidateReadback,
-        });
-        if (!exact(challenge, ['schemaVersion', 'signedChallenge', 'providerRequests']) ||
-            challenge.schemaVersion !== 'soulgolf.device-course-cache-binding-update.challenge-response.v1' ||
-            challenge.providerRequests !== 0 || !validSigned(challenge.signedChallenge)) throw Error('CHALLENGE_RESPONSE_INVALID');
+        const challenge = await post(accessToken, challengeRequest(staged));
+        if (!challengeResponseValid(challenge, staged.transactionMode)) throw Error('CHALLENGE_RESPONSE_INVALID');
         const signedProof = await native.deviceCacheReplacementSignProof({
           developmentProjectRef: PROJECT, memberId: ownerMemberId, stageId: staged.stageId, signedChallenge: challenge.signedChallenge,
         });
@@ -125,15 +172,11 @@ export function createCacheReplacementTransaction({
           stageId: staged.stageId, challengeId: signedProof.challengeId, signedChallenge: challenge.signedChallenge, deviceProof: signedProof.deviceProof });
         await native.deviceCacheReplacementMarkCommitAttempted({ developmentProjectRef: PROJECT, memberId: ownerMemberId, stageId: staged.stageId });
         commitAttempted = true;
-        const result = await post(accessToken, {
-          action: 'binding-update-commit', ...common,
-          challengeId: signedProof.challengeId,
-          signedPermission: staged.signedPermission,
-          signedAcquisition: staged.signedAcquisition,
-          signedAccess: staged.signedAccess,
-          deviceProof: signedProof.deviceProof,
-        });
-        if (!validCommit(result, staged.candidateReadback) || result.bindingRevision !== staged.expectedBindingRevision + 1) throw Error('COMMIT_RESPONSE_INVALID');
+        const result = await post(accessToken, commitRequest(staged, signedProof.challengeId, signedProof.deviceProof));
+        const commitValid = staged.transactionMode === 'register'
+          ? validRegistrationCommit(result, staged.candidateReadback)
+          : validCommit(result, staged.candidateReadback) && result.bindingRevision === staged.expectedBindingRevision + 1;
+        if (!commitValid) throw Error('COMMIT_RESPONSE_INVALID');
         // The signed V2 readback must agree with the CAS receipt before the staged
         // ciphertext replaces the old cache. No server rollback is attempted.
         const readback = await native.deviceCacheReplacementV2Readback({
@@ -167,25 +210,12 @@ export function createCacheReplacementTransaction({
       const pending = await native.deviceCacheReplacementPending({ developmentProjectRef: PROJECT, memberId: ownerMemberId });
       if (pending == null) return { status: 'no-pending-replacement' };
       const staged = pending;
-      if (!UUID.test(staged.stageId ?? '') || !INSTALL.test(staged.installationScope ?? '') ||
-          !Number.isSafeInteger(staged.expectedBindingRevision) || staged.expectedBindingRevision < 1 ||
-          typeof staged.idempotencyKey !== 'string' || !/^[A-Za-z0-9_-]{22,128}$/.test(staged.idempotencyKey) ||
-          !validCandidate(staged.candidateReadback) || !validSigned(staged.signedPermission) ||
-          !validSigned(staged.signedAcquisition) || !validSigned(staged.signedAccess) ||
-          !['staged', 'proof-ready', 'commit-uncertain'].includes(staged.phase)) throw Error('RECOVERY_JOURNAL_INVALID');
+      if (!stageIsValid(staged) || !['staged', 'proof-ready', 'commit-uncertain'].includes(staged.phase)) throw Error('RECOVERY_JOURNAL_INVALID');
       let challengeId = staged.challengeId;
       let deviceProof = staged.deviceProof;
       if (!challengeId || !validSigned(deviceProof)) {
-        const challenge = await post(accessToken, {
-          action: 'binding-update-challenge', schemaVersion: SCHEMA,
-          installationScope: staged.installationScope, publicId: COURSE,
-          expectedBindingRevision: staged.expectedBindingRevision, idempotencyKey: staged.idempotencyKey,
-          signedPermission: staged.signedPermission, signedAcquisition: staged.signedAcquisition,
-          signedAccess: staged.signedAccess, candidateReadback: staged.candidateReadback,
-        });
-        if (!exact(challenge, ['schemaVersion', 'signedChallenge', 'providerRequests']) ||
-            challenge.schemaVersion !== 'soulgolf.device-course-cache-binding-update.challenge-response.v1' ||
-            challenge.providerRequests !== 0 || !validSigned(challenge.signedChallenge)) throw Error('RECOVERY_CHALLENGE_INVALID');
+        const challenge = await post(accessToken, challengeRequest(staged));
+        if (!challengeResponseValid(challenge, staged.transactionMode)) throw Error('RECOVERY_CHALLENGE_INVALID');
         const signedProof = await native.deviceCacheReplacementSignProof({
           developmentProjectRef: PROJECT, memberId: ownerMemberId, stageId: staged.stageId, signedChallenge: challenge.signedChallenge,
         });
@@ -200,13 +230,11 @@ export function createCacheReplacementTransaction({
         await native.deviceCacheReplacementMarkCommitAttempted({ developmentProjectRef: PROJECT, memberId: ownerMemberId, stageId: staged.stageId });
       }
       try {
-        const result = await post(accessToken, {
-          action: 'binding-update-commit', schemaVersion: SCHEMA,
-          installationScope: staged.installationScope, publicId: COURSE, challengeId,
-          signedPermission: staged.signedPermission, signedAcquisition: staged.signedAcquisition,
-          signedAccess: staged.signedAccess, deviceProof,
-        });
-        if (!validCommit(result, staged.candidateReadback) || result.bindingRevision !== staged.expectedBindingRevision + 1) throw Error('RECOVERY_COMMIT_UNCONFIRMED');
+        const result = await post(accessToken, commitRequest(staged, challengeId, deviceProof));
+        const commitValid = staged.transactionMode === 'register'
+          ? validRegistrationCommit(result, staged.candidateReadback)
+          : validCommit(result, staged.candidateReadback) && result.bindingRevision === staged.expectedBindingRevision + 1;
+        if (!commitValid) throw Error('RECOVERY_COMMIT_UNCONFIRMED');
         const readback = await native.deviceCacheReplacementV2Readback({
           memberId: ownerMemberId, developmentProjectRef: PROJECT, accessToken, publishableKey,
           stageId: staged.stageId, publicId: COURSE, expectedBindingRevision: result.bindingRevision,

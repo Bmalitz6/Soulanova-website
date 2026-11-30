@@ -76,7 +76,7 @@ test('synthetic owner acquisition normalizes all 18 tee associations and complet
  const native={deviceCourseCacheVersion:'soulgolf.device-course-cache.v1',deviceCacheOpen:async()=>({status:'miss'}),deviceCacheCommit:async()=>{},deviceCacheSelect:async()=>{},deviceCacheClear:async()=>{},
   async completeCourseReceive(){return{body:JSON.stringify(f.body),policy:{publicId:'2XS4FGGP'},deviceCacheAcquisition:signed};},
   async deviceCacheReplacementAuthority(config){calls.push(['authority',config]);return{signedPermission:signed,signedAccess:signed};},
-  async deviceCacheReplacementStage(input){const rows=JSON.parse(input.normalizedJSON);assert.equal(rows.holes.length,18);for(const card of rows.teeCards){assert.equal(card.holes.length,18);assert.deepEqual(card.holes.map(row=>row.canonicalHoleNumber),Array.from({length:18},(_,i)=>i+1));assert.deepEqual(card.holes.map(row=>row.holeId),f.body.holes.map(row=>row.holeId));}state.staged=rows;calls.push(['stage',rows]);return{status:'candidate-readback-verified',stageId:'11111111-2222-4333-8444-555555555555',installationScope:'synthetic-install',expectedBindingRevision:4,idempotencyKey:'AAAAAAAAAAAAAAAAAAAAAA',candidateReadback:candidate,signedPermission:signed,signedAccess:signed,signedAcquisition:signed};},
+  async deviceCacheReplacementStage(input){const rows=JSON.parse(input.normalizedJSON);assert.equal(rows.holes.length,18);for(const card of rows.teeCards){assert.equal(card.holes.length,18);assert.deepEqual(card.holes.map(row=>row.canonicalHoleNumber),Array.from({length:18},(_,i)=>i+1));assert.deepEqual(card.holes.map(row=>row.holeId),f.body.holes.map(row=>row.holeId));}state.staged=rows;calls.push(['stage',rows]);return{status:'candidate-readback-verified',transactionMode:'replace',stageId:'11111111-2222-4333-8444-555555555555',installationScope:'synthetic-install',expectedBindingRevision:4,idempotencyKey:'AAAAAAAAAAAAAAAAAAAAAA',candidateReadback:candidate,signedPermission:signed,signedAccess:signed,signedAcquisition:signed};},
   async deviceCacheReplacementSignProof(){calls.push(['secure-proof']);return{challengeId:'challenge_abcdefghijklmnopqrstuvwxyz',deviceProof:signed};},
   async deviceCacheReplacementRecordProof(){calls.push(['journal-proof']);},async deviceCacheReplacementMarkCommitAttempted(){calls.push(['journal-commit']);},
   async deviceCacheReplacementV2Readback(){calls.push(['signed-v2-readback']);return{status:'verified',bindingRevision:5,normalizedSHA256:candidate.normalizedSHA256,sourcePermissionSHA256:'b'.repeat(64),sourceAcquisitionSHA256:'c'.repeat(64),providerUpdateSequence:2};},
@@ -85,6 +85,36 @@ test('synthetic owner acquisition normalizes all 18 tee associations and complet
  const replacement=createCacheReplacementTransaction({native,host,fetchImpl,enabled:true,environment:'development-owner-field-test',projectRef:'rhkaerduobytsmezllpe',ownerMemberId:'SYNTHETIC-MEMBER',publishableKey:'sb_publishable_synthetic',now:()=>f.time});
  const wrapped=f.s.load('soulgolf/courseCache/gateway.ts').withDeviceCacheReceive(native,host,{requirePersistence:true,replacement:input=>replacement.replace(input)});
  const received=await wrapped.completeCourseReceive({synthetic:true});assert.equal(received.deviceCacheAcquisition,signed);assert.equal(state.activated,true);assert.equal(state.active.teeCards.length,2);assert.equal(state.providerCalls,0);assert.deepEqual(calls.filter(([name])=>name==='cas').map(([,body])=>body.action),['binding-update-challenge','binding-update-commit']);assert.ok(calls.find(([name])=>name==='cas')[1].candidateReadback);assert.equal(calls.some(([name])=>name==='discard'),false);
+});
+
+test('first-time member course acquisition selects create-only binding registration when no cache exists',async()=>{
+ const f=fixture(),calls=[],state={active:null,staged:null,providerCalls:0,activated:false};
+ const signed={algorithm:'ECDSA-SHA256',payloadBase64:'c3ludGhldGlj',signatureBase64:'c2lnbmF0dXJl'},candidate={schemaVersion:'soulgolf.course-device-cache-record.v1',fetchedAt:f.time-500,expiresAt:f.time-500+31536000000,providerUpdateSequence:0,normalizedSHA256:'d'.repeat(64)};
+ const host={...f.host,publishableKey:'sb_publishable_synthetic'};
+ const native={deviceCourseCacheVersion:'soulgolf.device-course-cache.v1',deviceCacheOpen:async()=>({status:'miss'}),deviceCacheCommit:async()=>{},deviceCacheSelect:async()=>{},deviceCacheClear:async()=>{},
+  async completeCourseReceive(){return{body:JSON.stringify(f.body),policy:{publicId:'2XS4FGGP'},deviceCacheAcquisition:signed};},
+  async deviceCacheReplacementAuthority(){calls.push(['authority']);return{signedPermission:signed,signedAccess:signed};},
+  async deviceCacheReplacementStage(input){const rows=JSON.parse(input.normalizedJSON);assert.equal(rows.holes.length,18);for(const card of rows.teeCards)assert.equal(card.holes.length,18);state.staged=rows;return{status:'candidate-readback-verified',transactionMode:'register',stageId:'11111111-2222-4333-8444-555555555556',installationScope:'new-member-install',expectedBindingRevision:0,idempotencyKey:'BBBBBBBBBBBBBBBBBBBBBB',candidateReadback:candidate,signedPermission:signed,signedAccess:signed,signedAcquisition:signed};},
+  async deviceCacheReplacementSignProof(){return{challengeId:'challenge_abcdefghijklmnopqrstuvwxyz',deviceProof:signed};},
+  async deviceCacheReplacementRecordProof(){},async deviceCacheReplacementMarkCommitAttempted(){},
+  async deviceCacheReplacementV2Readback(){return{status:'verified',bindingRevision:1,normalizedSHA256:candidate.normalizedSHA256,sourcePermissionSHA256:'e'.repeat(64),sourceAcquisitionSHA256:'f'.repeat(64),providerUpdateSequence:0};},
+  async deviceCacheReplacementActivate(){state.active=state.staged;state.activated=true;return true;},async deviceCacheReplacementDiscard(){state.staged=null;}};
+ const fetchImpl=async(url,request)=>{
+  assert.equal(url,'https://rhkaerduobytsmezllpe.supabase.co/functions/v1/soulgolf-course-cache-access');
+  const body=JSON.parse(request.body);calls.push(['cas',body]);
+  assert.equal(body.signedAccess,undefined);assert.equal(body.courseRows,undefined);assert.equal(body.normalizedJSON,undefined);
+  const response=body.action==='binding-register-challenge'
+   ? {schemaVersion:'soulgolf.device-course-cache-binding-register.challenge-response.v1',signedChallenge:signed,providerRequests:0}
+   : {schemaVersion:'soulgolf.device-course-cache-binding-register.commit-response.v1',result:'registered',bindingRevision:1,
+      sourcePermissionSHA256:'e'.repeat(64),sourceAcquisitionSHA256:'f'.repeat(64),normalizedSHA256:candidate.normalizedSHA256,
+      fetchedAt:candidate.fetchedAt,expiresAt:candidate.expiresAt,providerUpdateSequence:0,providerRequests:0,coursePayloadReturned:false};
+  return {status:200,headers:{get:()=> 'private, no-store, max-age=0'},json:async()=>response};
+ };
+ const transaction=createCacheReplacementTransaction({native,host,fetchImpl,enabled:true,environment:'development-owner-field-test',projectRef:'rhkaerduobytsmezllpe',ownerMemberId:'SYNTHETIC-MEMBER',publishableKey:'sb_publishable_synthetic',now:()=>f.time});
+ const wrapped=f.s.load('soulgolf/courseCache/gateway.ts').withDeviceCacheReceive(native,host,{requirePersistence:true,replacement:input=>transaction.replace(input)});
+ const received=await wrapped.completeCourseReceive({synthetic:true});assert.equal(received.deviceCacheAcquisition,signed);assert.equal(state.activated,true);assert.equal(state.active.teeCards.length,2);assert.equal(state.providerCalls,0);
+ assert.deepEqual(calls.filter(([name])=>name==='cas').map(([,body])=>body.action),['binding-register-challenge','binding-register-commit']);
+ assert.equal(calls.find(([name])=>name==='cas')[1].expectedBindingRevision,undefined);assert.equal(calls.find(([name])=>name==='cas')[1].candidateReadback.normalizedSHA256,candidate.normalizedSHA256);
 });
 
 test('synthetic acquisition failure preserves prior active cache and never claims durable success',async()=>{

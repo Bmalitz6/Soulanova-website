@@ -150,6 +150,52 @@ try check(try cloudCache.activateReplacement(stageId:stagedForActivation["stageI
  pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"ACTIVATE_AFTER_SIGNED_READBACK")
 let activated=try cloudCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
 try check(activated?.record.normalizedSHA256==sha(replacementNormalized) && activated?.record.providerUpdateSequence==1,"ACTIVATED_CACHE_REOPEN")
+// First-time member acquisition starts with no encrypted cache file and no V2 binding.
+// It uses the distinct create-only registration mode and activates only after signed V2 readback.
+let registrationService=service+".first-registration"
+defer { SecItemDelete([kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:registrationService] as CFDictionary) }
+now=1800000000000
+let registrationCache=try SoulGolfDeviceCourseCache(ca:ca,member:member,installation:device,directory:root.appendingPathComponent("first-registration-"+UUID().uuidString),keychainService:registrationService,now:{now})
+try check(try !registrationCache.hasLocalCourseFile(publicId:"2XS4FGGP"),"FIRST_REGISTRATION_STARTS_WITHOUT_CACHE")
+var registrationPermission=permit;registrationPermission["publicId"]="2XS4FGGP"
+registrationPermission["issuedAt"]=now-1000;registrationPermission["requestNotBefore"]=now-1000;registrationPermission["requestNotAfter"]=now+6000
+let registrationSignedPermission=try sign(registrationPermission),registrationNormalized=stonyNormalized(),registrationFetched=now-100
+var registrationReceipt=receipt;registrationReceipt["publicId"]="2XS4FGGP";registrationReceipt["fetchedAt"]=registrationFetched
+registrationReceipt["expiresAt"]=registrationFetched+SoulGolfDeviceCourseCache.year;registrationReceipt["providerUpdateSequence"]=0
+registrationReceipt["issuedAt"]=now-50;registrationReceipt["normalizedSHA256"]=sha(registrationNormalized)
+registrationReceipt["normalizedPayloadBytes"]=registrationNormalized.count;registrationReceipt["permissionSHA256"]=sha(Data(base64Encoded:registrationSignedPermission.payloadBase64)!)
+let registrationAcquisition=try sign(registrationReceipt)
+var registrationAccess=access;registrationAccess["publicId"]="2XS4FGGP";registrationAccess["sequence"]=0
+registrationAccess["providerUpdateSequence"]=0;registrationAccess["checkedAt"]=now-10;registrationAccess["validUntil"]=now+5000
+let registrationSignedAccess=try sign(registrationAccess)
+let registrationStage=try registrationCache.stageInitialRegistration(permission:registrationSignedPermission,access:registrationSignedAccess,
+ signedAcquisition:registrationAcquisition,normalized:registrationNormalized,pinnedSigners:[pinnedCloud],
+ devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(registrationStage["transactionMode"] as? String=="register" && registrationStage["expectedBindingRevision"] as? Int64==0,"FIRST_REGISTRATION_CREATE_ONLY_STAGE")
+try check(try !registrationCache.hasLocalCourseFile(publicId:"2XS4FGGP"),"FIRST_REGISTRATION_STAGE_PRESERVES_EMPTY_ACTIVE_CACHE")
+let registrationStageId=registrationStage["stageId"] as! String
+let registrationPermissionHash=sha(Data(base64Encoded:registrationSignedPermission.payloadBase64)!)
+let registrationAcquisitionHash=sha(Data(base64Encoded:registrationAcquisition.payloadBase64)!)
+let registrationDecision=try signCloud(cloudPayload(registrationPermissionHash,sha(registrationNormalized),registrationFetched,
+ registrationFetched+SoulGolfDeviceCourseCache.year,["bindingRevision":1,"sourceAcquisitionSHA256":registrationAcquisitionHash,"providerUpdateSequence":0]))
+let registrationReadback=try registrationCache.verifyReplacementReadback(stageId:registrationStageId,signedDecision:registrationDecision,
+ pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(registrationReadback["bindingRevision"] as? Int64==1,"FIRST_REGISTRATION_SIGNED_V2_REVISION_ONE_READBACK")
+try check(try registrationCache.activateReplacement(stageId:registrationStageId,signedDecision:registrationDecision,
+ pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h),"FIRST_REGISTRATION_ACTIVATES_AFTER_READBACK")
+try check(try registrationCache.hasLocalCourseFile(publicId:"2XS4FGGP"),"FIRST_REGISTRATION_ACTIVE_ENCRYPTED_CACHE_EXISTS")
+try registrationCache.selectCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h,selection:stonySelection)
+let registrationActivated=try registrationCache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:[pinnedCloud],devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)
+try check(registrationActivated?.record.normalizedSHA256==sha(registrationNormalized) && registrationActivated?.normalized==registrationNormalized,"FIRST_REGISTRATION_RESTORES_MATCHING_CANDIDATE")
+try rejects{_ = try registrationCache.stageInitialRegistration(permission:registrationSignedPermission,access:registrationSignedAccess,
+ signedAcquisition:registrationAcquisition,normalized:registrationNormalized,pinnedSigners:[pinnedCloud],
+ devicePublicKeyX963SHA256:h,clientCertificateSHA256:h)}
+let firstRegistrationSnapshot:SoulGolfDirectCacheWatchV3.Snapshot
+do { firstRegistrationSnapshot=try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:registrationCache,pinnedSigners:[pinnedCloud],
+ memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now) }
+catch { throw error }
+try check((firstRegistrationSnapshot.courseData["holes"] as? [[String:Any]])?.count==18,"FIRST_REGISTRATION_VALIDATES_ALL_18_HOLES")
+now=stonyFetched+1000
 for state in ["watch-disconnected","watch-unreachable","watch-powered-off"] {
  let local=try SoulGolfLocalCourseSnapshotValidator.restoreAndValidate(cache:cloudCache,pinnedSigners:[pinnedCloud],memberScope:member,installationScope:device,phonePublicKeySHA256:h,clientCertificateSHA256:h,courseId:"3182",teeId:"497961",now:now)
  try check((local.courseData["holes"] as? [[String:Any]])?.count==18,"LOCAL_VALIDATION_INDEPENDENT_OF_\(state.uppercased())")

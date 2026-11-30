@@ -63,12 +63,28 @@ final class SoulGolfDeviceCourseCache {
  }
  struct ReplacementCandidate: Codable {
   let schemaVersion: String
+  /// `register` is the create-only first binding; `replace` requires an active V2 binding.
+  let mode: String
   let stageId, publicId, memberScope, installationScope: String
   let expectedBindingRevision: Int64
   let idempotencyKey: String
   let permission, access, acquisition: Signed
   let record: Record
   let normalized: Data
+  private enum CodingKeys:String,CodingKey {case schemaVersion,mode,stageId,publicId,memberScope,installationScope,expectedBindingRevision,idempotencyKey,permission,access,acquisition,record,normalized}
+  init(schemaVersion:String,mode:String,stageId:String,publicId:String,memberScope:String,installationScope:String,
+       expectedBindingRevision:Int64,idempotencyKey:String,permission:Signed,access:Signed,acquisition:Signed,record:Record,normalized:Data){
+   self.schemaVersion=schemaVersion;self.mode=mode;self.stageId=stageId;self.publicId=publicId;self.memberScope=memberScope;self.installationScope=installationScope
+   self.expectedBindingRevision=expectedBindingRevision;self.idempotencyKey=idempotencyKey;self.permission=permission;self.access=access;self.acquisition=acquisition;self.record=record;self.normalized=normalized
+  }
+  init(from decoder:Decoder)throws{
+   let c=try decoder.container(keyedBy:CodingKeys.self)
+   schemaVersion=try c.decode(String.self,forKey:.schemaVersion);mode=try c.decodeIfPresent(String.self,forKey:.mode) ?? "replace"
+   stageId=try c.decode(String.self,forKey:.stageId);publicId=try c.decode(String.self,forKey:.publicId);memberScope=try c.decode(String.self,forKey:.memberScope)
+   installationScope=try c.decode(String.self,forKey:.installationScope);expectedBindingRevision=try c.decode(Int64.self,forKey:.expectedBindingRevision)
+   idempotencyKey=try c.decode(String.self,forKey:.idempotencyKey);permission=try c.decode(Signed.self,forKey:.permission);access=try c.decode(Signed.self,forKey:.access)
+   acquisition=try c.decode(Signed.self,forKey:.acquisition);record=try c.decode(Record.self,forKey:.record);normalized=try c.decode(Data.self,forKey:.normalized)
+  }
  }
  struct ReplacementJournal: Codable {
   let schemaVersion: String
@@ -174,6 +190,10 @@ final class SoulGolfDeviceCourseCache {
   return Self.hash(Data([member, installation, publicId].joined(separator: "\n").utf8))
  }
  private func url(_ id: String) throws -> URL { directory.appendingPathComponent(try name(id)).appendingPathExtension("sealed") }
+ func hasLocalCourseFile(publicId:String)throws->Bool{
+  mutex.lock();defer{mutex.unlock()};guard !locked else{throw Failure.closed}
+  return FileManager.default.fileExists(atPath:try url(publicId).path)
+ }
  private func replacementURL(_ stageId:String)throws->URL{
   guard UUID(uuidString:stageId) != nil else{throw Failure.closed}
   return directory.appendingPathComponent("replacement-"+Self.hash(Data(stageId.utf8))).appendingPathExtension("candidate")
@@ -417,15 +437,39 @@ final class SoulGolfDeviceCourseCache {
  func stageReplacement(permission signedPermission:Signed, access signedAccess:Signed,
                        signedAcquisition:Signed, normalized:Data, pinnedSigners:[CloudSignerPin],
                        devicePublicKeyX963SHA256:String, clientCertificateSHA256:String)throws->[String:Any]{
+  try stageCandidate(mode:"replace",permission:signedPermission,access:signedAccess,signedAcquisition:signedAcquisition,normalized:normalized,
+   pinnedSigners:pinnedSigners,devicePublicKeyX963SHA256:devicePublicKeyX963SHA256,clientCertificateSHA256:clientCertificateSHA256)
+ }
+ /// First acquisition stages only when there is no local encrypted course file.
+ /// The server's create-only CAS independently rejects any pre-existing binding.
+ func stageInitialRegistration(permission signedPermission:Signed, access signedAccess:Signed,
+                               signedAcquisition:Signed, normalized:Data, pinnedSigners:[CloudSignerPin],
+                               devicePublicKeyX963SHA256:String, clientCertificateSHA256:String)throws->[String:Any]{
+  try stageCandidate(mode:"register",permission:signedPermission,access:signedAccess,signedAcquisition:signedAcquisition,normalized:normalized,
+   pinnedSigners:pinnedSigners,devicePublicKeyX963SHA256:devicePublicKeyX963SHA256,clientCertificateSHA256:clientCertificateSHA256)
+ }
+ private func stageCandidate(mode:String,permission signedPermission:Signed,access signedAccess:Signed,
+                       signedAcquisition:Signed,normalized:Data,pinnedSigners:[CloudSignerPin],
+                       devicePublicKeyX963SHA256:String,clientCertificateSHA256:String)throws->[String:Any]{
   mutex.lock();defer{mutex.unlock()}
   let publicId="2XS4FGGP",now=currentTime()
-  guard !locked,normalized.count>0,normalized.count<=16_777_216,
-        let current=try restoreCloud(publicId:publicId,pinnedSigners:pinnedSigners,
-         devicePublicKeyX963SHA256:devicePublicKeyX963SHA256,clientCertificateSHA256:clientCertificateSHA256),
-        let currentDecision=current.signedAccessDecision,
-        let (_,decision)=try? verifyCloudPayload(currentDecision,pins:pinnedSigners),
-        let revision=decision.bindingRevision,revision>=1,
-        decision.sourceAcquisitionSHA256==Self.hash(Data(base64Encoded:current.signedAcquisition.payloadBase64)! ) else{throw Failure.closed}
+  guard !locked,normalized.count>0,normalized.count<=16_777_216,mode=="register" || mode=="replace" else{throw Failure.closed}
+  let revision:Int64,currentSequence:Int64?
+  if mode=="replace"{
+   guard let current=try restoreCloud(publicId:publicId,pinnedSigners:pinnedSigners,
+          devicePublicKeyX963SHA256:devicePublicKeyX963SHA256,clientCertificateSHA256:clientCertificateSHA256),
+         let currentDecision=current.signedAccessDecision,
+         let (_,decision)=try? verifyCloudPayload(currentDecision,pins:pinnedSigners),
+         let value=decision.bindingRevision,value>=1,
+         decision.sourceAcquisitionSHA256==Self.hash(Data(base64Encoded:current.signedAcquisition.payloadBase64)!) else{throw Failure.closed}
+   revision=value;currentSequence=current.record.providerUpdateSequence
+  }else{
+   // A damaged/expired existing file fails in cloudStored instead of being
+   // mistaken for a first acquisition. A server-side create-only CAS is still
+   // authoritative and rejects an existing remote row.
+   guard try cloudStored(publicId)==nil else{throw Failure.closed}
+   revision=0;currentSequence=nil
+  }
   let p=try permission(signedPermission),a=try acquisition(signedAcquisition,permission:p,signedPermission:signedPermission,normalized:normalized)
   let access=try verify(signedAccess,Access.self)
   var stateValue=try state(publicId)
@@ -436,7 +480,7 @@ final class SoulGolfDeviceCourseCache {
         access.providerUpdateSequence==a.providerUpdateSequence,
         access.checkedAt>=0,access.checkedAt<=now,access.validUntil>now,
         access.subscriptionActive,access.accountActive,access.memberActive,
-        a.providerUpdateSequence>current.record.providerUpdateSequence,
+        (mode=="register" ? a.providerUpdateSequence>=stateValue.minimumUpdateSequence : a.providerUpdateSequence>(currentSequence ?? Int64.max)),
         now>=a.issuedAt,now<p.requestNotAfter,a.expiresAt==a.fetchedAt+Self.year else{throw Failure.closed}
   let record=Record(schemaVersion:"soulgolf.course-device-cache-record.v1",publicId:publicId,memberScope:member,
    installationScope:installation,acquisitionPolicySHA256:p.acquisitionPolicySHA256,
@@ -445,7 +489,7 @@ final class SoulGolfDeviceCourseCache {
   guard try readReplacementJournal()==nil else{throw Failure.closed}
   let stageId=UUID().uuidString.lowercased(),random=try Self.randomBytes(count:32),idempotency=random.base64EncodedString()
    .replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")
-  let candidate=ReplacementCandidate(schemaVersion:"soulgolf.course-device-cache-replacement-candidate.v1",stageId:stageId,
+  let candidate=ReplacementCandidate(schemaVersion:"soulgolf.course-device-cache-replacement-candidate.v1",mode:mode,stageId:stageId,
    publicId:publicId,memberScope:member,installationScope:installation,expectedBindingRevision:revision,
    idempotencyKey:idempotency,permission:signedPermission,access:signedAccess,acquisition:signedAcquisition,
    record:record,normalized:normalized)
@@ -460,14 +504,14 @@ final class SoulGolfDeviceCourseCache {
   try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:file.path)
   var resources=URLResourceValues();resources.isExcludedFromBackup=true;try file.setResourceValues(resources)
   let verified=try stagedReplacement(stageId)
-  guard verified.record.normalizedSHA256==a.normalizedSHA256,
+  guard verified.mode==mode,verified.record.normalizedSHA256==a.normalizedSHA256,
         verified.normalized==normalized,verified.expectedBindingRevision==revision else{throw Failure.storage}
   let readback=CandidateReadback(schemaVersion:"soulgolf.course-device-cache-record.v1",fetchedAt:a.fetchedAt,
    expiresAt:a.expiresAt,providerUpdateSequence:a.providerUpdateSequence,normalizedSHA256:a.normalizedSHA256)
   stateValue=try state(publicId) // prove staging did not advance the active monotonic state
   _=stateValue
   try writeReplacementJournal(ReplacementJournal(schemaVersion:"soulgolf.device-course-cache-replacement-journal.v1",stageId:stageId,phase:"staged",challengeId:nil,signedChallenge:nil,deviceProof:nil))
-  return ["status":"candidate-readback-verified","stageId":stageId,"installationScope":installation,
+  return ["status":"candidate-readback-verified","transactionMode":mode,"stageId":stageId,"installationScope":installation,
    "expectedBindingRevision":revision,"idempotencyKey":idempotency,"candidateReadback":try JSONSerialization.jsonObject(with:JSONEncoder().encode(readback)),
    "signedPermission":try JSONSerialization.jsonObject(with:JSONEncoder().encode(signedPermission)),
    "signedAcquisition":try JSONSerialization.jsonObject(with:JSONEncoder().encode(signedAcquisition)),
@@ -480,7 +524,8 @@ final class SoulGolfDeviceCourseCache {
   let clear=try AES.GCM.open(box,using:replacementKey(stageId,create:false),authenticating:aad)
   let candidate=try JSONDecoder().decode(ReplacementCandidate.self,from:clear),p=try permission(candidate.permission)
   _=try acquisition(candidate.acquisition,permission:p,signedPermission:candidate.permission,normalized:candidate.normalized)
-  guard candidate.schemaVersion=="soulgolf.course-device-cache-replacement-candidate.v1",candidate.stageId==stageId,
+  guard candidate.schemaVersion=="soulgolf.course-device-cache-replacement-candidate.v1",["register","replace"].contains(candidate.mode),
+        (candidate.mode=="register" ? candidate.expectedBindingRevision==0 : candidate.expectedBindingRevision>=1),candidate.stageId==stageId,
         candidate.publicId=="2XS4FGGP",candidate.memberScope==member,candidate.installationScope==installation,
         candidate.record.publicId==candidate.publicId,candidate.record.memberScope==member,
         candidate.record.installationScope==installation,candidate.record.normalizedSHA256==Self.hash(candidate.normalized) else{throw Failure.closed}
@@ -527,7 +572,7 @@ final class SoulGolfDeviceCourseCache {
    let permission=try JSONSerialization.jsonObject(with:JSONEncoder().encode(candidate.permission)) as! [String:Any]
    let access=try JSONSerialization.jsonObject(with:JSONEncoder().encode(candidate.access)) as! [String:Any]
    let acquisition=try JSONSerialization.jsonObject(with:JSONEncoder().encode(candidate.acquisition)) as! [String:Any]
-   var value:[String:Any] = ["stageId":candidate.stageId,"phase":journal.phase,"installationScope":candidate.installationScope,
+   var value:[String:Any] = ["stageId":candidate.stageId,"phase":journal.phase,"transactionMode":candidate.mode,"installationScope":candidate.installationScope,
      "expectedBindingRevision":candidate.expectedBindingRevision,"idempotencyKey":candidate.idempotencyKey,"candidateReadback":readbackObject,
      "signedPermission":permission,"signedAccess":access,"signedAcquisition":acquisition]
    if let challengeId=journal.challengeId{value["challengeId"]=challengeId};if let challenge=journal.signedChallenge{value["signedChallenge"]=try JSONSerialization.jsonObject(with:JSONEncoder().encode(challenge))}
@@ -575,11 +620,25 @@ final class SoulGolfDeviceCourseCache {
   let activeAcquisitionHash=activeStored.flatMap{Data(base64Encoded:$0.acquisition.payloadBase64).map(Self.hash)}
   let candidatePermissionHash=Data(base64Encoded:candidate.permission.payloadBase64).map(Self.hash)
   let candidateAcquisitionHash=Data(base64Encoded:candidate.acquisition.payloadBase64).map(Self.hash)
-  if activeStored?.record.normalizedSHA256 != candidate.record.normalizedSHA256 ||
-     activeStored?.record.fetchedAt != candidate.record.fetchedAt ||
-     activeStored?.record.expiresAt != candidate.record.expiresAt ||
-     activeStored?.record.providerUpdateSequence != candidate.record.providerUpdateSequence ||
-     activePermissionHash != candidatePermissionHash || activeAcquisitionHash != candidateAcquisitionHash {
+  let activeMatchesCandidate=activeStored?.record.normalizedSHA256==candidate.record.normalizedSHA256 &&
+     activeStored?.record.fetchedAt==candidate.record.fetchedAt && activeStored?.record.expiresAt==candidate.record.expiresAt &&
+     activeStored?.record.providerUpdateSequence==candidate.record.providerUpdateSequence &&
+     activePermissionHash==candidatePermissionHash && activeAcquisitionHash==candidateAcquisitionHash
+  if candidate.mode=="register" {
+   if activeStored==nil {
+    guard !FileManager.default.fileExists(atPath:active.path) else{throw Failure.closed}
+    let value=Stored(permission:candidate.permission,acquisition:candidate.acquisition,record:candidate.record,normalized:candidate.normalized)
+    let bytes=try JSONEncoder().encode(value),aad=Data(try name(candidate.publicId).utf8)
+    guard let sealed=try AES.GCM.seal(bytes,using:key(candidate.publicId,create:true),authenticating:aad).combined else{throw Failure.storage}
+    #if os(iOS)
+    try sealed.write(to:active,options:[.atomic,.completeFileProtection])
+    #else
+    try sealed.write(to:active,options:[.atomic])
+    #endif
+    try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:active.path)
+    var attributes=URLResourceValues();attributes.isExcludedFromBackup=true;try active.setResourceValues(attributes)
+   }else{guard activeMatchesCandidate else{throw Failure.closed}}
+  }else if !activeMatchesCandidate {
    guard activeStored != nil else{throw Failure.closed}
    if !FileManager.default.fileExists(atPath:backup.path){try FileManager.default.copyItem(at:active,to:backup);try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:backup.path);var b=URLResourceValues();b.isExcludedFromBackup=true;try backup.setResourceValues(b)}
    let value=Stored(permission:candidate.permission,acquisition:candidate.acquisition,record:candidate.record,normalized:candidate.normalized)
