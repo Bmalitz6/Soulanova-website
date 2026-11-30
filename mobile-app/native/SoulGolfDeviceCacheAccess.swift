@@ -611,10 +611,16 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
 
  private func directV3RestoreCacheRead(member:String,ownerDiagnosticReadOnly:Bool)throws->(SoulGolfDeviceCourseCache.Read,Data){
   do { try load(member, clearPairingOnMemberChange: false) } catch { throw DirectWatchSnapshotFailure.memberContext }
-  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
-        Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment") as? String=="development-owner-field-test",
-        Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
-        Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member else { throw DirectWatchSnapshotFailure.developmentConfiguration }
+  guard SoulGolfLocalSnapshotGatePolicy.permitsCacheRead(
+        ownerFieldBuild: ownerFieldTestCacheEnabled,
+        localValidationEnabled: Bundle.main.object(forInfoDictionaryKey:"SoulGolfLocalSnapshotValidationEnabled") as? String=="YES",
+        projectRef: Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String,
+        signerEnvironment: Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment") as? String,
+        configuredOwner: Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
+        member: member,
+        ownerDiagnosticReadOnly: ownerDiagnosticReadOnly,
+        directWatchV3Enabled: Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES"
+  ) else { throw DirectWatchSnapshotFailure.developmentConfiguration }
   guard loadedMember==member else { throw DirectWatchSnapshotFailure.memberContext }
   guard expectedCourse=="2XS4FGGP" else { throw DirectWatchSnapshotFailure.courseSelection }
   guard let cache else { throw DirectWatchSnapshotFailure.encryptedCacheOrSignedAccess }
@@ -913,6 +919,19 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   report["holeCount"]=report["rootHoleCount"] ?? 0
   report["geometryAvailability"]=(report["geometryHoleCount"] as? Int ?? 0)>0 ? "available-in-cache":"not-present-in-cache"
   return report
+ }
+
+ /// Local member-flow snapshot preflight: strict source, selection, expiry,
+ /// and 18-hole validation from the encrypted cache. No Watch readiness,
+ /// authorization service, provider acquisition, or cache mutation is used.
+ func directV3ValidateLocalSnapshot(member:String,courseId:String,teeId:String)throws->[String:Any]{
+  lock.lock();defer{lock.unlock()}
+  guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String==SoulGolfLocalSnapshotGatePolicy.developmentProject else{throw DirectWatchSnapshotFailure.developmentConfiguration}
+  let(read,_)=try directV3RestoreCacheRead(member:member,ownerDiagnosticReadOnly:true)
+  let snapshot=try SoulGolfDirectCacheWatchV3.snapshot(read:read,courseId:courseId,teeId:teeId)
+  return ["holesSnapshotSHA256":snapshot.digest,"courseId":courseId,"teeId":teeId,
+          "holeCount":(snapshot.courseData["holes"] as? [[String:Any]])?.count ?? 0,
+          "expiresAt":min(snapshot.expiresAt,snapshot.accessValidUntil)]
  }
 
  func directV3Challenge(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,completion:@escaping(Result<[String:Any],Error>)->Void){

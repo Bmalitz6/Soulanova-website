@@ -203,7 +203,19 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     if(!active||active.memberId!==memberId||active.roundId!==intent.roundId||active.publicId!=='2XS4FGGP'||
        String(active.courseId)!==intent.courseId||String(active.teeId)!==intent.teeId||active.serverRevision!==intent.roundRevision||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','round_identity_or_selection_mismatch');return{accepted:false,reason:'round-selection-mismatch'};}
     if(!active.serverReady||!Number.isSafeInteger(active.serverRevision)||!runtimeNow?.auth.isCurrent()){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','server_revision_or_session_unavailable');return{accepted:false,reason:'account-round-revision-unavailable'};}
-    if(!ownerFieldTestEnabled||process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'){recordWatchV3Diagnostic(memberId,'feature_gate_rejected','owner_development_v3_gate_off');return{accepted:false,reason:'direct-cache-v3-disabled'};}
+    if(!ownerFieldTestEnabled){recordWatchV3Diagnostic(memberId,'feature_gate_rejected','owner_local_snapshot_unavailable');return{accepted:false,reason:'direct-cache-v3-disabled'};}
+    const native=NativeModules.SoulGolfTransientModule as {deviceCacheValidateAuthorizedSnapshot?:(value:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>}|undefined;
+    if(!native?.deviceCacheValidateAuthorizedSnapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','local_snapshot_validation_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
+    let snapshot:{holesSnapshotSHA256:string};
+    try{snapshot=await native.deviceCacheValidateAuthorizedSnapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
+    catch(error){recordWatchV3Diagnostic(memberId,'client_flow_failed',nativeSnapshotFailureDiagnostic(error));return{accepted:false,reason:'verified-cache-selection-unavailable'};}
+    recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
+    // Local validation runs independently. Only after it passes do we consult
+    // the separate Watch-delivery gate; a closed gate creates no network call.
+    if(process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'){
+      recordWatchV3Diagnostic(memberId,'feature_gate_rejected','owner_development_v3_gate_off');
+      return{accepted:false,reason:'direct-cache-v3-disabled'};
+    }
     if(!supabase||Platform.OS!=='ios'){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','authenticated_ios_client_unavailable');return{accepted:false,reason:'authorization-service-unavailable'};}
     try{
       recordWatchV3Diagnostic(memberId,'authorization_preflight_started','session_check_started');
@@ -214,12 +226,6 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       catch{recordWatchV3Diagnostic(memberId,'round_preflight_rejected','member_session_read_failed');return{accepted:false,reason:'authenticated-session-required'};}
       const session=sessionResult.data.session;
       if(sessionResult.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','member_session_invalid');return{accepted:false,reason:'account-changed'};}
-      const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3Snapshot?:(value:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>}|undefined;
-      if(!native?.deviceCacheWatchV3Snapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','course_cache_snapshot_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
-      let snapshot:{holesSnapshotSHA256:string};
-      try{snapshot=await native.deviceCacheWatchV3Snapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
-      catch(error){recordWatchV3Diagnostic(memberId,'client_flow_failed',nativeSnapshotFailureDiagnostic(error),'watch_authorization');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
-      recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
       const input={memberId,accessToken:session.access_token,roundId:intent.roundId,roundRevision:intent.roundRevision,courseId:intent.courseId,teeId:intent.teeId,holesSnapshotSHA256:snapshot.holesSnapshotSHA256,
         currentMember:currentMemberId,currentRound:()=>phoneRoundIdentityRef.current?.roundId??null,
         currentSelection:()=>{
@@ -279,9 +285,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   useEffect(()=>{if(diagnosticOnly)return;watchRoundRetry.setHandlers({prepare:intent=>prepareDirectV3Round(intent),deliver:(intent,prepared)=>sendDirectV3Round(intent,prepared)});},[watchRoundRetry,prepareDirectV3Round,sendDirectV3Round,diagnosticOnly]);
   const restoreWatchRoundIntent=useCallback(async(reason:'host-ready'|'phone-foreground'|'watch-reachable')=>{
     if(diagnosticOnly)return;
-    if(!ownerFieldTestEnabled||process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'){
-      recordWatchV3Diagnostic(memberId,'feature_gate_rejected','automatic_v3_gate_disabled');return;
-    }
+    if(!ownerFieldTestEnabled){recordWatchV3Diagnostic(memberId,'feature_gate_rejected','owner_field_round_access_unavailable');return;}
     if(AppState.currentState!=='active'){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','phone_not_foregrounded');return;}
     if(currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','member_session_mismatch');return;}
     const current=phoneRoundIdentityRef.current;

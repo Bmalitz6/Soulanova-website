@@ -56,7 +56,8 @@ test('screen and native bridge are owner-field Development-only and snapshot met
  assert.match(host,/ownerFieldTestEnabled&&ownerLayoutsAllowed&&<OwnerCourseSnapshotDiagnostic/);
  assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)[\s\S]*deviceCacheWatchV3ValidateSnapshot/);
  const nativeMethod=module.slice(module.indexOf('func deviceCacheWatchV3ValidateSnapshot('),module.indexOf('func deviceCacheWatchV3Challenge('));
- assert.match(nativeMethod,/ownerFieldTestCacheEnabled/);assert.match(nativeMethod,/directV3SnapshotValidation/);
+ assert.match(nativeMethod,/ownerFieldTestCacheEnabled/);assert.match(nativeMethod,/ownerLocalSnapshotValidationAllowed/);assert.match(nativeMethod,/directV3SnapshotValidation/);
+ assert.doesNotMatch(nativeMethod,/SoulGolfDirectCacheWatchV3Enabled/,'local structural validation must not inherit the Watch-delivery switch');
  assert.doesNotMatch(nativeMethod,/accessToken|URLSession|transport\.post|directV3Challenge|directV3Send|deviceCacheAuthorizeWatchV3|deviceCacheSendAuthorizedWatchV3/);
  const validator=access.slice(access.indexOf('func directV3SnapshotValidation('),access.indexOf('func directV3Challenge('));
  assert.match(validator,/directV3RestoreCacheRead\(member:member,ownerDiagnosticReadOnly:true\)/);
@@ -64,4 +65,17 @@ test('screen and native bridge are owner-field Development-only and snapshot met
  assert.doesNotMatch(validator,/transport|renewProfileV3|directV3Challenge|directV3Send|authorize|sendAuthorized/);
  assert.match(schema,/func snapshot\(read: SoulGolfDeviceCourseCache\.Read, courseId: String, teeId: String\)/);
  assert.match(schema,/selectedTeeIDs/);assert.match(schema,/geometryHoleCount/);
+ assert.match(access,/SoulGolfLocalSnapshotGatePolicy\.permitsCacheRead\([\s\S]*ownerDiagnosticReadOnly\s*:\s*ownerDiagnosticReadOnly[\s\S]*directWatchV3Enabled:/);
+ assert.match(access,/func directV3ValidateLocalSnapshot\([\s\S]*directV3RestoreCacheRead\(member:member,ownerDiagnosticReadOnly:true\)[\s\S]*SoulGolfDirectCacheWatchV3\.snapshot/);
+});
+
+test('active round validates its local snapshot before the separate Watch-delivery gate, without initiating authorization when closed',()=>{
+ const host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
+ const prepare=host.slice(host.indexOf('const prepareDirectV3Round='),host.indexOf('const sendDirectV3Round='));
+ assert.ok(prepare.indexOf('deviceCacheValidateAuthorizedSnapshot')>=0);
+ assert.ok(prepare.indexOf('deviceCacheValidateAuthorizedSnapshot')<prepare.indexOf('EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED'));
+ assert.ok(prepare.indexOf('EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED')<prepare.indexOf('prepareDirectCacheWatchV3('));
+ const restore=host.slice(host.indexOf('const restoreWatchRoundIntent='),host.indexOf('useEffect(()=>{\n    if(diagnosticOnly)return;\n    const subscription'));
+ assert.doesNotMatch(restore,/EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED/,'round restoration must permit local validation while Watch delivery is disabled');
+ assert.match(restore,/watchRoundRetry\.setIntent\(/,'restored eligible member rounds enter the automatic preparation path');
 });

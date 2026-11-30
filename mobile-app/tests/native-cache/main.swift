@@ -21,6 +21,35 @@ func sign(_ value:[String:Any])throws->SoulGolfDeviceCourseCache.Signed{let data
 func signCloud(_ value:[String:Any])throws->SoulGolfDeviceCourseCache.Signed{try sign(value)}
 func check(_ v:Bool,_ message:String)throws{if !v{throw NSError(domain:"SYNTHETIC_TEST_"+message,code:1)}}
 func rejects(_ body:()throws->Void)throws{do{try body()}catch{return};throw NSError(domain:"SYNTHETIC_EXPECTED_REJECTION",code:1)}
+let localSnapshotEnabled=appInfo["SoulGolfLocalSnapshotValidationEnabled"] as? String == "YES"
+let watchV3Enabled=appInfo["SoulGolfDirectCacheWatchV3Enabled"] as? String == "YES"
+let acquisitionEnabled=appInfo["SoulGolfCourseCacheReplacementEnabled"] as? String == "YES"
+#if SOULGOLF_OWNER_FIELD_TEST
+try check(localSnapshotEnabled && !watchV3Enabled && !acquisitionEnabled,"BUILD_CONFIG_LOCAL_VALIDATION_ON_WATCH_AND_ACQUISITION_OFF")
+try check(SoulGolfLocalSnapshotGatePolicy.permitsOwnerLocalValidation(ownerFieldBuild:true,localValidationEnabled:localSnapshotEnabled,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER"),"OWNER_LOCAL_VALIDATION_INDEPENDENT_OF_WATCH_AND_ACQUISITION")
+try check(SoulGolfLocalSnapshotGatePolicy.permitsCacheRead(ownerFieldBuild:true,localValidationEnabled:localSnapshotEnabled,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER",ownerDiagnosticReadOnly:true,directWatchV3Enabled:watchV3Enabled),"NATIVE_READER_ALLOWS_LOCAL_READ_WITH_V3_DISABLED")
+try check(!SoulGolfLocalSnapshotGatePolicy.permitsCacheRead(ownerFieldBuild:true,localValidationEnabled:localSnapshotEnabled,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER",ownerDiagnosticReadOnly:false,directWatchV3Enabled:watchV3Enabled),"NATIVE_NON_DIAGNOSTIC_CACHE_READ_STILL_REQUIRES_V3")
+try check(!SoulGolfLocalSnapshotGatePolicy.permitsWatchDelivery(ownerFieldBuild:true,projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,
+ signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,
+ member:"SYNTHETIC-MEMBER",directWatchV3Enabled:watchV3Enabled),"WATCH_DELIVERY_REMAINS_CLOSED")
+try check(!SoulGolfLocalSnapshotGatePolicy.permitsOwnerLocalValidation(ownerFieldBuild:true,localValidationEnabled:false,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER"),"LOCAL_VALIDATION_FLAG_FAILS_CLOSED")
+try check(!SoulGolfLocalSnapshotGatePolicy.permitsOwnerLocalValidation(ownerFieldBuild:true,localValidationEnabled:localSnapshotEnabled,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"OTHER-MEMBER"),"LOCAL_VALIDATION_MEMBER_BINDING_FAILS_CLOSED")
+print("PASS native Build 79 gate separation: local signed-cache validation runs with Watch V3 and acquisition disabled; Watch delivery remains closed")
+#else
+try check(!SoulGolfLocalSnapshotGatePolicy.permitsOwnerLocalValidation(ownerFieldBuild:false,localValidationEnabled:localSnapshotEnabled,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER"),"RELEASE_DOES_NOT_ENABLE_OWNER_DIAGNOSTIC")
+#endif
 var now:Int64=1800000000000
 let course="SYNTHETIC-COURSE",member="SYNTHETIC-MEMBER",device="SYNTHETIC-DEVICE",h=String(repeating:"a",count:64),commit=String(repeating:"b",count:40),fetched=now-500
 let permit:[String:Any] = ["schemaVersion":"soulgolf.device-course-cache-permission.v1","publicId":course,"memberScope":member,"installationScope":device,"acquisitionPolicySHA256":h,"associationSourceSHA256":h,"nativeIntegrationCommit":commit,"sourceClass":"STRACKA_INTERNAL","endpoint":"/courses/getCourseGroupDetail","issuedAt":now-1000,"requestNotBefore":now-1000,"requestNotAfter":now+6000,"maximumRetentionMs":SoulGolfDeviceCourseCache.year,"ownerEvidenceRef":"OWNER-DEVICE-CACHE-SECTION1-20261119","termsURL":"https://golfintelligence.com/terms-of-use/","permittedRepresentation":"soulgolf.complete-course-normalized.v1","devicePersistence":true,"serverPersistence":false,"deviceBackup":false,"noAITransfer":true,"paidRequestsAuthorized":0]

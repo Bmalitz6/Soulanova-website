@@ -40,7 +40,7 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
  return{...base,customerReceive:true,
   async readiness(course){const id=reviewedDirectoryBinding(course)?.publicId;if(!id)return base.readiness(course);const revision=generation;
    try{await options.beforeOpen?.();const frame=await client.open(id);if(revision!==generation||!current())return{ready:false,reason:'Your member session changed.'};if(!frame)return base.readiness(course);const ticket='cache:'+frame.handle;tickets.set(ticket,frame);return{ready:true,ticket,reason:''};}
-   catch{return{ready:false,reason:'Saved course access could not be verified. No new download was made.'};}
+   catch{return{ready:false,reason:'Course details could not be verified. Your round and saved scores are unchanged.'};}
   },
   async receive(course,ticket){const frame=tickets.get(ticket);if(!frame){const transient=await base.receive(course,ticket),id=reviewedDirectoryBinding(course)?.publicId;if(id)try{const saved=await client.open(id);if(saved&&current()&&host.foreground()){transient.dispose();selected=await restoreChoices(saved);hidden=false;return bind(selected);}}catch{/* Keep only the original independently valid RAM view, never retry acquisition. */}return transient;}tickets.delete(ticket);if(reviewedDirectoryBinding(course)?.publicId!==frame.publicId||!current()||!host.foreground())throw Error('Saved course binding changed.');selected=await restoreChoices(frame);hidden=false;map?.dispose();return bind(selected);},
   async visibility(state){if(!selected)return base.visibility?.(state)??true;if(state==='inactive'){hidden=true;return true;}const revision=generation;
@@ -72,7 +72,7 @@ export function withDeviceCacheReceive(bridge:CompleteNativeBridge,host:GPSHost,
    }catch{
     // Production's legacy RAM view remains optional, but owner-field Release must
     // never report acquisition as durable when signed replacement did not complete.
-    if(options.requirePersistence||options.replacement)throw Error('Course was received, but encrypted cache replacement could not be verified. The previous saved course remains active.');
+    if(options.requirePersistence||options.replacement)throw Error('The course could not be refreshed. Your previous saved course and round remain unchanged.');
    }finally{bytes.fill(0);}
   }return value;
  }};

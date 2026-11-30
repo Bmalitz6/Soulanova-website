@@ -1,5 +1,63 @@
 import Foundation
 
+/// Runtime gate policy for the local cache validator. Local cache inspection is
+/// a phone-only operation and must not inherit the Watch delivery or provider
+/// acquisition switches. Delivery has its own independent gate.
+enum SoulGolfLocalSnapshotGatePolicy {
+    static let developmentProject = "rhkaerduobytsmezllpe"
+    static let developmentSignerEnvironment = "development-owner-field-test"
+
+    static func permitsOwnerLocalValidation(
+        ownerFieldBuild: Bool,
+        localValidationEnabled: Bool,
+        projectRef: String?,
+        signerEnvironment: String?,
+        configuredOwner: String?,
+        member: String?
+    ) -> Bool {
+        ownerFieldBuild && localValidationEnabled &&
+        projectRef == developmentProject &&
+        signerEnvironment == developmentSignerEnvironment &&
+        !configuredOwner.isNilOrEmpty && member == configuredOwner
+    }
+
+    static func permitsCacheRead(
+        ownerFieldBuild: Bool,
+        localValidationEnabled: Bool,
+        projectRef: String?,
+        signerEnvironment: String?,
+        configuredOwner: String?,
+        member: String?,
+        ownerDiagnosticReadOnly: Bool,
+        directWatchV3Enabled: Bool
+    ) -> Bool {
+        guard ownerFieldBuild,
+              projectRef == developmentProject,
+              signerEnvironment == developmentSignerEnvironment,
+              !configuredOwner.isNilOrEmpty,
+              member == configuredOwner else { return false }
+        return ownerDiagnosticReadOnly ? localValidationEnabled : directWatchV3Enabled
+    }
+
+    static func permitsWatchDelivery(
+        ownerFieldBuild: Bool,
+        projectRef: String?,
+        signerEnvironment: String?,
+        configuredOwner: String?,
+        member: String?,
+        directWatchV3Enabled: Bool
+    ) -> Bool {
+        ownerFieldBuild && directWatchV3Enabled &&
+        projectRef == developmentProject &&
+        signerEnvironment == developmentSignerEnvironment &&
+        !configuredOwner.isNilOrEmpty && member == configuredOwner
+    }
+}
+
+private extension Optional where Wrapped == String {
+    var isNilOrEmpty: Bool { self?.isEmpty ?? true }
+}
+
 /// Local, phone-only validation of an already encrypted and signed course
 /// cache. This type has no device-transport dependency.
 ///

@@ -7,6 +7,7 @@ test('production Swift local validator restores signed encrypted cache without W
  const output=execFileSync('python3',['tests/native-cache/run.py'],{encoding:'utf8',timeout:240_000});
  assert.match(output,/PASS cache restart\/encryption\/member isolation/);
  assert.match(output,/PASS native direct-cache snapshot validator: disconnected, unreachable, powered-off, signed binding, expiry and schema checks/);
+ assert.match(output,/PASS native Build 79 gate separation: local signed-cache validation runs with Watch V3 and acquisition disabled; Watch delivery remains closed/);
  const validator=fs.readFileSync('native/SoulGolfLocalCourseSnapshotValidator.swift','utf8');
  assert.doesNotMatch(validator,/WatchConnectivity|WCSession|readinessState|pairingProof|reachability/);
  assert.match(validator,/cache\.restoreCloud\(/);
@@ -51,4 +52,11 @@ test('real delivery still requires strict pairing readiness; diagnostics use no 
  assert.match(delivery,/case \.proofNotReceived: throw DirectWatchSnapshotFailure\.pairingProofMissing/);
  assert.match(gate,/guard reachable else \{ return \.watchUnreachable \}/);
  assert.match(gate,/guard paired else \{ return \.watchNotPaired \}/);
+ const module=fs.readFileSync('ios/mobileapp/SoulGolfTransientModule.swift','utf8'),bridge=fs.readFileSync('ios/mobileapp/SoulGolfTransientBridge.m','utf8');
+ assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)[\s\S]*deviceCacheValidateAuthorizedSnapshot/);
+ assert.match(access,/SoulGolfLocalSnapshotGatePolicy\.permitsCacheRead\([\s\S]*ownerDiagnosticReadOnly\s*:\s*ownerDiagnosticReadOnly/);
+ assert.match(access,/func directV3ValidateLocalSnapshot\([\s\S]*ownerDiagnosticReadOnly:true/);
+ const memberPreflight=module.slice(module.indexOf('func deviceCacheValidateAuthorizedSnapshot('),module.indexOf('func deviceCacheWatchV3Challenge('));
+ assert.match(memberPreflight,/ownerLocalSnapshotValidationAllowed\([\s\S]*directV3ValidateLocalSnapshot/);
+ assert.doesNotMatch(memberPreflight,/SoulGolfDirectCacheWatchV3Enabled|URLSession|renewProfileV3|Challenge\(|Authorize\(|sendAuthorized/);
 });

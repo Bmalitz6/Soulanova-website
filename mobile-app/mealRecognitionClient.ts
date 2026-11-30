@@ -1,25 +1,15 @@
 import { supabase } from './supabase';
-import { formatMealScanResetUtc, isOwnerFieldDevelopmentMealRecognitionEnabled, mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, validateMealScanAllowance, type MealRecognitionResult, type MealScanAllowance } from './soulFuelMealRecognitionCore';
+import { formatMealScanResetUtc, mealRecognitionFailureCategory, validateMealRecognitionInput, validateMealRecognitionResponse, validateMealScanAllowance, type MealRecognitionResult, type MealScanAllowance } from './soulFuelMealRecognitionCore';
 import { SOULFUEL_MEAL_SCAN_BUILD_CONFIG } from './soulFuelMealScanBuildConfig.generated';
 
-// Recognition can be enabled only in an explicitly opted-in owner-field
-// Development archive. The project and project-ref checks make a Production
-// Supabase bundle fail closed even if an unrelated build variable is set.
-const expectedEnabledBuildMarker = 'soulfuel.meal-recognition.owner-field.v1.enabled.rhkaerduobytsmezllpe';
+// Build marker is diagnostic metadata only. Recognition is not gated by this
+// generated value; the authenticated service owns feature, entitlement and
+// allowance decisions for Development and Production alike.
 export const SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER = SOULFUEL_MEAL_SCAN_BUILD_CONFIG.marker;
-export const SOULFUEL_MEAL_SCAN_ENABLED = SOULFUEL_MEAL_SCAN_BUILD_CONFIG.enabled === true &&
-  SOULFUEL_MEAL_SCAN_BUILD_CONFIG.projectRef === 'rhkaerduobytsmezllpe' &&
-  SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER === expectedEnabledBuildMarker &&
-  isOwnerFieldDevelopmentMealRecognitionEnabled({
-  enabled: process.env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED,
-  ownerField: process.env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST,
-  supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
-  projectRef: process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF,
-});
 
 export class MealRecognitionError extends Error {
   constructor(readonly category: 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'daily_limit' | 'budget_limit' | 'duplicate' | 'consent_required' | 'invalid_image' | 'service_unavailable' | 'network_error' | 'provider_error', readonly scanAllowance?: MealScanAllowance) {
-    super(category === 'not_configured' ? 'Meal photo analysis is not enabled in this Development environment.'
+    super(category === 'not_configured' ? 'Meal photo analysis is not available right now. You can still search foods or enter them manually.'
       : category === 'unauthenticated' ? 'Sign in again before analyzing a meal photo.'
       : category === 'entitlement_required' ? 'Meal photo analysis is not included with this account. You can still search or enter foods manually.'
       : category === 'daily_limit' ? `No meal-photo scans remain today. The service allowance resets at ${scanAllowance ? formatMealScanResetUtc(scanAllowance.resetsAtUtc) : 'midnight UTC'}. Food Search and manual entry remain available.`
@@ -35,7 +25,6 @@ export class MealRecognitionError extends Error {
 }
 
 export async function recognizeMealPhoto(expectedMemberId: string, requestId: string, imageMimeType: string, imageBase64: string, processingConsent: boolean): Promise<MealRecognitionResult> {
-  if (!SOULFUEL_MEAL_SCAN_ENABLED) throw new MealRecognitionError('not_configured');
   if (!supabase) throw new MealRecognitionError('not_configured');
   const input = validateMealRecognitionInput({ requestId, imageMimeType, imageBase64, processingConsent });
   if (!input) throw new MealRecognitionError('invalid_image');

@@ -22,4 +22,23 @@ const trace:HoleTargetCandidateV1['sourceGpsType']='GreenTrace';
 // @ts-expect-error unconfirmed coordinates cannot become targets
 const unconfirmed:HoleTargetCandidateV1['datum']='provider-geographic-unconfirmed';
 `);const program=ts.createProgram([file],{noEmit:true,strict:true,skipLibCheck:true,types:[],target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS,moduleResolution:ts.ModuleResolutionKind.Node10,ignoreDeprecations:'6.0'});const diagnostics=ts.getPreEmitDiagnostics(program);assert.deepEqual(diagnostics.map(d=>ts.flattenDiagnosticMessageText(d.messageText,' ')),[]);}finally{fs.rmSync(dir,{recursive:true});}});
-test('review contract stays unmounted and approved discovery provider, flow lifecycle and host bindings remain unchanged',()=>{assert.doesNotMatch(fs.readFileSync('soulgolf/canonical/src/data/teeTimes/discovery.ts','utf8'),/STRACKA|completeCourseReceive|gpsCourse/);assert.deepEqual(fs.readFileSync('soulgolf/canonical/src/data/teeTimes/bookingLinks.ts'),execFileSync('git',['show','c22ce0a:mobile-app/soulgolf/canonical/src/data/teeTimes/bookingLinks.ts']));const now=fs.readFileSync('soulgolf/memberCourses/flow.ts','utf8'),before=execFileSync('git',['show','1a6d66e:mobile-app/soulgolf/memberCourses/flow.ts'],{encoding:'utf8'});assert.equal(now.slice(now.indexOf('  async preview('),now.indexOf('  back()')).replace('(state.busy&&!state.searching)','state.busy').replace("   if(state.searching){request?.abort();request=null;update({busy:false,searching:false});}\n",''),before.slice(before.indexOf('  async preview('),before.indexOf('  back()')));assert.equal(now.slice(now.indexOf('  background()'),now.indexOf('  invalidate()')).replace('clearDiscovery();',''),before.slice(before.indexOf('  background()'),before.indexOf('  invalidate()')));assert.match(fs.readFileSync('soulgolf/memberCourses/MemberCoursesScreen.tsx','utf8'),/CourseExperience/);assert.doesNotMatch(fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8'),/HoleSupplementCandidate|hole-supplement-candidate/);for(const f of ['soulgolf/satellite/SatelliteCourseScreen.tsx','soulgolf/satellite/model.ts','soulgolf/memberCourses/flow.ts'])assert.doesNotMatch(fs.readFileSync(f,'utf8'),/HoleSupplementCandidate|hole-supplement-candidate/);});
+test('review contract stays unmounted and member course recovery copy preserves one-time authorization semantics',()=>{
+ const discovery=fs.readFileSync('soulgolf/canonical/src/data/teeTimes/discovery.ts','utf8');
+ assert.doesNotMatch(discovery,/STRACKA|completeCourseReceive|gpsCourse/);
+ assert.deepEqual(fs.readFileSync('soulgolf/canonical/src/data/teeTimes/bookingLinks.ts'),execFileSync('git',['show','c22ce0a:mobile-app/soulgolf/canonical/src/data/teeTimes/bookingLinks.ts']));
+ const flow=fs.readFileSync('soulgolf/memberCourses/flow.ts','utf8');
+ const preview=flow.slice(flow.indexOf('  async preview('),flow.indexOf('  async open('));
+ const open=flow.slice(flow.indexOf('  async open('),flow.indexOf('  back()'));
+ const background=flow.slice(flow.indexOf('  background()'),flow.indexOf('  invalidate()'));
+ assert.match(preview,/if\(!reusable&&options\.geometry\.customerReceive\)/,'passive satellite browsing does not request course details unless authorized customer receive is configured');
+ assert.match(preview,/ready\.ready&&ready\.ticket&&!used\.has\(ready\.ticket\)/,'preview dispatches only a current ready ticket and prevents reuse');
+ assert.match(preview,/options\.geometry\.receive\(course,ready\.ticket\)/);
+ assert.match(open,/if\(!readiness\.ready\|\|!readiness\.ticket\)/,'opening course details requires a valid authorization ticket');
+ assert.match(open,/if\(used\.has\(readiness\.ticket\)\)/,'a consumed authorization ticket cannot be replayed');
+ assert.match(open,/options\.geometry\.receive\(course,readiness\.ticket\)/);
+ assert.match(flow,/function memberCourseRecoveryMessage/,'member-facing error normalization is isolated from authorization decisions');
+ assert.match(background,/clearMap\('background'\)/,'background handling still clears volatile course maps with an explicit lifecycle reason');
+ assert.match(fs.readFileSync('soulgolf/memberCourses/MemberCoursesScreen.tsx','utf8'),/CourseExperience/);
+ assert.doesNotMatch(fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8'),/HoleSupplementCandidate|hole-supplement-candidate/);
+ for(const file of ['soulgolf/satellite/SatelliteCourseScreen.tsx','soulgolf/satellite/model.ts','soulgolf/memberCourses/flow.ts'])assert.doesNotMatch(fs.readFileSync(file,'utf8'),/HoleSupplementCandidate|hole-supplement-candidate/);
+});

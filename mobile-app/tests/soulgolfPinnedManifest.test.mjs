@@ -20,6 +20,8 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     // Session 3 wires the owner-field acquisition bridge into the existing native gateway.
     'mobile-app/soulgolf/completeCourse/nativeGateway.ts',
     'mobile-app/soulgolf/courseCache/gateway.ts',
+    // Member-facing recovery copy preserves the existing course authorization state machine.
+    'mobile-app/soulgolf/memberCourses/flow.ts',
     'mobile-app/soulgolf/SoulGolfRoundOverview.tsx',
     'mobile-app/soulgolf/premiumRoundSummary.ts',
     'mobile-app/soulgolf/SoulGolfBetaEntry.tsx',
@@ -53,6 +55,10 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/native/SoulGolfLocalCourseSnapshotValidator.swift',
     'mobile-app/tools/owner-field-test-build-env.mjs',
     'mobile-app/tests/soulgolfWatchFieldNavigation.test.mjs',
+    // Session 3 regression coverage for member-safe course failures and snapshot isolation.
+    'mobile-app/tests/soulgolfMemberCourseFlow.test.mjs',
+    'mobile-app/tests/soulgolfHoleSupplementContract.test.mjs',
+    'mobile-app/tests/soulgolfCompleteCourse.test.mjs',
     'mobile-app/tests/ownerFieldTestBuildEnv.test.mjs',
     'mobile-app/tests/soulgolfCacheIntegration.test.mjs',
     'mobile-app/tests/soulgolfLocalSnapshotValidatorNative.test.mjs',

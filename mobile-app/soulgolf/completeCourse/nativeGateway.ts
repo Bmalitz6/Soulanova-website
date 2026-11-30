@@ -52,7 +52,7 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
      const preflightResult=await preflight({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,publicId:result.publicId,acquisitionPolicySHA256:result.policySHA256});
      await verify();
      if(!allowed()||start!==revision||preflightResult?.ready!==true||preflightResult.providerRequests!==0)throw Error('Signed cache permission is not ready.');
-    }catch{return{ready:false,reason:'A current signed Development cache permission could not be verified. No course request was made.'};}
+    }catch{return{ready:false,reason:'Course access could not be confirmed. Your saved course and round are unchanged.'};}
    }
    tickets.set(result.ticket,{courseKey:courseIdentity(course),publicId:result.publicId,hash:result.policySHA256,name:result.courseName??course.name});return{ready:true,ticket:result.ticket,reason:''};
   },

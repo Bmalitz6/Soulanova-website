@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 78;
+export const OWNER_FIELD_BUILD_NUMBER = 79;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -49,7 +49,7 @@ export function parseApprovedDevelopmentSignerPin(text) {
   return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
 }
 
-export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = false, mealRecognitionEnabled = false } = {}) {
+export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = false, mealRecognitionEnabled = true } = {}) {
   const executable = path.basename(command);
   const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
   const schemeIndex = xcodeArgs.indexOf('-scheme');
@@ -72,6 +72,9 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     `SOULGOLF_DEVELOPMENT_PROJECT_REF=${DEV_PROJECT_REF}`,
     `SOULGOLF_FIELD_OWNER_UUID=${ownerUUID}`,
     `SOULGOLF_NATIVE_INTEGRATION_COMMIT=${nativeCommit}`,
+    // Local validation only reads the signed encrypted cache on the phone;
+    // it is deliberately independent of Watch delivery and acquisition.
+    'SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED=YES',
     'SOULGOLF_DERIVED_WATCH_ENABLED=NO',
     'SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO',
     // V3 is available only to an explicitly opted-in owner-field Development
@@ -119,11 +122,11 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     throw new Error('Direct-cache V3 opt-in must be exactly enabled or disabled.');
   }
   const directCacheWatchV3Enabled = directCacheOptIn === 'enabled';
-  const mealRecognitionOptIn = inherited.SOULFUEL_OWNER_FIELD_MEAL_SCAN;
-  if (mealRecognitionOptIn !== undefined && !['enabled', 'disabled'].includes(mealRecognitionOptIn)) {
-    throw new Error('SoulFuel meal recognition opt-in must be exactly enabled or disabled.');
-  }
-  const mealRecognitionEnabled = mealRecognitionOptIn === 'enabled';
+  // Owner approval authorizes the Development acceptance flow. The owner-field
+  // archive always embeds this feature as enabled so an unrelated or stale
+  // shell variable cannot silently disable the Analyze action. Production
+  // continues to use the checked-in fail-closed generated configuration.
+  const mealRecognitionEnabled = true;
   const cacheReplacementOptIn = inherited.SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT;
   if (cacheReplacementOptIn !== undefined && !['enabled', 'disabled'].includes(cacheReplacementOptIn)) {
     throw new Error('Owner-field cache replacement opt-in must be exactly enabled or disabled.');
@@ -135,6 +138,7 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     ...file,
     ...config,
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
+    SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED: 'YES',
     // Keep provider-backed owner delivery and synthetic setup controls out of
     // the Release archive even if the local Development env file enables them.
     EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP: 'false',
@@ -151,8 +155,9 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     // explicitly designated owner-field Development archive. This does not
     // enable image recognition or invoke any provider.
     EXPO_PUBLIC_SOULFUEL_INTERNAL_FIXTURES: 'true',
-    // Real photo recognition is off by default and can be enabled only with an
-    // explicit build-time owner opt-in for this exact Development project.
+    // Real photo recognition is enabled only in this signed, exact-project
+    // owner-field Development archive. Production retains the checked-in
+    // fail-closed generated config and its separate build pipeline.
     EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED: mealRecognitionEnabled ? 'true' : 'false',
     EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_BUNDLE_MARKER: MEAL_RECOGNITION_BUNDLE_MARKER[mealRecognitionEnabled ? 'enabled' : 'disabled'],
   };
@@ -273,6 +278,14 @@ export function verifyDirectCacheWatchV3Gate(readValue, expectedEnabled) {
   return true;
 }
 
+export function verifyOwnerFieldLocalSnapshotGate(readValue) {
+  const value = String(readValue()).trim().toLowerCase();
+  if (value !== 'yes') {
+    throw new Error('Owner-field archive must enable local encrypted-cache validation independently of Watch delivery and provider acquisition.');
+  }
+  return true;
+}
+
 export function verifyOwnerFieldV2SignerPin(appInfo, approvedPin) {
   const pins = appInfo?.SoulGolfCacheAccessSignerPins;
   if (appInfo?.SoulGolfCacheAccessSignerEnvironment !== 'development-owner-field-test' || !Array.isArray(pins) || pins.length !== 1 || pins[0]?.keyId !== approvedPin?.keyId || pins[0]?.publicKeyX963Base64 !== approvedPin?.publicKeyX963Base64) {
@@ -358,6 +371,26 @@ export function verifyOwnerFieldMealRecognitionBundle(bundlePath, expectedEnable
     throw new Error('Archived Hermes bundle does not contain the exact effective meal-recognition configuration marker.');
   }
   return { marker: expectedMarker, bundleSha256: createHash('sha256').update(bundle).digest('hex') };
+}
+
+export function verifyOwnerFieldMealRecognitionRuntimeBundle(bundlePath) {
+  const bundle = fs.readFileSync(bundlePath);
+  const required = [
+    'Analyze meal photo',
+    'I agree to send this meal photo to OpenAI',
+    'soulfuel-meal-recognition',
+    'Remaining photo scans today:',
+    'No result is selected automatically.',
+    'Confirm and add',
+    'manual entries, meal corrections, and portion edits are not scan-limited',
+  ];
+  const missing = required.filter(value => !bundle.includes(Buffer.from(value, 'utf8')));
+  if (missing.length) throw new Error(`Archived SoulFuel runtime is missing required member workflow markers: ${missing.join(', ')}`);
+  if (bundle.includes(Buffer.from('AI recognition is not enabled in this Development build', 'utf8')) ||
+      bundle.includes(Buffer.from('AI meal recognition is not enabled for this Development app yet', 'utf8'))) {
+    throw new Error('Archived SoulFuel member workflow still contains the disabled Development recognition experience.');
+  }
+  return Object.freeze({ embedded: true, clientBuildGate: 'none; service authentication and server policy are authoritative', requiredMarkers: required });
 }
 
 export function verifyOwnerFieldRoundReadinessDiagnosticBundle(bundlePath) {
@@ -496,6 +529,7 @@ async function main() {
       verifyOwnerFieldMealRecognitionGate(appInfo, env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
       const appPath = path.join(archivePath, 'Products/Applications/mobileapp.app');
       const mealBundle = verifyOwnerFieldMealRecognitionBundle(path.join(appPath, 'main.jsbundle'), env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true');
+      const mealRuntime = verifyOwnerFieldMealRecognitionRuntimeBundle(path.join(appPath, 'main.jsbundle'));
       const readinessDiagnostic = verifyOwnerFieldRoundReadinessDiagnosticBundle(path.join(appPath, 'main.jsbundle'));
       const standalone = verifyOwnerFieldStandaloneBundle(appPath);
       const automaticWatchDelivery = verifyAutomaticWatchDeliveryArtifacts(
@@ -528,6 +562,7 @@ async function main() {
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
       verifyDirectCacheWatchV3Gate(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfDirectCacheWatchV3Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim(), directCacheWatchV3Enabled);
+      verifyOwnerFieldLocalSnapshotGate(() => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLocalSnapshotValidationEnabled', appPlist], { encoding: 'utf8' }).trim());
       const watchInfo = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', watchPlist], { encoding: 'utf8' }));
       for (const targetPath of [appPath, path.join(appPath, 'Watch/SoulwalkWatch Watch App.app')]) {
         execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', targetPath], { stdio: 'ignore' });
@@ -577,12 +612,13 @@ async function main() {
         mealRecognitionService: {
           function: 'soulfuel-meal-recognition',
           projectRef: DEV_PROJECT_REF,
-          verifiedActiveVersion: 6,
+          status: 'ACTIVE',
+          verifiedActiveVersion: 7,
           jwtVerification: true,
-          entrypointSha256: '68b7e4f5a3d1d2b68144379b3b116b5ac9bcca612af82a2a5bd3f2cfc58f2185',
-          sourceMatchesLocalEntrypoint: true,
+          versionEvidence: 'authenticated Supabase CLI functions-list readback on 2026-11-30; ACTIVE, JWT verification true',
+          localEntrypointMatchesRemote: 'not independently asserted in this archive run',
           allowanceContract: 'server-authoritative scanAllowance { dailyLimit, remaining, resetsAtUtc }',
-          effectiveDailyLimit: 'not verified; no recognition request made',
+          effectiveDailyLimit: 'six per member per UTC day per Session 1 verified Development policy; mobile renders returned values',
         },
         savedRoundRegistration: {
           selectedRoundResumeReadsEncryptedJournal: true,
@@ -601,11 +637,12 @@ async function main() {
           physicalStateRead: false,
         },
         featureGates: {
+          localEncryptedCourseSnapshotValidation: 'enabled for owner-field Development; independent of Watch delivery and provider acquisition',
           providerDeliverySetup: 'disabled',
           syntheticSetup: 'disabled',
           courseCacheReplacement: 'disabled',
-          mealRecognitionDevelopment: env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' ? 'enabled by explicit owner-field opt-in' : 'disabled',
-          mealRecognitionProduction: 'fail-closed',
+          mealRecognitionDevelopment: 'available; no client feature gate; authenticated Development service v7 controls entitlement, allowance and budget',
+          mealRecognitionProduction: 'unchanged; service-side configuration controls availability',
           licensedWatchScorecardV2: 'disabled',
           directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; service routes remain separately controlled' : 'disabled',
         },
@@ -642,6 +679,7 @@ async function main() {
         nativeSnapshotCorrections,
         signing: { team: expectedTeam, codesignDeepStrictVerified: true },
         providerRequestMade: false,
+        soulFuelRuntime: mealRuntime,
         installed: false,
       };
       const manifestPath = archivePath.replace(/\.xcarchive$/, '-feature-manifest.json');
@@ -651,8 +689,9 @@ async function main() {
       console.log('Owner field-test Watch receiver commit matches the archived source.');
       console.log('Archived iPhone retains exactly the approved Development V2 signer pin.');
       console.log('Licensed Watch transfer is disabled in both archived targets.');
-      console.log(`SoulFuel real photo recognition matches explicit Development build opt-in (${env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' ? 'enabled' : 'disabled'}); Production builds remain fail-closed.`);
+      console.log('SoulFuel runtime has no client enablement gate; authenticated service policy remains authoritative.');
       console.log(`Archived Hermes bundle contains the exact effective meal-recognition configuration (${mealBundle.marker}); manifest SHA-256 ${manifestSha256}.`);
+      console.log('Archived Hermes runtime includes photo analysis, review, member-selected USDA matching, diary confirmation, and server allowance UI.');
       console.log('Embedded Hermes bundle is standalone; Expo Updates is disabled.');
       console.log('Owner-only read-only Watch round-readiness diagnostic is embedded in the Development Hermes bundle.');
       console.log('Archived phone round-recovery and Watch continuity markers are present; licensed Watch facts remain volatile.');

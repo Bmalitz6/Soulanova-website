@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, isOwnerFieldDevelopmentMealRecognitionEnabled, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 
@@ -97,7 +97,7 @@ test('all-uncertain results, including an empty uncertain list, remain a member-
   assert.equal(validateMealRecognitionResponse({...uncertain,uncertainFoods:[{...uncertain.uncertainFoods[0],confidence:'high'}]}),null);
 });
 
-test('backend failure statuses map to actionable client categories without changing the recognition gate',()=>{
+test('backend feature, budget and transport failures map to actionable server-controlled statuses',()=>{
   assert.equal(mealRecognitionFailureCategory('entitlement_required'),'entitlement_required');
   assert.equal(mealRecognitionFailureCategory('invalid_request_or_missing_processing_consent'),'invalid_image');
   assert.equal(mealRecognitionFailureCategory('invalid_request'),'invalid_image');
@@ -105,16 +105,6 @@ test('backend failure statuses map to actionable client categories without chang
   assert.equal(mealRecognitionFailureCategory('limiter_unavailable'),'service_unavailable');
   assert.equal(mealRecognitionFailureCategory(undefined,'FunctionsFetchError'),'network_error');
   assert.equal(mealRecognitionFailureCategory('VISION_PROVIDER_ERROR'),'provider_error');
-});
-
-test('real photo recognition is enabled only by explicit owner-field opt-in for the exact Development project',()=>{
-  const base={enabled:'true',ownerField:'true',supabaseUrl:'https://rhkaerduobytsmezllpe.supabase.co',projectRef:'rhkaerduobytsmezllpe'};
-  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled(base),true);
-  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,enabled:'false'}),false);
-  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,ownerField:'false'}),false);
-  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,supabaseUrl:'https://production.supabase.co'}),false);
-  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,projectRef:'production'}),false);
-  assert.equal(isOwnerFieldDevelopmentMealRecognitionEnabled({...base,supabaseUrl:undefined}),false);
 });
 
 test('portion edits scale only USDA per-100-gram values and unknown nutrients remain null',()=>{
@@ -234,13 +224,13 @@ test('duplicate confirmation remains idempotent and results cannot cross account
   assert.throws(()=>confirmedMealReviewsToDiaryEntries([{...rowData,id:'same'},{...rowData,id:'same'}],'11111111-1111-4111-8111-111111111111','2026-11-23','Dinner'),/duplicate/);
 });
 
-test('photo client enforces the explicit owner-field Development opt-in and preserves review safeguards',()=>{
+test('photo client has no build-specific recognition gate and preserves server and member safeguards',()=>{
   const client=readFileSync(resolve('mealRecognitionClient.ts'),'utf8');
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
-  assert.match(client,/isOwnerFieldDevelopmentMealRecognitionEnabled/);
-  assert.match(client,/SOULFUEL_MEAL_SCAN_BUILD_CONFIG\.enabled === true/);
-  assert.match(client,/SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER === expectedEnabledBuildMarker/);
-  assert.match(client,/EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED/);
+  assert.doesNotMatch(client,/SOULFUEL_MEAL_SCAN_ENABLED|EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED|SOULFUEL_MEAL_SCAN_BUILD_CONFIG\.enabled/);
+  assert.match(client,/SOULFUEL_MEAL_SCAN_BUILD_CONFIG\.marker/);
+  assert.doesNotMatch(screen,/SOULFUEL_MEAL_SCAN_ENABLED/);
+  assert.match(screen,/SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER/);
   assert.match(client,/validateMealRecognitionResponse\(response\)/);
   assert.match(client,/if \(!input\) throw new MealRecognitionError\('invalid_image'\)/);
   assert.match(client,/provider_error/);
@@ -255,6 +245,8 @@ test('photo client enforces the explicit owner-field Development opt-in and pres
   assert.match(screen,/resets at midnight UTC/);
   assert.doesNotMatch(screen,/Up to 3 scans per UTC day|SOULFUEL_MEAL_SCAN_DAILY_LIMIT|reserveMealScanAttempt/);
   assert.match(screen,/canApplyMealRecognitionResult\(owner,memberIdRef\.current\)/);
+  assert.match(screen,/setMealScanAllowanceRecord\(null\);setMealScanAllowanceExhausted\(false\).*\},\[memberId\]\)/);
+  assert.doesNotMatch(screen,/AI recognition is not enabled in this Development build|Recognition unavailable/);
   assert.doesNotMatch(screen,/No foods could be identified with enough confidence/);
   assert.match(screen,/mealRecognitionStatus==='uncertain'/);
   assert.match(screen,/Edit uncertain food description/);

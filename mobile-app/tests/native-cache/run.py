@@ -8,11 +8,17 @@ with tempfile.TemporaryDirectory(prefix='soulgolf-synthetic-cache-') as director
  os.chmod(p/'signer.pem',0o600)
  source_plist=plistlib.loads((root/'ios/mobileapp/Info.plist').read_bytes())
  owner_plist=dict(source_plist)
+ owner_plist['SoulGolfDevelopmentProjectRef']='rhkaerduobytsmezllpe'
+ owner_plist['SoulGolfFieldOwnerUUID']='SYNTHETIC-MEMBER'
+ owner_plist['SoulGolfLocalSnapshotValidationEnabled']='YES'
+ owner_plist['SoulGolfDirectCacheWatchV3Enabled']='NO'
+ owner_plist['SoulGolfCourseCacheReplacementEnabled']='NO'
  owner_plist['SoulGolfCacheAccessSignerEnvironment']='development-owner-field-test'
  owner_plist['SoulGolfCacheAccessSignerPins']=[{'keyId':'1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109','publicKeyX963Base64':'BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow='}]
  owner_plist_path=p/'owner-field-info.plist'
  owner_plist_path.write_bytes(plistlib.dumps(owner_plist))
  production_plist=dict(source_plist)
+ production_plist['SoulGolfLocalSnapshotValidationEnabled']='NO'
  production_plist['SoulGolfCacheAccessSignerEnvironment']='$(SOULGOLF_CACHE_SIGNER_ENV)'
  production_plist['SoulGolfCacheAccessSignerPins']=[{'keyId':'$(SOULGOLF_CACHE_SIGNER_KEY_ID)','publicKeyX963Base64':'$(SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963)'}]
  production_plist_path=p/'production-info.plist'
