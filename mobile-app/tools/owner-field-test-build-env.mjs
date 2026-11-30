@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 79;
+export const OWNER_FIELD_BUILD_NUMBER = 80;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -49,7 +49,7 @@ export function parseApprovedDevelopmentSignerPin(text) {
   return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
 }
 
-export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = false, mealRecognitionEnabled = true } = {}) {
+export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { mealRecognitionEnabled = true } = {}) {
   const executable = path.basename(command);
   const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
   const schemeIndex = xcodeArgs.indexOf('-scheme');
@@ -61,6 +61,7 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     throw new Error('Owner iPhone + Watch archive must use -destination generic/platform=iOS without forcing an SDK, so Xcode selects the embedded watchOS SDK for the companion target.');
   }
   const pin = parseApprovedDevelopmentSignerPin(pinText);
+  const directCacheWatchV3 = true;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerUUID || '')) {
     throw new Error('Owner field-test archive requires the verified Development owner UUID.');
   }
@@ -117,21 +118,17 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(config.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID)) {
     throw new Error('Owner field-test configuration must contain a valid owner UUID.');
   }
-  const directCacheOptIn = inherited.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3;
-  if (directCacheOptIn !== undefined && !['enabled', 'disabled'].includes(directCacheOptIn)) {
-    throw new Error('Direct-cache V3 opt-in must be exactly enabled or disabled.');
-  }
-  const directCacheWatchV3Enabled = directCacheOptIn === 'enabled';
+  // The signed owner-field Development app must expose the ordinary course and
+  // Watch workflows. Runtime signed permissions, member/session checks and the
+  // server's independent route state remain authoritative. Production does not
+  // use this owner-field wrapper.
+  const directCacheWatchV3Enabled = true;
   // Owner approval authorizes the Development acceptance flow. The owner-field
   // archive always embeds this feature as enabled so an unrelated or stale
   // shell variable cannot silently disable the Analyze action. Production
   // continues to use the checked-in fail-closed generated configuration.
   const mealRecognitionEnabled = true;
-  const cacheReplacementOptIn = inherited.SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT;
-  if (cacheReplacementOptIn !== undefined && !['enabled', 'disabled'].includes(cacheReplacementOptIn)) {
-    throw new Error('Owner-field cache replacement opt-in must be exactly enabled or disabled.');
-  }
-  const cacheReplacementEnabled = cacheReplacementOptIn === 'enabled';
+  const cacheReplacementEnabled = true;
   const safeInherited = Object.fromEntries(Object.entries(inherited).filter(([key]) => !key.startsWith('EXPO_PUBLIC_')));
   return {
     ...safeInherited,
@@ -139,16 +136,19 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     ...config,
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
     SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED: 'YES',
-    // Keep provider-backed owner delivery and synthetic setup controls out of
-    // the Release archive even if the local Development env file enables them.
+    // Synthetic setup/provider-delivery controls are not part of the member
+    // course-acquisition path and remain out of the signed Release archive.
+    // Normal signed acquisition is exposed through complete-course transport.
     EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP: 'false',
     EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP: 'false',
-    // Licensed V2 remains independent and off; V3 requires this explicit
-    // owner-field opt-in plus the native owner-only check and Development URL.
+    // Licensed legacy V2 stays off. V3 is part of the normal owner-field
+    // Development workflow; each real transfer still requires signed source,
+    // member, round, device and expiry authorization at runtime.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
     EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'true' : 'false',
-    // Cache acquisition/replacement is separate from Watch V3 and disabled
-    // unless the exact owner-field Release build explicitly opts in.
+    // Cache acquisition is available in the signed owner-field Development
+    // Release. Native signed permission, atomic binding/readback and provider
+    // policy checks are still mandatory before a cache can be replaced.
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: cacheReplacementEnabled ? 'true' : 'false',
     SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'YES' : 'NO',
     // Exposes synthetic SoulFuel photo-review candidates only in this
@@ -638,13 +638,13 @@ async function main() {
         },
         featureGates: {
           localEncryptedCourseSnapshotValidation: 'enabled for owner-field Development; independent of Watch delivery and provider acquisition',
-          providerDeliverySetup: 'disabled',
+          providerDeliverySetup: 'disabled (synthetic owner setup only; member acquisition is enabled)',
           syntheticSetup: 'disabled',
-          courseCacheReplacement: 'disabled',
+          courseCacheReplacement: 'enabled for signed owner-field Development; signed permission and atomic server readback required',
           mealRecognitionDevelopment: 'available; no client feature gate; authenticated Development service v7 controls entitlement, allowance and budget',
           mealRecognitionProduction: 'unchanged; service-side configuration controls availability',
           licensedWatchScorecardV2: 'disabled',
-          directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; service routes remain separately controlled' : 'disabled',
+          directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; signed V3 authorization and service routes remain required' : 'disabled',
         },
         automaticWatchDelivery: {
           implementation: 'round-driven metadata authorization; foreground resume retry for the unchanged intent; direct reachable-only WatchConnectivity send; bounded retry and authorization cycles; metadata ACK validation; hard expiry clearing',
@@ -698,7 +698,7 @@ async function main() {
       console.log('Owner-only native cache snapshot failure categories are embedded in the iPhone diagnostics and binary.');
       console.log('Owner-only snapshot validation is embedded; its native method reads and validates locally and cannot invoke authorization, renewal, provider requests, or Watch delivery.');
       console.log('Native V3 cache selection preserves typed source IDs while binding canonical string IDs.');
-      console.log(`Direct-cache V3 gate matches explicit Development opt-in in both archived targets (${directCacheWatchV3Enabled ? 'enabled' : 'disabled'}).`);
+      console.log(`Direct-cache V3 member-workflow gate is enabled in both signed Development targets; server authorization remains independently enforced.`);
       process.exitCode = 0;
     } catch (error) {
       console.error(error.message);

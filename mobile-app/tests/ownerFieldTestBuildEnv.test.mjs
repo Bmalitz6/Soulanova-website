@@ -28,9 +28,9 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
-  assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'false');
-  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
-  assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'NO');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'true');
+  assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'YES');
   assert.equal(env.SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED, 'YES');
   assert.equal(env.EXPO_PUBLIC_SOULFUEL_INTERNAL_FIXTURES, 'true');
   assert.equal(env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -39,18 +39,18 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.KEEP_EXISTING, 'yes');
 });
 
-test('Build 79 Development configuration enables local snapshot validation independently of closed acquisition and Watch gates', () => {
+test('owner-field Development exposes snapshot, course acquisition and V3 Watch workflow gates together', () => {
   const env = prepareOwnerFieldTestEnvironment(envText);
   assert.equal(env.SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED, 'YES');
-  assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'NO');
-  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
+  assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'YES');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'true');
   const settings = ownerFieldArchiveBuildSettings(
     'xcodebuild', ['-configuration','Release','-scheme','mobileapp','-destination','generic/platform=iOS','archive'],
     pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit,
-    { directCacheWatchV3: false },
+    {},
   );
   assert.ok(settings.includes('SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED=YES'));
-  assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
+  assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'), 'owner-field Release cannot emit a Development archive with the member Watch workflow disabled');
 });
 
 test('archive postflight rejects Build 79 if effective iPhone local snapshot flag is absent or disabled',()=>{
@@ -85,11 +85,12 @@ test('combined owner-field build opts keep SoulGolf V3 and SoulFuel recognition 
   assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
 });
 
-test('encrypted course-cache replacement is a separate exact owner-field Release opt-in', () => {
-  assert.equal(prepareOwnerFieldTestEnvironment(envText).EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
-  assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: 'enabled' }).EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'true');
-  assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: 'disabled' }).EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
-  assert.throws(() => prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: 'true' }), /exactly enabled or disabled/);
+test('owner-field Development cannot silently disable the normal authorized course acquisition flow', () => {
+  for (const inherited of [{}, { SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: 'disabled' }, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'disabled' }]) {
+    const env = prepareOwnerFieldTestEnvironment(envText, inherited);
+    assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'true');
+    assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  }
 });
 
 test('owner archive forcibly overrides a stale licensed Watch enable flag from local env or inherited process config', () => {
@@ -108,14 +109,13 @@ test('owner Release archive forces provider delivery and synthetic setup control
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP, 'false');
 });
 
-test('V3 can be enabled only by the explicit owner-field Development opt-in', () => {
+test('stale shell or inherited feature gates cannot turn off the normal owner-field Development V3 workflow', () => {
   const disabled = prepareOwnerFieldTestEnvironment(`${envText}\nEXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED="true"`, { EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: 'true' });
-  assert.equal(disabled.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'false');
-  assert.equal(disabled.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'NO');
-  const enabled = prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled' });
+  assert.equal(disabled.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  assert.equal(disabled.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'YES');
+  const enabled = prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'disabled' });
   assert.equal(enabled.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
   assert.equal(enabled.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'YES');
-  assert.throws(() => prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'true' }), /exactly enabled or disabled/);
 });
 
 test('archive pin check accepts only the exact approved V2 signer and V3 bundle gate marker', () => {
@@ -197,7 +197,7 @@ test('owner build does not accept inherited Production settings over a missing D
   assert.throws(() => prepareOwnerFieldTestEnvironment(noUrl, { EXPO_PUBLIC_SUPABASE_URL: 'https://production.invalid' }), /Missing required Development owner-build configuration: EXPO_PUBLIC_SUPABASE_URL/);
 });
 
-test('Development Release archive accepts only the approved public signer identity and injects owner-field compiler marker', () => {
+test('Development Release archive uses the approved signer and always embeds the owner-field course and Watch workflow', () => {
   const pin = parseApprovedDevelopmentSignerPin(pinText);
   assert.equal(pin.keyId, APPROVED_DEV_SIGNER_KEY_ID);
   const archiveArgs = ['-configuration', 'Release', '-scheme', 'mobileapp', '-destination', 'generic/platform=iOS', 'archive'];
@@ -211,10 +211,10 @@ test('Development Release archive accepts only the approved public signer identi
   assert.ok(settings.includes(`SOULGOLF_NATIVE_INTEGRATION_COMMIT=${sourceCommit}`));
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
   assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
-  assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=NO'));
+  assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 79);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 80);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText);
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -231,6 +231,14 @@ test('Development Release archive accepts only the approved public signer identi
   assert.equal(verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'YES', true), true);
   assert.throws(() => verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'NO', true), /archived Watch target/);
   assert.throws(() => verifyDirectCacheWatchV3Gate(() => 'YES', false), /archived iPhone target/);
+});
+
+test('owner-field Release native course acquisition uses Session 5 mobile route and is not compiled out of Release',()=>{
+  const source=fs.readFileSync(new URL('../native/SoulGolfMemberCourses.swift',import.meta.url),'utf8');
+  assert.match(source,/#if \(DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST\) && canImport\(UIKit\)/);
+  assert.match(source,/mode=="status" \? "\/session5\/course-detail-status":"\/course-once"/);
+  assert.match(source,/body:\["publicId":id,"requestId":"owner-course-"\+UUID\(\)\.uuidString\]/);
+  assert.doesNotMatch(source,/"\/session5\/course-detail-once"/);
 });
 
 test('Owner-field build retains native V3 snapshot canonicalization without changing cache binding',()=>{

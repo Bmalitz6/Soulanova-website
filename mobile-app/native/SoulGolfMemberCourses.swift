@@ -110,7 +110,7 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  #endif
  private var discovered=Set<String>()
  private func readyPolicies(member:String,finish:@escaping(Result<[[String:Any]],Error>)->Void){
-  #if DEBUG && canImport(UIKit)
+  #if (DEBUG || SOULGOLF_OWNER_FIELD_TEST) && canImport(UIKit)
   policies(member:member,finish:finish)
   #else
   finish(.failure(Failure.closed))
@@ -128,12 +128,14 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  }
  func receive(member:String,token:String,ticket:String,finish:@escaping(Result<[String:Any],Error>)->Void){
   lock.lock();defer{lock.unlock()};guard let p=policy,let b=p["binding"] as? [String:Any],b["memberScope"] as? String==member,ticket==self.ticket,!attempted.contains(ticket),statusUntil>now,let id=p["publicId"] as? String else{finish(.failure(Failure.closed));return};attempted.insert(ticket)
-  start(mode:"course",token:token,body:["publicId":id,"requestId":"owner-course-"+UUID().uuidString,"coursePolicySHA256":policyHash,"initialHoleNumber":1],finish:finish)
+  // Session 5's mobile contract derives policy and Hole 1 from the protected
+  // server review. The app sends only the exact mobile request shape.
+  start(mode:"course",token:token,body:["publicId":id,"requestId":"owner-course-"+UUID().uuidString],finish:finish)
  }
  func status(member:String,token:String,ticket:String,finish:@escaping(Result<[String:Any],Error>)->Void){lock.lock();defer{lock.unlock()};guard let p=policy,(p["binding"] as? [String:Any])?["memberScope"] as? String==member,ticket==self.ticket else{finish(.failure(Failure.closed));return};start(mode:"status",token:token,body:["publicId":p["publicId"]!,"coursePolicySHA256":policyHash],finish:finish)}
  private func start(mode:String,token:String,body:[String:Any],finish:@escaping(Result<[String:Any],Error>)->Void){
-  #if DEBUG
-  guard foreground,completion==nil,let p=policy,let until=p["displayUntil"] as? Double,until>now,let origin=base?["origin"] as? String,let data=try? JSONSerialization.data(withJSONObject:body),data.count<=2048,!token.isEmpty,token.utf8.count<=16384,!token.contains("\r"),!token.contains("\n"),let url=URL(string:origin.trimmingCharacters(in:CharacterSet(charactersIn:"/"))+(completeCourse ? (mode=="status" ? "/session5/course-detail-status":"/session5/course-detail-once"):(mode=="discovery" ? "/session5/course-discovery":mode=="status" ? "/session5/course-enrollment-status":"/session5/course-gps-once"))) else{finish(.failure(Failure.closed));return}
+  #if (DEBUG || SOULGOLF_OWNER_FIELD_TEST) && canImport(UIKit)
+  guard foreground,completion==nil,let p=policy,let until=p["displayUntil"] as? Double,until>now,let origin=base?["origin"] as? String,let data=try? JSONSerialization.data(withJSONObject:body),data.count<=2048,!token.isEmpty,token.utf8.count<=16384,!token.contains("\r"),!token.contains("\n"),let url=URL(string:origin.trimmingCharacters(in:CharacterSet(charactersIn:"/"))+(completeCourse ? (mode=="status" ? "/session5/course-detail-status":"/course-once"):(mode=="discovery" ? "/session5/course-discovery":mode=="status" ? "/session5/course-enrollment-status":"/session5/course-gps-once"))) else{finish(.failure(Failure.closed));return}
   self.mode=mode;requestToken=token;completion=finish;peer=false;client=false;bytes.removeAll();envelope=nil;sentAt=now;sentUptime=ProcessInfo.processInfo.systemUptime
   let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData;config.httpCookieStorage=nil;config.httpShouldSetCookies=false;config.urlCredentialStorage=nil;config.timeoutIntervalForRequest=min(30,(until-now)/1000);config.timeoutIntervalForResource=config.timeoutIntervalForRequest
   var request=URLRequest(url:url);request.httpMethod="POST";request.httpBody=data;request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization");request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("no-store",forHTTPHeaderField:"Cache-Control");let s=URLSession(configuration:config,delegate:self,delegateQueue:nil);session=s;task=s.dataTask(with:request);task?.resume()

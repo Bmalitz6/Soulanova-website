@@ -53,6 +53,8 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     // Session 3 encrypted candidate staging and atomic activation are owner-field additions.
     'mobile-app/native/SoulGolfDeviceCourseCache.swift',
     'mobile-app/native/SoulGolfLocalCourseSnapshotValidator.swift',
+    // Build 80 enables the reviewed Development Release bridge and uses the current /course-once contract.
+    'mobile-app/native/SoulGolfMemberCourses.swift',
     'mobile-app/tools/owner-field-test-build-env.mjs',
     'mobile-app/tests/soulgolfWatchFieldNavigation.test.mjs',
     // Session 3 regression coverage for member-safe course failures and snapshot isolation.
