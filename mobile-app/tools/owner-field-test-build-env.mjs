@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 80;
+export const OWNER_FIELD_BUILD_NUMBER = 81;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -609,10 +609,11 @@ async function main() {
         courseCacheAccess: {
           function: 'soulgolf-course-cache-access',
           projectRef: DEV_PROJECT_REF,
-          verifiedActiveVersion: 14,
+          verifiedActiveVersion: 16,
           jwtVerification: true,
           entrypointSha256: '338fb9e564d1c831d785acf4b8124ae5607cb287d27e609e0920920b12792c54',
           sourceMatchesLocalEntrypoint: true,
+          sourceCommit: '0f06be71d0c0d4826abdf909fae4b1713376e751',
         },
         mealRecognitionService: {
           function: 'soulfuel-meal-recognition',
@@ -650,6 +651,11 @@ async function main() {
           mealRecognitionProduction: 'unchanged; service-side configuration controls availability',
           licensedWatchScorecardV2: 'disabled',
           directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; signed V3 authorization and service routes remain required' : 'disabled',
+        },
+        courseAcquisitionRuntime: {
+          route: 'POST /course-once',
+          stableGatewayMount: 'requires independent Session 5 runtime receipt; not inferred from client bundle',
+          providerRequestMade: false,
         },
         automaticWatchDelivery: {
           implementation: 'round-driven metadata authorization; foreground resume retry for the unchanged intent; direct reachable-only WatchConnectivity send; bounded retry and authorization cycles; metadata ACK validation; hard expiry clearing',
