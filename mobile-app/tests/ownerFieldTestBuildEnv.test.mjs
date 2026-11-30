@@ -24,6 +24,8 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID);
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF, DEV_PROJECT_REF);
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP, 'false');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'false');
@@ -72,6 +74,16 @@ test('owner archive forcibly overrides a stale licensed Watch enable flag from l
   const staleFile = `${envText}\nEXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED="true"`;
   const env = prepareOwnerFieldTestEnvironment(staleFile, { EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'true' });
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
+});
+
+test('owner Release archive forces provider delivery and synthetic setup controls off', () => {
+  const staleFile = `${envText}\nEXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP="true"\nEXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP="true"`;
+  const env = prepareOwnerFieldTestEnvironment(staleFile, {
+    EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP: 'true',
+    EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP: 'true',
+  });
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP, 'false');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP, 'false');
 });
 
 test('V3 can be enabled only by the explicit owner-field Development opt-in', () => {
@@ -188,7 +200,7 @@ test('Owner-field build retains native V3 snapshot canonicalization without chan
   assert.deepEqual(result,{typedCacheJSONMatched:true,V3WireIDsCanonicalStrings:true,explicitNineHolePairSupported:true,includedInIOSBuild:true});
 });
 
-test('Build 77 archive requires separated local validation and exact pairing, cache-unit, and pair-selection corrections',()=>{
+test('Build 78 archive requires separated local validation and exact pairing, cache-unit, and pair-selection corrections',()=>{
   const root=new URL('..',import.meta.url);
   const pathTo=(value)=>new URL(value,root).pathname;
   const result=verifyOwnerFieldV3SnapshotCorrections(

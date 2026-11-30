@@ -135,6 +135,10 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     ...file,
     ...config,
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
+    // Keep provider-backed owner delivery and synthetic setup controls out of
+    // the Release archive even if the local Development env file enables them.
+    EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP: 'false',
+    EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP: 'false',
     // Licensed V2 remains independent and off; V3 requires this explicit
     // owner-field opt-in plus the native owner-only check and Development URL.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
@@ -544,6 +548,9 @@ async function main() {
       const manifest = {
         product: `Soulanova Development owner-field SoulGolf Build ${OWNER_FIELD_BUILD_NUMBER} candidate`,
         buildNumber: OWNER_FIELD_BUILD_NUMBER,
+        unifiedAppSourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: appRoot, encoding: 'utf8' }).trim(),
+        featureIntegrationCommit: 'd0de3755fb21ed1fc29a596d7afc282729fb3684',
+        nativeIntegrationCommit: sourceCommit,
         sourceCommit,
         archive: archivePath,
         app: { bundleId: appInfo.CFBundleIdentifier, version: appInfo.CFBundleShortVersionString, build: appInfo.CFBundleVersion, mealRecognitionGate: appInfo.SoulFuelMealRecognitionOwnerFieldGate, supabaseBundleVerified: true },
@@ -553,11 +560,29 @@ async function main() {
         roundSync: {
           function: 'soulgolf-round-sync',
           projectRef: DEV_PROJECT_REF,
-          verifiedActiveVersion: 11,
+          verifiedActiveVersion: 13,
           jwtVerification: true,
           contract: 'round revision and accepted event count; conflict readback returns exact event receipts bound to submitted event IDs and sequences',
           watchReadiness: 'active member round, confirmed server revision, and zero pending score events',
           licensedCourseRowsSentToBackend: false,
+        },
+        courseCacheAccess: {
+          function: 'soulgolf-course-cache-access',
+          projectRef: DEV_PROJECT_REF,
+          verifiedActiveVersion: 14,
+          jwtVerification: true,
+          entrypointSha256: '338fb9e564d1c831d785acf4b8124ae5607cb287d27e609e0920920b12792c54',
+          sourceMatchesLocalEntrypoint: true,
+        },
+        mealRecognitionService: {
+          function: 'soulfuel-meal-recognition',
+          projectRef: DEV_PROJECT_REF,
+          verifiedActiveVersion: 6,
+          jwtVerification: true,
+          entrypointSha256: '68b7e4f5a3d1d2b68144379b3b116b5ac9bcca612af82a2a5bd3f2cfc58f2185',
+          sourceMatchesLocalEntrypoint: true,
+          allowanceContract: 'server-authoritative scanAllowance { dailyLimit, remaining, resetsAtUtc }',
+          effectiveDailyLimit: 'not verified; no recognition request made',
         },
         savedRoundRegistration: {
           selectedRoundResumeReadsEncryptedJournal: true,
@@ -576,6 +601,9 @@ async function main() {
           physicalStateRead: false,
         },
         featureGates: {
+          providerDeliverySetup: 'disabled',
+          syntheticSetup: 'disabled',
+          courseCacheReplacement: 'disabled',
           mealRecognitionDevelopment: env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' ? 'enabled by explicit owner-field opt-in' : 'disabled',
           mealRecognitionProduction: 'fail-closed',
           licensedWatchScorecardV2: 'disabled',
