@@ -165,8 +165,10 @@ test('actual Hermes runtime must include the member meal workflow and cannot ret
     const bundle = path.join(dir, 'main.jsbundle');
     const markers = [
       'Analyze meal photo', 'I agree to send this meal photo to OpenAI', 'soulfuel-meal-recognition',
-      'Remaining photo scans today:', 'No result is selected automatically.', 'Confirm and add',
-      'manual entries, meal corrections, and portion edits are not scan-limited',
+      'The authenticated service controls the daily photo allowance.', 'photo scans remain',
+      'No photo scans remain today', 'Reliable USDA matches are applied automatically',
+      'No result is selected automatically', 'Save Meal',
+      'Manual entries, meal corrections and portion edits are unlimited',
     ];
     fs.writeFileSync(bundle, Buffer.from(markers.join('|')));
     assert.equal(verifyOwnerFieldMealRecognitionRuntimeBundle(bundle).clientBuildGate, 'none; service authentication and server policy are authoritative');

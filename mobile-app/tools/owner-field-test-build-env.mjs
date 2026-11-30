@@ -379,10 +379,13 @@ export function verifyOwnerFieldMealRecognitionRuntimeBundle(bundlePath) {
     'Analyze meal photo',
     'I agree to send this meal photo to OpenAI',
     'soulfuel-meal-recognition',
-    'Remaining photo scans today:',
-    'No result is selected automatically.',
-    'Confirm and add',
-    'manual entries, meal corrections, and portion edits are not scan-limited',
+    'The authenticated service controls the daily photo allowance.',
+    'photo scans remain',
+    'No photo scans remain today',
+    'Reliable USDA matches are applied automatically',
+    'No result is selected automatically',
+    'Save Meal',
+    'Manual entries, meal corrections and portion edits are unlimited',
   ];
   const missing = required.filter(value => !bundle.includes(Buffer.from(value, 'utf8')));
   if (missing.length) throw new Error(`Archived SoulFuel runtime is missing required member workflow markers: ${missing.join(', ')}`);
