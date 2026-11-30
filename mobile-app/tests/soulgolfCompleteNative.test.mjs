@@ -55,6 +55,15 @@ rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:n
 rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:base,ca:ca,now:now+1800001,expectedNativeCommit:commit)}
 var other=base;other["memberScope"]="OTHER"
 rejects{_ = try SoulGolfCompleteCoursePolicy.verify(packet,base:other,ca:ca,now:now,expectedNativeCommit:commit)}
+let legacyTrustProfile:[String:Any]=["origin":"https://legacy.invalid"]
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:legacyTrustProfile,origin:URL(string:"https://legacy.invalid")!) == .enrollmentCAOnly)
+let migratedTrustProfile:[String:Any]=["origin":SoulGolfMemberCourses.stableDevelopmentOrigin,"tlsTrust":SoulGolfMemberCourses.systemPKISignedLeafPin]
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:SoulGolfMemberCourses.stableDevelopmentOrigin)!) == .systemPKIWithSignedLeafPin)
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:"https://golf-dev.soulanova.com:8449")!) == nil)
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:"https://other.soulanova.com")!) == nil)
+var unknownTrustProfile=migratedTrustProfile;unknownTrustProfile["tlsTrust"]="system-default"
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:unknownTrustProfile,origin:URL(string:SoulGolfMemberCourses.stableDevelopmentOrigin)!) == nil)
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:"http://golf-dev.soulanova.com")!) == nil)
 precondition(SoulGolfCompleteCoursePolicy.matches(["sourceProvider":"OpenGolf","providerId":"LOCAL-COURSE-ID","name":"Stony Ford Golf Course","state":"NY"],policy:p))
 precondition(!SoulGolfCompleteCoursePolicy.matches(["sourceProvider":"OpenGolf","providerId":"WRONG","name":"Stony Ford Golf Course","state":"NY"],policy:p))
 var replacement=p;replacement["nativePolicySHA256"]=String(repeating:"d",count:64);replacement["approvedAt"]=now+1;replacement["sessionId"]="NEW-LOCAL-APPROVAL";replacement["ownerSpendingApproval"]=["evidenceRef":"NEW-LOCAL-APPROVAL"]

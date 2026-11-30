@@ -7,6 +7,23 @@ import UIKit
 // Separate real-course capability. Synthetic enrollment alone can never dispatch a course request.
 final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sendable {
  enum Failure:Error{case unavailable,closed}
+ enum ServerTrustMode: Equatable { case enrollmentCAOnly, systemPKIWithSignedLeafPin }
+ static let stableDevelopmentOrigin = "https://golf-dev.soulanova.com"
+ static let systemPKISignedLeafPin = "system-pki-hostname-validated+signed-leaf-sha256"
+ // The mode is part of the CA-signed enrollment profile. Absence retains the
+ // historical CA-only behavior; no origin, response header, or UI state can
+ // opt a profile into system trust.
+ static func serverTrustMode(profile: [String: Any], origin: URL) -> ServerTrustMode? {
+  guard origin.scheme == "https", origin.user == nil, origin.password == nil,
+        origin.query == nil, origin.fragment == nil,
+        (origin.path.isEmpty || origin.path == "/") else { return nil }
+  guard let declared = profile["tlsTrust"] as? String else { return .enrollmentCAOnly }
+  guard declared == systemPKISignedLeafPin,
+        origin.absoluteString == stableDevelopmentOrigin,
+        origin.host == "golf-dev.soulanova.com",
+        origin.port == nil || origin.port == 443 else { return nil }
+  return .systemPKIWithSignedLeafPin
+ }
  private var completeCourse=false
  convenience init(completeCourse:Bool){self.init();self.completeCourse=completeCourse}
  private var policyService:String{completeCourse ? "com.soulanova.golf.complete-course-policy.v1":"com.soulanova.golf.course-policies.v1"}
@@ -36,7 +53,8 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  private func stored(_ service:String)throws->[String:Any]{var found:CFTypeRef?;let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:"rhkaerduobytsmezllpe",kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne];guard SecItemCopyMatching(q as CFDictionary,&found)==errSecSuccess,let data=found as? Data,data.count<=65536,let o=try JSONSerialization.jsonObject(with:data) as? [String:Any] else{throw Failure.unavailable};return o}
  private func loadBase(member:String)throws->[String:Any]{
   var p=try stored("com.soulanova.golf.gps.native-review.v1");guard p["schemaVersion"] as? String=="soulgolf.gps.enrollment.v2",p["memberScope"] as? String==member,p["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",let end=p["enrollmentExpiresAt"] as? Double,end>now,let text=p["caDERBase64"] as? String,let data=Data(base64Encoded:text),let ca=SecCertificateCreateWithData(nil,data as CFData),let signed=p["signedProfile"] as? [String:Any],let payload=signed["payloadBase64"] as? String,let raw=Data(base64Encoded:payload) else{throw Failure.unavailable};for k in ["sessionAuthorization","signedProfile","signedSession"]{p.removeValue(forKey:k)};try SoulGolfGPSV2.signed(signed,expected:p,ca:ca,limit:16384);p["protectedProfileSHA256"]=hash(raw)
-  let origin=p["origin"] as? String ?? "";guard let url=URL(string:origin),url.scheme=="https",url.host != nil,url.user==nil,url.password==nil,url.query==nil,url.fragment==nil,url.path.isEmpty||url.path=="/" else{throw Failure.unavailable}
+  let origin=p["origin"] as? String ?? "";guard let url=URL(string:origin),url.host != nil,Self.serverTrustMode(profile:p,origin:url) != nil,
+   let leafPin=p["serverCertificateSHA256"] as? String,leafPin.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else{throw Failure.unavailable}
   var found:CFTypeRef?;let q:[String:Any]=[kSecClass as String:kSecClassIdentity,kSecAttrLabel as String:"com.soulanova.golf.gps.client-identity.v1",kSecReturnRef as String:true,kSecMatchLimit as String:kSecMatchLimitAll];guard SecItemCopyMatching(q as CFDictionary,&found)==errSecSuccess,let values=found as? [SecIdentity],values.count<=32 else{throw Failure.unavailable}
   for id in values{var cert:SecCertificate?,key:SecKey?;if SecIdentityCopyCertificate(id,&cert)==errSecSuccess,let cert,hash(SecCertificateCopyData(cert) as Data)==p["clientCertificateSHA256"] as? String,SecIdentityCopyPrivateKey(id,&key)==errSecSuccess,let key,let a=SecKeyCopyAttributes(key) as? [String:Any],a[kSecAttrTokenID as String] as? String==kSecAttrTokenIDSecureEnclave as String{identity=id;anchor=ca;base=p;return p}}
   throw Failure.unavailable
@@ -177,7 +195,21 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
  func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
  func urlSession(_ session:URLSession,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
   lock.lock();defer{lock.unlock()};guard session===self.session,let p=base,let url=URL(string:p["origin"] as? String ?? ""),challenge.protectionSpace.host==url.host else{completionHandler(.cancelAuthenticationChallenge,nil);return}
-  if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust,let trust=challenge.protectionSpace.serverTrust,let anchor{SecTrustSetPolicies(trust,SecPolicyCreateSSL(true,url.host! as CFString));SecTrustSetAnchorCertificates(trust,[anchor] as CFArray);SecTrustSetAnchorCertificatesOnly(trust,true);guard SecTrustEvaluateWithError(trust,nil),let cert=(SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,hash(SecCertificateCopyData(cert) as Data)==p["serverCertificateSHA256"] as? String else{completionHandler(.cancelAuthenticationChallenge,nil);return};peer=true;completionHandler(.useCredential,URLCredential(trust:trust));return}
+  if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust,let trust=challenge.protectionSpace.serverTrust,
+    let mode=Self.serverTrustMode(profile:p,origin:url) {
+   SecTrustSetPolicies(trust,SecPolicyCreateSSL(true,url.host! as CFString))
+   if mode == .enrollmentCAOnly {
+    guard let anchor,SecTrustSetAnchorCertificates(trust,[anchor] as CFArray)==errSecSuccess,
+          SecTrustSetAnchorCertificatesOnly(trust,true)==errSecSuccess else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+   }
+   // In system-PKI mode no custom anchors are installed: Security evaluates
+   // the normal platform trust chain and hostname policy, then the signed
+   // profile's exact leaf hash provides the additional Development pin.
+   guard SecTrustEvaluateWithError(trust,nil),
+     let cert=(SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first,
+     hash(SecCertificateCopyData(cert) as Data)==p["serverCertificateSHA256"] as? String else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+   peer=true;completionHandler(.useCredential,URLCredential(trust:trust));return
+  }
   if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodClientCertificate,let identity{client=true;completionHandler(.useCredential,URLCredential(identity:identity,certificates:nil,persistence:.none));return};completionHandler(.cancelAuthenticationChallenge,nil)
  }
  private func clockCurrent()->Bool{now>=sentAt&&abs((now-sentAt)-(ProcessInfo.processInfo.systemUptime-sentUptime)*1000)<=2000}
