@@ -121,6 +121,7 @@ final class SoulGolfDeviceCourseCache {
 #if SOULGOLF_OWNER_FIELD_TEST
  static func ownerEnrollmentExportPayload(ownerUUID: String, profile: [String: Any], x963Point: Data,
   certificateSHA256: String, certificateNotAfter: Int64, provisioningEvidenceSHA256: String,
+  enrollmentCADER: Data, signedEnrollmentProfile: [String: Any],
   cache: [String: Any], generatedAt: Int64) throws -> [String: Any] {
   func hashString(_ value: Any?) -> String? { guard let value = value as? String, sha(value) else { return nil }; return value }
   func integer(_ value: Any?) -> Int64? { (value as? NSNumber)?.int64Value }
@@ -131,6 +132,18 @@ final class SoulGolfDeviceCourseCache {
    hashString(profile["clientCertificateSHA256"]) == certificateSHA256, sha(certificateSHA256),
    let enrollmentExpiresAt = integer(profile["enrollmentExpiresAt"]), enrollmentExpiresAt > generatedAt,
    certificateNotAfter > generatedAt, sha(provisioningEvidenceSHA256),
+   !enrollmentCADER.isEmpty, enrollmentCADER.count <= 16384,
+   profile["caDERBase64"] as? String == enrollmentCADER.base64EncodedString(),
+   let caCertificate = SecCertificateCreateWithData(nil, enrollmentCADER as CFData),
+   hash(SecCertificateCopyData(caCertificate) as Data) == hash(enrollmentCADER),
+   Set(signedEnrollmentProfile.keys) == Set(["algorithm", "payloadBase64", "signatureBase64"]),
+   signedEnrollmentProfile["algorithm"] as? String == "ECDSA-SHA256",
+   let signedPayloadBase64 = signedEnrollmentProfile["payloadBase64"] as? String,
+   let signedPayload = Data(base64Encoded: signedPayloadBase64), !signedPayload.isEmpty, signedPayload.count <= 16384,
+   let signedSignatureBase64 = signedEnrollmentProfile["signatureBase64"] as? String,
+   let signedSignature = Data(base64Encoded: signedSignatureBase64), !signedSignature.isEmpty, signedSignature.count <= 256,
+   let signedProfileBytes = try? JSONSerialization.data(withJSONObject: signedEnrollmentProfile, options: [.sortedKeys]),
+   hash(signedProfileBytes) == provisioningEvidenceSHA256,
    cache["publicId"] as? String == "2XS4FGGP",
    let permissionReference = cache["permissionReference"] as? String, permissionReference == "OWNER-DEVICE-CACHE-SECTION1-20261119",
    let permissionSHA = hashString(cache["signedPermissionPayloadSHA256"]),
@@ -139,9 +152,9 @@ final class SoulGolfDeviceCourseCache {
    let fetchedAt = integer(cache["originalFetchedAt"]), fetchedAt >= 0,
    fetchedAt <= Int64.max - year,
    let expiresAt = integer(cache["originalExpiresAt"]), expiresAt == fetchedAt + year, expiresAt > generatedAt else { throw Failure.closed }
-  let fields = ["memberUUID", "installationScope", "devicePublicKeyX963Base64", "devicePublicKeySHA256", "clientCertificateSHA256", "certificateNotAfter", "enrollmentExpiresAt", "provisioningEvidenceSHA256", "publicId", "permissionReference", "signedPermissionPayloadSHA256", "providerAcquisitionSequence", "normalizedCacheSHA256", "originalFetchedAt", "originalExpiresAt"]
+  let fields = ["memberUUID", "installationScope", "devicePublicKeyX963Base64", "devicePublicKeySHA256", "clientCertificateSHA256", "certificateNotAfter", "enrollmentExpiresAt", "provisioningEvidenceSHA256", "enrollmentCA_DERBase64", "enrollmentCA_SHA256", "signedEnrollmentProfile", "signedEnrollmentProfilePayloadSHA256", "publicId", "permissionReference", "signedPermissionPayloadSHA256", "providerAcquisitionSequence", "normalizedCacheSHA256", "originalFetchedAt", "originalExpiresAt"]
   return [
-   "schemaVersion": "soulgolf.owner-device-enrollment-export.v1",
+   "schemaVersion": "soulgolf.owner-device-enrollment-export.v2",
    "environment": "development-owner-field-test",
    "generatedAt": generatedAt,
    "fieldStatus": Dictionary(uniqueKeysWithValues: fields.map { ($0, "verified") }),
@@ -153,6 +166,10 @@ final class SoulGolfDeviceCourseCache {
    "certificateNotAfter": certificateNotAfter,
    "enrollmentExpiresAt": enrollmentExpiresAt,
    "provisioningEvidenceSHA256": provisioningEvidenceSHA256,
+   "enrollmentCA_DERBase64": enrollmentCADER.base64EncodedString(),
+   "enrollmentCA_SHA256": hash(enrollmentCADER),
+   "signedEnrollmentProfile": signedEnrollmentProfile,
+   "signedEnrollmentProfilePayloadSHA256": hash(signedPayload),
    "publicId": "2XS4FGGP",
    "permissionReference": permissionReference,
    "signedPermissionPayloadSHA256": permissionSHA,

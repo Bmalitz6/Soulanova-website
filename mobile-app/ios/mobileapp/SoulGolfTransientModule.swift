@@ -161,8 +161,8 @@ final class SoulGolfTransientModule: NSObject {
             case .failure: reject("GOLF_METADATA_EXPORT_CLOSED","Owner identity or Stony Ford receipt could not be verified. No file was created.",nil)
             case .success(let data): DispatchQueue.main.async {
                 guard self.ownerFieldTestCacheEnabled,UIApplication.shared.applicationState == .active,
-                      let presenter=self.ownerMetadataPresenter(),data.count<=8192 else{reject("GOLF_METADATA_EXPORT_CLOSED","Verified owner metadata export unavailable.",nil);return}
-                var url=FileManager.default.temporaryDirectory.appendingPathComponent("Soulanova-Stony-Ford-owner-metadata-"+UUID().uuidString+".json")
+                      let presenter=self.ownerMetadataPresenter(),data.count<=65536 else{reject("GOLF_METADATA_EXPORT_CLOSED","Verified owner metadata export unavailable.",nil);return}
+                var url=FileManager.default.temporaryDirectory.appendingPathComponent("Soulanova-Stony-Ford-owner-trust-metadata-"+UUID().uuidString+".json")
                 do {
                     try data.write(to:url,options:[.atomic,.completeFileProtection])
                     try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path)

@@ -325,10 +325,16 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
     try self.load(authenticatedMember)
     guard self.loadedMember == authenticatedMember, self.profile["memberScope"] as? String == authenticatedMember,
      let cache = self.cache, let identity = self.identity, let signedProfile = self.signedProfile as? [String: Any],
+     let enrollmentCA = self.anchor,
      let pointHash = self.profile["publicKeyX963SHA256"] as? String,
      let enrollmentExpiry = (self.profile["enrollmentExpiresAt"] as? NSNumber)?.int64Value,
      let certificateExpectedHash = self.profile["clientCertificateSHA256"] as? String,
+     let encodedCA = self.profile["caDERBase64"] as? String,
+     let storedCA = Data(base64Encoded: encodedCA),
      self.profile["developmentProjectRef"] as? String == project else { throw Failure.closed }
+    let enrollmentCADER = SecCertificateCopyData(enrollmentCA) as Data
+    guard storedCA == enrollmentCADER else { throw Failure.closed }
+    try SoulGolfGPSV2.signed(signedProfile, expected: self.profile, ca: enrollmentCA, limit: 16384)
     var certificate: SecCertificate?
     guard SecIdentityCopyCertificate(identity, &certificate) == errSecSuccess, let certificate else { throw Failure.closed }
     let certificateDER = SecCertificateCopyData(certificate) as Data
@@ -346,9 +352,10 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
     let payload = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID: authenticatedMember,
      profile: self.profile, x963Point: point, certificateSHA256: certificateHash,
      certificateNotAfter: notAfterMS, provisioningEvidenceSHA256: evidenceHash,
+     enrollmentCADER: enrollmentCADER, signedEnrollmentProfile: signedProfile,
      cache: receipt, generatedAt: now)
     let output = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
-    guard output.count <= 8192 else { throw Failure.closed }
+    guard output.count <= 65536 else { throw Failure.closed }
     completion(.success(output))
    } catch { completion(.failure(Failure.closed)) }
   }

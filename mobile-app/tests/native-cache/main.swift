@@ -273,22 +273,30 @@ print("PASS native direct-cache snapshot validator: disconnected, unreachable, p
 #if SOULGOLF_OWNER_FIELD_TEST
 let receiptMetadata=try cloudCache.ownerEnrollmentReceiptMetadata(now:now)
 let ownerUUID="71b11ff0-98a1-4150-8635-af480f17a307",exportKey=P256.Signing.PrivateKey(),exportPoint=exportKey.publicKey.x963Representation
-let exportProfile:[String:Any] = ["memberScope":ownerUUID,"installationScope":device,"publicKeyX963SHA256":sha(exportPoint),"clientCertificateSHA256":h,"enrollmentExpiresAt":now+30_000,"unrelatedPrivateKeyLabel":"MUST_NOT_EXPORT"]
-let exportPayload=try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)
-let allowedExportKeys:Set<String>=["schemaVersion","environment","generatedAt","fieldStatus","memberUUID","installationScope","devicePublicKeyX963Base64","devicePublicKeySHA256","clientCertificateSHA256","certificateNotAfter","enrollmentExpiresAt","provisioningEvidenceSHA256","publicId","permissionReference","signedPermissionPayloadSHA256","providerAcquisitionSequence","normalizedCacheSHA256","originalFetchedAt","originalExpiresAt"]
+let exportProfile:[String:Any] = ["memberScope":ownerUUID,"installationScope":device,"publicKeyX963SHA256":sha(exportPoint),"clientCertificateSHA256":h,"enrollmentExpiresAt":now+30_000,"caDERBase64":der.base64EncodedString(),"unrelatedPrivateKeyLabel":"MUST_NOT_EXPORT"]
+func makeOwnerExport(_ owner:String,_ profile:[String:Any],_ cacheValue:[String:Any])throws->[String:Any]{
+ let signed=try sign(profile),signedProfile:[String:Any]=["algorithm":signed.algorithm,"payloadBase64":signed.payloadBase64,"signatureBase64":signed.signatureBase64]
+ let envelope=try JSONSerialization.data(withJSONObject:signedProfile,options:[.sortedKeys])
+ return try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:owner,profile:profile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:sha(envelope),enrollmentCADER:der,signedEnrollmentProfile:signedProfile,cache:cacheValue,generatedAt:now)
+}
+let exportSignedProfile=try sign(exportProfile)
+let exportPayload=try makeOwnerExport(ownerUUID,exportProfile,receiptMetadata)
+let allowedExportKeys:Set<String>=["schemaVersion","environment","generatedAt","fieldStatus","memberUUID","installationScope","devicePublicKeyX963Base64","devicePublicKeySHA256","clientCertificateSHA256","certificateNotAfter","enrollmentExpiresAt","provisioningEvidenceSHA256","enrollmentCA_DERBase64","enrollmentCA_SHA256","signedEnrollmentProfile","signedEnrollmentProfilePayloadSHA256","publicId","permissionReference","signedPermissionPayloadSHA256","providerAcquisitionSequence","normalizedCacheSHA256","originalFetchedAt","originalExpiresAt"]
 try check(Set(exportPayload.keys)==allowedExportKeys,"EXPORT_ALLOWLIST_EXACT")
 let exportJSON=String(data:try JSONSerialization.data(withJSONObject:exportPayload,options:[.sortedKeys]),encoding:.utf8)!
 try check(!exportJSON.contains("MUST_NOT_EXPORT") && !exportJSON.contains("STONY SYNTHETIC") && !exportJSON.contains("accessToken") && !exportJSON.contains("privateKey"),"EXPORT_FORBIDDEN_FIELDS_ABSENT")
+try check(exportPayload["enrollmentCA_DERBase64"] as? String == der.base64EncodedString() && exportPayload["enrollmentCA_SHA256"] as? String == sha(der),"EXPORT_PUBLIC_ENROLLMENT_CA_HASH_BOUND")
+try check(exportPayload["signedEnrollmentProfilePayloadSHA256"] as? String == sha(Data(base64Encoded:exportSignedProfile.payloadBase64)!),"EXPORT_SIGNED_PROFILE_PAYLOAD_HASH_BOUND")
 try check((exportPayload["fieldStatus"] as? [String:String])?.values.allSatisfy{$0=="verified"}==true,"EXPORT_STATUS_VERIFIED")
-try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:"a1b2c3d4-e5f6-4789-8123-123456789abc",profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)}
+try rejects{_ = try makeOwnerExport("a1b2c3d4-e5f6-4789-8123-123456789abc",exportProfile,receiptMetadata)}
 var missingProfile=exportProfile;missingProfile.removeValue(forKey:"memberScope")
-try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:missingProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)}
+try rejects{_ = try makeOwnerExport(ownerUUID,missingProfile,receiptMetadata)}
 var mismatchedProfile=exportProfile;mismatchedProfile["clientCertificateSHA256"]=String(repeating:"c",count:64)
-try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:mismatchedProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:receiptMetadata,generatedAt:now)}
+try rejects{_ = try makeOwnerExport(ownerUUID,mismatchedProfile,receiptMetadata)}
 var missingCache=receiptMetadata;missingCache.removeValue(forKey:"signedPermissionPayloadSHA256")
-try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:missingCache,generatedAt:now)}
+try rejects{_ = try makeOwnerExport(ownerUUID,exportProfile,missingCache)}
 var alteredCache=receiptMetadata;alteredCache["originalExpiresAt"]=stonyFetched+SoulGolfDeviceCourseCache.year-1
-try rejects{_ = try SoulGolfDeviceCourseCache.ownerEnrollmentExportPayload(ownerUUID:ownerUUID,profile:exportProfile,x963Point:exportPoint,certificateSHA256:h,certificateNotAfter:now+40_000,provisioningEvidenceSHA256:h,cache:alteredCache,generatedAt:now)}
+try rejects{_ = try makeOwnerExport(ownerUUID,exportProfile,alteredCache)}
 try check(try cloudCache.ownerEnrollmentReceiptMetadata(now:now)["normalizedCacheSHA256"] as? String==stonyHash,"EXPORT_READ_ONLY_CACHE_REMAINS_VALID")
 #endif
 now+=1000

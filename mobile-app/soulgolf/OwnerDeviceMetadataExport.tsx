@@ -46,7 +46,7 @@ export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthCli
    const session=await currentSession(),bridge=NativeModules.SoulGolfTransientModule as NativeBridge|undefined;
    if(!bridge?.deviceCacheExportOwnerMetadata)throw Error('Owner metadata export requires the signed Development field-test app.');
    await bridge.deviceCacheExportOwnerMetadata({accessToken:session.access_token,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??''});
-   setMessage('Verified metadata exported. Choose AirDrop to send it to your Mac.');
+   setMessage('Verified device trust evidence exported. Choose AirDrop to send the public certificate and signed profile to your Mac. No private key, login token, or course geometry is included.');
   }catch{setMessage('Export unavailable. No verified file was shared.');}
   finally{setBusy(false);}
  };
@@ -76,8 +76,9 @@ export function OwnerDeviceMetadataExport({client,currentMember}:{client:AuthCli
    <Text>Diagnostics contain stage results and field counts only.</Text>
   </View>}
   <Pressable accessibilityRole="button" disabled={busy||!client} onPress={()=>{void exportMetadata();}} style={{minHeight:48,justifyContent:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:'#E4EEE5'}}>
-   <Text>{busy?'Verifying existing device records…':'Export Stony Ford enrollment metadata'}</Text>
+   <Text>{busy?'Verifying existing device records…':'Export Stony Ford device trust evidence'}</Text>
   </Pressable>
+  <Text>Owner-only Development export. It includes the existing verified public CA certificate and signed enrollment profile; private keys, login tokens, and licensed hole data are excluded.</Text>
   <Pressable accessibilityRole="button" disabled={busy||!client} onPress={()=>{void enrollWatch();}} style={{minHeight:48,justifyContent:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:'#E4EEE5'}}>
    <Text>{busy?'Pinging Watch and verifying pairing…':'Verify and enroll paired Apple Watch (Development)'}</Text>
   </Pressable>
