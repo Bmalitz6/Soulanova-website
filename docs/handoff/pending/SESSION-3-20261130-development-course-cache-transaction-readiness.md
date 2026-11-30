@@ -1,7 +1,7 @@
 # SESSION 3 — Development course acquisition and encrypted cache transaction
 
 **Updated:** 2026-11-30
-**Status:** Mobile implementation and synthetic verification complete; real Development acquisition is gated and unverified.
+**Status:** Mobile implementation and synthetic verification complete; real Development acquisition is gated and unverified. Summary appended to canonical handoff under the shared lock.
 **Source worktree:** `/private/tmp/Soulanova-Build69-Source-c32630e`
 **Branch:** `codex/build76-snapshot-pairing-separation-2026-11-30`
 **Implementation commit:** `6d1d891342e966f08133513a60ad21d17e81a9a3`
@@ -58,6 +58,6 @@ Required before considering Build 78 for owner approval:
 
 ## Shared handoff
 
-Canonical path: `/Users/bob/Documents/Soulanova/Soulanova-website/docs/SOULANOVA_MASTER_HANDOFF.md`. The canonical checkout had concurrent handoff changes. This detailed receipt is preserved in the pending handoff; append it to the master only after acquiring the shared nonblocking `fcntl.flock`, verifying the current receipt/index hash and timestamp, archiving prior bytes, and rechecking immediately before append. Do not overwrite any intervening Session 4/5 entry.
+Summary appended under the shared nonblocking `fcntl.flock` to `/Users/bob/Documents/Soulanova/Soulanova-website/docs/SOULANOVA_MASTER_HANDOFF.md` at `2026-11-30T14:20:12Z`. Canonical SHA-256 after append: `8d4c5d8f51e335a766a3999f5828f94c5d8200d2c996253b2f2878ad7f16009e`. Receipt: `/Users/bob/Documents/Soulanova/Soulanova-website/docs/handoff/receipts/SESSION3-20261130T142012Z-receipt.json`. Prior canonical and receipt ledger snapshots were archived. No intervening Session 4/5 handoff was overwritten.
 
 No credentials, access tokens, private keys, signed real provider payloads, member identifiers, raw course payloads or cache contents are included here.
