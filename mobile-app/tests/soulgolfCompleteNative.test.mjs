@@ -67,6 +67,16 @@ precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,
 var unknownTrustProfile=migratedTrustProfile;unknownTrustProfile["tlsTrust"]="system-default"
 precondition(SoulGolfMemberCourses.serverTrustMode(profile:unknownTrustProfile,origin:URL(string:SoulGolfMemberCourses.stableDevelopmentOrigin)!) == nil)
 precondition(SoulGolfMemberCourses.serverTrustMode(profile:migratedTrustProfile,origin:URL(string:"http://golf-dev.soulanova.com")!) == nil)
+// Complete-course acquisition is pinned to the fixed Development hostname
+// and system PKI, while ordinary course traffic keeps its signed-profile TLS.
+let legacyEnrolledProfile:[String:Any]=["developmentProjectRef":"rhkaerduobytsmezllpe","origin":"https://192.168.68.67:8449"]
+precondition(SoulGolfMemberCourses.effectiveOrigin(profile:legacyEnrolledProfile,completeCourse:true)?.absoluteString==SoulGolfMemberCourses.stableDevelopmentOrigin)
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:legacyEnrolledProfile,origin:URL(string:SoulGolfMemberCourses.stableDevelopmentOrigin)!,completeCourse:true) == .developmentSystemPKI)
+precondition(SoulGolfMemberCourses.effectiveOrigin(profile:legacyEnrolledProfile,completeCourse:false)?.absoluteString=="https://192.168.68.67:8449")
+var wrongProject=legacyEnrolledProfile;wrongProject["developmentProjectRef"]="other"
+precondition(SoulGolfMemberCourses.effectiveOrigin(profile:wrongProject,completeCourse:true)==nil)
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:legacyEnrolledProfile,origin:URL(string:"https://other.soulanova.com")!,completeCourse:true)==nil)
+precondition(SoulGolfMemberCourses.serverTrustMode(profile:legacyEnrolledProfile,origin:URL(string:"https://golf-dev.soulanova.com:8449")!,completeCourse:true)==nil)
 precondition(SoulGolfCompleteCoursePolicy.matches(["sourceProvider":"OpenGolf","providerId":"LOCAL-COURSE-ID","name":"Stony Ford Golf Course","state":"NY"],policy:p))
 precondition(!SoulGolfCompleteCoursePolicy.matches(["sourceProvider":"OpenGolf","providerId":"WRONG","name":"Stony Ford Golf Course","state":"NY"],policy:p))
 var replacement=p;replacement["nativePolicySHA256"]=String(repeating:"d",count:64);replacement["approvedAt"]=now+1;replacement["sessionId"]="NEW-LOCAL-APPROVAL";replacement["ownerSpendingApproval"]=["evidenceRef":"NEW-LOCAL-APPROVAL"]
@@ -97,6 +107,6 @@ var booleanCount=summary;booleanCount["rootHoleRows"]=true;rejects{_ = try SoulG
 var badKey=summary;badKey["rejectionCounts"]=["PRIVATE-RAW-VALUES":1];rejects{_ = try SoulGolfCompleteCoursePolicy.diagnostic(badKey)}
 print("PASS offline native exact source, scope, fixed distance roles, false bools and opaque body")
 `);
- const bin=path.join(dir,'verify');execFileSync('xcrun',['swiftc','native/SoulGolfGPSHTTPS.swift','native/SoulGolfCourseGeometry.swift','native/SoulGolfCompleteCoursePolicy.swift','native/SoulGolfMemberCourses.swift',path.join(dir,'main.swift'),'-o',bin],{maxBuffer:1024*1024});assert.match(execFileSync(bin,[path.join(dir,'fixture.json')],{encoding:'utf8'}),/PASS offline native/);
+ const bin=path.join(dir,'verify');execFileSync('xcrun',['swiftc','-D','SOULGOLF_OWNER_FIELD_TEST','native/SoulGolfGPSHTTPS.swift','native/SoulGolfCourseGeometry.swift','native/SoulGolfCompleteCoursePolicy.swift','native/SoulGolfMemberCourses.swift',path.join(dir,'main.swift'),'-o',bin],{maxBuffer:1024*1024});assert.match(execFileSync(bin,[path.join(dir,'fixture.json')],{encoding:'utf8'}),/PASS offline native/);
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
