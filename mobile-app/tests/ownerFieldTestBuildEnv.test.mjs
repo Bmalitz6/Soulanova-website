@@ -166,7 +166,7 @@ test('actual Hermes runtime must include the member meal workflow and cannot ret
     const markers = [
       'Analyze meal photo', 'I agree to send this meal photo to OpenAI', 'soulfuel-meal-recognition',
       'The authenticated service controls the daily photo allowance.', 'photo scans remain',
-      'No photo scans remain today', 'PHOTO ESTIMATE', 'Ingredients', 'Tap a row to edit', 'Edit ingredient',
+      'No photo scans remain today', 'PHOTO', 'ESTIMATE', 'Ingredients', 'Tap a row to edit', 'Edit ingredient',
       'No result is selected automatically', 'Save Meal',
       'Manual entries, meal corrections and portion edits are unlimited',
     ];

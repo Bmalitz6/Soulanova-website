@@ -382,7 +382,12 @@ export function verifyOwnerFieldMealRecognitionRuntimeBundle(bundlePath) {
     'The authenticated service controls the daily photo allowance.',
     'photo scans remain',
     'No photo scans remain today',
-    'PHOTO ESTIMATE',
+    // Hermes can split this rendered label into optimized string-table
+    // fragments. The screen source test verifies the full phrase; the signed
+    // bundle verifier checks both emitted fragments plus the rest of the
+    // review workflow markers below.
+    'PHOTO',
+    'ESTIMATE',
     'Tap a row to edit',
     'Edit ingredient',
     'No result is selected automatically',
