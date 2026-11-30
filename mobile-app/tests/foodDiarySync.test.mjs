@@ -96,7 +96,9 @@ test('session guards prevent sync or camera sample code from claiming provider p
   assert.match(screen,/loadedForKey!==diaryKey/);
   assert.match(screen,/memberIdRef\.current!==ownerAtStart/);
   assert.match(screen,/Older device-only entries are preserved and are not uploaded automatically/);
-  assert.match(screen,/AI recognition is not enabled in this Development build/);
+  assert.match(screen,/After you explicitly agree and tap Analyze/);
+  assert.match(screen,/I agree to send this meal photo to OpenAI/);
+  assert.doesNotMatch(screen,/AI recognition is not enabled in this Development build/);
   assert.doesNotMatch(screen,/DEVELOPMENT MOCK — NOT PHOTO RECOGNITION/);
   assert.match(screen,/reviewed Development database RPC is available/);
   assert.match(screen,/Saved Recipes/);assert.match(screen,/Save Recipe/);
