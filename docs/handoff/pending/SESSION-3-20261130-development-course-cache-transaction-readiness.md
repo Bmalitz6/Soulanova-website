@@ -90,3 +90,7 @@ No credentials, access tokens, private keys, signed real provider payloads, memb
 - Therefore **source + synthetic test readiness: PASS; hosted/physical Build 78 readiness: NO-GO pending the registration SQL evidence and separately authorized hosted Development prerequisites; archive not created**. No provider permission is inferred from this code change.
 
 Next: reconcile the Session 4 local registration-migration receipt; obtain separate authorization before hosted Development migration/route deployment or a provider request; then prepare a Build 78 archive only when integration configuration and signing gates are verified. Preserve the active-cache replacement and rollback behavior.
+
+### Session 4 PostgreSQL validation reconciliation
+
+Session 4 has now completed registration-specific isolated PostgreSQL validation. Receipt: `/private/tmp/soulanova-cas-pg-20261130T150524Z-c22666fa-validation.txt`; harness exit status 0, `RESULT=PASS`, `CLEANUP=PASS own_container_removed`. It checked migration/preflight/postflight hashes, applied the registration SQL locally after the base CAS migration, passed postflight, and exercised synthetic create/revision-1, idempotent retry, altered-proof replay denial, and existing-row conflict. Session 4 recorded the repeatable harness and receipt reconciliation in commit `61f1b563b4d3cc8614b3cb68d3765af96ef529cd`. This is local disposable-database evidence only; the hosted Development route/migration remain unmodified and gated.
