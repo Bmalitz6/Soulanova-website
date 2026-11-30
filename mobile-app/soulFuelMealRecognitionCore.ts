@@ -280,6 +280,39 @@ export function scaleMealEstimate(estimate: MealEstimate, grams: number) {
   return scaleUsdaNutrition(estimate.nutrition, grams);
 }
 
+export type MealReviewNutrientTotal = { value: number | null; complete: boolean };
+export type MealReviewNutritionTotals = {
+  calories: MealReviewNutrientTotal;
+  protein: MealReviewNutrientTotal;
+  carbs: MealReviewNutrientTotal;
+  fat: MealReviewNutrientTotal;
+  fiber: MealReviewNutrientTotal;
+};
+
+/** Sum only verified matched nutrients at each reviewed portion; never turn unknown into zero. */
+export function mealReviewNutritionTotals(rows: readonly MealReview[]): MealReviewNutritionTotals {
+  const keys = ['calories', 'protein', 'carbs', 'fat', 'fiber'] as const;
+  const sums = Object.fromEntries(keys.map(key => [key, { total: 0, known: 0, missing: 0 }])) as Record<typeof keys[number], { total: number; known: number; missing: number }>;
+  for (const row of rows) {
+    const identityChanged = Boolean(row.identityEdited) || row.name.trim() !== row.estimate.name;
+    let scaled: ReturnType<typeof scaleMealEstimate> | null = null;
+    if (!identityChanged && Number.isFinite(row.grams) && row.grams >= 1 && row.grams <= 2000) {
+      try { scaled = scaleMealEstimate(row.estimate, row.grams); } catch { scaled = null; }
+    }
+    for (const key of keys) {
+      const value = scaled?.[key] ?? null;
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        sums[key].total += value;
+        sums[key].known += 1;
+      } else sums[key].missing += 1;
+    }
+  }
+  return Object.fromEntries(keys.map(key => [key, {
+    value: sums[key].known ? round(sums[key].total) : null,
+    complete: rows.length > 0 && sums[key].missing === 0,
+  }])) as MealReviewNutritionTotals;
+}
+
 export function canApplyMealRecognitionResult(requestMemberId: string, activeMemberId: string | null) {
   return Boolean(requestMemberId && activeMemberId === requestMemberId);
 }

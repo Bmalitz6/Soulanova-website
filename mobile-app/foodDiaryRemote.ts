@@ -5,7 +5,7 @@ export class FoodDiarySyncError extends Error {
   constructor(readonly category: 'not_configured' | 'unauthenticated' | 'schema_unavailable' | 'network_error' | 'provider_error') {
     super(category === 'not_configured' ? 'Account diary sync is not configured.'
       : category === 'unauthenticated' ? 'Your account session changed. Sign in again to sync your diary.'
-      : category === 'schema_unavailable' ? 'Account sync is awaiting Development database approval and setup. Your local entries were preserved.'
+      : category === 'schema_unavailable' ? 'Your meal is saved on this device and will sync when account services are available.'
       : category === 'network_error' ? 'Account diary sync is waiting for a connection. Your local entries were preserved.'
       : 'Account diary sync could not complete. Your local entries were preserved.');
     this.name = 'FoodDiarySyncError';
@@ -13,7 +13,10 @@ export class FoodDiarySyncError extends Error {
 }
 
 async function assertMemberSession(expectedMemberId: string) {
-  if(!__DEV__||supabaseProjectUrl!=='https://rhkaerduobytsmezllpe.supabase.co'||process.env.EXPO_PUBLIC_SOULFUEL_DIARY_SYNC_ENABLED!=='true')throw new FoodDiarySyncError('schema_unavailable');
+  // The signed Development candidate uses the same Release-mode code path as
+  // the customer app. Keep this project boundary until the Production diary
+  // RPCs are separately verified; do not use __DEV__ as a runtime switch.
+  if (supabaseProjectUrl !== 'https://rhkaerduobytsmezllpe.supabase.co') throw new FoodDiarySyncError('schema_unavailable');
   if (!supabase) throw new FoodDiarySyncError('not_configured');
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user || data.user.is_anonymous || data.user.id !== expectedMemberId) throw new FoodDiarySyncError('unauthenticated');

@@ -80,6 +80,14 @@ export function pendingDiaryEntries(entries: readonly LocalDiarySyncEntry[]): Lo
   return entries.filter(entry => entry.syncStatus === 'pending');
 }
 
+const DIARY_SYNC_RETRY_DELAYS_MS = [2_000, 5_000, 15_000, 30_000, 60_000] as const;
+
+/** Bounded automatic retries; a later app/session refresh can resume after the cap. */
+export function diarySyncRetryDelayMs(attempt: number): number | null {
+  if (!Number.isInteger(attempt) || attempt < 0) return null;
+  return DIARY_SYNC_RETRY_DELAYS_MS[attempt] ?? null;
+}
+
 export function omitTombstonedDiaryEntries(entries: readonly LocalDiarySyncEntry[], deletedIds: readonly string[]): LocalDiarySyncEntry[] {
   const deleted = new Set(deletedIds);
   return entries.filter(entry => !deleted.has(entry.id));

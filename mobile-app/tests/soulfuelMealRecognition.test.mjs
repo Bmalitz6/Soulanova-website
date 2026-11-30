@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
-import { makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
+import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 
 const image = Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.from(Array.from({length:125},(_,i)=>i%251))]).toString('base64');
 const input = (overrides={}) => ({ requestId:'11111111-1111-4111-8111-111111111111', imageMimeType:'image/jpeg', imageBase64:image, processingConsent:true, ...overrides });
@@ -52,10 +52,10 @@ test('scan allowance is accepted only from a validated server response and UTC r
   assert.equal(formatMealScanResetUtc('bad'),'midnight UTC');
   assert.equal(result(estimated()).scanAllowance,undefined);
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
-  assert.match(screen,/authenticated service controls this daily allowance/);
-  assert.match(screen,/Remaining photo scans today/);
-  assert.match(screen,/Remaining photo scans today: 0/);
-  assert.match(screen,/resets at midnight UTC/);
+  assert.match(screen,/The authenticated service controls the daily photo allowance/);
+  assert.match(screen,/mealScanAllowance\.remaining/);
+  assert.match(screen,/No photo scans remain today/);
+  assert.match(screen,/formatMealScanResetUtc/);
   assert.doesNotMatch(screen,/Up to 3 scans per UTC day|SOULFUEL_MEAL_SCAN_DAILY_LIMIT|reserveMealScanAttempt/);
 });
 
@@ -163,6 +163,29 @@ test('member-selected USDA nutrition is portion-scaled and saved with truthful p
   assert.match(restored.sourceAttribution,/member-selected USDA search record/);
 });
 
+test('meal review summary recalculates matched nutrients from portions without showing unknown values as zero',()=>{
+  const matched=result(estimated([row({name:'Brown rice',estimatedGrams:100,nutrition:{...matchedNutrition,recordName:'Brown rice',estimatedPortionGrams:100,nutrientsPer100g:{caloriesKcal:111,proteinG:2.6,carbohydratesG:23,fatG:.9,fiberG:1.8}}})])).foods[0];
+  const unmatched=result(estimated([row({name:'Mixed vegetables',estimatedGrams:90,calories:null,protein:null,carbs:null,fat:null,fiber:null,nutrition:{...unavailableNutrition,estimatedPortionGrams:90}})])).foods[0];
+  const totals=mealReviewNutritionTotals([{id:'matched',estimate:matched,name:matched.name,grams:158},{id:'unmatched',estimate:unmatched,name:unmatched.name,grams:90}]);
+  assert.equal(totals.calories.value,175.4);
+  assert.equal(totals.calories.complete,false);
+  assert.equal(totals.protein.value,4.1);
+  assert.equal(totals.protein.complete,false);
+  const edited=mealReviewNutritionTotals([{id:'edited',estimate:matched,name:'A different ingredient',grams:158,identityEdited:true}]);
+  assert.equal(edited.calories.value,null);
+  assert.equal(edited.calories.complete,false);
+});
+
+test('diary sync retries automatically with bounded backoff and no diagnostic retry button',()=>{
+  assert.deepEqual([0,1,2,3,4,5].map(diarySyncRetryDelayMs),[2000,5000,15000,30000,60000,null]);
+  assert.equal(diarySyncRetryDelayMs(-1),null);
+  assert.equal(diarySyncRetryDelayMs(1.5),null);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/scheduleSyncRetry\(\)/);
+  assert.match(screen,/will sync automatically/);
+  assert.doesNotMatch(screen,/>Retry</);
+});
+
 test('already-saved incomplete photo foods can be matched without another image request or changing their diary identity',()=>{
   const saved={id:'existing-photo-entry',name:'Grilled chicken breast',day:'2026-11-28',meal:'Lunch',portion:'240 g',quantity:240,calories:null,protein:null,carbs:null,fat:null,fiber:null,source:'AI photo estimate',nutritionStatus:'incomplete',syncStatus:'pending',providerRecordId:null};
   const candidate={provider:'USDA FoodData Central',providerRecordId:'171077',name:'Chicken, broilers or fryers, breast, meat only, cooked, roasted',fdcDataType:'SR Legacy',per100g:{caloriesKcal:165,proteinG:31,carbohydratesG:0,fatG:3.6,fiberG:null}};
@@ -240,24 +263,26 @@ test('photo client has no build-specific recognition gate and preserves server a
   assert.doesNotMatch(client,/user_id:|member_id:/);
   assert.match(screen,/I agree to send this meal photo to OpenAI/);
   assert.match(screen,/testID=\{SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER\}/);
-  assert.match(screen,/authenticated service controls this daily allowance/);
-  assert.match(screen,/Remaining photo scans today/);
-  assert.match(screen,/resets at midnight UTC/);
+  assert.match(screen,/The authenticated service controls the daily photo allowance/);
+  assert.match(screen,/mealScanAllowance\.remaining} of \{mealScanAllowance\.dailyLimit\} photo scans remain/);
+  assert.match(screen,/formatMealScanResetUtc/);
   assert.doesNotMatch(screen,/Up to 3 scans per UTC day|SOULFUEL_MEAL_SCAN_DAILY_LIMIT|reserveMealScanAttempt/);
   assert.match(screen,/canApplyMealRecognitionResult\(owner,memberIdRef\.current\)/);
-  assert.match(screen,/setMealScanAllowanceRecord\(null\);setMealScanAllowanceExhausted\(false\).*\},\[memberId\]\)/);
+  assert.match(screen,/mealOwnerRef\.current!==memberId/);
+  assert.match(screen,/setMealScanAllowanceRecord\(null\);setMealScanAllowanceExhausted\(false\)[^\n]*\},\[memberId,clearSyncRetry\]\)/);
   assert.doesNotMatch(screen,/AI recognition is not enabled in this Development build|Recognition unavailable/);
   assert.doesNotMatch(screen,/No foods could be identified with enough confidence/);
   assert.match(screen,/mealRecognitionStatus==='uncertain'/);
   assert.match(screen,/Edit uncertain food description/);
   assert.match(screen,/Enter a food to review manually/);
   assert.match(screen,/createUncertainMealReviewRows\(result\.uncertainFoods,requestId\)/);
-  assert.match(screen,/Review and confirm meal/);
+  assert.match(screen,/Save Meal/);
+  assert.doesNotMatch(screen,/Confirm meal estimates\?/);
   assert.match(screen,/setMealRecognitionStatus\(null\)/);
-  assert.match(screen,/I understand portions and nutrients are estimates and API abuse-monitoring may retain the image up to 30 days by default/);
-  assert.match(screen,/member-reviewed match/);
-  assert.match(screen,/Search uses the existing authenticated USDA food search/);
-  assert.match(screen,/No result is selected automatically/);
+  assert.match(screen,/I understand the foods and portions are estimates, and API abuse-monitoring may retain the image up to 30 days by default/);
+  assert.match(screen,/Photo identity and portion remain estimates that you reviewed/);
+  assert.match(screen,/Reliable USDA matches are applied automatically/);
+  assert.match(screen,/Find nutrition details/);
   assert.match(screen,/searchMealUsdaMatches/);
   assert.match(screen,/applyMemberSelectedUsdaMatch/);
   assert.match(screen,/per 100 g/);
