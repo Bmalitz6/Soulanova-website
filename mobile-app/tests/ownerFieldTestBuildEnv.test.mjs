@@ -19,6 +19,9 @@ const pinText = 'algorithm: P-256 ECDSA-SHA256\nkeyId: 1e9be7bb2fe0ab8175f904948
 
 test('owner Release config forwards Development public values and enables only the owner field-test flag', () => {
   assert.equal(OWNER_FIELD_BUILD_NUMBER, 87);
+  assert.match(fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs', import.meta.url), 'utf8'),
+    /route: 'POST \/device\/profile-endpoint-renewal-v1'/,
+    'Build 87 manifest identifies the independent renewal route used by Resume');
   const env = prepareOwnerFieldTestEnvironment(envText, { EXPO_PUBLIC_UNRELATED: 'must-not-forward', KEEP_EXISTING: 'yes' });
   assert.equal(env.EXPO_PUBLIC_SUPABASE_URL, DEV_SUPABASE_URL);
   assert.equal(env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, valid.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY);

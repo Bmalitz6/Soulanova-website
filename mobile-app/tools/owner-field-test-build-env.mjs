@@ -684,10 +684,12 @@ async function main() {
           serverPermission: 'no provider request until fresh signed source permission, authenticated profile, and one-shot route policy pass',
         },
         profileRenewalRuntime: {
-          route: 'POST /device/profile-renewal-v3',
-          developmentGate: 'independent of Watch delivery; Session 5 reports profileRenewalEnabled=true and ownerApproved=true',
-          serverAuthentication: 'required; unauthenticated probe returned 401 AUTH_REQUIRED',
+          route: 'POST /device/profile-endpoint-renewal-v1',
+          trigger: 'normal saved-round Resume; authenticated metadata-only two-step challenge/renew before encrypted journal/cache preparation',
+          developmentGate: 'independent profile migration; Session 5 reports enabled=true and ownerApproved=true',
+          serverAuthentication: 'Supabase bearer session plus existing mTLS-enrolled phone identity; signed challenge and Secure Enclave proof',
           preservesExistingDeviceKeyAndCertificate: true,
+          independentOfAcquisitionCacheAndWatchRoutes: true,
           providerRequests: 0,
         },
         automaticWatchDelivery: {
