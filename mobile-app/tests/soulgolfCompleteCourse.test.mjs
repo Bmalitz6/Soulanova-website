@@ -144,6 +144,7 @@ test('independent enrollment migration is exported through the native bridge wit
  const migration=access.slice(access.indexOf('func migrateEndpointProfile('),access.indexOf('private func profileStoreData('));
  assert.match(migration,/try load\(member,clearPairingOnMemberChange:false\)/);
  assert.doesNotMatch(migration,/restoreCloud\(|restoreAccess\(|signedAcquisition|signedPermission|directV3Challenge|directV3Send|WCSession|readinessState/);
+ assert.ok(migration.indexOf('guard let certificate=Self.identityCertificate(identity)')<migration.indexOf('if profile["origin"] as? String == "https://golf-dev.soulanova.com"'),'even an already-current profile validates the retained certificate/key/expiry before returning success');
  const transport=access.slice(access.indexOf('private final class SoulGolfEndpointProfileMigrationTransport'));
  assert.match(transport,/static let origin="https:\/\/golf-dev\.soulanova\.com"/);
  assert.match(transport,/origin\+"\/device\/profile-endpoint-renewal-v1"/);

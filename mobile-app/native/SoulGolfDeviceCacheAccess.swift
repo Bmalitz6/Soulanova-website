@@ -777,11 +777,6 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          let clientHash=profile["clientCertificateSHA256"] as? String,
          let publicHash=profile["publicKeyX963SHA256"] as? String,
          let enrollmentId=profile["enrollmentId"] as? String else{throw Failure.closed}
-   if profile["origin"] as? String == "https://golf-dev.soulanova.com",
-      profile["tlsTrust"] as? String == "system-pki-hostname-validated+signed-leaf-sha256",
-      let leaf=profile["serverCertificateSHA256"] as? String,leaf.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil{
-    lock.unlock();completion(.success(()));return
-   }
    guard let certificate=Self.identityCertificate(identity),
          hash(SecCertificateCopyData(certificate) as Data) == clientHash,
          let certKey=SecCertificateCopyKey(certificate),
@@ -792,6 +787,11 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          let certValidity=try? SoulGolfDerivedWatchPermission.certificateValidity(SecCertificateCopyData(certificate) as Data),
          certValidity.notBefore<=Int64(Date().timeIntervalSince1970*1000),certValidity.notAfter>Int64(Date().timeIntervalSince1970*1000),
          enrollmentExpiresAt<=certValidity.notAfter else{throw Failure.closed}
+   if profile["origin"] as? String == "https://golf-dev.soulanova.com",
+      profile["tlsTrust"] as? String == "system-pki-hostname-validated+signed-leaf-sha256",
+      let leaf=profile["serverCertificateSHA256"] as? String,leaf.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil{
+    lock.unlock();completion(.success(()));return
+   }
    let profilePayload=try SoulGolfDirectCacheWatchV3.signedPayload(signedProfile,ca:ca,maximum:16_384)
    var base=profile;for key in ["sessionAuthorization","signedProfile","signedSession"]{base.removeValue(forKey:key)}
    guard let oldObject=try? JSONSerialization.jsonObject(with:profilePayload) as? [String:Any],
