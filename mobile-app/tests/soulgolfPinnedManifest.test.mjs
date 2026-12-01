@@ -17,6 +17,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   const allowedDevelopmentChanges=new Set([
     'mobile-app/App.tsx',
     'mobile-app/soulgolf/SoulGolfHostScreen.tsx',
+    'mobile-app/soulgolf/SoulGolfClubhouse.tsx',
     // Session 3 wires the owner-field acquisition bridge into the existing native gateway.
     'mobile-app/soulgolf/completeCourse/nativeGateway.ts',
     'mobile-app/soulgolf/courseCache/gateway.ts',
@@ -37,6 +38,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/tests/soulgolfPinnedManifest.test.mjs',
     'mobile-app/tests/soulgolfNavigatorUI.test.mjs',
     'mobile-app/tests/soulgolfPremiumNavigation.test.mjs',
+    'mobile-app/tests/soulgolfResumeEntryPoints.test.mjs',
     'mobile-app/tests/soulgolfMountedHost.test.mjs',
     'mobile-app/tests/soulgolfOutlinesV1.test.mjs',
     'mobile-app/tests/deliveredExplore.test.mjs',
