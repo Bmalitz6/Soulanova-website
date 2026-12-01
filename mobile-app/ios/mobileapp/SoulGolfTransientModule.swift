@@ -295,6 +295,49 @@ final class SoulGolfTransientModule: NSObject {
             }
         }
     }
+    /// Normal Development member path: renew a currently stored signed profile,
+    /// or create a first-time Secure Enclave enrollment when none exists. The
+    /// first-time branch never calls profile migration and never reads course
+    /// data. The server derives member identity and entitlement from the JWT.
+    @objc func deviceCacheEnsureEnrollmentProfile(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        func deny(_ operation:String,_ code:Int,_ message:String){
+            let error=NSError(domain:"SoulGolfDeviceEnrollment.NativeGate",code:code,userInfo:["soulGolfOperation":operation,"soulGolfErrorDomain":"SoulGolfDeviceEnrollment.NativeGate","soulGolfErrorCode":code])
+            reject("GOLF_DEVICE_ENROLLMENT_UNAVAILABLE",message,error)
+        }
+        guard ownerFieldTestCacheEnabled,
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDeviceEnrollmentV3Enabled") as? String=="YES" else{
+            deny("native_device_enrollment_v3_gate",2101,"Secure device setup is unavailable in this Development build.");return
+        }
+        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,UUID(uuidString:member) != nil,
+              config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
+              let token=config["accessToken"] as? String,!token.isEmpty,token.utf8.count<=16384,
+              UIApplication.shared.applicationState == .active else{
+            deny("native_device_enrollment_member_or_session",2102,"Sign in again before setting up this device.");return
+        }
+        do{
+            if try gpsProvisioning.hasEnrollmentProfile(member:member,project:"rhkaerduobytsmezllpe"){
+                deviceCache.migrateEndpointProfile(member:member,token:token){result in
+                    switch result{
+                    case .success:resolve(["status":"verified","mode":"existing-profile-renewal","providerRequests":0,"courseDataRead":false])
+                    case .failure(let error):
+                        let failure=SoulGolfProfileMigrationFailure.wrapping(error,operation:"existing_profile_renewal")
+                        reject("GOLF_PROFILE_MIGRATION_FAILED","Secure device profile renewal could not complete. Your rounds remain saved.",failure.bridgeError)
+                    }
+                }
+            }else{
+                gpsProvisioning.enrollFirstTime(member:member,project:"rhkaerduobytsmezllpe",accessToken:token){result in
+                    switch result{
+                    case .success(let value):resolve(value)
+                    case .failure:
+                        deny("first_time_device_enrollment_failed",2103,"Secure device setup could not complete. Your account and saved rounds are unchanged.")
+                    }
+                }
+            }
+        }catch{
+            deny("device_enrollment_state_check_failed",2104,"Secure device setup could not complete. Your account and saved rounds are unchanged.")
+        }
+    }
     @objc func deviceCacheVerifyWatchV3Challenge(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
               let round=config["roundId"] as? String,let revision=(config["roundRevision"] as? NSNumber)?.int64Value,

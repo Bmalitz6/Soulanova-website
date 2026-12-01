@@ -102,7 +102,8 @@ test('Resume keeps the requested round on a restore screen instead of falling th
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
   assert.match(overview,/onResumeRequested=\{onResumeRequested\}/,'the Rounds Resume action must pass its saved round through the explicit-resume callback');
   const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
-  assert.match(host,/const onPhoneRoundResumeRequested=useCallback\(\(round:FieldRound\)=>\{if\(round\.memberId===memberId&&round\.publicId==='2XS4FGGP'\)void renewEnrollmentProfile\(\);/);
+  assert.match(host,/const onPhoneRoundResumeRequested=useCallback\(\(round:FieldRound\)=>\{if\(round\.memberId===memberId&&currentMemberId\(\)===memberId\)void renewEnrollmentProfile\(\);/,
+    'profile enrollment/renewal runs for any authenticated member round, not only the historic Stony Ford identifier');
   const watchResume=host.slice(host.indexOf('const resumeWatchRoundDelivery='),host.indexOf('const onPhoneRoundResumeRequested='));
   assert.ok(watchResume.indexOf('await renewEnrollmentProfile()')<watchResume.indexOf('createWatchRoundDeliveryIntent'),
     'the independent profile migration is not gated on Watch intent eligibility');

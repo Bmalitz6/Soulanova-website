@@ -82,6 +82,111 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         let attributes: [String: Any] = [kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256,kSecAttrTokenID as String:kSecAttrTokenIDSecureEnclave,kSecPrivateKeyAttrs as String:[kSecAttrIsPermanent as String:true,kSecAttrApplicationTag as String:tag,kSecAttrLabel as String:identityLabel,kSecAttrAccessControl as String:access]]
         guard let key = SecKeyCreateRandomKey(attributes as CFDictionary,nil) else { throw Failure.unavailable }; return key
     }
+    func hasEnrollmentProfile(member: String, project: String) throws -> Bool {
+        guard project == "rhkaerduobytsmezllpe", UUID(uuidString: member) != nil else { throw Failure.unavailable }
+        var result: CFTypeRef?
+        let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,
+            kSecAttrService as String:profileService,kSecAttrAccount as String:project,
+            kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        let status = SecItemCopyMatching(query as CFDictionary,&result)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess,let data=result as? Data,data.count<=65536,
+              let profile=try JSONSerialization.jsonObject(with:data) as? [String:Any],
+              profile["schemaVersion"] as? String == "soulgolf.gps.enrollment.v2",
+              profile["memberScope"] as? String == member else { throw Failure.unavailable }
+        return true
+    }
+    func enrollFirstTime(member: String, project: String, accessToken: String,
+                         completion: @escaping (Result<[String: Any], Error>) -> Void) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self,project == "rhkaerduobytsmezllpe",UUID(uuidString:member) != nil,
+                  !accessToken.isEmpty,UIApplication.shared.applicationState == .active else {
+                completion(.failure(Failure.unavailable));return
+            }
+            do {
+                // Never replace an existing enrollment profile through the
+                // first-time path. Existing identities use the separate
+                // profile-only renewal transaction.
+                guard try !self.hasEnrollmentProfile(member:member,project:project),
+                      let caText=Bundle.main.object(forInfoDictionaryKey:"SoulGolfEnrollmentCADERBase64") as? String,
+                      let caDER=Data(base64Encoded:caText),
+                      SHA256.hash(data:caDER).map({String(format:"%02x",$0)}).joined()==SoulGolfDeviceEnrollmentV3.enrollmentCASHA256 else{throw Failure.unavailable}
+                let pendingData=try self.pendingOrNil(member:member)
+                let privateKey=try self.key(member:member,create:true)
+                guard let publicKey=SecKeyCopyPublicKey(privateKey),
+                      let point=SecKeyCopyExternalRepresentation(publicKey,nil) as Data?,point.count==65,point.first==4 else{throw Failure.unavailable}
+                let csrDER:Data
+                if let encoded=pendingData?["csrDERBase64"] as? String,
+                   let saved=Data(base64Encoded:encoded),
+                   pendingData?["schemaVersion"] as? String=="soulgolf.device-enrollment-v3.pending.v1",
+                   pendingData?["memberScope"] as? String==member,
+                   pendingData?["publicKeyX963SHA256"] as? String==self.hash(point) {
+                    csrDER=saved
+                } else if pendingData != nil {
+                    // Do not overwrite an incomplete challenge/commit journal.
+                    guard pendingData?["commitAttempted"] as? Bool != true else { throw Failure.unavailable }
+                    throw Failure.unavailable
+                } else {
+                    let nonce=try self.randomData(count:32)
+                    let info=SoulGolfCSRDER.info(point:point,nonce:self.base64URL(nonce))
+                    guard let signature=SecKeyCreateSignature(privateKey,.ecdsaSignatureMessageX962SHA256,info as CFData,nil) as Data? else{throw Failure.unavailable}
+                    csrDER=SoulGolfCSRDER.csr(info:info,signature:signature)
+                }
+                let transport=SoulGolfDeviceEnrollmentV3(member:member,token:accessToken,privateKey:privateKey,
+                    point:point,csr:csrDER,caDER:caDER){[weak self] result in
+                    guard let self else{completion(.failure(Failure.unavailable));return}
+                    do {
+                        let value=try result.get()
+                        guard let profile=value["profile"] as? [String:Any],
+                              let signed=value["signedProfile"] as? [String:Any],
+                              let certificateDER=value["clientCertificateDER"] as? Data,
+                              let fingerprint=value["certificateSHA256"] as? String,
+                              try !self.hasEnrollmentProfile(member:member,project:project) else{throw Failure.unavailable}
+                        guard self.hash(certificateDER)==fingerprint,
+                              let certificate=SecCertificateCreateWithData(nil,certificateDER as CFData) else{throw Failure.unavailable}
+                        let certAdd:[String:Any]=[kSecClass as String:kSecClassCertificate,kSecValueRef as String:certificate,kSecAttrLabel as String:self.identityLabel]
+                        let certStatus=SecItemAdd(certAdd as CFDictionary,nil)
+                        guard certStatus==errSecSuccess||certStatus==errSecDuplicateItem else{throw Failure.unavailable}
+                        // Bind the returned certificate to the existing Secure
+                        // Enclave key before the profile becomes authoritative.
+                        var identities:CFTypeRef?
+                        let identityQuery:[String:Any]=[kSecClass as String:kSecClassIdentity,kSecAttrLabel as String:self.identityLabel,
+                            kSecReturnRef as String:true,kSecMatchLimit as String:kSecMatchLimitAll]
+                        guard SecItemCopyMatching(identityQuery as CFDictionary,&identities)==errSecSuccess,
+                              let list=identities as? [SecIdentity],list.count<=32,
+                              list.contains(where:{identity in
+                                  var cert:SecCertificate?,key:SecKey?
+                                  return SecIdentityCopyCertificate(identity,&cert)==errSecSuccess && cert.map{self.hash(SecCertificateCopyData($0) as Data)==fingerprint}==true &&
+                                      SecIdentityCopyPrivateKey(identity,&key)==errSecSuccess && key.map{(SecKeyCopyAttributes($0) as? [String:Any])?[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String}==true
+                              }) else{throw Failure.unavailable}
+                        var stored=profile;stored["signedProfile"]=signed
+                        let profileBytes=try JSONSerialization.data(withJSONObject:stored,options:[.sortedKeys])
+                        guard profileBytes.count<=65536 else{throw Failure.unavailable}
+                        let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:self.profileService,kSecAttrAccount as String:project]
+                        let attrs:[String:Any]=[kSecValueData as String:profileBytes,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+                        guard SecItemAdd(q.merging(attrs,uniquingKeysWith:{_,b in b}) as CFDictionary,nil)==errSecSuccess else{throw Failure.unavailable}
+                        self.deletePending(member:member)
+                        completion(.success(["status":"enrolled","providerRequests":0,"courseDataRead":false]))
+                    } catch { completion(.failure(error)) }
+                }
+                transport.start(pending:pendingData)
+            } catch { completion(.failure(error)) }
+        }
+    }
+    private func pendingOrNil(member:String)throws->[String:Any]?{
+        var result:CFTypeRef?
+        let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:SoulGolfDeviceEnrollmentV3.pendingService,kSecAttrAccount as String:member,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        let status=SecItemCopyMatching(q as CFDictionary,&result)
+        if status==errSecItemNotFound{return nil}
+        guard status==errSecSuccess,let data=result as? Data,data.count<=65536,
+              let object=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              object["schemaVersion"] as? String=="soulgolf.device-enrollment-v3.pending.v1",
+              object["memberScope"] as? String==member else{throw Failure.unavailable}
+        return object
+    }
+    private func deletePending(member:String){let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:pendingService,kSecAttrAccount as String:member];SecItemDelete(q as CFDictionary)}
+    private func randomData(count:Int)throws->Data{var bytes=Data(count:count);let status=bytes.withUnsafeMutableBytes{SecRandomCopyBytes(kSecRandomDefault,count,$0.baseAddress!)};guard status==errSecSuccess else{throw Failure.unavailable};return bytes}
+    private func base64URL(_ data:Data)->String{data.base64EncodedString().replacingOccurrences(of:"+",with:"-").replacingOccurrences(of:"/",with:"_").replacingOccurrences(of:"=",with:"")}
     private func request(member: String, project: String) throws -> Data {
         #if DEBUG && !targetEnvironment(simulator)
         guard project == "rhkaerduobytsmezllpe", UUID(uuidString:member) != nil else { throw Failure.unavailable }

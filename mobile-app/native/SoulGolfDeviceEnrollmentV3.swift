@@ -1,0 +1,470 @@
+import Foundation
+import Security
+import CryptoKit
+import CoreFoundation
+import UIKit
+
+/// Authenticated first-time Development device enrollment. This client never
+/// exports a private key, issues course permissions, or invokes a provider.
+/// Challenge/commit artifacts are retained locally so the identical proof can
+/// recover a lost public response without creating a second enrollment.
+final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    static let origin = "https://golf-dev.soulanova.com"
+    static let path = "/device/enrollment-v3"
+    static let developmentProject = "rhkaerduobytsmezllpe"
+    static let enrollmentCASHA256 = "82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b"
+    static let profileService = "com.soulanova.golf.gps.native-review.v1"
+    // Keep first-time V3 recovery separate from the older manual/synthetic
+    // enrollment record. A new protocol attempt must never overwrite it.
+    static let pendingService = "com.soulanova.golf.gps.device-enrollment-v3.pending.v1"
+    static let identityLabel = "com.soulanova.golf.gps.client-identity.v1"
+
+    enum Failure: Error { case closed, response, challenge, proof, profile, certificate, keychain, interrupted }
+    typealias Completion = (Result<[String: Any], Error>) -> Void
+
+    private let member: String
+    private var token: String
+    private let privateKey: SecKey
+    private let point: Data
+    private let csr: Data
+    private let caDER: Data
+    private let completion: Completion
+    private let endpoint = URL(string: origin + path)!
+    private var session: URLSession?
+    private var task: URLSessionDataTask?
+    private var response = Data()
+    private var status = 0
+    private var acceptedResponse = false
+    private var phase = "challenge"
+    private var challengePayload: [String: Any]?
+    private var challengeBytes: Data?
+    private var signedChallenge: [String: Any]?
+    private var deviceProof: [String: Any]?
+    private var enrollmentScope = ""
+    private var csrDigest = ""
+    private var pointDigest = ""
+    private var idempotencyKey = ""
+    private var challengeExpiresAt: Int64 = 0
+    private var peerLeafSHA256: String?
+    private var finished = false
+    private var recoverCommittedAttempt = false
+
+    init(member: String, token: String, privateKey: SecKey, point: Data, csr: Data, caDER: Data,
+         completion: @escaping Completion) {
+        self.member = member; self.token = token; self.privateKey = privateKey
+        self.point = point; self.csr = csr; self.caDER = caDER; self.completion = completion
+        super.init()
+    }
+
+    private func sha(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+    private func canonicalBase64(_ value: Any?, limit: Int) -> Data? {
+        guard let text = value as? String, text.utf8.count <= limit * 2,
+              let data = Data(base64Encoded: text), data.count <= limit,
+              data.base64EncodedString() == text else { return nil }
+        return data
+    }
+    private func integer(_ value: Any?) -> Int64? {
+        guard let n = value as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() else { return nil }
+        let d = n.doubleValue, i = n.int64Value
+        return d.isFinite && d.rounded(.towardZero) == d && Double(i) == d ? i : nil
+    }
+    private func random(_ count: Int) throws -> Data {
+        var data = Data(count: count)
+        let status = data.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, count, $0.baseAddress!) }
+        guard status == errSecSuccess else { throw Failure.closed }
+        return data
+    }
+    private func base64URL(_ data: Data) -> String {
+        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+    }
+    private func envelope(_ value: Any?) -> ([String: Any], Data, Data)? {
+        guard let e = value as? [String: Any], Set(e.keys) == Set(["algorithm", "payloadBase64", "signatureBase64"]),
+              e["algorithm"] as? String == "ECDSA-SHA256",
+              let payload = canonicalBase64(e["payloadBase64"], limit: 32768),
+              let signature = canonicalBase64(e["signatureBase64"], limit: 1024) else { return nil }
+        return (e, payload, signature)
+    }
+    private func caCertificate() throws -> SecCertificate {
+        guard sha(caDER) == Self.enrollmentCASHA256,
+              let cert = SecCertificateCreateWithData(nil, caDER as CFData) else { throw Failure.challenge }
+        return cert
+    }
+    private func verify(_ envelopeValue: Any, ca: SecCertificate) throws -> (Data, [String: Any]) {
+        guard let (_, payload, signature) = envelope(envelopeValue),
+              let publicKey = SecCertificateCopyKey(ca),
+              SecKeyVerifySignature(publicKey, .ecdsaSignatureMessageX962SHA256, payload as CFData, signature as CFData, nil),
+              let object = try JSONSerialization.jsonObject(with: payload) as? [String: Any] else { throw Failure.challenge }
+        return (payload, object)
+    }
+    private func submit(_ body: [String: Any], phase: String) throws {
+        guard !finished, UIApplication.shared.applicationState == .active,
+              let session, let bytes = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]),
+              bytes.count <= 32768 else { throw Failure.interrupted }
+        self.phase = phase; response.removeAll(keepingCapacity: false)
+        status = 0; acceptedResponse = false
+        var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 20)
+        request.httpMethod = "POST"; request.httpBody = bytes
+        request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("private, no-store, max-age=0", forHTTPHeaderField: "Cache-Control")
+        task = session.dataTask(with: request); task?.resume()
+    }
+
+    func start(pending: [String: Any]?) {
+        do {
+            guard member.range(of: "^[0-9a-fA-F-]{36}$", options: .regularExpression) != nil,
+                  token.utf8.count <= 16384, !token.isEmpty, !token.contains("\r"), !token.contains("\n"),
+                  endpoint.scheme == "https", endpoint.host == "golf-dev.soulanova.com",
+                  UIApplication.shared.applicationState == .active else { throw Failure.closed }
+            _ = try caCertificate()
+            if let pending {
+                guard pending["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.pending.v1",
+                      pending["memberScope"] as? String == member else { throw Failure.response }
+            }
+            if let pending, pending["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.pending.v1",
+               pending["memberScope"] as? String == member,
+               let install = pending["installationScope"] as? String,
+               let csrText = pending["csrDERBase64"] as? String,
+               let csrDigest = pending["csrSHA256"] as? String,
+               let pointDigest = pending["publicKeyX963SHA256"] as? String,
+               let idempotency = pending["idempotencyKey"] as? String {
+                guard let publicKey = SecKeyCopyPublicKey(privateKey),
+                      let actualPoint = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
+                      point.count == 65, point.first == 4, actualPoint == point,
+                      sha(point) == pointDigest,
+                      install == "GPS-" + pointDigest.prefix(32) else { throw Failure.closed }
+                self.enrollmentScope = install; self.csrDigest = csrDigest
+                self.pointDigest = pointDigest; self.idempotencyKey = idempotency
+                guard let csr = canonicalBase64(csrText, limit: 24000), sha(csr) == csrDigest else { throw Failure.closed }
+                if let signed = pending["signedChallenge"], let proof = pending["deviceProof"] as? [String: Any],
+                   let attempted = pending["commitAttempted"] as? Bool {
+                    let verified = try verify(signed, ca: caCertificate())
+                    let challenge = verified.1
+                    let challengeKeys: Set<String> = ["schemaVersion","challengeId","nonceBase64","memberScope","installationScope",
+                        "publicKeyX963SHA256","csrSHA256","entitlementRevision","policyRevision","issuedAt","expiresAt"]
+                    guard Set(challenge.keys) == challengeKeys,
+                          challenge["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.challenge.v1",
+                          challenge["memberScope"] as? String == member,
+                          challenge["installationScope"] as? String == enrollmentScope,
+                          challenge["publicKeyX963SHA256"] as? String == pointDigest,
+                          challenge["csrSHA256"] as? String == csrDigest,
+                          let nonce = canonicalBase64(challenge["nonceBase64"], limit:32), nonce.count == 32,
+                          let challengeID = challenge["challengeId"] as? String,
+                          challengeID.range(of:"^[A-Za-z0-9_-]{24,120}$",options:.regularExpression) != nil,
+                          let issued = integer(challenge["issuedAt"]), let expires = integer(challenge["expiresAt"]),
+                          let entitlementRevision = integer(challenge["entitlementRevision"]), entitlementRevision > 0,
+                          let policyRevision = integer(challenge["policyRevision"]), policyRevision > 0,
+                          expires > issued, expires - issued <= 60000,
+                          proof["challengeId"] as? String == challenge["challengeId"] as? String,
+                          proof["challengePayloadSHA256"] as? String == sha(verified.0),
+                          proof["nonceSHA256"] as? String == sha(nonce),
+                          proof["memberScope"] as? String == member,
+                          proof["installationScope"] as? String == enrollmentScope,
+                          proof["publicKeyX963SHA256"] as? String == pointDigest,
+                          proof["csrSHA256"] as? String == csrDigest,
+                          integer(proof["issuedAt"]) == issued, integer(proof["expiresAt"]) == expires,
+                          integer(proof["entitlementRevision"]) == entitlementRevision,
+                          integer(proof["policyRevision"]) == policyRevision,
+                          proof["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.device-proof.v1",
+                          proof["canonicalization"] as? String == "sorted-keys-utf8-v1",
+                          proof["purpose"] as? String == "soulgolf.device-enrollment-v3",
+                          let signature = canonicalBase64(proof["signatureDerBase64"],limit:1024),
+                          proof.keys.contains("signatureDerBase64") else { throw Failure.challenge }
+                    var unsignedProof = proof
+                    unsignedProof.removeValue(forKey:"signatureDerBase64")
+                    let proofBytes = try JSONSerialization.data(withJSONObject:unsignedProof,options:[.sortedKeys,.withoutEscapingSlashes])
+                    guard SecKeyVerifySignature(privateKey,.ecdsaSignatureMessageX962SHA256,proofBytes as CFData,signature as CFData,nil) else { throw Failure.proof }
+                    self.signedChallenge = signed as? [String: Any]; self.deviceProof = proof
+                    self.challengePayload = challenge; self.challengeBytes = verified.0
+                    self.challengeExpiresAt = integer(challenge["expiresAt"]) ?? 0
+                    if attempted { recoverCommittedAttempt = true }
+                }
+                if pending["commitAttempted"] as? Bool == true && !recoverCommittedAttempt { throw Failure.response }
+            } else {
+                let privateKey = self.privateKey
+                guard let publicKey = SecKeyCopyPublicKey(privateKey),
+                      let actualPoint = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?, actualPoint == point,
+                      point.count == 65, point.first == 4 else { throw Failure.closed }
+                self.pointDigest = sha(point); self.enrollmentScope = "GPS-" + pointDigest.prefix(32)
+                self.csrDigest = sha(csr)
+                self.idempotencyKey = base64URL(try random(24))
+            }
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.urlCache = nil; configuration.httpCookieStorage = nil; configuration.urlCredentialStorage = nil
+            configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+            let created = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+            self.session = created
+            if recoverCommittedAttempt, let savedCSR = canonicalBase64(pending?["csrDERBase64"], limit:24000) {
+                submitCommit(csr:savedCSR)
+            } else {
+                let body: [String: Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.request.v1","action":"challenge",
+                    "installationScope":enrollmentScope,"publicKeyX963Base64":point.base64EncodedString(),
+                    "csrDERBase64":csr.base64EncodedString(),"csrSHA256":csrDigest,"idempotencyKey":idempotencyKey]
+                let saved: [String: Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.pending.v1",
+                    "memberScope":member,"installationScope":enrollmentScope,
+                    "csrDERBase64":csr.base64EncodedString(),"csrSHA256":csrDigest,
+                    "publicKeyX963SHA256":pointDigest,"idempotencyKey":idempotencyKey,
+                    "commitAttempted":false]
+                try persistPending(saved)
+                try submit(body, phase: "challenge")
+            }
+        } catch { finish(.failure(error)) }
+    }
+
+    private func submitCommit(csr: Data) {
+        guard let signedChallenge, let deviceProof, let challengePayload,
+              let expiry = integer(challengePayload["expiresAt"]), expiry == challengeExpiresAt,
+              expiry > Int64(Date().timeIntervalSince1970 * 1000) || recoverCommittedAttempt else {
+            finish(.failure(Failure.challenge)); return
+        }
+        let challengeId = challengePayload["challengeId"] as? String ?? ""
+        let pending: [String: Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.pending.v1",
+            "memberScope":member,"installationScope":enrollmentScope,
+            "csrDERBase64":csr.base64EncodedString(),"csrSHA256":csrDigest,
+            "publicKeyX963SHA256":pointDigest,"idempotencyKey":idempotencyKey,
+            "signedChallenge":signedChallenge,"deviceProof":deviceProof,"challengeExpiresAt":challengeExpiresAt,
+            "commitAttempted":true]
+        do {
+            try persistPending(pending)
+            try submit(["schemaVersion":"soulgolf.device-enrollment-v3.request.v1","action":"commit",
+                "installationScope":enrollmentScope,"challengeId":challengeId,"signedChallenge":signedChallenge,
+                "csrDERBase64":csr.base64EncodedString(),"deviceProof":deviceProof], phase:"commit")
+        } catch { finish(.failure(error)) }
+    }
+
+    private func persistPending(_ object: [String: Any]) throws {
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), data.count <= 65536 else { throw Failure.keychain }
+        let q: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:Self.pendingService,kSecAttrAccount as String:member]
+        let attrs: [String: Any] = [kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+        let result = SecItemUpdate(q as CFDictionary, attrs as CFDictionary)
+        if result == errSecItemNotFound {
+            guard SecItemAdd(q.merging(attrs, uniquingKeysWith: { _, b in b }) as CFDictionary, nil) == errSecSuccess else { throw Failure.keychain }
+        } else if result != errSecSuccess { throw Failure.keychain }
+    }
+
+    private func challengeResponse(_ data: Data) throws {
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(object.keys) == Set(["schemaVersion","signedChallenge","providerRequests","paidRequestsAuthorized"]),
+              object["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.challenge-response.v1",
+              integer(object["providerRequests"]) == 0, integer(object["paidRequestsAuthorized"]) == 0,
+              let envelope = self.envelope(object["signedChallenge"]) else { throw Failure.challenge }
+        let verified = try verify(envelope.0, ca: caCertificate())
+        let p = verified.1
+        let keys: Set<String> = ["schemaVersion","challengeId","nonceBase64","memberScope","installationScope",
+            "publicKeyX963SHA256","csrSHA256","entitlementRevision","policyRevision","issuedAt","expiresAt"]
+        guard Set(p.keys) == keys, p["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.challenge.v1",
+              p["memberScope"] as? String == member, p["installationScope"] as? String == enrollmentScope,
+              p["publicKeyX963SHA256"] as? String == pointDigest, p["csrSHA256"] as? String == csrDigest,
+              let nonce = canonicalBase64(p["nonceBase64"], limit: 32), nonce.count == 32,
+              let issued = integer(p["issuedAt"]), let expires = integer(p["expiresAt"]),
+              let entitlement = integer(p["entitlementRevision"]), entitlement > 0,
+              let policy = integer(p["policyRevision"]), policy > 0,
+              issued <= Int64(Date().timeIntervalSince1970 * 1000), expires > Int64(Date().timeIntervalSince1970 * 1000),
+              expires > issued, expires - issued <= 60000,
+              let challengeId = p["challengeId"] as? String, challengeId.range(of:"^[A-Za-z0-9_-]{24,120}$",options:.regularExpression) != nil else { throw Failure.challenge }
+        self.signedChallenge = envelope.0; self.challengePayload = p; self.challengeBytes = envelope.1
+        self.challengeExpiresAt = expires
+        let unsigned: [String: Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.device-proof.v1",
+            "canonicalization":"sorted-keys-utf8-v1","purpose":"soulgolf.device-enrollment-v3",
+            "challengeId":challengeId,"challengePayloadSHA256":sha(envelope.1),"nonceSHA256":sha(nonce),
+            "memberScope":member,"installationScope":enrollmentScope,"publicKeyX963SHA256":pointDigest,
+            "csrSHA256":csrDigest,"entitlementRevision":entitlement,"policyRevision":policy,
+            "issuedAt":issued,"expiresAt":expires]
+        let proofBytes = try JSONSerialization.data(withJSONObject: unsigned, options: [.sortedKeys, .withoutEscapingSlashes])
+        guard let signature = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256, proofBytes as CFData, nil) as Data? else { throw Failure.proof }
+        var proof = unsigned; proof["signatureDerBase64"] = signature.base64EncodedString()
+        self.deviceProof = proof
+        guard let csr = pendingCSR() else { throw Failure.response }
+        submitCommit(csr: csr)
+    }
+
+    private func pendingCSR() -> Data? {
+        var result: CFTypeRef?
+        let q: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:Self.pendingService,
+            kSecAttrAccount as String:member,kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data,
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["installationScope"] as? String == enrollmentScope else { return nil }
+        return canonicalBase64(object["csrDERBase64"], limit:24000)
+    }
+
+    private func successResponse(_ data: Data) throws -> [String: Any] {
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              Set(object.keys) == Set(["schemaVersion","signedProfile","clientCertificateDERBase64","caCertificateDERBase64",
+                "enrollmentId","installationScope","publicKeyX963SHA256","clientCertificateSHA256","profileSHA256",
+                "enrollmentExpiresAt","certificateExpiresAt","providerRequests","paidRequestsAuthorized"]),
+              object["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.response.v1",
+              integer(object["providerRequests"]) == 0, integer(object["paidRequestsAuthorized"]) == 0,
+              object["installationScope"] as? String == enrollmentScope,
+              object["publicKeyX963SHA256"] as? String == pointDigest,
+              let caBytes = canonicalBase64(object["caCertificateDERBase64"], limit:16384), caBytes == caDER,
+              let certBytes = canonicalBase64(object["clientCertificateDERBase64"], limit:16384),
+              let profileEnvelope = self.envelope(object["signedProfile"]),
+              object["clientCertificateSHA256"] as? String == sha(certBytes),
+              object["profileSHA256"] as? String == sha(profileEnvelope.1),
+              let certExpiry = integer(object["certificateExpiresAt"]),let enrollmentExpiry = integer(object["enrollmentExpiresAt"]),
+              enrollmentExpiry > Int64(Date().timeIntervalSince1970 * 1000),
+              certExpiry > Int64(Date().timeIntervalSince1970 * 1000), certExpiry <= enrollmentExpiry,
+              let enrollmentId = object["enrollmentId"] as? String,
+              enrollmentId.range(of:"^[A-Za-z0-9_:.-]{1,150}$",options:.regularExpression) != nil,
+              let peerLeafSHA256, peerLeafSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw Failure.response }
+        let ca = try caCertificate()
+        guard let profile = try? JSONSerialization.jsonObject(with: profileEnvelope.1) as? [String: Any] else { throw Failure.profile }
+        let required: Set<String> = ["schemaVersion","profileRevision","enrollmentId","origin","developmentProjectRef",
+            "issuedAt","enrollmentExpiresAt","certificateExpiresAt","caDERBase64","serverCertificateSHA256",
+            "tlsTrust","clientCertificateSHA256","memberScope","installationScope","publicKeyX963SHA256"]
+        guard Set(profile.keys) == required, profile["schemaVersion"] as? String == "soulgolf.gps.enrollment.v2",
+              integer(profile["profileRevision"]) == 1, profile["enrollmentId"] as? String == enrollmentId,
+              profile["developmentProjectRef"] as? String == Self.developmentProject,
+              profile["memberScope"] as? String == member, profile["installationScope"] as? String == enrollmentScope,
+              profile["publicKeyX963SHA256"] as? String == pointDigest,
+              profile["clientCertificateSHA256"] as? String == sha(certBytes),
+              profile["caDERBase64"] as? String == caDER.base64EncodedString(),
+              profile["origin"] as? String == Self.origin,
+              profile["tlsTrust"] as? String == "system-pki-hostname-validated+signed-leaf-sha256",
+              profile["serverCertificateSHA256"] as? String == peerLeafSHA256,
+              integer(profile["enrollmentExpiresAt"]) == enrollmentExpiry,
+              integer(profile["certificateExpiresAt"]) == certExpiry,
+              let profileIssued = integer(profile["issuedAt"]),
+              profileIssued <= Int64(Date().timeIntervalSince1970 * 1000),
+              enrollmentExpiry <= profileIssued + 90 * 86400000,
+              certExpiry <= profileIssued + 90 * 86400000,
+              let signer = SecCertificateCopyKey(ca),
+              SecKeyVerifySignature(signer,.ecdsaSignatureMessageX962SHA256,profileEnvelope.1 as CFData,profileEnvelope.2 as CFData,nil) else { throw Failure.profile }
+        guard let cert = SecCertificateCreateWithData(nil, certBytes as CFData),
+              let certKey = SecCertificateCopyKey(cert),
+              let certPoint = SecKeyCopyExternalRepresentation(certKey,nil) as Data?, certPoint == point,
+              let certValidity = try? SoulGolfDerivedWatchPermission.certificateValidity(certBytes),
+              certValidity.notBefore <= Int64(Date().timeIntervalSince1970 * 1000),
+              certValidity.notAfter == certExpiry, certExpiry <= enrollmentExpiry,
+              enrollmentExpiry <= Int64(Date().timeIntervalSince1970 * 1000) + 90 * 86400000,
+              trustedClientCertificate(cert, ca:ca, certificateDER:certBytes) else { throw Failure.certificate }
+        return ["profile":profile,"signedProfile":profileEnvelope.0,"clientCertificateDER":certBytes,
+                "enrollmentId":enrollmentId,"certificateSHA256":sha(certBytes)]
+    }
+
+    private struct DERReader {
+        struct Item { let tag: UInt8; let content: Range<Int> }
+        let bytes: [UInt8]
+        let end: Int
+        var offset: Int
+        init(_ bytes: [UInt8], _ range: Range<Int>? = nil) { self.bytes=bytes;self.offset=range?.lowerBound ?? 0;self.end=range?.upperBound ?? bytes.count }
+        mutating func take(_ expected: UInt8? = nil) throws -> Item {
+            guard offset < end else { throw Failure.certificate }
+            let tag=bytes[offset];offset += 1
+            guard (expected == nil || tag == expected),offset < end else { throw Failure.certificate }
+            let first=bytes[offset];offset += 1
+            var length=Int(first)
+            if first & 0x80 != 0 {
+                let count=Int(first & 0x7f)
+                guard count > 0,count <= 3,count <= end-offset,bytes[offset] != 0 else { throw Failure.certificate }
+                length=0
+                for _ in 0..<count { length=length*256+Int(bytes[offset]);offset += 1 }
+                guard length >= 128 else { throw Failure.certificate }
+            }
+            guard length <= end-offset else { throw Failure.certificate }
+            let range=offset..<(offset+length);offset += length
+            return Item(tag:tag,content:range)
+        }
+    }
+    private func clientAuthOnly(_ certificateDER: Data) -> Bool {
+        do {
+            let bytes=[UInt8](certificateDER);var top=DERReader(bytes)
+            let root=try top.take(0x30);guard top.offset==top.end else{return false}
+            var certificate=DERReader(bytes,root.content);let tbs=try certificate.take(0x30)
+            _=try certificate.take(0x30);_=try certificate.take(0x03)
+            guard certificate.offset==certificate.end else{return false}
+            var fields=DERReader(bytes,tbs.content)
+            if fields.offset<fields.end,bytes[fields.offset]==0xa0{_=try fields.take(0xa0)}
+            _=try fields.take(0x02);_=try fields.take(0x30);_=try fields.take(0x30)
+            _=try fields.take(0x30);_=try fields.take(0x30);_=try fields.take(0x30)
+            var extendedKeyUsage: [[UInt8]]?
+            while fields.offset<fields.end {
+                let optional=try fields.take()
+                guard optional.tag==0x81 || optional.tag==0x82 || optional.tag==0xa3 else{return false}
+                guard optional.tag==0xa3 else{continue}
+                var explicit=DERReader(bytes,optional.content);let sequence=try explicit.take(0x30)
+                guard explicit.offset==explicit.end else{return false}
+                var extensions=DERReader(bytes,sequence.content)
+                while extensions.offset<extensions.end {
+                    let entry=try extensions.take(0x30);var item=DERReader(bytes,entry.content)
+                    let oid=try item.take(0x06)
+                    let oidBytes=Array(bytes[oid.content])
+                    if oidBytes == [0x55,0x1d,0x25] {
+                        guard extendedKeyUsage == nil else{return false}
+                        if item.offset<item.end,bytes[item.offset]==0x01{_=try item.take(0x01)}
+                        let value=try item.take(0x04);guard item.offset==item.end else{return false}
+                        var inner=DERReader(bytes,value.content);let usages=try inner.take(0x30)
+                        guard inner.offset==inner.end else{return false}
+                        var usageReader=DERReader(bytes,usages.content);var usageOIDs=[[UInt8]]()
+                        while usageReader.offset<usageReader.end {
+                            let usage=try usageReader.take(0x06);usageOIDs.append(Array(bytes[usage.content]))
+                        }
+                        extendedKeyUsage=usageOIDs
+                    }
+                }
+            }
+            return extendedKeyUsage == [[0x2b,0x06,0x01,0x05,0x05,0x07,0x03,0x02]]
+        } catch { return false }
+    }
+    private func trustedClientCertificate(_ cert: SecCertificate, ca: SecCertificate, certificateDER: Data) -> Bool {
+        var trust: SecTrust?
+        guard SecTrustCreateWithCertificates(cert,SecPolicyCreateBasicX509(),&trust) == errSecSuccess,
+              let trust, SecTrustSetAnchorCertificates(trust,[ca] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust,true) == errSecSuccess,
+              SecTrustSetNetworkFetchAllowed(trust,false) == errSecSuccess,
+              SecTrustEvaluateWithError(trust,nil),clientAuthOnly(certificateDER) else { return false }
+        return true
+    }
+
+    private func receive() {
+        guard let task else { return }; task.resume()
+    }
+    private func finish(_ result: Result<[String: Any], Error>) {
+        guard !finished else { return }; finished = true
+        task = nil; session?.finishTasksAndInvalidate(); session = nil
+        response.removeAll(keepingCapacity: false); completion(result)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+
+    func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        guard session === self.session, challenge.protectionSpace.host == endpoint.host,
+              challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              let trust = challenge.protectionSpace.serverTrust, SecTrustEvaluateWithError(trust,nil),
+              let leaf = SecTrustGetCertificateAtIndex(trust,0) else { completionHandler(.cancelAuthenticationChallenge,nil); return }
+        peerLeafSHA256 = sha(SecCertificateCopyData(leaf) as Data)
+        completionHandler(.useCredential,URLCredential(trust:trust))
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard session === self.session,let http=response as? HTTPURLResponse else { completionHandler(.cancel); return }
+        status=http.statusCode
+        let cache=(http.value(forHTTPHeaderField:"Cache-Control") ?? "").lowercased()
+        guard http.statusCode == 200, cache.contains("private"),cache.contains("no-store"),cache.contains("max-age=0") else { completionHandler(.cancel);return }
+        acceptedResponse=true;completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard session === self.session,response.count + data.count <= 65536 else { dataTask.cancel();return }
+        response.append(data)
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        guard session === self.session,!finished else { return }
+        do {
+            guard error == nil, acceptedResponse else { throw Failure.response }
+            if phase == "challenge" {
+                try challengeResponse(response)
+            } else {
+                let result = try successResponse(response)
+                finish(.success(result))
+            }
+        } catch { finish(.failure(error)) }
+    }
+}

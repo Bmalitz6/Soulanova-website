@@ -789,7 +789,6 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    guard ownerFieldTestCacheEnabled,
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String == "YES",
-         Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String == member,
          token.utf8.count <= 16_384,!token.isEmpty,!token.contains("\r"),!token.contains("\n") else{throw Failure.closed}
    operation="load_enrolled_identity";try load(member,clearPairingOnMemberChange:false)
    operation="validate_enrolled_profile"

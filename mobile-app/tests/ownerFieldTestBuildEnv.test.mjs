@@ -4,7 +4,7 @@ import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyNativeSnapshotDiagnosticArtifacts, verifyOwnerFieldNativeCourseIdBinding, verifyOwnerFieldV3SnapshotCorrections, verifyWatchRoundRecoveryAndContinuityArtifacts, verifyDirectCacheWatchV3Gate, verifyOwnerFieldLocalSnapshotGate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionRuntimeBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyNativeSnapshotDiagnosticArtifacts, verifyOwnerFieldNativeCourseIdBinding, verifyOwnerFieldV3SnapshotCorrections, verifyWatchRoundRecoveryAndContinuityArtifacts, verifyDirectCacheWatchV3Gate, verifyOwnerFieldLocalSnapshotGate, verifyOwnerFieldEnrollmentV3Configuration, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionRuntimeBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -18,7 +18,7 @@ const sourceCommit = 'a'.repeat(40);
 const pinText = 'algorithm: P-256 ECDSA-SHA256\nkeyId: 1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109\npublicKeyX963Base64: BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow=\n';
 
 test('owner Release config forwards Development public values and enables only the owner field-test flag', () => {
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 89);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 90);
   assert.match(fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs', import.meta.url), 'utf8'),
     /route: 'POST \/device\/profile-endpoint-renewal-v1'/,
     'Build 89 manifest identifies the independent renewal route used by Resume');
@@ -35,6 +35,7 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED, 'true');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'true');
   assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'YES');
   assert.equal(env.SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED, 'YES');
@@ -57,6 +58,7 @@ test('owner-field Development exposes snapshot, course acquisition and V3 Watch 
   );
   assert.ok(settings.includes('SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED=YES'));
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'), 'owner-field Release cannot emit a Development archive with the member Watch workflow disabled');
+  assert.ok(settings.includes('SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED=YES'));
 });
 
 test('archive postflight rejects Build 79 if effective iPhone local snapshot flag is absent or disabled',()=>{
@@ -88,6 +90,7 @@ test('combined owner-field build opts keep SoulGolf V3 and SoulFuel recognition 
   );
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
   assert.ok(settings.includes('SOULGOLF_PROFILE_RENEWAL_ENABLED=YES'));
+  assert.ok(settings.includes('SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
 });
@@ -224,7 +227,7 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.ok(settings.includes('SOULGOLF_PROFILE_RENEWAL_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 89);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 90);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText);
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -237,9 +240,10 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
   const enabled = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true });
   assert.ok(enabled.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: false }), /require independent SoulGolf profile renewal, Watch V3, and SoulFuel recognition enabled/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { mealRecognitionEnabled: false }), /require independent SoulGolf profile renewal, Watch V3, and SoulFuel recognition enabled/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { profileRenewalEnabled: false }), /require independent SoulGolf profile renewal, Watch V3, and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: false }), /require first-time SoulGolf enrollment, independent profile renewal, Watch V3, and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { mealRecognitionEnabled: false }), /require first-time SoulGolf enrollment, independent profile renewal, Watch V3, and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { profileRenewalEnabled: false }), /require first-time SoulGolf enrollment, independent profile renewal, Watch V3, and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { deviceEnrollmentV3Enabled: false }), /require first-time SoulGolf enrollment, independent profile renewal, Watch V3, and SoulFuel recognition enabled/);
   assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled' }).EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
   assert.equal(verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'YES', true), true);
   assert.throws(() => verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'NO', true), /archived Watch target/);
@@ -252,6 +256,40 @@ test('owner-field Release native course acquisition uses Session 5 mobile route 
   assert.match(source,/mode=="status" \? "\/session5\/course-detail-status":"\/course-once"/);
   assert.match(source,/body:\["publicId":id,"requestId":"owner-course-"\+UUID\(\)\.uuidString\]/);
   assert.doesNotMatch(source,/"\/session5\/course-detail-once"/);
+});
+
+test('Build 90 archive configuration embeds the exact public enrollment CA and refuses a disabled enrollment gate',()=>{
+  const plist=fs.readFileSync(new URL('../ios/mobileapp/Info.plist',import.meta.url),'utf8');
+  const ca=plist.match(/<key>SoulGolfEnrollmentCADERBase64<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
+  assert.ok(ca,'the signed iPhone app embeds the V3 public trust anchor');
+  assert.equal(verifyOwnerFieldEnrollmentV3Configuration('YES',ca),true);
+  assert.throws(()=>verifyOwnerFieldEnrollmentV3Configuration('NO',ca),/exact pinned public Enrollment CA/);
+  assert.throws(()=>verifyOwnerFieldEnrollmentV3Configuration('YES',Buffer.from('wrong').toString('base64')),/exact pinned public Enrollment CA/);
+  const env=prepareOwnerFieldTestEnvironment(envText);
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED,'true');
+  const settings=ownerFieldArchiveBuildSettings('xcodebuild',['-configuration','Release','-scheme','mobileapp','-destination','generic/platform=iOS','archive'],pinText,valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID,sourceCommit);
+  assert.ok(settings.includes('SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED=YES'));
+});
+
+test('normal Resume uses authenticated ensure-profile bridge and separates first-time enrollment from existing-profile renewal',()=>{
+  const screen=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
+  const provisioning=fs.readFileSync(new URL('../native/SoulGolfGPSProvisioning.swift',import.meta.url),'utf8');
+  const module=fs.readFileSync(new URL('../ios/mobileapp/SoulGolfTransientModule.swift',import.meta.url),'utf8');
+  const enrollment=fs.readFileSync(new URL('../native/SoulGolfDeviceEnrollmentV3.swift',import.meta.url),'utf8');
+  assert.match(screen,/deviceCacheEnsureEnrollmentProfile/);
+  assert.match(screen,/\['verified','enrolled'\]/);
+  assert.match(provisioning,/hasEnrollmentProfile\(member:member,project:project\)/);
+  assert.match(module,/enrollFirstTime\(member:member,project:"rhkaerduobytsmezllpe",accessToken:token\)/);
+  assert.match(module,/deviceCache\.migrateEndpointProfile\(member:member,token:token\)/);
+  assert.match(enrollment,/static let path = "\/device\/enrollment-v3"/);
+  assert.match(enrollment,/device-enrollment-v3\.challenge\.v1/);
+  assert.match(enrollment,/device-enrollment-v3\.device-proof\.v1/);
+  assert.match(enrollment,/certificateExpiresAt/);
+  assert.match(enrollment,/SecKeyVerifySignature\(privateKey/);
+  assert.match(enrollment,/certExpiry <= enrollmentExpiry/);
+  assert.match(enrollment,/device-enrollment-v3\.pending\.v1/);
+  const firstTime=provisioning.slice(provisioning.indexOf('func enrollFirstTime'),provisioning.indexOf('private func pendingOrNil'));
+  assert.doesNotMatch(firstTime,/directV3|watchConnectivity|course-once|STRACKA/i,'enrollment must not depend on course or Watch state or make provider calls');
 });
 
 test('Owner-field build retains native V3 snapshot canonicalization without changing cache binding',()=>{

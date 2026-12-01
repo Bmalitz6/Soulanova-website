@@ -182,18 +182,18 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     const state={memberId,promise:null as Promise<boolean>|null,validUntil:0,retryAfter:0};
     const operation=(async()=>{
       const activeRuntime=runtimeRef.current;
-      const native=NativeModules.SoulGolfTransientModule as {deviceCacheMigrateEnrollmentProfile?:(value:{memberId:string;developmentProjectRef:string;accessToken:string})=>Promise<{status:string;providerRequests:number;courseDataRead:boolean}>}|undefined;
-      if(!ownerFieldTestEnabled||!supabase||Platform.OS!=='ios'||!native?.deviceCacheMigrateEnrollmentProfile||!activeRuntime?.auth.isCurrent()||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'native_bridge_missing','endpoint_profile_migration_unavailable','profile_renewal');return false;}
+      const native=NativeModules.SoulGolfTransientModule as {deviceCacheEnsureEnrollmentProfile?:(value:{memberId:string;developmentProjectRef:string;accessToken:string})=>Promise<{status:string;mode?:string;providerRequests:number;courseDataRead:boolean}>}|undefined;
+      if(!ownerFieldTestEnabled||!supabase||Platform.OS!=='ios'||!native?.deviceCacheEnsureEnrollmentProfile||!activeRuntime?.auth.isCurrent()||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'native_bridge_missing','device_enrollment_or_renewal_unavailable','profile_renewal');return false;}
       try{
         await activeRuntime.auth.verify();
         const sessionResult=await supabase.auth.getSession(),session=sessionResult.data.session;
         if(sessionResult.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_member_session_invalid','profile_renewal');return false;}
-        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_started','endpoint_profile_migration_started','profile_renewal');
-        const result=await native.deviceCacheMigrateEnrollmentProfile({memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:session.access_token});
-        if(result?.status!=='verified'||result.providerRequests!==0||result.courseDataRead!==false||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_unverified','profile_renewal');return false;}
-        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned','endpoint_profile_migration_verified','profile_renewal');
+        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_started','device_enrollment_or_renewal_started','profile_renewal');
+        const result=await native.deviceCacheEnsureEnrollmentProfile({memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:session.access_token});
+        if(!['verified','enrolled'].includes(result?.status)||result.providerRequests!==0||result.courseDataRead!==false||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'client_flow_failed','device_enrollment_or_renewal_unverified','profile_renewal');return false;}
+        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned',result.status==='enrolled'?'first_time_device_enrollment_completed':'existing_device_profile_renewed','profile_renewal');
         return true;
-      }catch(error){const failure=profileRenewalFailureDetails(error);recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_failed','profile_renewal',failure.httpStatus,failure);return false;}
+      }catch(error){const failure=profileRenewalFailureDetails(error);recordWatchV3Diagnostic(memberId,'client_flow_failed','device_enrollment_or_renewal_failed','profile_renewal',failure.httpStatus,failure);return false;}
     })();
     state.promise=operation;profileRenewalRef.current=state;
     const verified=await operation;
@@ -356,7 +356,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     recordWatchV3Diagnostic(memberId,'coordinator_resume_requested',resumed?'explicit_resume_started':'explicit_resume_joined_inflight');
     })();
   },[memberId,currentMemberId,watchRoundRetry,diagnosticOnly,renewEnrollmentProfile]);
-  const onPhoneRoundResumeRequested=useCallback((round:FieldRound)=>{if(round.memberId===memberId&&round.publicId==='2XS4FGGP')void renewEnrollmentProfile();},[memberId,renewEnrollmentProfile]);
+  const onPhoneRoundResumeRequested=useCallback((round:FieldRound)=>{if(round.memberId===memberId&&currentMemberId()===memberId)void renewEnrollmentProfile();},[memberId,currentMemberId,renewEnrollmentProfile]);
   useEffect(()=>{if(diagnosticOnly)return;watchRoundRetry.setHandlers({prepare:intent=>prepareDirectV3Round(intent),deliver:(intent,prepared)=>sendDirectV3Round(intent,prepared)});},[watchRoundRetry,prepareDirectV3Round,sendDirectV3Round,diagnosticOnly]);
   const restoreWatchRoundIntent=useCallback(async(reason:'host-ready'|'phone-foreground'|'watch-reachable')=>{
     if(diagnosticOnly)return;
