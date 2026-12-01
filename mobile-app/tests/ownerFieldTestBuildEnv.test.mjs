@@ -216,7 +216,7 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 81);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 83);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText);
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -229,6 +229,8 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
   const enabled = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true });
   assert.ok(enabled.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: false }), /require both SoulGolf V3 and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { mealRecognitionEnabled: false }), /require both SoulGolf V3 and SoulFuel recognition enabled/);
   assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled' }).EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
   assert.equal(verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'YES', true), true);
   assert.throws(() => verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'NO', true), /archived Watch target/);

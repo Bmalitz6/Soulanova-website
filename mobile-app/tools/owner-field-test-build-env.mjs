@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 81;
+export const OWNER_FIELD_BUILD_NUMBER = 83;
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -49,7 +49,7 @@ export function parseApprovedDevelopmentSignerPin(text) {
   return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
 }
 
-export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { mealRecognitionEnabled = true } = {}) {
+export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = true, mealRecognitionEnabled = true } = {}) {
   const executable = path.basename(command);
   const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
   const schemeIndex = xcodeArgs.indexOf('-scheme');
@@ -61,7 +61,12 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     throw new Error('Owner iPhone + Watch archive must use -destination generic/platform=iOS without forcing an SDK, so Xcode selects the embedded watchOS SDK for the companion target.');
   }
   const pin = parseApprovedDevelopmentSignerPin(pinText);
-  const directCacheWatchV3 = true;
+  // A consolidated owner-field Development archive must restore the intended
+  // customer workflows together. Do not permit a stale/manual override to
+  // produce another signed build with Golf or SoulFuel disabled.
+  if (directCacheWatchV3 !== true || mealRecognitionEnabled !== true) {
+    throw new Error('Consolidated owner-field Development archives require both SoulGolf V3 and SoulFuel recognition enabled.');
+  }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerUUID || '')) {
     throw new Error('Owner field-test archive requires the verified Development owner UUID.');
   }
@@ -621,20 +626,19 @@ async function main() {
         courseCacheAccess: {
           function: 'soulgolf-course-cache-access',
           projectRef: DEV_PROJECT_REF,
-          verifiedActiveVersion: 16,
+          verifiedActiveVersion: 17,
           jwtVerification: true,
-          entrypointSha256: '338fb9e564d1c831d785acf4b8124ae5607cb287d27e609e0920920b12792c54',
-          sourceMatchesLocalEntrypoint: true,
-          sourceCommit: '0f06be71d0c0d4826abdf909fae4b1713376e751',
+          deployedBundleSha256: 'f004cb5416ad2d80f5d0b16a948fbc617371889e3d221f1dd28ac6c59c1a4a06',
+          sourceCommit: '34314b933487e958c5d3a4d5ffc5f99ee090fdd4',
         },
         mealRecognitionService: {
           function: 'soulfuel-meal-recognition',
           projectRef: DEV_PROJECT_REF,
           status: 'ACTIVE',
-          verifiedActiveVersion: 9,
-          sourceCommit: '12936e9466767258f30d2301888b451f4576dddd',
+          verifiedActiveVersion: 11,
+          sourceCommit: '82feec31ce9a5594c3aff95919aae40a1c68ff8b',
           jwtVerification: true,
-          versionEvidence: 'owner-confirmed Development deployment and functions-list readback on 2026-11-30; ACTIVE v9, JWT verification true',
+          versionEvidence: 'canonical handoff records owner-confirmed Development deployment and functions-list readback on 2026-11-30; ACTIVE v11, JWT verification true',
           localEntrypointMatchesRemote: 'not independently asserted in this archive run',
           allowanceContract: 'server-authoritative scanAllowance { dailyLimit, remaining, resetsAtUtc }',
           effectiveDailyLimit: 'six per member per UTC day per Session 1 verified Development policy; mobile renders returned values',
