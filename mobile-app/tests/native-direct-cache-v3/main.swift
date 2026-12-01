@@ -124,7 +124,7 @@ check(pairedHoles.allSatisfy { ($0["distanceUnit"] as? String) == "yd" }, "paire
 check(paired.selectedTeeIDs == ["502", "602"] && paired.selectedTeeNames == ["TEE-502", "TEE-602"], "diagnostic retains the exact verified selected tee IDs and source labels")
 check(paired.geometryHoleCount == 2 && paired.courseDisplayName == nil, "diagnostic reports only a count of cached geometry, not geometry coordinates or rows")
 
-// Reproduce the actual Build 85 source structure: root hole rows are
+// Reproduce the actual stale-cache structure from the Build 85 failure: root hole rows are
 // associated by provider hole ID, while only the selected tee scorecards carry
 // canonical 1...18 numbering. Root ordering and numbering are not canonical.
 let providerIds = [9_901, 41, 8_203, 7_777, 15, 5_555, 6_661, 77, 3_003,
