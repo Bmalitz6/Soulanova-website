@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 import { createHash, createPublicKey, sign, verify, X509Certificate } from 'node:crypto';
 
 export const REVIEW_SIGNATURE_SCHEMA = 'soulanova.development.native-review-signature.v1';
