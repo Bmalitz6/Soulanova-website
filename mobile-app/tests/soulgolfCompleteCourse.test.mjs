@@ -141,6 +141,7 @@ test('independent enrollment migration is exported through the native bridge wit
  const bridge=fs.readFileSync('ios/mobileapp/SoulGolfTransientBridge.m','utf8'),module=fs.readFileSync('ios/mobileapp/SoulGolfTransientModule.swift','utf8'),access=fs.readFileSync('native/SoulGolfDeviceCacheAccess.swift','utf8');
  assert.match(bridge,/RCT_EXTERN_METHOD\(deviceCacheMigrateEnrollmentProfile:\(NSDictionary \*\)config resolver:\(RCTPromiseResolveBlock\)resolve rejecter:\(RCTPromiseRejectBlock\)reject\)/);
  assert.match(module,/func deviceCacheMigrateEnrollmentProfile\(/);
+ assert.match(module,/resolve\(\["status":"verified","providerRequests":0,"courseDataRead":false\]\)/,'native success must satisfy the JS no-provider/no-course-read migration contract');
  const migration=access.slice(access.indexOf('func migrateEndpointProfile('),access.indexOf('private func profileStoreData('));
  assert.match(migration,/try load\(member,clearPairingOnMemberChange:false\)/);
  assert.doesNotMatch(migration,/restoreCloud\(|restoreAccess\(|signedAcquisition|signedPermission|directV3Challenge|directV3Send|WCSession|readinessState/);

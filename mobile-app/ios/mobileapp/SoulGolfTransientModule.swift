@@ -266,7 +266,7 @@ final class SoulGolfTransientModule: NSObject {
         }
         deviceCache.directV3EnsureProfile(member:member,token:token,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest){result in
             switch result{
-            case .success: resolve(["status":"verified"])
+            case .success: resolve(["status":"verified","providerRequests":0,"courseDataRead":false])
             case .failure: reject("GOLF_PROFILE_RENEWAL_FAILED","Course access could not be refreshed. Your saved round remains on this iPhone.",nil)
             }
         }
