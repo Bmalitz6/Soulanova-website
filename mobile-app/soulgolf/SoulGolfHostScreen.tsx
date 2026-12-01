@@ -134,6 +134,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [activeRound,setActiveRound]=useState<{memberId:string;value:PremiumRoundSummary}|null>(null);
   const [requestedResumeRoundId,setRequestedResumeRoundId]=useState<string|null>(null);
   const [courseRoundResumeRequest,setCourseRoundResumeRequest]=useState<{requestId:string;selection:ResumeCourseSelection}|null>(null);
+  const [courseResumeNotice,setCourseResumeNotice]=useState<string|null>(null);
   const [phoneRoundIdentity,setPhoneRoundIdentity]=useState<PhoneRoundIdentity|null>(null);
   const phoneRoundIdentityRef=useRef<PhoneRoundIdentity|null>(null);
   const profileRenewalRef=useRef<{memberId:string;promise:Promise<boolean>|null;validUntil:number;retryAfter:number}>({memberId:'',promise:null,validUntil:0,retryAfter:0});
@@ -149,6 +150,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const runtimeRef=useRef(runtime);useEffect(()=>{runtimeRef.current=runtime;},[runtime]);
   const requestSavedPhoneRoundResume=useCallback((roundId:string)=>{
     if(!roundId||currentMemberId()!==memberId||!runtime?.auth.isCurrent())return;
+    setCourseResumeNotice(null);
     setRequestedResumeRoundId(roundId);
     void runtime.nav.open('rounds');
   },[memberId,currentMemberId,runtime]);
@@ -156,10 +158,21 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const showRestoredRoundOnMap=useCallback((round:FieldRound,hole:number)=>{
     if(!runtimeRef.current?.auth.isCurrent()||currentMemberId()!==memberId||round.memberId!==memberId||!round.publicId||(round.publicId!=='2XS4FGGP'&&round.publicId!=='2FYFPX7Z'))return;
     consumeSavedPhoneRoundResume(round.id);
+    setCourseResumeNotice(null);
     setCourseRoundResumeRequest({requestId:`${round.id}:${Date.now()}`,selection:{publicId:round.publicId as ResumeCourseSelection['publicId'],courseId:round.courseId,teeId:round.teeId,hole}});
     void runtimeRef.current.nav.open('courses');
   },[memberId,currentMemberId,consumeSavedPhoneRoundResume]);
-  const finishCourseRoundResume=useCallback((requestId:string,_opened:boolean)=>setCourseRoundResumeRequest(current=>current?.requestId===requestId?null:current),[]);
+  const finishCourseRoundResume=useCallback((requestId:string,opened:boolean)=>{
+    if(opened){setCourseRoundResumeRequest(current=>current?.requestId===requestId?null:current);setCourseResumeNotice(null);return;}
+    // Keep the saved-round context on failure. Clearing it silently returned the
+    // member to the course directory and made Resume appear to have selected a
+    // different round. Retry is explicit; the saved round remains untouched.
+    setCourseResumeNotice('Your saved round and scores are safe, but course details could not be restored. Check your connection and try again.');
+  },[]);
+  const retryCourseRoundResume=useCallback(()=>{
+    setCourseResumeNotice(null);
+    setCourseRoundResumeRequest(current=>current?{...current,requestId:`${current.selection.publicId}:${Date.now()}`} : current);
+  },[]);
   const renewEnrollmentProfile=useCallback(async():Promise<boolean>=>{
     if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED!=='true')return true;
     const cached=profileRenewalRef.current;
@@ -541,8 +554,8 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   return <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas, padding: spacing.sm }}>{runtime ? <SoulGolfBetaNavigator controller={runtime.nav} diagnosticOnly={diagnosticOnly} developmentAvailable={canOpenGolfDevelopment(ownerContext?.(),__DEV__||ownerFieldTestEnabled,ownerFieldTestEnabled||process.env.EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP==='true'||process.env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP==='true')} bagPersistenceVerified={bagState.confirmedSave} syntheticOnly privateBetaAvailable onExit={onBack} renderers={{
     Clubhouse: props => <SoulGolfClubhouse {...props} activeRound={summary} onResumeRound={requestSavedPhoneRoundResume}/>,
     Header: () => <SoulGolfPhotographicHeader/>,
-    CourseExplorer: () => <DeliveredCourseExplorer onBack={()=>{void runtime.nav.back();}} key={received?.group.expiresAt??'no-receipt'} received={received} diagnostic={diagnostic} onViewMounted={markView} onGeometryLayout={markMap} onHole={(h,c,t)=>received?sendDelivered(received.group,h,c,t):Promise.resolve({accepted:false,reason:'round-expired'})} onEnd={endDelivered} memberPresentation memberSearch={memberCourses?<MemberCoursesScreen targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} onPhoneRoundSaved={publishPhoneHoleScore} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} resumeRoundRequest={courseRoundResumeRequest} onResumeRoundRequestHandled={finishCourseRoundResume} onBack={()=>{void runtime.nav.back();}}/>:<Text>Preparing course search…</Text>} onStatus={()=>{void runtime.nav.open('development');}} preview={<SoulGolfCourseSelection onBack={()=>{void runtime.nav.back();}} onEndRound={endDelivered} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>}/>,
-    NearbyCourses: () => memberCourses?<MemberCoursesScreen targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} onPhoneRoundSaved={publishPhoneHoleScore} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} resumeRoundRequest={courseRoundResumeRequest} onResumeRoundRequestHandled={finishCourseRoundResume} onBack={()=>{void runtime.nav.back();}}/>:<><Pressable accessibilityRole="button" onPress={()=>{void runtime.nav.back();}} style={{minHeight:44,justifyContent:'center'}}><Text>‹ Golf Home</Text></Pressable><Text>Preparing nearby courses…</Text></>,
+    CourseExplorer: () => <DeliveredCourseExplorer onBack={()=>{void runtime.nav.back();}} key={received?.group.expiresAt??'no-receipt'} received={received} diagnostic={diagnostic} onViewMounted={markView} onGeometryLayout={markMap} onHole={(h,c,t)=>received?sendDelivered(received.group,h,c,t):Promise.resolve({accepted:false,reason:'round-expired'})} onEnd={endDelivered} memberPresentation memberSearch={memberCourses?<MemberCoursesScreen targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} onPhoneRoundSaved={publishPhoneHoleScore} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} resumeRoundRequest={courseRoundResumeRequest} resumeNotice={courseResumeNotice} onRetryResumeRoundRequest={retryCourseRoundResume} onResumeRoundRequestHandled={finishCourseRoundResume} onBack={()=>{void runtime.nav.back();}}/>:<Text>Preparing course search…</Text>} onStatus={()=>{void runtime.nav.open('development');}} preview={<SoulGolfCourseSelection onBack={()=>{void runtime.nav.back();}} onEndRound={endDelivered} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>}/>,
+    NearbyCourses: () => memberCourses?<MemberCoursesScreen targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} onPhoneRoundSaved={publishPhoneHoleScore} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} resumeRoundRequest={courseRoundResumeRequest} resumeNotice={courseResumeNotice} onRetryResumeRoundRequest={retryCourseRoundResume} onResumeRoundRequestHandled={finishCourseRoundResume} onBack={()=>{void runtime.nav.back();}}/>:<><Pressable accessibilityRole="button" onPress={()=>{void runtime.nav.back();}} style={{minHeight:44,justifyContent:'center'}}><Text>‹ Golf Home</Text></Pressable><Text>Preparing nearby courses…</Text></>,
     TeeTimes: () => <TeeTimesScreen session={teeSession} onChange={setTeeSession} provider={teeDiscovery} onNearby={createNativeNearbyLocation(()=>runtime.auth.verify(),()=>runtime.auth.isCurrent()&&currentMemberId()===memberId&&runtime.nav.getSnapshot().view==='tee-times')} canUseCourse={()=>false} onUseCourse={()=>{}} onFindCourse={()=>{void runtime.nav.open('courses');}}/>,
     RoundOverview: statistics => <SoulGolfRoundOverview statistics={statistics} activeRound={summary} requestedResumeRoundId={requestedResumeRoundId} onResumeRequestHandled={consumeSavedPhoneRoundResume} holePars={verifiedRoundPars} watchScores={summary?.roundId&&watchRoundScores?.roundId===summary.roundId?watchRoundScores.events:[]} memberId={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} group={received?.group??null} readCachedTeeOptions={()=>memberCourseRef.current?.getSnapshot().map?.fieldRoundOptions?.()??[]} syncRound={syncPhoneRound} startRound={startPhoneRound} loadRoundHistory={loadPhoneRoundHistory} onRoundIdentity={publishPhoneRoundIdentity} onResumeRequested={onPhoneRoundResumeRequested} onResumeRound={resumeWatchRoundDelivery} onRoundRestored={showRestoredRoundOnMap} watchDeliveryStatus={watchRoundDeliveryStatus}/>,
     MyGolfBag: () => memberBag?<PersistentBagPanel clubs={bagClubs} state={bagState} onSave={async next=>{await memberBag.save(next);}} onRetry={()=>{void memberBag.load().catch(()=>{});}}/>:<Text accessibilityRole="alert">Saved Golf Bag is available only in the verified Soulanova Development app.</Text>,

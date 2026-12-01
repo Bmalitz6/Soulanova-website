@@ -102,8 +102,13 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    const expected=`reviewed-directory:${selection.publicId}`;
    const course=state.results.find(value=>options.geometry.selectionIdentity?.(value)===expected)??options.provider.directory().courses.find(value=>options.geometry.selectionIdentity?.(value)===expected);
    if(!course){update({message:'Course details for this saved round are unavailable. Your round and scores are unchanged.'});return false;}
+   // Resume supersedes an unfinished directory search/selection. Reusing
+   // preview() here used to leave the member on the results list whenever its
+   // preview-only busy guard returned false. Manual selection uses open(), so
+   // a saved round must use that same authorized map-opening path.
+   if(state.busy){generation++;request?.abort();request=null;update({busy:false,searching:false});}
    if(!state.results.includes(course))update({results:[...state.results,course],searched:true,searching:false,busy:false,message:'',searchError:''});
-   const opened=await this.preview(course);
+   const opened=await this.open(course);
    if(!opened||!current())return false;
    const active=state.map,complete=active?.complete;
    if(!active||!complete){update({message:'Verified hole details are unavailable. Your round and scores are unchanged.'});return false;}
