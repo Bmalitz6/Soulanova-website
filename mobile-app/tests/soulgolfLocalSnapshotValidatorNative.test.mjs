@@ -59,6 +59,8 @@ test('real delivery still requires strict pairing readiness; diagnostics use no 
  const module=fs.readFileSync('ios/mobileapp/SoulGolfTransientModule.swift','utf8'),bridge=fs.readFileSync('ios/mobileapp/SoulGolfTransientBridge.m','utf8');
  assert.match(bridge,/#if defined\(SOULGOLF_OWNER_FIELD_TEST\)[\s\S]*deviceCacheValidateAuthorizedSnapshot/);
  assert.match(access,/SoulGolfLocalSnapshotGatePolicy\.permitsCacheRead\([\s\S]*ownerDiagnosticReadOnly\s*:\s*ownerDiagnosticReadOnly/);
+ assert.match(access,/profileRenewalEnabled:\s*false[\s\S]*func directV3ValidateLocalSnapshot/,
+   'owner snapshot diagnostic uses only its local-validation gate, not the profile-renewal flag');
  assert.match(access,/func directV3ValidateLocalSnapshot\([\s\S]*ownerDiagnosticReadOnly:true/);
  const memberPreflight=module.slice(module.indexOf('func deviceCacheValidateAuthorizedSnapshot('),module.indexOf('func deviceCacheWatchV3Challenge('));
  assert.match(memberPreflight,/ownerLocalSnapshotValidationAllowed\([\s\S]*directV3ValidateLocalSnapshot/);

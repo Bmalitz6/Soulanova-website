@@ -634,7 +634,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         member: member,
         ownerDiagnosticReadOnly: ownerDiagnosticReadOnly,
         directWatchV3Enabled: Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
-        profileRenewalEnabled: allowProfileRenewal && Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES"
+        profileRenewalEnabled: false
   ) else { throw DirectWatchSnapshotFailure.developmentConfiguration }
   guard loadedMember==member else { throw DirectWatchSnapshotFailure.memberContext }
   // The owner diagnostic is intentionally a direct encrypted-cache reader, so
