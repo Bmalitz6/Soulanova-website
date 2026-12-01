@@ -12,6 +12,7 @@ function memberCourseRecoveryMessage(reason:unknown):string{
  return 'We couldn’t open course details. Your round and saved scores are unchanged. Try again later.';
 }
 export type FieldRoundTeeOption={publicId?:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;courseName:string;teeId:string|number;teeName:string;pars:(number|null)[]};
+export type ResumeCourseSelection=Readonly<{publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;teeId:string|number;hole:number}>;
 export type CourseMapSession={recordEvent?:(event:CourseEvent)=>void;session:OutlineSession;complete?:CompleteCourseSession&{readHole?:(n:number)=>import('../completeCourse/session').CompleteHoleView|null};readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;fieldRoundOptions?:()=>FieldRoundTeeOption[];holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean}>;
 export interface CourseGeometryGateway{selectionIdentity?:(course:DiscoveryCourse)=>string|null;customerReceive?:boolean;prepareForCourseSelection?:()=>Promise<boolean|void>;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
@@ -86,6 +87,31 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
     if(used.has(readiness.ticket)){update({message:memberCourseRecoveryMessage('Course access is temporarily unavailable.')});return false;}
     used.add(readiness.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Loading authorized course details…'}});const map=await options.geometry.receive(course,readiness.ticket);candidate=map;await verify();if(revision!==generation){map.dispose();return false;}if(!map.complete&&map.holes().length!==18){map.dispose();throw Error('Course detail validation failed.');}map.recordEvent?.({stage:'attached',reason:'none'});update({view:'map',hidden:false,map,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course details are ready.'}});candidate=null;return true;
    }catch(e){candidate?.dispose();if(current()&&revision===generation){const message=memberCourseRecoveryMessage(e);update({message,courseOutcomes:{...state.courseOutcomes,...(Object.hasOwn(state.courseOutcomes,course.key)?{[course.key]:message}:{})}});}return false;}finally{if(current()&&revision===generation)update({busy:false});}
+  },
+  async resumeRound(selection:ResumeCourseSelection){
+   if(!current()||!Number.isInteger(selection.hole)||selection.hole<1||selection.hole>18)return false;
+   const expected=`reviewed-directory:${selection.publicId}`;
+   const course=state.results.find(value=>options.geometry.selectionIdentity?.(value)===expected)??options.provider.directory().courses.find(value=>options.geometry.selectionIdentity?.(value)===expected);
+   if(!course){update({message:'Course details for this saved round are unavailable. Your round and scores are unchanged.'});return false;}
+   if(!state.results.includes(course))update({results:[...state.results,course],searched:true,searching:false,busy:false,message:'',searchError:''});
+   const opened=await this.preview(course);
+   if(!opened||!current())return false;
+   const active=state.map,complete=active?.complete;
+   if(!active||!complete){update({message:'Verified hole details are unavailable. Your round and scores are unchanged.'});return false;}
+   let facts=complete.read();
+   const sameId=(left:string|number|null|undefined,right:string|number)=>left!==null&&left!==undefined&&String(left)===String(right);
+   if(!sameId(facts?.courseId,selection.courseId)){
+    if(!complete.selectCourse(selection.courseId)){update({message:'The saved course no longer matches verified course details. Your round and scores are unchanged.'});return false;}
+    facts=complete.read();
+   }
+   if(!sameId(facts?.teeId,selection.teeId)){
+    if(!complete.selectTee(selection.teeId)){update({message:'The saved tee no longer matches verified course details. Your round and scores are unchanged.'});return false;}
+    facts=complete.read();
+   }
+   if(!sameId(facts?.courseId,selection.courseId)||!sameId(facts?.teeId,selection.teeId)||!facts?.holeNumbers.includes(selection.hole)||!active.selectHole(selection.hole)){
+    update({message:'The saved course or tee no longer matches verified course details. Your round and scores are unchanged.'});return false;
+   }
+   update({view:'satellite',selected:course,map:active,hidden:false,message:''});return true;
   },
   back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false});},
   async visibility(next:'active'|'inactive'){if(next==='inactive'){update({hidden:true});return options.geometry.visibility?.(next)??true;}const ok=await(options.geometry.visibility?.(next)??Promise.resolve(true));if(current())update({hidden:!ok,message:ok?state.message: 'Course authorization is unavailable. Return to nearby results.'});return ok;},
