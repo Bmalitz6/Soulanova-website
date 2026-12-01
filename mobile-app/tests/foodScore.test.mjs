@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import { calculateFoodScore, FOOD_SCORE_METHOD } from '../foodScoreEngine.ts';
 import { barcodeMatches, validateBarcodeLookupResponse } from '../openFoodFacts.ts';
 import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct } from '../foodDataCore.ts';
-import { makeScannedFoodEntry, makeScannedFoodEntryForAmount, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
+import { makeScannedFoodEntry, makeScannedFoodEntryForAmount, makeScannedFoodEntryForPortion, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
+import { calculateFoodPortion, defaultFoodPortionChoice, foodPortionChoices } from '../foodPortionCore.ts';
 import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodCaloriesBasisLabel, foodProviderSearchWarning, foodScoreUnavailableMessage, formatNutrientValue, nutritionDataAvailabilityMessage } from '../foodDataClientCore.ts';
 
 const full = (overrides={}) => ({
@@ -54,6 +55,13 @@ test('UPC-E is expanded only with an explicit UPC-E hint and exact expanded GTIN
   assert.equal(normalizeBarcode('04252614'),null);
   assert.equal(barcodeNeedsFormatChoice('04252614'),true);
   assert.equal(barcodeNeedsFormatChoice('077975094877'),false);
+});
+
+test('owner barcode is a valid EAN-13 and retains exact canonical provider candidates',()=>{
+ const code=normalizeBarcode('9400581053272');
+ assert.equal(code?.kind,'ean_13');
+ assert.equal(code?.gtin14,'09400581053272');
+ assert.deepEqual(code?.providerCandidates,['9400581053272','09400581053272']);
 });
 
 test('owner barcode resolves to the exact OFF EAN with leading zero; missing label facts stay missing',()=>{
@@ -159,12 +167,15 @@ test('scanned saves are idempotent and isolated by member-specific key',async()=
   assert.equal(entry.calories,109); assert.equal(entry.nutritionStatus,'incomplete');
 });
 
-test('mobile barcode response requires an exact USDA GTIN match; exact UPC/EAN normalization remains in force',()=>{
+test('mobile barcode response requires an exact enabled-provider GTIN match; OFF remains opt-in',()=>{
  const requested=normalizeBarcode('077975094877');
  const exact=normalizeFdcFood({fdcId:77,dataType:'Branded',description:'Pretzels',gtinUpc:'0077975094877',servingSize:28,servingSizeUnit:'g',foodNutrients:[{nutrientNumber:'1008',value:109}]},requested);
  assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:exact}).status,'found');
  const off=normalizeOffFoodProduct(rawProduct(),requested);
  assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:off}).status,'not_found');
+ assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:off},undefined,['USDA FoodData Central','Open Food Facts']).status,'found');
+ const wrongOff=normalizeOffFoodProduct(rawProduct({code:'0000000000000'}),requested);
+ assert.equal(wrongOff,null);
  assert.equal(barcodeExactlyMatches(requested,'0077975094877'),true);
  assert.equal(barcodeExactlyMatches(requested,'0077975094878'),false);
 });
@@ -192,20 +203,63 @@ test('USDA entries fall back to a clearly labeled 100 g basis only when serving 
   assert.equal(entry.portion,'100 g'); assert.equal(entry.calories,389); assert.equal(entry.protein,17);
 });
 
+test('USDA generic cookie results retain per-100-g basis and calculate weighed quantities without inventing values',()=>{
+ const product=normalizeFdcFood({fdcId:901,dataType:'Foundation',description:'Cookies, chocolate chip, commercially prepared',foodNutrients:[{nutrientNumber:'1008',value:497},{nutrientNumber:'1003',value:5.5},{nutrientNumber:'1005',value:66},{nutrientNumber:'1004',value:24}]});
+ assert.equal(foodCaloriesBasisLabel(product.perServing.caloriesKcal,product.per100g.caloriesKcal,String),'497 kcal / 100 g');
+ const choices=foodPortionChoices(product);
+ const grams=choices.find(choice=>choice.id==='grams');
+ const result=calculateFoodPortion(grams,30);
+ assert.equal(result.grams,30);
+ assert.equal(result.nutrients.caloriesKcal,149.1);
+ assert.equal(result.nutrients.proteinG,1.65);
+ assert.equal(result.nutrients.fiberG,null);
+});
+
+test('USDA household serving supports one or multiple cookies, grams, and persisted calculated nutrients',async()=>{
+ const product=normalizeFdcFood({fdcId:902,dataType:'Branded',description:'Chocolate chip cookies',servingSize:30,servingSizeUnit:'g',householdServingFullText:'2 cookies',foodPortions:[{portionDescription:'1 cookie',gramWeight:15,amount:1}],foodNutrients:[{nutrientNumber:'1008',value:150},{nutrientNumber:'1003',value:2},{nutrientNumber:'1005',value:20},{nutrientNumber:'1004',value:7}]});
+ const choices=foodPortionChoices(product);
+ const cookie=defaultFoodPortionChoice(choices);
+ assert.equal(cookie.basis,'provider-defined portion');
+ assert.equal(cookie.unitLabel,'cookie');
+ assert.equal(cookie.label,'1 cookie');
+ assert.equal(cookie.gramsPerUnit,15);
+ assert.equal(defaultFoodPortionChoice(choices),cookie,'a verified countable cookie portion is the initial unit');
+ const one=calculateFoodPortion(cookie,1);
+ const three=calculateFoodPortion(cookie,3);
+ assert.equal(one.nutrients.caloriesKcal,75);assert.equal(one.grams,15);
+ assert.equal(three.nutrients.caloriesKcal,225);assert.equal(three.grams,45);
+ const grams=choices.find(choice=>choice.id==='grams');
+ assert.equal(calculateFoodPortion(grams,30).nutrients.caloriesKcal,150);
+ const entry=makeScannedFoodEntryForPortion(product,'cookie-1','2026-12-01','Snack',one);
+ const map=new Map();const storage={getItem:async key=>map.get(key)??null,setItem:async(key,value)=>map.set(key,value)};
+ const result=await saveScannedFoodOnce(storage,'member-cookie',entry);
+ assert.equal(result.saved,true);assert.equal(result.entries[0].portion,'1 cookie · 15 g');
+ assert.equal(result.entries[0].calories,75);assert.equal(result.entries[0].protein,1);
+});
+
+test('provider portions are omitted if source nutrition cannot support a calculated value',()=>{
+ const product=normalizeFdcFood({fdcId:903,dataType:'Foundation',description:'Unknown cookie',foodPortions:[{portionDescription:'1 cookie',gramWeight:15,amount:1}],foodNutrients:[]});
+ assert.deepEqual(foodPortionChoices(product),[]);
+});
+
 test('product presentation keeps attribution, insufficient data and member-confirmed save action',()=>{
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(screen,/FoodScore \$\{score\} out of 100/);
   assert.match(screen,/Nutrients per 100 g/); assert.match(screen,/Scan Barcode/);
   assert.match(screen,/FoodScore unavailable/); assert.match(screen,/product\.attribution/);
-  assert.match(screen,/Save to Food Diary/); assert.match(screen,/FOOD_SCORE_METHOD/);
+  assert.match(screen,/Add to Meal/); assert.match(screen,/FOOD_SCORE_METHOD/);
   assert.match(screen,/result\.status!=='found'/);
   assert.match(screen,/barcodeNotFound&&!product/);assert.match(screen,/Search by product name/);assert.match(screen,/Enter package nutrition manually/);
-  assert.match(screen,/Food amount in grams/);assert.match(screen,/Calories per 100 g/);assert.match(screen,/foodCaloriesBasisLabel\(food\.perServing\.caloriesKcal,food\.per100g\.caloriesKcal/);
+  assert.match(screen,/Quantity \(\{selectedProductPortion\?\.unitLabel/);assert.match(screen,/Nutrition basis:/);assert.match(screen,/foodCaloriesBasisLabel\(food\.perServing\.caloriesKcal,food\.per100g\.caloriesKcal/);
   assert.match(screen,/<Modal visible=\{editingEntry!==null\}/);
   assert.match(screen,/8-digit format:/);
   assert.match(screen,/nutritionDataAvailabilityMessage/);
-  assert.match(screen,/productLookupIdentity/);
-  assert.match(screen,/setProduct\(null\);setProductLookupIdentity\(null\)/);
+  assert.match(screen,/section==='foodSelection'&&product&&productDetails/);
+  assert.match(screen,/openProductSelection\(food,'lookup'\)/);
+  assert.match(screen,/calculateFoodPortion/);
+  assert.match(screen,/syncInfoExpanded/);
+  assert.match(screen,/About diary sync/);
+  assert.match(screen,/setProduct\(null\);setBarcodeNotFound/);
   assert.match(screen,/runLatestBarcodeLookup/);
   assert.match(readFileSync(resolve('foodDataClient.ts'),'utf8'),/provider_error/);
 });

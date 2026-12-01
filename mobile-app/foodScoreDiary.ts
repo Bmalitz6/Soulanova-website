@@ -1,4 +1,5 @@
 import type { FoodProduct } from './openFoodFacts.ts';
+import type { CalculatedFoodPortion } from './foodPortionCore.ts';
 
 export type FoodDiaryStorage = { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> };
 export type ScannedFoodDiaryEntry = {
@@ -54,6 +55,22 @@ export function makeScannedFoodEntryForAmount(product: FoodProduct, scanId: stri
     fiber: scaled.fiberG,
     saturatedFat: scaled.saturatedFatG,
     sodiumMg: scaled.sodiumMg,
+  };
+}
+
+/** Save exactly the selected quantity/unit calculation, preserving unavailable nutrients. */
+export function makeScannedFoodEntryForPortion(product: FoodProduct, scanId: string, day: string, meal: string, portion: CalculatedFoodPortion): ScannedFoodDiaryEntry {
+  return {
+    ...makeScannedFoodEntry(product, scanId, day, meal),
+    portion: portion.description,
+    quantity: portion.amount,
+    calories: portion.nutrients.caloriesKcal,
+    protein: portion.nutrients.proteinG,
+    carbs: portion.nutrients.carbohydratesG,
+    sugar: portion.nutrients.sugarsG,
+    fiber: portion.nutrients.fiberG,
+    saturatedFat: portion.nutrients.saturatedFatG,
+    sodiumMg: portion.nutrients.sodiumMg,
   };
 }
 

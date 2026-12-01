@@ -28,6 +28,14 @@ export type FoodDataNutrients = {
   sodiumMg: number | null;
 };
 
+/** A provider-defined portion converted to a named, countable unit when weight is known. */
+export type FoodProviderPortion = {
+  id: string;
+  label: string;
+  unitLabel: string;
+  gramsPerUnit: number;
+};
+
 export type FoodDataProduct = {
   id: string;
   barcode: string | null;
@@ -38,6 +46,11 @@ export type FoodDataProduct = {
   imageUrl: string | null;
   per100g: FoodDataNutrients;
   perServing: FoodDataNutrients;
+  /** USDA serving metadata. These are source facts, never inferred from the food name. */
+  servingUnitCount?: number | null;
+  servingUnitLabel?: string | null;
+  servingGrams?: number | null;
+  providerPortions?: FoodProviderPortion[];
   provider: 'Open Food Facts' | 'USDA FoodData Central';
   /** USDA catalog class (for example Foundation, SR Legacy, or Branded). */
   fdcDataType?: string | null;
@@ -127,6 +140,29 @@ type NumericRecord = Record<string, unknown>;
 const numberOrNull = (value: unknown): number | null => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 const textOrNull = (value: unknown): string | null => typeof value === 'string' && value.trim() ? value.trim() : null;
 
+function normalizeProviderPortions(raw: NumericRecord, fdcId: string | null): FoodProviderPortion[] {
+  if (!Array.isArray(raw.foodPortions)) return [];
+  return raw.foodPortions.flatMap((item, index) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return [];
+    const portion = item as NumericRecord;
+    const gramWeight = numberOrNull(portion.gramWeight);
+    if (gramWeight === null || gramWeight <= 0) return [];
+    const descriptor = textOrNull(portion.portionDescription) || textOrNull(portion.modifier) || textOrNull(portion.measureUnitName);
+    const amount = numberOrNull(portion.amount);
+    const described = descriptor?.match(/^\s*(\d+(?:\.\d+)?)\s+(.+?)\s*$/);
+    const count = described ? Number(described[1]) : amount && amount > 0 ? amount : 1;
+    const unitLabel = described?.[2]?.trim() || descriptor || 'provider portion';
+    if (!Number.isFinite(count) || count <= 0 || !unitLabel) return [];
+    const normalizedUnit = unitLabel.replace(/\s+/g, ' ').trim();
+    return [{
+      id: `${fdcId || 'fdc'}:portion:${index}`,
+      label: descriptor || `${count} ${normalizedUnit}`,
+      unitLabel: normalizedUnit,
+      gramsPerUnit: gramWeight / count,
+    }];
+  });
+}
+
 export function normalizeOffFoodProduct(raw: NumericRecord, expectedBarcode?: NormalizedBarcode): FoodDataProduct | null {
   const returnedCode = textOrNull(raw.code);
   if (expectedBarcode && (!returnedCode || !barcodeExactlyMatches(expectedBarcode, returnedCode))) return null;
@@ -205,9 +241,17 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
   if (!name) return null;
   const ingredients = textOrNull(raw.ingredients);
   const servingSize = numberOrNull(raw.servingSize);
-  const servingUnit = textOrNull(raw.householdServingFullText) || textOrNull(raw.servingSizeUnit);
+  const servingUnit = textOrNull(raw.servingSizeUnit);
+  const householdServing = textOrNull(raw.householdServingFullText);
   const isBranded = String(raw.dataType || '').toLowerCase().includes('branded');
-  const gramsPerServing = servingUnit?.toLowerCase() === 'g' ? servingSize : null;
+  const servingUnitIsGrams = Boolean(servingUnit && /^(g|gram|grams)$/i.test(servingUnit.trim()));
+  const gramsPerServing = servingUnitIsGrams ? servingSize : null;
+  const householdCount = householdServing?.match(/^\s*(\d+(?:\.\d+)?)\s+(.+?)\s*$/);
+  const servingCount = householdCount ? Number(householdCount[1]) : (!servingUnitIsGrams ? servingSize : null);
+  const countableUnit = householdCount?.[2]?.trim() || (!servingUnitIsGrams ? servingUnit : null);
+  const servingDescription = servingSize
+    ? `${servingSize}${servingUnit ? ` ${servingUnit}` : ' g'}${householdServing ? ` (${householdServing})` : ''}`
+    : householdServing || servingUnit;
   const per100g: FoodDataNutrients = isBranded
     ? gramsPerServing && gramsPerServing > 0
       ? Object.fromEntries(Object.entries(reportedNutrients).map(([key, value]) => [key, value === null ? null : value * 100 / gramsPerServing])) as FoodDataNutrients
@@ -233,7 +277,11 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
   return {
     id: fdcId ? `fdc:${fdcId}` : `fdc:${name}`,
     barcode: gtin, name, brand,
-    servingSize: servingSize ? `${servingSize}${servingUnit ? ` ${servingUnit}` : ' g'}` : servingUnit,
+    servingSize: servingDescription,
+    servingUnitCount: servingCount && servingCount > 0 ? servingCount : null,
+    servingUnitLabel: countableUnit,
+    servingGrams: gramsPerServing,
+    providerPortions: normalizeProviderPortions(raw, fdcId),
     ingredients, imageUrl: null,
     per100g, perServing, provider: 'USDA FoodData Central', fdcDataType: textOrNull(raw.dataType), providerRecordId: fdcId,
     novaGroup: null, nutriScore: null, score,
