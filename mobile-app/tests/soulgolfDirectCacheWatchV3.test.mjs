@@ -49,10 +49,14 @@ test('V3 client has no durable Watch delivery API and requires a native cache-bo
 test('prepared authorization may be sent from a backgrounded phone only through reachable WCSession',()=>{
  const src=fs.readFileSync(new URL('../soulgolf/directCacheWatchV3.ts',import.meta.url),'utf8');
  const sender=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
+ const transportModule=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
  const send=sender.slice(sender.indexOf('func directV3Send('),sender.indexOf('func commit('));
+ const transport=transportModule.slice(transportModule.indexOf('enum SoulGolfReachableWatchTransport'),transportModule.indexOf('private final class SoulGolfPingCompletionGate'));
  assert.doesNotMatch(src,/AppState\.currentState!=='active'.*selection-changed-before-direct-send/);
  assert.doesNotMatch(send,/UIApplication\.shared\.applicationState == \.active/);
- assert.match(send,/session\.activationState == \.activated,session\.isPaired,session\.isWatchAppInstalled,session\.isReachable/);
+ assert.doesNotMatch(send,/session\.isReachable/,'native direct sender delegates current reachability to the shared transport');
+ assert.match(send,/SoulGolfReachableWatchTransport\.send\(message/);
+ assert.match(transport,/session\.activationState == \.activated,[\s\S]*session\.isPaired,[\s\S]*session\.isWatchAppInstalled,[\s\S]*session\.isReachable/);
  assert.match(src,/sendPreparedDirectCacheWatchV3\(input,prepared/);
 });
 

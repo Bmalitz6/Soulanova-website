@@ -7,6 +7,28 @@ import CryptoKit
 import UIKit
 import CoreFoundation
 
+/// Shared volatile iPhone-to-Watch transport for synthetic fixtures and
+/// already-authorized real course packets. Callers keep their own strict
+/// payload, source-permission and acknowledgement validation; this helper
+/// provides only the proven reachable `sendMessage` channel and never queues
+/// course facts or updates application context.
+enum SoulGolfReachableWatchTransport {
+    enum Failure: Error { case unavailable }
+
+    static func send(_ payload: [String: Any], on session: WCSession,
+                     completion: @escaping (Result<[String: Any], Failure>) -> Void) {
+        guard WCSession.isSupported(), session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled, session.isReachable else {
+            completion(.failure(.unavailable)); return
+        }
+        session.sendMessage(payload, replyHandler: { reply in
+            completion(.success(reply))
+        }, errorHandler: { _ in
+            completion(.failure(.unavailable))
+        })
+    }
+}
+
 private final class SoulGolfPingCompletionGate: @unchecked Sendable {
     private let lock = NSLock()
     private var didComplete = false
@@ -486,7 +508,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
         let upsertKeys: Set<String> = ["type", "schemaVersion", "action", "sourceClass", "messageId", "sequence", "issuedAt", "observedAt", "sourceExpiresAt", "recipient", "course", "tee", "hole", "permission"]
         let clearKeys: Set<String> = ["type", "schemaVersion", "action", "sourceClass", "messageId", "sequence", "issuedAt", "reason", "recipient"]
-        guard WCSession.isSupported(), payload["type"] as? String == "soulgolf.watch.scorecard.v2",
+        guard payload["type"] as? String == "soulgolf.watch.scorecard.v2",
               payload["schemaVersion"] as? Int == 2, payload["sourceClass"] as? String == "SYNTHETIC_FIXTURE",
               let action = payload["action"] as? String, ["upsert", "clear"].contains(action),
               Set(payload.keys) == (action == "upsert" ? upsertKeys : clearKeys),
@@ -497,9 +519,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               let pair = SoulGolfPairedWatch.current(), recipient["watchInstallationScope"] as? String == pair.watchInstallation,
               recipient["pairingBindingSHA256"] as? String == pair.pairingBindingSHA256,
               let member = recipient["memberId"] as? String, UUID(uuidString: member) != nil,
-              let phone = recipient["phoneInstallationScope"] as? String, phone.hasPrefix("fixture-phone-"), phone.utf8.count <= 100,
-              WCSession.default.activationState == .activated, WCSession.default.isPaired,
-              WCSession.default.isWatchAppInstalled, WCSession.default.isReachable else {
+              let phone = recipient["phoneInstallationScope"] as? String, phone.hasPrefix("fixture-phone-"), phone.utf8.count <= 100 else {
             resolve(["accepted": false, "reason": "watch-authorization-unavailable"]); return
         }
         if action == "upsert" {
@@ -539,9 +559,14 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             }
         }
         // Important: direct message only. Never queue or update application context.
-        WCSession.default.sendMessage(payload, replyHandler: { reply in
-            resolve(["accepted": reply["accepted"] as? Bool == true, "reason": reply["reason"] as? String ?? "watch-rejected"])
-        }, errorHandler: { _ in resolve(["accepted": false, "reason": "watch-unreachable"]) })
+        SoulGolfReachableWatchTransport.send(payload, on: WCSession.default) { result in
+            switch result {
+            case .success(let reply):
+                resolve(["accepted": reply["accepted"] as? Bool == true, "reason": reply["reason"] as? String ?? "watch-rejected"])
+            case .failure:
+                resolve(["accepted": false, "reason": "watch-unreachable"])
+            }
+        }
         #else
         resolve(["accepted": false, "reason": "development-only"])
         #endif

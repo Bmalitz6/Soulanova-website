@@ -81,3 +81,17 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
   assert.match(exporter,/if\(__DEV__\|\|process\.env\.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST!=='true'\|\|Platform\.OS!=='ios'\)return null/,
     'export action remains hidden from ordinary Debug and Production builds');
 });
+
+test('normal real-round preparation validates the local cache before endpoint profile migration and does not duplicate V3 session renewal', () => {
+  const phoneHost = read('mobile-app/soulgolf/SoulGolfHostScreen.tsx');
+  const migration = phoneHost.indexOf('await native.deviceCacheMigrateEnrollmentProfile(');
+  const cacheRead = phoneHost.indexOf('await native.deviceCacheValidateAuthorizedSnapshot(');
+  assert.ok(cacheRead >= 0 && migration > cacheRead, 'read-only local cache validation does not depend on profile migration');
+  assert.match(phoneHost, /developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:profileSession\.access_token/);
+  assert.match(phoneHost, /migrated\.providerRequests!==0\|\|migrated\.courseDataRead!==false/);
+  assert.doesNotMatch(phoneHost, /ensureDevelopmentV3Profile\(/, 'the native V3 challenge path alone renews a course-bound V3 session when necessary');
+  const access = read('mobile-app/native/SoulGolfDeviceCacheAccess.swift');
+  const challenge = access.slice(access.indexOf('func directV3Challenge('), access.indexOf('private func directV3IssueChallenge'));
+  assert.match(challenge, /if reusable\{issue\(\);return\}/);
+  assert.match(challenge, /renewProfileV3\(/);
+});

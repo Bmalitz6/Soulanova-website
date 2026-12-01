@@ -55,7 +55,7 @@ import {OwnerDeviceMetadataExport} from './OwnerDeviceMetadataExport';
 import {OwnerWatchReadinessDiagnostic} from './OwnerWatchReadinessDiagnostic';
 import {bindDevelopmentOwnerDelivery} from './nativeTransientModule';
 import {publishSyntheticRound,endSyntheticRound} from './roundWatch';
-import {ensureDevelopmentV3Profile,prepareDirectCacheWatchV3,sendPreparedDirectCacheWatchV3,type PreparedDirectCacheV3} from './directCacheWatchV3';
+import {prepareDirectCacheWatchV3,sendPreparedDirectCacheWatchV3,type PreparedDirectCacheV3} from './directCacheWatchV3';
 import {canOpenGolfOwnerPreview} from './ownerPreview';
 import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
@@ -204,31 +204,36 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
        String(active.courseId)!==intent.courseId||String(active.teeId)!==intent.teeId||active.serverRevision!==intent.roundRevision||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','round_identity_or_selection_mismatch');return{accepted:false,reason:'round-selection-mismatch'};}
     if(!active.serverReady||!Number.isSafeInteger(active.serverRevision)||!runtimeNow?.auth.isCurrent()){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','server_revision_or_session_unavailable');return{accepted:false,reason:'account-round-revision-unavailable'};}
     if(!ownerFieldTestEnabled){recordWatchV3Diagnostic(memberId,'feature_gate_rejected','owner_local_snapshot_unavailable');return{accepted:false,reason:'direct-cache-v3-disabled'};}
-    const native=NativeModules.SoulGolfTransientModule as {deviceCacheValidateAuthorizedSnapshot?:(value:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>}|undefined;
+    const native=NativeModules.SoulGolfTransientModule as {
+      deviceCacheValidateAuthorizedSnapshot?:(value:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>;
+      deviceCacheMigrateEnrollmentProfile?:(value:{memberId:string;developmentProjectRef:string;accessToken:string})=>Promise<{status:string;providerRequests:number;courseDataRead:boolean}>;
+    }|undefined;
     if(!native?.deviceCacheValidateAuthorizedSnapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','local_snapshot_validation_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
+    // Validate the encrypted local course cache first. This is read-only and
+    // must not depend on profile migration, authorization service availability,
+    // or Watch reachability.
     let snapshot:{holesSnapshotSHA256:string};
     try{snapshot=await native.deviceCacheValidateAuthorizedSnapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
     catch(error){recordWatchV3Diagnostic(memberId,'client_flow_failed',nativeSnapshotFailureDiagnostic(error));return{accepted:false,reason:'verified-cache-selection-unavailable'};}
     recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
-    // Renew the existing signed Development profile/session in the ordinary
-    // resumed-round flow. This uses its own gate and runs before the separate
-    // Watch-delivery gate; it never requests Watch authorization or sends data.
+    // Migrate only the existing endpoint metadata profile after local cache
+    // validation, before using the authenticated challenge service. This does
+    // not read course facts, request provider data, or deliver to Watch.
     if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED==='true'){
-      if(!supabase||Platform.OS!=='ios'){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_authenticated_client_unavailable','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
+      if(!supabase||Platform.OS!=='ios'||!native.deviceCacheMigrateEnrollmentProfile){recordWatchV3Diagnostic(memberId,'native_bridge_missing','endpoint_profile_migration_unavailable','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
       try{
         await runtimeNow.auth.verify();
         const profileSessionResult=await supabase.auth.getSession(),profileSession=profileSessionResult.data.session;
-        if(profileSessionResult.error||!profileSession||profileSession.user.is_anonymous||profileSession.user.id!==memberId||currentMemberId()!==memberId){
-          recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_member_session_invalid','profile_renewal');return{accepted:false,reason:'account-changed'};
-        }
-        const renewed=await ensureDevelopmentV3Profile({memberId,accessToken:profileSession.access_token,roundId:intent.roundId,
-          roundRevision:intent.roundRevision,courseId:intent.courseId,teeId:intent.teeId,holesSnapshotSHA256:snapshot.holesSnapshotSHA256,
-          currentMember:currentMemberId,currentRound:()=>phoneRoundIdentityRef.current?.roundId??null,currentSelection:()=>{
-            const latest=phoneRoundIdentityRef.current;return !!latest&&String(latest.courseId)===intent.courseId&&String(latest.teeId)===intent.teeId&&latest.serverRevision===intent.roundRevision;
-          }},{onStage:(stage,code,route,status)=>recordWatchV3Diagnostic(memberId,stage,code,route,status)});
-        if(!renewed.ready){recordWatchV3Diagnostic(memberId,'client_flow_failed',renewed.reason??'profile_renewal_failed','profile_renewal');return{accepted:false,reason:'authorization-service-unavailable'};}
-      }catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','profile_renewal_failed','profile_renewal');return{accepted:false,reason:'authorization-service-unavailable'};}
+        if(profileSessionResult.error||!profileSession||profileSession.user.is_anonymous||profileSession.user.id!==memberId||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_member_session_invalid','profile_renewal');return{accepted:false,reason:'account-changed'};}
+        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_started','endpoint_profile_migration_started','profile_renewal');
+        const migrated=await native.deviceCacheMigrateEnrollmentProfile({memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:profileSession.access_token});
+        if(migrated?.status!=='verified'||migrated.providerRequests!==0||migrated.courseDataRead!==false||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_unverified','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
+        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned','endpoint_profile_migration_verified','profile_renewal');
+      }catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_failed','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
     }
+    // The subsequent metadata-only V3 challenge method reuses a valid
+    // course-bound session or renews it once if needed. Do not invoke the
+    // same V3 renewal twice here.
     // Local validation runs independently. Only after it passes do we consult
     // the separate Watch-delivery gate; a closed gate creates no network call.
     if(process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'){

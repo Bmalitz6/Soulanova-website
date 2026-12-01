@@ -1188,8 +1188,8 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   do{
    guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member,
-         let session=WCSession.isSupported() ? WCSession.default : nil,
-         session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{throw Failure.closed}
+         WCSession.isSupported() else{throw Failure.closed}
+   let session=WCSession.default
    let read=try directV3Read(member:member,courseId:courseId,teeId:teeId),snapshot=read.0
    guard let roundRevision=SoulGolfDirectCacheWatchV3.integer(context["roundRevision"]) else{throw Failure.closed}
    let current=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
@@ -1209,7 +1209,6 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          let rows=snapshot.courseData["holes"] as? [[String:Any]],rows.count==18,
          let packet=try? JSONSerialization.data(withJSONObject:["type":"soulgolf.watch.scorecard.v3","action":"upsertAuthorizedRound18","signedAuthorization":signedAuthorization,"phoneProof":phoneProof,"phoneCertificateDERBase64":current.3.base64EncodedString(),"courseData":snapshot.courseData],options:[.sortedKeys]),
          packet.count<=65_536 else{throw Failure.closed}
-   guard session.activationState == .activated,session.isReachable else{throw Failure.closed}
    guard let message=try JSONSerialization.jsonObject(with:packet) as? [String:Any] else{throw Failure.closed}
    guard let authorizationText=signedAuthorization["payloadBase64"] as? String,let authorizationBytes=Data(base64Encoded:authorizationText),
          authorizationBytes.base64EncodedString()==authorizationText,
@@ -1218,7 +1217,10 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          let authorizationExpiry=SoulGolfDirectCacheWatchV3.integer(context["expiresAt"]) else{throw Failure.closed}
    let authorizationId=SoulGolfDirectCacheWatchV3.sha(authorizationBytes)
    lock.unlock()
-   session.sendMessage(message,replyHandler:{reply in
+   SoulGolfReachableWatchTransport.send(message,on:session){transportResult in
+    guard case .success(let reply)=transportResult else{
+     completion(.success(["accepted":false,"reason":"watch-unreachable-or-message-failed"]));return
+    }
     let exactKeys=Set(["type","authorizationId","sequence","courseId","teeId","holesSnapshotSHA256","result","receivedAt"])
     guard Set(reply.keys)==exactKeys,reply["type"] as? String=="soulgolf.watch.scorecard.v3.ack",
           reply["authorizationId"] as? String==authorizationId,
@@ -1231,7 +1233,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
     }
     completion(.success(["authorizationId":authorizationId,"sequence":expectedSequence,"courseId":courseId,"teeId":teeId,
                          "holesSnapshotSHA256":digest,"result":result,"receivedAt":receivedAt]))
-   },errorHandler:{_ in completion(.success(["accepted":false,"reason":"watch-unreachable-or-message-failed"]))})
+   }
   }catch{lock.unlock();completion(.failure(error))}
  }
  func commit(member: String, acquisition: [String: Any], normalized: String) throws -> [String: Any] {
