@@ -34,7 +34,7 @@ export type OwnerCourseSnapshotResult=Readonly<{
   signedAccessSHA256?:string;
   nativeSnapshotValidationFailure?:string;
   rootHoleCount?:number;
-  rootCanonicalOrderAndUniqueIdsValid?:boolean;
+  rootIdentitySetValid?:boolean;
   frontCanonicalCoverageValid?:boolean;
   backCanonicalCoverageValid?:boolean;
   pairHoleIdsDisjoint?:boolean;
@@ -107,7 +107,7 @@ export async function validateOwnerCourseSnapshot(
       signedPermissionSHA256:typeof result.signedPermissionSHA256==='string'?result.signedPermissionSHA256:undefined,
       signedAcquisitionSHA256:typeof result.signedAcquisitionSHA256==='string'?result.signedAcquisitionSHA256:undefined,
       signedAccessSHA256:typeof result.signedAccessSHA256==='string'?result.signedAccessSHA256:undefined,
-      rootHoleCount:result.rootHoleCount as number,rootCanonicalOrderAndUniqueIdsValid:result.rootCanonicalOrderAndUniqueIdsValid===true,
+      rootHoleCount:result.rootHoleCount as number,rootIdentitySetValid:result.rootIdentitySetValid===true,
       frontCanonicalCoverageValid:result.frontCanonicalCoverageValid===true,backCanonicalCoverageValid:result.backCanonicalCoverageValid===true,
       pairHoleIdsDisjoint:result.pairHoleIdsDisjoint===true,associationMatchesRootAtEveryHole:result.associationMatchesRootAtEveryHole===true,
       joinedHoleIdsUnique:result.joinedHoleIdsUnique===true,roundTeeMatchesFront:result.roundTeeMatchesFront===true,

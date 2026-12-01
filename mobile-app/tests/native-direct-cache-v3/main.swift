@@ -15,9 +15,11 @@ private func row(_ number: Int, _ id: Int, distance: Int) -> [String: Any] {
 private func makeCard(_ tee: Int, numbers: ClosedRange<Int>, ids: [Int], offset: Int) -> [String: Any] {
     ["courseId": 101, "teeId": tee, "teeName": "TEE-\(tee)", "holes": numbers.map { row($0, ids[$0 - 1], distance: 300 + $0 + offset) }]
 }
-private func normalized(cards: [[String: Any]], ids: [Int], geometry: Bool = false) -> Data {
-    let holes = (1...18).map { number -> [String: Any] in
-        var value: [String: Any] = ["canonicalHoleNumber": number, "holeId": ids[number - 1]]
+private func normalized(cards: [[String: Any]], ids: [Int], geometry: Bool = false,
+                       rootOrder: [Int]? = nil, includeRootCanonicalNumbers: Bool = true) -> Data {
+    let holes = (rootOrder ?? Array(1...18)).map { number -> [String: Any] in
+        var value: [String: Any] = ["holeId": ids[number - 1]]
+        if includeRootCanonicalNumbers { value["canonicalHoleNumber"] = number }
         if geometry && number <= 2 { value["geometry"] = [["kind": "fixture-only"]] }
         return value
     }
@@ -122,6 +124,27 @@ check(pairedHoles.allSatisfy { ($0["distanceUnit"] as? String) == "yd" }, "paire
 check(paired.selectedTeeIDs == ["502", "602"] && paired.selectedTeeNames == ["TEE-502", "TEE-602"], "diagnostic retains the exact verified selected tee IDs and source labels")
 check(paired.geometryHoleCount == 2 && paired.courseDisplayName == nil, "diagnostic reports only a count of cached geometry, not geometry coordinates or rows")
 
+// Reproduce the actual Build 85 source structure: root hole rows are
+// associated by provider hole ID, while only the selected tee scorecards carry
+// canonical 1...18 numbering. Root ordering and numbering are not canonical.
+let providerIds = [9_901, 41, 8_203, 7_777, 15, 5_555, 6_661, 77, 3_003,
+                   2_222, 8, 4_444, 1_010, 6, 7_070, 3, 5_050, 99_999]
+let structuralCards = [makeCard(501, numbers: 1...9, ids: providerIds, offset: 0), makeCard(502, numbers: 1...9, ids: providerIds, offset: 5),
+                       makeCard(503, numbers: 1...9, ids: providerIds, offset: 10), makeCard(601, numbers: 10...18, ids: providerIds, offset: 0),
+                       makeCard(602, numbers: 10...18, ids: providerIds, offset: 5), makeCard(603, numbers: 10...18, ids: providerIds, offset: 10)]
+let structuralFixture = read(normalized(cards: structuralCards, ids: providerIds, geometry: true,
+    rootOrder: Array((1...18).reversed()), includeRootCanonicalNumbers: false), selection: selection)
+let structuralSnapshot = try snapshot(structuralFixture)
+let structuralHoles = structuralSnapshot.courseData["holes"] as! [[String: Any]]
+check(structuralHoles.count == 18 && structuralHoles.enumerated().allSatisfy { index, hole in
+    hole["number"] as? Int == index + 1 && hole["id"] as? String == String(providerIds[index])
+}, "canonical tee-card numbering joins arbitrary provider hole IDs despite absent/reordered root numbering")
+let structuralReport = SoulGolfDirectCacheWatchV3.ownerStructuralDiagnostic(read: structuralFixture, courseId: "101", roundTeeId: "502")
+check(structuralReport["nativeSnapshotValidationFailure"] as? String == "none" && structuralReport["rootIdentitySetValid"] as? Bool == true,
+      "actual structural diagnostic accepts valid root identity membership without requiring root canonical numbers")
+check((structuralReport["rootNumbers"] as? [Any])?.allSatisfy { $0 is NSNull } == true,
+      "diagnostic retains absent root numbering as evidence and does not synthesize signed source fields")
+
 let singleNine = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(502), holeNumber: 1)
 check(failure(read(normalized(cards: sixCards, ids: ids), selection: singleNine)) == .teeCardHoleCountInvalid,
       "legacy single-nine selection must report the actual missing 18-row card condition")
@@ -140,7 +163,7 @@ let mismatchDiagnostic = SoulGolfDirectCacheWatchV3.ownerStructuralDiagnostic(
     read: read(normalized(cards: sixCards, ids: badIds), selection: selection), courseId: "101", roundTeeId: "502")
 let mismatchHoles = mismatchDiagnostic["holes"] as! [[String: Any]]
 check(mismatchHoles.count == 18, "failed validation still reports every independently inspectable hole")
-check((mismatchHoles[9]["mismatches"] as? [String])?.contains("back_hole_id_does_not_match_root") == true &&
+check((mismatchHoles[9]["mismatches"] as? [String])?.contains("tee_hole_id_not_in_root_collection") == true &&
       !((mismatchHoles[9]["mismatches"] as? [String]) ?? []).contains("front_hole_id_does_not_match_root"),
       "diagnostic identifies the exact root/back mismatch at hole ten")
 check((mismatchHoles.enumerated().filter { !(($0.element["mismatches"] as? [String]) ?? []).isEmpty }.map { $0.offset + 1 }) == [10],
@@ -152,4 +175,4 @@ let fullCard = makeCard(702, numbers: 1...18, ids: ids, offset: 0)
 let fullSelection = SoulGolfDeviceCourseCache.Selection(courseIdJSON: idJSON(101), teeIdJSON: idJSON(702), holeNumber: 1)
 let full = try snapshot(read(normalized(cards: [fullCard], ids: ids), selection: fullSelection), tee: "702")
 check((full.courseData["holes"] as? [[String: Any]])?.count == 18, "existing single 18-hole tee cards remain supported")
-print("PASS native direct-cache snapshot: paired 9+9, exhaustive owner association report, exact mismatch, fail-closed selection, and single 18-hole tee")
+print("PASS native direct-cache snapshot: paired 9+9, reordered/un-numbered roots, ID-based association, exhaustive report, exact mismatch, fail-closed selection, and single 18-hole tee")

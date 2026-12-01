@@ -264,24 +264,41 @@ enum SoulGolfDirectCacheWatchV3 {
         guard let frontRows = front["holes"] as? [[String: Any]], frontRows.count == 9,
               let backRows = back["holes"] as? [[String: Any]], backRows.count == 9 else { return .failure(.teePairCardInvalid) }
         guard let rootRows = root["holes"] as? [[String: Any]], rootRows.count == 18 else { return .failure(.teePairHoleAssociationInvalid) }
-        var rootIDs = [Int: String]()
-        for (index, row) in rootRows.enumerated() {
-            guard integer(row["canonicalHoleNumber"]) == Int64(index + 1),
-                  let id = canonicalSourceID(row["holeId"]), rootIDs[index + 1] == nil else { return .failure(.teePairHoleAssociationInvalid) }
-            rootIDs[index + 1] = id
+
+        // The provider's root collection and tee scorecards describe the same
+        // holes using different fields and may have different source ordering.
+        // Canonical card numbers come from the selected, normalized tee rows;
+        // root rows establish membership by provider hole ID only. Never infer
+        // a number from root array position, ID magnitude, or sourceHoleNumber.
+        var rootIDs = Set<String>()
+        for row in rootRows {
+            guard let id = canonicalSourceID(row["holeId"]), rootIDs.insert(id).inserted else {
+                return .failure(.teePairHoleAssociationInvalid)
+            }
         }
-        var joined = [[String: Any]](), seenIDs = Set<String>()
-        for (rows, expected) in [(frontRows, 1...9), (backRows, 10...18)] {
-            guard Set(rows.compactMap { integer($0["canonicalHoleNumber"]) }).count == 9 else { return .failure(.teePairCardInvalid) }
+        guard rootIDs.count == 18 else { return .failure(.teePairHoleAssociationInvalid) }
+
+        var joined = [[String: Any]](), joinedIDs = Set<String>()
+        for (cardRows, expected) in [(frontRows, 1...9), (backRows, 10...18)] {
+            guard cardRows.count == 9 else { return .failure(.teePairCardInvalid) }
+            let numbers = cardRows.compactMap { integer($0["canonicalHoleNumber"]) }
+            guard numbers.count == 9, Set(numbers).count == 9,
+                  expected.allSatisfy({ number in numbers.filter { $0 == Int64(number) }.count == 1 }) else {
+                return .failure(.teePairCardInvalid)
+            }
+            var cardIDs = Set<String>()
             for number in expected {
-                guard let row = rows.first(where: { integer($0["canonicalHoleNumber"]) == Int64(number) }),
-                      let id = canonicalSourceID(row["holeId"]), rootIDs[number] == id, seenIDs.insert(id).inserted else {
+                guard let row = cardRows.first(where: { integer($0["canonicalHoleNumber"]) == Int64(number) }),
+                      let id = canonicalSourceID(row["holeId"]), rootIDs.contains(id),
+                      cardIDs.insert(id).inserted, joinedIDs.insert(id).inserted else {
                     return .failure(.teePairHoleAssociationInvalid)
                 }
                 joined.append(row)
             }
         }
-        guard joined.count == 18, seenIDs.count == 18 else { return .failure(.teePairHoleAssociationInvalid) }
+        guard joined.count == 18, joinedIDs.count == 18, joinedIDs == rootIDs else {
+            return .failure(.teePairHoleAssociationInvalid)
+        }
         return .success(joined)
     }
     private static func canonicalSourceID(_ value: Any?) -> String? {
@@ -354,48 +371,49 @@ enum SoulGolfDirectCacheWatchV3 {
             "rowCount":rows($0["holes"])?.count ?? -1
         ] as [String:Any]}
         let geometryHoleCount = rootRows.filter { ($0["geometry"] as? [Any])?.isEmpty == false }.count
-        let rootNumbers = rootRows.map { integer($0["canonicalHoleNumber"]) }
         let rootIDs = rootRows.map { canonicalSourceID($0["holeId"]) }
         let rootIDCounts = Dictionary(rootIDs.compactMap { $0 }.map { ($0, 1) }, uniquingKeysWith: +)
-        let rootIDsOrderedAndUnique = rootRows.count == 18 && rootRows.enumerated().allSatisfy { index, row in
-            integer(row["canonicalHoleNumber"]) == Int64(index + 1) && canonicalSourceID(row["holeId"]) != nil && rootIDCounts[canonicalSourceID(row["holeId"]) ?? ""] == 1
+        var rootRowByID = [String: (index: Int, row: [String: Any])]()
+        for (index, row) in rootRows.enumerated() {
+            if let id = canonicalSourceID(row["holeId"]), rootIDCounts[id] == 1 { rootRowByID[id] = (index, row) }
         }
+        let rootIdentitySetValid = rootRows.count == 18 && rootRowByID.count == 18 && Set(rootIDs.compactMap { $0 }).count == 18
         let frontNumbers = frontRows.compactMap { integer($0["canonicalHoleNumber"]) }
         let backNumbers = backRows.compactMap { integer($0["canonicalHoleNumber"]) }
         let frontNumberCounts = Dictionary(frontNumbers.map { ($0, 1) }, uniquingKeysWith: +)
         let backNumberCounts = Dictionary(backNumbers.map { ($0, 1) }, uniquingKeysWith: +)
-        let frontRowsValid = frontRows.count == 9 && Set(frontNumbers).count == 9 && (1...9).allSatisfy { frontNumberCounts[Int64($0)] == 1 }
-        let backRowsValid = backRows.count == 9 && Set(backNumbers).count == 9 && (10...18).allSatisfy { backNumberCounts[Int64($0)] == 1 }
+        let frontIDsAll = frontRows.compactMap { canonicalSourceID($0["holeId"]) }
+        let backIDsAll = backRows.compactMap { canonicalSourceID($0["holeId"]) }
+        let frontRowsValid = frontRows.count == 9 && Set(frontNumbers).count == 9 && frontIDsAll.count == 9 && Set(frontIDsAll).count == 9 &&
+            (1...9).allSatisfy { frontNumberCounts[Int64($0)] == 1 } && frontIDsAll.allSatisfy { rootRowByID[$0] != nil }
+        let backRowsValid = backRows.count == 9 && Set(backNumbers).count == 9 && backIDsAll.count == 9 && Set(backIDsAll).count == 9 &&
+            (10...18).allSatisfy { backNumberCounts[Int64($0)] == 1 } && backIDsAll.allSatisfy { rootRowByID[$0] != nil }
         var holeResults = [[String: Any]]()
         for number in 1...18 {
-            let rootRow = rootRows.indices.contains(number - 1) ? rootRows[number - 1] : nil
-            let rootID = rootRow.flatMap { canonicalSourceID($0["holeId"]) }
-            let rootNumber = rootRow.flatMap { integer($0["canonicalHoleNumber"]) }
+            let frontExpected = number <= 9, backExpected = number >= 10
             let frontMatches = frontRows.filter { integer($0["canonicalHoleNumber"]) == Int64(number) }
             let backMatches = backRows.filter { integer($0["canonicalHoleNumber"]) == Int64(number) }
             let frontIDs = frontMatches.map { canonicalSourceID($0["holeId"]) }
             let backIDs = backMatches.map { canonicalSourceID($0["holeId"]) }
+            let selectedID = frontExpected ? frontIDs.first.flatMap { $0 } : backIDs.first.flatMap { $0 }
+            let rootMatch = selectedID.flatMap { rootRowByID[$0] }
+            let rootRow = rootMatch?.row
+            let rootID = rootRow.flatMap { canonicalSourceID($0["holeId"]) }
+            let rootNumber = rootRow.flatMap { integer($0["canonicalHoleNumber"]) }
             var mismatches = [String]()
-            if rootRow == nil { mismatches.append("root_row_missing") }
-            if rootNumber != Int64(number) { mismatches.append("root_number_not_at_expected_position") }
-            if rootID == nil { mismatches.append("root_hole_id_missing_or_invalid") }
-            if let rootID, rootIDCounts[rootID] != 1 { mismatches.append("root_hole_id_duplicate") }
-            if rootNumbers.compactMap({$0}).filter({$0==Int64(number)}).count > 1 { mismatches.append("root_canonical_number_duplicate") }
-            if !rootNumbers.compactMap({$0}).contains(Int64(number)) { mismatches.append("root_canonical_number_missing") }
-            let frontExpected = number <= 9, backExpected = number >= 10
             if frontExpected && frontMatches.count != 1 { mismatches.append(frontMatches.isEmpty ? "front_row_missing_for_canonical_hole" : "front_row_number_ambiguous") }
             if backExpected && backMatches.count != 1 { mismatches.append(backMatches.isEmpty ? "back_row_missing_for_canonical_hole" : "back_row_number_ambiguous") }
             if !frontExpected && !frontMatches.isEmpty { mismatches.append("front_row_outside_expected_nine") }
             if !backExpected && !backMatches.isEmpty { mismatches.append("back_row_outside_expected_nine") }
             if frontExpected && frontIDs.count == 1 && frontIDs[0] == nil { mismatches.append("front_hole_id_missing_or_invalid") }
             if backExpected && backIDs.count == 1 && backIDs[0] == nil { mismatches.append("back_hole_id_missing_or_invalid") }
-            if frontExpected && frontIDs.count == 1, let rootID, frontIDs[0] != rootID { mismatches.append("front_hole_id_does_not_match_root") }
-            if backExpected && backIDs.count == 1, let rootID, backIDs[0] != rootID { mismatches.append("back_hole_id_does_not_match_root") }
+            if !rootIdentitySetValid { mismatches.append("root_hole_identity_set_invalid") }
+            if selectedID != nil && rootRow == nil { mismatches.append("tee_hole_id_not_in_root_collection") }
             let frontSource = frontMatches.first
             let backSource = backMatches.first
             holeResults.append([
                 "canonicalHoleNumber": number,
-                "rootArrayPosition": number,
+                "rootArrayPosition": rootMatch?.index as Any? ?? NSNull(),
                 "rootCanonicalHoleNumber": rootNumber as Any? ?? NSNull(),
                 "rootHoleId": rootID as Any? ?? NSNull(),
                 "rootHoleIdJSONType": idType(rootRow?["holeId"]),
@@ -405,21 +423,22 @@ enum SoulGolfDirectCacheWatchV3 {
                 "frontHoleIdJSONTypes": frontMatches.map { idType($0["holeId"]) },
                 "frontSourceHoleNumber": sourceNumber(frontSource?["sourceHoleNumber"]),
                 "frontSourceAltHoleNumber": sourceNumber(frontSource?["sourceAltHoleNumber"]),
-                "frontMatchesRoot": frontMatches.count == 1 && frontIDs.first ?? nil == rootID && rootID != nil,
+                "frontMatchesRoot": frontMatches.count == 1 && frontIDs.first.flatMap { $0 }.map { rootRowByID[$0] != nil } == true,
                 "backAssociationExpected": backExpected,
                 "backRowCountAtNumber": backMatches.count,
                 "backHoleIds": backIDs.map { $0 as Any? ?? NSNull() },
                 "backHoleIdJSONTypes": backMatches.map { idType($0["holeId"]) },
                 "backSourceHoleNumber": sourceNumber(backSource?["sourceHoleNumber"]),
                 "backSourceAltHoleNumber": sourceNumber(backSource?["sourceAltHoleNumber"]),
-                "backMatchesRoot": backMatches.count == 1 && backIDs.first ?? nil == rootID && rootID != nil,
+                "backMatchesRoot": backMatches.count == 1 && backIDs.first.flatMap { $0 }.map { rootRowByID[$0] != nil } == true,
                 "mismatches": mismatches
             ])
         }
-        let associationMatches = holeResults.allSatisfy { ($0["mismatches"] as? [String])?.isEmpty == true }
-        let frontIDsAll = frontRows.compactMap { canonicalSourceID($0["holeId"]) }
-        let backIDsAll = backRows.compactMap { canonicalSourceID($0["holeId"]) }
         let joinedIDs = frontIDsAll + backIDsAll
+        let pairIDsDisjoint = Set(frontIDsAll).intersection(Set(backIDsAll)).isEmpty
+        let joinedAssociationValid = rootIdentitySetValid && frontRowsValid && backRowsValid && pairIDsDisjoint &&
+            joinedIDs.count == 18 && Set(joinedIDs).count == 18 && Set(joinedIDs) == Set(rootIDs.compactMap { $0 })
+        let associationMatches = joinedAssociationValid && holeResults.allSatisfy { ($0["mismatches"] as? [String])?.isEmpty == true }
         let evidenceHash: (SoulGolfDeviceCourseCache.Signed) -> String = { signed in
             guard let data = Data(base64Encoded: signed.payloadBase64) else { return "unavailable" }
             return Self.sha(data)
@@ -476,12 +495,12 @@ enum SoulGolfDirectCacheWatchV3 {
             "backCanonicalCoverageValid": backRowsValid,
             "frontHoleIdsUnique": Set(frontIDsAll).count == frontIDsAll.count,
             "backHoleIdsUnique": Set(backIDsAll).count == backIDsAll.count,
-            "pairHoleIdsDisjoint": Set(frontIDsAll).intersection(Set(backIDsAll)).isEmpty,
+            "pairHoleIdsDisjoint": pairIDsDisjoint,
             "rootHoleCount": rootRows.count,
-            "rootNumbers": rootNumbers.map { $0 as Any? ?? NSNull() },
+            "rootNumbers": rootRows.map { integer($0["canonicalHoleNumber"]) as Any? ?? NSNull() },
             "rootHoleIds": rootIDs.map { $0 as Any? ?? NSNull() },
             "rootHoleIdJSONTypes": rootRows.map { idType($0["holeId"]) },
-            "rootCanonicalOrderAndUniqueIdsValid": rootIDsOrderedAndUnique,
+            "rootIdentitySetValid": rootIdentitySetValid,
             "associationMatchesRootAtEveryHole": associationMatches,
             "joinedHoleIdCount": joinedIDs.count,
             "joinedHoleIdsUnique": Set(joinedIDs).count == joinedIDs.count,

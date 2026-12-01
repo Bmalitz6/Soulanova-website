@@ -208,19 +208,13 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       deviceCacheValidateAuthorizedSnapshot?:(value:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>;
       deviceCacheMigrateEnrollmentProfile?:(value:{memberId:string;developmentProjectRef:string;accessToken:string})=>Promise<{status:string;providerRequests:number;courseDataRead:boolean}>;
     }|undefined;
-    if(!native?.deviceCacheValidateAuthorizedSnapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','local_snapshot_validation_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
-    // Validate the encrypted local course cache first. This is read-only and
-    // must not depend on profile migration, authorization service availability,
-    // or Watch reachability.
-    let snapshot:{holesSnapshotSHA256:string};
-    try{snapshot=await native.deviceCacheValidateAuthorizedSnapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
-    catch(error){recordWatchV3Diagnostic(memberId,'client_flow_failed',nativeSnapshotFailureDiagnostic(error));return{accepted:false,reason:'verified-cache-selection-unavailable'};}
-    recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
-    // Migrate only the existing endpoint metadata profile after local cache
-    // validation, before using the authenticated challenge service. This does
-    // not read course facts, request provider data, or deliver to Watch.
+    // Renew the existing device's metadata-only enrollment profile before
+    // consulting historical course data. A stale or structurally invalid
+    // cache must not block independent profile renewal or a later fresh
+    // acquisition. This operation reads no course facts, makes no provider
+    // request, and sends nothing to Watch.
     if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED==='true'){
-      if(!supabase||Platform.OS!=='ios'||!native.deviceCacheMigrateEnrollmentProfile){recordWatchV3Diagnostic(memberId,'native_bridge_missing','endpoint_profile_migration_unavailable','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
+      if(!supabase||Platform.OS!=='ios'||!native?.deviceCacheMigrateEnrollmentProfile){recordWatchV3Diagnostic(memberId,'native_bridge_missing','endpoint_profile_migration_unavailable','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
       try{
         await runtimeNow.auth.verify();
         const profileSessionResult=await supabase.auth.getSession(),profileSession=profileSessionResult.data.session;
@@ -231,6 +225,14 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned','endpoint_profile_migration_verified','profile_renewal');
       }catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_failed','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
     }
+    if(!native?.deviceCacheValidateAuthorizedSnapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','local_snapshot_validation_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
+    // Validate the encrypted local course cache independently. Failure stops
+    // this Watch authorization cycle, but leaves profile renewal and the
+    // separate fresh-acquisition workflow available.
+    let snapshot:{holesSnapshotSHA256:string};
+    try{snapshot=await native.deviceCacheValidateAuthorizedSnapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
+    catch(error){recordWatchV3Diagnostic(memberId,'client_flow_failed',nativeSnapshotFailureDiagnostic(error));return{accepted:false,reason:'verified-cache-selection-unavailable'};}
+    recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
     // The subsequent metadata-only V3 challenge method reuses a valid
     // course-bound session or renews it once if needed. Do not invoke the
     // same V3 renewal twice here.

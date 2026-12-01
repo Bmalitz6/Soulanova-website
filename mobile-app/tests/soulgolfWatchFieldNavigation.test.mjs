@@ -82,11 +82,12 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
     'export action remains hidden from ordinary Debug and Production builds');
 });
 
-test('normal real-round preparation validates the local cache before endpoint profile migration and does not duplicate V3 session renewal', () => {
+test('normal round preparation renews the device profile before historical cache validation', () => {
   const phoneHost = read('mobile-app/soulgolf/SoulGolfHostScreen.tsx');
   const migration = phoneHost.indexOf('await native.deviceCacheMigrateEnrollmentProfile(');
   const cacheRead = phoneHost.indexOf('await native.deviceCacheValidateAuthorizedSnapshot(');
-  assert.ok(cacheRead >= 0 && migration > cacheRead, 'read-only local cache validation does not depend on profile migration');
+  assert.ok(migration >= 0 && cacheRead > migration, 'an invalid historical cache cannot block metadata-only profile renewal');
+  assert.ok(phoneHost.indexOf('await native.deviceCacheMigrateEnrollmentProfile(')<phoneHost.indexOf('native.deviceCacheValidateAuthorizedSnapshot({'), 'profile renewal happens before local-cache rejection');
   assert.match(phoneHost, /developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:profileSession\.access_token/);
   assert.match(phoneHost, /migrated\.providerRequests!==0\|\|migrated\.courseDataRead!==false/);
   assert.doesNotMatch(phoneHost, /ensureDevelopmentV3Profile\(/, 'the native V3 challenge path alone renews a course-bound V3 session when necessary');
