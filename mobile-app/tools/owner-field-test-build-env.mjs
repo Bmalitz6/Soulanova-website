@@ -16,7 +16,9 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 87;
+export const OWNER_FIELD_BUILD_NUMBER = 88;
+export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
+export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
   enabled: `soulfuel.meal-recognition.owner-field.v1.enabled.${DEV_PROJECT_REF}`,
   disabled: `soulfuel.meal-recognition.owner-field.v1.disabled.${DEV_PROJECT_REF}`,
@@ -577,6 +579,14 @@ async function main() {
         path.join(appRoot, 'ios/mobileapp.xcodeproj/project.pbxproj'),
         execFileSync('/usr/bin/strings', [path.join(appPath, 'mobileapp')], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }),
       );
+      const associationSource = fs.readFileSync(path.join(appRoot, 'soulgolf/completeCourse/session.ts'));
+      const associationSourceSHA256 = createHash('sha256').update(associationSource).digest('hex');
+      const nativePolicy = fs.readFileSync(path.join(appRoot, 'native/SoulGolfCompleteCoursePolicy.swift'), 'utf8');
+      if (associationSourceSHA256 !== OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 ||
+          !nativePolicy.includes(`static let associationSourceSHA256="${OWNER_FIELD_ASSOCIATION_SOURCE_SHA256}"`) ||
+          !nativePolicy.includes(`static let multiCourseRule="${OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE}"`)) {
+        throw new Error('Archived Build 88 native review association metadata does not match the reviewed source and policy.');
+      }
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
@@ -605,7 +615,25 @@ async function main() {
         product: `Soulanova Development owner-field SoulGolf Build ${OWNER_FIELD_BUILD_NUMBER} candidate`,
         buildNumber: OWNER_FIELD_BUILD_NUMBER,
         unifiedAppSourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: appRoot, encoding: 'utf8' }).trim(),
-        featureIntegrationCommit: 'd0de3755fb21ed1fc29a596d7afc282729fb3684',
+        featureIntegrationCommit: sourceCommit,
+        consolidatedSourceCommits: {
+          homeResumeRouting: '7ba16b7642d82249faae0360d7bc15554b5e0288',
+          soulFuelFoodSelectionAndPortions: '5d04572379501a8de5826416ca0337fc2db2df24',
+          homeCaloriesProteinLayout: '10b7412a5173adcc092ff0d415a1170e8731e884',
+          session4NationwideDirectory: 'a94860e1c1322c3b58091f81efe7f2eb204cb53f',
+          session4DirectoryFilterCacheKey: '061993f06ea61245e12e9e88e41b0fcd973d13ef',
+          session4GeometryThumbnails: '0d9f4b18ffeb9751c102d28fcf2c73b8e763a764',
+        },
+        courseDiscoveryAndThumbnailIntegration: JSON.parse(fs.readFileSync(path.join(appRoot, 'soulgolf/courseExplorer/SOURCE_MANIFEST.json'), 'utf8')),
+        reviewedNativeMetadata: {
+          nativeIntegrationCommit: sourceCommit,
+          associationSourceSHA256,
+          membershipRule: OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE,
+          referenceCoordinatesAreNotTargets: true,
+          holeImagesRequireExplicitAssociation: true,
+          yardageUnit: 'provider-unconfirmed',
+          cameraEvidenceRef: 'SESSION3-INSTALLED-V3-PHYSICAL-REVIEW-20261119',
+        },
         integratedBuild81Commits: {
           courseSelectionCorrection: '1653a1acdddb074974674242673933be5e7bb18e',
           verifiedEnrollmentTrustExport: '821f718a32b08fe669a0221914ebb9810409f609',

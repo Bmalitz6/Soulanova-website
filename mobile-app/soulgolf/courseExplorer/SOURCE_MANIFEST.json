@@ -1,0 +1,38 @@
+{
+  "schema": "soulanova.soulgolf-course-explorer-mobile-integration.v1",
+  "upstreamCommits": [
+    {
+      "commit": "a94860e1c1322c3b58091f81efe7f2eb204cb53f",
+      "scope": "nationwide OpenGolf and OSM course discovery"
+    },
+    {
+      "commit": "061993f06ea61245e12e9e88e41b0fcd973d13ef",
+      "scope": "nearby OSM result cache filter identity"
+    },
+    {
+      "commit": "0d9f4b18ffeb9751c102d28fcf2c73b8e763a764",
+      "scope": "geometry-derived CourseThumbnail and HoleThumbnail"
+    }
+  ],
+  "exports": [
+    "CourseThumbnail",
+    "HoleThumbnail"
+  ],
+  "associationPolicy": {
+    "nativeIntegrationCommit": "57440782cef89de59636d01ec67f6d57430caaf2",
+    "associationSource": "soulgolf/completeCourse/session.ts",
+    "associationSourceSHA256": "1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5",
+    "membershipRule": "reviewed-course-root-partial-scorecards-v3",
+    "referenceCoordinatesAreNotTargets": true,
+    "holeImagesRequireExplicitAssociation": true,
+    "yardageUnit": "provider-unconfirmed",
+    "cameraEvidenceRef": "SESSION3-INSTALLED-V3-PHYSICAL-REVIEW-20261119"
+  },
+  "adaptations": [
+    "CourseDirectoryProvider uses the unified mobile Course and OpenGolfProvider types; it does not import booking, payment, member persistence, or STRACKA request code.",
+    "Public OpenGolf and OSM directory identities remain independent. Cross-source matching is unique and conservative; an OSM identity never supplies a STRACKA PublicId by itself.",
+    "Directory hole geometry is added only to the same numbered hole and carries OpenStreetMap attribution and ODbL-1.0. Nearby context shapes are never assigned as hole geometry.",
+    "Course and hole thumbnails use the exported Session 4 SVG renderers and display MAP UNAVAILABLE when matching permitted geometry is absent. No network, licensed payload, map tile, or screenshot request is made by thumbnail generation.",
+    "STRACKA association and authorization policy remains separate and unchanged; discovery and thumbnails do not issue a STRACKA request or spend credits."
+  ]
+}
