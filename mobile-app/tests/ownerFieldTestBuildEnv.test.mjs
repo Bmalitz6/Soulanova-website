@@ -18,10 +18,10 @@ const sourceCommit = 'a'.repeat(40);
 const pinText = 'algorithm: P-256 ECDSA-SHA256\nkeyId: 1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109\npublicKeyX963Base64: BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow=\n';
 
 test('owner Release config forwards Development public values and enables only the owner field-test flag', () => {
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 88);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 89);
   assert.match(fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs', import.meta.url), 'utf8'),
     /route: 'POST \/device\/profile-endpoint-renewal-v1'/,
-    'Build 88 manifest identifies the independent renewal route used by Resume');
+    'Build 89 manifest identifies the independent renewal route used by Resume');
   assert.match(fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs', import.meta.url), 'utf8'), /OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5'/);
   const env = prepareOwnerFieldTestEnvironment(envText, { EXPO_PUBLIC_UNRELATED: 'must-not-forward', KEEP_EXISTING: 'yes' });
   assert.equal(env.EXPO_PUBLIC_SUPABASE_URL, DEV_SUPABASE_URL);
@@ -224,7 +224,7 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.ok(settings.includes('SOULGOLF_PROFILE_RENEWAL_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 88);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 89);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText);
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');

@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 88;
+export const OWNER_FIELD_BUILD_NUMBER = 89;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const MEAL_RECOGNITION_BUNDLE_MARKER = Object.freeze({
@@ -585,7 +585,7 @@ async function main() {
       if (associationSourceSHA256 !== OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 ||
           !nativePolicy.includes(`static let associationSourceSHA256="${OWNER_FIELD_ASSOCIATION_SOURCE_SHA256}"`) ||
           !nativePolicy.includes(`static let multiCourseRule="${OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE}"`)) {
-        throw new Error('Archived Build 88 native review association metadata does not match the reviewed source and policy.');
+        throw new Error('Archived Build 89 native review association metadata does not match the reviewed source and policy.');
       }
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
@@ -623,6 +623,7 @@ async function main() {
           session4NationwideDirectory: 'a94860e1c1322c3b58091f81efe7f2eb204cb53f',
           session4DirectoryFilterCacheKey: '061993f06ea61245e12e9e88e41b0fcd973d13ef',
           session4GeometryThumbnails: '0d9f4b18ffeb9751c102d28fcf2c73b8e763a764',
+          session4FinalDistanceAndThumbnailCorrection: '497109fafdabbbeb2cffdefb7f4ceef1dd310ca6',
         },
         courseDiscoveryAndThumbnailIntegration: JSON.parse(fs.readFileSync(path.join(appRoot, 'soulgolf/courseExplorer/SOURCE_MANIFEST.json'), 'utf8')),
         reviewedNativeMetadata: {
@@ -642,6 +643,7 @@ async function main() {
           build81Metadata: '04894ad68586eee64317b6c27cdc5e427c0041d9',
         },
         nativeIntegrationCommit: sourceCommit,
+        nativeProfileRenewalErrorPropagation: 'operation + native NSError domain/code + HTTP status; request/response bodies and credentials excluded',
         sourceCommit,
         archive: archivePath,
         app: { bundleId: appInfo.CFBundleIdentifier, version: appInfo.CFBundleShortVersionString, build: appInfo.CFBundleVersion, mealRecognitionGate: appInfo.SoulFuelMealRecognitionOwnerFieldGate, supabaseBundleVerified: true },

@@ -18,6 +18,18 @@ test('nationwide course directory merges public OpenGolf and OSM identities cons
  assert.ok(urls.every(item=>!/stracka/i.test(item.url)));assert.ok(result.courses.every(course=>course.source.includes('OpenStreetMap')||course.source.includes('ODbL')));
 });
 
+test('duplicate provider aliases collapse safely while distinct layouts and conflicting selections remain separate',()=>{
+ const s=programVisualSource(),{mergeCourseDirectoryResults,normalizedCourseIdentityName}=s.load('soulgolf/canonical/src/data/courseDirectory.ts');
+ const point={latitude:42.65,longitude:-73.75},base={city:'Albany',state:'NY',location:point,holes:[],tees:[],source:'OpenGolfAPI',demo:false};
+ assert.equal(normalizedCourseIdentityName('The North Course Golf Club'),'north');
+ const sparse={...base,id:'alias-a',name:'The North Course Golf Club',holeCount:18},rich={...base,id:'alias-b',name:'North Golf Course',holeCount:18,providerSelection:{groupPublicId:'group-a',courseId:'same-layout',teeId:'white'},holes:[{number:1,par:4}],tees:[{id:'white',name:'White'}]};
+ const distinct={...base,id:'alias-c',name:'North East Course',holeCount:18};
+ const conflicted={...base,id:'alias-d',name:'North Course',holeCount:18,providerSelection:{groupPublicId:'group-b',courseId:'different-layout',teeId:'white'}};
+ const result=mergeCourseDirectoryResults([sparse,rich,distinct,conflicted],[]);
+ assert.equal(result.length,3);assert.equal(result.find(course=>course.id==='alias-b').holes.length,1,'richer scorecard alias wins');
+ assert.ok(result.some(course=>course.id==='alias-c'),'East/West/layout-bearing names are retained');
+});
+
 test('OSM response cache key includes radius, state, city and course-name filters',async()=>{
  const source=await import('node:fs/promises').then(fs=>fs.readFile('soulgolf/canonical/src/data/courseDirectory.ts','utf8'));
  assert.match(source,/\[searchPointKey\(point\), radiusMiles, stateCode\(input\.state \?\? ''\), norm\(input\.city \?\? ''\), norm\(input\.name \?\? ''\)\]/);
@@ -28,6 +40,14 @@ test('OSM response cache key includes radius, state, city and course-name filter
  const filters={near:origin,radiusMiles:10,state:'NY',city:'Albany'};
  assert.deepEqual(normalizeOSMCourseDirectory(raw,{...filters,name:'North'}).courses.map(course=>course.name),['North Course']);
  assert.deepEqual(normalizeOSMCourseDirectory(raw,{...filters,name:'South'}).courses.map(course=>course.name),['South Course']);
+});
+
+test('nearby radius filtering and distance ordering use only verified coordinates and accept fresh accurate device fixes',()=>{
+ const s=programVisualSource(),{courseMiles,coursesByDistance,coursesWithinRadius}=s.load('soulgolf/canonical/src/data/zip.ts'),{nearbyOriginChanged,validNearbyFix}=s.load('soulgolf/canonical/src/domain/nearbyDistance.ts');
+ const makeCourse=(id,name,latitude,longitude)=>({id,name,city:'Albany',state:'NY',location:{latitude,longitude},holes:[],tees:[],source:'verified OpenGolf/OSM fixture',demo:false});const point={latitude:41,longitude:-74},near=makeCourse('nearby-near','Nearby',41.01,-74),far=makeCourse('nearby-far','Far',41.2,-74),unknown={...makeCourse('nearby-unknown','Unknown',41,-74),location:undefined};
+ assert.ok(courseMiles(near,point)>0);assert.deepEqual(coursesByDistance([far,unknown,near],point).map(value=>value.id),['nearby-near','nearby-far','nearby-unknown']);
+ for(const radius of [5,10,25,50]){const inside=makeCourse(`inside-${radius}`,'Inside',41+radius/69.2,-74),outside=makeCourse(`outside-${radius}`,'Outside',41+(radius+.5)/69.2,-74),visible=coursesWithinRadius([outside,unknown,inside],point,radius);assert.ok(visible.includes(inside));assert.ok(!visible.includes(outside));assert.ok(visible.includes(unknown));}
+ const now=1_000_000,fix={latitude:41,longitude:-74,accuracy:30,timestamp:now,mocked:false};assert.equal(validNearbyFix(fix,now),true);assert.equal(validNearbyFix({...fix,mocked:true},now),false);assert.equal(validNearbyFix({...fix,timestamp:now-31_000},now),false);assert.equal(validNearbyFix({...fix,accuracy:201},now),false);assert.equal(nearbyOriginChanged(fix,fix,now),false);assert.equal(nearbyOriginChanged(fix,{...fix,latitude:41.001},now),true);
 });
 
 test('course-name discovery stays on OpenGolf public search and OSM-only identities never imply an OpenGolf scorecard',async()=>{
@@ -41,9 +61,11 @@ test('mobile source manifest pins Session 4 commits and keeps licensed associati
  assert.deepEqual(manifest.upstreamCommits.map(item=>item.commit),[
   'a94860e1c1322c3b58091f81efe7f2eb204cb53f',
   '061993f06ea61245e12e9e88e41b0fcd973d13ef',
-  '0d9f4b18ffeb9751c102d28fcf2c73b8e763a764'
+  '0d9f4b18ffeb9751c102d28fcf2c73b8e763a764',
+  '2a471a311b26bd5af996cf2019be8e3193dc985a',
+  '497109fafdabbbeb2cffdefb7f4ceef1dd310ca6'
  ]);
- assert.deepEqual(manifest.exports,['CourseThumbnail','HoleThumbnail']);
+ assert.deepEqual(manifest.exports,['CourseThumbnail','HoleThumbnail','coursesWithinRadius','nearbyOriginChanged','validNearbyFix']);
  assert.equal(manifest.associationPolicy.associationSourceSHA256,'1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5');
  assert.equal(manifest.associationPolicy.membershipRule,'reviewed-course-root-partial-scorecards-v3');
  assert.equal(manifest.associationPolicy.referenceCoordinatesAreNotTargets,true);

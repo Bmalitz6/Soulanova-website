@@ -2,6 +2,28 @@ import Foundation
 import Security
 import CryptoKit
 import CoreFoundation
+
+/// Sanitized error details for the owner-field profile-only migration path.
+/// Never carries request/response bodies, bearer tokens, certificates, or profile data.
+struct SoulGolfProfileMigrationFailure: Error {
+ let operation: String
+ let errorDomain: String
+ let errorCode: Int
+ let httpStatus: Int?
+
+ static func wrapping(_ error: Error, operation: String, httpStatus: Int? = nil) -> SoulGolfProfileMigrationFailure {
+  if let failure = error as? SoulGolfProfileMigrationFailure { return failure }
+  let value = error as NSError
+  return SoulGolfProfileMigrationFailure(operation: operation, errorDomain: value.domain, errorCode: value.code, httpStatus: httpStatus)
+ }
+
+ var bridgeUserInfo: [String: Any] {
+  var value: [String: Any] = ["soulGolfOperation": operation, "soulGolfErrorDomain": errorDomain, "soulGolfErrorCode": errorCode]
+  if let httpStatus { value["soulGolfHTTPStatus"] = httpStatus }
+  return value
+ }
+ var bridgeError: NSError { NSError(domain:errorDomain,code:errorCode,userInfo:bridgeUserInfo) }
+}
 #if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
 import UIKit
 #endif
@@ -758,17 +780,19 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  /// or V3 authorization. It is the first step for a newly enrolled member whose
  /// phone identity exists but who has never acquired a course.
  func migrateEndpointProfile(member:String,token:String,completion:@escaping(Result<Void,Error>)->Void){
-  lock.lock()
+  lock.lock();var operation="native_preflight"
   do{
    #if canImport(UIKit)
-   guard UIApplication.shared.applicationState == .active else{throw Failure.closed}
+   operation="application_active_check";guard UIApplication.shared.applicationState == .active else{throw Failure.closed}
    #endif
+   operation="development_configuration_check"
    guard ownerFieldTestCacheEnabled,
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String == "YES",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String == member,
          token.utf8.count <= 16_384,!token.isEmpty,!token.contains("\r"),!token.contains("\n") else{throw Failure.closed}
-   try load(member,clearPairingOnMemberChange:false)
+   operation="load_enrolled_identity";try load(member,clearPairingOnMemberChange:false)
+   operation="validate_enrolled_profile"
    guard let ca=anchor,let identity,let signedProfile=signedProfile as? [String:Any],
          let installation=profile["installationScope"] as? String,
          profile["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
@@ -777,6 +801,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          let clientHash=profile["clientCertificateSHA256"] as? String,
          let publicHash=profile["publicKeyX963SHA256"] as? String,
          let enrollmentId=profile["enrollmentId"] as? String else{throw Failure.closed}
+   operation="validate_secure_enclave_identity"
    guard let certificate=Self.identityCertificate(identity),
          hash(SecCertificateCopyData(certificate) as Data) == clientHash,
          let certKey=SecCertificateCopyKey(certificate),
@@ -792,6 +817,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
       let leaf=profile["serverCertificateSHA256"] as? String,leaf.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil{
     lock.unlock();completion(.success(()));return
    }
+   operation="verify_existing_signed_profile"
    let profilePayload=try SoulGolfDirectCacheWatchV3.signedPayload(signedProfile,ca:ca,maximum:16_384)
    var base=profile;for key in ["sessionAuthorization","signedProfile","signedSession"]{base.removeValue(forKey:key)}
    guard let oldObject=try? JSONSerialization.jsonObject(with:profilePayload) as? [String:Any],
@@ -802,7 +828,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    transport.migrate(signedProfile:signedProfile,ca:ca,member:member,installation:installation,enrollmentId:enrollmentId,
                      clientCertificateSHA256:clientHash,publicKeyX963SHA256:publicHash,priorProfileSHA256:profileDigest,
                      priorProfileRevision:revision,privateKey:privateKey){[weak self] result in
-    guard let self else{completion(.failure(Failure.closed));return}
+    guard let self else{completion(.failure(SoulGolfProfileMigrationFailure(operation:"migration_owner_deallocated",errorDomain:"SoulGolfProfileMigration",errorCode:1007,httpStatus:nil)));return}
     self.lock.lock();defer{self.lock.unlock()}
     do{
      let renewed=try result.get()
@@ -838,9 +864,9 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
      guard SecItemUpdate(q as CFDictionary,[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly] as CFDictionary)==errSecSuccess else{throw Failure.closed}
      self.profile=next;self.signedProfile=renewed;self.cache?.logout();self.cache=nil
      completion(.success(()))
-    }catch{completion(.failure(error))}
+    }catch{completion(.failure(SoulGolfProfileMigrationFailure.wrapping(error,operation:"verify_and_store_renewed_profile")))}
    }
-  }catch{lock.unlock();completion(.failure(error))}
+  }catch{lock.unlock();completion(.failure(SoulGolfProfileMigrationFailure.wrapping(error,operation:operation)))}
  }
  private func profileStoreData(member:String)->Data?{
   guard member==loadedMember else{return nil};var result:CFTypeRef?
@@ -1768,18 +1794,20 @@ private final class SoulGolfEndpointProfileMigrationTransport:NSObject,URLSessio
  static let tlsTrust="system-pki-hostname-validated+signed-leaf-sha256"
  private let endpoint=URL(string:origin+"/device/profile-endpoint-renewal-v1")!
  private let identity:SecIdentity,certificate:SecCertificate,enrollmentCA:SecCertificate,token:String,lock=NSRecursiveLock()
- private var session:URLSession?,task:URLSessionDataTask?,body=Data(),status=0,responseAccepted=false,peerLeafSHA256:String?,completion:((Result<(Data,String),Error>)->Void)?
+ private var session:URLSession?,task:URLSessionDataTask?,body=Data(),status=0,responseAccepted=false,peerLeafSHA256:String?,taskOperation="challenge_request",failureOperation:String?,transportFailure:SoulGolfProfileMigrationFailure?,completion:((Result<(Data,String),Error>)->Void)?
  init(identity:SecIdentity,certificate:SecCertificate,enrollmentCA:SecCertificate,token:String){self.identity=identity;self.certificate=certificate;self.enrollmentCA=enrollmentCA;self.token=token;super.init()}
  deinit{task?.cancel();session?.invalidateAndCancel()}
- private enum Failure:Error{case unavailable}
+ private func failure(_ operation:String,_ domain:String,_ code:Int,_ httpStatus:Int?=nil)->SoulGolfProfileMigrationFailure{
+  SoulGolfProfileMigrationFailure(operation:operation,errorDomain:domain,errorCode:code,httpStatus:httpStatus)
+ }
  func migrate(signedProfile:[String:Any],ca:SecCertificate,member:String,installation:String,enrollmentId:String,
               clientCertificateSHA256:String,publicKeyX963SHA256:String,priorProfileSHA256:String,priorProfileRevision:Int64,
               privateKey:SecKey,completion:@escaping(Result<[String:Any],Error>)->Void){
   let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.httpCookieStorage=nil;config.urlCredentialStorage=nil;config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
   let session=URLSession(configuration:config,delegate:self,delegateQueue:nil);lock.lock();self.session=session;lock.unlock()
   let challengeRequest:[String:Any]=["schemaVersion":"soulgolf.gps.endpoint-profile-renewal.v1","action":"challenge","installationScope":installation,"signedProfile":signedProfile]
-  post(challengeRequest){[weak self] result in
-   guard let self else{completion(.failure(Failure.unavailable));return}
+  post(challengeRequest,operation:"challenge_request"){[weak self] result in
+   guard let self else{completion(.failure(SoulGolfProfileMigrationFailure(operation:"transport_owner_deallocated",errorDomain:"SoulGolfProfileMigration",errorCode:1006,httpStatus:nil)));return}
    do{
     let(bytes,peerHash)=try result.get();guard let response=try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
       Set(response.keys)==Set(["schemaVersion","signedChallenge","providerRequests","paidRequestsAuthorized"]),
@@ -1796,14 +1824,14 @@ private final class SoulGolfEndpointProfileMigrationTransport:NSObject,URLSessio
       SoulGolfDirectCacheWatchV3.integer(p["priorProfileRevision"])==priorProfileRevision,
       p["targetOrigin"] as? String==Self.origin,p["targetServerCertificateSHA256"] as? String==peerHash,
       p["tlsTrust"] as? String==Self.tlsTrust,
-      let challengePayload=signedChallenge["payloadBase64"] as? String,let challengeData=Data(base64Encoded:challengePayload) else{throw Failure.unavailable}
+      let challengePayload=signedChallenge["payloadBase64"] as? String,let challengeData=Data(base64Encoded:challengePayload) else{throw self.failure("challenge_response_validation","SoulGolfProfileMigration",1001)}
     let proof=try SoulGolfDirectCacheWatchV3.endpointProfileMigrationProof(challenge:p,challengeBytes:challengeData,member:member,
       installation:installation,enrollmentId:enrollmentId,clientCertificateSHA256:clientCertificateSHA256,
       publicKeyX963SHA256:publicKeyX963SHA256,priorProfileSHA256:priorProfileSHA256,peerLeafSHA256:peerHash,
       signingKey:privateKey,now:Int64(Date().timeIntervalSince1970*1000))
     let renewal:[String:Any]=["schemaVersion":"soulgolf.gps.endpoint-profile-renewal.v1","action":"renew",
       "installationScope":installation,"signedProfile":signedProfile,"signedChallenge":signedChallenge,"deviceProof":proof]
-    self.post(renewal){response in
+    self.post(renewal,operation:"renewal_request"){response in
      do{
       let(bytes,renewPeer)=try response.get();guard renewPeer==peerHash,
         let result=try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
@@ -1811,41 +1839,59 @@ private final class SoulGolfEndpointProfileMigrationTransport:NSObject,URLSessio
         result["schemaVersion"] as? String=="soulgolf.gps.endpoint-profile-renewal.v1.response.v1",
         result["providerRequests"] as? Int==0,result["paidRequestsAuthorized"] as? Int==0,
         result["deviceKeyReplacement"] as? Bool==false,result["clientCertificateReplacement"] as? Bool==false,
-        let renewed=result["signedProfile"] as? [String:Any] else{throw Failure.unavailable}
+        let renewed=result["signedProfile"] as? [String:Any] else{throw self.failure("renewal_response_validation","SoulGolfProfileMigration",1002)}
       completion(.success(renewed))
-     }catch{completion(.failure(error))}
+     }catch{completion(.failure(SoulGolfProfileMigrationFailure.wrapping(error,operation:"renewal_response_validation")))}
     }
-   }catch{completion(.failure(error))}
+   }catch{completion(.failure(SoulGolfProfileMigrationFailure.wrapping(error,operation:"challenge_response_validation")))}
   }
  }
- private func post(_ payload:[String:Any],completion:@escaping(Result<(Data,String),Error>)->Void){
-  guard let session,let data=try? JSONSerialization.data(withJSONObject:payload,options:[.sortedKeys,.withoutEscapingSlashes]),data.count<=32_768 else{completion(.failure(Failure.unavailable));return}
-  lock.lock();body.removeAll(keepingCapacity:false);status=0;responseAccepted=false;peerLeafSHA256=nil;self.completion=completion;lock.unlock()
+ private func post(_ payload:[String:Any],operation:String,completion:@escaping(Result<(Data,String),Error>)->Void){
+  guard let session,let data=try? JSONSerialization.data(withJSONObject:payload,options:[.sortedKeys,.withoutEscapingSlashes]),data.count<=32_768 else{completion(.failure(failure(operation+"_request_encoding","SoulGolfProfileMigration",1003)));return}
+  lock.lock();body.removeAll(keepingCapacity:false);status=0;responseAccepted=false;peerLeafSHA256=nil;taskOperation=operation;failureOperation=nil;transportFailure=nil;self.completion=completion;lock.unlock()
   var request=URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalAndRemoteCacheData,timeoutInterval:15);request.httpMethod="POST";request.httpBody=data
   request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization");request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("application/json",forHTTPHeaderField:"Accept");request.setValue("private, no-store, max-age=0",forHTTPHeaderField:"Cache-Control")
   let task=session.dataTask(with:request);lock.lock();self.task=task;lock.unlock();task.resume()
  }
- func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
+ func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){lock.lock();status=response.statusCode;failureOperation="redirect_rejected";lock.unlock();completionHandler(nil)}
  func urlSession(_ session:URLSession,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
-  guard session === self.session,challenge.protectionSpace.host=="golf-dev.soulanova.com" else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+  guard session === self.session,challenge.protectionSpace.host=="golf-dev.soulanova.com" else{lock.lock();failureOperation="tls_host_validation";lock.unlock();completionHandler(.cancelAuthenticationChallenge,nil);return}
   if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust,let trust=challenge.protectionSpace.serverTrust{
    SecTrustSetPolicies(trust,SecPolicyCreateSSL(true,"golf-dev.soulanova.com" as CFString))
-   guard SecTrustEvaluateWithError(trust,nil),let leaf=(SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+   var trustError:CFError?
+   guard SecTrustEvaluateWithError(trust,&trustError),let leaf=(SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else{
+    lock.lock();failureOperation="tls_server_trust";if let trustError{transportFailure=SoulGolfProfileMigrationFailure.wrapping(trustError as Error,operation:"tls_server_trust")};lock.unlock()
+    completionHandler(.cancelAuthenticationChallenge,nil);return
+   }
    let fingerprint=SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(leaf) as Data);lock.lock();peerLeafSHA256=fingerprint;lock.unlock()
    completionHandler(.useCredential,URLCredential(trust:trust));return
   }
   if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodClientCertificate{completionHandler(.useCredential,URLCredential(identity:identity,certificates:[certificate,enrollmentCA],persistence:.none));return}
-  completionHandler(.cancelAuthenticationChallenge,nil)
+  lock.lock();failureOperation="tls_authentication_challenge";lock.unlock();completionHandler(.cancelAuthenticationChallenge,nil)
  }
  func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
-  guard session === self.session,let http=response as? HTTPURLResponse,http.url==endpoint,http.statusCode==200,
-    let control=http.value(forHTTPHeaderField:"Cache-Control")?.lowercased(),control.contains("private"),control.contains("no-store"),control.contains("max-age=0") else{completionHandler(.cancel);return}
-  lock.lock();status=http.statusCode;responseAccepted=true;lock.unlock();completionHandler(.allow)
+  guard session === self.session,let http=response as? HTTPURLResponse else{lock.lock();failureOperation="http_response_type";lock.unlock();completionHandler(.cancel);return}
+  lock.lock();status=http.statusCode
+  let control=http.value(forHTTPHeaderField:"Cache-Control")?.lowercased() ?? ""
+  guard http.url==endpoint else{failureOperation="http_response_url";lock.unlock();completionHandler(.cancel);return}
+  guard http.statusCode==200 else{failureOperation="http_status_rejected";lock.unlock();completionHandler(.cancel);return}
+  guard control.contains("private"),control.contains("no-store"),control.contains("max-age=0") else{failureOperation="http_cache_policy_rejected";lock.unlock();completionHandler(.cancel);return}
+  responseAccepted=true;lock.unlock();completionHandler(.allow)
  }
- func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};guard session === self.session,body.count+data.count<=65_536 else{dataTask.cancel();return};body.append(data)}
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};guard session === self.session else{return};guard body.count+data.count<=65_536 else{failureOperation="response_body_limit";dataTask.cancel();return};body.append(data)}
  func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){
   lock.lock();guard session === self.session,let callback=completion else{lock.unlock();return};completion=nil
-  let bytes=body,leaf=peerLeafSHA256,ok=error==nil&&responseAccepted&&status==200;body.removeAll(keepingCapacity:false);lock.unlock()
-  guard ok,let leaf else{callback(.failure(Failure.unavailable));return};callback(.success((bytes,leaf)))
+  let bytes=body,leaf=peerLeafSHA256,ok=error==nil&&responseAccepted&&status==200,operation=failureOperation ?? taskOperation,hasFailureOperation=failureOperation != nil,priorFailure=transportFailure,responseStatus=status
+  body.removeAll(keepingCapacity:false);lock.unlock()
+  if let priorFailure{callback(.failure(priorFailure));return}
+  if operation=="http_status_rejected" && responseStatus>0{callback(.failure(failure(operation,"SoulGolfProfileMigration.HTTP",responseStatus,responseStatus)));return}
+  // A locally rejected 200 response (for example cache headers or body bounds)
+  // is a client contract error, not an HTTP 200 failure. Preserve the actual
+  // status separately while keeping the operation-specific native code.
+  if responseStatus>0 && !responseAccepted && hasFailureOperation{callback(.failure(failure(operation,"SoulGolfProfileMigration.Response",1008,responseStatus)));return}
+  if let error{callback(.failure(SoulGolfProfileMigrationFailure.wrapping(error,operation:operation,httpStatus:responseStatus>0 ? responseStatus:nil)));return}
+  guard ok else{callback(.failure(failure(operation,"SoulGolfProfileMigration",1004,responseStatus>0 ? responseStatus:nil)));return}
+  guard let leaf else{callback(.failure(failure("server_leaf_unavailable","SoulGolfProfileMigration",1005)));return}
+  callback(.success((bytes,leaf)))
  }
 }

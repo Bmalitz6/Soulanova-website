@@ -60,3 +60,12 @@ export function coursesByDistance(courses: Course[], origin?: Coordinate): Cours
 export function courseMiles(course: Course, origin?: Coordinate): number | null {
   return origin && validCoordinate(origin) && course.location && validCoordinate(course.location) ? distanceMeters(origin, course.location) / 1609.344 : null;
 }
+
+export function coursesWithinRadius(courses: Course[], origin: Coordinate | undefined, radiusMiles: 5 | 10 | 25 | 50): Course[] {
+  if (![5, 10, 25, 50].includes(radiusMiles)) throw new Error('Nearby radius must be 5, 10, 25 or 50 miles.');
+  return courses.filter(course => {
+    const miles=courseMiles(course,origin);
+    // A directory row without verified coordinates remains visible and unconfirmed.
+    return miles===null||miles<=radiusMiles;
+  });
+}

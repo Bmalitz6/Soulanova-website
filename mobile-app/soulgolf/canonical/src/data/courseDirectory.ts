@@ -23,6 +23,13 @@ type OSMDirectoryRecord = { elements?: unknown; remark?: unknown };
 const text = (x: unknown) => typeof x === 'string' ? x.trim() : '';
 const number = (x: unknown) => typeof x === 'number' && Number.isFinite(x) ? x : undefined;
 const norm = (x: string) => x.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+// Provider aliases may add generic facility words. Keep layout-bearing words
+// such as East, West, Links and Executive so distinct courses never collapse.
+const GENERIC_COURSE_WORDS = new Set(['golf', 'country', 'club', 'the', 'course']);
+export function normalizedCourseIdentityName(value: string): string {
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u).filter(Boolean).filter(word => !GENERIC_COURSE_WORDS.has(word)).join('');
+}
 const STATE_CODES = new Set('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' '));
 const STATE_NAMES: Record<string, string> = {
   alabama:'AL', alaska:'AK', arizona:'AZ', arkansas:'AR', california:'CA', colorado:'CO', connecticut:'CT', delaware:'DE', florida:'FL', georgia:'GA', hawaii:'HI', idaho:'ID', illinois:'IL', indiana:'IN', iowa:'IA', kansas:'KS', kentucky:'KY', louisiana:'LA', maine:'ME', maryland:'MD', massachusetts:'MA', michigan:'MI', minnesota:'MN', mississippi:'MS', missouri:'MO', montana:'MT', nebraska:'NE', nevada:'NV', 'newhampshire':'NH', 'newjersey':'NJ', 'newmexico':'NM', 'newyork':'NY', 'northcarolina':'NC', 'northdakota':'ND', ohio:'OH', oklahoma:'OK', oregon:'OR', pennsylvania:'PA', 'rhodeisland':'RI', 'southcarolina':'SC', 'southdakota':'SD', tennessee:'TN', texas:'TX', utah:'UT', vermont:'VT', virginia:'VA', washington:'WA', 'westvirginia':'WV', wisconsin:'WI', wyoming:'WY', 'districtofcolumbia':'DC'
@@ -88,18 +95,31 @@ export function normalizeOSMCourseDirectory(raw: unknown, input: DirectorySearch
 
 function sameIndependentCourse(a: Course, b: Course): boolean {
   if (a.osmRef && b.osmRef) return a.osmRef.type === b.osmRef.type && a.osmRef.id === b.osmRef.id;
-  // Cross-source reconciliation is deliberately conservative: retain separate
-  // layouts unless exact normalized name + locality + close coordinates agree.
-  return !!a.location && !!b.location && !!a.city && !!b.city && !!a.state && !!b.state &&
-    norm(a.name) === norm(b.name) && norm(a.city) === norm(b.city) && stateCode(a.state) !== '' &&
-    stateCode(a.state) === stateCode(b.state) && distanceMeters(a.location, b.location) <= 500;
+  if (a.providerSelection && b.providerSelection &&
+      (a.providerSelection.groupPublicId !== b.providerSelection.groupPublicId || String(a.providerSelection.courseId) !== String(b.providerSelection.courseId))) return false;
+  if (a.holeCount && b.holeCount && a.holeCount !== b.holeCount) return false;
+  const nameA = normalizedCourseIdentityName(a.name), nameB = normalizedCourseIdentityName(b.name);
+  if (!nameA || nameA !== nameB || !a.location || !b.location || !a.state || !b.state || stateCode(a.state) === '' || stateCode(a.state) !== stateCode(b.state)) return false;
+  const sameCity = !!a.city && !!b.city && norm(a.city) === norm(b.city);
+  const samePostcode = !!a.postalCode && !!b.postalCode && a.postalCode.replace(/\s/g, '').toLowerCase() === b.postalCode.replace(/\s/g, '').toLowerCase();
+  const distance = distanceMeters(a.location, b.location);
+  return distance <= (sameCity || samePostcode ? 500 : 100) && (sameCity || samePostcode || distance <= 100);
 }
 function isUSCourse(course: Course): boolean {
   return stateCode(course.state) !== '';
 }
 
 export function mergeCourseDirectoryResults(primary: Course[], osm: Course[]): Course[] {
-  const base = [...new Map(primary.map(c => [c.id, c])).values()];
+  const base = [...new Map(primary.map(c => [c.id, c])).values()].reduce<Course[]>((rows, candidate) => {
+    const duplicateIndex = rows.findIndex(existing => sameIndependentCourse(existing, candidate));
+    if (duplicateIndex < 0) rows.push(candidate);
+    else {
+      const existing = rows[duplicateIndex];
+      const preferred = (candidate.holes.length + candidate.tees.length) > (existing.holes.length + existing.tees.length) ? candidate : existing;
+      rows[duplicateIndex] = { ...preferred, osmRef: preferred.osmRef ?? existing.osmRef ?? candidate.osmRef };
+    }
+    return rows;
+  }, []);
   const osmRecords = [...new Map(osm.filter(c => c.osmRef).map(c => [`${c.osmRef!.type}/${c.osmRef!.id}`, c])).values()];
   const consumed = new Set<string>();
   const merged = base.map(course => {

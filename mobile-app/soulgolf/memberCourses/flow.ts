@@ -2,6 +2,7 @@ import type {DiscoveryCourse,DiscoveryResult,TeeCourseDiscoveryProvider,TeeFilte
 import {initialFilters} from '../canonical/src/domain/teeTimes/types';
 import type {CompleteCourseSession} from '../completeCourse/session';
 import type {OutlineSession} from '../outlinesV1/session';
+import {courseMiles,coursesWithinRadius} from '../canonical/src/data/zip';
 export type CourseEvent={stage:'receive-start'|'received'|'accepted'|'attached'|'display'|'render-ready'|'render-layout'|'render-failed'|'hole-selected'|'inactive'|'resumed'|'clear';reason:'none'|'course-change'|'background'|'logout'|'host-exit'|'end-round'|'expiry'|'status-expired'|'status-unavailable'|'host-changed'|'clock'|'source-rejected'|'disposed'|'hole-camera-unavailable'|'native-background'|'native-clear'};
 function memberCourseRecoveryMessage(reason:unknown):string{
  const value=typeof reason==='string'?reason:reason instanceof Error?reason.message:'';
@@ -39,16 +40,24 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
   if((state.busy&&!replace)||!current())return false;const revision=++generation;request?.abort();const controller=new AbortController();request=controller;
   const trace:DiscoveryPerformance={requestNumber:revision,startedAt:clock(),locationMs:null,positionMs:null,permissionMs:null,providerMs:null,publishMs:null,listCommitMs:null,fixAgeMs:null,lastKnownUsed:null,originCacheHit:false,resultsCacheHit:false,resultCount:0,outcome:'pending'};lastPerformance=trace;update({busy:true,searching:true,message:'',searchError:''});
   const check=()=>{if(controller.signal.aborted||revision!==generation||!current())throw Error('Search cancelled.');};
-  try{await verify();check();const filters={...state.filters};let result:DiscoveryResult;
+  try{await verify();check();const filters={...state.filters};let result:DiscoveryResult;let nearbyPoint:{latitude:number;longitude:number}|undefined;
    if(nearby){if(!options.provider.searchNearby)throw Error('Nearby discovery unavailable. Use city or ZIP.');const locationStart=clock();let origin:{latitude:number;longitude:number};
     if(cacheTTL&&recentOrigin&&clock()>=recentOrigin.at&&clock()<recentOrigin.until){origin=recentOrigin.point;trace.originCacheHit=true;trace.positionMs=0;trace.permissionMs=0;}
     else{origin=await nearbyOrigin(controller.signal,(stage,value)=>{if(Number.isFinite(value)&&value>=0)trace[stage]=value;});check();if(cacheTTL){const at=clock(),age=trace.fixAgeMs;recentOrigin=age!==null?{point:origin,at,until:at+Math.min(30000,Math.max(0,60000-age))}:null;}}
-    trace.locationMs=Math.max(0,clock()-locationStart);await verify();check();const key=JSON.stringify([origin.latitude,origin.longitude,filters.radiusMiles,filters.courseName]);
+    nearbyPoint=origin;trace.locationMs=Math.max(0,clock()-locationStart);await verify();check();const key=JSON.stringify([origin.latitude,origin.longitude,filters.radiusMiles,filters.courseName]);
     const cached=cacheTTL?recentResults.get(key):null;
     if(cached&&clock()>=cached.at&&clock()-cached.at<cacheTTL){result=cached.result;trace.resultsCacheHit=true;trace.providerMs=0;}
     else{const providerStart=clock();try{result=await options.provider.searchNearby(filters,origin,controller.signal);}finally{trace.providerMs=Math.max(0,clock()-providerStart);}check();if(cacheTTL&&result.availability!=='fallback'){for(const[k,v]of recentResults)if(clock()-v.at>=cacheTTL||clock()<v.at)recentResults.delete(k);if(recentResults.size>=8)recentResults.delete(recentResults.keys().next().value!);recentResults.set(key,{at:clock(),result});}}
    }else{const providerStart=clock();try{result=await options.provider.search(filters,controller.signal);}finally{trace.providerMs=Math.max(0,clock()-providerStart);}}
-   await verify();check();trace.resultCount=result.courses.length;trace.outcome=result.availability==='fallback'?'fallback':'success';trace.publishMs=Math.max(0,clock()-trace.startedAt);update({results:result.courses,view:'results',searched:true,message:result.note,searchError:result.failure??'',discoveryFallback:result.availability==='fallback',resultRevision:revision});return true;
+   await verify();check();
+   if(nearbyPoint){
+    const known=result.courses.flatMap(row=>row.course?[row.course]:[]);
+    const visible=new Set(coursesWithinRadius(known,nearbyPoint,filters.radiusMiles).map(course=>`${typeof course.id}:${course.id}`));
+    result={...result,courses:result.courses.map(row=>{const miles=row.course?courseMiles(row.course,nearbyPoint):null;if(miles===null&&row.distanceMiles===undefined)return row;return{...row,distanceMiles:miles??undefined};})
+      .filter(row=>!row.course||visible.has(`${typeof row.course.id}:${row.course.id}`))
+      .sort((a,b)=>(a.distanceMiles??Infinity)-(b.distanceMiles??Infinity)||a.name.localeCompare(b.name))};
+   }
+   trace.resultCount=result.courses.length;trace.outcome=result.availability==='fallback'?'fallback':'success';trace.publishMs=Math.max(0,clock()-trace.startedAt);update({results:result.courses,view:'results',searched:true,message:result.note,searchError:result.failure??'',discoveryFallback:result.availability==='fallback',resultRevision:revision});return true;
   }catch(e){trace.outcome=controller.signal.aborted||revision!==generation?'cancelled':'error';if(current()&&revision===generation&&!controller.signal.aborted){const failure=e instanceof Error?e.message:'Course search unavailable.',fallback=options.provider.fallback?.(state.filters,undefined,failure);update({searched:true,message:fallback?.note??'',searchError:failure,...(fallback?{results:fallback.courses,discoveryFallback:true}:{})});options.onPerformance?.({...trace});}return false;}finally{if(current()&&revision===generation){if(request===controller)request=null;update({busy:false,searching:false});}}
  };
  const search=(nearby:boolean,replace=false)=>{const radius=state.filters.radiusMiles;if(nearby&&activeNearby?.radius===radius&&state.busy)return activeNearby.promise;const promise=searchWork(nearby,replace);if(nearby){const active={radius,promise};activeNearby=active;void promise.finally(()=>{if(activeNearby===active)activeNearby=null;});}return promise;};

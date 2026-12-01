@@ -60,6 +60,7 @@ import {canOpenGolfOwnerPreview} from './ownerPreview';
 import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
 import {recordWatchV3Diagnostic} from './watchV3RequestDiagnostics';
+import {profileRenewalFailureDetails} from './profileRenewalFailure';
 import {nativeSnapshotFailureDiagnostic} from './nativeSnapshotFailureDiagnostic';
 import {OwnerWatchV3RequestDiagnostic} from './OwnerWatchV3RequestDiagnostic';
 import {OwnerCourseSnapshotDiagnostic} from './OwnerCourseSnapshotDiagnostic';
@@ -179,7 +180,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         if(result?.status!=='verified'||result.providerRequests!==0||result.courseDataRead!==false||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_unverified','profile_renewal');return false;}
         recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned','endpoint_profile_migration_verified','profile_renewal');
         return true;
-      }catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_failed','profile_renewal');return false;}
+      }catch(error){const failure=profileRenewalFailureDetails(error);recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_failed','profile_renewal',failure.httpStatus,failure);return false;}
     })();
     state.promise=operation;profileRenewalRef.current=state;
     const verified=await operation;

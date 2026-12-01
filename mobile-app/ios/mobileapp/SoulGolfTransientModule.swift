@@ -142,7 +142,10 @@ final class SoulGolfTransientModule: NSObject {
               let stage=config["stage"] as? String,let code=config["code"] as? String,let route=config["route"] as? String,
               let timestamp=(config["timestamp"] as? NSNumber)?.int64Value else{reject("GOLF_WATCH_V3_DIAGNOSTIC_CLOSED","Owner Development diagnostics unavailable.",nil);return}
         let status=(config["httpStatus"] as? NSNumber)?.intValue
-        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:stage,code:code,route:route,httpStatus:status,timestamp:timestamp)
+        let operation=config["operation"] as? String
+        let errorDomain=config["errorDomain"] as? String
+        let errorCode=(config["errorCode"] as? NSNumber)?.intValue
+        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:stage,code:code,route:route,httpStatus:status,operation:operation,errorDomain:errorDomain,errorCode:errorCode,timestamp:timestamp)
         resolve(true)
     }
     @objc func deviceCacheWatchV3DiagnosticRead(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
@@ -275,17 +278,20 @@ final class SoulGolfTransientModule: NSObject {
     /// mTLS identity and authenticated member, but no round, cache, acquisition
     /// envelope, provider policy, or Watch state.
     @objc func deviceCacheMigrateEnrollmentProfile(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
-        guard ownerFieldTestCacheEnabled,
-              Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES",
-              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
-              let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
-              let token=config["accessToken"] as? String,!token.isEmpty else{
-            reject("GOLF_PROFILE_MIGRATION_CLOSED","Device profile could not be refreshed. Your account and saved rounds are unchanged.",nil);return
+        func gateError(_ operation:String,_ code:Int)->NSError{
+            NSError(domain:"SoulGolfProfileMigration.NativeGate",code:code,userInfo:["soulGolfOperation":operation,"soulGolfErrorDomain":"SoulGolfProfileMigration.NativeGate","soulGolfErrorCode":code])
         }
+        guard ownerFieldTestCacheEnabled else{let error=gateError("native_owner_field_build_gate",2001);reject("GOLF_PROFILE_MIGRATION_CLOSED","Device profile renewal is unavailable in this build.",error);return}
+        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES" else{let error=gateError("native_profile_renewal_gate",2002);reject("GOLF_PROFILE_MIGRATION_CLOSED","Device profile renewal is unavailable in this build.",error);return}
+        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe" else{let error=gateError("native_development_project_binding",2003);reject("GOLF_PROFILE_MIGRATION_CLOSED","Device profile renewal is not configured for this Development account.",error);return}
+        guard let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner else{let error=gateError("native_member_binding",2004);reject("GOLF_PROFILE_MIGRATION_CLOSED","Device profile renewal is not available for this account.",error);return}
+        guard let token=config["accessToken"] as? String,!token.isEmpty else{let error=gateError("authenticated_bearer_missing",2005);reject("GOLF_PROFILE_MIGRATION_CLOSED","Sign in again to refresh this device profile.",error);return}
         deviceCache.migrateEndpointProfile(member:member,token:token){result in
             switch result{
             case .success:resolve(["status":"verified","providerRequests":0,"courseDataRead":false])
-            case .failure:reject("GOLF_PROFILE_MIGRATION_FAILED","Secure device connection could not be refreshed. Your saved round is unchanged.",nil)
+            case .failure(let error):
+                let failure=SoulGolfProfileMigrationFailure.wrapping(error,operation:"native_profile_migration")
+                reject("GOLF_PROFILE_MIGRATION_FAILED","Secure device profile renewal failed.",failure.bridgeError)
             }
         }
     }

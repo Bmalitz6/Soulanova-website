@@ -16,12 +16,15 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "native_http_rejected","native_transport_failed","native_response_contract_rejected","native_preflight_rejected"
     ]
     private static let routes:Set<String> = ["profile_renewal","watch_authorization","none"]
-    static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
+    static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
         guard stages.contains(stage),routes.contains(route),code.range(of:"^[a-z0-9_-]{1,64}$",options:.regularExpression) != nil else{return}
         var events=UserDefaults.standard.array(forKey:key) as? [[String:Any]] ?? []
         events.removeAll { (($0["timestamp"] as? NSNumber)?.int64Value ?? 0) < timestamp-24*60*60*1000 }
         var event:[String:Any] = ["stage":stage,"code":code,"route":route,"timestamp":timestamp]
         if let httpStatus,httpStatus>=100,httpStatus<=599{event["httpStatus"]=httpStatus}
+        if let operation,operation.range(of:"^[a-z0-9_]{1,64}$",options:.regularExpression) != nil{event["operation"]=operation}
+        if let errorDomain,errorDomain.range(of:"^[A-Za-z0-9._-]{1,96}$",options:.regularExpression) != nil{event["errorDomain"]=errorDomain}
+        if let errorCode,errorCode >= Int32.min,errorCode <= Int32.max{event["errorCode"]=errorCode}
         events.append(event)
         if events.count>32{events.removeFirst(events.count-32)}
         UserDefaults.standard.set(events,forKey:key)

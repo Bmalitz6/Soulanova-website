@@ -6,7 +6,7 @@ import {fitTeeToGreenCamera} from './model';
 import {orientedHoleViewport} from './holeViewport';
 import {validatedLayoutContext,type LayoutContext} from './layoutContext';
 import type {MapPoint} from './model';
-export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
+export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;directoryKey?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
 let contexts:ReadonlyMap<number,readonly LayoutContext[]>|null=null;
 const sourceHash='ef597bffe34a15f2b4c5d1d5cd2677dde4105433177176bf47e35ad5b53ba2b3';
 // Existing owner-approved export only; no FairwayMapper service, images or private/STRACKA data.
