@@ -93,7 +93,11 @@ test('licensed V3 receiver remains volatile and does not write course facts to s
  assert.match(receiver,/self\.clearLicensedScorecardV2\("Authorized Stony Ford scorecard expired/);
  const phoneAuthorization=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
  assert.match(phoneAuthorization,/guard UIApplication\.shared\.applicationState == \.active/);
- assert.match(phoneAuthorization,/session\.activationState == \.activated,session\.isReachable/);
+ assert.match(phoneAuthorization,/SoulGolfReachableWatchTransport\.send\(/);
+ const transport=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
+ const reachable=transport.match(/enum SoulGolfReachableWatchTransport\s*\{[\s\S]*?\n\}/)?.[0]??'';
+ assert.match(reachable,/session\.activationState\s*==\s*\.activated/);
+ assert.match(reachable,/session\.isReachable/,'licensed delivery requires a reachable Watch at the shared transport boundary');
  const syntheticSender=fs.readFileSync(new URL('../soulgolf/watchScorecardV2Native.tsx',import.meta.url),'utf8');
  assert.match(syntheticSender,/expiresAt: Math\.min\(input\.sourceExpiresAt, now \+ 120_000\)/);
 });

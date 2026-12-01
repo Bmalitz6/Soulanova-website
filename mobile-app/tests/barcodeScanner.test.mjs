@@ -57,7 +57,9 @@ test('scanner requests UPC-A, UPC-E, EAN-13 and EAN-8 and permission denial keep
   assert.match(source, /barcodeTypes:\['ean13','ean8','upc_a','upc_e'\]/);
   assert.match(source, /Camera permission was denied\. You can choose a photo or enter foods manually\./);
   assert.match(source, /setBarcodeInput\(value,null\)/);
-  assert.match(source, /barcodeResultIsCurrent/);
+  assert.match(source, /invalidateBarcodeResult\(\)/, 'editing a barcode invalidates an in-flight lookup');
+  assert.match(source, /beginBarcodeLookup\(barcodeLookupGate,identity\)/, 'each lookup captures the current barcode identity');
+  assert.match(source, /barcodeLookupIdentity\(barcodeInputRef\.current\.value,barcodeInputRef\.current\.kind\)/, 'results are applied only while the scanned input still matches');
   assert.match(source, /runLatestBarcodeLookup/);
   assert.match(source, /Enter barcode manually/);
 });

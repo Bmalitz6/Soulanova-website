@@ -132,7 +132,19 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   assert.match(cacheAccessCurrent,/Bundle\.main\.object\(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled"\) as\? String == "YES", publicId != "2XS4FGGP"/,'V2 Stony Ford remains excluded from the legacy V1 proof path');
   assert.match(cacheAccessCurrent,/let exactKeys=Set\(\["type","authorizationId","sequence","courseId","teeId","holesSnapshotSHA256","result","receivedAt"\]\)/,'V3 Watch ACKs use the metadata-only signed delivery receipt contract');
   assert.match(cacheAccessCurrent,/reply\["authorizationId"\] as\? String==authorizationId/,'V3 receipt must acknowledge this exact signed authorization');
-  assert.match(cacheAccessAtHead,/session\.sendMessage\(message,replyHandler:/,'the pinned source already used reachable-only direct WatchConnectivity');
+  // Direct Watch delivery was extracted into the shared transport helper.
+  // Pin behavior at the current call boundary instead of requiring the old
+  // sendMessage implementation to remain in the cache-access file.
+  assert.match(cacheAccessAtHead,/SoulGolfReachableWatchTransport\.send\(message,on:session\)/,
+    'authorized V3 delivery must use the shared direct Watch transport');
+  const watchTransport=fs.readFileSync(path.join(root,'mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift'),'utf8');
+  const reachableTransport=watchTransport.match(/enum SoulGolfReachableWatchTransport\s*\{[\s\S]*?\n\}/)?.[0]??'';
+  assert.match(reachableTransport,/session\.activationState\s*==\s*\.activated/,'Watch transport requires an activated session');
+  assert.match(reachableTransport,/session\.isPaired/,'Watch transport requires the paired device');
+  assert.match(reachableTransport,/session\.isWatchAppInstalled/,'Watch transport requires the companion app');
+  assert.match(reachableTransport,/session\.isReachable/,'real Watch delivery remains reachability-gated');
+  assert.match(reachableTransport,/session\.sendMessage\(payload,\s*replyHandler:/,'real Watch delivery uses the direct reply-acknowledged channel');
+  assert.match(cacheAccessCurrent,/readinessState\(requireReachable:false\)/,'profile renewal does not depend on current Watch reachability');
 
   assert.equal(digest('mobile-app/package-lock.json'),m.dependencyPins.lockfileSha256);
   assert.equal(digest('mobile-app/package.json'),m.dependencyPins.packageJsonSha256);

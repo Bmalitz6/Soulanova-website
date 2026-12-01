@@ -1038,7 +1038,7 @@
   "dependencyPins": {
     "lockfile": "mobile-app/package-lock.json",
     "lockfileSha256": "3ad8737bcd5b96fb3b4200a01fa19f38f6c78207001aa0080a455bae8318fb6f",
-    "packageJsonSha256": "8835adc102bfe1b1467463dba66493b3eac01d026bfbc98e76244f2a01d8c4ba",
+    "packageJsonSha256": "95d793c6dffe4810fa607c6eccfa9c16174b1390d7c3aad4cc126e2f1c5484f4",
     "exactVersions": {
       "expo": "58.0.25",
       "react": "19.3.0",
@@ -1055,7 +1055,7 @@
       "expo-constants": "58.0.16",
       "expo-image-picker": "58.0.10"
     },
-    "policy": "Use committed lockfile; no existing native dependency versions upgraded. Approved Session 1 Development owner-field integration adds expo-image-picker 58.0.10 for local photo selection; native plugin permissions are reviewed separately. Historical source pins remain immutable.",
+    "policy": "Use committed lockfile; no existing native dependency versions upgraded. Approved Session 1 Development owner-field integration adds expo-image-picker 58.0.10 for local photo selection; native plugin permissions are reviewed separately. Historical source pins remain immutable. The committed package manifest pin includes the approved expo-image-picker 58.0.10 and reusable native-review signing script.",
     "previousOutlineAdapterHashes": {
       "lockfileSha256": "90d84ed6f677ce0e72537dfb7b52f63dabff1b42292f98ebea47e3d43a2427a1",
       "packageJsonSha256": "33179035a6472ade321f8e80732291c45f19daa29a916106dab7c4b51d3d6461"

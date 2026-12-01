@@ -73,9 +73,15 @@ test('V3 sender reads the encrypted cache, preserves signed V2 evidence and uses
  const cache=readFileSync(new URL('../native/SoulGolfDeviceCourseCache.swift',import.meta.url),'utf8');
  assert.match(cache,/signedAccessDecision:\s*proof,\s*signedAccessSignerKeyId:\s*decision\.signerKeyId/);
  assert.match(access,/verifyTransportProof/);
- assert.match(access,/session\.activationState == \.activated,session\.isPaired,session\.isWatchAppInstalled,session\.isReachable/);
- assert.match(access,/session\.sendMessage\(message/);
+ assert.match(access,/SoulGolfReachableWatchTransport\.send\(message,on:session\)/);
  assert.doesNotMatch(access,/transferUserInfo|transferFile|updateApplicationContext/);
+ const transport=readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
+ const reachable=transport.match(/enum SoulGolfReachableWatchTransport\s*\{[\s\S]*?\n\}/)?.[0]??'';
+ assert.match(reachable,/session\.activationState\s*==\s*\.activated/);
+ assert.match(reachable,/session\.isPaired/);
+ assert.match(reachable,/session\.isWatchAppInstalled/);
+ assert.match(reachable,/session\.isReachable/);
+ assert.match(reachable,/session\.sendMessage\(payload,\s*replyHandler:/);
  const host=readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
  assert.match(host,/prepareDirectCacheWatchV3/);assert.match(host,/sendPreparedDirectCacheWatchV3/);
  assert.doesNotMatch(host,/sendPermittedDerivedWatchHole/);
