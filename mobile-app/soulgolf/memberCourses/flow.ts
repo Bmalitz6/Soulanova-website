@@ -14,7 +14,7 @@ function memberCourseRecoveryMessage(reason:unknown):string{
 export type FieldRoundTeeOption={publicId?:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;courseName:string;teeId:string|number;teeName:string;pars:(number|null)[]};
 export type CourseMapSession={recordEvent?:(event:CourseEvent)=>void;session:OutlineSession;complete?:CompleteCourseSession&{readHole?:(n:number)=>import('../completeCourse/session').CompleteHoleView|null};readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;fieldRoundOptions?:()=>FieldRoundTeeOption[];holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean}>;
-export interface CourseGeometryGateway{selectionIdentity?:(course:DiscoveryCourse)=>string|null;customerReceive?:boolean;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
+export interface CourseGeometryGateway{selectionIdentity?:(course:DiscoveryCourse)=>string|null;customerReceive?:boolean;prepareForCourseSelection?:()=>Promise<boolean|void>;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
 export type DiscoveryPerformance={requestNumber:number;startedAt:number;locationMs:number|null;positionMs:number|null;permissionMs:number|null;providerMs:number|null;publishMs:number|null;listCommitMs:number|null;fixAgeMs:number|null;lastKnownUsed:number|null;originCacheHit:boolean;resultsCacheHit:boolean;resultCount:number;outcome:'pending'|'success'|'fallback'|'error'|'cancelled'};
 export type LocationTiming=(stage:'positionMs'|'permissionMs'|'fixAgeMs'|'lastKnownUsed',value:number)=>void;
 export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searching?:boolean;discoveryFallback?:boolean;searched:boolean;message:string;searchError:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;resultRevision?:number;courseOutcomes:Readonly<Record<string,string>>}>;
@@ -61,6 +61,10 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    const revision=++generation;try{await verify();if(revision!==generation)return false;
     const courseIdentity=identity(course),same=selectedIdentity===courseIdentity;let reusable=same?state.map:null;
     if(!same)clearMap();selectedIdentity=courseIdentity;
+    // Reusing a still-authorized map skips geometry.readiness below. Keep the
+    // independent enrollment-profile migration on this normal course-selection
+    // path too; a migration failure must not discard a valid in-memory map.
+    if(reusable&&options.geometry.prepareForCourseSelection){try{await options.geometry.prepareForCourseSelection();await verify();if(revision!==generation)return false;}catch{/* The cached map remains usable under its original signed expiry. */}}
     // A course selection always starts Hole 1, even if a valid RAM session previously showed another hole.
     if(reusable){if(reusable.holes().includes(1))reusable.selectHole(1);else if(!(reusable.complete?reusable.complete.read():reusable.session.read())){clearMap();reusable=null;}}
     update({view:'satellite',selected:course,map:reusable,hidden:false,message:''});

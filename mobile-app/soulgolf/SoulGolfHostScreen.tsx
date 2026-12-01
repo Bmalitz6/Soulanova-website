@@ -133,6 +133,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [activeRound,setActiveRound]=useState<{memberId:string;value:PremiumRoundSummary}|null>(null);
   const [phoneRoundIdentity,setPhoneRoundIdentity]=useState<PhoneRoundIdentity|null>(null);
   const phoneRoundIdentityRef=useRef<PhoneRoundIdentity|null>(null);
+  const profileRenewalRef=useRef<{memberId:string;promise:Promise<boolean>|null;validUntil:number;retryAfter:number}>({memberId:'',promise:null,validUntil:0,retryAfter:0});
   const restoringWatchRoundRef=useRef(false);
   const [watchRoundDeliveryStatus,setWatchRoundDeliveryStatus]=useState('No active phone round.');
   const publishPhoneRoundIdentity=useCallback((value:PhoneRoundIdentity|null)=>{phoneRoundIdentityRef.current=value;setPhoneRoundIdentity(value);if(!value)setActiveRound(null);setWatchRoundDeliveryStatus(!value?'No active phone round.':value.publicId==='2XS4FGGP'&&!value.serverReady?'Your round is saved on this iPhone. Sync it to your account before starting the Watch round.':value.publicId==='2XS4FGGP'?'Your round is synced to your account. Watch course delivery has not been confirmed.':'Your round is saved on this iPhone. Watch course delivery is unavailable for this course.');},[]);
@@ -143,6 +144,33 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [runtime, setRuntime] = useState<{ nav: Controller; auth: ReturnType<typeof createCheckpointGolfAuth>['boundary']; onSnapshot: (event:Parameters<SnapshotListener>[0])=>Promise<{accepted:boolean;reason?:string}>; onOSMMeasurement: (value:OSMPreviewMeasurement)=>void; onSourceChange: (source:'osm'|'synthetic'|'none')=>void; onConnectionObservation:(value:GolfWatchObservation)=>Promise<{accepted:boolean}> } | null>(null);
   const phoneScoreSessionCurrent=useCallback(()=>!!runtime&&runtime.auth.isCurrent()&&currentMemberId()===memberId,[runtime,currentMemberId,memberId]);
   const runtimeRef=useRef(runtime);useEffect(()=>{runtimeRef.current=runtime;},[runtime]);
+  const renewEnrollmentProfile=useCallback(async():Promise<boolean>=>{
+    if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED!=='true')return true;
+    const cached=profileRenewalRef.current;
+    if(cached.memberId===memberId&&cached.validUntil>Date.now())return true;
+    if(cached.memberId===memberId&&cached.promise)return cached.promise;
+    if(cached.memberId===memberId&&cached.retryAfter>Date.now())return false;
+    const state={memberId,promise:null as Promise<boolean>|null,validUntil:0,retryAfter:0};
+    const operation=(async()=>{
+      const activeRuntime=runtimeRef.current;
+      const native=NativeModules.SoulGolfTransientModule as {deviceCacheMigrateEnrollmentProfile?:(value:{memberId:string;developmentProjectRef:string;accessToken:string})=>Promise<{status:string;providerRequests:number;courseDataRead:boolean}>}|undefined;
+      if(!ownerFieldTestEnabled||!supabase||Platform.OS!=='ios'||!native?.deviceCacheMigrateEnrollmentProfile||!activeRuntime?.auth.isCurrent()||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'native_bridge_missing','endpoint_profile_migration_unavailable','profile_renewal');return false;}
+      try{
+        await activeRuntime.auth.verify();
+        const sessionResult=await supabase.auth.getSession(),session=sessionResult.data.session;
+        if(sessionResult.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_member_session_invalid','profile_renewal');return false;}
+        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_started','endpoint_profile_migration_started','profile_renewal');
+        const result=await native.deviceCacheMigrateEnrollmentProfile({memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:session.access_token});
+        if(result?.status!=='verified'||result.providerRequests!==0||result.courseDataRead!==false||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_unverified','profile_renewal');return false;}
+        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned','endpoint_profile_migration_verified','profile_renewal');
+        return true;
+      }catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_failed','profile_renewal');return false;}
+    })();
+    state.promise=operation;profileRenewalRef.current=state;
+    const verified=await operation;
+    if(profileRenewalRef.current===state){state.promise=null;state.validUntil=verified?Date.now()+60_000:0;state.retryAfter=verified?0:Date.now()+15_000;}
+    return verified;
+  },[memberId,currentMemberId]);
   const delivered=useMemo(()=>createDeliveredCourseState(memberId,currentMemberId),[memberId,currentMemberId]);
   const received=useSyncExternalStore(delivered.subscribe,delivered.getSnapshot,()=>null);
   const diagnostic=useSyncExternalStore(delivered.subscribe,delivered.getDiagnosticsSnapshot,delivered.getDiagnosticsSnapshot);
@@ -206,25 +234,13 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     if(!ownerFieldTestEnabled){recordWatchV3Diagnostic(memberId,'feature_gate_rejected','owner_local_snapshot_unavailable');return{accepted:false,reason:'direct-cache-v3-disabled'};}
     const native=NativeModules.SoulGolfTransientModule as {
       deviceCacheValidateAuthorizedSnapshot?:(value:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>;
-      deviceCacheMigrateEnrollmentProfile?:(value:{memberId:string;developmentProjectRef:string;accessToken:string})=>Promise<{status:string;providerRequests:number;courseDataRead:boolean}>;
     }|undefined;
     // Renew the existing device's metadata-only enrollment profile before
     // consulting historical course data. A stale or structurally invalid
     // cache must not block independent profile renewal or a later fresh
     // acquisition. This operation reads no course facts, makes no provider
     // request, and sends nothing to Watch.
-    if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED==='true'){
-      if(!supabase||Platform.OS!=='ios'||!native?.deviceCacheMigrateEnrollmentProfile){recordWatchV3Diagnostic(memberId,'native_bridge_missing','endpoint_profile_migration_unavailable','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
-      try{
-        await runtimeNow.auth.verify();
-        const profileSessionResult=await supabase.auth.getSession(),profileSession=profileSessionResult.data.session;
-        if(profileSessionResult.error||!profileSession||profileSession.user.is_anonymous||profileSession.user.id!==memberId||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_member_session_invalid','profile_renewal');return{accepted:false,reason:'account-changed'};}
-        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_started','endpoint_profile_migration_started','profile_renewal');
-        const migrated=await native.deviceCacheMigrateEnrollmentProfile({memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:profileSession.access_token});
-        if(migrated?.status!=='verified'||migrated.providerRequests!==0||migrated.courseDataRead!==false||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_unverified','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
-        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned','endpoint_profile_migration_verified','profile_renewal');
-      }catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','endpoint_profile_migration_failed','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
-    }
+    if(!await renewEnrollmentProfile())return{accepted:false,reason:'profile-renewal-unavailable'};
     if(!native?.deviceCacheValidateAuthorizedSnapshot){recordWatchV3Diagnostic(memberId,'native_bridge_missing','local_snapshot_validation_method_missing');return{accepted:false,reason:'verified-cache-selection-unavailable'};}
     // Validate the encrypted local course cache independently. Failure stops
     // this Watch authorization cycle, but leaves profile renewal and the
@@ -269,7 +285,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       const reason:Record<string,string>={GOLF_WATCH_V3_SERVICE_UNAVAILABLE:'authorization-service-unavailable',GOLF_WATCH_V3_AUTH_REQUIRED:'authenticated-session-required',GOLF_WATCH_V3_SOURCE_EXPIRED:'source-authorization-expired',GOLF_WATCH_V3_SOURCE_REJECTED:'source-evidence-invalid'};
       return{accepted:false,reason:reason[code]??'authorization-service-unavailable'};
     }
-  },[memberId,currentMemberId,diagnosticOnly]);
+  },[memberId,currentMemberId,diagnosticOnly,renewEnrollmentProfile]);
   const sendDirectV3Round=useCallback(async(intent:WatchRoundDeliveryIntent,authorized:{expiresAt:number;value:unknown}):Promise<{accepted:boolean;reason?:string}>=>{
     if(diagnosticOnly)return{accepted:false,reason:'diagnostic-only-entry'};
     const active=phoneRoundIdentityRef.current;
@@ -300,14 +316,18 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     onStatus:setWatchRoundDeliveryStatus,
   }));
   const resumeWatchRoundDelivery=useCallback(()=>{
+    void (async()=>{
     if(diagnosticOnly)return;
+    if(!await renewEnrollmentProfile())return;
     const active=phoneRoundIdentityRef.current;
     if(currentMemberId()!==memberId||!active||active.memberId!==memberId){recordWatchV3Diagnostic(memberId,'round_intent_blocked','resume_identity_unavailable');return;}
     const selected=createWatchRoundDeliveryIntent(active,memberId);
     if(!selected.eligible){recordWatchV3Diagnostic(memberId,'round_intent_blocked',selected.reason);return;}
     const resumed=watchRoundRetry.resume(selected.intent);
     recordWatchV3Diagnostic(memberId,'coordinator_resume_requested',resumed?'explicit_resume_started':'explicit_resume_joined_inflight');
-  },[memberId,currentMemberId,watchRoundRetry,diagnosticOnly]);
+    })();
+  },[memberId,currentMemberId,watchRoundRetry,diagnosticOnly,renewEnrollmentProfile]);
+  const onPhoneRoundResumeRequested=useCallback((round:FieldRound)=>{if(round.memberId===memberId&&round.publicId==='2XS4FGGP')void renewEnrollmentProfile();},[memberId,renewEnrollmentProfile]);
   useEffect(()=>{if(diagnosticOnly)return;watchRoundRetry.setHandlers({prepare:intent=>prepareDirectV3Round(intent),deliver:(intent,prepared)=>sendDirectV3Round(intent,prepared)});},[watchRoundRetry,prepareDirectV3Round,sendDirectV3Round,diagnosticOnly]);
   const restoreWatchRoundIntent=useCallback(async(reason:'host-ready'|'phone-foreground'|'watch-reachable')=>{
     if(diagnosticOnly)return;
@@ -508,7 +528,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     CourseExplorer: () => <DeliveredCourseExplorer onBack={()=>{void runtime.nav.back();}} key={received?.group.expiresAt??'no-receipt'} received={received} diagnostic={diagnostic} onViewMounted={markView} onGeometryLayout={markMap} onHole={(h,c,t)=>received?sendDelivered(received.group,h,c,t):Promise.resolve({accepted:false,reason:'round-expired'})} onEnd={endDelivered} memberPresentation memberSearch={memberCourses?<MemberCoursesScreen targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} onPhoneRoundSaved={publishPhoneHoleScore} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} onBack={()=>{void runtime.nav.back();}}/>:<Text>Preparing course search…</Text>} onStatus={()=>{void runtime.nav.open('development');}} preview={<SoulGolfCourseSelection onBack={()=>{void runtime.nav.back();}} onEndRound={endDelivered} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>}/>,
     NearbyCourses: () => memberCourses?<MemberCoursesScreen targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} onPhoneRoundSaved={publishPhoneHoleScore} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} onBack={()=>{void runtime.nav.back();}}/>:<><Pressable accessibilityRole="button" onPress={()=>{void runtime.nav.back();}} style={{minHeight:44,justifyContent:'center'}}><Text>‹ Golf Home</Text></Pressable><Text>Preparing nearby courses…</Text></>,
     TeeTimes: () => <TeeTimesScreen session={teeSession} onChange={setTeeSession} provider={teeDiscovery} onNearby={createNativeNearbyLocation(()=>runtime.auth.verify(),()=>runtime.auth.isCurrent()&&currentMemberId()===memberId&&runtime.nav.getSnapshot().view==='tee-times')} canUseCourse={()=>false} onUseCourse={()=>{}} onFindCourse={()=>{void runtime.nav.open('courses');}}/>,
-    RoundOverview: statistics => <SoulGolfRoundOverview statistics={statistics} activeRound={summary} holePars={verifiedRoundPars} watchScores={summary?.roundId&&watchRoundScores?.roundId===summary.roundId?watchRoundScores.events:[]} memberId={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} group={received?.group??null} readCachedTeeOptions={()=>memberCourseRef.current?.getSnapshot().map?.fieldRoundOptions?.()??[]} syncRound={syncPhoneRound} startRound={startPhoneRound} loadRoundHistory={loadPhoneRoundHistory} onRoundIdentity={publishPhoneRoundIdentity} onResumeRound={resumeWatchRoundDelivery} watchDeliveryStatus={watchRoundDeliveryStatus} onResume={()=>{void runtime.nav.open('courses');}}/>,
+    RoundOverview: statistics => <SoulGolfRoundOverview statistics={statistics} activeRound={summary} holePars={verifiedRoundPars} watchScores={summary?.roundId&&watchRoundScores?.roundId===summary.roundId?watchRoundScores.events:[]} memberId={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} group={received?.group??null} readCachedTeeOptions={()=>memberCourseRef.current?.getSnapshot().map?.fieldRoundOptions?.()??[]} syncRound={syncPhoneRound} startRound={startPhoneRound} loadRoundHistory={loadPhoneRoundHistory} onRoundIdentity={publishPhoneRoundIdentity} onResumeRequested={onPhoneRoundResumeRequested} onResumeRound={resumeWatchRoundDelivery} watchDeliveryStatus={watchRoundDeliveryStatus} onResume={()=>{void runtime.nav.open('courses');}}/>,
     MyGolfBag: () => memberBag?<PersistentBagPanel clubs={bagClubs} state={bagState} onSave={async next=>{await memberBag.save(next);}} onRetry={()=>{void memberBag.load().catch(()=>{});}}/>:<Text accessibilityRole="alert">Saved Golf Bag is available only in the verified Soulanova Development app.</Text>,
     GPS: () => <SoulGolfPlayScreen onExplore={()=>{void runtime.nav.open('courses');}} onBag={()=>{void runtime.nav.open('bag');}}/>,
     Development: () => diagnosticOnly ? <>

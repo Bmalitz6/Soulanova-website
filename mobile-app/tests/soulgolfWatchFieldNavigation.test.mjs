@@ -84,12 +84,13 @@ test('SoulGolf Watch navigation and permitted round reception are included only 
 
 test('normal round preparation renews the device profile before historical cache validation', () => {
   const phoneHost = read('mobile-app/soulgolf/SoulGolfHostScreen.tsx');
-  const migration = phoneHost.indexOf('await native.deviceCacheMigrateEnrollmentProfile(');
+  const migration = phoneHost.indexOf('const renewEnrollmentProfile=useCallback');
   const cacheRead = phoneHost.indexOf('await native.deviceCacheValidateAuthorizedSnapshot(');
   assert.ok(migration >= 0 && cacheRead > migration, 'an invalid historical cache cannot block metadata-only profile renewal');
-  assert.ok(phoneHost.indexOf('await native.deviceCacheMigrateEnrollmentProfile(')<phoneHost.indexOf('native.deviceCacheValidateAuthorizedSnapshot({'), 'profile renewal happens before local-cache rejection');
-  assert.match(phoneHost, /developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:profileSession\.access_token/);
-  assert.match(phoneHost, /migrated\.providerRequests!==0\|\|migrated\.courseDataRead!==false/);
+  assert.match(phoneHost, /deviceCacheMigrateEnrollmentProfile\(\{memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:session\.access_token\}\)/);
+  assert.match(phoneHost, /result\.providerRequests!==0\|\|result\.courseDataRead!==false/);
+  assert.match(phoneHost, /await renewEnrollmentProfile\(\)[\s\S]*?await native\.deviceCacheValidateAuthorizedSnapshot/,
+    'the common profile-only operation completes before local cache validation');
   assert.doesNotMatch(phoneHost, /ensureDevelopmentV3Profile\(/, 'the native V3 challenge path alone renews a course-bound V3 session when necessary');
   const access = read('mobile-app/native/SoulGolfDeviceCacheAccess.swift');
   const challenge = access.slice(access.indexOf('func directV3Challenge('), access.indexOf('private func directV3IssueChallenge'));

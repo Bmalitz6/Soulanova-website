@@ -81,9 +81,32 @@ test('phone UI keeps GIR informational, saves before advancing and exposes the v
 test('opening an existing round from Rounds uses the journal-read and account-registration resume path once',()=>{
   const source=fs.readFileSync(path.resolve('soulgolf/PhoneFieldScoring.tsx'),'utf8');
   assert.match(source,/initialResumeStarted\.current===initialRoundId/);
-  assert.match(source,/initialResumeStarted\.current=initialRoundId;void resume\(saved\)/);
+  assert.match(source,/initialResumeStarted\.current=initialRoundId;setError\(''\);const saved=roundsRef\.current\.find/);
+  assert.match(source,/initialResumeState==='failed'/);
   assert.match(source,/recovered=await readJournal\(r\)/);
   assert.match(source,/recovered\.publicId&&startRound&&\(recovered\.sync!==\x27saved\x27\|\|!Number\.isSafeInteger\(recovered\.serverRevision\)\)/);
+});
+
+test('Resume keeps the requested round on a restore screen instead of falling through to course selection',()=>{
+  const phone=fs.readFileSync(path.resolve('soulgolf/PhoneFieldScoring.tsx'),'utf8');
+  const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
+  assert.match(phone,/if\(initialRoundId&&round\?\.id!==initialRoundId\)\{return <View/);
+  assert.match(phone,/Restoring the saved course, tee, hole and scores/);
+  assert.match(phone,/Try Resume Again/);
+  assert.doesNotMatch(phone.slice(phone.indexOf('if(initialRoundId&&round?.id!==initialRoundId)'),phone.indexOf('const saveAndNext=')),/teeOptions\.length\?/,
+    'the course/tee picker is not rendered while a requested saved round is unresolved');
+  assert.ok(resume.indexOf('onResumeRequested?.(r)')>=0&&resume.indexOf('onResumeRequested?.(r)')<resume.indexOf('recovered=await readJournal(r)'),
+    'the profile-only renewal trigger starts before journal readback');
+  assert.ok(resume.indexOf('setActiveRound(recovered)')<resume.indexOf('onResumeRound?.()'),
+    'Watch preparation runs only after the restored identity is published');
+  const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
+  assert.match(overview,/onResumeRequested=\{onResumeRequested\}/,'the Rounds Resume action must pass its saved round through the explicit-resume callback');
+  const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
+  assert.match(host,/const onPhoneRoundResumeRequested=useCallback\(\(round:FieldRound\)=>\{if\(round\.memberId===memberId&&round\.publicId==='2XS4FGGP'\)void renewEnrollmentProfile\(\);/);
+  const watchResume=host.slice(host.indexOf('const resumeWatchRoundDelivery='),host.indexOf('const onPhoneRoundResumeRequested='));
+  assert.ok(watchResume.indexOf('await renewEnrollmentProfile()')<watchResume.indexOf('createWatchRoundDeliveryIntent'),
+    'the independent profile migration is not gated on Watch intent eligibility');
+  assert.match(host,/profileRenewalRef\.current=state/,'concurrent Resume and Watch preparation share one profile renewal request');
 });
 
 test('Stony Ford phone round reports the V3 authorization gate and never queues licensed data',()=>{
