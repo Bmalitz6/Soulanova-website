@@ -40,16 +40,20 @@ test('diagnostic-only owner entry is isolated from automatic V3 and Watch delive
 
 test('real delivery still requires strict pairing readiness; diagnostics use no WatchConnectivity readiness path',()=>{
  const access=fs.readFileSync('native/SoulGolfDeviceCacheAccess.swift','utf8'),gate=fs.readFileSync('native/SoulGolfV3PairingReadiness.swift','utf8');
- const local=access.slice(access.indexOf('private func directV3ReadCache('),access.indexOf('/// Pairing proof and reachability'));
- const delivery=access.slice(access.indexOf('private func directV3Read(member:'),access.indexOf('private static func identityCertificate'));
+ const local=access.slice(access.indexOf('private func directV3ReadCache('),access.indexOf('private func directV3RestoreCacheRead('));
+ const profileAndPair=access.slice(access.indexOf('private func directV3Read(member:'),access.indexOf('private static func identityCertificate'));
+ const delivery=access.slice(access.indexOf('func directV3Send('),access.indexOf('\n func commit('));
  const diagnostic=access.slice(access.indexOf('func directV3SnapshotValidation('),access.indexOf('func directV3Challenge('));
  assert.match(access,/private func load\(_ member: String, clearPairingOnMemberChange: Bool = true\)/);
  assert.match(local,/load\(member, clearPairingOnMemberChange: false\)/,'local snapshot validation must not clear or rewrite the existing Watch pairing proof');
  assert.doesNotMatch(local,/SoulGolfPairedWatch|readinessState|WCSession/);
  assert.doesNotMatch(diagnostic,/SoulGolfPairedWatch|readinessState|WCSession|URLSession|renewProfileV3|Challenge\(|Authorize\(|directV3Send/);
- assert.match(delivery,/SoulGolfPairedWatch\.readinessState\(\)/);
- assert.match(delivery,/case \.watchUnreachable: throw DirectWatchSnapshotFailure\.pairingWatchUnreachable/);
- assert.match(delivery,/case \.proofNotReceived: throw DirectWatchSnapshotFailure\.pairingProofMissing/);
+ assert.match(profileAndPair,/allowProfileRenewal \? SoulGolfPairedWatch\.readinessState\(requireReachable:false\) : SoulGolfPairedWatch\.readinessState\(\)/,
+   'profile renewal may skip current reachability, while the normal delivery reader keeps its strict default');
+ assert.match(delivery,/directV3Read\(member:member,courseId:courseId,teeId:teeId\)/,
+   'actual packet delivery must use the strict default and cannot opt into the renewal-only pairing policy');
+ assert.match(profileAndPair,/case \.watchUnreachable: throw DirectWatchSnapshotFailure\.pairingWatchUnreachable/);
+ assert.match(profileAndPair,/case \.proofNotReceived: throw DirectWatchSnapshotFailure\.pairingProofMissing/);
  assert.match(gate,/guard reachable else \{ return \.watchUnreachable \}/);
  assert.match(gate,/guard paired else \{ return \.watchNotPaired \}/);
  const module=fs.readFileSync('ios/mobileapp/SoulGolfTransientModule.swift','utf8'),bridge=fs.readFileSync('ios/mobileapp/SoulGolfTransientBridge.m','utf8');

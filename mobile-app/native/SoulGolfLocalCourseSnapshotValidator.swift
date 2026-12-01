@@ -29,14 +29,15 @@ enum SoulGolfLocalSnapshotGatePolicy {
         configuredOwner: String?,
         member: String?,
         ownerDiagnosticReadOnly: Bool,
-        directWatchV3Enabled: Bool
+        directWatchV3Enabled: Bool,
+        profileRenewalEnabled: Bool = false
     ) -> Bool {
         guard ownerFieldBuild,
               projectRef == developmentProject,
               signerEnvironment == developmentSignerEnvironment,
               !configuredOwner.isNilOrEmpty,
               member == configuredOwner else { return false }
-        return ownerDiagnosticReadOnly ? localValidationEnabled : directWatchV3Enabled
+        return ownerDiagnosticReadOnly ? localValidationEnabled : (directWatchV3Enabled || profileRenewalEnabled)
     }
 
     static func permitsWatchDelivery(

@@ -49,7 +49,7 @@ export function parseApprovedDevelopmentSignerPin(text) {
   return Object.freeze({ keyId: values.keyId, publicKeyX963Base64: values.publicKeyX963Base64 });
 }
 
-export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = true, mealRecognitionEnabled = true } = {}) {
+export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID, nativeCommit, { directCacheWatchV3 = true, mealRecognitionEnabled = true, profileRenewalEnabled = true } = {}) {
   const executable = path.basename(command);
   const xcodeArgs = executable === 'xcrun' && args[0] === 'xcodebuild' ? args.slice(1) : args;
   const schemeIndex = xcodeArgs.indexOf('-scheme');
@@ -64,8 +64,8 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
   // A consolidated owner-field Development archive must restore the intended
   // customer workflows together. Do not permit a stale/manual override to
   // produce another signed build with Golf or SoulFuel disabled.
-  if (directCacheWatchV3 !== true || mealRecognitionEnabled !== true) {
-    throw new Error('Consolidated owner-field Development archives require both SoulGolf V3 and SoulFuel recognition enabled.');
+  if (directCacheWatchV3 !== true || mealRecognitionEnabled !== true || profileRenewalEnabled !== true) {
+    throw new Error('Consolidated owner-field Development archives require independent SoulGolf profile renewal, Watch V3, and SoulFuel recognition enabled.');
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(ownerUUID || '')) {
     throw new Error('Owner field-test archive requires the verified Development owner UUID.');
@@ -87,6 +87,7 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     // archive. Production builds do not use this wrapper or owner-field compile
     // marker; both native and JS additionally require their signed Dev gates.
     `SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=${directCacheWatchV3 ? 'YES' : 'NO'}`,
+    `SOULGOLF_PROFILE_RENEWAL_ENABLED=${profileRenewalEnabled ? 'YES' : 'NO'}`,
     `SOULFUEL_MEAL_RECOGNITION_GATE=${mealRecognitionEnabled ? 'development-enabled' : 'disabled'}`,
     `CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`,
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SOULGOLF_OWNER_FIELD_TEST',
@@ -151,11 +152,13 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     // member, round, device and expiry authorization at runtime.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
     EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'true' : 'false',
+    EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED: 'true',
     // Cache acquisition is available in the signed owner-field Development
     // Release. Native signed permission, atomic binding/readback and provider
     // policy checks are still mandatory before a cache can be replaced.
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT: cacheReplacementEnabled ? 'true' : 'false',
     SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED: directCacheWatchV3Enabled ? 'YES' : 'NO',
+    SOULGOLF_PROFILE_RENEWAL_ENABLED: 'YES',
     // Exposes synthetic SoulFuel photo-review candidates only in this
     // explicitly designated owner-field Development archive. This does not
     // enable image recognition or invoke any provider.
@@ -218,7 +221,7 @@ export function verifyOwnerFieldV3SnapshotCorrections(pairingPath, yardReviewPat
   const snapshot = fs.readFileSync(snapshotPath, 'utf8');
   const bridge = fs.readFileSync(bridgePath, 'utf8');
   const project = fs.readFileSync(projectPath, 'utf8');
-  const localReader = cacheAccess.slice(cacheAccess.indexOf('private func directV3ReadCache('), cacheAccess.indexOf('/// Pairing proof and reachability'));
+  const localReader = cacheAccess.slice(cacheAccess.indexOf('private func directV3ReadCache('), cacheAccess.indexOf('private func directV3RestoreCacheRead('));
   const deliveryReader = cacheAccess.slice(cacheAccess.indexOf('private func directV3Read(member:'), cacheAccess.indexOf('private static func identityCertificate'));
   const deliveryBridge = bridge.slice(bridge.indexOf('func deviceCacheWatchV3Snapshot('), bridge.indexOf('func deviceCacheWatchV3ValidateSnapshot('));
   const diagnosticBridge = bridge.slice(bridge.indexOf('func deviceCacheWatchV3ValidateSnapshot('), bridge.indexOf('func deviceCacheWatchV3Challenge('));
@@ -229,8 +232,9 @@ export function verifyOwnerFieldV3SnapshotCorrections(pairingPath, yardReviewPat
       !pairedWatch.includes('static func readinessState(') ||
       !project.includes('SoulGolfLocalCourseSnapshotValidator.swift in Sources') ||
       !cacheAccess.includes('private func directV3ReadCache(') ||
-      !cacheAccess.includes('private func directV3Read(member:String,courseId:String,teeId:String)') ||
-      !deliveryReader.includes('switch SoulGolfPairedWatch.readinessState()') ||
+      !cacheAccess.includes('private func directV3Read(member:String,courseId:String,teeId:String,allowProfileRenewal:Bool=false)') ||
+      !deliveryReader.includes('let pairingState = allowProfileRenewal ? SoulGolfPairedWatch.readinessState(requireReachable:false) : SoulGolfPairedWatch.readinessState()') ||
+      !deliveryReader.includes('switch pairingState') ||
       /SoulGolfPairedWatch|readinessState|WCSession/.test(localReader) ||
       !deliveryBridge.includes('failure.transientPairingReadiness,attemptsRemaining>0') ||
       /SoulGolfPairedWatch|WCSession|transientPairingReadiness/.test(diagnosticBridge) ||
@@ -577,6 +581,8 @@ async function main() {
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
       verifyLicensedWatchTransferDisabled(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLicensedScorecardWatchV2Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim());
       verifyDirectCacheWatchV3Gate(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfDirectCacheWatchV3Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim(), directCacheWatchV3Enabled);
+      const profileRenewalGate = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfProfileRenewalDevelopmentEnabled', appPlist], { encoding: 'utf8' }).trim();
+      if (profileRenewalGate !== 'YES') throw new Error('Archived iPhone does not enable the independent Development profile-renewal gate.');
       verifyOwnerFieldLocalSnapshotGate(() => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLocalSnapshotValidationEnabled', appPlist], { encoding: 'utf8' }).trim());
       const watchInfo = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', watchPlist], { encoding: 'utf8' }));
       for (const targetPath of [appPath, path.join(appPath, 'Watch/SoulwalkWatch Watch App.app')]) {
@@ -668,11 +674,21 @@ async function main() {
           mealRecognitionProduction: 'unchanged; service-side configuration controls availability',
           licensedWatchScorecardV2: 'disabled',
           directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; signed V3 authorization and service routes remain required' : 'disabled',
+          profileRenewalDevelopment: 'enabled independently of Watch delivery; server renewal still requires authenticated member, signed source, device identity, and trusted expiry',
+          existingStonyPermission: 'Session 5 verified the available Stony signed permission is cryptographically valid but its request window ended 2026-11-19; that envelope contains no watchTransfer field. Historical policy/build metadata says Watch transfer is not granted, and the Watch route remains disabled. A fresh signed permission and recipient-bound authorization are required.',
         },
         courseAcquisitionRuntime: {
           route: 'POST /course-once',
-          stableGatewayMount: 'requires independent Session 5 runtime receipt; not inferred from client bundle',
+          stableGatewayMount: 'Session 5 current Development runtime: all member course routes are disabled and providerCallsEnabled=false; no new route request was made',
           providerRequestMade: false,
+          serverPermission: 'no provider request until fresh signed source permission, authenticated profile, and one-shot route policy pass',
+        },
+        profileRenewalRuntime: {
+          route: 'POST /device/profile-renewal-v3',
+          developmentGate: 'independent of Watch delivery; Session 5 reports profileRenewalEnabled=true and ownerApproved=true',
+          serverAuthentication: 'required; unauthenticated probe returned 401 AUTH_REQUIRED',
+          preservesExistingDeviceKeyAndCertificate: true,
+          providerRequests: 0,
         },
         automaticWatchDelivery: {
           implementation: 'round-driven metadata authorization; foreground resume retry for the unchanged intent; direct reachable-only WatchConnectivity send; bounded retry and authorization cycles; metadata ACK validation; hard expiry clearing',
@@ -680,6 +696,7 @@ async function main() {
           watchExecutableMarkersVerified: automaticWatchDelivery.watchMarkers,
           licensedDataQueueOrWatchPersistence: false,
           productionServiceEnabled: false,
+          developmentIssuerRuntime: 'Session 5 reports Watch V3 enabled=false and ownerApproved=false; no request was sent',
           foregroundResumeMarkerVerified: automaticWatchDelivery.javascriptMarkers.includes('coordinator_resume_requested'),
           physicalDeliveryVerified: false,
         },

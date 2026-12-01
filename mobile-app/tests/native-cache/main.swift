@@ -35,6 +35,12 @@ try check(SoulGolfLocalSnapshotGatePolicy.permitsCacheRead(ownerFieldBuild:true,
 try check(!SoulGolfLocalSnapshotGatePolicy.permitsCacheRead(ownerFieldBuild:true,localValidationEnabled:localSnapshotEnabled,
  projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
  configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER",ownerDiagnosticReadOnly:false,directWatchV3Enabled:watchV3Enabled),"NATIVE_NON_DIAGNOSTIC_CACHE_READ_STILL_REQUIRES_V3")
+try check(SoulGolfLocalSnapshotGatePolicy.permitsCacheRead(ownerFieldBuild:true,localValidationEnabled:localSnapshotEnabled,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER",ownerDiagnosticReadOnly:false,directWatchV3Enabled:false,profileRenewalEnabled:true),"PROFILE_RENEWAL_CACHE_READ_IS_INDEPENDENT_OF_WATCH_GATE")
+try check(!SoulGolfLocalSnapshotGatePolicy.permitsCacheRead(ownerFieldBuild:true,localValidationEnabled:localSnapshotEnabled,
+ projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,
+ configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,member:"SYNTHETIC-MEMBER",ownerDiagnosticReadOnly:false,directWatchV3Enabled:false,profileRenewalEnabled:false),"PROFILE_RENEWAL_CACHE_READ_REMAINS_CLOSED_WITHOUT_ITS_GATE")
 try check(!SoulGolfLocalSnapshotGatePolicy.permitsWatchDelivery(ownerFieldBuild:true,projectRef:appInfo["SoulGolfDevelopmentProjectRef"] as? String,
  signerEnvironment:appInfo["SoulGolfCacheAccessSignerEnvironment"] as? String,configuredOwner:appInfo["SoulGolfFieldOwnerUUID"] as? String,
  member:"SYNTHETIC-MEMBER",directWatchV3Enabled:watchV3Enabled),"WATCH_DELIVERY_REMAINS_CLOSED")

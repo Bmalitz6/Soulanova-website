@@ -12,6 +12,8 @@
 	<string>$(SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED)</string>
 	<key>SoulGolfDirectCacheWatchV3Enabled</key>
 	<string>$(SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED)</string>
+	<key>SoulGolfProfileRenewalDevelopmentEnabled</key>
+	<string>$(SOULGOLF_PROFILE_RENEWAL_ENABLED)</string>
 	<key>SoulGolfLocalSnapshotValidationEnabled</key>
 	<string>$(SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED)</string>
 	<key>SoulGolfScorecardWatchV2CADERBase64</key>

@@ -9,6 +9,9 @@ export const DIRECT_CACHE_WATCH_MESSAGE_V3 = 'soulgolf.watch.scorecard.v3' as co
 export const DIRECT_CACHE_WATCH_V3_BUILD_GATE = ownerFieldTestEnabled && process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED === 'true'
   ? 'soulgolf.direct-cache-watch-v3.owner-development-enabled'
   : 'soulgolf.direct-cache-watch-v3.disabled';
+export const PROFILE_RENEWAL_BUILD_GATE = ownerFieldTestEnabled && process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED === 'true'
+  ? 'soulgolf.profile-renewal.owner-development-enabled'
+  : 'soulgolf.profile-renewal.disabled';
 export type SignedV3Envelope = Readonly<{algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}>;
 export type DirectCacheV3Context = Readonly<{
   memberScope:string; phoneInstallationScope:string; phoneCertificateSHA256:string;
@@ -21,6 +24,7 @@ export type DirectCacheV3Context = Readonly<{
   pairValidUntil:number; roundValidUntil:number; entitlementAccessUntil:number; issuedAt:number; expiresAt:number;
 }>;
 type NativeV3 = {
+  deviceCacheRenewV3Profile?:(input:{memberId:string;roundId:string;roundRevision:number;courseId:string;teeId:string;holesSnapshotSHA256:string;accessToken:string})=>Promise<{status:'verified'}>;
   deviceCacheWatchV3Snapshot?:(input:{memberId:string;courseId:string;teeId:string})=>Promise<{holesSnapshotSHA256:string}>;
   deviceCacheWatchV3Challenge?:(input:{memberId:string;roundId:string;roundRevision:number;courseId:string;teeId:string;holesSnapshotSHA256:string;accessToken:string})=>Promise<SignedV3Envelope>;
   deviceCacheVerifyWatchV3Challenge?:(input:{memberId:string;roundId:string;roundRevision:number;courseId:string;teeId:string;holesSnapshotSHA256:string;signedChallenge:SignedV3Envelope})=>Promise<boolean>;
@@ -37,6 +41,28 @@ export type DirectCacheV3Result=Readonly<{accepted:boolean;stage:string;reason?:
 type V3Stage='feature_gate_rejected'|'round_preflight_rejected'|'native_bridge_missing'|'authorization_preflight_started'|'cache_snapshot_verified'|'profile_or_challenge_call_started'|'profile_or_challenge_call_returned'|'challenge_verified'|'phone_proof_created'|'authorization_call_started'|'authorization_call_returned'|'authorization_verified'|'watch_send_call_started'|'watch_send_call_returned'|'client_flow_failed';
 type Adapters={native?:NativeV3;verifyChallenge?:(v:SignedV3Envelope)=>Promise<boolean>;onStage?:(stage:V3Stage,code:string,route:'profile_renewal'|'watch_authorization'|'none',httpStatus?:number)=>void};
 const stage=(adapters:Adapters,name:V3Stage,code:string=name,route:'profile_renewal'|'watch_authorization'|'none'='none',httpStatus?:number)=>{try{adapters.onStage?.(name,code,route,httpStatus);}catch{}};
+
+/** Ensure the existing enrolled device has a current signed metadata profile/session.
+ * This request is independent of Watch delivery and never authorizes or sends a packet. */
+export async function ensureDevelopmentV3Profile(input:DirectCacheV3Input,adapters:Adapters={}):Promise<{ready:boolean;reason?:string}>{
+  if(PROFILE_RENEWAL_BUILD_GATE!=='soulgolf.profile-renewal.owner-development-enabled')return{ready:false,reason:'profile-renewal-disabled'};
+  if(Platform.OS!=='ios'||!safeId(input.memberId)||!safeId(input.roundId)||!safeId(input.courseId)||!safeId(input.teeId)||
+     !HASH.test(input.holesSnapshotSHA256)||!Number.isSafeInteger(input.roundRevision)||input.roundRevision<0||
+     !input.accessToken||input.accessToken.length>16_384||input.currentMember()!==input.memberId||input.currentRound()!==input.roundId||!input.currentSelection()){
+    stage(adapters,'round_preflight_rejected','profile_renewal_context_invalid','profile_renewal');return{ready:false,reason:'profile-renewal-context-invalid'};
+  }
+  const api=adapters.native??native();
+  if(!api?.deviceCacheRenewV3Profile){stage(adapters,'native_bridge_missing','profile_renewal_native_method_missing','profile_renewal');return{ready:false,reason:'profile-renewal-unavailable'};}
+  stage(adapters,'profile_or_challenge_call_started','profile_renewal_started','profile_renewal');
+  try{
+    const result=await api.deviceCacheRenewV3Profile({memberId:input.memberId,roundId:input.roundId,roundRevision:input.roundRevision,
+      courseId:input.courseId,teeId:input.teeId,holesSnapshotSHA256:input.holesSnapshotSHA256,accessToken:input.accessToken});
+    if(result?.status!=='verified'){stage(adapters,'client_flow_failed','profile_renewal_response_invalid','profile_renewal');return{ready:false,reason:'profile-renewal-unverified'};}
+    stage(adapters,'profile_or_challenge_call_returned','profile_renewal_verified','profile_renewal');return{ready:true};
+  }catch{
+    stage(adapters,'client_flow_failed','profile_renewal_failed','profile_renewal');return{ready:false,reason:'profile-renewal-unavailable'};
+  }
+}
 
 const HASH=/^[a-f0-9]{64}$/;
 const BASE64=/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;

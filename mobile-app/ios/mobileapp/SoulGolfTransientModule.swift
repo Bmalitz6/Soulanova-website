@@ -253,6 +253,24 @@ final class SoulGolfTransientModule: NSObject {
             }
         }
     }
+    /// Metadata-only profile/session renewal. This has its own Development
+    /// gate; it cannot authorize a Watch packet or send course data.
+    @objc func deviceCacheRenewV3Profile(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES",
+              let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let token=config["accessToken"] as? String,let round=config["roundId"] as? String,
+              let revision=(config["roundRevision"] as? NSNumber)?.int64Value,let course=config["courseId"] as? String,
+              let tee=config["teeId"] as? String,let digest=config["holesSnapshotSHA256"] as? String else{
+            reject("GOLF_PROFILE_RENEWAL_CLOSED","Course access renewal is unavailable.",nil);return
+        }
+        deviceCache.directV3EnsureProfile(member:member,token:token,roundId:round,roundRevision:revision,courseId:course,teeId:tee,digest:digest){result in
+            switch result{
+            case .success: resolve(["status":"verified"])
+            case .failure: reject("GOLF_PROFILE_RENEWAL_FAILED","Course access could not be refreshed. Your saved round remains on this iPhone.",nil)
+            }
+        }
+    }
     @objc func deviceCacheVerifyWatchV3Challenge(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
               let round=config["roundId"] as? String,let revision=(config["roundRevision"] as? NSNumber)?.int64Value,

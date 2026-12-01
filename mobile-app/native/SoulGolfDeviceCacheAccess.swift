@@ -571,11 +571,12 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
 
  // MARK: - Session 5 signed V3 direct-cache Watch delivery
 
- private func directV3ReadCache(member:String,courseId:String,teeId:String)throws->(SoulGolfDirectCacheWatchV3.Snapshot,Data){
+ private func directV3ReadCache(member:String,courseId:String,teeId:String,allowProfileRenewal:Bool=false)throws->(SoulGolfDirectCacheWatchV3.Snapshot,Data){
   do { try load(member, clearPairingOnMemberChange: false) } catch { throw DirectWatchSnapshotFailure.memberContext }
   guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
         Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment") as? String=="development-owner-field-test",
-        Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+        (Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES" ||
+         (allowProfileRenewal && Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES")),
         Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member else { throw DirectWatchSnapshotFailure.developmentConfiguration }
   guard loadedMember==member else { throw DirectWatchSnapshotFailure.memberContext }
   // Cache identity is pinned by restoreCloud(publicId: "2XS4FGGP") in the
@@ -632,7 +633,8 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         configuredOwner: Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
         member: member,
         ownerDiagnosticReadOnly: ownerDiagnosticReadOnly,
-        directWatchV3Enabled: Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES"
+        directWatchV3Enabled: Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+        profileRenewalEnabled: allowProfileRenewal && Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES"
   ) else { throw DirectWatchSnapshotFailure.developmentConfiguration }
   guard loadedMember==member else { throw DirectWatchSnapshotFailure.memberContext }
   // The owner diagnostic is intentionally a direct encrypted-cache reader, so
@@ -691,12 +693,14 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   return(read,SecCertificateCopyData(certificate) as Data)
  }
 
- /// Pairing proof and reachability are delivery prerequisites only. They remain
- /// mandatory here for every path that can construct or send a Watch packet.
- private func directV3Read(member:String,courseId:String,teeId:String)throws->(SoulGolfDirectCacheWatchV3.Snapshot,SoulGolfPairedWatch.Pair,Data){
-  let(snapshot,certificateDER)=try directV3ReadCache(member:member,courseId:courseId,teeId:teeId)
+ /// Delivery callers use the strict default and require WCSession reachability.
+ /// Profile renewal may require a fresh signed pair identity without requiring
+ /// the Watch to be currently reachable; no packet is constructed by renewal.
+ private func directV3Read(member:String,courseId:String,teeId:String,allowProfileRenewal:Bool=false)throws->(SoulGolfDirectCacheWatchV3.Snapshot,SoulGolfPairedWatch.Pair,Data){
+  let(snapshot,certificateDER)=try directV3ReadCache(member:member,courseId:courseId,teeId:teeId,allowProfileRenewal:allowProfileRenewal)
   let pair:SoulGolfPairedWatch.Pair
-  switch SoulGolfPairedWatch.readinessState() {
+  let pairingState = allowProfileRenewal ? SoulGolfPairedWatch.readinessState(requireReachable:false) : SoulGolfPairedWatch.readinessState()
+  switch pairingState {
   case .ready(let readyPair): pair=readyPair
   case .failed(let reason):
    switch reason {
@@ -717,8 +721,8 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  }
 
  private static func identityCertificate(_ identity:SecIdentity)->SecCertificate?{var certificate:SecCertificate?;guard SecIdentityCopyCertificate(identity,&certificate)==errSecSuccess else{return nil};return certificate}
- private func directV3Identity(member:String,courseId:String,teeId:String,roundId:String,roundRevision:Int64)throws->(SoulGolfDirectCacheWatchV3.Identity,SoulGolfDirectCacheWatchV3.Snapshot,SoulGolfPairedWatch.Pair,Data,SecCertificate,SecIdentity,URL,String){
-  let(snapshot,pair,certificateDER)=try directV3Read(member:member,courseId:courseId,teeId:teeId)
+ private func directV3Identity(member:String,courseId:String,teeId:String,roundId:String,roundRevision:Int64,allowProfileRenewal:Bool=false)throws->(SoulGolfDirectCacheWatchV3.Identity,SoulGolfDirectCacheWatchV3.Snapshot,SoulGolfPairedWatch.Pair,Data,SecCertificate,SecIdentity,URL,String){
+  let(snapshot,pair,certificateDER)=try directV3Read(member:member,courseId:courseId,teeId:teeId,allowProfileRenewal:allowProfileRenewal)
   guard let identity,let anchor,let origin=URL(string:"https://golf-dev.soulanova.com"),
         let installation=profile["installationScope"] as? String,
         let certificateSHA=profile["clientCertificateSHA256"] as? String,
@@ -848,12 +852,12 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   lock.lock()
   do{
    guard UIApplication.shared.applicationState == .active,Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
-         Bundle.main.object(forInfoDictionaryKey:"SoulGolfDirectCacheWatchV3Enabled") as? String=="YES",
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member,token.utf8.count<=16_384,!token.isEmpty else{throw Failure.closed}
-   let(snapshot,_,_)=try directV3Read(member:member,courseId:courseId,teeId:teeId)
+   let(snapshot,_,_)=try directV3Read(member:member,courseId:courseId,teeId:teeId,allowProfileRenewal:true)
    guard snapshot.digest==digest else{throw Failure.closed}
-   let current=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
-   let sources=try directV3SourceEnvelopes(snapshot,member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
+   let current=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision,allowProfileRenewal:true)
+   let sources=try directV3SourceEnvelopes(snapshot,member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision,allowProfileRenewal:true)
    let challengeBody:[String:Any] = ["schemaVersion":"soulgolf.device-profile.renewal-request.v3","action":"challenge",
       "installationScope":current.0.installationScope,"publicId":"2XS4FGGP","signedPermission":sources.0["signedPermission"]!,
       "signedAcquisition":sources.0["signedAcquisition"]!,"signedAccess":sources.0["signedAccess"]!]
@@ -898,8 +902,31 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   }catch{lock.unlock();completion(.failure(error))}
  }
 
- private func directV3SourceEnvelopes(_ snapshot:SoulGolfDirectCacheWatchV3.Snapshot,member:String,courseId:String,teeId:String,roundId:String,roundRevision:Int64)throws->([String:Any],SoulGolfDirectCacheWatchV3.Identity,SoulGolfPairedWatch.Pair,Data,SecCertificate,SecIdentity,URL,String){
-  let (identityValue,currentSnapshot,pair,certificateDER,ca,phoneIdentity,origin,serverHash)=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision)
+ /// Ensures the signed metadata profile/session independently of Watch
+ /// delivery. Pair identity and signed source evidence remain mandatory, but
+ /// current Watch reachability and the Watch V3 compile gate are not.
+ func directV3EnsureProfile(member:String,token:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,digest:String,completion:@escaping(Result<Void,Error>)->Void){
+  lock.lock()
+  do{
+   guard UIApplication.shared.applicationState == .active,
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES",
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String==member,
+         !token.isEmpty,token.utf8.count<=16_384 else{throw Failure.closed}
+   let(snapshot,_,_)=try directV3Read(member:member,courseId:courseId,teeId:teeId,allowProfileRenewal:true)
+   guard snapshot.digest==digest else{throw Failure.closed}
+   let identity=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision,allowProfileRenewal:true)
+   if (try? verifyRenewedV3Session(member:member,installation:identity.0.installationScope,roundId:roundId,
+       roundRevision:roundRevision,courseId:courseId,teeId:teeId,ca:identity.4,snapshot:snapshot,identity:identity.0)) != nil {
+    lock.unlock();completion(.success(()));return
+   }
+   lock.unlock()
+   renewProfileV3(member:member,token:token,roundId:roundId,roundRevision:roundRevision,courseId:courseId,teeId:teeId,digest:digest,completion:completion)
+  }catch{lock.unlock();completion(.failure(error))}
+ }
+
+ private func directV3SourceEnvelopes(_ snapshot:SoulGolfDirectCacheWatchV3.Snapshot,member:String,courseId:String,teeId:String,roundId:String,roundRevision:Int64,allowProfileRenewal:Bool=false)throws->([String:Any],SoulGolfDirectCacheWatchV3.Identity,SoulGolfPairedWatch.Pair,Data,SecCertificate,SecIdentity,URL,String){
+  let (identityValue,currentSnapshot,pair,certificateDER,ca,phoneIdentity,origin,serverHash)=try directV3Identity(member:member,courseId:courseId,teeId:teeId,roundId:roundId,roundRevision:roundRevision,allowProfileRenewal:allowProfileRenewal)
   let pins=SoulGolfDeviceCourseCache.trustedCloudSignerPins(Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerPins"),environment:Bundle.main.object(forInfoDictionaryKey:"SoulGolfCacheAccessSignerEnvironment"))
   guard currentSnapshot.digest==snapshot.digest,let cache,!pins.isEmpty,
         let read=try cache.restoreCloud(publicId:"2XS4FGGP",pinnedSigners:pins,devicePublicKeyX963SHA256:identityValue.phonePublicKeySHA256,clientCertificateSHA256:identityValue.phoneCertificateSHA256),

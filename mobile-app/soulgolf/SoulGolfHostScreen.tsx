@@ -55,7 +55,7 @@ import {OwnerDeviceMetadataExport} from './OwnerDeviceMetadataExport';
 import {OwnerWatchReadinessDiagnostic} from './OwnerWatchReadinessDiagnostic';
 import {bindDevelopmentOwnerDelivery} from './nativeTransientModule';
 import {publishSyntheticRound,endSyntheticRound} from './roundWatch';
-import {prepareDirectCacheWatchV3,sendPreparedDirectCacheWatchV3,type PreparedDirectCacheV3} from './directCacheWatchV3';
+import {ensureDevelopmentV3Profile,prepareDirectCacheWatchV3,sendPreparedDirectCacheWatchV3,type PreparedDirectCacheV3} from './directCacheWatchV3';
 import {canOpenGolfOwnerPreview} from './ownerPreview';
 import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
@@ -210,6 +210,25 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     try{snapshot=await native.deviceCacheValidateAuthorizedSnapshot({memberId,courseId:intent.courseId,teeId:intent.teeId});}
     catch(error){recordWatchV3Diagnostic(memberId,'client_flow_failed',nativeSnapshotFailureDiagnostic(error));return{accepted:false,reason:'verified-cache-selection-unavailable'};}
     recordWatchV3Diagnostic(memberId,'cache_snapshot_verified','cache_digest_available');
+    // Renew the existing signed Development profile/session in the ordinary
+    // resumed-round flow. This uses its own gate and runs before the separate
+    // Watch-delivery gate; it never requests Watch authorization or sends data.
+    if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED==='true'){
+      if(!supabase||Platform.OS!=='ios'){recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_authenticated_client_unavailable','profile_renewal');return{accepted:false,reason:'profile-renewal-unavailable'};}
+      try{
+        await runtimeNow.auth.verify();
+        const profileSessionResult=await supabase.auth.getSession(),profileSession=profileSessionResult.data.session;
+        if(profileSessionResult.error||!profileSession||profileSession.user.is_anonymous||profileSession.user.id!==memberId||currentMemberId()!==memberId){
+          recordWatchV3Diagnostic(memberId,'round_preflight_rejected','profile_renewal_member_session_invalid','profile_renewal');return{accepted:false,reason:'account-changed'};
+        }
+        const renewed=await ensureDevelopmentV3Profile({memberId,accessToken:profileSession.access_token,roundId:intent.roundId,
+          roundRevision:intent.roundRevision,courseId:intent.courseId,teeId:intent.teeId,holesSnapshotSHA256:snapshot.holesSnapshotSHA256,
+          currentMember:currentMemberId,currentRound:()=>phoneRoundIdentityRef.current?.roundId??null,currentSelection:()=>{
+            const latest=phoneRoundIdentityRef.current;return !!latest&&String(latest.courseId)===intent.courseId&&String(latest.teeId)===intent.teeId&&latest.serverRevision===intent.roundRevision;
+          }},{onStage:(stage,code,route,status)=>recordWatchV3Diagnostic(memberId,stage,code,route,status)});
+        if(!renewed.ready){recordWatchV3Diagnostic(memberId,'client_flow_failed',renewed.reason??'profile_renewal_failed','profile_renewal');return{accepted:false,reason:'authorization-service-unavailable'};}
+      }catch{recordWatchV3Diagnostic(memberId,'client_flow_failed','profile_renewal_failed','profile_renewal');return{accepted:false,reason:'authorization-service-unavailable'};}
+    }
     // Local validation runs independently. Only after it passes do we consult
     // the separate Watch-delivery gate; a closed gate creates no network call.
     if(process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED!=='true'){

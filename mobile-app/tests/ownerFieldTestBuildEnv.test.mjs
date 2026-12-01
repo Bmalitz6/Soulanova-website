@@ -29,6 +29,7 @@ test('owner Release config forwards Development public values and enables only t
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED, 'false');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
+  assert.equal(env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED, 'true');
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_CACHE_REPLACEMENT, 'true');
   assert.equal(env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED, 'YES');
   assert.equal(env.SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED, 'YES');
@@ -81,6 +82,7 @@ test('combined owner-field build opts keep SoulGolf V3 and SoulFuel recognition 
     { directCacheWatchV3: env.SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3_ENABLED === 'YES', mealRecognitionEnabled: env.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED === 'true' },
   );
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
+  assert.ok(settings.includes('SOULGOLF_PROFILE_RENEWAL_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
 });
@@ -214,6 +216,7 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.ok(settings.includes('SOULGOLF_DERIVED_WATCH_ENABLED=NO'));
   assert.ok(settings.includes('SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED=NO'));
   assert.ok(settings.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
+  assert.ok(settings.includes('SOULGOLF_PROFILE_RENEWAL_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
   assert.equal(OWNER_FIELD_BUILD_NUMBER, 83);
@@ -229,8 +232,9 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.equal(settings.some(value => value.includes('DerivedWatchEnabled=YES')), false);
   const enabled = ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: true });
   assert.ok(enabled.includes('SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED=YES'));
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: false }), /require both SoulGolf V3 and SoulFuel recognition enabled/);
-  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { mealRecognitionEnabled: false }), /require both SoulGolf V3 and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { directCacheWatchV3: false }), /require independent SoulGolf profile renewal, Watch V3, and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { mealRecognitionEnabled: false }), /require independent SoulGolf profile renewal, Watch V3, and SoulFuel recognition enabled/);
+  assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', archiveArgs, pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit, { profileRenewalEnabled: false }), /require independent SoulGolf profile renewal, Watch V3, and SoulFuel recognition enabled/);
   assert.equal(prepareOwnerFieldTestEnvironment(envText, { SOULGOLF_OWNER_FIELD_DIRECT_CACHE_V3: 'enabled' }).EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED, 'true');
   assert.equal(verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'YES', true), true);
   assert.throws(() => verifyDirectCacheWatchV3Gate(target => target === 'iPhone' ? 'YES' : 'NO', true), /archived Watch target/);

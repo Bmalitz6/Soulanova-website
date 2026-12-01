@@ -34,7 +34,7 @@ test('native diagnostics expose only allowlisted pairing readiness and source-un
  assert.match(paired,/SoulGolfV3PairingReadiness\.failure/);
  assert.match(paired,/static func readinessState\(/);
  assert.match(paired,/if case let \.ready\(pair\) = readinessState\(now: now\)/);
- const cacheReader=access.slice(access.indexOf('private func directV3ReadCache('),access.indexOf('/// Pairing proof and reachability'));
+ const cacheReader=access.slice(access.indexOf('private func directV3ReadCache('),access.indexOf('private func directV3RestoreCacheRead('));
  const deliveryReader=access.slice(access.indexOf('private func directV3Read(member:'),access.indexOf('private static func identityCertificate'));
  assert.doesNotMatch(cacheReader,/SoulGolfPairedWatch|readinessState|WCSession/);
  assert.match(deliveryReader,/SoulGolfPairedWatch\.readinessState\(\)/);

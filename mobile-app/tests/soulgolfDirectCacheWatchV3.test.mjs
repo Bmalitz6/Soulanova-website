@@ -15,6 +15,19 @@ test('V3 authorization rejects tampering, unknown keys, wrong recipient and stal
 test('V3 auth parser checks envelope encoding but leaves cryptographic verification to native pin validation',()=>{const m=load();assert.equal(m.inspectDirectCacheV3Authorization({...signed(payload()),signatureBase64:'!'},context,now),false);assert.equal(m.inspectDirectCacheV3Authorization({algorithm:'ECDSA-SHA256',payloadBase64:'%%%bad',signatureBase64:'AA=='},context,now),false);assert.equal(m.inspectDirectCacheV3Authorization(signed(payload()),context,now),true);});
 test('V3 orchestration defaults off and never calls authorization or sender without native V3 issuer methods',async()=>{const m=load();const result=await m.runDirectCacheWatchV3({memberId:'member-a',accessToken:'fixture',roundId:'round-a',roundRevision:0,courseId:'course-a',teeId:'tee-white',holesSnapshotSHA256:hash('3'),currentMember:()=> 'member-a',currentRound:()=> 'round-a',currentSelection:()=>true},{native:{},verifyChallenge:async()=>true});assert.equal(result.accepted,false);assert.ok(['feature-gate','native-v3-issuer'].includes(result.stage));});
 
+test('profile renewal uses its independent gate and native call without Watch authorization or delivery',async()=>{
+ const m=programVisualSource(390,844,file=>{let text=fs.readFileSync(new URL(`../${file}`,import.meta.url),'utf8');
+  if(file==='soulgolf/ownerFieldTest.ts')text=text.replace('export const ownerFieldTestEnabled = isOwnerFieldTestBuild(','export const ownerFieldTestEnabled = true ? true : isOwnerFieldTestBuild(');
+  if(file==='soulgolf/directCacheWatchV3.ts')text=text.replace("process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED === 'true'","true");return text;
+ }).load('soulgolf/directCacheWatchV3.ts');
+ const calls=[],stages=[];
+ const result=await m.ensureDevelopmentV3Profile({memberId:'member-a',accessToken:'fixture-token',roundId:'round-a',roundRevision:4,courseId:'3182',teeId:'497961',holesSnapshotSHA256:hash('3'),
+  currentMember:()=> 'member-a',currentRound:()=> 'round-a',currentSelection:()=>true},{native:{deviceCacheRenewV3Profile:async value=>{calls.push(value);return{status:'verified'};}},onStage:(...v)=>stages.push(v)});
+ assert.equal(result.ready,true);assert.equal(calls.length,1);assert.equal(calls[0].roundId,'round-a');
+ assert.equal(stages[0][2],'profile_renewal');assert.equal(stages.at(-1)[2],'profile_renewal');
+ assert.equal(m.DIRECT_CACHE_WATCH_V3_BUILD_GATE,'soulgolf.direct-cache-watch-v3.disabled');
+});
+
 test('missing V3 request is localized before native transport when selected round preflight fails',async()=>{
  const m=programVisualSource(390,844,file=>{let text=fs.readFileSync(new URL(`../${file}`,import.meta.url),'utf8');if(file==='soulgolf/ownerFieldTest.ts')text=text.replace('export const ownerFieldTestEnabled = isOwnerFieldTestBuild(','export const ownerFieldTestEnabled = true ? true : isOwnerFieldTestBuild(');if(file==='soulgolf/directCacheWatchV3.ts')text=text.replace("process.env.EXPO_PUBLIC_SOULGOLF_WATCH_DIRECT_CACHE_V3_ENABLED === 'true'","true");return text;}).load('soulgolf/directCacheWatchV3.ts'),stages=[],calls=[];
  const native={deviceCacheWatchV3Snapshot:async()=>{calls.push('snapshot');return{holesSnapshotSHA256:hash('3')}},deviceCacheWatchV3Challenge:async()=>{calls.push('challenge');throw Error('must not run')}};
@@ -45,6 +58,8 @@ test('prepared authorization may be sent from a backgrounded phone only through 
 
 test('native V3 transport and renewal match the stable-host metadata-only contract',()=>{
  const access=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
+ const module=fs.readFileSync(new URL('../ios/mobileapp/SoulGolfTransientModule.swift',import.meta.url),'utf8');
+ const bridge=fs.readFileSync(new URL('../ios/mobileapp/SoulGolfTransientBridge.m',import.meta.url),'utf8');
  const transport=fs.readFileSync(new URL('../native/SoulGolfDirectCacheWatchV3.swift',import.meta.url),'utf8');
  assert.match(transport,/https:\/\/golf-dev\.soulanova\.com/);
  assert.match(transport,/SecTrustEvaluateWithError\(trust, nil\)/);
@@ -68,4 +83,12 @@ test('native V3 transport and renewal match the stable-host metadata-only contra
   'V3 challenge issuance is blocked unless the signed member/install/round session verifies');
  const renewal=access.slice(access.indexOf('private func renewProfileV3'),access.indexOf('private func directV3SourceEnvelopes'));
  assert.doesNotMatch(renewal,/courseData/);
+ assert.match(renewal,/SoulGolfProfileRenewalDevelopmentEnabled/);
+ assert.doesNotMatch(renewal,/SoulGolfDirectCacheWatchV3Enabled/,'profile/session renewal does not inherit the Watch delivery gate');
+ assert.match(renewal,/allowProfileRenewal:true/);
+ assert.match(access,/func directV3EnsureProfile\(/,'profile renewal is exposed as a separate native member-flow operation');
+ assert.match(access,/let pairingState = allowProfileRenewal \? SoulGolfPairedWatch\.readinessState\(requireReachable:false\) : SoulGolfPairedWatch\.readinessState\(\)/,'profile renewal requires a recent signed pair identity but not live Watch reachability; packet delivery uses strict reachability');
+ assert.match(module,/SoulGolfProfileRenewalDevelopmentEnabled/);
+ assert.match(module,/deviceCache\.directV3EnsureProfile/);
+ assert.match(bridge,/deviceCacheRenewV3Profile/);
 });

@@ -91,12 +91,12 @@ final class SoulGolfPairedWatch {
     /// Evaluates the live WCSession state and signed installation proof under
     /// one lock so a transient callback cannot turn a precise failure into a
     /// generic binding mismatch between two separate reads.
-    static func readinessState(now: Int64 = Int64(Date().timeIntervalSince1970 * 1000)) -> ReadinessState {
+    static func readinessState(now: Int64 = Int64(Date().timeIntervalSince1970 * 1000), requireReachable: Bool = true) -> ReadinessState {
         #if os(iOS)
         lock.lock(); defer { lock.unlock() }
         let session = WCSession.default
         if let failure = SoulGolfV3PairingReadiness.failure(sessionSupported: WCSession.isSupported(), activated: session.activationState == .activated,
-              paired: session.isPaired, appInstalled: session.isWatchAppInstalled, reachable: session.isReachable,
+              paired: session.isPaired, appInstalled: session.isWatchAppInstalled, reachable: requireReachable ? session.isReachable : true,
               verifiedAt: observed?.verifiedAt, watchScope: observed?.watchInstallation,
               pairingBinding: observed?.pairingBindingSHA256, now: now) {
             return .failed(failure)
