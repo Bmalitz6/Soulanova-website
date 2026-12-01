@@ -271,6 +271,24 @@ final class SoulGolfTransientModule: NSObject {
             }
         }
     }
+    /// First-time-safe endpoint migration. This requires the existing enrolled
+    /// mTLS identity and authenticated member, but no round, cache, acquisition
+    /// envelope, provider policy, or Watch state.
+    @objc func deviceCacheMigrateEnrollmentProfile(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String=="YES",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
+              let token=config["accessToken"] as? String,!token.isEmpty else{
+            reject("GOLF_PROFILE_MIGRATION_CLOSED","Device profile could not be refreshed. Your account and saved rounds are unchanged.",nil);return
+        }
+        deviceCache.migrateEndpointProfile(member:member,token:token){result in
+            switch result{
+            case .success:resolve(["status":"verified","providerRequests":0,"courseDataRead":false])
+            case .failure:reject("GOLF_PROFILE_MIGRATION_FAILED","Secure device connection could not be refreshed. Your saved round is unchanged.",nil)
+            }
+        }
+    }
     @objc func deviceCacheVerifyWatchV3Challenge(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
               let round=config["roundId"] as? String,let revision=(config["roundRevision"] as? NSNumber)?.int64Value,

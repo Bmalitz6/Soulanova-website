@@ -28,6 +28,27 @@ test('actual customer component uses accepted tee-green camera, par and local 18
  for(let n=1;n<=18;n++){if(n>1)nodes.find(v=>v.props?.accessibilityLabel==='Next hole').props.onPress();nodes=all(source.expand({type:component,props}));assert.equal(session.read().holeNumber,n);assert.equal(session.read().par,4);assert.equal(nodes.filter(v=>v.type==='NativeGoogleMap').length,1);}session.clear('EXPIRED');nodes=all(source.expand({type:component,props}));assert.equal(nodes.filter(v=>v.type==='NativeGoogleMap').length,1);
  }finally{session.dispose();}}
 });
+
+test('first-time course readiness migrates the enrolled profile before acquisition without requiring course cache envelopes',async()=>{
+ const prior=process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED='true';
+ const order=[];let member='LOCAL-MEMBER';const bridge={deviceCacheMigrateEnrollmentProfile:async c=>{order.push('profile');assert.equal(c.memberId,member);return{status:'verified',providerRequests:0,courseDataRead:false};},completeCoursePrepare:async()=>{order.push('acquisition-prepare');return{ready:false,reason:'No signed course capability'};},completeCourseClear:async()=>{}};
+ const host={memberId:member,currentMember:()=>member,ownerAllowed:()=>true,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=>'LOCAL-ONLY'};const gateway=createCompleteGateway(bridge,host);
+ try{const result=await gateway.readiness({key:'STONY',name:'Stony Ford',course:{id:'3182'}});assert.equal(result.ready,false);assert.deepEqual(order,['profile','acquisition-prepare']);}finally{gateway.dispose();if(prior===undefined)delete process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;else process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED=prior;}
+});
+
+test('profile migration failure blocks course acquisition and never reaches receive or Watch delivery',async()=>{
+ const prior=process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED='true';let prepares=0,receives=0;
+ const bridge={deviceCacheMigrateEnrollmentProfile:async()=>{throw Error('fixture route unavailable');},completeCoursePrepare:async()=>{prepares++;return{ready:true};},completeCourseReceive:async()=>{receives++;throw Error('must not be called');},completeCourseClear:async()=>{}};
+ const host={memberId:'LOCAL-MEMBER',currentMember:()=> 'LOCAL-MEMBER',ownerAllowed:()=>true,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=>'LOCAL-ONLY'},gateway=createCompleteGateway(bridge,host);
+ try{const result=await gateway.readiness({key:'STONY',name:'Stony Ford',course:{id:'3182'}});assert.equal(result.ready,false);assert.equal(prepares,0);assert.equal(receives,0);}finally{gateway.dispose();if(prior===undefined)delete process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;else process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED=prior;}
+});
+
+test('normal authenticated Stony Ford selection invokes independent profile migration before native policy preparation',async()=>{
+ const prior=process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED='true';
+ const events=[];const native={deviceCacheMigrateEnrollmentProfile:async input=>{events.push(['migration',input.developmentProjectRef]);return{status:'verified',providerRequests:0,courseDataRead:false};},completeCoursePrepare:async input=>{events.push(['prepare',input.course.providerId]);return{ready:false,reason:'No current signed course capability'};},completeCourseClear:async()=>{}};
+ const host={memberId:'LOCAL-MEMBER',currentMember:()=> 'LOCAL-MEMBER',ownerAllowed:()=>true,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=>'LOCAL-ONLY'};const g=createCompleteGateway(native,host);
+ try{await g.readiness({key:'STONY',name:'Stony Ford',course:{id:'3182'}});assert.deepEqual(events,[['migration','rhkaerduobytsmezllpe'],['prepare','3182']]);}finally{g.dispose();if(prior===undefined)delete process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;else process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED=prior;}
+});
 test('one-fix distance adapter borrows shared lease, releases on denial/failure and never preempts a walk',async()=>{const {createCourseFix}=load('soulgolf/completeCourse/location.ts');let leases=0,releases=0,calls=0,prepared=true;const options={verify:async()=>{},current:()=>true,prepare:async()=>prepared,acquire:()=>{leases++;return()=>releases++;},permission:async()=>({status:'granted'}),position:async()=>{calls++;return{coords:{...point(),accuracy:5},timestamp:time};},now:()=>time};assert.equal((await createCourseFix(options)()).accuracy,5);assert.equal(leases,releases);prepared=false;await assert.rejects(createCourseFix(options)(),/in use/);assert.equal(calls,1);prepared=true;await assert.rejects(createCourseFix({...options,permission:async()=>({status:'denied'})})(),/Allow location/);assert.equal(leases,releases);assert.equal(calls,1);});
 
 test('prototype enum names never become marker roles; diagnostics do not echo malformed source JSON',()=>{const f=fixture();f.body.gpsItems.push({holeId:901,gpsType:'constructor',gpsCoordinate:point(1)},{holeId:901,gpsType:'toString',gpsCoordinate:point(2)});const s=createCompleteCourseSession(()=>f.authority,()=>time);try{s.accept(bytes(f.body));assert.ok(s.read().targets.every(v=>typeof v.role==='string'));assert.ok(!s.read().targets.some(v=>v.role==='constructor'||v.role==='toString'));}finally{s.dispose();}const a=fixture(),bad=createCompleteCourseSession(()=>a.authority,()=>time);try{bad.accept(new Uint8Array(Buffer.from('{"PRIVATE-RAW-PAYLOAD":')));assert.equal(bad.diagnostic().issue,'COMPLETE_SCHEMA_INVALID');assert.ok(!JSON.stringify(bad.diagnostic()).includes('PRIVATE-RAW-PAYLOAD'));}finally{bad.dispose();}});
@@ -115,3 +136,21 @@ test('reviewed directory-to-public discovery refresh keeps accepted RAM and all1
  }
 });
 test('V3 two-tee selection republishes total/rating/slope/hole facts and tee-preview ranges without a second accept',()=>{const f=multiFixture('2XS4FGGP'),a=f.body.courses[0].tees[0];Object.assign(a,{courseId:77,teeName:'FIXTURE WHITE',yardage:6100,rating:70.2,slope:122});const b=structuredClone(a);Object.assign(b,{teeId:45,teeName:'FIXTURE GOLD',yardage:6500,rating:72.4,slope:133});b.holes.forEach(h=>{h.yardage+=20;h.teeGPSCoordinate=point(-8);});f.body.courses[0].tees.push(b);f.body.gpsItems.push({holeId:901,gpsType:'CenterMarker',gpsCoordinate:point(10)});const s=createCompleteCourseSession(()=>f.authority,()=>time);try{assert.ok(s.accept(bytes(f.body)));assert.ok(s.selectTee(44));const first=s.read(),range=holeDistances(first,null,true,time).ranges.find(r=>r.role==='green-center').yards;assert.equal(first.selectedTee.cardDistance,6100);assert.ok(s.selectTee(45));const second=s.read();assert.equal(second.selectedTee.cardDistance,6500);assert.equal(second.selectedTee.rating,72.4);assert.equal(second.selectedTee.slope,133);assert.equal(second.cardDistance,330);assert.ok(second.referenceSources.tee.startsWith('courses['));assert.notEqual(holeDistances(second,null,true,time).ranges.find(r=>r.role==='green-center').yards,range);assert.equal(second.displayUntil,first.displayUntil);assert.equal(s.accept(bytes(f.body)),false);}finally{s.dispose();}});
+
+test('independent enrollment migration is exported through the native bridge without course-cache or Watch prerequisites',()=>{
+ const bridge=fs.readFileSync('ios/mobileapp/SoulGolfTransientBridge.m','utf8'),module=fs.readFileSync('ios/mobileapp/SoulGolfTransientModule.swift','utf8'),access=fs.readFileSync('native/SoulGolfDeviceCacheAccess.swift','utf8');
+ assert.match(bridge,/RCT_EXTERN_METHOD\(deviceCacheMigrateEnrollmentProfile:\(NSDictionary \*\)config resolver:\(RCTPromiseResolveBlock\)resolve rejecter:\(RCTPromiseRejectBlock\)reject\)/);
+ assert.match(module,/func deviceCacheMigrateEnrollmentProfile\(/);
+ const migration=access.slice(access.indexOf('func migrateEndpointProfile('),access.indexOf('private func profileStoreData('));
+ assert.match(migration,/try load\(member,clearPairingOnMemberChange:false\)/);
+ assert.doesNotMatch(migration,/restoreCloud\(|restoreAccess\(|signedAcquisition|signedPermission|directV3Challenge|directV3Send|WCSession|readinessState/);
+ const transport=access.slice(access.indexOf('private final class SoulGolfEndpointProfileMigrationTransport'));
+ assert.match(transport,/static let origin="https:\/\/golf-dev\.soulanova\.com"/);
+ assert.match(transport,/origin\+"\/device\/profile-endpoint-renewal-v1"/);
+ assert.match(transport,/"schemaVersion":"soulgolf\.gps\.endpoint-profile-renewal\.v1","action":"challenge"/);
+ assert.match(transport,/"action":"renew"[\s\S]*"signedChallenge"[\s\S]*"deviceProof"/);
+ assert.match(transport,/URLSessionConfiguration\.ephemeral/);
+ assert.match(transport,/URLCredential\(identity:identity,certificates:\[certificate,enrollmentCA\]/);
+ assert.match(transport,/SecTrustEvaluateWithError\(trust,nil\)/);
+ assert.match(transport,/completionHandler\(nil\)/,'migration transport does not follow redirects');
+});

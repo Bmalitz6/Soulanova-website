@@ -752,6 +752,101 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   if status==errSecItemNotFound{var add=query;for(k,v) in attrs{add[k]=v};guard SecItemAdd(add as CFDictionary,nil)==errSecSuccess else{throw Failure.closed}}
   else if status != errSecSuccess{throw Failure.closed}
  }
+
+ /// Migrate only the signed enrollment endpoint profile. This deliberately does
+ /// not read course rows, cache permissions, acquisition envelopes, Watch state,
+ /// or V3 authorization. It is the first step for a newly enrolled member whose
+ /// phone identity exists but who has never acquired a course.
+ func migrateEndpointProfile(member:String,token:String,completion:@escaping(Result<Void,Error>)->Void){
+  lock.lock()
+  do{
+   #if canImport(UIKit)
+   guard UIApplication.shared.applicationState == .active else{throw Failure.closed}
+   #endif
+   guard ownerFieldTestCacheEnabled,
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String == "YES",
+         Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String == member,
+         token.utf8.count <= 16_384,!token.isEmpty,!token.contains("\r"),!token.contains("\n") else{throw Failure.closed}
+   try load(member,clearPairingOnMemberChange:false)
+   guard let ca=anchor,let identity,let signedProfile=signedProfile as? [String:Any],
+         let installation=profile["installationScope"] as? String,
+         profile["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
+         let enrollmentExpiresAt=(profile["enrollmentExpiresAt"] as? NSNumber)?.int64Value,
+         enrollmentExpiresAt > Int64(Date().timeIntervalSince1970*1000),
+         let clientHash=profile["clientCertificateSHA256"] as? String,
+         let publicHash=profile["publicKeyX963SHA256"] as? String,
+         let enrollmentId=profile["enrollmentId"] as? String else{throw Failure.closed}
+   if profile["origin"] as? String == "https://golf-dev.soulanova.com",
+      profile["tlsTrust"] as? String == "system-pki-hostname-validated+signed-leaf-sha256",
+      let leaf=profile["serverCertificateSHA256"] as? String,leaf.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil{
+    lock.unlock();completion(.success(()));return
+   }
+   guard let certificate=Self.identityCertificate(identity),
+         hash(SecCertificateCopyData(certificate) as Data) == clientHash,
+         let certKey=SecCertificateCopyKey(certificate),
+         let point=SecKeyCopyExternalRepresentation(certKey,nil) as Data?,point.count==65,point.first==0x04,hash(point)==publicHash,
+         let privateKey=try? Self.privateKey(identity),
+         let attributes=SecKeyCopyAttributes(privateKey) as? [String:Any],
+         attributes[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String,
+         let certValidity=try? SoulGolfDerivedWatchPermission.certificateValidity(SecCertificateCopyData(certificate) as Data),
+         certValidity.notBefore<=Int64(Date().timeIntervalSince1970*1000),certValidity.notAfter>Int64(Date().timeIntervalSince1970*1000),
+         enrollmentExpiresAt<=certValidity.notAfter else{throw Failure.closed}
+   let profilePayload=try SoulGolfDirectCacheWatchV3.signedPayload(signedProfile,ca:ca,maximum:16_384)
+   var base=profile;for key in ["sessionAuthorization","signedProfile","signedSession"]{base.removeValue(forKey:key)}
+   guard let oldObject=try? JSONSerialization.jsonObject(with:profilePayload) as? [String:Any],
+         SoulGolfGPSV2.same(oldObject,base) else{throw Failure.closed}
+   let profileDigest=hash(profilePayload),revision=max(1,(profile["profileRevision"] as? NSNumber)?.int64Value ?? 1)
+   let transport=SoulGolfEndpointProfileMigrationTransport(identity:identity,certificate:certificate,enrollmentCA:ca,token:token)
+   lock.unlock()
+   transport.migrate(signedProfile:signedProfile,ca:ca,member:member,installation:installation,enrollmentId:enrollmentId,
+                     clientCertificateSHA256:clientHash,publicKeyX963SHA256:publicHash,priorProfileSHA256:profileDigest,
+                     priorProfileRevision:revision,privateKey:privateKey){[weak self] result in
+    guard let self else{completion(.failure(Failure.closed));return}
+    self.lock.lock();defer{self.lock.unlock()}
+    do{
+     let renewed=try result.get()
+     // The profile is an immutable identity record except for these four
+     // endpoint/revision fields. Verify its CA signature and exact delta before
+     // replacing the Keychain record.
+     let bytes=try SoulGolfDirectCacheWatchV3.signedPayload(renewed,ca:ca,maximum:16_384)
+     guard let next=try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+           let actualRevision=SoulGolfDirectCacheWatchV3.integer(next["profileRevision"]),actualRevision==revision+1,
+           let updated=SoulGolfDirectCacheWatchV3.integer(next["profileUpdatedAt"]),updated<=Int64(Date().timeIntervalSince1970*1000),
+           next["origin"] as? String == SoulGolfEndpointProfileMigrationTransport.origin,
+           next["tlsTrust"] as? String == SoulGolfEndpointProfileMigrationTransport.tlsTrust,
+           let newLeaf=next["serverCertificateSHA256"] as? String,newLeaf.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+           next["memberScope"] as? String == member,next["installationScope"] as? String == installation,
+           next["enrollmentId"] as? String == enrollmentId,next["clientCertificateSHA256"] as? String == clientHash,
+           next["publicKeyX963SHA256"] as? String == publicHash,
+           SoulGolfDirectCacheWatchV3.integer(next["enrollmentExpiresAt"]) == enrollmentExpiresAt,
+           next["caDERBase64"] as? String == profile["caDERBase64"] as? String,
+           let item=self.profileStoreData(member:member),let current=try? JSONSerialization.jsonObject(with:item) as? [String:Any],
+           let currentEnvelope=current["signedProfile"] as? [String:Any],
+           let currentPayload=try? SoulGolfDirectCacheWatchV3.signedPayload(currentEnvelope,ca:ca,maximum:16_384),
+           self.hash(currentPayload)==profileDigest else{throw Failure.closed}
+     var expected=base
+     expected["origin"]=next["origin"];expected["serverCertificateSHA256"]=newLeaf;expected["tlsTrust"]=next["tlsTrust"]
+     expected["profileRevision"]=actualRevision;expected["profileUpdatedAt"]=updated
+     guard Set(next.keys)==Set(expected.keys),SoulGolfGPSV2.same(next,expected) else{throw Failure.closed}
+     var stored=current;stored["origin"]=next["origin"];stored["serverCertificateSHA256"]=newLeaf;stored["tlsTrust"]=next["tlsTrust"]
+     stored["profileRevision"]=actualRevision;stored["profileUpdatedAt"]=updated;stored["signedProfile"]=renewed
+     // Old endpoint sessions are no longer valid after a pin/profile change.
+     stored.removeValue(forKey:"sessionAuthorization");stored.removeValue(forKey:"signedSession")
+     let data=try JSONSerialization.data(withJSONObject:stored,options:[.sortedKeys]);guard data.count<=65_536 else{throw Failure.closed}
+     let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.soulanova.golf.gps.native-review.v1",kSecAttrAccount as String:"rhkaerduobytsmezllpe"]
+     guard SecItemUpdate(q as CFDictionary,[kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly] as CFDictionary)==errSecSuccess else{throw Failure.closed}
+     self.profile=next;self.signedProfile=renewed;self.cache?.logout();self.cache=nil
+     completion(.success(()))
+    }catch{completion(.failure(error))}
+   }
+  }catch{lock.unlock();completion(.failure(error))}
+ }
+ private func profileStoreData(member:String)->Data?{
+  guard member==loadedMember else{return nil};var result:CFTypeRef?
+  let q:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:"com.soulanova.golf.gps.native-review.v1",kSecAttrAccount as String:"rhkaerduobytsmezllpe",kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+  guard SecItemCopyMatching(q as CFDictionary,&result)==errSecSuccess else{return nil};return result as? Data
+ }
  private func verifyRenewedV3Session(member:String,installation:String,roundId:String,roundRevision:Int64,courseId:String,teeId:String,
                                      ca:SecCertificate,snapshot:SoulGolfDirectCacheWatchV3.Snapshot,identity:SoulGolfDirectCacheWatchV3.Identity)throws{
   var result:CFTypeRef?
@@ -1659,5 +1754,96 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    signedPermission = permission; signedAccess = access; proofUntil = a.validUntil
    complete(.success(try frame(expectedCourse)))
   } catch { complete(.failure(error)) }
+ }
+}
+
+/// One bounded, no-store mTLS profile migration to the fixed Development host.
+/// The peer is validated by system PKI/hostname and then its DER leaf hash is
+/// required to match the enrollment-CA-signed challenge. No redirects, cookies,
+/// cache, provider routes, acquisition envelope, or course facts are used.
+private final class SoulGolfEndpointProfileMigrationTransport:NSObject,URLSessionDataDelegate,URLSessionTaskDelegate,@unchecked Sendable{
+ static let origin="https://golf-dev.soulanova.com"
+ static let tlsTrust="system-pki-hostname-validated+signed-leaf-sha256"
+ private let endpoint=URL(string:origin+"/device/profile-endpoint-renewal-v1")!
+ private let identity:SecIdentity,certificate:SecCertificate,enrollmentCA:SecCertificate,token:String,lock=NSRecursiveLock()
+ private var session:URLSession?,task:URLSessionDataTask?,body=Data(),status=0,responseAccepted=false,peerLeafSHA256:String?,completion:((Result<(Data,String),Error>)->Void)?
+ init(identity:SecIdentity,certificate:SecCertificate,enrollmentCA:SecCertificate,token:String){self.identity=identity;self.certificate=certificate;self.enrollmentCA=enrollmentCA;self.token=token;super.init()}
+ deinit{task?.cancel();session?.invalidateAndCancel()}
+ private enum Failure:Error{case unavailable}
+ func migrate(signedProfile:[String:Any],ca:SecCertificate,member:String,installation:String,enrollmentId:String,
+              clientCertificateSHA256:String,publicKeyX963SHA256:String,priorProfileSHA256:String,priorProfileRevision:Int64,
+              privateKey:SecKey,completion:@escaping(Result<[String:Any],Error>)->Void){
+  let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.httpCookieStorage=nil;config.urlCredentialStorage=nil;config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+  let session=URLSession(configuration:config,delegate:self,delegateQueue:nil);lock.lock();self.session=session;lock.unlock()
+  let challengeRequest:[String:Any]=["schemaVersion":"soulgolf.gps.endpoint-profile-renewal.v1","action":"challenge","installationScope":installation,"signedProfile":signedProfile]
+  post(challengeRequest){[weak self] result in
+   guard let self else{completion(.failure(Failure.unavailable));return}
+   do{
+    let(bytes,peerHash)=try result.get();guard let response=try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+      Set(response.keys)==Set(["schemaVersion","signedChallenge","providerRequests","paidRequestsAuthorized"]),
+      response["schemaVersion"] as? String=="soulgolf.gps.endpoint-profile-renewal.v1.challenge-response.v1",
+      response["providerRequests"] as? Int==0,response["paidRequestsAuthorized"] as? Int==0,
+      let signedChallenge=response["signedChallenge"] as? [String:Any],
+      let payloadBytes=try? SoulGolfDirectCacheWatchV3.signedPayload(signedChallenge,ca:ca,maximum:8192),
+      let p=try? SoulGolfDirectCacheWatchV3.object(payloadBytes,maximum:8192),
+      SoulGolfDirectCacheWatchV3.exact(p,SoulGolfDirectCacheWatchV3.endpointProfileMigrationChallengeKeys),
+      p["schemaVersion"] as? String=="soulgolf.gps.endpoint-profile-renewal.v1.challenge.v1",
+      p["memberScope"] as? String==member,p["installationScope"] as? String==installation,p["enrollmentId"] as? String==enrollmentId,
+      p["clientCertificateSHA256"] as? String==clientCertificateSHA256,p["publicKeyX963SHA256"] as? String==publicKeyX963SHA256,
+      p["priorProfileSHA256"] as? String==priorProfileSHA256,
+      SoulGolfDirectCacheWatchV3.integer(p["priorProfileRevision"])==priorProfileRevision,
+      p["targetOrigin"] as? String==Self.origin,p["targetServerCertificateSHA256"] as? String==peerHash,
+      p["tlsTrust"] as? String==Self.tlsTrust,
+      let challengePayload=signedChallenge["payloadBase64"] as? String,let challengeData=Data(base64Encoded:challengePayload) else{throw Failure.unavailable}
+    let proof=try SoulGolfDirectCacheWatchV3.endpointProfileMigrationProof(challenge:p,challengeBytes:challengeData,member:member,
+      installation:installation,enrollmentId:enrollmentId,clientCertificateSHA256:clientCertificateSHA256,
+      publicKeyX963SHA256:publicKeyX963SHA256,priorProfileSHA256:priorProfileSHA256,peerLeafSHA256:peerHash,
+      signingKey:privateKey,now:Int64(Date().timeIntervalSince1970*1000))
+    let renewal:[String:Any]=["schemaVersion":"soulgolf.gps.endpoint-profile-renewal.v1","action":"renew",
+      "installationScope":installation,"signedProfile":signedProfile,"signedChallenge":signedChallenge,"deviceProof":proof]
+    self.post(renewal){response in
+     do{
+      let(bytes,renewPeer)=try response.get();guard renewPeer==peerHash,
+        let result=try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+        Set(result.keys)==Set(["schemaVersion","signedProfile","providerRequests","paidRequestsAuthorized","deviceKeyReplacement","clientCertificateReplacement"]),
+        result["schemaVersion"] as? String=="soulgolf.gps.endpoint-profile-renewal.v1.response.v1",
+        result["providerRequests"] as? Int==0,result["paidRequestsAuthorized"] as? Int==0,
+        result["deviceKeyReplacement"] as? Bool==false,result["clientCertificateReplacement"] as? Bool==false,
+        let renewed=result["signedProfile"] as? [String:Any] else{throw Failure.unavailable}
+      completion(.success(renewed))
+     }catch{completion(.failure(error))}
+    }
+   }catch{completion(.failure(error))}
+  }
+ }
+ private func post(_ payload:[String:Any],completion:@escaping(Result<(Data,String),Error>)->Void){
+  guard let session,let data=try? JSONSerialization.data(withJSONObject:payload,options:[.sortedKeys,.withoutEscapingSlashes]),data.count<=32_768 else{completion(.failure(Failure.unavailable));return}
+  lock.lock();body.removeAll(keepingCapacity:false);status=0;responseAccepted=false;peerLeafSHA256=nil;self.completion=completion;lock.unlock()
+  var request=URLRequest(url:endpoint,cachePolicy:.reloadIgnoringLocalAndRemoteCacheData,timeoutInterval:15);request.httpMethod="POST";request.httpBody=data
+  request.setValue("Bearer "+token,forHTTPHeaderField:"Authorization");request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("application/json",forHTTPHeaderField:"Accept");request.setValue("private, no-store, max-age=0",forHTTPHeaderField:"Cache-Control")
+  let task=session.dataTask(with:request);lock.lock();self.task=task;lock.unlock();task.resume()
+ }
+ func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
+ func urlSession(_ session:URLSession,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
+  guard session === self.session,challenge.protectionSpace.host=="golf-dev.soulanova.com" else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+  if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodServerTrust,let trust=challenge.protectionSpace.serverTrust{
+   SecTrustSetPolicies(trust,SecPolicyCreateSSL(true,"golf-dev.soulanova.com" as CFString))
+   guard SecTrustEvaluateWithError(trust,nil),let leaf=(SecTrustCopyCertificateChain(trust) as? [SecCertificate])?.first else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+   let fingerprint=SoulGolfDirectCacheWatchV3.sha(SecCertificateCopyData(leaf) as Data);lock.lock();peerLeafSHA256=fingerprint;lock.unlock()
+   completionHandler(.useCredential,URLCredential(trust:trust));return
+  }
+  if challenge.protectionSpace.authenticationMethod==NSURLAuthenticationMethodClientCertificate{completionHandler(.useCredential,URLCredential(identity:identity,certificates:[certificate,enrollmentCA],persistence:.none));return}
+  completionHandler(.cancelAuthenticationChallenge,nil)
+ }
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
+  guard session === self.session,let http=response as? HTTPURLResponse,http.url==endpoint,http.statusCode==200,
+    let control=http.value(forHTTPHeaderField:"Cache-Control")?.lowercased(),control.contains("private"),control.contains("no-store"),control.contains("max-age=0") else{completionHandler(.cancel);return}
+  lock.lock();status=http.statusCode;responseAccepted=true;lock.unlock();completionHandler(.allow)
+ }
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};guard session === self.session,body.count+data.count<=65_536 else{dataTask.cancel();return};body.append(data)}
+ func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){
+  lock.lock();guard session === self.session,let callback=completion else{lock.unlock();return};completion=nil
+  let bytes=body,leaf=peerLeafSHA256,ok=error==nil&&responseAccepted&&status==200;body.removeAll(keepingCapacity:false);lock.unlock()
+  guard ok,let leaf else{callback(.failure(Failure.unavailable));return};callback(.success((bytes,leaf)))
  }
 }

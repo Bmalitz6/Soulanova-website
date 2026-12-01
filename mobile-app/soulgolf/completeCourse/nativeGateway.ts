@@ -10,6 +10,7 @@ import type {CourseGeometryGateway,CourseMapSession,CourseEvent} from '../member
 import {createCompleteCourseSession,type CompleteAuthority} from './session';
 import {createCourseBrowser} from './browser';
 export interface CompleteNativeBridge extends Partial<NativeDeviceCourseCacheBridge> {
+ deviceCacheMigrateEnrollmentProfile?(config:unknown):Promise<{status:string;providerRequests:0;courseDataRead:false}>;
  supportedCompleteCourseDiscoveryProviders?:readonly string[];
  completeCoursePrepare(config:unknown):Promise<{ready:boolean;reason?:string;ticket?:string;publicId?:string;courseName?:string;policySHA256?:string;requestUsed?:boolean}>;
  completeCourseReceive(config:unknown):Promise<{schemaVersion:string;deviceCacheAcquisition?:unknown;body:string;policy:CompleteAuthority['policy'];policySHA256:string;envelope:CompleteAuthority['envelope'];peerVerified:boolean;identityVerified:boolean;statusUntil:number;temporaryInactiveAllowed:boolean}>;
@@ -42,7 +43,20 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
  const verify=async()=>{if(!allowed())throw Error('Member or foreground changed.');await host.verifyMember();if(!allowed())throw Error('Member changed.');const accessToken=await host.accessToken();if(!accessToken)throw Error('Sign in to continue.');return accessToken;};
  const clear=()=>{revision++;map?.dispose();map=null;visibility=null;tickets.clear();pending=eventPending.then(()=>bridge.completeCourseClear()).then(()=>{},()=>{});};
  return {customerReceive:true,selectionIdentity,
-  async readiness(course:DiscoveryCourse){await pending;const start=revision,accessToken=await verify(),binding=directory(course);const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:binding?.sourceProvider??'OpenGolf',providerId:binding?.sourceCourseId??course.course?.id,name:course.name,city:course.city,state:binding?(reviewedCourses as Record<string,typeof reviewedCourses['2FYFPX7Z']>)[binding.publicId].identityReview.regionCode:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
+  async readiness(course:DiscoveryCourse){await pending;const start=revision,accessToken=await verify(),binding=directory(course);
+   // Profile migration precedes the first course authorization. It uses only
+   // the enrolled device profile and does not require a previous course cache
+   // or acquisition envelope. Native code is responsible for verifying the
+   // CA signature, mTLS identity, Secure Enclave proof, expiry and exact delta.
+   if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED==='true'){
+    const migrate=bridge.deviceCacheMigrateEnrollmentProfile;
+    if(!migrate)return{ready:false,reason:'Secure device connection could not be refreshed. Your account and saved rounds are unchanged.'};
+    try{const renewed=await migrate({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken});await verify();
+     if(!identity()||start!==revision||renewed?.status!=='verified'||renewed.providerRequests!==0||renewed.courseDataRead!==false)
+      return{ready:false,reason:'Secure device connection could not be refreshed. Your account and saved rounds are unchanged.'};
+    }catch{return{ready:false,reason:'Secure device connection could not be refreshed. Your account and saved rounds are unchanged.'};}
+   }
+   const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:binding?.sourceProvider??'OpenGolf',providerId:binding?.sourceCourseId??course.course?.id,name:course.name,city:course.city,state:binding?(reviewedCourses as Record<string,typeof reviewedCourses['2FYFPX7Z']>)[binding.publicId].identityReview.regionCode:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
    if(!allowed()||start!==revision)return{ready:false,reason:'Member changed.'};
    if(!result.ready||!result.ticket||!result.publicId||(binding&&binding.publicId!==result.publicId)||!Object.hasOwn(reviewedCourses,result.publicId)||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
    if(cachePermissionPreflight&&result.publicId==='2XS4FGGP'){

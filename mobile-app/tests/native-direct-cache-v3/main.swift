@@ -1,4 +1,6 @@
 import Foundation
+import Security
+import CryptoKit
 
 private func check(_ value: Bool, _ message: String) {
     if !value { fatalError("FAIL: \(message)") }
@@ -54,6 +56,44 @@ private func failure(_ source: SoulGolfDeviceCourseCache.Read, tee: String = "50
     catch SoulGolfDirectCacheWatchV3.Failure.selectionDetail(let value) { return value }
     catch { return nil }
 }
+
+// The actual production proof builder is exercised here independently of cache
+// or Watch state. A software key is used only as a synthetic signature fixture;
+// the phone caller separately enforces its enrolled Secure Enclave identity.
+do {
+    let attrs:[String:Any]=[kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256]
+    var error:Unmanaged<CFError>?
+    guard let privateKey=SecKeyCreateRandomKey(attrs as CFDictionary,&error),let publicKey=SecKeyCopyPublicKey(privateKey),
+          let point=SecKeyCopyExternalRepresentation(publicKey,nil) as Data? else{fatalError("synthetic migration signing key creation failed")}
+    let digest:(Data)->String={SHA256.hash(data:$0).map{String(format:"%02x",$0)}.joined()}
+    let nonce=Data(repeating:0x5a,count:32),member="12345678-1234-1234-1234-123456789abc",installation="GPS-TEST-IDENTITY",
+        enrollment="DEV-EXISTING-ENROLLMENT",cert=String(repeating:"a",count:64),prior=String(repeating:"b",count:64),leaf=String(repeating:"c",count:64)
+    let challenge:[String:Any]=["schemaVersion":"soulgolf.gps.endpoint-profile-renewal.v1.challenge.v1","challengeId":String(repeating:"d",count:48),
+        "nonceBase64":nonce.base64EncodedString(),"memberScope":member,"installationScope":installation,"enrollmentId":enrollment,
+        "clientCertificateSHA256":cert,"publicKeyX963SHA256":digest(point),"priorProfileSHA256":prior,"priorProfileRevision":1,
+        "targetOrigin":"https://golf-dev.soulanova.com","targetServerCertificateSHA256":leaf,
+        "tlsTrust":"system-pki-hostname-validated+signed-leaf-sha256","issuedAt":1_000,"expiresAt":61_000]
+    let challengeBytes=try JSONSerialization.data(withJSONObject:challenge,options:[.sortedKeys,.withoutEscapingSlashes])
+    let proof=try SoulGolfDirectCacheWatchV3.endpointProfileMigrationProof(challenge:challenge,challengeBytes:challengeBytes,member:member,
+        installation:installation,enrollmentId:enrollment,clientCertificateSHA256:cert,publicKeyX963SHA256:digest(point),
+        priorProfileSHA256:prior,peerLeafSHA256:leaf,signingKey:privateKey,now:2_000)
+    check(SoulGolfDirectCacheWatchV3.exact(proof,SoulGolfDirectCacheWatchV3.endpointProfileMigrationProofKeys),"profile-only proof has exact Session 5 V1 fields")
+    check(proof["challengePayloadSHA256"] as? String==digest(challengeBytes),"proof binds exact CA-signed challenge payload bytes")
+    check(proof["nonceSHA256"] as? String==digest(nonce),"proof binds exact challenge nonce")
+    let signature=Data(base64Encoded:proof["signatureDerBase64"] as! String)!
+    var unsigned=proof;unsigned.removeValue(forKey:"signatureDerBase64")
+    let canonical=try JSONSerialization.data(withJSONObject:unsigned,options:[.sortedKeys,.withoutEscapingSlashes])
+    check(SecKeyVerifySignature(publicKey,.ecdsaSignatureMessageX962SHA256,canonical as CFData,signature as CFData,nil),"proof signature validates with existing identity public key")
+    do{_ = try SoulGolfDirectCacheWatchV3.endpointProfileMigrationProof(challenge:challenge,challengeBytes:challengeBytes,member:member,
+        installation:installation,enrollmentId:enrollment,clientCertificateSHA256:cert,publicKeyX963SHA256:digest(point),
+        priorProfileSHA256:prior,peerLeafSHA256:String(repeating:"e",count:64),signingKey:privateKey,now:2_000);fatalError("wrong TLS peer leaf was accepted")}
+    catch SoulGolfDirectCacheWatchV3.Failure.identity{}
+    do{_ = try SoulGolfDirectCacheWatchV3.endpointProfileMigrationProof(challenge:challenge,challengeBytes:challengeBytes,member:member,
+        installation:installation,enrollmentId:enrollment,clientCertificateSHA256:cert,publicKeyX963SHA256:digest(point),
+        priorProfileSHA256:prior,peerLeafSHA256:leaf,signingKey:privateKey,now:61_000);fatalError("expired profile challenge was accepted")}
+    catch SoulGolfDirectCacheWatchV3.Failure.identity{}
+    print("PASS independent endpoint profile proof: signed, exact bindings, wrong peer and expiry rejected")
+} catch { fatalError("endpoint profile proof fixture failed: \(error)") }
 
 let ids = Array(1_001...1_018)
 let sixCards = [makeCard(501, numbers: 1...9, ids: ids, offset: 0), makeCard(502, numbers: 1...9, ids: ids, offset: 5),

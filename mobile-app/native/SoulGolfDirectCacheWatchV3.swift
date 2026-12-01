@@ -63,6 +63,8 @@ enum SoulGolfDirectCacheWatchV3 {
     static let safeInteger: Int64 = 9_007_199_254_740_991
     static let renewalChallengeKeys = Set("schemaVersion challengeId nonceBase64 memberScope installationScope clientCertificateSHA256 publicKeyX963SHA256 watchInstallationScope pairGeneration pairRevision roundId roundRevision coursePublicId courseId teeId providerId sourcePermissionSHA256 sourceAcquisitionSHA256 sourceAccessSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil sourceAccessSchemaVersion sourceAccessSignerKeyId entitlementRevision providerUpdateRevision profileRevision issuedAt expiresAt".split(separator: " ").map(String.init))
     static let renewalProofKeys = Set("schemaVersion canonicalization purpose challengeId challengePayloadSHA256 challengeNonceSHA256 memberScope installationScope clientCertificateSHA256 publicKeyX963SHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceAccessSHA256 sourceNormalizedSHA256 providerId coursePublicId sourceFetchedAt sourceExpiresAt profileRevision issuedAt expiresAt".split(separator: " ").map(String.init))
+    static let endpointProfileMigrationChallengeKeys = Set("schemaVersion challengeId nonceBase64 memberScope installationScope enrollmentId clientCertificateSHA256 publicKeyX963SHA256 priorProfileSHA256 priorProfileRevision targetOrigin targetServerCertificateSHA256 tlsTrust issuedAt expiresAt".split(separator:" ").map(String.init))
+    static let endpointProfileMigrationProofKeys = Set("schemaVersion canonicalization purpose challengeId challengePayloadSHA256 nonceSHA256 memberScope installationScope enrollmentId clientCertificateSHA256 publicKeyX963SHA256 priorProfileSHA256 targetOrigin targetServerCertificateSHA256 tlsTrust issuedAt expiresAt signatureDerBase64".split(separator:" ").map(String.init))
 
     static let challengeKeys = Set("schemaVersion challengeId nonceBase64 memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil providerId sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt".split(separator: " ").map(String.init))
     static let proofKeys = Set("schemaVersion canonicalization purpose challengeId challengeNonceSHA256 challengePayloadSHA256 memberScope phoneInstallationScope phoneCertificateSHA256 watchInstallationScope pairingBindingSHA256 pairGeneration pairRevision roundId roundRevision sequence courseId teeId holeCount holesSnapshotSHA256 sourcePermissionSHA256 sourceAcquisitionSHA256 sourceNormalizedSHA256 sourceFetchedAt sourceExpiresAt sourceAccessValidUntil sourceAccessSchemaVersion sourceAccessSHA256 sourceAccessSignerKeyId providerId entitlementRevision providerUpdateRevision pairValidUntil roundValidUntil entitlementAccessUntil issuedAt expiresAt watchPersistence serverCourseDataPersistence providerRequests paidRequestsAuthorized".split(separator: " ").map(String.init))
@@ -151,6 +153,41 @@ enum SoulGolfDirectCacheWatchV3 {
         guard exact(value,renewalProofKeys),let bytes=try? sortedJSON(value),bytes.count<=8_192,
               let signature=SecKeyCreateSignature(signingKey,.ecdsaSignatureMessageX962SHA256,bytes as CFData,nil) as Data? else{throw Failure.signature}
         return ["algorithm":"ECDSA-SHA256","payloadBase64":bytes.base64EncodedString(),"signatureBase64":signature.base64EncodedString()]
+    }
+    /// Builds Session 5's cache-independent existing-enrollment profile proof.
+    /// This proof is bound to the already verified CA-signed challenge and the
+    /// actual system-PKI TLS peer leaf; it contains no cache/acquisition fields.
+    static func endpointProfileMigrationProof(challenge:[String:Any],challengeBytes:Data,member:String,installation:String,
+        enrollmentId:String,clientCertificateSHA256:String,publicKeyX963SHA256:String,priorProfileSHA256:String,
+        peerLeafSHA256:String,signingKey:SecKey,now:Int64)throws->[String:Any]{
+        guard exact(challenge,endpointProfileMigrationChallengeKeys),
+              challenge["schemaVersion"] as? String=="soulgolf.gps.endpoint-profile-renewal.v1.challenge.v1",
+              challenge["memberScope"] as? String==member,challenge["installationScope"] as? String==installation,
+              challenge["enrollmentId"] as? String==enrollmentId,
+              challenge["clientCertificateSHA256"] as? String==clientCertificateSHA256,
+              challenge["publicKeyX963SHA256"] as? String==publicKeyX963SHA256,
+              challenge["priorProfileSHA256"] as? String==priorProfileSHA256,
+              challenge["targetOrigin"] as? String=="https://golf-dev.soulanova.com",
+              challenge["targetServerCertificateSHA256"] as? String==peerLeafSHA256,
+              challenge["tlsTrust"] as? String=="system-pki-hostname-validated+signed-leaf-sha256",
+              let challengeId=challenge["challengeId"] as? String,challengeId.range(of:"^[a-f0-9]{48}$",options:.regularExpression) != nil,
+              let nonceText=challenge["nonceBase64"] as? String,let nonce=Data(base64Encoded:nonceText),nonce.count==32,nonce.base64EncodedString()==nonceText,
+              let issued=integer(challenge["issuedAt"]),let expires=integer(challenge["expiresAt"]),expires-issued==60_000,
+              issued<=now,now<expires else{throw Failure.identity}
+        let unsigned:[String:Any]=["schemaVersion":"soulgolf.gps.endpoint-profile-renewal.v1.proof.v1",
+          "canonicalization":"sorted-keys-utf8-v1","purpose":"soulgolf.gps.endpoint-profile-renewal.v1",
+          "challengeId":challengeId,"challengePayloadSHA256":sha(challengeBytes),"nonceSHA256":sha(nonce),
+          "memberScope":member,"installationScope":installation,"enrollmentId":enrollmentId,
+          "clientCertificateSHA256":clientCertificateSHA256,"publicKeyX963SHA256":publicKeyX963SHA256,
+          "priorProfileSHA256":priorProfileSHA256,"targetOrigin":"https://golf-dev.soulanova.com",
+          "targetServerCertificateSHA256":peerLeafSHA256,"tlsTrust":"system-pki-hostname-validated+signed-leaf-sha256",
+          "issuedAt":issued,"expiresAt":expires]
+        guard exact(unsigned,endpointProfileMigrationProofKeys.subtracting(["signatureDerBase64"])),
+              let canonical=try? canonicalJSON(unsigned),canonical.count<=8192,
+              let signature=SecKeyCreateSignature(signingKey,.ecdsaSignatureMessageX962SHA256,canonical as CFData,nil) as Data? else{throw Failure.signature}
+        var proof=unsigned;proof["signatureDerBase64"]=signature.base64EncodedString()
+        guard exact(proof,endpointProfileMigrationProofKeys) else{throw Failure.encoding}
+        return proof
     }
     static func sortedJSON(_ value: [String: Any]) throws -> Data {
         try canonicalJSON(value)
