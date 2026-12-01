@@ -664,7 +664,7 @@ async function main() {
           providerDeliverySetup: 'disabled (synthetic owner setup only; member acquisition is enabled)',
           syntheticSetup: 'disabled',
           courseCacheReplacement: 'enabled for signed owner-field Development; signed permission and atomic server readback required',
-          mealRecognitionDevelopment: 'available; no client feature gate; authenticated Development service v9 controls entitlement, allowance and budget',
+          mealRecognitionDevelopment: 'available; no client feature gate; authenticated Development service v11 controls entitlement, allowance and budget',
           mealRecognitionProduction: 'unchanged; service-side configuration controls availability',
           licensedWatchScorecardV2: 'disabled',
           directCacheWatchV3: directCacheWatchV3Enabled ? 'enabled for owner-field Development build; signed V3 authorization and service routes remain required' : 'disabled',
