@@ -230,8 +230,9 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         var keyResult: CFTypeRef?
         let keyStatus = SecItemCopyMatching(keyQuery as CFDictionary, &keyResult)
         if keyStatus == errSecSuccess {
-            guard let ref = keyResult, CFGetTypeID(ref) == SecKeyGetTypeID(), let privateKey = ref as? SecKey,
-                  let attrs = SecKeyCopyAttributes(privateKey) as? [String: Any],
+            guard let ref = keyResult, CFGetTypeID(ref) == SecKeyGetTypeID() else { throw Failure.unavailable }
+            let privateKey = unsafeBitCast(ref, to: SecKey.self)
+            guard let attrs = SecKeyCopyAttributes(privateKey) as? [String: Any],
                   attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String,
                   let publicKey = SecKeyCopyPublicKey(privateKey),
                   let point = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
@@ -262,7 +263,13 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         let certificateStatus = SecItemCopyMatching(certificateQuery as CFDictionary, &certificateResult)
         var matchingCertificates: [SecCertificate] = []
         if certificateStatus == errSecSuccess {
-            let values = certificateResult as? [SecCertificate] ?? ((certificateResult as? SecCertificate).map { [$0] } ?? [])
+            guard let refs = certificateResult, CFGetTypeID(refs) == CFArrayGetTypeID() else { throw Failure.unavailable }
+            let array = refs as! NSArray
+            let values: [SecCertificate] = array.compactMap { value in
+                let certificateRef = value as CFTypeRef
+                guard CFGetTypeID(certificateRef) == SecCertificateGetTypeID() else { return nil }
+                return unsafeBitCast(certificateRef, to: SecCertificate.self)
+            }
             matchingCertificates = values.filter { hash(SecCertificateCopyData($0) as Data) == certificateSHA256 }
         } else if certificateStatus != errSecItemNotFound { throw Failure.unavailable }
         guard matchingCertificates.count <= 1 else { throw Failure.unavailable }
