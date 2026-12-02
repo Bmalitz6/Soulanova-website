@@ -2,6 +2,7 @@ import {AppState, NativeModules, Platform} from 'react-native';
 import {ownerFieldTestEnabled} from './ownerFieldTest';
 
 export const WATCH_PAIRING_CHALLENGE_V1 = 'soulgolf.watch-pair-enrollment.challenge.v1' as const;
+export const WATCH_PAIRING_REPLACEMENT_CHALLENGE_V1 = 'soulgolf.watch-pair-replacement.challenge.v1' as const;
 export const WATCH_PAIRING_ATTESTATION_V1 = 'soulgolf.watch-pair-enrollment-attestation.v1' as const;
 export type SignedWatchPairingChallenge = Readonly<{algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}>;
 export type SignedWatchPairingAttestation = Readonly<{algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}>;
@@ -21,7 +22,7 @@ type NativeBridge={
 };
 type NativeAttestationResult=Readonly<{status:'signed';algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}|{status:'diagnostic';stage:string;code:string}>;
 export type WatchPairingAuthClient={auth:{getSession:()=>Promise<{data:{session:{access_token:string;user:{id:string;is_anonymous?:boolean}}|null};error?:unknown}>;getUser:()=>Promise<{data:{user:{id:string;is_anonymous?:boolean}|null};error?:unknown}>}};
-export type WatchPairingRunResult=Readonly<{ok:boolean;status:'enrolled'|'already-enrolled'|'account-changed'|'unavailable'|'rejected';generation?:number;expiresAt?:string;reason?:string;stage?:string;readiness?:PairingReadiness;proofState?:string;proofMessageOutcome?:string}>;
+export type WatchPairingRunResult=Readonly<{ok:boolean;status:'enrolled'|'rebound'|'already-enrolled'|'account-changed'|'unavailable'|'rejected';generation?:number;expiresAt?:string;reason?:string;stage?:string;readiness?:PairingReadiness;proofState?:string;proofMessageOutcome?:string}>;
 type PairRecord=Record<string,unknown>;
 type FetchLike=(input:string|URL,init?:RequestInit)=>Promise<Response>;
 const DEVELOPMENT_FUNCTIONS_ORIGIN='https://rhkaerduobytsmezllpe.supabase.co/functions/v1';
@@ -64,6 +65,33 @@ export function inspectPairingChallenge(envelope:SignedWatchPairingChallenge,con
    (p.issuedAt as number)>now||(p.expiresAt as number)<=now||(p.expiresAt as number)-(p.issuedAt as number)>60_000||
    p.memberScope!==context.memberId||p.watchInstallationScope!==context.recipient.watchInstallationScope||
    p.watchPublicKeyX963SHA256!==context.recipient.watchPublicKeyX963SHA256||p.pairingBindingSHA256!==context.recipient.pairingBindingSHA256)return null;
+ return p;
+}
+
+export type PairingReplacementSource=Readonly<{phoneInstallationScope:string;generation:number;revision:number;pairingBindingSHA256:string}>;
+export function isPairingReplacementSource(value:unknown,memberId:string,recipient:PairingRecipient,now=Date.now()):value is PairRecord{
+ return record(value)&&value.memberId===memberId&&value.source==='server_verified_pair_record'&&value.revoked===false&&
+  id(value.phoneInstallationScope)&&value.phoneInstallationScope!==''&&sha(value.phoneCertificateSHA256)&&
+  value.watchInstallationScope===recipient.watchInstallationScope&&value.watchPublicKeyX963SHA256===recipient.watchPublicKeyX963SHA256&&
+  sha(value.pairingBindingSHA256)&&typeof value.receiverNativeIntegrationCommit==='string'&&/^[a-f0-9]{40}$/.test(value.receiverNativeIntegrationCommit)&&Number.isSafeInteger(value.generation)&&Number(value.generation)>0&&
+  Number.isSafeInteger(value.revision)&&Number(value.revision)>0&&typeof value.expiresAt==='string'&&Number.isFinite(Date.parse(value.expiresAt))&&Date.parse(value.expiresAt)>now;
+}
+
+export function inspectPairingReplacementChallenge(envelope:SignedWatchPairingChallenge,context:{memberId:string;recipient:PairingRecipient;phoneInstallationScope:string;phoneCertificateSHA256:string;replacementOf?:PairingReplacementSource;now?:number}):Record<string,unknown>|null{
+ const p=decode(envelope);const now=context.now??Date.now();const replacement=context.replacementOf?{phoneInstallationScope:context.replacementOf.phoneInstallationScope,
+  generation:context.replacementOf.generation,revision:context.replacementOf.revision,pairingBindingSHA256:context.replacementOf.pairingBindingSHA256}:undefined;
+ const keys=['schemaVersion','challengeId','nonceBase64','memberScope','phoneInstallationScope','phoneCertificateSHA256','watchInstallationScope','watchPublicKeyX963SHA256','pairingBindingSHA256','watchProofSHA256','receiverNativeIntegrationCommit','replacementOf','issuedAt','expiresAt'];
+ let nonceBytes=0;try{if(p&&base64(p.nonceBase64,128))nonceBytes=atob(p.nonceBase64 as string).length;}catch{}
+ if(!p||!exact(p,keys)||p.schemaVersion!==WATCH_PAIRING_REPLACEMENT_CHALLENGE_V1||!id(p.challengeId)||!base64(p.nonceBase64,128)||nonceBytes!==32||
+  p.memberScope!==context.memberId||p.phoneInstallationScope!==context.phoneInstallationScope||p.phoneCertificateSHA256!==context.phoneCertificateSHA256||
+  p.watchInstallationScope!==context.recipient.watchInstallationScope||p.watchPublicKeyX963SHA256!==context.recipient.watchPublicKeyX963SHA256||
+  p.pairingBindingSHA256!==context.recipient.pairingBindingSHA256||p.watchProofSHA256!==context.recipient.watchProofSHA256||
+  p.receiverNativeIntegrationCommit!==context.recipient.receiverNativeIntegrationCommit||!record(p.replacementOf)||!exact(p.replacementOf,['phoneInstallationScope','generation','revision','pairingBindingSHA256'])||
+  !id(p.replacementOf.phoneInstallationScope)||p.replacementOf.phoneInstallationScope===context.phoneInstallationScope||
+  !Number.isSafeInteger(p.replacementOf.generation)||Number(p.replacementOf.generation)<1||!Number.isSafeInteger(p.replacementOf.revision)||Number(p.replacementOf.revision)<1||
+  !sha(p.replacementOf.pairingBindingSHA256)||(context.replacementOf&&JSON.stringify(p.replacementOf)!==JSON.stringify(replacement))||
+  !Number.isSafeInteger(p.issuedAt)||!Number.isSafeInteger(p.expiresAt)||
+  (p.issuedAt as number)>now||(p.expiresAt as number)<=now||(p.expiresAt as number)-(p.issuedAt as number)>60_000)return null;
  return p;
 }
 
@@ -125,12 +153,16 @@ export async function waitForWatchProof(timeoutMs=4000,intervalMs=200):Promise<P
  * one-use server challenge before emitting the attestation. This function does
  * not call the issuer or activate licensed delivery.
  */
-export async function createWatchPairEnrollment(input:{memberId:string;signedChallenge:SignedWatchPairingChallenge;isCurrent:()=>boolean}):Promise<{ok:true;challenge:SignedWatchPairingChallenge;phoneAttestation:SignedWatchPairingAttestation;recipient:PairingRecipient}|{ok:false;stage:string;code:string}>{
+export async function createWatchPairEnrollment(input:{memberId:string;signedChallenge:SignedWatchPairingChallenge;isCurrent:()=>boolean;identity?:{phoneInstallationScope:string;phoneCertificateSHA256:string};replacementOf?:PairingReplacementSource}):Promise<{ok:true;challenge:SignedWatchPairingChallenge;phoneAttestation:SignedWatchPairingAttestation;recipient:PairingRecipient}|{ok:false;stage:string;code:string}>{
  const fail=(stage:string,code:string)=>({ok:false as const,stage,code});
  if(!ownerFieldTestEnabled||Platform.OS!=='ios')return fail('owner-field-gate','native-attestation-context-unavailable');
  if(AppState.currentState!=='active'||!id(input.memberId)||!input.isCurrent())return fail('native-context','native-attestation-context-unavailable');
  const recipient=await readVerifiedPairingRecipient();if(!recipient||!input.isCurrent())return fail('watch-proof','challenge-payload-nonce-identity-or-expiry-mismatch');
- const challenge=inspectPairingChallenge(input.signedChallenge,{memberId:input.memberId,recipient});if(!challenge)return fail('challenge-validation','challenge-payload-nonce-identity-or-expiry-mismatch');
+ const payload=decode(input.signedChallenge);
+ const challenge=payload?.schemaVersion===WATCH_PAIRING_REPLACEMENT_CHALLENGE_V1&&input.identity&&input.replacementOf
+  ?inspectPairingReplacementChallenge(input.signedChallenge,{memberId:input.memberId,recipient,...input.identity,replacementOf:input.replacementOf})
+  :inspectPairingChallenge(input.signedChallenge,{memberId:input.memberId,recipient});
+ if(!challenge)return fail('challenge-validation','challenge-payload-nonce-identity-or-expiry-mismatch');
  const signer=transient();if(typeof signer?.deviceCacheCreateWatchPairingAttestation!=='function')return fail('native-context','native-attestation-context-unavailable');
  try{
   const nativeResult=await signer.deviceCacheCreateWatchPairingAttestation({developmentProjectRef:'rhkaerduobytsmezllpe',memberId:input.memberId,signedChallenge:input.signedChallenge});
@@ -164,6 +196,23 @@ export function isServerVerifiedPairRecord(value:unknown,identity:{memberScope:s
    (lookupRecord?(value.source!=='server_verified_pair_record'||value.revoked!==false):(value.revokedAt!==null))||
    !Number.isSafeInteger(value.generation)||Number(value.generation)<1||
    !Number.isSafeInteger(value.revision)||Number(value.revision)<1||typeof value.expiresAt!=='string'||!Number.isFinite(Date.parse(value.expiresAt))||Date.parse(value.expiresAt)<=now)return false;
+ return true;
+}
+
+function isCommittedReplacement(value:unknown,identity:{memberScope:string;phoneInstallationScope:string;phoneCertificateSHA256:string},recipient:PairingRecipient,source:PairingReplacementSource,now:number):value is PairRecord{
+ if(!record(value)||!exact(value,['schemaVersion','result','memberId','phoneInstallationScope','generation','watchInstallationScope','phoneCertificateSHA256',
+  'watchPublicKeyX963SHA256','pairingBindingSHA256','receiverNativeIntegrationCommit','pairedAt','expiresAt','revision','replacedPair'])||
+  value.schemaVersion!=='soulgolf.watch-pair-replacement-result.v1'||value.result!=='committed'||value.memberId!==identity.memberScope||
+  value.phoneInstallationScope!==identity.phoneInstallationScope||value.watchInstallationScope!==recipient.watchInstallationScope||
+  value.phoneCertificateSHA256!==identity.phoneCertificateSHA256||value.watchPublicKeyX963SHA256!==recipient.watchPublicKeyX963SHA256||
+  value.pairingBindingSHA256!==recipient.pairingBindingSHA256||value.receiverNativeIntegrationCommit!==recipient.receiverNativeIntegrationCommit||
+  !Number.isSafeInteger(value.generation)||Number(value.generation)<1||!Number.isSafeInteger(value.revision)||Number(value.revision)<1||
+  typeof value.pairedAt!=='string'||!Number.isFinite(Date.parse(value.pairedAt))||Date.parse(value.pairedAt)>now||
+  typeof value.expiresAt!=='string'||!Number.isFinite(Date.parse(value.expiresAt))||Date.parse(value.expiresAt)<=now||!record(value.replacedPair)||
+  !exact(value.replacedPair,['phoneInstallationScope','generation','priorRevision','revokedRevision','pairingBindingSHA256'])||
+  value.replacedPair.phoneInstallationScope!==source.phoneInstallationScope||value.replacedPair.generation!==source.generation||
+  value.replacedPair.priorRevision!==source.revision||value.replacedPair.revokedRevision!==source.revision+1||
+  value.replacedPair.pairingBindingSHA256!==source.pairingBindingSHA256)return false;
  return true;
 }
 
@@ -217,23 +266,51 @@ export async function enrollDevelopmentPairedWatch(input:{client:WatchPairingAut
   const lookup=await request('GET');
   if(!lookup.response.ok||!record(lookup.payload)||lookup.payload.schemaVersion!==1||!Array.isArray(lookup.payload.activePairings))return{ok:false,status:lookup.response.status===401||lookup.response.status===403?'rejected':'unavailable',stage,reason:`server-lookup-http-${lookup.response.status}-or-invalid-response`};
   if((lookup.payload.activePairings as unknown[]).some(row=>!record(row)||row.memberId!==memberId))return{ok:false,status:'rejected'};
-  const active=(lookup.payload.activePairings as unknown[]).filter(row=>isServerVerifiedPairRecord(row,identity,recipient,now()));
-  if(active.length>0){const pair=active[0];return{ok:true,status:'already-enrolled',generation:Number(pair.generation),expiresAt:String(pair.expiresAt)};}
+  const rows=lookup.payload.activePairings as unknown[];
+  const active=rows.filter(row=>isServerVerifiedPairRecord(row,identity,recipient,now()));
+  if(active.length>1)return{ok:false,status:'rejected',stage:'server-active-pair-lookup',reason:'multiple-active-pairings-for-current-device'};
+  if(active.length===1){const pair=active[0];return{ok:true,status:'already-enrolled',generation:Number(pair.generation),expiresAt:String(pair.expiresAt)};}
+  const sourcePairs=rows.filter(row=>isPairingReplacementSource(row,memberId,recipient,now()));
+  if(sourcePairs.length>1)return{ok:false,status:'rejected',stage:'server-active-pair-lookup',reason:'multiple-active-pairings-for-watch'};
+  const unexpectedSameWatch=rows.some(row=>record(row)&&row.watchInstallationScope===recipient.watchInstallationScope&&!isPairingReplacementSource(row,memberId,recipient,now()));
+  if(unexpectedSameWatch)return{ok:false,status:'rejected',stage:'server-active-pair-lookup',reason:'active-watch-pair-does-not-match-current-watch-proof'};
+  const source=sourcePairs[0];
+  let replacementOf:PairingReplacementSource|undefined=source?{
+   phoneInstallationScope:String(source.phoneInstallationScope),generation:Number(source.generation),revision:Number(source.revision),pairingBindingSHA256:String(source.pairingBindingSHA256),
+  }:undefined;
   stage='server-signed-challenge';
-  const challengeResponse=await request('POST',{action:'challenge',phoneInstallationScope:identity.phoneInstallationScope,watchProof:recipient.watchProof});
-  if(!challengeResponse.response.ok||!record(challengeResponse.payload)||challengeResponse.payload.schemaVersion!==WATCH_PAIRING_CHALLENGE_V1||
+  let replacement=true;
+  let challengeResponse=await request('POST',{action:'replace-challenge',phoneInstallationScope:identity.phoneInstallationScope,watchProof:recipient.watchProof});
+  // A first-time pair has no active source row. Only the issuer's precise
+  // source-missing rejection permits falling back to the ordinary create-only
+  // challenge; all other replacement failures remain fail-closed.
+  if(!source&&challengeResponse.response.status===403&&record(challengeResponse.payload)&&challengeResponse.payload.error==='WATCH_PAIR_REPLACEMENT_SOURCE_PAIR_INVALID'){
+   replacement=false;
+   challengeResponse=await request('POST',{action:'challenge',phoneInstallationScope:identity.phoneInstallationScope,watchProof:recipient.watchProof});
+  }
+  const expectedChallengeSchema=replacement?'soulgolf.watch-pair-replacement-challenge-response.v1':WATCH_PAIRING_CHALLENGE_V1;
+  if(!challengeResponse.response.ok||!record(challengeResponse.payload)||challengeResponse.payload.schemaVersion!==expectedChallengeSchema||
     !record(challengeResponse.payload.challenge)||typeof challengeResponse.payload.expiresAt!=='number')return{ok:false,status:challengeResponse.response.status===401||challengeResponse.response.status===403?'rejected':'unavailable',stage,reason:`server-challenge-http-${challengeResponse.response.status}-or-invalid-response`};
   const challengeEnvelope=challengeResponse.payload.challenge as unknown as SignedWatchPairingChallenge;
-  const challengePayload=decode(challengeEnvelope);
-  if(!challengePayload||challengePayload.expiresAt!==challengeResponse.payload.expiresAt||challengePayload.phoneInstallationScope!==identity.phoneInstallationScope)return{ok:false,status:'rejected'};
+  const challengePayload=replacement
+   ?inspectPairingReplacementChallenge(challengeEnvelope,{memberId,recipient,phoneInstallationScope:identity.phoneInstallationScope,phoneCertificateSHA256:identity.phoneCertificateSHA256,replacementOf,now:now()})
+   :inspectPairingChallenge(challengeEnvelope,{memberId,recipient,now:now()});
+  if(!challengePayload||challengePayload.expiresAt!==challengeResponse.payload.expiresAt||challengePayload.phoneInstallationScope!==identity.phoneInstallationScope||
+    challengePayload.phoneCertificateSHA256!==identity.phoneCertificateSHA256)return{ok:false,status:'rejected'};
+  if(replacement){
+   const claimed=challengePayload.replacementOf as Record<string,unknown>;
+   replacementOf={phoneInstallationScope:String(claimed.phoneInstallationScope),generation:Number(claimed.generation),revision:Number(claimed.revision),pairingBindingSHA256:String(claimed.pairingBindingSHA256)};
+  }
   stage='phone-signed-attestation';
-  const attested=await createWatchPairEnrollment({memberId,signedChallenge:challengeEnvelope,isCurrent:stillCurrent});
+  const attested=await createWatchPairEnrollment({memberId,signedChallenge:challengeEnvelope,isCurrent:stillCurrent,identity,replacementOf});
   if(!attested.ok)return{ok:false,status:'unavailable',stage:attested.stage,reason:attested.code};
   if(!stillCurrent()||attested.recipient.watchInstallationScope!==recipient.watchInstallationScope||attested.recipient.pairingBindingSHA256!==recipient.pairingBindingSHA256)return{ok:false,status:'account-changed'};
-  stage='server-enrollment';
-  const enrollment=await request('POST',{action:'enroll',phoneInstallationScope:identity.phoneInstallationScope,challenge:attested.challenge,phoneAttestation:attested.phoneAttestation});
-  if(!enrollment.response.ok||!record(enrollment.payload)||enrollment.payload.schemaVersion!=='soulgolf.watch-pair-enrollment-response.v1'||
-    !isServerVerifiedPairRecord(enrollment.payload.pairing,identity,recipient,now(),false))return{ok:false,status:enrollment.response.status===401||enrollment.response.status===403||enrollment.response.status===409?'rejected':'unavailable',stage,reason:`server-enrollment-http-${enrollment.response.status}-or-invalid-response`};
+  stage=replacement?'server-pair-replacement':'server-enrollment';
+  const enrollment=await request('POST',{action:replacement?'replace':'enroll',phoneInstallationScope:identity.phoneInstallationScope,challenge:attested.challenge,phoneAttestation:attested.phoneAttestation});
+  if(!enrollment.response.ok||!record(enrollment.payload)||
+    (replacement?enrollment.payload.schemaVersion!=='soulgolf.watch-pair-replacement-response.v1':enrollment.payload.schemaVersion!=='soulgolf.watch-pair-enrollment-response.v1')||
+    (replacement?(!replacementOf||!isCommittedReplacement(enrollment.payload.pairing,identity,recipient,replacementOf,now())):!isServerVerifiedPairRecord(enrollment.payload.pairing,identity,recipient,now(),false)))
+    return{ok:false,status:enrollment.response.status===401||enrollment.response.status===403||enrollment.response.status===409?'rejected':'unavailable',stage,reason:`server-enrollment-http-${enrollment.response.status}-or-invalid-response`};
   const created=enrollment.payload.pairing as PairRecord;
   stage='server-active-pair-readback';
   const verify=await request('GET');
@@ -241,6 +318,11 @@ export async function enrollDevelopmentPairedWatch(input:{client:WatchPairingAut
   const confirmed=(verify.payload.activePairings as unknown[]).find(row=>isServerVerifiedPairRecord(row,identity,recipient,now())&&
     (row as PairRecord).generation===created.generation&&(row as PairRecord).revision===created.revision) as PairRecord|undefined;
   if(!confirmed)return{ok:false,status:'rejected',stage,reason:'server-active-pair-record-mismatch'};
+  if(replacement){
+   if((verify.payload.activePairings as unknown[]).some(row=>record(row)&&row.watchInstallationScope===recipient.watchInstallationScope&&row.phoneInstallationScope!==identity.phoneInstallationScope))
+    return{ok:false,status:'rejected',stage,reason:'old-watch-pair-still-active-after-replacement'};
+   return{ok:true,status:'rebound',generation:Number(confirmed.generation),expiresAt:String(confirmed.expiresAt)};
+  }
   return{ok:true,status:'enrolled',generation:Number(confirmed.generation),expiresAt:String(confirmed.expiresAt)};
  }catch(error){return{ok:false,status:error instanceof Error&&error.message==='ACCOUNT_CHANGED'?'account-changed':'unavailable',stage,reason:error instanceof Error&&error.message==='ACCOUNT_CHANGED'?'account-changed-during-request':`${stage}-request-failed`};}
 }

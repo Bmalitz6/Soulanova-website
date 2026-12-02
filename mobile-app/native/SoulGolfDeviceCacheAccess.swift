@@ -10,6 +10,15 @@ struct SoulGolfProfileMigrationFailure: Error {
  let errorDomain: String
  let errorCode: Int
  let httpStatus: Int?
+ let serverCode: String?
+
+ init(operation: String, errorDomain: String, errorCode: Int, httpStatus: Int?, serverCode: String? = nil) {
+  self.operation = operation
+  self.errorDomain = errorDomain
+  self.errorCode = errorCode
+  self.httpStatus = httpStatus
+  self.serverCode = serverCode
+ }
 
  static func wrapping(_ error: Error, operation: String, httpStatus: Int? = nil) -> SoulGolfProfileMigrationFailure {
   if let failure = error as? SoulGolfProfileMigrationFailure { return failure }
@@ -20,6 +29,7 @@ struct SoulGolfProfileMigrationFailure: Error {
  var bridgeUserInfo: [String: Any] {
   var value: [String: Any] = ["soulGolfOperation": operation, "soulGolfErrorDomain": errorDomain, "soulGolfErrorCode": errorCode]
   if let httpStatus { value["soulGolfHTTPStatus"] = httpStatus }
+  if serverCode == "DEVICE_ENROLLMENT_REVOKED" { value["soulGolfServerCode"] = serverCode! }
   return value
  }
  var bridgeError: NSError { NSError(domain:errorDomain,code:errorCode,userInfo:bridgeUserInfo) }
@@ -384,7 +394,7 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   task.resume()
  }
 #endif
- private func load(_ member: String, clearPairingOnMemberChange: Bool = true) throws {
+ private func load(_ member: String, clearPairingOnMemberChange: Bool = true, allowInvalidProfileForRevocationProbe: Bool = false) throws {
   guard member.range(of: "^[-A-Za-z0-9_]{1,150}$", options: .regularExpression) != nil else { throw Failure.closed }
   if clearPairingOnMemberChange, !loadedMember.isEmpty, loadedMember != member {
    SoulGolfPairedWatch.clear();cacheAuthorityTransport?.cancel();cacheAuthorityTransport=nil
@@ -399,9 +409,17 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    let data = item[kSecValueData as String] as? Data, data.count <= 65536, var p = try JSONSerialization.jsonObject(with: data) as? [String: Any],
    p["schemaVersion"] as? String == "soulgolf.gps.enrollment.v2", p["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe", p["memberScope"] as? String == member,
    let install = p["installationScope"] as? String, let cert = p["caDERBase64"] as? String, let der = Data(base64Encoded: cert), let ca = SecCertificateCreateWithData(nil, der as CFData) else { throw Failure.closed }
+  if allowInvalidProfileForRevocationProbe,
+     hash(SecCertificateCopyData(ca) as Data) != SoulGolfDeviceEnrollmentV3.enrollmentCASHA256 { throw Failure.closed }
   let signed = p["signedProfile"]; for key in ["sessionAuthorization", "signedProfile", "signedSession"] { p.removeValue(forKey: key) }
-  // Historical signed trust/device binding is not the 30-minute acquisition authorization.
-  try SoulGolfGPSV2.signed(signed, expected: p, ca: ca, limit: 16384)
+  // Normal cache reads always require the signed profile. The sole exception
+  // is an authenticated renewal probe: the issuer can report an exact revoked
+  // mTLS identity even when its stored envelope is malformed. That probe does
+  // not expose or accept course data; a non-revoked response still has to pass
+  // the ordinary signature and profile-delta checks below.
+  if !allowInvalidProfileForRevocationProbe {
+   try SoulGolfGPSV2.signed(signed, expected: p, ca: ca, limit: 16384)
+  }
   var identities: CFTypeRef?
   let iq: [String: Any] = [kSecClass as String: kSecClassIdentity, kSecAttrLabel as String: "com.soulanova.golf.gps.client-identity.v1", kSecReturnRef as String: true, kSecMatchLimit as String: kSecMatchLimitAll]
   guard SecItemCopyMatching(iq as CFDictionary, &identities) == errSecSuccess, let list = identities as? [SecIdentity], list.count <= 32 else { throw Failure.closed }
@@ -790,9 +808,10 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
          Bundle.main.object(forInfoDictionaryKey:"SoulGolfProfileRenewalDevelopmentEnabled") as? String == "YES",
          token.utf8.count <= 16_384,!token.isEmpty,!token.contains("\r"),!token.contains("\n") else{throw Failure.closed}
-   operation="load_enrolled_identity";try load(member,clearPairingOnMemberChange:false)
+   operation="load_enrolled_identity";try load(member,clearPairingOnMemberChange:false,allowInvalidProfileForRevocationProbe:true)
    operation="validate_enrolled_profile"
-   guard let ca=anchor,let identity,let signedProfile=signedProfile as? [String:Any],
+   guard let ca=anchor,hash(SecCertificateCopyData(ca) as Data)==SoulGolfDeviceEnrollmentV3.enrollmentCASHA256,
+         let identity,let signedProfile=signedProfile as? [String:Any],
          let installation=profile["installationScope"] as? String,
          profile["developmentProjectRef"] as? String == "rhkaerduobytsmezllpe",
          let enrollmentExpiresAt=(profile["enrollmentExpiresAt"] as? NSNumber)?.int64Value,
@@ -811,16 +830,22 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
          let certValidity=try? SoulGolfDerivedWatchPermission.certificateValidity(SecCertificateCopyData(certificate) as Data),
          certValidity.notBefore<=Int64(Date().timeIntervalSince1970*1000),certValidity.notAfter>Int64(Date().timeIntervalSince1970*1000),
          enrollmentExpiresAt<=certValidity.notAfter else{throw Failure.closed}
-   if profile["origin"] as? String == "https://golf-dev.soulanova.com",
-      profile["tlsTrust"] as? String == "system-pki-hostname-validated+signed-leaf-sha256",
-      let leaf=profile["serverCertificateSHA256"] as? String,leaf.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil{
-    lock.unlock();completion(.success(()));return
-   }
-   operation="verify_existing_signed_profile"
-   let profilePayload=try SoulGolfDirectCacheWatchV3.signedPayload(signedProfile,ca:ca,maximum:16_384)
+   // Even a profile already pinned to the stable Development host must be
+   // checked against the authenticated enrollment row on normal Resume. The
+   // issuer can return the exact 410 revoked signal only after mTLS, JWT, the
+   // signed profile, and the stored enrollment identity all match. A local
+   // endpoint-pin match alone is not proof that the server enrollment remains
+   // active. Successful checks renew only the signed profile metadata; they do
+   // not read course data or consume provider requests.
+   operation="prepare_revocation_probe"
+   // Keep the original envelope byte-for-byte. Do not trust its claims before
+   // the server's authenticated mTLS/JWT check; the issuer returns 410 only
+   // when this exact peer identity is revoked. Active rows still require a
+   // valid signed challenge/profile and can never reach local deletion.
+   guard let envelope=signedProfile["payloadBase64"] as? String,
+         let profilePayload=Data(base64Encoded:envelope),profilePayload.count<=16_384,
+         profilePayload.base64EncodedString()==envelope else{throw Failure.closed}
    var base=profile;for key in ["sessionAuthorization","signedProfile","signedSession"]{base.removeValue(forKey:key)}
-   guard let oldObject=try? JSONSerialization.jsonObject(with:profilePayload) as? [String:Any],
-         SoulGolfGPSV2.same(oldObject,base) else{throw Failure.closed}
    let profileDigest=hash(profilePayload),revision=max(1,(profile["profileRevision"] as? NSNumber)?.int64Value ?? 1)
    let transport=SoulGolfEndpointProfileMigrationTransport(identity:identity,certificate:certificate,enrollmentCA:ca,token:token)
    lock.unlock()
@@ -1637,7 +1662,6 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
  func watchPairingEnrollmentIdentity(member: String) throws -> [String: String] {
   lock.lock(); defer { lock.unlock() }
   guard Bundle.main.object(forInfoDictionaryKey: "SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
-        Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String == member,
         UUID(uuidString: member) != nil else { throw Failure.closed }
   try load(member)
   guard loadedMember == member, profile["memberScope"] as? String == member,
@@ -1690,8 +1714,8 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
    .init(algorithm:"ECDSA-SHA256",payloadBase64:payloadText,signatureBase64:signatureText),
    pins:challengeSignerPins) else { throw WatchPairingAttestationFailure.developmentChallengeSignatureInvalid }
   guard let challenge = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
-        exactObject(challenge, keys: ["schemaVersion", "challengeId", "nonceBase64", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "watchPublicKeyX963SHA256", "pairingBindingSHA256", "watchProofSHA256", "issuedAt", "expiresAt"]),
-        challenge["schemaVersion"] as? String == "soulgolf.watch-pair-enrollment.challenge.v1",
+        let schema = challenge["schemaVersion"] as? String,
+        (schema == "soulgolf.watch-pair-enrollment.challenge.v1" || schema == "soulgolf.watch-pair-replacement.challenge.v1"),
         let challengeId = challenge["challengeId"] as? String, challengeId.range(of: "^[A-Za-z0-9_-]{16,120}$", options: .regularExpression) != nil,
         let nonceText = challenge["nonceBase64"] as? String, let nonce = Data(base64Encoded: nonceText), nonce.count == 32,
         nonce.base64EncodedString() == nonceText,
@@ -1707,6 +1731,25 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
         let proofSignature = Data(base64Encoded: pair.watchProofSignatureBase64),
         challenge["watchProofSHA256"] as? String == hash(proofBytes + proofSignature) else {
    throw WatchPairingAttestationFailure.challengePayloadNonceIdentityOrExpiryMismatch
+  }
+  if schema == "soulgolf.watch-pair-enrollment.challenge.v1" {
+   guard exactObject(challenge, keys: ["schemaVersion", "challengeId", "nonceBase64", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "watchPublicKeyX963SHA256", "pairingBindingSHA256", "watchProofSHA256", "issuedAt", "expiresAt"]) else {
+    throw WatchPairingAttestationFailure.challengePayloadNonceIdentityOrExpiryMismatch
+   }
+  } else {
+   guard exactObject(challenge, keys: ["schemaVersion", "challengeId", "nonceBase64", "memberScope", "phoneInstallationScope", "phoneCertificateSHA256", "watchInstallationScope", "watchPublicKeyX963SHA256", "pairingBindingSHA256", "watchProofSHA256", "receiverNativeIntegrationCommit", "replacementOf", "issuedAt", "expiresAt"]),
+         challenge["receiverNativeIntegrationCommit"] as? String == pair.receiverCommit,
+         let old = challenge["replacementOf"] as? [String: Any],
+         exactObject(old, keys: ["phoneInstallationScope", "generation", "revision", "pairingBindingSHA256"]),
+         let oldPhone = old["phoneInstallationScope"] as? String,
+         oldPhone.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil,
+         oldPhone != installation,
+         let oldGeneration = old["generation"] as? Int, oldGeneration > 0,
+         let oldRevision = old["revision"] as? Int, oldRevision > 0,
+         let oldBinding = old["pairingBindingSHA256"] as? String,
+         oldBinding.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else {
+    throw WatchPairingAttestationFailure.challengePayloadNonceIdentityOrExpiryMismatch
+   }
   }
   let attestation: [String: Any] = [
    "schemaVersion": "soulgolf.watch-pair-enrollment-attestation.v1",
@@ -1741,6 +1784,19 @@ final class SoulGolfDeviceCacheAccess: NSObject, URLSessionDataDelegate, @unchec
   return ["status":"signed", "algorithm": "ECDSA-SHA256", "payloadBase64": bytes.base64EncodedString(), "signatureBase64": signed.base64EncodedString()]
  }
  private func exactObject(_ value: [String: Any], keys: [String]) -> Bool { Set(value.keys) == Set(keys) }
+ /// Drop only in-memory references to the superseded phone enrollment. The
+ /// Keychain course partition and the locally observed Watch identity remain.
+ func invalidateEnrollmentContextPreservingPairing(member:String) throws {
+  lock.lock();defer{lock.unlock()}
+  guard loadedMember.isEmpty || loadedMember==member else{throw Failure.closed}
+  generation+=1;cloudGeneration+=1;directWatchV3Transport?.cancelSilently();directWatchV3Transport=nil
+  watchIssuer?.cancel();watchIssuer=nil;cloudTransport?.cancel();cloudTransport=nil
+  cacheAuthorityTransport?.cancel();cacheAuthorityTransport=nil;cache?.logout();cache=nil
+  loadedMember="";signedAccess=nil;signedPermission=nil;cloudMode=false;proofUntil=0
+  profile=[:];signedProfile=nil;identity=nil;anchor=nil;consumedScorecardChallenges.removeAll(keepingCapacity:false)
+  let done=finish;finish=nil;task?.cancel();task=nil;session?.invalidateAndCancel();session=nil
+  bytes.removeAll(keepingCapacity:false);done?(.failure(Failure.closed))
+ }
  func clear() {
   SoulGolfPairedWatch.clear()
   lock.lock(); defer { lock.unlock() }; generation += 1;cloudGeneration+=1;directWatchV3Transport?.cancelSilently();directWatchV3Transport=nil;watchIssuer?.cancel();watchIssuer=nil;cloudTransport?.cancel();cloudTransport=nil;cacheAuthorityTransport?.cancel();cacheAuthorityTransport=nil; cache?.logout(); cache = nil; loadedMember = ""; signedAccess = nil; signedPermission = nil;cloudMode=false; proofUntil = 0; profile = [:]; signedProfile = nil; identity = nil; anchor = nil; consumedScorecardChallenges.removeAll(keepingCapacity:false)
@@ -1873,17 +1929,28 @@ private final class SoulGolfEndpointProfileMigrationTransport:NSObject,URLSessio
   lock.lock();status=http.statusCode
   let control=http.value(forHTTPHeaderField:"Cache-Control")?.lowercased() ?? ""
   guard http.url==endpoint else{failureOperation="http_response_url";lock.unlock();completionHandler(.cancel);return}
-  guard http.statusCode==200 else{failureOperation="http_status_rejected";lock.unlock();completionHandler(.cancel);return}
+  if http.statusCode != 200 {
+   let noStore=control.contains("private")&&control.contains("no-store")&&control.contains("max-age=0")
+   guard noStore,http.mimeType=="application/json",http.expectedContentLength<=2048 else{failureOperation="error_response_contract_rejected";lock.unlock();completionHandler(.cancel);return}
+   failureOperation="http_status_rejected";responseAccepted=false;lock.unlock();completionHandler(.allow);return
+  }
   guard control.contains("private"),control.contains("no-store"),control.contains("max-age=0") else{failureOperation="http_cache_policy_rejected";lock.unlock();completionHandler(.cancel);return}
   responseAccepted=true;lock.unlock();completionHandler(.allow)
  }
- func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};guard session === self.session else{return};guard body.count+data.count<=65_536 else{failureOperation="response_body_limit";dataTask.cancel();return};body.append(data)}
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){lock.lock();defer{lock.unlock()};guard session === self.session else{return};let limit=status==200 ? 65_536:2048;guard body.count+data.count<=limit else{failureOperation="response_body_limit";dataTask.cancel();return};body.append(data)}
  func urlSession(_ session:URLSession,task:URLSessionTask,didCompleteWithError error:Error?){
   lock.lock();guard session === self.session,let callback=completion else{lock.unlock();return};completion=nil
   let bytes=body,leaf=peerLeafSHA256,ok=error==nil&&responseAccepted&&status==200,operation=failureOperation ?? taskOperation,hasFailureOperation=failureOperation != nil,priorFailure=transportFailure,responseStatus=status
   body.removeAll(keepingCapacity:false);lock.unlock()
   if let priorFailure{callback(.failure(priorFailure));return}
-  if operation=="http_status_rejected" && responseStatus>0{callback(.failure(failure(operation,"SoulGolfProfileMigration.HTTP",responseStatus,responseStatus)));return}
+  if operation=="http_status_rejected" && responseStatus>0{
+   var serverCode:String?=nil
+   if responseStatus==410,let object=try? JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+      object["schemaVersion"] as? String=="soulgolf.gps.endpoint-profile-renewal.v1.error.v1",
+      object["code"] as? String=="DEVICE_ENROLLMENT_REVOKED",
+      object["providerRequests"] as? Int==0,object["paidRequestsAuthorized"] as? Int==0 { serverCode="DEVICE_ENROLLMENT_REVOKED" }
+   callback(.failure(SoulGolfProfileMigrationFailure(operation:operation,errorDomain:"SoulGolfProfileMigration.HTTP",errorCode:responseStatus,httpStatus:responseStatus,serverCode:serverCode)));return
+  }
   // A locally rejected 200 response (for example cache headers or body bounds)
   // is a client contract error, not an HTTP 200 failure. Preserve the actual
   // status separately while keeping the operation-specific native code.

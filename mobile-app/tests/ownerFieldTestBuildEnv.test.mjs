@@ -271,18 +271,33 @@ test('Build 91 archive configuration embeds the exact public enrollment CA and r
   assert.ok(settings.includes('SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED=YES'));
 });
 
-test('scoped enrollment reset is Development-only, exact-identity-bound and leaves member data and Watch pairing intact',()=>{
+test('revoked-enrollment recovery is server-authorized, exact-identity-bound, resumable, and invisible in member UI',()=>{
   const provisioning=fs.readFileSync(new URL('../native/SoulGolfGPSProvisioning.swift',import.meta.url),'utf8');
   const module=fs.readFileSync(new URL('../ios/mobileapp/SoulGolfTransientModule.swift',import.meta.url),'utf8');
   const screen=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
-  const method=provisioning.slice(provisioning.indexOf('func resetRevokedDevelopmentEnrollment'),provisioning.indexOf('    private func request(member: String, project: String)'));
-  const bridgeMethod=module.slice(module.indexOf('func deviceCacheResetDevelopmentEnrollment'),module.indexOf('func deviceCacheVerifyWatchV3Challenge'));
+  const method=provisioning.slice(provisioning.indexOf('func resetServerRevokedDevelopmentEnrollment'),provisioning.indexOf('func resumePendingRevokedEnrollmentRecovery'));
+  const cleanup=provisioning.slice(provisioning.indexOf('func resetRevokedDevelopmentEnrollment'),provisioning.indexOf('    func hasEnrollmentProfile'));
+  const ensure=module.slice(module.indexOf('func deviceCacheEnsureEnrollmentProfile'),module.indexOf('func deviceCacheVerifyWatchV3Challenge'));
+  const transport=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
+  const migration=transport.slice(transport.indexOf('func migrateEndpointProfile'),transport.indexOf('private func profileStoreData'));
   assert.match(method,/#if !SOULGOLF_OWNER_FIELD_TEST \|\| targetEnvironment\(simulator\)/);
-  for(const field of ['member == Bundle.main.object','serverRevocationConfirmed','profile["enrollmentId"]','profile["installationScope"]','profile["publicKeyX963SHA256"]','profile["clientCertificateSHA256"]','kSecAttrTokenID','enrollmentV3PendingService']) assert.ok(method.includes(field),`reset validates ${field}`);
-  assert.doesNotMatch(method,/deviceCache\.clear|logout|watchPair|watchInstall|courseCache/i);
-  assert.match(bridgeMethod,/guard ownerFieldTestCacheEnabled/);
-  assert.match(screen,/OwnerFieldEnrollmentReset enabled=\{ownerFieldTestEnabled&&ownerLayoutsAllowed/);
-  assert.match(screen,/serverRevocationConfirmed:true/);
+  for(const field of ['isIssuerRevocation(status:httpStatus,code:serverCode,project:project,member:member)','enrollmentRecoveryService','clientCertificateSHA256']) assert.ok(method.includes(field),`server reset validates ${field}`);
+  for(const field of ['profile["enrollmentId"]','profile["installationScope"]','profile["publicKeyX963SHA256"]','profile["clientCertificateSHA256"]','kSecAttrTokenID','enrollmentV3PendingService']) assert.ok(cleanup.includes(field),`cleanup validates ${field}`);
+  assert.doesNotMatch(cleanup,/deviceCache\.clear|SoulGolfPairedWatch\.clear|logout|courseCache/i);
+  assert.match(cleanup,/profileStatus == errSecSuccess[\s\S]*?SecItemDelete\(profileDeleteQuery/,'profile deletion is last after scoped key/certificate cleanup');
+  assert.match(ensure,/resumePendingRevokedEnrollmentRecovery[\s\S]*?enrollFresh\(\)/);
+  assert.match(ensure,/failure\.httpStatus==410 && failure\.serverCode=="DEVICE_ENROLLMENT_REVOKED"/);
+  assert.match(transport,/schemaVersion.*soulgolf\.gps\.endpoint-profile-renewal\.v1\.error\.v1[\s\S]*?DEVICE_ENROLLMENT_REVOKED[\s\S]*?providerRequests[\s\S]*?paidRequestsAuthorized/);
+  assert.match(migration,/allowInvalidProfileForRevocationProbe:true/,'an invalid stored envelope can reach the authenticated issuer for exact revoked-row classification');
+  assert.match(migration,/prepare_revocation_probe[\s\S]*?transport\.migrate\(signedProfile:/i,'the signed bytes are forwarded unchanged; local cleanup requires exact server revocation');
+  assert.doesNotMatch(migration,/verify_existing_signed_profile[\s\S]*?transport\.migrate/,'local envelope signature failure cannot hide an exact revoked server row');
+  assert.doesNotMatch(migration,/if profile\["origin"\].*?completion\(\.success\(\(\)\)\);return/s,'a cached stable origin cannot bypass the server status/revocation check');
+  assert.doesNotMatch(module.slice(module.indexOf('func deviceCacheMigrateEnrollmentProfile'),module.indexOf('func deviceCacheEnsureEnrollmentProfile')),/SoulGolfFieldOwnerUUID|member==owner/,'normal authenticated Development customers use the same migration/recovery path');
+  assert.match(transport,/exact peer identity is revoked/,'profile signature is not required before querying the authenticated issuer');
+  assert.match(provisioning,/installation == "GPS-" \+ String\(publicKeySHA256\.prefix\(32\)\)/,'a resumable journal is bound to the exact prior installation/key tuple');
+  assert.doesNotMatch(provisioning.slice(provisioning.indexOf('func resumePendingRevokedEnrollmentRecovery'),provisioning.indexOf('func resetRevokedDevelopmentEnrollment')),/SoulGolfGPSV2\.signed/,'recovery after interrupted cleanup is bound by the protected journal and exact identity hashes');
+  assert.doesNotMatch(screen,/OwnerFieldEnrollmentReset|deviceCacheResetDevelopmentEnrollment|serverRevocationConfirmed/);
+  assert.match(screen,/deviceCacheEnsureEnrollmentProfile/,'normal authenticated Resume enters recovery; no separate technical reset control');
 });
 
 test('normal Resume uses authenticated ensure-profile bridge and separates first-time enrollment from existing-profile renewal',()=>{

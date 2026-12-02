@@ -24,6 +24,25 @@ enum SoulGolfCSRDER {
     }
 }
 
+/// Small native policy boundary for the only credential-reset path. Kept free
+/// of Keychain/UI calls so the exact issuer signal and identity scope can be
+/// exercised in the same Swift implementation used by the iPhone bridge.
+enum SoulGolfRevokedEnrollmentRecoveryPolicy {
+    static func isIssuerRevocation(status: Int, code: String, project: String, member: String) -> Bool {
+        status == 410 && code == "DEVICE_ENROLLMENT_REVOKED" &&
+        project == "rhkaerduobytsmezllpe" && UUID(uuidString: member) != nil
+    }
+
+    static func matchesIdentity(member: String, enrollmentId: String, installation: String,
+                                publicKeySHA256: String, certificateSHA256: String) -> Bool {
+        guard UUID(uuidString: member) != nil,
+              enrollmentId.range(of: "^DEV-[a-f0-9]{64}$", options: .regularExpression) != nil,
+              publicKeySHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+              certificateSHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil else { return false }
+        return installation == "GPS-" + String(publicKeySHA256.prefix(32))
+    }
+}
+
 #if canImport(UIKit)
 final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchecked Sendable {
     enum Failure: Error { case unavailable, cancelled }
@@ -31,6 +50,7 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
     private let profileService = "com.soulanova.golf.gps.native-review.v1"
     private let identityLabel = "com.soulanova.golf.gps.client-identity.v1"
     private let enrollmentV3PendingService = "com.soulanova.golf.gps.device-enrollment-v3.pending.v1"
+    private let enrollmentRecoveryService = "com.soulanova.golf.gps.device-enrollment-v3.recovery.v1"
     private var pickerCompletion: ((Result<Bool, Error>) -> Void)?
     private var expectedMember: String?
     private var exportedFile: URL?
@@ -84,18 +104,102 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         guard let key = SecKeyCreateRandomKey(attributes as CFDictionary,nil) else { throw Failure.unavailable }; return key
     }
 
-    /// One-time, owner-approved Development recovery. This clears only the
-    /// already-revoked phone identity after matching every local item to the
-    /// approved member/install/key/certificate tuple. Production cannot call it.
+    /// Clears only the current member's locally verified phone enrollment after
+    /// the authenticated, pinned Development issuer explicitly reports that
+    /// exact enrolled identity revoked. The caller never accepts a JS boolean.
+    func resetServerRevokedDevelopmentEnrollment(member:String,project:String,httpStatus:Int,serverCode:String)throws->[String:Any]{
+        #if !SOULGOLF_OWNER_FIELD_TEST || targetEnvironment(simulator)
+        throw Failure.unavailable
+        #else
+        guard SoulGolfRevokedEnrollmentRecoveryPolicy.isIssuerRevocation(status:httpStatus,code:serverCode,project:project,member:member),
+              UIApplication.shared.applicationState == .active else{throw Failure.unavailable}
+        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
+            kSecAttrService as String:profileService,kSecAttrAccount as String:project,
+            kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var result:CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary,&result)==errSecSuccess,
+              let bytes=result as? Data,bytes.count<=65_536,
+              let stored=try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+              stored["schemaVersion"] as? String=="soulgolf.gps.enrollment.v2",
+              stored["memberScope"] as? String==member,
+              stored["developmentProjectRef"] as? String==project,
+              let enrollment=stored["enrollmentId"] as? String,
+              let installation=stored["installationScope"] as? String,
+              let publicKey=stored["publicKeyX963SHA256"] as? String,
+              let certificate=stored["clientCertificateSHA256"] as? String,
+              let caText=stored["caDERBase64"] as? String,let caDER=Data(base64Encoded:caText),
+              hash(caDER)==SoulGolfDeviceEnrollmentV3.enrollmentCASHA256 else{throw Failure.unavailable}
+        // The authenticated issuer has already matched this request's mTLS
+        // certificate/key and member/install tuple to a revoked server row.
+        // Do not require the old profile signature here: invalid profile
+        // recovery is the purpose of this exact server-authorized path.
+        let recovery:[String:Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.revoked-recovery.v1",
+            "memberScope":member,"developmentProjectRef":project,"enrollmentId":enrollment,
+            "installationScope":installation,"publicKeyX963SHA256":publicKey,
+            "clientCertificateSHA256":certificate,"serverStatus":410,
+            "serverCode":"DEVICE_ENROLLMENT_REVOKED"]
+        let recoveryBytes=try JSONSerialization.data(withJSONObject:recovery,options:[.sortedKeys])
+        guard recoveryBytes.count<=80_000 else{throw Failure.unavailable}
+        try store(service:enrollmentRecoveryService,account:project,data:recoveryBytes)
+        return try resetRevokedDevelopmentEnrollment(member:member,project:project,enrollmentId:enrollment,
+            installationScope:installation,publicKeySHA256:publicKey,certificateSHA256:certificate)
+        #endif
+    }
+
+    /// Completes an interrupted, server-authorized identity replacement on the
+    /// next ordinary authenticated Resume. The recovery journal contains only
+    /// the old signed public profile and exact identity hashes; it does not
+    /// include account, course, round, or Watch data.
+    func resumePendingRevokedEnrollmentRecovery(member:String,project:String)throws->Bool{
+        #if !SOULGOLF_OWNER_FIELD_TEST || targetEnvironment(simulator)
+        return false
+        #else
+        guard project=="rhkaerduobytsmezllpe",UUID(uuidString:member) != nil else{throw Failure.unavailable}
+        let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
+            kSecAttrService as String:enrollmentRecoveryService,kSecAttrAccount as String:project,
+            kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var result:CFTypeRef?
+        let status=SecItemCopyMatching(query as CFDictionary,&result)
+        if status==errSecItemNotFound{return false}
+        guard status==errSecSuccess,let bytes=result as? Data,bytes.count<=80_000,
+              let journal=try JSONSerialization.jsonObject(with:bytes) as? [String:Any],
+              journal["schemaVersion"] as? String=="soulgolf.device-enrollment-v3.revoked-recovery.v1",
+              journal["memberScope"] as? String==member,journal["developmentProjectRef"] as? String==project,
+              journal["serverStatus"] as? Int==410,journal["serverCode"] as? String=="DEVICE_ENROLLMENT_REVOKED",
+              let enrollment=journal["enrollmentId"] as? String,let installation=journal["installationScope"] as? String,
+              let publicKey=journal["publicKeyX963SHA256"] as? String,let certificate=journal["clientCertificateSHA256"] as? String,
+              SoulGolfRevokedEnrollmentRecoveryPolicy.matchesIdentity(member:member,enrollmentId:enrollment,
+                installation:installation,publicKeySHA256:publicKey,certificateSHA256:certificate) else{throw Failure.unavailable}
+        let storedQuery:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
+            kSecAttrService as String:profileService,kSecAttrAccount as String:project,
+            kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var storedResult:CFTypeRef?
+        let storedStatus=SecItemCopyMatching(storedQuery as CFDictionary,&storedResult)
+        if storedStatus==errSecSuccess{
+            guard let storedBytes=storedResult as? Data,storedBytes.count<=65_536,
+                  let stored=try JSONSerialization.jsonObject(with:storedBytes) as? [String:Any],
+                  stored["memberScope"] as? String==member,stored["enrollmentId"] as? String==enrollment,
+                  stored["installationScope"] as? String==installation,
+                  stored["publicKeyX963SHA256"] as? String==publicKey,
+                  stored["clientCertificateSHA256"] as? String==certificate else{throw Failure.unavailable}
+        }else if storedStatus != errSecItemNotFound{throw Failure.unavailable}
+        _ = try resetRevokedDevelopmentEnrollment(member:member,project:project,enrollmentId:enrollment,
+            installationScope:installation,publicKeySHA256:publicKey,certificateSHA256:certificate)
+        return true
+        #endif
+    }
+
+    /// Exact-identity cleanup after the pinned Development issuer reports the
+    /// matching member/install/key/certificate as revoked. It never removes
+    /// Watch pairing or account/course data.
     func resetRevokedDevelopmentEnrollment(member: String, project: String, enrollmentId: String,
                                            installationScope: String, publicKeySHA256: String,
-                                           certificateSHA256: String, serverRevocationConfirmed: Bool) throws -> [String: Any] {
+                                           certificateSHA256: String) throws -> [String: Any] {
         #if !SOULGOLF_OWNER_FIELD_TEST || targetEnvironment(simulator)
         throw Failure.unavailable
         #else
         guard project == "rhkaerduobytsmezllpe", UUID(uuidString: member) != nil,
-              member == Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
-              serverRevocationConfirmed, enrollmentId.range(of: "^DEV-[a-f0-9]{64}$", options: .regularExpression) != nil,
+              enrollmentId.range(of: "^DEV-[a-f0-9]{64}$", options: .regularExpression) != nil,
               installationScope.range(of: "^GPS-[a-f0-9]{32}$", options: .regularExpression) != nil,
               publicKeySHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
               certificateSHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
@@ -163,11 +267,8 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         } else if certificateStatus != errSecItemNotFound { throw Failure.unavailable }
         guard matchingCertificates.count <= 1 else { throw Failure.unavailable }
 
-        // Keep the profile until the server has confirmed revocation; the
-        // caller supplies that confirmation only after the exact scoped update.
-        if profileStatus == errSecSuccess {
-            guard SecItemDelete(profileQuery as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
-        }
+        // Delete the profile last. The server-authorized recovery journal is
+        // written before this method, so any interrupted cleanup resumes safely.
         if hasLegacyPending {
             let q: [String: Any] = [kSecClass as String:kSecClassGenericPassword,
                 kSecAttrService as String:pendingService,kSecAttrAccount as String:member]
@@ -183,8 +284,19 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
             guard SecItemDelete(q as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
         }
         if keyStatus == errSecSuccess {
-            guard SecItemDelete(keyQuery as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
+            let keyDeleteQuery:[String:Any]=[kSecClass as String:kSecClassKey,
+                kSecAttrApplicationTag as String:keyTag,kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom]
+            guard SecItemDelete(keyDeleteQuery as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
         }
+        if profileStatus == errSecSuccess {
+            let profileDeleteQuery:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
+                kSecAttrService as String:profileService,kSecAttrAccount as String:project]
+            guard SecItemDelete(profileDeleteQuery as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
+        }
+        let recoveryQuery:[String:Any]=[kSecClass as String:kSecClassGenericPassword,
+            kSecAttrService as String:enrollmentRecoveryService,kSecAttrAccount as String:project]
+        let recoveryStatus=SecItemDelete(recoveryQuery as CFDictionary)
+        guard recoveryStatus==errSecSuccess || recoveryStatus==errSecItemNotFound else{throw Failure.unavailable}
         return ["status":"cleared","installationScope":installationScope,
                 "publicKeySHA256":publicKeySHA256,"providerRequests":0]
         #endif
