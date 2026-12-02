@@ -25,7 +25,9 @@ enum SoulGolfEnrollmentNativeError {
         var actualOperation=operation, status=httpStatus
         var underlyingDomain: String?=prior.domain
         var underlyingCode: Int?=prior.code
-        if let failure=error as? SoulGolfDeviceEnrollmentV3.Failure {
+        if let failure=error as? SoulGolfDeviceEnrollmentV3.SecurityFailure {
+            actualOperation=failure.operation;underlyingDomain=failure.domain;underlyingCode=failure.code
+        } else if let failure=error as? SoulGolfDeviceEnrollmentV3.Failure {
             switch failure {
             case .transport(let op,let d,let c,let s):actualOperation=op;underlyingDomain=d;underlyingCode=c;status=s ?? status
             case .http(let op,let s):actualOperation=op;underlyingDomain="NSHTTPURLResponse";underlyingCode=s;status=s
@@ -36,7 +38,7 @@ enum SoulGolfEnrollmentNativeError {
             case .proof:actualOperation="enrollment_device_proof_signing"
             case .profile:actualOperation="enrollment_signed_profile_validation"
             case .certificate:actualOperation="enrollment_certificate_import"
-            case .keychain:actualOperation="enrollment_profile_persistence"
+            case .keychain:actualOperation="enrollment_pending_journal_persistence"
             case .interrupted:actualOperation="enrollment_interrupted"
             }
         }
@@ -69,6 +71,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         case http(operation: String, status: Int)
         case trust(operation: String, domain: String, code: Int)
     }
+    struct SecurityFailure: Error { let operation:String;let domain:String;let code:Int }
 
     typealias Completion = (Result<[String: Any], Error>) -> Void
 
@@ -233,7 +236,17 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                     var unsignedProof = proof
                     unsignedProof.removeValue(forKey:"signatureDerBase64")
                     let proofBytes = try JSONSerialization.data(withJSONObject:unsignedProof,options:[.sortedKeys,.withoutEscapingSlashes])
-                    guard SecKeyVerifySignature(privateKey,.ecdsaSignatureMessageX962SHA256,proofBytes as CFData,signature as CFData,nil) else { throw Failure.proof }
+                    currentOperation="enrollment_pending_journal_validation"
+                    guard let proofVerifier=SecKeyCopyPublicKey(privateKey) else {
+                        throw SecurityFailure(operation:currentOperation,domain:"SoulGolfDeviceEnrollmentV3.ProofVerification",code:1)
+                    }
+                    var proofVerificationError:Unmanaged<CFError>?
+                    guard SecKeyVerifySignature(proofVerifier,.ecdsaSignatureMessageX962SHA256,proofBytes as CFData,signature as CFData,&proofVerificationError) else {
+                        if let error=proofVerificationError?.takeRetainedValue() {
+                            throw SecurityFailure(operation:currentOperation,domain:CFErrorGetDomain(error) as String,code:CFErrorGetCode(error))
+                        }
+                        throw SecurityFailure(operation:currentOperation,domain:"SoulGolfDeviceEnrollmentV3.ProofVerification",code:2)
+                    }
                     self.signedChallenge = signed as? [String: Any]; self.deviceProof = proof
                     self.challengePayload = challenge; self.challengeBytes = verified.0
                     self.challengeExpiresAt = integer(challenge["expiresAt"]) ?? 0
@@ -275,7 +288,10 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     }
 
     private func submitCommit(csr: Data) {
-        currentOperation="enrollment_device_proof_signing"
+        // Proof signing is completed by challengeResponse before this method.
+        // This method validates expiry, persists the exact signed proof, then
+        // submits its idempotent commit; report those stages independently.
+        currentOperation="enrollment_challenge_validation"
         guard let signedChallenge, let deviceProof, let challengePayload,
               let expiry = integer(challengePayload["expiresAt"]), expiry == challengeExpiresAt,
               expiry > Int64(Date().timeIntervalSince1970 * 1000) || recoverCommittedAttempt else {
@@ -290,6 +306,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
             "commitAttempted":true]
         do {
             try persistPending(pending)
+            currentOperation="enrollment_commit_transport"
             try submit(["schemaVersion":"soulgolf.device-enrollment-v3.request.v1","action":"commit",
                 "installationScope":enrollmentScope,"challengeId":challengeId,"signedChallenge":signedChallenge,
                 "csrDERBase64":csr.base64EncodedString(),"deviceProof":deviceProof], phase:"commit")
@@ -298,13 +315,20 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
 
     private func persistPending(_ object: [String: Any]) throws {
         currentOperation="enrollment_pending_journal_persistence"
-        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), data.count <= 65536 else { throw Failure.keychain }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), data.count <= 65536 else {
+            throw SecurityFailure(operation:currentOperation,domain:"SoulGolfDeviceEnrollmentV3.PendingJournal",code:1)
+        }
         let q: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:Self.pendingService,kSecAttrAccount as String:member]
         let attrs: [String: Any] = [kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         let result = SecItemUpdate(q as CFDictionary, attrs as CFDictionary)
         if result == errSecItemNotFound {
-            guard SecItemAdd(q.merging(attrs, uniquingKeysWith: { _, b in b }) as CFDictionary, nil) == errSecSuccess else { throw Failure.keychain }
-        } else if result != errSecSuccess { throw Failure.keychain }
+            let addStatus=SecItemAdd(q.merging(attrs, uniquingKeysWith: { _, b in b }) as CFDictionary, nil)
+            guard addStatus==errSecSuccess else {
+                throw SecurityFailure(operation:currentOperation,domain:NSOSStatusErrorDomain,code:Int(addStatus))
+            }
+        } else if result != errSecSuccess {
+            throw SecurityFailure(operation:currentOperation,domain:NSOSStatusErrorDomain,code:Int(result))
+        }
     }
 
     private func challengeResponse(_ data: Data) throws {
@@ -338,7 +362,22 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
             "issuedAt":issued,"expiresAt":expires]
         currentOperation="enrollment_device_proof_signing"
         let proofBytes = try JSONSerialization.data(withJSONObject: unsigned, options: [.sortedKeys, .withoutEscapingSlashes])
-        guard let signature = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256, proofBytes as CFData, nil) as Data? else { throw Failure.proof }
+        let algorithm = SecKeyAlgorithm.ecdsaSignatureMessageX962SHA256
+        guard SecKeyIsAlgorithmSupported(privateKey, .sign, algorithm) else {
+            throw SecurityFailure(operation: currentOperation, domain: "SoulGolfDeviceEnrollmentV3.KeyCapability", code: 1)
+        }
+        var signingError: Unmanaged<CFError>?
+        guard let signature = SecKeyCreateSignature(privateKey, algorithm, proofBytes as CFData, &signingError) as Data? else {
+            if let error = signingError?.takeRetainedValue() {
+                throw SecurityFailure(operation: currentOperation,
+                    domain: CFErrorGetDomain(error) as String, code: CFErrorGetCode(error))
+            }
+            throw Failure.proof
+        }
+        guard let publicKey = SecKeyCopyPublicKey(privateKey),
+              SecKeyVerifySignature(publicKey, algorithm, proofBytes as CFData, signature as CFData, nil) else {
+            throw Failure.proof
+        }
         var proof = unsigned; proof["signatureDerBase64"] = signature.base64EncodedString()
         self.deviceProof = proof
         guard let csr = pendingCSR() else { throw Failure.response }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import {execFileSync} from 'node:child_process';
 import {programVisualSource} from './support/programVisualSource.mjs';
 
 const root=new URL('..',import.meta.url);
@@ -32,6 +33,66 @@ test('first-time enrollment diagnostics preserve exact TLS, CSR, proof, import a
   assert.deepEqual(profileRenewalFailureDetails({userInfo:{soulGolfOperation:operation,soulGolfErrorDomain:'NSURLErrorDomain',soulGolfErrorCode:-1200,soulGolfHTTPStatus:200}}),
    {operation,errorDomain:'NSURLErrorDomain',errorCode:-1200,httpStatus:200});
  }
+});
+
+test('first-time Secure Enclave proof signing preserves Security.framework error without rotating identity',()=>{
+ const enrollment=read('native/SoulGolfDeviceEnrollmentV3.swift');
+ const provisioning=read('native/SoulGolfGPSProvisioning.swift');
+ const signing=enrollment.slice(enrollment.indexOf('currentOperation="enrollment_device_proof_signing"',enrollment.indexOf('private func challengeResponse')));
+ assert.match(signing,/SecKeyIsAlgorithmSupported\(privateKey,\s*\.sign,\s*algorithm\)/);
+ assert.match(signing,/var signingError:\s*Unmanaged<CFError>\?/);
+ assert.match(signing,/SecKeyCreateSignature\(privateKey,\s*algorithm,[\s\S]*?&signingError\)/);
+ assert.match(signing,/CFErrorGetDomain\(error\)[\s\S]*?CFErrorGetCode\(error\)/);
+ assert.match(enrollment,/struct SecurityFailure:\s*Error/);
+ const failureEnum=enrollment.slice(enrollment.indexOf('enum Failure: Error'),enrollment.indexOf('typealias Completion'));
+ assert.doesNotMatch(failureEnum,/case security\(/);
+ assert.match(provisioning,/kSecAttrTokenID as String\] as\? String == kSecAttrTokenIDSecureEnclave as String[\s\S]*?kSecAttrKeySizeInBits as String\].*?== 256[\s\S]*?SecKeyIsAlgorithmSupported/);
+ assert.match(provisioning,/var creationError:Unmanaged<CFError>\?/);
+ assert.match(provisioning,/SecKeyCreateRandomKey\(attributes as CFDictionary,&creationError\)/);
+ assert.match(provisioning,/var csrSigningError:Unmanaged<CFError>\?/);
+ assert.match(provisioning,/SecKeyCreateSignature\(privateKey,\.ecdsaSignatureMessageX962SHA256,info as CFData,&csrSigningError\)/);
+ // The deleted-key path remains confined to the exact, authenticated revoked-enrollment recovery API;
+ // a signing failure itself must not delete or replace the member identity.
+ const recovery=provisioning.slice(provisioning.indexOf('func resetServerRevokedDevelopmentEnrollment'),provisioning.indexOf('func hasEnrollmentProfile'));
+ const enroll=provisioning.slice(provisioning.indexOf('func enrollFirstTime'),provisioning.indexOf('private func pendingOrNil'));
+ assert.match(recovery,/SecItemDelete\(keyDeleteQuery as CFDictionary\)/);
+ assert.doesNotMatch(enroll,/SecItemDelete|SecKeyCreateRandomKey\([^\n]*replacement/i);
+});
+
+test('Build 92 native error code 6 is proof and the commit-recovery verifier uses the public key',()=>{
+ const enrollment=read('native/SoulGolfDeviceEnrollmentV3.swift');
+ const verifier=enrollment.slice(enrollment.indexOf('var unsignedProof = proof'),enrollment.indexOf('self.signedChallenge = signed'));
+ assert.match(verifier,/SecKeyCopyPublicKey\(privateKey\)/);
+ assert.match(verifier,/SecKeyVerifySignature\(proofVerifier/);
+ assert.doesNotMatch(verifier,/SecKeyVerifySignature\(privateKey/);
+ assert.match(enrollment,/case \.proof:actualOperation="enrollment_device_proof_signing"/);
+ assert.match(enrollment,/case \.keychain:actualOperation="enrollment_pending_journal_persistence"/);
+ assert.match(enrollment,/SecItemUpdate\(q as CFDictionary, attrs as CFDictionary\)[\s\S]*?NSOSStatusErrorDomain,code:Int\(result\)/);
+ assert.match(enrollment,/currentOperation="enrollment_challenge_validation"[\s\S]*?try persistPending\(pending\)[\s\S]*?currentOperation="enrollment_commit_transport"/);
+ const code=execFileSync('swift',['-e',`import Foundation
+struct Native { enum Failure: Error { case closed,response,challenge,proof,profile,certificate,keychain,interrupted; case transport(operation:String,domain:String,code:Int,httpStatus:Int?); case http(operation:String,status:Int); case trust(operation:String,domain:String,code:Int) } }
+let error=Native.Failure.proof as NSError
+guard error.code == 6 else { fatalError("proof NSError code changed: \\(error.code)") }
+print(error.code)`],{encoding:'utf8'}).trim();
+ assert.equal(code,'6');
+});
+
+test('persisted device proof is verified with the public key returned by the signing key',()=>{
+ const result=execFileSync('swift',['-e',`import Foundation
+import Security
+let attrs:[String:Any]=[kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256]
+var createError:Unmanaged<CFError>?
+guard let privateKey=SecKeyCreateRandomKey(attrs as CFDictionary,&createError),let publicKey=SecKeyCopyPublicKey(privateKey) else { fatalError("key fixture") }
+let algorithm=SecKeyAlgorithm.ecdsaSignatureMessageX962SHA256,payload=Data("persisted-enrollment-proof".utf8)
+var signError:Unmanaged<CFError>?
+guard let signature=SecKeyCreateSignature(privateKey,algorithm,payload as CFData,&signError) else { fatalError("sign fixture") }
+var privateVerifyError:Unmanaged<CFError>?
+let privateVerification=SecKeyVerifySignature(privateKey,algorithm,payload as CFData,signature,&privateVerifyError)
+var publicVerifyError:Unmanaged<CFError>?
+let publicVerification=SecKeyVerifySignature(publicKey,algorithm,payload as CFData,signature,&publicVerifyError)
+guard !privateVerification && publicVerification else { fatalError("expected private-key verification failure and public-key verification success") }
+print("private=false public=true")`],{encoding:'utf8'}).trim();
+ assert.equal(result,'private=false public=true');
 });
 
 test('Build 89 migration request and response contract matches the deployed Session 5 V1 endpoint',()=>{

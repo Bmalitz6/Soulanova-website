@@ -97,11 +97,30 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         let status = SecItemCopyMatching(query as CFDictionary,&result)
         if status == errSecSuccess, let result, CFGetTypeID(result) == SecKeyGetTypeID() {
             let key = result as! SecKey
-            guard let a = SecKeyCopyAttributes(key) as? [String: Any], a[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String else { throw Failure.unavailable }; return key
+            guard let a = SecKeyCopyAttributes(key) as? [String: Any],
+                  a[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String,
+                  (a[kSecAttrKeySizeInBits as String] as? NSNumber)?.intValue == 256,
+                  SecKeyIsAlgorithmSupported(key,.sign,.ecdsaSignatureMessageX962SHA256) else {
+                throw SoulGolfDeviceEnrollmentV3.SecurityFailure(operation:"enrollment_key_generation",
+                    domain:"SoulGolfDeviceEnrollmentV3.KeyCapability",code:2)
+            }
+            return key
         }
         guard create, status == errSecItemNotFound, let access = SecAccessControlCreateWithFlags(nil,kSecAttrAccessibleWhenUnlockedThisDeviceOnly,.privateKeyUsage,nil) else { throw Failure.unavailable }
         let attributes: [String: Any] = [kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256,kSecAttrTokenID as String:kSecAttrTokenIDSecureEnclave,kSecPrivateKeyAttrs as String:[kSecAttrIsPermanent as String:true,kSecAttrApplicationTag as String:tag,kSecAttrLabel as String:identityLabel,kSecAttrAccessControl as String:access]]
-        guard let key = SecKeyCreateRandomKey(attributes as CFDictionary,nil) else { throw Failure.unavailable }; return key
+        var creationError:Unmanaged<CFError>?
+        guard let key = SecKeyCreateRandomKey(attributes as CFDictionary,&creationError) else {
+            if let error=creationError?.takeRetainedValue() {
+                throw SoulGolfDeviceEnrollmentV3.SecurityFailure(operation:"enrollment_key_generation",
+                    domain:CFErrorGetDomain(error) as String,code:CFErrorGetCode(error))
+            }
+            throw Failure.unavailable
+        }
+        guard SecKeyIsAlgorithmSupported(key,.sign,.ecdsaSignatureMessageX962SHA256) else {
+            throw SoulGolfDeviceEnrollmentV3.SecurityFailure(operation:"enrollment_key_generation",
+                domain:"SoulGolfDeviceEnrollmentV3.KeyCapability",code:1)
+        }
+        return key
     }
 
     /// Clears only the current member's locally verified phone enrollment after
@@ -362,7 +381,14 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
                     operation="enrollment_csr_creation"
                     let nonce=try self.randomData(count:32)
                     let info=SoulGolfCSRDER.info(point:point,nonce:self.base64URL(nonce))
-                    guard let signature=SecKeyCreateSignature(privateKey,.ecdsaSignatureMessageX962SHA256,info as CFData,nil) as Data? else{throw Failure.unavailable}
+                    var csrSigningError:Unmanaged<CFError>?
+                    guard let signature=SecKeyCreateSignature(privateKey,.ecdsaSignatureMessageX962SHA256,info as CFData,&csrSigningError) as Data? else{
+                        if let error=csrSigningError?.takeRetainedValue() {
+                            throw SoulGolfDeviceEnrollmentV3.SecurityFailure(operation:operation,
+                                domain:CFErrorGetDomain(error) as String,code:CFErrorGetCode(error))
+                        }
+                        throw Failure.unavailable
+                    }
                     csrDER=SoulGolfCSRDER.csr(info:info,signature:signature)
                 }
                 let transport=SoulGolfDeviceEnrollmentV3(member:member,token:accessToken,privateKey:privateKey,
