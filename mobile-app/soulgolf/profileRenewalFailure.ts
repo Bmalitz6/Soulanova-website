@@ -17,6 +17,14 @@ const operationAllowlist = new Set([
   'transport_owner_deallocated','migration_owner_deallocated',
   'native_owner_field_build_gate','native_profile_renewal_gate','native_development_project_binding',
   'native_member_binding','authenticated_bearer_missing',
+  'enrollment_preflight','enrollment_ca_validation','enrollment_existing_profile_check','enrollment_pending_journal_validation',
+  'enrollment_response_validation','enrollment_challenge_validation',
+  'enrollment_device_proof_signing','enrollment_signed_profile_validation','enrollment_certificate_validation',
+  'enrollment_keychain_persistence','enrollment_interrupted','enrollment_challenge_transport',
+  'enrollment_commit_transport','enrollment_challenge_http','enrollment_commit_http','enrollment_http_cache_policy',
+  'enrollment_tls_host_validation','enrollment_tls_server_trust','enrollment_tls_challenge_rejected',
+  'enrollment_native_preparation','enrollment_key_generation','enrollment_csr_creation','enrollment_certificate_binding',
+  'enrollment_pending_journal_persistence','enrollment_certificate_import','enrollment_profile_persistence',
 ]);
 
 function record(value: unknown): Record<string, unknown> {
@@ -28,7 +36,7 @@ export function profileRenewalFailureDetails(error: unknown): ProfileRenewalFail
   const userInfo = record(top.userInfo);
   const operation = userInfo.soulGolfOperation ?? top.soulGolfOperation;
   const domain = userInfo.soulGolfErrorDomain ?? top.soulGolfErrorDomain ?? top.domain;
-  const rawErrorCode = userInfo.soulGolfErrorCode ?? top.soulGolfErrorCode ?? top.nativeErrorCode;
+  const rawErrorCode = userInfo.soulGolfErrorCode ?? top.soulGolfErrorCode ?? top.nativeErrorCode ?? top.code;
   const status = userInfo.soulGolfHTTPStatus ?? top.soulGolfHTTPStatus ?? top.httpStatus;
   const details: {
     operation?: string;

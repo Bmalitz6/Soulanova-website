@@ -327,17 +327,23 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         DispatchQueue.main.async { [weak self] in
             guard let self,project == "rhkaerduobytsmezllpe",UUID(uuidString:member) != nil,
                   !accessToken.isEmpty,UIApplication.shared.applicationState == .active else {
-                completion(.failure(Failure.unavailable));return
+                completion(.failure(SoulGolfEnrollmentNativeError.wrap(Failure.unavailable,operation:"enrollment_preflight")));return
             }
+            var operation="enrollment_existing_profile_check"
             do {
                 // Never replace an existing enrollment profile through the
                 // first-time path. Existing identities use the separate
                 // profile-only renewal transaction.
+                operation="enrollment_existing_profile_check"
                 guard try !self.hasEnrollmentProfile(member:member,project:project),
                       let caText=Bundle.main.object(forInfoDictionaryKey:"SoulGolfEnrollmentCADERBase64") as? String,
                       let caDER=Data(base64Encoded:caText),
-                      SHA256.hash(data:caDER).map({String(format:"%02x",$0)}).joined()==SoulGolfDeviceEnrollmentV3.enrollmentCASHA256 else{throw Failure.unavailable}
+                      SHA256.hash(data:caDER).map({String(format:"%02x",$0)}).joined()==SoulGolfDeviceEnrollmentV3.enrollmentCASHA256 else{
+                    operation="enrollment_ca_validation";throw Failure.unavailable
+                }
+                operation="enrollment_pending_journal_validation"
                 let pendingData=try self.pendingOrNil(member:member)
+                operation="enrollment_key_generation"
                 let privateKey=try self.key(member:member,create:true)
                 guard let publicKey=SecKeyCopyPublicKey(privateKey),
                       let point=SecKeyCopyExternalRepresentation(publicKey,nil) as Data?,point.count==65,point.first==4 else{throw Failure.unavailable}
@@ -353,6 +359,7 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
                     guard pendingData?["commitAttempted"] as? Bool != true else { throw Failure.unavailable }
                     throw Failure.unavailable
                 } else {
+                    operation="enrollment_csr_creation"
                     let nonce=try self.randomData(count:32)
                     let info=SoulGolfCSRDER.info(point:point,nonce:self.base64URL(nonce))
                     guard let signature=SecKeyCreateSignature(privateKey,.ecdsaSignatureMessageX962SHA256,info as CFData,nil) as Data? else{throw Failure.unavailable}
@@ -360,7 +367,8 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
                 }
                 let transport=SoulGolfDeviceEnrollmentV3(member:member,token:accessToken,privateKey:privateKey,
                     point:point,csr:csrDER,caDER:caDER){[weak self] result in
-                    guard let self else{completion(.failure(Failure.unavailable));return}
+                    guard let self else{completion(.failure(SoulGolfEnrollmentNativeError.wrap(Failure.unavailable,operation:"enrollment_native_preparation")));return}
+                    var importOperation="enrollment_signed_profile_validation"
                     do {
                         let value=try result.get()
                         guard let profile=value["profile"] as? [String:Any],
@@ -368,8 +376,10 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
                               let certificateDER=value["clientCertificateDER"] as? Data,
                               let fingerprint=value["certificateSHA256"] as? String,
                               try !self.hasEnrollmentProfile(member:member,project:project) else{throw Failure.unavailable}
+                        importOperation="enrollment_certificate_binding"
                         guard self.hash(certificateDER)==fingerprint,
                               let certificate=SecCertificateCreateWithData(nil,certificateDER as CFData) else{throw Failure.unavailable}
+                        importOperation="enrollment_certificate_import"
                         let certAdd:[String:Any]=[kSecClass as String:kSecClassCertificate,kSecValueRef as String:certificate,kSecAttrLabel as String:self.identityLabel]
                         let certStatus=SecItemAdd(certAdd as CFDictionary,nil)
                         guard certStatus==errSecSuccess||certStatus==errSecDuplicateItem else{throw Failure.unavailable}
@@ -385,6 +395,7 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
                                   return SecIdentityCopyCertificate(identity,&cert)==errSecSuccess && cert.map{self.hash(SecCertificateCopyData($0) as Data)==fingerprint}==true &&
                                       SecIdentityCopyPrivateKey(identity,&key)==errSecSuccess && key.map{(SecKeyCopyAttributes($0) as? [String:Any])?[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String}==true
                               }) else{throw Failure.unavailable}
+                        importOperation="enrollment_profile_persistence"
                         var stored=profile;stored["signedProfile"]=signed
                         let profileBytes=try JSONSerialization.data(withJSONObject:stored,options:[.sortedKeys])
                         guard profileBytes.count<=65536 else{throw Failure.unavailable}
@@ -393,10 +404,11 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
                         guard SecItemAdd(q.merging(attrs,uniquingKeysWith:{_,b in b}) as CFDictionary,nil)==errSecSuccess else{throw Failure.unavailable}
                         self.deletePending(member:member)
                         completion(.success(["status":"enrolled","providerRequests":0,"courseDataRead":false]))
-                    } catch { completion(.failure(error)) }
+                    } catch { completion(.failure(SoulGolfEnrollmentNativeError.wrap(error,operation:importOperation))) }
                 }
+                operation="enrollment_challenge_transport"
                 transport.start(pending:pendingData)
-            } catch { completion(.failure(error)) }
+            } catch { completion(.failure(SoulGolfEnrollmentNativeError.wrap(error,operation:operation))) }
         }
     }
     private func pendingOrNil(member:String)throws->[String:Any]?{

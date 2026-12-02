@@ -18,7 +18,7 @@ const sourceCommit = 'a'.repeat(40);
 const pinText = 'algorithm: P-256 ECDSA-SHA256\nkeyId: 1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109\npublicKeyX963Base64: BC9rzVg+T0RYidzJ7HbXSa+dR/F1TVez8tAtPeHHedNj+za6qQ5/YJ7P68awsHc3KqvCVavWWXFH9SZRorJTwow=\n';
 
 test('owner Release config forwards Development public values and enables only the owner field-test flag', () => {
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 91);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 92);
   assert.match(fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs', import.meta.url), 'utf8'),
     /route: 'POST \/device\/profile-endpoint-renewal-v1'/,
     'Build 89 manifest identifies the independent renewal route used by Resume');
@@ -227,7 +227,7 @@ test('Development Release archive uses the approved signer and always embeds the
   assert.ok(settings.includes('SOULGOLF_PROFILE_RENEWAL_ENABLED=YES'));
   assert.ok(settings.includes('SOULFUEL_MEAL_RECOGNITION_GATE=development-enabled'));
   assert.ok(settings.includes(`CURRENT_PROJECT_VERSION=${OWNER_FIELD_BUILD_NUMBER}`));
-  assert.equal(OWNER_FIELD_BUILD_NUMBER, 91);
+  assert.equal(OWNER_FIELD_BUILD_NUMBER, 92);
   assert.throws(() => ownerFieldArchiveBuildSettings('xcodebuild', ['-configuration', 'Release', '-scheme', 'mobileapp', '-sdk', 'iphonesimulator', '-destination', 'generic/platform=iOS', 'archive'], pinText, valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID, sourceCommit), /without forcing an SDK/);
   const mealEnabledEnv = prepareOwnerFieldTestEnvironment(envText);
   assert.equal(mealEnabledEnv.EXPO_PUBLIC_SOULFUEL_MEAL_SCAN_ENABLED, 'true');
@@ -258,7 +258,7 @@ test('owner-field Release native course acquisition uses Session 5 mobile route 
   assert.doesNotMatch(source,/"\/session5\/course-detail-once"/);
 });
 
-test('Build 91 archive configuration embeds the exact public enrollment CA and refuses a disabled enrollment gate',()=>{
+test('Build 92 archive configuration embeds the exact public enrollment CA and refuses a disabled enrollment gate',()=>{
   const plist=fs.readFileSync(new URL('../ios/mobileapp/Info.plist',import.meta.url),'utf8');
   const ca=plist.match(/<key>SoulGolfEnrollmentCADERBase64<\/key>\s*<string>([^<]+)<\/string>/)?.[1];
   assert.ok(ca,'the signed iPhone app embeds the V3 public trust anchor');
@@ -269,6 +269,24 @@ test('Build 91 archive configuration embeds the exact public enrollment CA and r
   assert.equal(env.EXPO_PUBLIC_SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED,'true');
   const settings=ownerFieldArchiveBuildSettings('xcodebuild',['-configuration','Release','-scheme','mobileapp','-destination','generic/platform=iOS','archive'],pinText,valid.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID,sourceCommit);
   assert.ok(settings.includes('SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED=YES'));
+});
+
+test('Build 92 first-time enrollment omits optional client identity but keeps strict server trust and stage-specific native errors',()=>{
+  const native=fs.readFileSync(new URL('../native/SoulGolfDeviceEnrollmentV3.swift',import.meta.url),'utf8');
+  const provisioning=fs.readFileSync(new URL('../native/SoulGolfGPSProvisioning.swift',import.meta.url),'utf8');
+  const bridge=fs.readFileSync(new URL('../ios/mobileapp/SoulGolfTransientModule.swift',import.meta.url),'utf8');
+  assert.match(native,/case NSURLAuthenticationMethodClientCertificate:[\s\S]*completionHandler\(\.useCredential,nil\)/);
+  assert.match(native,/case NSURLAuthenticationMethodServerTrust:[\s\S]*SecTrustEvaluateWithError\(trust,&trustError\)/);
+  assert.match(native,/SecTrustEvaluateWithError\(trust,&trustError\),let leaf/);
+  assert.match(native,/enrollment_tls_server_trust/);
+  assert.match(native,/enrollment_challenge_transport/);
+  assert.match(native,/enrollment_commit_transport/);
+  assert.match(native,/SoulGolfEnrollmentNativeError\.wrap\(error,operation:currentOperation,httpStatus:responseHTTPStatus\)/);
+  assert.match(provisioning,/enrollment_key_generation/);
+  assert.match(provisioning,/enrollment_csr_creation/);
+  assert.match(provisioning,/enrollment_certificate_import/);
+  assert.match(provisioning,/enrollment_profile_persistence/);
+  assert.match(bridge,/SoulGolfEnrollmentNativeError\.wrap\(enrollmentError,operation:"enrollment_native_preparation"\)/);
 });
 
 test('revoked-enrollment recovery is server-authorized, exact-identity-bound, resumable, and invisible in member UI',()=>{

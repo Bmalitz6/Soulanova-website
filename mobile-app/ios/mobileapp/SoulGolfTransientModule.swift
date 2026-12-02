@@ -321,7 +321,9 @@ final class SoulGolfTransientModule: NSObject {
                 self.gpsProvisioning.enrollFirstTime(member:member,project:"rhkaerduobytsmezllpe",accessToken:token){result in
                     switch result{
                     case .success(let value):resolve(value)
-                    case .failure:deny("first_time_device_enrollment_failed",2103,"Secure device setup could not complete. Your account and saved rounds are unchanged.")
+                    case .failure(let enrollmentError):
+                        let error=SoulGolfEnrollmentNativeError.wrap(enrollmentError,operation:"enrollment_native_preparation")
+                        reject("GOLF_DEVICE_ENROLLMENT_FAILED","Secure device setup could not complete. Your account and saved rounds are unchanged.",error)
                     }
                 }
             }

@@ -4,6 +4,50 @@ import CryptoKit
 import CoreFoundation
 import UIKit
 
+enum SoulGolfEnrollmentNativeError {
+    static let domain = "SoulGolfDeviceEnrollment.Native"
+    private static let codes: [String: Int] = [
+        "enrollment_preflight":2107,"enrollment_ca_validation":2108,"enrollment_existing_profile_check":2109,
+        "enrollment_pending_journal_validation":2110,"enrollment_key_generation":2111,"enrollment_csr_creation":2112,
+        "enrollment_pending_journal_persistence":2113,"enrollment_challenge_transport":2114,
+        "enrollment_challenge_http":2115,"enrollment_http_cache_policy":2116,"enrollment_challenge_validation":2117,
+        "enrollment_device_proof_signing":2118,"enrollment_commit_transport":2119,"enrollment_commit_http":2120,
+        "enrollment_certificate_import":2121,"enrollment_certificate_binding":2122,
+        "enrollment_signed_profile_validation":2123,"enrollment_profile_persistence":2124,
+        "enrollment_tls_host_validation":2125,"enrollment_tls_server_trust":2126,
+        "enrollment_tls_challenge_rejected":2127,"enrollment_response_validation":2128,
+        "enrollment_interrupted":2129,"enrollment_native_preparation":2130
+    ]
+
+    static func wrap(_ error: Error, operation: String, httpStatus: Int? = nil) -> NSError {
+        let prior=error as NSError
+        if prior.domain == domain, prior.userInfo["soulGolfOperation"] != nil { return prior }
+        var actualOperation=operation, status=httpStatus
+        var underlyingDomain: String?=prior.domain
+        var underlyingCode: Int?=prior.code
+        if let failure=error as? SoulGolfDeviceEnrollmentV3.Failure {
+            switch failure {
+            case .transport(let op,let d,let c,let s):actualOperation=op;underlyingDomain=d;underlyingCode=c;status=s ?? status
+            case .http(let op,let s):actualOperation=op;underlyingDomain="NSHTTPURLResponse";underlyingCode=s;status=s
+            case .trust(let op,let d,let c):actualOperation=op;underlyingDomain=d;underlyingCode=c
+            case .closed:actualOperation=operation
+            case .response:actualOperation="enrollment_response_validation"
+            case .challenge:actualOperation="enrollment_challenge_validation"
+            case .proof:actualOperation="enrollment_device_proof_signing"
+            case .profile:actualOperation="enrollment_signed_profile_validation"
+            case .certificate:actualOperation="enrollment_certificate_import"
+            case .keychain:actualOperation="enrollment_profile_persistence"
+            case .interrupted:actualOperation="enrollment_interrupted"
+            }
+        }
+        let code=codes[actualOperation] ?? codes[operation] ?? 2130
+        var info:[String:Any]=["soulGolfOperation":actualOperation,"soulGolfErrorDomain":underlyingDomain ?? prior.domain,
+                              "soulGolfErrorCode":underlyingCode ?? prior.code,"soulGolfEnrollmentFailureCode":code]
+        if let status, (100...599).contains(status) { info["soulGolfHTTPStatus"]=status }
+        return NSError(domain:domain,code:code,userInfo:info)
+    }
+}
+
 /// Authenticated first-time Development device enrollment. This client never
 /// exports a private key, issues course permissions, or invokes a provider.
 /// Challenge/commit artifacts are retained locally so the identical proof can
@@ -19,7 +63,13 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     static let pendingService = "com.soulanova.golf.gps.device-enrollment-v3.pending.v1"
     static let identityLabel = "com.soulanova.golf.gps.client-identity.v1"
 
-    enum Failure: Error { case closed, response, challenge, proof, profile, certificate, keychain, interrupted }
+    enum Failure: Error {
+        case closed, response, challenge, proof, profile, certificate, keychain, interrupted
+        case transport(operation: String, domain: String, code: Int, httpStatus: Int?)
+        case http(operation: String, status: Int)
+        case trust(operation: String, domain: String, code: Int)
+    }
+
     typealias Completion = (Result<[String: Any], Error>) -> Void
 
     private let member: String
@@ -35,6 +85,9 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     private var response = Data()
     private var status = 0
     private var acceptedResponse = false
+    private var responseFailure: Error?
+    private var responseHTTPStatus: Int?
+    private var currentOperation="enrollment_preflight"
     private var phase = "challenge"
     private var challengePayload: [String: Any]?
     private var challengeBytes: Data?
@@ -98,10 +151,12 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         return (payload, object)
     }
     private func submit(_ body: [String: Any], phase: String) throws {
+        currentOperation=phase == "challenge" ? "enrollment_challenge_transport" : "enrollment_commit_transport"
         guard !finished, UIApplication.shared.applicationState == .active,
               let session, let bytes = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]),
               bytes.count <= 32768 else { throw Failure.interrupted }
         self.phase = phase; response.removeAll(keepingCapacity: false)
+        responseFailure = nil; responseHTTPStatus = nil
         status = 0; acceptedResponse = false
         var request = URLRequest(url: endpoint, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 20)
         request.httpMethod = "POST"; request.httpBody = bytes
@@ -113,12 +168,15 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
 
     func start(pending: [String: Any]?) {
         do {
+            currentOperation="enrollment_preflight"
             guard member.range(of: "^[0-9a-fA-F-]{36}$", options: .regularExpression) != nil,
                   token.utf8.count <= 16384, !token.isEmpty, !token.contains("\r"), !token.contains("\n"),
                   endpoint.scheme == "https", endpoint.host == "golf-dev.soulanova.com",
                   UIApplication.shared.applicationState == .active else { throw Failure.closed }
+            currentOperation="enrollment_ca_validation"
             _ = try caCertificate()
             if let pending {
+                currentOperation="enrollment_pending_journal_validation"
                 guard pending["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.pending.v1",
                       pending["memberScope"] as? String == member else { throw Failure.response }
             }
@@ -129,6 +187,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                let csrDigest = pending["csrSHA256"] as? String,
                let pointDigest = pending["publicKeyX963SHA256"] as? String,
                let idempotency = pending["idempotencyKey"] as? String {
+                currentOperation="enrollment_pending_journal_validation"
                 guard let publicKey = SecKeyCopyPublicKey(privateKey),
                       let actualPoint = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
                       point.count == 65, point.first == 4, actualPoint == point,
@@ -182,6 +241,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                 }
                 if pending["commitAttempted"] as? Bool == true && !recoverCommittedAttempt { throw Failure.response }
             } else {
+                currentOperation="enrollment_key_generation"
                 let privateKey = self.privateKey
                 guard let publicKey = SecKeyCopyPublicKey(privateKey),
                       let actualPoint = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?, actualPoint == point,
@@ -198,6 +258,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
             if recoverCommittedAttempt, let savedCSR = canonicalBase64(pending?["csrDERBase64"], limit:24000) {
                 submitCommit(csr:savedCSR)
             } else {
+                currentOperation="enrollment_csr_creation"
                 let body: [String: Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.request.v1","action":"challenge",
                     "installationScope":enrollmentScope,"publicKeyX963Base64":point.base64EncodedString(),
                     "csrDERBase64":csr.base64EncodedString(),"csrSHA256":csrDigest,"idempotencyKey":idempotencyKey]
@@ -206,6 +267,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                     "csrDERBase64":csr.base64EncodedString(),"csrSHA256":csrDigest,
                     "publicKeyX963SHA256":pointDigest,"idempotencyKey":idempotencyKey,
                     "commitAttempted":false]
+                currentOperation="enrollment_pending_journal_persistence"
                 try persistPending(saved)
                 try submit(body, phase: "challenge")
             }
@@ -213,6 +275,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     }
 
     private func submitCommit(csr: Data) {
+        currentOperation="enrollment_device_proof_signing"
         guard let signedChallenge, let deviceProof, let challengePayload,
               let expiry = integer(challengePayload["expiresAt"]), expiry == challengeExpiresAt,
               expiry > Int64(Date().timeIntervalSince1970 * 1000) || recoverCommittedAttempt else {
@@ -234,6 +297,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     }
 
     private func persistPending(_ object: [String: Any]) throws {
+        currentOperation="enrollment_pending_journal_persistence"
         guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), data.count <= 65536 else { throw Failure.keychain }
         let q: [String: Any] = [kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:Self.pendingService,kSecAttrAccount as String:member]
         let attrs: [String: Any] = [kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
@@ -244,6 +308,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     }
 
     private func challengeResponse(_ data: Data) throws {
+        currentOperation="enrollment_challenge_validation"
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys) == Set(["schemaVersion","signedChallenge","providerRequests","paidRequestsAuthorized"]),
               object["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.challenge-response.v1",
@@ -271,6 +336,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
             "memberScope":member,"installationScope":enrollmentScope,"publicKeyX963SHA256":pointDigest,
             "csrSHA256":csrDigest,"entitlementRevision":entitlement,"policyRevision":policy,
             "issuedAt":issued,"expiresAt":expires]
+        currentOperation="enrollment_device_proof_signing"
         let proofBytes = try JSONSerialization.data(withJSONObject: unsigned, options: [.sortedKeys, .withoutEscapingSlashes])
         guard let signature = SecKeyCreateSignature(privateKey, .ecdsaSignatureMessageX962SHA256, proofBytes as CFData, nil) as Data? else { throw Failure.proof }
         var proof = unsigned; proof["signatureDerBase64"] = signature.base64EncodedString()
@@ -290,6 +356,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     }
 
     private func successResponse(_ data: Data) throws -> [String: Any] {
+        currentOperation="enrollment_signed_profile_validation"
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               Set(object.keys) == Set(["schemaVersion","signedProfile","clientCertificateDERBase64","caCertificateDERBase64",
                 "enrollmentId","installationScope","publicKeyX963SHA256","clientCertificateSHA256","profileSHA256",
@@ -332,6 +399,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
               certExpiry <= profileIssued + 90 * 86400000,
               let signer = SecCertificateCopyKey(ca),
               SecKeyVerifySignature(signer,.ecdsaSignatureMessageX962SHA256,profileEnvelope.1 as CFData,profileEnvelope.2 as CFData,nil) else { throw Failure.profile }
+        currentOperation="enrollment_certificate_import"
         guard let cert = SecCertificateCreateWithData(nil, certBytes as CFData),
               let certKey = SecCertificateCopyKey(cert),
               let certPoint = SecKeyCopyExternalRepresentation(certKey,nil) as Data?, certPoint == point,
@@ -424,7 +492,11 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     private func finish(_ result: Result<[String: Any], Error>) {
         guard !finished else { return }; finished = true
         task = nil; session?.finishTasksAndInvalidate(); session = nil
-        response.removeAll(keepingCapacity: false); completion(result)
+        response.removeAll(keepingCapacity: false)
+        switch result {
+        case .success(let value):completion(.success(value))
+        case .failure(let error):completion(.failure(SoulGolfEnrollmentNativeError.wrap(error,operation:currentOperation,httpStatus:responseHTTPStatus)))
+        }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask,
@@ -433,20 +505,47 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
 
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        guard session === self.session, challenge.protectionSpace.host == endpoint.host,
-              challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust, SecTrustEvaluateWithError(trust,nil),
-              let leaf = SecTrustGetCertificateAtIndex(trust,0) else { completionHandler(.cancelAuthenticationChallenge,nil); return }
-        peerLeafSHA256 = sha(SecCertificateCopyData(leaf) as Data)
-        completionHandler(.useCredential,URLCredential(trust:trust))
+        guard session === self.session, challenge.protectionSpace.host == endpoint.host else {
+            currentOperation="enrollment_tls_host_validation"
+            responseFailure = Failure.trust(operation: currentOperation, domain: "SoulGolfDeviceEnrollment.Native", code: 2121)
+            completionHandler(.cancelAuthenticationChallenge,nil); return
+        }
+        switch challenge.protectionSpace.authenticationMethod {
+        case NSURLAuthenticationMethodServerTrust:
+            currentOperation="enrollment_tls_server_trust"
+            guard let trust = challenge.protectionSpace.serverTrust else {
+                responseFailure = Failure.trust(operation: currentOperation, domain: "SoulGolfDeviceEnrollment.Native", code: 2122)
+                completionHandler(.cancelAuthenticationChallenge,nil); return
+            }
+            var trustError: CFError?
+            guard SecTrustEvaluateWithError(trust,&trustError),let leaf = SecTrustGetCertificateAtIndex(trust,0) else {
+                let error: NSError
+                if let trustError { error = trustError as NSError }
+                else { error = NSError(domain: "SoulGolfDeviceEnrollment.Native", code: 2122) }
+                responseFailure = Failure.trust(operation: currentOperation, domain: error.domain, code: error.code)
+                completionHandler(.cancelAuthenticationChallenge,nil); return
+            }
+            peerLeafSHA256 = sha(SecCertificateCopyData(leaf) as Data)
+            completionHandler(.useCredential,URLCredential(trust:trust))
+        case NSURLAuthenticationMethodClientCertificate:
+            // The Development issuer authenticates first-time enrollment with
+            // the member JWT and signed CSR. Do not offer any Keychain identity.
+            currentOperation="enrollment_optional_client_certificate_omitted"
+            completionHandler(.useCredential,nil)
+        default:
+            currentOperation="enrollment_tls_challenge_rejected"
+            responseFailure = Failure.trust(operation: currentOperation, domain: "SoulGolfDeviceEnrollment.Native", code: 2123)
+            completionHandler(.cancelAuthenticationChallenge,nil)
+        }
     }
 
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard session === self.session,let http=response as? HTTPURLResponse else { completionHandler(.cancel); return }
-        status=http.statusCode
+        status=http.statusCode; responseHTTPStatus=http.statusCode
         let cache=(http.value(forHTTPHeaderField:"Cache-Control") ?? "").lowercased()
-        guard http.statusCode == 200, cache.contains("private"),cache.contains("no-store"),cache.contains("max-age=0") else { completionHandler(.cancel);return }
+        guard http.statusCode == 200 else { currentOperation=phase == "challenge" ? "enrollment_challenge_http" : "enrollment_commit_http";responseFailure = Failure.http(operation: currentOperation, status: http.statusCode); completionHandler(.cancel);return }
+        guard cache.contains("private"),cache.contains("no-store"),cache.contains("max-age=0") else { currentOperation="enrollment_http_cache_policy";responseFailure = Failure.http(operation: currentOperation, status: http.statusCode); completionHandler(.cancel);return }
         acceptedResponse=true;completionHandler(.allow)
     }
 
@@ -458,7 +557,12 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         guard session === self.session,!finished else { return }
         do {
-            guard error == nil, acceptedResponse else { throw Failure.response }
+            if let responseFailure { throw responseFailure }
+            if let error {
+                let value = error as NSError
+                throw Failure.transport(operation: phase == "challenge" ? "enrollment_challenge_transport" : "enrollment_commit_transport", domain: value.domain, code: value.code, httpStatus: responseHTTPStatus)
+            }
+            guard acceptedResponse else { throw Failure.response }
             if phase == "challenge" {
                 try challengeResponse(response)
             } else {
