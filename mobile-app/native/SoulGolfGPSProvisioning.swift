@@ -30,6 +30,7 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
     private let pendingService = "com.soulanova.golf.gps.pending-enrollment.v1"
     private let profileService = "com.soulanova.golf.gps.native-review.v1"
     private let identityLabel = "com.soulanova.golf.gps.client-identity.v1"
+    private let enrollmentV3PendingService = "com.soulanova.golf.gps.device-enrollment-v3.pending.v1"
     private var pickerCompletion: ((Result<Bool, Error>) -> Void)?
     private var expectedMember: String?
     private var exportedFile: URL?
@@ -81,6 +82,112 @@ final class SoulGolfGPSProvisioning: NSObject, UIDocumentPickerDelegate, @unchec
         guard create, status == errSecItemNotFound, let access = SecAccessControlCreateWithFlags(nil,kSecAttrAccessibleWhenUnlockedThisDeviceOnly,.privateKeyUsage,nil) else { throw Failure.unavailable }
         let attributes: [String: Any] = [kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,kSecAttrKeySizeInBits as String:256,kSecAttrTokenID as String:kSecAttrTokenIDSecureEnclave,kSecPrivateKeyAttrs as String:[kSecAttrIsPermanent as String:true,kSecAttrApplicationTag as String:tag,kSecAttrLabel as String:identityLabel,kSecAttrAccessControl as String:access]]
         guard let key = SecKeyCreateRandomKey(attributes as CFDictionary,nil) else { throw Failure.unavailable }; return key
+    }
+
+    /// One-time, owner-approved Development recovery. This clears only the
+    /// already-revoked phone identity after matching every local item to the
+    /// approved member/install/key/certificate tuple. Production cannot call it.
+    func resetRevokedDevelopmentEnrollment(member: String, project: String, enrollmentId: String,
+                                           installationScope: String, publicKeySHA256: String,
+                                           certificateSHA256: String, serverRevocationConfirmed: Bool) throws -> [String: Any] {
+        #if !SOULGOLF_OWNER_FIELD_TEST || targetEnvironment(simulator)
+        throw Failure.unavailable
+        #else
+        guard project == "rhkaerduobytsmezllpe", UUID(uuidString: member) != nil,
+              member == Bundle.main.object(forInfoDictionaryKey: "SoulGolfFieldOwnerUUID") as? String,
+              serverRevocationConfirmed, enrollmentId.range(of: "^DEV-[a-f0-9]{64}$", options: .regularExpression) != nil,
+              installationScope.range(of: "^GPS-[a-f0-9]{32}$", options: .regularExpression) != nil,
+              publicKeySHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+              certificateSHA256.range(of: "^[a-f0-9]{64}$", options: .regularExpression) != nil,
+              UIApplication.shared.applicationState == .active else { throw Failure.unavailable }
+
+        // Preflight all scoped records before deleting anything. A partial
+        // prior cleanup can be resumed safely; any conflicting identity stops.
+        let profileQuery: [String: Any] = [kSecClass as String:kSecClassGenericPassword,
+            kSecAttrService as String:profileService,kSecAttrAccount as String:project,
+            kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var profileResult: CFTypeRef?
+        let profileStatus = SecItemCopyMatching(profileQuery as CFDictionary, &profileResult)
+        if profileStatus == errSecSuccess {
+            guard let bytes = profileResult as? Data, bytes.count <= 65536,
+                  let profile = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                  profile["schemaVersion"] as? String == "soulgolf.gps.enrollment.v2",
+                  profile["memberScope"] as? String == member,
+                  profile["enrollmentId"] as? String == enrollmentId,
+                  profile["installationScope"] as? String == installationScope,
+                  profile["publicKeyX963SHA256"] as? String == publicKeySHA256,
+                  profile["clientCertificateSHA256"] as? String == certificateSHA256 else { throw Failure.unavailable }
+        } else if profileStatus != errSecItemNotFound { throw Failure.unavailable }
+
+        let keyTag = Data(("com.soulanova.golf.gps.device-key.v1." + hash(Data(member.utf8))).utf8)
+        let keyQuery: [String: Any] = [kSecClass as String:kSecClassKey,
+            kSecAttrApplicationTag as String:keyTag,kSecAttrKeyType as String:kSecAttrKeyTypeECSECPrimeRandom,
+            kSecReturnRef as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+        var keyResult: CFTypeRef?
+        let keyStatus = SecItemCopyMatching(keyQuery as CFDictionary, &keyResult)
+        if keyStatus == errSecSuccess {
+            guard let ref = keyResult, CFGetTypeID(ref) == SecKeyGetTypeID(), let privateKey = ref as? SecKey,
+                  let attrs = SecKeyCopyAttributes(privateKey) as? [String: Any],
+                  attrs[kSecAttrTokenID as String] as? String == kSecAttrTokenIDSecureEnclave as String,
+                  let publicKey = SecKeyCopyPublicKey(privateKey),
+                  let point = SecKeyCopyExternalRepresentation(publicKey, nil) as Data?,
+                  point.count == 65, point.first == 4, hash(point) == publicKeySHA256,
+                  "GPS-" + publicKeySHA256.prefix(32) == installationScope else { throw Failure.unavailable }
+        } else if keyStatus != errSecItemNotFound { throw Failure.unavailable }
+
+        func scopedPending(_ service: String) throws -> Bool {
+            let query: [String: Any] = [kSecClass as String:kSecClassGenericPassword,
+                kSecAttrService as String:service,kSecAttrAccount as String:member,
+                kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]
+            var result: CFTypeRef?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            if status == errSecItemNotFound { return false }
+            guard status == errSecSuccess, let bytes = result as? Data, bytes.count <= 65536,
+                  let object = try JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                  object["memberScope"] as? String == member,
+                  object["installationScope"] as? String == installationScope,
+                  object["publicKeyX963SHA256"] as? String == publicKeySHA256 else { throw Failure.unavailable }
+            return true
+        }
+        let hasLegacyPending = try scopedPending(pendingService)
+        let hasV3Pending = try scopedPending(enrollmentV3PendingService)
+
+        let certificateQuery: [String: Any] = [kSecClass as String:kSecClassCertificate,
+            kSecAttrLabel as String:identityLabel,kSecReturnRef as String:true,kSecMatchLimit as String:kSecMatchLimitAll]
+        var certificateResult: CFTypeRef?
+        let certificateStatus = SecItemCopyMatching(certificateQuery as CFDictionary, &certificateResult)
+        var matchingCertificates: [SecCertificate] = []
+        if certificateStatus == errSecSuccess {
+            let values = certificateResult as? [SecCertificate] ?? ((certificateResult as? SecCertificate).map { [$0] } ?? [])
+            matchingCertificates = values.filter { hash(SecCertificateCopyData($0) as Data) == certificateSHA256 }
+        } else if certificateStatus != errSecItemNotFound { throw Failure.unavailable }
+        guard matchingCertificates.count <= 1 else { throw Failure.unavailable }
+
+        // Keep the profile until the server has confirmed revocation; the
+        // caller supplies that confirmation only after the exact scoped update.
+        if profileStatus == errSecSuccess {
+            guard SecItemDelete(profileQuery as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
+        }
+        if hasLegacyPending {
+            let q: [String: Any] = [kSecClass as String:kSecClassGenericPassword,
+                kSecAttrService as String:pendingService,kSecAttrAccount as String:member]
+            guard SecItemDelete(q as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
+        }
+        if hasV3Pending {
+            let q: [String: Any] = [kSecClass as String:kSecClassGenericPassword,
+                kSecAttrService as String:enrollmentV3PendingService,kSecAttrAccount as String:member]
+            guard SecItemDelete(q as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
+        }
+        if let certificate = matchingCertificates.first {
+            let q: [String: Any] = [kSecClass as String:kSecClassCertificate,kSecValueRef as String:certificate]
+            guard SecItemDelete(q as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
+        }
+        if keyStatus == errSecSuccess {
+            guard SecItemDelete(keyQuery as CFDictionary) == errSecSuccess else { throw Failure.unavailable }
+        }
+        return ["status":"cleared","installationScope":installationScope,
+                "publicKeySHA256":publicKeySHA256,"providerRequests":0]
+        #endif
     }
     func hasEnrollmentProfile(member: String, project: String) throws -> Bool {
         guard project == "rhkaerduobytsmezllpe", UUID(uuidString: member) != nil else { throw Failure.unavailable }

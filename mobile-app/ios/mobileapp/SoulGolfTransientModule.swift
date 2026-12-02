@@ -338,6 +338,33 @@ final class SoulGolfTransientModule: NSObject {
             deny("device_enrollment_state_check_failed",2104,"Secure device setup could not complete. Your account and saved rounds are unchanged.")
         }
     }
+    /// Owner-field only reset after server-side revocation is independently
+    /// confirmed. Native code matches the exact enrolled key/profile/cert tuple
+    /// and never clears account, course cache, rounds, scores, or Watch pairing.
+    @objc func deviceCacheResetDevelopmentEnrollment(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard ownerFieldTestCacheEnabled,
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDeviceEnrollmentV3Enabled") as? String=="YES",
+              let member=config["memberId"] as? String,
+              let project=config["developmentProjectRef"] as? String,
+              let enrollment=config["enrollmentId"] as? String,
+              let installation=config["installationScope"] as? String,
+              let publicKey=config["publicKeySHA256"] as? String,
+              let certificate=config["certificateSHA256"] as? String,
+              config["serverRevocationConfirmed"] as? Bool == true else{
+            reject("GOLF_ENROLLMENT_RESET_CLOSED","Development enrollment reset is unavailable.",nil);return
+        }
+        do{
+            resolve(try gpsProvisioning.resetRevokedDevelopmentEnrollment(member:member,project:project,
+                enrollmentId:enrollment,installationScope:installation,publicKeySHA256:publicKey,
+                certificateSHA256:certificate,serverRevocationConfirmed:true))
+        }catch{
+            let failure=NSError(domain:"SoulGolfDeviceEnrollment.Reset",code:1,userInfo:[
+                "soulGolfOperation":"scoped_development_enrollment_reset",
+                "soulGolfErrorDomain":"SoulGolfDeviceEnrollment.Reset",
+                "soulGolfErrorCode":1])
+            reject("GOLF_ENROLLMENT_RESET_FAILED","The Development device identity could not be safely cleared.",failure)
+        }
+    }
     @objc func deviceCacheVerifyWatchV3Challenge(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard ownerFieldTestCacheEnabled,let member=config["memberId"] as? String,let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,member==owner,
               let round=config["roundId"] as? String,let revision=(config["roundRevision"] as? NSNumber)?.int64Value,
