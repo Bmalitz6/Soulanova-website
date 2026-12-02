@@ -25,12 +25,15 @@ enum SoulGolfEnrollmentNativeError {
         var actualOperation=operation, status=httpStatus
         var underlyingDomain: String?=prior.domain
         var underlyingCode: Int?=prior.code
+        var serverCode: String?
         if let failure=error as? SoulGolfDeviceEnrollmentV3.SecurityFailure {
             actualOperation=failure.operation;underlyingDomain=failure.domain;underlyingCode=failure.code
         } else if let failure=error as? SoulGolfDeviceEnrollmentV3.Failure {
             switch failure {
             case .transport(let op,let d,let c,let s):actualOperation=op;underlyingDomain=d;underlyingCode=c;status=s ?? status
-            case .http(let op,let s):actualOperation=op;underlyingDomain="NSHTTPURLResponse";underlyingCode=s;status=s
+            case .http(let op,let s,let responseCode):
+                actualOperation=op;underlyingDomain="NSHTTPURLResponse";underlyingCode=s;status=s
+                serverCode=responseCode
             case .trust(let op,let d,let c):actualOperation=op;underlyingDomain=d;underlyingCode=c
             case .closed:actualOperation=operation
             case .response:actualOperation="enrollment_response_validation"
@@ -46,6 +49,7 @@ enum SoulGolfEnrollmentNativeError {
         var info:[String:Any]=["soulGolfOperation":actualOperation,"soulGolfErrorDomain":underlyingDomain ?? prior.domain,
                               "soulGolfErrorCode":underlyingCode ?? prior.code,"soulGolfEnrollmentFailureCode":code]
         if let status, (100...599).contains(status) { info["soulGolfHTTPStatus"]=status }
+        if let serverCode, SoulGolfDeviceEnrollmentV3.safeServerCodes.contains(serverCode) { info["soulGolfServerCode"]=serverCode }
         return NSError(domain:domain,code:code,userInfo:info)
     }
 }
@@ -60,6 +64,11 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     static let developmentProject = "rhkaerduobytsmezllpe"
     static let enrollmentCASHA256 = "82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b"
     static let profileService = "com.soulanova.golf.gps.native-review.v1"
+    fileprivate static let safeServerCodes: Set<String> = [
+        "CHALLENGE_EXPIRED", "DEVICE_PROOF_INVALID", "SIGNED_CHALLENGE_SIGNATURE_INVALID",
+        "SIGNED_CHALLENGE_PAYLOAD_INVALID", "ENTITLEMENT_REQUIRED", "MEMBER_SESSION_INVALID",
+        "ENROLLMENT_ALREADY_EXISTS", "ENROLLMENT_CONFLICT", "DEVICE_ENROLLMENT_UNAVAILABLE"
+    ]
     // Keep first-time V3 recovery separate from the older manual/synthetic
     // enrollment record. A new protocol attempt must never overwrite it.
     static let pendingService = "com.soulanova.golf.gps.device-enrollment-v3.pending.v1"
@@ -68,7 +77,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     enum Failure: Error {
         case closed, response, challenge, proof, profile, certificate, keychain, interrupted
         case transport(operation: String, domain: String, code: Int, httpStatus: Int?)
-        case http(operation: String, status: Int)
+        case http(operation: String, status: Int, serverCode: String?)
         case trust(operation: String, domain: String, code: Int)
     }
     struct SecurityFailure: Error { let operation:String;let domain:String;let code:Int }
@@ -104,6 +113,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     private var peerLeafSHA256: String?
     private var finished = false
     private var recoverCommittedAttempt = false
+    private var didRefreshExpiredChallenge = false
 
     init(member: String, token: String, privateKey: SecKey, point: Data, csr: Data, caDER: Data,
          completion: @escaping Completion) {
@@ -583,8 +593,11 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         guard session === self.session,let http=response as? HTTPURLResponse else { completionHandler(.cancel); return }
         status=http.statusCode; responseHTTPStatus=http.statusCode
         let cache=(http.value(forHTTPHeaderField:"Cache-Control") ?? "").lowercased()
-        guard http.statusCode == 200 else { currentOperation=phase == "challenge" ? "enrollment_challenge_http" : "enrollment_commit_http";responseFailure = Failure.http(operation: currentOperation, status: http.statusCode); completionHandler(.cancel);return }
-        guard cache.contains("private"),cache.contains("no-store"),cache.contains("max-age=0") else { currentOperation="enrollment_http_cache_policy";responseFailure = Failure.http(operation: currentOperation, status: http.statusCode); completionHandler(.cancel);return }
+        guard http.statusCode == 200 else {
+            currentOperation=phase == "challenge" ? "enrollment_challenge_http" : "enrollment_commit_http"
+            completionHandler(.allow);return
+        }
+        guard cache.contains("private"),cache.contains("no-store"),cache.contains("max-age=0") else { currentOperation="enrollment_http_cache_policy";responseFailure = Failure.http(operation: currentOperation, status: http.statusCode,serverCode:nil); completionHandler(.cancel);return }
         acceptedResponse=true;completionHandler(.allow)
     }
 
@@ -601,6 +614,18 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                 let value = error as NSError
                 throw Failure.transport(operation: phase == "challenge" ? "enrollment_challenge_transport" : "enrollment_commit_transport", domain: value.domain, code: value.code, httpStatus: responseHTTPStatus)
             }
+            if status != 200 {
+                let object=(try? JSONSerialization.jsonObject(with:response)) as? [String:Any]
+                let rawCode=object?["code"] as? String
+                let serverCode=rawCode.flatMap { Self.safeServerCodes.contains($0) ? $0 : nil }
+                let operation=phase == "challenge" ? "enrollment_challenge_http" : "enrollment_commit_http"
+                if phase == "commit",serverCode == "CHALLENGE_EXPIRED",!didRefreshExpiredChallenge {
+                    didRefreshExpiredChallenge=true
+                    try submitFreshChallengeAfterExpiredProof()
+                    return
+                }
+                throw Failure.http(operation:operation,status:status,serverCode:serverCode)
+            }
             guard acceptedResponse else { throw Failure.response }
             if phase == "challenge" {
                 try challengeResponse(response)
@@ -609,5 +634,28 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                 finish(.success(result))
             }
         } catch { finish(.failure(error)) }
+    }
+
+    /// If the issuer confirms the persisted challenge expired and has no
+    /// recoverable committed artifacts, safely continue this same enrollment
+    /// with a fresh challenge. Keep the existing key, CSR, installation and
+    /// member binding; replace only the pending challenge journal. This is
+    /// bounded to one fresh challenge per start() invocation.
+    private func submitFreshChallengeAfterExpiredProof() throws {
+        guard didRefreshExpiredChallenge,phase == "commit",
+              UIApplication.shared.applicationState == .active else { throw Failure.interrupted }
+        recoverCommittedAttempt=false
+        signedChallenge=nil;deviceProof=nil;challengePayload=nil;challengeBytes=nil
+        challengeExpiresAt=0
+        idempotencyKey=base64URL(try random(24))
+        let body:[String:Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.request.v1","action":"challenge",
+            "installationScope":enrollmentScope,"publicKeyX963Base64":point.base64EncodedString(),
+            "csrDERBase64":csr.base64EncodedString(),"csrSHA256":csrDigest,"idempotencyKey":idempotencyKey]
+        let pending:[String:Any] = ["schemaVersion":"soulgolf.device-enrollment-v3.pending.v1",
+            "memberScope":member,"installationScope":enrollmentScope,"csrDERBase64":csr.base64EncodedString(),
+            "csrSHA256":csrDigest,"publicKeyX963SHA256":pointDigest,"idempotencyKey":idempotencyKey,
+            "commitAttempted":false]
+        try persistPending(pending)
+        try submit(body,phase:"challenge")
     }
 }

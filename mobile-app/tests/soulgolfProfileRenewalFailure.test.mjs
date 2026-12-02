@@ -95,6 +95,21 @@ print("private=false public=true")`],{encoding:'utf8'}).trim();
  assert.equal(result,'private=false public=true');
 });
 
+test('expired pending enrollment proof resumes once with a fresh challenge and preserves the same device identity',()=>{
+ const enrollment=read('native/SoulGolfDeviceEnrollmentV3.swift');
+ assert.match(enrollment,/safeServerCodes:[\s\S]*?"CHALLENGE_EXPIRED"/);
+ assert.match(enrollment,/phase == "commit",serverCode == "CHALLENGE_EXPIRED",!didRefreshExpiredChallenge[\s\S]*?submitFreshChallengeAfterExpiredProof\(\)/);
+ const start=enrollment.indexOf('private func submitFreshChallengeAfterExpiredProof');
+ const end=enrollment.indexOf('\n    }\n}',start);
+ const retry=enrollment.slice(start,end);
+ for(const identity of ['installationScope','point.base64EncodedString()','csrDERBase64','csrSHA256','memberScope']) assert.ok(retry.includes(identity),`fresh challenge retains ${identity}`);
+ assert.match(retry,/idempotencyKey=base64URL\(try random\(24\)\)/);
+ assert.match(retry,/"commitAttempted":false/);
+ assert.match(enrollment,/didRefreshExpiredChallenge=true/);
+ assert.doesNotMatch(retry,/SecItemDelete|deviceCacheClear|logout|reset/i,'expiry recovery replaces only pending challenge metadata');
+ assert.match(enrollment,/soulGolfServerCode/,'allowlisted issuer errors remain available to sanitized diagnostics');
+});
+
 test('Build 89 migration request and response contract matches the deployed Session 5 V1 endpoint',()=>{
  const mobile=read('native/SoulGolfDeviceCacheAccess.swift');
  const gateway=fs.readFileSync('/private/tmp/SoulGolf-Session5-STRACKA-GPS/developer/session5/device-profile-endpoint-migration-v1.mjs','utf8');
