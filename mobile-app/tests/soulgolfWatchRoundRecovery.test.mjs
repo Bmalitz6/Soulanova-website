@@ -69,3 +69,13 @@ test('explicit Phone Scorecard Resume invokes the coordinator only after encrypt
  const preview=host.slice(host.indexOf('const presentDelivered='),host.indexOf('const prepareDirectV3Round='));
  assert.doesNotMatch(preview,/resumeWatchRoundDelivery|\.resume\(/);
 });
+
+test('course profile enrollment does not await Watch pairing; Watch preparation still requires confirmed pairing',()=>{
+ const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
+ const renewal=host.slice(host.indexOf('const renewEnrollmentProfile='),host.indexOf('const delivered='));
+ const watchResume=host.slice(host.indexOf('const resumeWatchRoundDelivery='),host.indexOf('const onPhoneRoundResumeRequested='));
+ assert.doesNotMatch(renewal,/enrollDevelopmentPairedWatch/,'profile enrollment and course/cache access are independent of the paired Watch');
+ assert.ok(watchResume.indexOf('await renewEnrollmentProfile()')<watchResume.indexOf('enrollDevelopmentPairedWatch'));
+ assert.ok(watchResume.indexOf('enrollDevelopmentPairedWatch')<watchResume.indexOf('createWatchRoundDeliveryIntent'));
+ assert.match(watchResume,/paired_watch_rebind_not_confirmed/,'Watch delivery remains fail-closed until the current pair is confirmed');
+});

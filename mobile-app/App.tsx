@@ -1,6 +1,6 @@
 import {endSyntheticRound} from './soulgolf/roundWatch';
 import SoulGolfHostScreen from './soulgolf/SoulGolfHostScreen';
-import { canOpenGolfOwnerPreview, requestGolfOwnerEntry } from './soulgolf/ownerPreview';
+import { canOpenGolfOwnerPreview, canOpenGolfDevelopmentMember, requestGolfOwnerEntry, requestGolfDevelopmentMemberEntry } from './soulgolf/ownerPreview';
 import { ownerFieldTestEnabled } from './soulgolf/ownerFieldTest';
 import { prepareSoulGolfProgramOrder } from './soulgolf/programOrder';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -106,6 +106,7 @@ export default function App() {
   const currentGolfMember = useCallback(() => memberId.current, []);
   const closeGolf = useCallback(() => setScreen('programs'), []);
   const ownerContextFor = (member: string | null, anonymous: boolean, revision: number) => ({ development: (typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled, enabled: golfPreviewEnabled, ownerId: golfOwnerId, projectUrl: supabaseProjectUrl, developmentProjectRef: golfDevelopmentProjectRef, memberId: member, anonymous, revision });
+  const golfMemberAccess = canOpenGolfDevelopmentMember(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const ownerGolfPreview = canOpenGolfOwnerPreview(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const processedNotificationResponses = useRef(new Set<string>());
   const chairYogaOwnerPreview = canOpenChairYogaOwnerPreview(chairYogaPreviewAccess.canOpen, session?.user.id, chairYogaOwnerUserId);
@@ -167,9 +168,9 @@ export default function App() {
   const openProgram=(title:string)=>{
     golfOpenSequence.current++;
     if (title === 'SoulGolf') {
-      if(!ownerGolfPreview){Alert.alert('SoulGolf access unavailable','This owner-only Development feature is unavailable in this build or for the current signed-in account.');return;}
-      void requestGolfOwnerEntry(supabase, () => ownerContextFor(memberId.current, session?.user.is_anonymous === true, golfOpenSequence.current), () => setScreen('golf')).then(opened=>{
-        if(!opened)Alert.alert('SoulGolf sign-in required','Sign in with the authorized owner Development account, then try again.');
+      if(!golfMemberAccess){Alert.alert('SoulGolf unavailable','Sign in to an eligible Soulanova Development account to continue.');return;}
+      void requestGolfDevelopmentMemberEntry(supabase, () => ownerContextFor(memberId.current, session?.user.is_anonymous === true, golfOpenSequence.current), () => setScreen('golf')).then(opened=>{
+        if(!opened)Alert.alert('SoulGolf sign-in required','Sign in to your eligible Soulanova Development account, then try again.');
       });
       return;
     }
@@ -193,7 +194,8 @@ export default function App() {
   ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
 
-  if ((screen === 'golf' || screen==='golfDiagnostics') && ownerGolfPreview && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:${screen}`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly={screen==='golfDiagnostics'}/>;
+  if (screen === 'golf' && golfMemberAccess && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/>;
+  if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/>;
   if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity></View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
   if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('programs')} />;

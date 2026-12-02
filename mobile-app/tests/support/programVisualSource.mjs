@@ -1,7 +1,7 @@
 // Source-only program renderer. Effects/media/network/storage/GPS/native services are disabled.
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import ts from 'typescript';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null}={}){
+export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null,env={}}={}){
  const cache=new Map(),instances=new Map();let current;
  const deny=()=>{throw Error('Side effect forbidden in source preview');};
  const useState=initial=>{const h=current,i=h.i++;if(!(i in h.values))h.values[i]=Object.hasOwn(initialStates[h.name]??{},i)?initialStates[h.name][i]:typeof initial==='function'?initial():initial;return[h.values[i],value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;}];};
@@ -32,7 +32,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   for(const ext of ['.ts','.tsx','.js','.cjs','']){const name=target+ext;if(fs.existsSync(path.join(root,name))&&fs.statSync(path.join(root,name)).isFile())return load(name);}
   throw Error('Missing source preview module '+id+' in '+file);
  };
- new Function('require','module','exports','__DEV__','process','fetch','setTimeout','setInterval',source)(req,module,module.exports,false,{env:{}},fetcher??deny,timers?.setTimeout??deny,timers?.setInterval??deny);return module.exports;}
+ new Function('require','module','exports','__DEV__','process','fetch','setTimeout','setInterval',source)(req,module,module.exports,false,{env},fetcher??deny,timers?.setTimeout??deny,timers?.setInterval??deny);return module.exports;}
  function expand(n,key='root'){if(Array.isArray(n))return n.map((c,i)=>expand(c,key+'.'+i));if(!n||typeof n!=='object')return n;
   if(n.type==='Fragment')return expand(n.props?.children,key+'.fragment');
   if(typeof n.type==='function'){const id=key+':'+n.type.name,h=instances.get(id)??{values:[],i:0,name:n.type.name};instances.set(id,h);h.i=0;current=h;const tree=n.type(n.props);current=null;return expand(tree,id);}

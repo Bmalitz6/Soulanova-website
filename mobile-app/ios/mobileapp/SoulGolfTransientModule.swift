@@ -60,17 +60,19 @@ final class SoulGolfTransientModule: NSObject {
         deviceCache.open(member:member,token:token,publicId:id,apiKey:publishableKey){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_CACHE_SUSPENDED","Saved course access could not be verified. No download was made.",nil)}}
     }
 #if SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
-    private func ownerReplacementMember(_ config:NSDictionary)->String?{
+    /// Development customer operations are member-scoped by the verified JWT
+    /// and signed device/cache envelopes, not by the field owner's UUID.
+    private func developmentCustomerMember(_ config:NSDictionary)->String?{
         guard ownerFieldTestCacheEnabled,
               Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
               config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
-              let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
-              let member=config["memberId"] as? String,member==owner,
+              let member=config["memberId"] as? String,UUID(uuidString:member) != nil,
+              let token=config["accessToken"] as? String,!token.isEmpty,token.utf8.count<=16384,
               UIApplication.shared.applicationState == .active else{return nil}
         return member
     }
     @objc func deviceCacheReplacementAuthority(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),
+        guard let member=developmentCustomerMember(config),
               let token=config["accessToken"] as? String,!token.isEmpty,
               let acquisition=config["signedAcquisition"] as? [String:Any] else{reject("GOLF_CACHE_AUTHORITY_CLOSED","Signed cache permission is unavailable.",nil);return}
         deviceCache.replacementAuthority(member:member,token:token,signedAcquisition:acquisition){result in
@@ -78,7 +80,7 @@ final class SoulGolfTransientModule: NSObject {
         }
     }
     @objc func deviceCacheReplacementPreflight(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let token=config["accessToken"] as? String,!token.isEmpty,
+        guard let member=developmentCustomerMember(config),let token=config["accessToken"] as? String,!token.isEmpty,
               let policyHash=config["acquisitionPolicySHA256"] as? String,
               config["publicId"] as? String=="2XS4FGGP" else{reject("GOLF_CACHE_PREFLIGHT_CLOSED","Signed cache permission preflight is unavailable.",nil);return}
         deviceCache.replacementPermissionPreflight(member:member,token:token,acquisitionPolicySHA256:policyHash){result in
@@ -86,20 +88,20 @@ final class SoulGolfTransientModule: NSObject {
         }
     }
     @objc func deviceCacheReplacementStage(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let permission=config["signedPermission"] as? [String:Any],
+        guard let member=developmentCustomerMember(config),let permission=config["signedPermission"] as? [String:Any],
               let access=config["signedAccess"] as? [String:Any],let acquisition=config["signedAcquisition"] as? [String:Any],
               let normalized=config["normalizedJSON"] as? String else{reject("GOLF_CACHE_REPLACEMENT_CLOSED","Encrypted replacement is unavailable.",nil);return}
         do{resolve(try deviceCache.stageCacheReplacement(member:member,signedPermission:permission,signedAccess:access,signedAcquisition:acquisition,normalizedJSON:normalized))}
         catch{reject("GOLF_CACHE_REPLACEMENT_STAGE_FAILED","The encrypted candidate failed signature, binding, expiry, or readback validation. The active cache was preserved.",nil)}
     }
     @objc func deviceCacheReplacementSignProof(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let stageId=config["stageId"] as? String,
+        guard let member=developmentCustomerMember(config),let stageId=config["stageId"] as? String,
               let challenge=config["signedChallenge"] as? [String:Any] else{reject("GOLF_CACHE_REPLACEMENT_PROOF_CLOSED","Replacement proof is unavailable.",nil);return}
         do{resolve(try deviceCache.signCacheReplacementChallenge(member:member,stageId:stageId,signedChallenge:challenge))}
         catch{reject("GOLF_CACHE_REPLACEMENT_PROOF_FAILED","The signed challenge did not match the fully read-back candidate or enrolled identity.",nil)}
     }
     @objc func deviceCacheReplacementRecordProof(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let stageId=config["stageId"] as? String,
+        guard let member=developmentCustomerMember(config),let stageId=config["stageId"] as? String,
               let challengeId=config["challengeId"] as? String,
               let challengeRaw=config["signedChallenge"] as? [String:Any],let proofRaw=config["deviceProof"] as? [String:Any],
               let challenge=try? JSONDecoder().decode(SoulGolfDeviceCourseCache.Signed.self,from:JSONSerialization.data(withJSONObject:challengeRaw)),
@@ -108,16 +110,16 @@ final class SoulGolfTransientModule: NSObject {
         catch{reject("GOLF_CACHE_REPLACEMENT_JOURNAL_FAILED","The signed replacement proof could not be safely retained for recovery.",nil)}
     }
     @objc func deviceCacheReplacementMarkCommitAttempted(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let stageId=config["stageId"] as? String else{reject("GOLF_CACHE_REPLACEMENT_JOURNAL_CLOSED","Commit recovery is unavailable.",nil);return}
+        guard let member=developmentCustomerMember(config),let stageId=config["stageId"] as? String else{reject("GOLF_CACHE_REPLACEMENT_JOURNAL_CLOSED","Commit recovery is unavailable.",nil);return}
         do{try deviceCache.markCacheReplacementCommitAttempted(member:member,stageId:stageId);resolve(true)}
         catch{reject("GOLF_CACHE_REPLACEMENT_JOURNAL_FAILED","The commit recovery state could not be recorded; no commit request was sent.",nil)}
     }
     @objc func deviceCacheReplacementPending(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config) else{reject("GOLF_CACHE_REPLACEMENT_JOURNAL_CLOSED","Replacement recovery is unavailable.",nil);return}
+        guard let member=developmentCustomerMember(config) else{reject("GOLF_CACHE_REPLACEMENT_JOURNAL_CLOSED","Replacement recovery is unavailable.",nil);return}
         resolve(deviceCache.pendingCacheReplacement(member:member) ?? NSNull())
     }
     @objc func deviceCacheReplacementV2Readback(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let stageId=config["stageId"] as? String,
+        guard let member=developmentCustomerMember(config),let stageId=config["stageId"] as? String,
               let token=config["accessToken"] as? String,let apiKey=config["publishableKey"] as? String,
               config["publicId"] as? String=="2XS4FGGP" else{reject("GOLF_CACHE_REPLACEMENT_READBACK_CLOSED","Signed server readback is unavailable.",nil);return}
         deviceCache.replacementV2Readback(member:member,token:token,apiKey:apiKey,stageId:stageId){result in
@@ -125,13 +127,13 @@ final class SoulGolfTransientModule: NSObject {
         }
     }
     @objc func deviceCacheReplacementActivate(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let stageId=config["stageId"] as? String,
+        guard let member=developmentCustomerMember(config),let stageId=config["stageId"] as? String,
               let readback=config["serverReadback"] as? [String:Any],let signedDecision=readback["signedDecision"] as? [String:Any] else{reject("GOLF_CACHE_REPLACEMENT_ACTIVATE_CLOSED","Verified replacement cannot be activated.",nil);return}
         do{resolve(try deviceCache.activateCacheReplacement(member:member,stageId:stageId,signedDecision:signedDecision))}
         catch{reject("GOLF_CACHE_REPLACEMENT_RECOVERY_REQUIRED","Server binding is committed; the encrypted candidate is retained for forward recovery.",nil)}
     }
     @objc func deviceCacheReplacementDiscard(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
-        guard let member=ownerReplacementMember(config),let stageId=config["stageId"] as? String else{reject("GOLF_CACHE_REPLACEMENT_DISCARD_CLOSED","Staged replacement cannot be discarded.",nil);return}
+        guard let member=developmentCustomerMember(config),let stageId=config["stageId"] as? String else{reject("GOLF_CACHE_REPLACEMENT_DISCARD_CLOSED","Staged replacement cannot be discarded.",nil);return}
         do{try deviceCache.discardCacheReplacement(member:member,stageId:stageId);resolve(true)}
         catch{reject("GOLF_CACHE_REPLACEMENT_DISCARD_FAILED","Staged candidate recovery state could not be updated.",nil)}
     }
@@ -613,7 +615,7 @@ final class SoulGolfTransientModule: NSObject {
         guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",let course=config["course"] as? [String:Any] else{reject("GOLF_COURSE_CLOSED","Course unavailable",nil);return}
         completeTransport.prepare(member:member,token:token,course:course){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_CLOSED","Secure course delivery unavailable",nil)}}
         #elseif SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
-        guard ownerFieldTestCacheEnabled, let member=ownerReplacementMember(config),let token=config["accessToken"] as? String,
+        guard ownerFieldTestCacheEnabled, let member=developmentCustomerMember(config),let token=config["accessToken"] as? String,
               config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",let course=config["course"] as? [String:Any] else{reject("GOLF_COURSE_CLOSED","Owner-field course acquisition is unavailable.",nil);return}
         completeTransport.prepare(member:member,token:token,course:course){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_CLOSED","Signed Development course acquisition is unavailable.",nil)}}
         #else
@@ -625,7 +627,7 @@ final class SoulGolfTransientModule: NSObject {
         guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Course unavailable",nil);return}
         completeTransport.receive(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure(let error):let code=(error as? SoulGolfCourseGeometry.Failure)?.rawValue ?? "GOLF_COURSE_DELIVERY";reject(code,"Course delivery did not complete at "+code+". No automatic retry.",nil)}}
         #elseif SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
-        guard ownerFieldTestCacheEnabled,let member=ownerReplacementMember(config),let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Owner-field course acquisition is unavailable.",nil);return}
+        guard ownerFieldTestCacheEnabled,let member=developmentCustomerMember(config),let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Owner-field course acquisition is unavailable.",nil);return}
         completeTransport.receive(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure(let error):let code=(error as? SoulGolfCourseGeometry.Failure)?.rawValue ?? "GOLF_COURSE_DELIVERY";reject(code,"Course delivery did not complete at "+code+". No automatic retry.",nil)}}
         #else
         reject("GOLF_COURSE_CLOSED","Course acquisition is not available in this build.",nil)
@@ -636,7 +638,7 @@ final class SoulGolfTransientModule: NSObject {
         guard let member=config["memberId"] as? String,let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Status unavailable",nil);return}
         completeTransport.status(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_STATUS","Course status unavailable",nil)}}
         #elseif SOULGOLF_OWNER_FIELD_TEST && canImport(UIKit)
-        guard ownerFieldTestCacheEnabled,let member=ownerReplacementMember(config),let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Owner-field course status is unavailable.",nil);return}
+        guard ownerFieldTestCacheEnabled,let member=developmentCustomerMember(config),let token=config["accessToken"] as? String,let ticket=config["ticket"] as? String else{reject("GOLF_COURSE_CLOSED","Owner-field course status is unavailable.",nil);return}
         completeTransport.status(member:member,token:token,ticket:ticket){result in switch result{case .success(let value):resolve(value);case .failure:reject("GOLF_COURSE_STATUS","Course status unavailable",nil)}}
         #else
         reject("GOLF_COURSE_CLOSED","Course status is not available in this build.",nil)

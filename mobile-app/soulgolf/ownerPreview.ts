@@ -9,6 +9,17 @@ export function isGolfDevelopmentProject(url: string | null, expectedRef: string
 export function canOpenGolfOwnerPreview(context: GolfOwnerContext) {
   return context.development && context.enabled && isGolfDevelopmentProject(context.projectUrl, context.developmentProjectRef) && !context.anonymous && !!context.memberId && !!context.ownerId && uuid.test(context.ownerId) && uuid.test(context.memberId) && context.ownerId.toLowerCase() === context.memberId.toLowerCase();
 }
+/** Normal Development customer access is account-scoped, not tied to the field owner's UUID. */
+export function canOpenGolfDevelopmentMember(context: GolfOwnerContext) {
+  return context.development && context.enabled && isGolfDevelopmentProject(context.projectUrl, context.developmentProjectRef) && !context.anonymous && !!context.memberId && uuid.test(context.memberId);
+}
+export async function requestGolfDevelopmentMemberEntry(client: CheckpointAuthClient | null, current: () => GolfOwnerContext, onOpen: () => void): Promise<boolean> {
+  const start = current();
+  if (!client || !canOpenGolfDevelopmentMember(start) || !start.memberId) return false;
+  const stillCurrent = () => { const next = current(); return next.revision === start.revision && next.memberId === start.memberId && canOpenGolfDevelopmentMember(next); };
+  const auth = createGolfAuthBoundary(client.auth, start.memberId, stillCurrent);
+  try { await auth.verify(); if (!stillCurrent()) return false; onOpen(); return true; } catch { return false; } finally { auth.invalidate(); }
+}
 export async function requestGolfOwnerEntry(client: CheckpointAuthClient | null, current: () => GolfOwnerContext, onOpen: () => void): Promise<boolean> {
   const start = current();
   if (!client || !canOpenGolfOwnerPreview(start) || !start.memberId) return false;

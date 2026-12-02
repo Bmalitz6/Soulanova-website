@@ -14,7 +14,7 @@ import type {CourseGeometryGateway,CourseMapSession} from '../memberCourses/flow
 import {nativeCacheClient,type NativeDeviceCourseCacheBridge} from './nativePort';
 import {createCacheViewSession} from './session';
 import type {NativeCacheView} from './view';
-/** Cache misses alone never authorize an acquisition: the unchanged base gateway owns that gate. */
+/** Cache misses or unreadable local records may fall through only to the separately authenticated, signed acquisition gate. */
 export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<NativeDeviceCourseCacheBridge>,host:GPSHost,base:CourseGeometryGateway,readFix?:CourseMapSession['readFix'],options:{beforeOpen?:()=>Promise<unknown>}={}):CourseGeometryGateway{
  if(bridge.deviceCourseCacheVersion!=='soulgolf.device-course-cache.v1'||!bridge.deviceCacheOpen||!bridge.deviceCacheCommit||!bridge.deviceCacheClear||!bridge.deviceCacheSelect)return base;
  const preferences=createNinePreferences(AsyncStorage,host),client=nativeCacheClient(bridge as NativeDeviceCourseCacheBridge,host),tickets=new Map<string,NativeCacheView>();
@@ -39,8 +39,22 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
  };
  return{...base,customerReceive:true,
   async readiness(course){const id=reviewedDirectoryBinding(course)?.publicId;if(!id)return base.readiness(course);const revision=generation;
-   try{await options.beforeOpen?.();const frame=await client.open(id);if(revision!==generation||!current())return{ready:false,reason:'Your member session changed.'};if(!frame)return base.readiness(course);const ticket='cache:'+frame.handle;tickets.set(ticket,frame);return{ready:true,ticket,reason:''};}
-   catch{return{ready:false,reason:'Course details could not be verified. Your round and saved scores are unchanged.'};}
+   // A pending encrypted replacement must recover before another acquisition
+   // is considered; never overwrite an unresolved server CAS transaction.
+   try{await options.beforeOpen?.();}catch{return{ready:false,reason:'A saved course update is still being recovered. Your round and scores are unchanged.'};}
+   let frame:NativeCacheView|null;
+   try{frame=await client.open(id);}catch{
+    // Treat an unreadable/expired cache as unavailable, not as proof that the
+    // member cannot play. Reconfirm the account before falling through. The
+    // base gateway still requires enrollment, entitlement, a signed source
+    // permission, and a one-shot acquisition ticket. No cache or score journal
+    // is cleared here; replacement remains staged and atomic.
+    if(revision!==generation||!current()||!host.foreground())return{ready:false,reason:'Your member session changed.'};
+    try{await host.verifyMember();const token=await host.accessToken();if(!token||revision!==generation||!current()||!host.foreground())throw Error('Member session changed.');return await base.readiness(course);}catch{return{ready:false,reason:'Saved course details need a secure refresh. Your round and scores are unchanged.'};}
+   }
+   if(revision!==generation||!current())return{ready:false,reason:'Your member session changed.'};
+   if(!frame)return base.readiness(course);
+   const ticket='cache:'+frame.handle;tickets.set(ticket,frame);return{ready:true,ticket,reason:''};
   },
   async receive(course,ticket){const frame=tickets.get(ticket);if(!frame){const transient=await base.receive(course,ticket),id=reviewedDirectoryBinding(course)?.publicId;if(id)try{const saved=await client.open(id);if(saved&&current()&&host.foreground()){transient.dispose();selected=await restoreChoices(saved);hidden=false;return bind(selected);}}catch{/* Keep only the original independently valid RAM view, never retry acquisition. */}return transient;}tickets.delete(ticket);if(reviewedDirectoryBinding(course)?.publicId!==frame.publicId||!current()||!host.foreground())throw Error('Saved course binding changed.');selected=await restoreChoices(frame);hidden=false;map?.dispose();return bind(selected);},
   async visibility(state){if(!selected)return base.visibility?.(state)??true;if(state==='inactive'){hidden=true;return true;}const revision=generation;

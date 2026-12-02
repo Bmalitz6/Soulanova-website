@@ -57,7 +57,7 @@ import {OwnerWatchReadinessDiagnostic} from './OwnerWatchReadinessDiagnostic';
 import {bindDevelopmentOwnerDelivery} from './nativeTransientModule';
 import {publishSyntheticRound,endSyntheticRound} from './roundWatch';
 import {prepareDirectCacheWatchV3,sendPreparedDirectCacheWatchV3,type PreparedDirectCacheV3} from './directCacheWatchV3';
-import {canOpenGolfOwnerPreview} from './ownerPreview';
+import {canOpenGolfDevelopmentMember,canOpenGolfOwnerPreview} from './ownerPreview';
 import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
 import {recordWatchV3Diagnostic} from './watchV3RequestDiagnostics';
@@ -194,12 +194,9 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         const result=await native.deviceCacheEnsureEnrollmentProfile({memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:session.access_token});
         if(!['verified','enrolled'].includes(result?.status)||result.providerRequests!==0||result.courseDataRead!==false||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'client_flow_failed','device_enrollment_or_renewal_unverified','profile_renewal');return false;}
         recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned',result.status==='enrolled'?'first_time_device_enrollment_completed':'existing_device_profile_renewed','profile_renewal');
-        const pairing=await enrollDevelopmentPairedWatch({client:supabase,currentMember:currentMemberId});
-        if(!pairing.ok||!['enrolled','rebound','already-enrolled'].includes(pairing.status)||currentMemberId()!==memberId){
-          recordWatchV3Diagnostic(memberId,'client_flow_failed','paired_watch_rebind_not_confirmed','watch_authorization');
-          return false;
-        }
-        recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned',pairing.status==='rebound'?'paired_watch_rebound':pairing.status==='enrolled'?'paired_watch_enrolled':'paired_watch_binding_confirmed','watch_authorization');
+        // Enrollment is sufficient for authenticated course access. Pairing is
+        // a separate Watch-delivery prerequisite and must never block cache
+        // recovery or a first-time member opening course maps on iPhone.
         return true;
       }catch(error){const failure=profileRenewalFailureDetails(error);recordWatchV3Diagnostic(memberId,'client_flow_failed','device_enrollment_or_renewal_failed','profile_renewal',failure.httpStatus,failure);return false;}
     })();
@@ -213,7 +210,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const diagnostic=useSyncExternalStore(delivered.subscribe,delivered.getDiagnosticsSnapshot,delivered.getDiagnosticsSnapshot);
   const markView=useCallback(()=>delivered.mark('view-mounted'),[delivered]);
   const markMap=useCallback(()=>delivered.mark('map-laid-out'),[delivered]);
-  useEffect(()=>{if(diagnosticOnly)return;const sub=AppState.addEventListener('change',s=>{if(s!=='active'){delivered.background();return;}const activeRuntime=runtimeRef.current;if(!activeRuntime)return;void activeRuntime.auth.verify().then(()=>{const context=ownerContextRef.current?.();if(AppState.currentState==='active'&&currentMemberId()===memberId&&activeRuntime.auth.isCurrent()&&context&&canOpenGolfOwnerPreview(context)){delivered.foreground();return;}if(currentMemberId()!==memberId||!context||!canOpenGolfOwnerPreview(context))delivered.clear('auth-invalidated');}).catch(()=>{if(currentMemberId()!==memberId)delivered.clear('account-change');});});return()=>{sub.remove();delivered.clear('host-exit');};},[delivered,memberId,currentMemberId,diagnosticOnly]);
+  useEffect(()=>{if(diagnosticOnly)return;const sub=AppState.addEventListener('change',s=>{if(s!=='active'){delivered.background();return;}const activeRuntime=runtimeRef.current;if(!activeRuntime)return;void activeRuntime.auth.verify().then(()=>{const context=ownerContextRef.current?.();if(AppState.currentState==='active'&&currentMemberId()===memberId&&activeRuntime.auth.isCurrent()&&context&&canOpenGolfDevelopmentMember(context)){delivered.foreground();return;}if(currentMemberId()!==memberId||!context||!canOpenGolfDevelopmentMember(context))delivered.clear('auth-invalidated');}).catch(()=>{if(currentMemberId()!==memberId)delivered.clear('account-change');});});return()=>{sub.remove();delivered.clear('host-exit');};},[delivered,memberId,currentMemberId,diagnosticOnly]);
   const [error, setError] = useState('Verifying your Development membership…');
   const ownerContextRef=useRef(ownerContext);
   // Keep authorization callbacks pointed at the latest signed-in owner context without rebuilding the native runtime.
@@ -356,6 +353,14 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     void (async()=>{
     if(diagnosticOnly)return;
     if(!await renewEnrollmentProfile())return;
+    if(!supabase||currentMemberId()!==memberId)return;
+    const pairing=await enrollDevelopmentPairedWatch({client:supabase,currentMember:currentMemberId});
+    if(!pairing.ok||!['enrolled','rebound','already-enrolled'].includes(pairing.status)||currentMemberId()!==memberId){
+      recordWatchV3Diagnostic(memberId,'client_flow_failed','paired_watch_rebind_not_confirmed','watch_authorization');
+      setWatchRoundDeliveryStatus('Your course and scores are safe on this iPhone. Apple Watch setup is reconnecting; your round can continue here.');
+      return;
+    }
+    recordWatchV3Diagnostic(memberId,'profile_or_challenge_call_returned',pairing.status==='rebound'?'paired_watch_rebound':pairing.status==='enrolled'?'paired_watch_enrolled':'paired_watch_binding_confirmed','watch_authorization');
     const active=phoneRoundIdentityRef.current;
     if(currentMemberId()!==memberId||!active||active.memberId!==memberId){recordWatchV3Diagnostic(memberId,'round_intent_blocked','resume_identity_unavailable');return;}
     const selected=createWatchRoundDeliveryIntent(active,memberId);
@@ -456,7 +461,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const sendDelivered=async(group:DeliveredGroup,hole:number,courseId?:string|number,teeId?:string|number,isCurrentScope?:()=>boolean):Promise<WatchDeliveryResult>=>{
     if(!runtime)return{accepted:false,reason:'member-or-lifecycle-changed'};
     try{const context=ownerContextRef.current?.();const scopeValid=isCurrentScope?isCurrentScope():delivered.getSnapshot()?.group===group;
-      if(!scopeValid||!runtime.auth.isCurrent()||AppState.currentState!=='active'||!['development','courses','rounds'].includes(runtime.nav.getSnapshot().view)||!context||!canOpenGolfOwnerPreview(context))return{accepted:false,reason:'member-or-lifecycle-changed'};
+      if(!scopeValid||!runtime.auth.isCurrent()||AppState.currentState!=='active'||!['development','courses','rounds'].includes(runtime.nav.getSnapshot().view)||!context||!canOpenGolfDevelopmentMember(context))return{accepted:false,reason:'member-or-lifecycle-changed'};
       if(group.sourceClass==='STRACKA_INTERNAL'&&(courseId===undefined||teeId===undefined||!delivered.accept(group,{courseId,teeId,hole})))return{accepted:false,reason:'round-expired'};
       if(group.sourceClass==='STRACKA_INTERNAL'){
         // Real Stony Ford delivery is round-driven. The automatic direct-cache
@@ -476,9 +481,9 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       if(roundId)setActiveRound({memberId,value:{courseName:metadata.courseName,hole:metadata.hole,par:metadata.par,source:metadata.sourceClass==='STRACKA_INTERNAL'?'STRACKA reference':'SIMULATED',roundId}});
       const request=courseId===undefined||teeId===undefined?null:delivered.watchStart({courseId,teeId,hole});let attemptOpen=true;
       const result=await boundedWatchReply(async()=>{
-        await runtime.auth.verify();const latest=ownerContextRef.current?.();if(!attemptOpen||AppState.currentState!=='active'||metadata.expiresAt<=Date.now()||!latest||!canOpenGolfOwnerPreview(latest)||!(request!==null?delivered.isWatchCurrent(request):isCurrentScope?.()===true))return{accepted:false,reason:'member-or-lifecycle-changed'};
+        await runtime.auth.verify();const latest=ownerContextRef.current?.();if(!attemptOpen||AppState.currentState!=='active'||metadata.expiresAt<=Date.now()||!latest||!canOpenGolfDevelopmentMember(latest)||!(request!==null?delivered.isWatchCurrent(request):isCurrentScope?.()===true))return{accepted:false,reason:'member-or-lifecycle-changed'};
         if(request!==null)delivered.watchSending(request);
-        const stillCurrent=()=>{const owner=ownerContextRef.current?.();return attemptOpen&&runtime.auth.isCurrent()&&!!owner&&canOpenGolfOwnerPreview(owner)&&(request!==null?delivered.isWatchCurrent(request):isCurrentScope?.()===true);};
+        const stillCurrent=()=>{const owner=ownerContextRef.current?.();return attemptOpen&&runtime.auth.isCurrent()&&!!owner&&canOpenGolfDevelopmentMember(owner)&&(request!==null?delivered.isWatchCurrent(request):isCurrentScope?.()===true);};
         return sendPermittedWatchMetadata(metadata,stillCurrent);
       },metadata.expiresAt);attemptOpen=false;
       if(request!==null)delivered.watchComplete(request,result);return result;
@@ -513,7 +518,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const outlineHost=useMemo<GPSHost>(()=>({
     visibility:()=>AppState.currentState==='active'?'active':AppState.currentState==='inactive'?'inactive':AppState.currentState==='background'?'background':'unknown',
     memberId,currentMember:currentMemberId,
-    ownerAllowed:()=>{const context=ownerContextRef.current?.();return (__DEV__||ownerFieldTestEnabled)&&!!context&&canOpenGolfOwnerPreview(context)&&runtime?.auth.isCurrent()===true;},
+    ownerAllowed:()=>{const context=ownerContextRef.current?.();return (__DEV__||ownerFieldTestEnabled)&&!!context&&canOpenGolfDevelopmentMember(context)&&runtime?.auth.isCurrent()===true;},
     foreground:()=>AppState.currentState==='active'&&runtime?.nav.getSnapshot().view==='development',
     verifyMember:async()=>{if(!runtime)throw Error('Current member required');await runtime.auth.verify();},
     accessToken:async()=>{if(!supabase)return null;const result=await supabase.auth.getSession();const session=result.data.session;return !result.error&&session?.user.id===memberId&&!session.user.is_anonymous?session.access_token:null;},
@@ -535,7 +540,9 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       typeof native.deviceCacheReplacementActivate==='function'&&typeof native.deviceCacheReplacementDiscard==='function';
     const replacement=canUseOwnerReplacement?createCacheReplacementTransaction({native,host,
       enabled:true,environment:'development-owner-field-test',projectRef:'rhkaerduobytsmezllpe',
-      ownerMemberId:process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID,
+      // Bind the replacement transaction to this authenticated account, rather
+      // than requiring the signed-in member to equal the field-test owner.
+      ownerMemberId:memberId,
       publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}):null;
     // Cache-only remains the default. A signed owner-field build must explicitly
     // opt in after the Session 4 CAS and Session 5 mTLS prerequisites are ready.
