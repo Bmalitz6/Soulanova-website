@@ -52,7 +52,7 @@ test('signed enrollment profile failures expose only an allowlisted validation c
  });
 });
 
-test('Build 95 native profile validator names each strict signed-profile predicate without exposing values',()=>{
+test('Build 96 native profile validator names each strict signed-profile predicate without exposing values',()=>{
  const native=read('native/SoulGolfDeviceEnrollmentV3.swift');
  const validator=native.slice(native.indexOf('private func successResponse'),native.indexOf('private struct DERReader'));
  for(const category of [

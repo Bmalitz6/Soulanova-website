@@ -1,3 +1,5 @@
+import type { DailyInspirationQuote } from './dailyInspirationQuotesCore';
+
 export type ReminderCategory = 'strength' | 'soulwalk' | 'meditation' | 'motivation' | 'achievements' | 'breakfast' | 'lunch' | 'dinner';
 export type TimedReminder = { enabled: boolean; time: string; days: number[] };
 export type ReminderPreferences = {
@@ -13,7 +15,7 @@ export type ReminderPreferences = {
   quietHours: { enabled: boolean; start: string; end: string };
 };
 export type MealEntryForReminder = { day?: unknown; meal?: unknown };
-export type ReminderCandidate = { id: string; category: ReminderCategory; title: string; body: string; destination: 'strength' | 'walk' | 'meditation' | 'fuel'; meal?: 'Breakfast' | 'Lunch' | 'Dinner'; date: Date; dateKey: string };
+export type ReminderCandidate = { id: string; category: ReminderCategory; title: string; body: string; destination: 'strength' | 'walk' | 'meditation' | 'fuel'; meal?: 'Breakfast' | 'Lunch' | 'Dinner'; date: Date; dateKey: string; motivationQuoteId?: string };
 
 const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
 const timed = (time: string, days = EVERY_DAY): TimedReminder => ({ enabled: false, time, days });
@@ -138,6 +140,7 @@ export function buildReminderCandidates(
   now = new Date(),
   mealEntries: MealEntryForReminder[] = [],
   horizonDays = REMINDER_SCHEDULE_HORIZON_DAYS,
+  motivationQuotes: Readonly<Record<string, DailyInspirationQuote>> = {},
 ): ReminderCandidate[] {
   const preferences = normalizeReminderPreferences(preferencesInput);
   const candidates: ReminderCandidate[] = [];
@@ -155,12 +158,14 @@ export function buildReminderCandidates(
       const scheduled = applyQuietHours(at, preferences.quietHours);
       if (scheduled <= now) continue;
       const scheduledKey = localDateKey(scheduled);
+      const motivationQuote = definition.category === 'motivation' ? motivationQuotes[scheduledKey] : undefined;
       candidates.push({
         id: `soul-reminder:${definition.category}:${dateKey}`,
         category: definition.category,
         title: definition.meal ? `${definition.label} with SoulFuel` : definition.category === 'motivation' ? 'A moment for you' : definition.category === 'strength' ? 'SoulStrength' : definition.category === 'soulwalk' ? 'SoulWalk' : 'Meditation',
-        body: definition.body,
+        body: definition.category === 'motivation' ? (motivationQuote?.text ?? '') : definition.body,
         destination: definition.destination,
+        ...(motivationQuote ? { motivationQuoteId: motivationQuote.id } : {}),
         ...(definition.meal ? { meal: definition.meal } : {}),
         date: scheduled,
         dateKey: scheduledKey,

@@ -99,6 +99,17 @@ test('schedule IDs are stable and daily frequency is capped at five per local da
   assert.equal(new Set(first.map(item => item.id)).size, first.length);
 });
 
+test('motivation reminders require a per-date assigned message rather than a repeated fallback', () => {
+  const prefs = copyDefaults(); prefs.motivation.enabled = true;
+  const now = new Date(2026, 10, 9, 6, 0);
+  const missing = buildReminderCandidates(prefs, now, [], 1).find(item => item.category === 'motivation');
+  assert.equal(missing.body, '');
+  assert.equal(missing.motivationQuoteId, undefined);
+  const assigned = buildReminderCandidates(prefs, now, [], 1, { '2026-11-09': { id: 'soulanova-original-001', text: 'A kind choice can matter today.', rights: 'original-soulanova' } }).find(item => item.category === 'motivation');
+  assert.equal(assigned.body, 'A kind choice can matter today.');
+  assert.equal(assigned.motivationQuoteId, 'soulanova-original-001');
+});
+
 test('time validation rejects malformed local times', () => {
   assert.equal(isValidReminderTime('08:30'), true);
   assert.equal(isValidReminderTime('24:00'), false);

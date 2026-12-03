@@ -17,7 +17,7 @@ test('production Swift local validator restores signed encrypted cache without W
 test('diagnostic-only owner entry is isolated from automatic V3 and Watch delivery while normal member auth remains required',()=>{
  const app=fs.readFileSync('App.tsx','utf8'),host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
  assert.match(app,/requestGolfOwnerEntry\(supabase,[\s\S]*setScreen\('golfDiagnostics'\)/);
- assert.match(app,/diagnosticOnly=\{screen==='golfDiagnostics'\}/);
+ assert.match(app,/screen === 'golfDiagnostics' && ownerGolfPreview && session\?\.user\.id[\s\S]{0,300}diagnosticOnly\/>/);
  assert.match(host,/await link\.boundary\.verify\(\)/);
  assert.match(host,/const syncPhoneRound=useCallback\(async\(round:FieldRound,currentHole:number\)=>\{\s*if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/);
  assert.match(host,/const startPhoneRound=useCallback\(async\(round:FieldRound,currentHole:number\)=>\{\s*if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/);
@@ -44,7 +44,7 @@ test('real delivery still requires strict pairing readiness; diagnostics use no 
  const profileAndPair=access.slice(access.indexOf('private func directV3Read(member:'),access.indexOf('private static func identityCertificate'));
  const delivery=access.slice(access.indexOf('func directV3Send('),access.indexOf('\n func commit('));
  const diagnostic=access.slice(access.indexOf('func directV3SnapshotValidation('),access.indexOf('func directV3Challenge('));
- assert.match(access,/private func load\(_ member: String, clearPairingOnMemberChange: Bool = true\)/);
+ assert.match(access,/private func load\(_ member: String, clearPairingOnMemberChange: Bool = true, allowInvalidProfileForRevocationProbe: Bool = false\)/);
  assert.match(local,/load\(member, clearPairingOnMemberChange: false\)/,'local snapshot validation must not clear or rewrite the existing Watch pairing proof');
  assert.doesNotMatch(local,/SoulGolfPairedWatch|readinessState|WCSession/);
  assert.doesNotMatch(diagnostic,/SoulGolfPairedWatch|readinessState|WCSession|URLSession|renewProfileV3|Challenge\(|Authorize\(|directV3Send/);

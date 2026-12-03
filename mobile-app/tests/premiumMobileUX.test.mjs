@@ -15,7 +15,7 @@ test('SoulGolf program card stays tappable in every auth state and reports owner
   assert.ok(!nodes(tree).some(n=>n.props?.name==='golf-outline'));h.app.dispose();
  }
  const app=fs.readFileSync('App.tsx','utf8');
- assert.match(app,/SoulGolf access unavailable/);assert.match(app,/requestGolfOwnerEntry\(supabase/);assert.match(app,/canOpenGolfOwnerPreview/);
+ assert.match(app,/SoulGolf unavailable/);assert.match(app,/requestGolfDevelopmentMemberEntry\(supabase/);assert.match(app,/canOpenGolfOwnerPreview/);
 });
 
 test('full-width preview gives maps priority and all18 actual hole-selection handlers remain navigable',()=>{

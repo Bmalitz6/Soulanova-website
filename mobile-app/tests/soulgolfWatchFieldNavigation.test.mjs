@@ -87,7 +87,7 @@ test('normal round preparation renews the device profile before historical cache
   const migration = phoneHost.indexOf('const renewEnrollmentProfile=useCallback');
   const cacheRead = phoneHost.indexOf('await native.deviceCacheValidateAuthorizedSnapshot(');
   assert.ok(migration >= 0 && cacheRead > migration, 'an invalid historical cache cannot block metadata-only profile renewal');
-  assert.match(phoneHost, /deviceCacheMigrateEnrollmentProfile\(\{memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:session\.access_token\}\)/);
+  assert.match(phoneHost, /deviceCacheEnsureEnrollmentProfile\(\{memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken:session\.access_token\}\)/);
   assert.match(phoneHost, /result\.providerRequests!==0\|\|result\.courseDataRead!==false/);
   assert.match(phoneHost, /await renewEnrollmentProfile\(\)[\s\S]*?await native\.deviceCacheValidateAuthorizedSnapshot/,
     'the common profile-only operation completes before local cache validation');

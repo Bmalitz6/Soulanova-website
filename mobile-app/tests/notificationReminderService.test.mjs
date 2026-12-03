@@ -172,3 +172,29 @@ test('cold-start auth restoration preserves a deferred achievement and removes l
   const restarted = createReminderService(h.port); await restarted.setActiveReminderMember('A', late);
   assert.equal(h.pending.size, 1); assert.equal([...h.pending.values()][0].date.getHours(), 7);
 });
+
+test('daily inspiration uses a persisted no-repeat quote rotation and preserves the selected notification time', async () => {
+  const h = harness();
+  h.prefs('A', p => { p.motivation.enabled = true; p.motivation.time = '09:37'; });
+  await h.service.setActiveReminderMember('A', now());
+  const first = [...h.pending.values()].filter(item => item.content.data.category === 'motivation');
+  assert.equal(first.length, 7);
+  assert.equal(new Set(first.map(item => item.content.data.motivationQuoteId)).size, 7);
+  assert.equal(new Set(first.map(item => item.content.body)).size, 7);
+  assert.ok(first.every(item => item.date.getHours() === 9 && item.date.getMinutes() === 37));
+  const firstQuotes = new Map(first.map(item => [item.content.data.localDate, item.content.data.motivationQuoteId]));
+  await h.service.reconcileMemberReminders('A', now());
+  const second = [...h.pending.values()].filter(item => item.content.data.category === 'motivation');
+  assert.equal(second.length, 7);
+  assert.equal(new Set(second.map(item => item.content.data.localDate)).size, 7);
+  for (const item of second) assert.equal(item.content.data.motivationQuoteId, firstQuotes.get(item.content.data.localDate));
+});
+
+test('unreadable inspiration rotation fails closed for quotes without blocking other reminders', async () => {
+  const h = harness();
+  h.prefs('A', p => { p.motivation.enabled = true; p.strength.enabled = true; });
+  h.data.set('soulanova-daily-inspiration-rotation-v1:A', '{invalid');
+  await h.service.setActiveReminderMember('A', now());
+  assert.equal([...h.pending.values()].some(item => item.content.data.category === 'motivation'), false);
+  assert.equal([...h.pending.values()].some(item => item.content.data.category === 'strength'), true);
+});

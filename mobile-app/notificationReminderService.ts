@@ -1,4 +1,5 @@
 import { applyQuietHours, buildReminderCandidates, DEFAULT_REMINDER_PREFERENCES, isMealLoggedForLocalDay, isOwnedReminderPayload, localDateKey, MAX_REMINDERS_PER_LOCAL_DAY, normalizeReminderPreferences, reminderPreferencesStorageKey, type MealEntryForReminder, type ReminderPreferences } from './notificationRemindersCore.ts';
+import { assignDailyInspirationQuotes, validDailyInspirationRotation, type DailyInspirationRotation } from './dailyInspirationQuotesCore.ts';
 import { soulFuelDiaryStorageKey } from './foodScoreDiary.ts';
 
 export type ReminderRequest = { identifier: string; content: { title?: string | null; body?: string | null; data?: Record<string, unknown> } };
@@ -17,6 +18,7 @@ type Ledger = Record<string, Reservation>;
 const ledgerKey = (member: string) => `soulanova-reminder-delivery-ledger-v1:${member}`;
 const milestoneKey = (member: string, event: string) => `soulanova-notification-milestone-v1:${member}:${event}`;
 const activeKey = 'soulanova-notification-active-member-v1';
+const inspirationRotationKey = (member: string) => `soulanova-daily-inspiration-rotation-v1:${member}`;
 
 /** One queue covers cancellation, replanning and achievements across ALL members.
  * Identity changes invalidate old jobs synchronously, including native calls
@@ -138,12 +140,42 @@ export function createReminderService(port: ReminderPorts) {
       if (disabled || (mealsReadable && data?.localDate === today && typeof data.meal === 'string' && isMealLoggedForLocalDay(meals, today, data.meal))) await port.dismiss(item.identifier);
     }
     let scheduled = 0;
-    const candidates = prefs.quietHours.enabled && prefs.quietHours.start === prefs.quietHours.end ? [] : buildReminderCandidates(prefs, now, meals);
+    const baseCandidates = prefs.quietHours.enabled && prefs.quietHours.start === prefs.quietHours.end ? [] : buildReminderCandidates(prefs, now, meals);
+    const projectedByDay = new Map<string, number>();
+    const toSchedule = baseCandidates.filter(candidate => {
+      if ((candidate.meal && !mealsReadable) || ledger[candidate.id]) return false;
+      const alreadyProjected = projectedByDay.get(candidate.dateKey) ?? 0;
+      if (countOnDay(ledger, candidate.dateKey) + alreadyProjected >= MAX_REMINDERS_PER_LOCAL_DAY) return false;
+      projectedByDay.set(candidate.dateKey, alreadyProjected + 1);
+      return true;
+    });
+    const motivationDates = toSchedule.filter(candidate => candidate.category === 'motivation').map(candidate => candidate.dateKey);
+    const quoteByDate: Record<string, import('./dailyInspirationQuotesCore').DailyInspirationQuote> = {};
+    if (motivationDates.length) {
+      const rawRotation = await port.storage.getItem(inspirationRotationKey(member));
+      let previous: DailyInspirationRotation | null = null;
+      let rotationReadable = !rawRotation;
+      if (rawRotation) {
+        try {
+          const decoded: unknown = JSON.parse(rawRotation);
+          if (validDailyInspirationRotation(decoded)) { previous = decoded; rotationReadable = true; }
+        } catch { /* Keep the inspiration schedule fail-closed if its history is unreadable. */ }
+      }
+      if (rotationReadable) {
+        const plan = assignDailyInspirationQuotes(previous, motivationDates, localDateKey(now));
+        Object.assign(quoteByDate, plan.quotesByDate);
+        // Persist assignments before scheduling. A repeated reconciliation or
+        // an interrupted OS schedule reuses the same quote for each date.
+        await port.storage.setItem(inspirationRotationKey(member), JSON.stringify(plan.state));
+      }
+    }
+    const candidates = prefs.quietHours.enabled && prefs.quietHours.start === prefs.quietHours.end ? [] : buildReminderCandidates(prefs, now, meals, undefined, quoteByDate);
     for (const candidate of candidates) {
       if (!valid(token)) break;
       if (candidate.meal && !mealsReadable) continue;
+      if (candidate.category === 'motivation' && !candidate.motivationQuoteId) continue;
       if (ledger[candidate.id] || countOnDay(ledger, candidate.dateKey) >= MAX_REMINDERS_PER_LOCAL_DAY) continue;
-      const data = { soulanovaReminder: true, memberId: member, reminderId: candidate.id, category: candidate.category, destination: candidate.destination, meal: candidate.meal, localDate: candidate.dateKey, scheduledAt: candidate.date.toISOString() };
+      const data = { soulanovaReminder: true, memberId: member, reminderId: candidate.id, category: candidate.category, destination: candidate.destination, meal: candidate.meal, ...(candidate.motivationQuoteId ? { motivationQuoteId: candidate.motivationQuoteId } : {}), localDate: candidate.dateKey, scheduledAt: candidate.date.toISOString() };
       if (!await scheduleOwned({ identifier: identifier(member, candidate.id), content: { title: candidate.title, body: candidate.body, sound: 'default', data }, date: candidate.date }, token)) break;
       ledger[candidate.id] = { day: candidate.dateKey, at: candidate.date.getTime(), achievement: false };
       await saveLedger(member, ledger, now);

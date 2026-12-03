@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 95;
+export const OWNER_FIELD_BUILD_NUMBER = 96;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -635,6 +635,11 @@ async function main() {
         unifiedAppSourceCommit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: appRoot, encoding: 'utf8' }).trim(),
         featureIntegrationCommit: sourceCommit,
         consolidatedSourceCommits: {
+          soulFuelPhotoReviewAndDiarySync: '6572ffe',
+          soulFuelForegroundDiarySync: 'e7787a1',
+          taiChiProtectedPlaybackGate: '41a54dc828866810ccb6451378810a705797b586',
+          taiChiApprovedMediaHostPinning: '1bc25266139d3c75bbc340a482e71c2084e849d5',
+          soulGolfPerPredicateEnrollmentDiagnostics: 'a13a88b72bb3efbe18003bd3fc275f12f26a75f0',
           homeResumeRouting: '7ba16b7642d82249faae0360d7bc15554b5e0288',
           soulFuelFoodSelectionAndPortions: '5d04572379501a8de5826416ca0337fc2db2df24',
           homeCaloriesProteinLayout: '10b7412a5173adcc092ff0d415a1170e8731e884',
