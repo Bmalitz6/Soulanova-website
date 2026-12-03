@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalSourcePinSetSHA256, evaluatePreinstallIntegration, CACHE_ACCESS_FUNCTION,
+import { canonicalSourcePinSetSHA256, evaluateCandidateServiceReadiness, evaluatePreinstallIntegration, CACHE_ACCESS_FUNCTION,
   CACHE_REGISTRATION_SHA256, CACHE_REPLACEMENT_SHA256, DEVELOPMENT_ORIGIN, DEVELOPMENT_PROJECT,
   READINESS_SCHEMA, verifiedCandidateManifest } from './preinstall-integration-gate.mjs';
 
@@ -10,9 +10,11 @@ const candidate = () => ({
   iphoneBundleId: 'com.soulanova.wellness', iphoneBuildNumber:97,
   watchBundleId: 'com.soulanova.wellness.watchkitapp', watchBuildNumber:97, nativeIntegrationCommit:'a'.repeat(40),
   associationSourceSHA256: sha('e'), membershipRule: 'provider-hole-id-and-tee-card-association-v1', nativeReviewSHA256: sha('f'),
+  nativeReviewEvidence: { payloadSHA256:sha('7'), signerKeyId:'soulanova-development-native-review-v1',
+    signerCertificateSHA256:'d1e61dfcb9852dffea837f5841e1de8d6b9f7b246890d6518bcfa8343c46a884' },
 });
 const readiness = (c, now = 2_000_000) => {
-  const bound = c;
+  const bound = Object.fromEntries(Object.entries(c).filter(([key]) => key !== 'nativeReviewEvidence'));
   const pins = { 'complete-course-delivery.mjs': sha('1'), 'scorecard-watch-direct-v3-runtime.mjs': sha('2') };
   return {
     schemaVersion: READINESS_SCHEMA, environment: 'development', projectRef: DEVELOPMENT_PROJECT,
@@ -39,9 +41,53 @@ const readiness = (c, now = 2_000_000) => {
   };
 };
 
+const serviceReadiness = (c, now=2_000_000) => {
+  const pins={'complete-course-delivery.mjs':sha('1'),'scorecard-watch-direct-v3-runtime.mjs':sha('2')};
+  const evidence={buildNumber:c.buildNumber,sourceCommit:c.sourceCommit,sourceTreeID:c.sourceTreeID,archiveSHA256:c.archiveSHA256,
+    manifestSHA256:c.manifestSHA256,nativeIntegrationCommit:c.nativeIntegrationCommit,associationSourceSHA256:c.associationSourceSHA256,
+    membershipRule:c.membershipRule,nativeReviewSHA256:c.nativeReviewSHA256};
+  return { serviceReadiness:{
+    schemaVersion:'soulgolf.development.candidate-service-readiness.v1',environment:'development',projectRef:DEVELOPMENT_PROJECT,
+    observedAt:now-1000,validUntil:now+60_000,candidate:evidence,
+    descriptor:{present:true,descriptorSHA256:sha('3'),sourcePins:pins,sourcePinSetSHA256:canonicalSourcePinSetSHA256(pins),
+      review:{signatureValid:true,signerKeyId:c.nativeReviewEvidence.signerKeyId,
+        signerCertificateSHA256:c.nativeReviewEvidence.signerCertificateSHA256,payloadSHA256:c.nativeReviewEvidence.payloadSHA256}},
+    runtimeConfigSHA256:{cacheAccess:sha('4'),watchDelivery:sha('5')},
+    activeService:{observed:true,activeState:'active',configUnchangedSinceStart:true,startedAt:now-120_000,configSHA256:sha('6'),watchedConfigHashesMatch:true},
+    routes:{courseAcquisition:true,cacheAccess:true,directWatchV3:true},
+    handlers:{courseAcquisition:{prepared:true,route:'/course-once'},
+      cacheAccess:{prepared:true,function:CACHE_ACCESS_FUNCTION,projectRef:DEVELOPMENT_PROJECT,jwtVerified:true,
+        registrationContractSHA256:CACHE_REGISTRATION_SHA256,replacementContractSHA256:CACHE_REPLACEMENT_SHA256},
+      watchDelivery:{prepared:true,developmentRouteConfigured:true,recipientBindingStatus:'enforced-per-request-by-verified-v3-handler'}},
+    requestPolicy:Object.fromEntries(['memberAuthentication','activeEnrollment','entitlement','coursePermission','deviceBinding',
+      'watchRecipientBinding','expiry','replayProtection'].map(k=>[k,'enforced-per-request'])),
+    memberEnrollmentReady:false,courseGrantReady:false,requestAuthorizationEvaluated:false,
+    sideEffects:{providerRequests:0,creditsSpent:0,authorizationAttempts:0,permissionsIssued:0,configWrites:0},
+    result:{go:true,blockers:[]},
+  }};
+};
+
 test('matching signed-candidate identity and ready Development runtime yields GO without route activation', () => {
   const c = candidate();
   assert.deepEqual(evaluatePreinstallIntegration({ candidate: c, readiness: readiness(c), now: 2_000_000 }), { go: true, blockers: [] });
+});
+
+test('candidate service readiness permits first installation before member enrollment or course grant', () => {
+  const c=candidate(), r=serviceReadiness(c);
+  assert.deepEqual(evaluateCandidateServiceReadiness({candidate:c,readiness:r,now:2_000_000}),{go:true,blockers:[]});
+  assert.deepEqual(evaluatePreinstallIntegration({candidate:c,readiness:r,now:2_000_000}),{go:true,blockers:[]});
+});
+
+test('candidate service readiness keeps profile, course permission, source pins and handler checks explicit', () => {
+  const c=candidate(), r=serviceReadiness(c);
+  r.serviceReadiness.memberEnrollmentReady=true;
+  assert.ok(evaluateCandidateServiceReadiness({candidate:c,readiness:r,now:2_000_000}).blockers.includes('PREINSTALL_MUST_NOT_ASSERT_MEMBER_AUTHORIZATION'));
+  r.serviceReadiness.memberEnrollmentReady=false;
+  r.serviceReadiness.handlers.cacheAccess.jwtVerified=false;
+  r.serviceReadiness.descriptor.sourcePins['complete-course-delivery.mjs']=sha('9');
+  const result=evaluateCandidateServiceReadiness({candidate:c,readiness:r,now:2_000_000});
+  assert.ok(result.blockers.includes('SERVICE_HANDLERS_NOT_READY_OR_CONTRACT_MISMATCH'));
+  assert.ok(result.blockers.includes('SERVICE_SOURCE_PINS_INVALID'));
 });
 
 test('candidate handoff JSON is deterministic and carries identity fields without copied hashes', () => {

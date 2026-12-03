@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { canonicalReviewJSON, verifyDevelopmentReview } from './native-review/contract.mjs';
+import { canonicalReviewJSON, verifyDevelopmentReview, REVIEW_SIGNER_CERT_SHA256, REVIEW_SIGNER_KEY_ID } from './native-review/contract.mjs';
 
 export const READINESS_SCHEMA = 'soulgolf.development.preinstall-readiness.v1';
 export const DEVELOPMENT_PROJECT = 'rhkaerduobytsmezllpe';
@@ -16,6 +16,90 @@ const HEX_40 = /^[a-f0-9]{40}$/;
 const HEX_64 = /^[a-f0-9]{64}$/;
 const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
   JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...keys].sort());
+
+/**
+ * Installation readiness is candidate/service scoped. It deliberately does
+ * not require a member enrollment or course grant that first-time enrollment
+ * creates only after installation. Runtime authorization remains fail-closed.
+ */
+export function evaluateCandidateServiceReadiness({ candidate, readiness, now = Date.now(), maxAgeMs = 10 * 60_000 } = {}) {
+  const blockers = [];
+  const block = code => { if (!blockers.includes(code)) blockers.push(code); };
+  const sr = readiness?.serviceReadiness;
+  const topKeys = ['schemaVersion','environment','projectRef','observedAt','validUntil','candidate','descriptor','runtimeConfigSHA256',
+    'activeService','routes','handlers','requestPolicy','memberEnrollmentReady','courseGrantReady','requestAuthorizationEvaluated','sideEffects','result'];
+  if (!exactKeys(sr, topKeys) || sr.schemaVersion !== 'soulgolf.development.candidate-service-readiness.v1' ||
+      sr.environment !== 'development' || sr.projectRef !== DEVELOPMENT_PROJECT) block('SERVICE_READINESS_SCHEMA_OR_ENVIRONMENT_INVALID');
+  if (!Number.isSafeInteger(sr?.observedAt) || !Number.isSafeInteger(sr?.validUntil) || sr.observedAt > now ||
+      now >= sr.validUntil || sr.validUntil <= sr.observedAt || sr.validUntil - sr.observedAt > maxAgeMs) block('SERVICE_READINESS_STALE_OR_INVALID');
+
+  const candidateFields = ['buildNumber','sourceCommit','sourceTreeID','archiveSHA256','manifestSHA256','nativeIntegrationCommit',
+    'associationSourceSHA256','membershipRule','nativeReviewSHA256'];
+  const nestedCandidate = sr?.candidate;
+  const nestedCandidateValid = exactKeys(nestedCandidate, candidateFields) && candidateFields.every(k => nestedCandidate[k] === candidate?.[k]);
+  if (!nestedCandidateValid || candidate?.nativeIntegrationCommit !== candidate?.sourceCommit) block('SERVICE_CANDIDATE_MISMATCH');
+
+  const descriptor = sr?.descriptor;
+  const descriptorKeys = ['present','descriptorSHA256','sourcePins','sourcePinSetSHA256','review'];
+  if (!exactKeys(descriptor, descriptorKeys) || descriptor.present !== true || !HEX_64.test(descriptor.descriptorSHA256 ?? '')) {
+    block('SERVICE_DESCRIPTOR_MISSING_OR_INVALID');
+  }
+  try {
+    const pinHash = canonicalSourcePinSetSHA256(descriptor?.sourcePins);
+    if (pinHash !== descriptor.sourcePinSetSHA256 || Object.keys(descriptor.sourcePins).length === 0) block('SERVICE_SOURCE_PINS_INVALID');
+  } catch { block('SERVICE_SOURCE_PINS_INVALID'); }
+  const review = descriptor?.review;
+  if (!exactKeys(review, ['signatureValid','signerKeyId','signerCertificateSHA256','payloadSHA256']) ||
+      review.signatureValid !== true || review.signerKeyId !== REVIEW_SIGNER_KEY_ID ||
+      review.signerCertificateSHA256 !== REVIEW_SIGNER_CERT_SHA256 || !HEX_64.test(review.payloadSHA256 ?? '') ||
+      review.payloadSHA256 !== candidate?.nativeReviewEvidence?.payloadSHA256 ||
+      candidate?.nativeReviewEvidence?.signerKeyId !== REVIEW_SIGNER_KEY_ID ||
+      candidate?.nativeReviewEvidence?.signerCertificateSHA256 !== REVIEW_SIGNER_CERT_SHA256) {
+    block('SERVICE_NATIVE_REVIEW_UNVERIFIED');
+  }
+  const runtimeHashes = sr?.runtimeConfigSHA256;
+  if (!exactKeys(runtimeHashes, ['cacheAccess','watchDelivery']) ||
+      ![runtimeHashes.cacheAccess,runtimeHashes.watchDelivery].every(x=>HEX_64.test(x ?? ''))) block('SERVICE_RUNTIME_CONFIG_HASH_INVALID');
+
+  const active = sr?.activeService;
+  if (!exactKeys(active, ['observed','activeState','configUnchangedSinceStart','startedAt','configSHA256','watchedConfigHashesMatch']) ||
+      active.observed !== true || active.activeState !== 'active' || active.configUnchangedSinceStart !== true ||
+      active.watchedConfigHashesMatch !== true || !Number.isSafeInteger(active.startedAt) ||
+      !HEX_64.test(active.configSHA256 ?? '')) block('SERVICE_PROCESS_OR_CONFIG_NOT_VERIFIED');
+
+  const routes = sr?.routes;
+  if (!exactKeys(routes, ['courseAcquisition','cacheAccess','directWatchV3']) || Object.values(routes).some(x=>x!==true)) {
+    block('SERVICE_ROUTES_NOT_CONFIGURED');
+  }
+  const handlers = sr?.handlers;
+  if (!exactKeys(handlers, ['courseAcquisition','cacheAccess','watchDelivery']) ||
+      !exactKeys(handlers.courseAcquisition, ['prepared','route']) || handlers.courseAcquisition.prepared !== true ||
+      handlers.courseAcquisition.route !== '/course-once' ||
+      !exactKeys(handlers.cacheAccess, ['prepared','function','projectRef','jwtVerified','registrationContractSHA256','replacementContractSHA256']) ||
+      handlers.cacheAccess.prepared !== true || handlers.cacheAccess.function !== CACHE_ACCESS_FUNCTION ||
+      handlers.cacheAccess.projectRef !== DEVELOPMENT_PROJECT || handlers.cacheAccess.jwtVerified !== true ||
+      handlers.cacheAccess.registrationContractSHA256 !== CACHE_REGISTRATION_SHA256 ||
+      handlers.cacheAccess.replacementContractSHA256 !== CACHE_REPLACEMENT_SHA256 ||
+      !exactKeys(handlers.watchDelivery, ['prepared','developmentRouteConfigured','recipientBindingStatus']) ||
+      handlers.watchDelivery.prepared !== true || handlers.watchDelivery.developmentRouteConfigured !== true ||
+      !['enforced-per-request-by-verified-v3-handler','not-yet-round-bound'].includes(handlers.watchDelivery.recipientBindingStatus)) {
+    block('SERVICE_HANDLERS_NOT_READY_OR_CONTRACT_MISMATCH');
+  }
+  const policy = sr?.requestPolicy;
+  const policyKeys = ['memberAuthentication','activeEnrollment','entitlement','coursePermission','deviceBinding','watchRecipientBinding','expiry','replayProtection'];
+  if (!exactKeys(policy, policyKeys) || policyKeys.some(k=>policy[k] !== 'enforced-per-request')) block('RUNTIME_AUTHORIZATION_POLICY_NOT_ENFORCED');
+
+  if (sr?.memberEnrollmentReady !== false || sr?.courseGrantReady !== false || sr?.requestAuthorizationEvaluated !== false) {
+    block('PREINSTALL_MUST_NOT_ASSERT_MEMBER_AUTHORIZATION');
+  }
+  const effects = sr?.sideEffects;
+  if (!exactKeys(effects, ['providerRequests','creditsSpent','authorizationAttempts','permissionsIssued','configWrites']) ||
+      Object.values(effects).some(x=>x!==0)) block('SERVICE_READINESS_HAD_SIDE_EFFECTS');
+  const computedReady = blockers.length === 0;
+  if (!exactKeys(sr?.result, ['go','blockers']) || sr.result.go !== computedReady || !Array.isArray(sr.result.blockers) ||
+      (computedReady && sr.result.blockers.length !== 0) || (!computedReady && sr.result.blockers.length === 0)) block('SERVICE_ATTESTED_RESULT_MISMATCH');
+  return Object.freeze({ go: blockers.length === 0, blockers: Object.freeze(blockers) });
+}
 
 export function canonicalSourcePinSetSHA256(pins) {
   if (!pins || typeof pins !== 'object' || Array.isArray(pins)) throw new Error('SOURCE_PIN_SET_INVALID');
@@ -56,7 +140,7 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
   let watchServiceReady = false;
   const candidateKeys = ['buildNumber','sourceCommit','sourceTreeID','archiveSHA256','manifestSHA256',
     'iphoneBundleId','iphoneBuildNumber','watchBundleId','watchBuildNumber','nativeIntegrationCommit',
-    'associationSourceSHA256','membershipRule','nativeReviewSHA256'];
+    'associationSourceSHA256','membershipRule','nativeReviewSHA256','nativeReviewEvidence'];
   if (!exactKeys(candidate, candidateKeys)) block('CANDIDATE_IDENTITY_SCHEMA_INVALID');
   else {
     if (!Number.isSafeInteger(candidate.buildNumber) || candidate.buildNumber < 1 ||
@@ -65,8 +149,21 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
         ![candidate.archiveSHA256,candidate.manifestSHA256,candidate.associationSourceSHA256,candidate.nativeReviewSHA256].every(x => HEX_64.test(x ?? '')) ||
         candidate.iphoneBundleId !== 'com.soulanova.wellness' || candidate.watchBundleId !== 'com.soulanova.wellness.watchkitapp' ||
         candidate.iphoneBuildNumber !== candidate.buildNumber || candidate.watchBuildNumber !== candidate.buildNumber ||
-        typeof candidate.membershipRule !== 'string' || !candidate.membershipRule.trim()) block('CANDIDATE_IDENTITY_INVALID');
+        typeof candidate.membershipRule !== 'string' || !candidate.membershipRule.trim() ||
+        !exactKeys(candidate.nativeReviewEvidence, ['payloadSHA256','signerKeyId','signerCertificateSHA256']) ||
+        !HEX_64.test(candidate.nativeReviewEvidence.payloadSHA256 ?? '') ||
+        candidate.nativeReviewEvidence.signerKeyId !== REVIEW_SIGNER_KEY_ID ||
+        candidate.nativeReviewEvidence.signerCertificateSHA256 !== REVIEW_SIGNER_CERT_SHA256) block('CANDIDATE_IDENTITY_INVALID');
     if (candidate.nativeIntegrationCommit !== candidate.sourceCommit) block('CANDIDATE_TARGET_COMMIT_MISMATCH');
+  }
+
+  // New-customer installation is checked against candidate/service readiness,
+  // not a profile or licensed course grant that is created after installation.
+  // Those checks remain mandatory on every member-scoped runtime request.
+  if (readiness?.serviceReadiness !== undefined) {
+    const service = evaluateCandidateServiceReadiness({ candidate, readiness, now, maxAgeMs });
+    const combined = [...blockers, ...service.blockers.filter(x => !blockers.includes(x))];
+    return Object.freeze({ go: combined.length === 0, blockers: Object.freeze(combined) });
   }
 
   const topKeys = ['schemaVersion','environment','projectRef','observedAt','validUntil','candidate','backend','routeReadiness','routeFlags','checks','sideEffects','result'];
@@ -227,6 +324,8 @@ export async function verifySignedCandidateArtifacts({ archivePath, featureManif
     associationSourceSHA256,
     membershipRule,
     nativeReviewSHA256: sha256(Buffer.from(JSON.stringify(manifest.reviewedNativeMetadata))),
+    nativeReviewEvidence: { payloadSHA256:signature.payloadSHA256, signerKeyId:signature.signerKeyId,
+      signerCertificateSHA256:signature.signerCertificateSHA256 },
   };
   candidate.manifestSHA256 = sha256(verifiedCandidateManifest(candidate));
   return Object.freeze(candidate);
