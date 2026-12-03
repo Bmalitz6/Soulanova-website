@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
+import {defaultMealPortionUnit,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE} from '../mealPortionUnits.ts';
 
 const image = Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.from(Array.from({length:125},(_,i)=>i%251))]).toString('base64');
 const input = (overrides={}) => ({ requestId:'11111111-1111-4111-8111-111111111111', imageMimeType:'image/jpeg', imageBase64:image, processingConsent:true, ...overrides });
@@ -174,6 +175,47 @@ test('meal review summary recalculates matched nutrients from portions without s
   const edited=mealReviewNutritionTotals([{id:'edited',estimate:matched,name:'A different ingredient',grams:158,identityEdited:true}]);
   assert.equal(edited.calories.value,null);
   assert.equal(edited.calories.complete,false);
+});
+
+test('US meal portions default to ounces while preserving canonical gram conversion and exact nutrient scaling',()=>{
+  assert.equal(defaultMealPortionUnit('en-US'),'oz');
+  assert.equal(defaultMealPortionUnit('es-US'),'oz');
+  assert.equal(defaultMealPortionUnit('en-GB'),'g');
+  assert.equal(gramsToPortion(280,'oz'),280/GRAMS_PER_OUNCE);
+  assert.ok(Math.abs(portionToGrams(9.876,'oz')-279.9799)<0.01);
+  assert.equal(formatPortion(280,'oz'),'9.9 oz');
+  const steak=result(estimated([row({name:'Steak',estimatedGrams:280,nutrition:{...matchedNutrition,recordName:'Beef, steak, cooked',estimatedPortionGrams:280,nutrientsPer100g:{caloriesKcal:255,proteinG:25,carbohydratesG:0,fatG:17,fiberG:null}}})])).foods[0];
+  const totals=mealReviewNutritionTotals([{id:'steak',estimate:steak,name:steak.name,grams:280}]);
+  assert.equal(totals.calories.value,714);
+  assert.equal(totals.protein.value,70);
+  const changed=mealReviewNutritionTotals([{id:'steak',estimate:steak,name:steak.name,grams:140}]);
+  assert.equal(changed.calories.value,357);
+  assert.equal(changed.protein.value,35);
+});
+
+test('partial steak protein is shown as a lower-bound total until a verified record supplies it',()=>{
+  const steak=result(estimated([row({name:'Steak',estimatedGrams:280,calories:714,protein:null,nutrition:{...matchedNutrition,recordName:'Beef steak record',estimatedPortionGrams:280,nutrientsPer100g:{caloriesKcal:255,proteinG:null,carbohydratesG:0,fatG:17,fiberG:null}}})])).foods[0];
+  const zucchini=result(estimated([row({name:'Zucchini',estimatedGrams:100,nutrition:{...matchedNutrition,recordName:'Zucchini record',estimatedPortionGrams:100,nutrientsPer100g:{caloriesKcal:17,proteinG:1.2,carbohydratesG:3.1,fatG:.3,fiberG:1}}})])).foods[0];
+  const totals=mealReviewNutritionTotals([{id:'steak',estimate:steak,name:steak.name,grams:280},{id:'zucchini',estimate:zucchini,name:zucchini.name,grams:100}]);
+  assert.equal(totals.calories.value,731);
+  assert.equal(totals.protein.value,1.2);
+  assert.equal(totals.protein.complete,false);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/complete\?'':'At least '/);
+  assert.match(screen,/protein not reported/);
+});
+
+test('ingredient edit keeps Done, Save and Cancel reachable above the numeric keyboard',()=>{
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  const modal=screen.slice(screen.indexOf('<Modal visible={mealReviewEditingId'),screen.indexOf('</Modal>',screen.indexOf('<Modal visible={mealReviewEditingId')));
+  assert.match(modal,/KeyboardAvoidingView/);
+  assert.match(modal,/keyboardShouldPersistTaps="handled"/);
+  assert.match(modal,/accessibilityLabel="Done entering ingredient portion"/);
+  assert.match(modal,/accessibilityLabel="Save ingredient changes"/);
+  assert.match(modal,/accessibilityLabel="Cancel ingredient edit"/);
+  assert.match(modal,/editActionRow/);
+  assert.match(modal,/onChangeText=\{changeMealReviewEditPortion\}/);
+  assert.match(modal,/mealReviewEditExactGrams/);
 });
 
 test('diary sync retries automatically with bounded backoff and no diagnostic retry button',()=>{
