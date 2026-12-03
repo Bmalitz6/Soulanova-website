@@ -16,7 +16,16 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "native_http_rejected","native_transport_failed","native_response_contract_rejected","native_preflight_rejected"
     ]
     private static let routes:Set<String> = ["profile_renewal","watch_authorization","none"]
-    static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
+    private static let validationCategories:Set<String> = [
+        "profile_payload_not_json","profile_key_set_invalid","profile_schema_invalid","profile_revision_invalid",
+        "profile_enrollment_id_mismatch","profile_project_mismatch","profile_member_binding_mismatch",
+        "profile_installation_binding_mismatch","profile_public_key_binding_mismatch","profile_certificate_hash_mismatch",
+        "profile_ca_binding_mismatch","profile_origin_mismatch","profile_tls_mode_mismatch",
+        "profile_server_leaf_pin_mismatch","profile_enrollment_expiry_mismatch","profile_certificate_expiry_mismatch",
+        "profile_issued_at_invalid","profile_enrollment_ttl_exceeded","profile_certificate_ttl_exceeded",
+        "profile_ca_signature_invalid"
+    ]
+    static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,validationCategory:String?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
         guard stages.contains(stage),routes.contains(route),code.range(of:"^[a-z0-9_-]{1,64}$",options:.regularExpression) != nil else{return}
         var events=UserDefaults.standard.array(forKey:key) as? [[String:Any]] ?? []
         events.removeAll { (($0["timestamp"] as? NSNumber)?.int64Value ?? 0) < timestamp-24*60*60*1000 }
@@ -25,6 +34,7 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         if let operation,operation.range(of:"^[a-z0-9_]{1,64}$",options:.regularExpression) != nil{event["operation"]=operation}
         if let errorDomain,errorDomain.range(of:"^[A-Za-z0-9._-]{1,96}$",options:.regularExpression) != nil{event["errorDomain"]=errorDomain}
         if let errorCode,errorCode >= Int32.min,errorCode <= Int32.max{event["errorCode"]=errorCode}
+        if let validationCategory,Self.validationCategories.contains(validationCategory){event["validationCategory"]=validationCategory}
         events.append(event)
         if events.count>32{events.removeFirst(events.count-32)}
         UserDefaults.standard.set(events,forKey:key)

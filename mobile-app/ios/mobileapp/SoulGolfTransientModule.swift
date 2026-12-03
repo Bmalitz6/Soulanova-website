@@ -147,7 +147,8 @@ final class SoulGolfTransientModule: NSObject {
         let operation=config["operation"] as? String
         let errorDomain=config["errorDomain"] as? String
         let errorCode=(config["errorCode"] as? NSNumber)?.intValue
-        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:stage,code:code,route:route,httpStatus:status,operation:operation,errorDomain:errorDomain,errorCode:errorCode,timestamp:timestamp)
+        let validationCategory=config["validationCategory"] as? String
+        SoulGolfDirectCacheWatchV3Diagnostics.record(stage:stage,code:code,route:route,httpStatus:status,operation:operation,errorDomain:errorDomain,errorCode:errorCode,validationCategory:validationCategory,timestamp:timestamp)
         resolve(true)
     }
     @objc func deviceCacheWatchV3DiagnosticRead(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){

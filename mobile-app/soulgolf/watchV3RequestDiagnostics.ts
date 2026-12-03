@@ -17,8 +17,8 @@ export type WatchV3DiagnosticStage =
   | 'native_http_response' | 'native_http_rejected' | 'native_transport_failed'
   | 'native_response_contract_rejected' | 'native_preflight_rejected';
 export type WatchV3DiagnosticRoute = 'profile_renewal' | 'watch_authorization' | 'none';
-export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number}>;
-export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:string;errorCode?:number;httpStatus?:number}>;
+export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string}>;
+export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:string;errorCode?:number;httpStatus?:number;validationCategory?:string}>;
 
 const stages = new Set<WatchV3DiagnosticStage>([
   'round_intent_armed','round_intent_blocked','app_foregrounded','app_backgrounded','feature_gate_rejected',
@@ -31,17 +31,27 @@ const stages = new Set<WatchV3DiagnosticStage>([
   'native_http_response','native_http_rejected','native_transport_failed','native_response_contract_rejected','native_preflight_rejected',
 ]);
 const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','none']);
+const validationCategories = new Set([
+  'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',
+  'profile_enrollment_id_mismatch','profile_project_mismatch','profile_member_binding_mismatch',
+  'profile_installation_binding_mismatch','profile_public_key_binding_mismatch','profile_certificate_hash_mismatch',
+  'profile_ca_binding_mismatch','profile_origin_mismatch','profile_tls_mode_mismatch',
+  'profile_server_leaf_pin_mismatch','profile_enrollment_expiry_mismatch','profile_certificate_expiry_mismatch',
+  'profile_issued_at_invalid','profile_enrollment_ttl_exceeded','profile_certificate_ttl_exceeded',
+  'profile_ca_signature_invalid',
+]);
 
 export function recordWatchV3Diagnostic(memberId:string,stage:WatchV3DiagnosticStage,code:string,route:WatchV3DiagnosticRoute='none',httpStatus?:number,failure?:WatchV3DiagnosticFailure):void {
   if (!ownerFieldTestEnabled || Platform.OS!=='ios' || !memberId || !stages.has(stage) || !routes.has(route)) return;
-  const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3DiagnosticRecord?:(v:{memberId:string;stage:string;code:string;route:string;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number})=>Promise<unknown>}|undefined;
+  const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3DiagnosticRecord?:(v:{memberId:string;stage:string;code:string;route:string;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string})=>Promise<unknown>}|undefined;
   if (!native?.deviceCacheWatchV3DiagnosticRecord) return;
   const safeCode=/^[a-z0-9_-]{1,64}$/.test(code)?code:'unspecified';
   const operation=failure?.operation&&/^[a-z0-9_]{1,64}$/.test(failure.operation)?failure.operation:undefined;
   const errorDomain=failure?.errorDomain&&/^[A-Za-z0-9._-]{1,96}$/.test(failure.errorDomain)?failure.errorDomain:undefined;
   const errorCode=failure&&Number.isSafeInteger(failure.errorCode)&&Math.abs(failure.errorCode!)<=2_147_483_647?failure.errorCode:undefined;
+  const validationCategory=failure?.validationCategory&&validationCategories.has(failure.validationCategory)?failure.validationCategory:undefined;
   const status=failure?.httpStatus??httpStatus;
-  void native.deviceCacheWatchV3DiagnosticRecord({memberId,stage,code:safeCode,route,timestamp:Date.now(),...(Number.isInteger(status)&&status!>=100&&status!<=599?{httpStatus:status}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{})}).catch(()=>{});
+  void native.deviceCacheWatchV3DiagnosticRecord({memberId,stage,code:safeCode,route,timestamp:Date.now(),...(Number.isInteger(status)&&status!>=100&&status!<=599?{httpStatus:status}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{}),...(validationCategory?{validationCategory}:{})}).catch(()=>{});
 }
 
 export async function readWatchV3Diagnostics(memberId:string):Promise<WatchV3Diagnostic[]>{
@@ -57,7 +67,8 @@ export async function readWatchV3Diagnostics(memberId:string):Promise<WatchV3Dia
       const operation=typeof x.operation==='string'&&/^[a-z0-9_]{1,64}$/.test(x.operation)?x.operation:undefined;
       const errorDomain=typeof x.errorDomain==='string'&&/^[A-Za-z0-9._-]{1,96}$/.test(x.errorDomain)?x.errorDomain:undefined;
       const errorCode=Number.isSafeInteger(x.errorCode)&&Math.abs(x.errorCode as number)<=2_147_483_647?x.errorCode as number:undefined;
-      return [Object.freeze({stage:x.stage as WatchV3DiagnosticStage,code:x.code,route:x.route as WatchV3DiagnosticRoute,timestamp:x.timestamp as number,...(Number.isInteger(x.httpStatus)?{httpStatus:x.httpStatus as number}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{})})];
+      const validationCategory=typeof x.validationCategory==='string'&&validationCategories.has(x.validationCategory)?x.validationCategory:undefined;
+      return [Object.freeze({stage:x.stage as WatchV3DiagnosticStage,code:x.code,route:x.route as WatchV3DiagnosticRoute,timestamp:x.timestamp as number,...(Number.isInteger(x.httpStatus)?{httpStatus:x.httpStatus as number}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{}),...(validationCategory?{validationCategory}:{})})];
     });
   }catch{return [];}
 }

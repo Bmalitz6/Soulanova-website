@@ -50,6 +50,10 @@ enum SoulGolfEnrollmentNativeError {
                               "soulGolfErrorCode":underlyingCode ?? prior.code,"soulGolfEnrollmentFailureCode":code]
         if let status, (100...599).contains(status) { info["soulGolfHTTPStatus"]=status }
         if let serverCode, SoulGolfDeviceEnrollmentV3.safeServerCodes.contains(serverCode) { info["soulGolfServerCode"]=serverCode }
+        if let failure=error as? SoulGolfDeviceEnrollmentV3.SecurityFailure,
+           SoulGolfDeviceEnrollmentV3.safeProfileValidationCategories.contains(failure.category) {
+            info["soulGolfValidationCategory"]=failure.category
+        }
         return NSError(domain:domain,code:code,userInfo:info)
     }
 }
@@ -69,6 +73,15 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         "SIGNED_CHALLENGE_PAYLOAD_INVALID", "ENTITLEMENT_REQUIRED", "MEMBER_SESSION_INVALID",
         "ENROLLMENT_ALREADY_EXISTS", "ENROLLMENT_CONFLICT", "DEVICE_ENROLLMENT_UNAVAILABLE"
     ]
+    fileprivate static let safeProfileValidationCategories: Set<String> = [
+        "profile_payload_not_json","profile_key_set_invalid","profile_schema_invalid","profile_revision_invalid",
+        "profile_enrollment_id_mismatch","profile_project_mismatch","profile_member_binding_mismatch",
+        "profile_installation_binding_mismatch","profile_public_key_binding_mismatch","profile_certificate_hash_mismatch",
+        "profile_ca_binding_mismatch","profile_origin_mismatch","profile_tls_mode_mismatch",
+        "profile_server_leaf_pin_mismatch","profile_enrollment_expiry_mismatch","profile_certificate_expiry_mismatch",
+        "profile_issued_at_invalid","profile_enrollment_ttl_exceeded","profile_certificate_ttl_exceeded",
+        "profile_ca_signature_invalid"
+    ]
     // Keep first-time V3 recovery separate from the older manual/synthetic
     // enrollment record. A new protocol attempt must never overwrite it.
     static let pendingService = "com.soulanova.golf.gps.device-enrollment-v3.pending.v1"
@@ -80,7 +93,15 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         case http(operation: String, status: Int, serverCode: String?)
         case trust(operation: String, domain: String, code: Int)
     }
-    struct SecurityFailure: Error { let operation:String;let domain:String;let code:Int }
+    struct SecurityFailure: Error {
+        let operation:String
+        let domain:String
+        let code:Int
+        let category:String
+        init(operation:String,domain:String,code:Int,category:String="") {
+            self.operation=operation;self.domain=domain;self.code=code;self.category=category
+        }
+    }
 
     typealias Completion = (Result<[String: Any], Error>) -> Void
 
@@ -426,28 +447,39 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
               enrollmentId.range(of:"^[A-Za-z0-9_:.-]{1,150}$",options:.regularExpression) != nil,
               let peerLeafSHA256, peerLeafSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw Failure.response }
         let ca = try caCertificate()
-        guard let profile = try? JSONSerialization.jsonObject(with: profileEnvelope.1) as? [String: Any] else { throw Failure.profile }
+        func rejectProfile(_ category:String,_ code:Int) -> SecurityFailure {
+            SecurityFailure(operation:"enrollment_signed_profile_validation",domain:"SoulGolfDeviceEnrollmentV3.ProfileValidation",code:code,category:category)
+        }
+        guard let profile = try? JSONSerialization.jsonObject(with: profileEnvelope.1) as? [String: Any] else {
+            throw rejectProfile("profile_payload_not_json",1)
+        }
         let required: Set<String> = ["schemaVersion","profileRevision","enrollmentId","origin","developmentProjectRef",
             "issuedAt","enrollmentExpiresAt","certificateExpiresAt","caDERBase64","serverCertificateSHA256",
             "tlsTrust","clientCertificateSHA256","memberScope","installationScope","publicKeyX963SHA256"]
-        guard Set(profile.keys) == required, profile["schemaVersion"] as? String == "soulgolf.gps.enrollment.v2",
-              integer(profile["profileRevision"]) == 1, profile["enrollmentId"] as? String == enrollmentId,
-              profile["developmentProjectRef"] as? String == Self.developmentProject,
-              profile["memberScope"] as? String == member, profile["installationScope"] as? String == enrollmentScope,
-              profile["publicKeyX963SHA256"] as? String == pointDigest,
-              profile["clientCertificateSHA256"] as? String == sha(certBytes),
-              profile["caDERBase64"] as? String == caDER.base64EncodedString(),
-              profile["origin"] as? String == Self.origin,
-              profile["tlsTrust"] as? String == "system-pki-hostname-validated+signed-leaf-sha256",
-              profile["serverCertificateSHA256"] as? String == peerLeafSHA256,
-              integer(profile["enrollmentExpiresAt"]) == enrollmentExpiry,
-              integer(profile["certificateExpiresAt"]) == certExpiry,
-              let profileIssued = integer(profile["issuedAt"]),
-              profileIssued <= Int64(Date().timeIntervalSince1970 * 1000),
-              enrollmentExpiry <= profileIssued + 90 * 86400000,
-              certExpiry <= profileIssued + 90 * 86400000,
-              let signer = SecCertificateCopyKey(ca),
-              SecKeyVerifySignature(signer,.ecdsaSignatureMessageX962SHA256,profileEnvelope.1 as CFData,profileEnvelope.2 as CFData,nil) else { throw Failure.profile }
+        guard Set(profile.keys) == required else { throw rejectProfile("profile_key_set_invalid",2) }
+        guard profile["schemaVersion"] as? String == "soulgolf.gps.enrollment.v2" else { throw rejectProfile("profile_schema_invalid",3) }
+        guard integer(profile["profileRevision"]) == 1 else { throw rejectProfile("profile_revision_invalid",4) }
+        guard profile["enrollmentId"] as? String == enrollmentId else { throw rejectProfile("profile_enrollment_id_mismatch",5) }
+        guard profile["developmentProjectRef"] as? String == Self.developmentProject else { throw rejectProfile("profile_project_mismatch",6) }
+        guard profile["memberScope"] as? String == member else { throw rejectProfile("profile_member_binding_mismatch",7) }
+        guard profile["installationScope"] as? String == enrollmentScope else { throw rejectProfile("profile_installation_binding_mismatch",8) }
+        guard profile["publicKeyX963SHA256"] as? String == pointDigest else { throw rejectProfile("profile_public_key_binding_mismatch",9) }
+        guard profile["clientCertificateSHA256"] as? String == sha(certBytes) else { throw rejectProfile("profile_certificate_hash_mismatch",10) }
+        guard profile["caDERBase64"] as? String == caDER.base64EncodedString() else { throw rejectProfile("profile_ca_binding_mismatch",11) }
+        guard profile["origin"] as? String == Self.origin else { throw rejectProfile("profile_origin_mismatch",12) }
+        guard profile["tlsTrust"] as? String == "system-pki-hostname-validated+signed-leaf-sha256" else { throw rejectProfile("profile_tls_mode_mismatch",13) }
+        guard profile["serverCertificateSHA256"] as? String == peerLeafSHA256 else { throw rejectProfile("profile_server_leaf_pin_mismatch",14) }
+        guard integer(profile["enrollmentExpiresAt"]) == enrollmentExpiry else { throw rejectProfile("profile_enrollment_expiry_mismatch",15) }
+        guard integer(profile["certificateExpiresAt"]) == certExpiry else { throw rejectProfile("profile_certificate_expiry_mismatch",16) }
+        guard let profileIssued = integer(profile["issuedAt"]),profileIssued <= Int64(Date().timeIntervalSince1970 * 1000) else {
+            throw rejectProfile("profile_issued_at_invalid",17)
+        }
+        guard enrollmentExpiry <= profileIssued + 90 * 86400000 else { throw rejectProfile("profile_enrollment_ttl_exceeded",18) }
+        guard certExpiry <= profileIssued + 90 * 86400000 else { throw rejectProfile("profile_certificate_ttl_exceeded",19) }
+        guard let signer = SecCertificateCopyKey(ca),
+              SecKeyVerifySignature(signer,.ecdsaSignatureMessageX962SHA256,profileEnvelope.1 as CFData,profileEnvelope.2 as CFData,nil) else {
+            throw rejectProfile("profile_ca_signature_invalid",20)
+        }
         currentOperation="enrollment_certificate_import"
         guard let cert = SecCertificateCreateWithData(nil, certBytes as CFData),
               let certKey = SecCertificateCopyKey(cert),

@@ -35,6 +35,38 @@ test('first-time enrollment diagnostics preserve exact TLS, CSR, proof, import a
  }
 });
 
+test('signed enrollment profile failures expose only an allowlisted validation category',()=>{
+ const {profileRenewalFailureDetails}=programVisualSource().load('soulgolf/profileRenewalFailure.ts');
+ assert.deepEqual(profileRenewalFailureDetails({message:'signed profile body must not escape',userInfo:{
+  soulGolfOperation:'enrollment_signed_profile_validation',soulGolfErrorDomain:'SoulGolfDeviceEnrollmentV3.ProfileValidation',
+  soulGolfErrorCode:5,soulGolfHTTPStatus:200,soulGolfValidationCategory:'profile_enrollment_id_mismatch',
+ }}),{
+  operation:'enrollment_signed_profile_validation',errorDomain:'SoulGolfDeviceEnrollmentV3.ProfileValidation',
+  errorCode:5,httpStatus:200,validationCategory:'profile_enrollment_id_mismatch',
+ });
+ assert.deepEqual(profileRenewalFailureDetails({userInfo:{soulGolfOperation:'enrollment_signed_profile_validation',
+  soulGolfErrorDomain:'SoulGolfDeviceEnrollmentV3.ProfileValidation',soulGolfErrorCode:5,
+  soulGolfValidationCategory:'private_payload_value=secret',responseBody:'must not persist',
+ }}),{
+  operation:'enrollment_signed_profile_validation',errorDomain:'SoulGolfDeviceEnrollmentV3.ProfileValidation',errorCode:5,
+ });
+});
+
+test('Build 95 native profile validator names each strict signed-profile predicate without exposing values',()=>{
+ const native=read('native/SoulGolfDeviceEnrollmentV3.swift');
+ const validator=native.slice(native.indexOf('private func successResponse'),native.indexOf('private struct DERReader'));
+ for(const category of [
+  'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',
+  'profile_enrollment_id_mismatch','profile_project_mismatch','profile_member_binding_mismatch',
+  'profile_installation_binding_mismatch','profile_public_key_binding_mismatch','profile_certificate_hash_mismatch',
+  'profile_ca_binding_mismatch','profile_origin_mismatch','profile_tls_mode_mismatch','profile_server_leaf_pin_mismatch',
+  'profile_enrollment_expiry_mismatch','profile_certificate_expiry_mismatch','profile_issued_at_invalid',
+  'profile_enrollment_ttl_exceeded','profile_certificate_ttl_exceeded','profile_ca_signature_invalid',
+ ]) assert.ok(validator.includes(`"${category}"`),`missing diagnostic category ${category}`);
+ assert.match(native,/info\["soulGolfValidationCategory"\]=failure\.category/);
+ assert.doesNotMatch(validator,/localizedDescription|debugDescription|responseBody|response\.body|String\(data:|profile\.description/,'diagnostics must not include source values or response contents');
+});
+
 test('first-time Secure Enclave proof signing preserves Security.framework error without rotating identity',()=>{
  const enrollment=read('native/SoulGolfDeviceEnrollmentV3.swift');
  const provisioning=read('native/SoulGolfGPSProvisioning.swift');
@@ -148,6 +180,10 @@ test('native failure metadata is bounded, owner-only, persisted and surfaced in 
  assert.match(bridge,/let errorDomain=config\["errorDomain"\]/);
  assert.match(native,/errorDomain\.range\(of:"\^\[A-Za-z0-9\._-\]\{1,96\}\$"/);
  assert.match(native,/errorCode >= Int32\.min,errorCode <= Int32\.max/);
+ assert.match(native,/Self\.validationCategories\.contains\(validationCategory\)/);
+ assert.match(bridge,/config\["validationCategory"\]/);
+ assert.match(types,/validationCategory\?:string/);
+ assert.match(ui,/event\.validationCategory/);
  assert.match(ui,/event\.errorDomain/);
  assert.doesNotMatch(host,/recordWatchV3Diagnostic\([^\n]*localizedDescription/);
 });

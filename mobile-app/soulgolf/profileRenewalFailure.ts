@@ -4,7 +4,18 @@ export type ProfileRenewalFailureDetails = Readonly<{
   errorDomain?: string;
   errorCode?: number;
   httpStatus?: number;
+  validationCategory?: string;
 }>;
+
+const validationCategories = new Set([
+  'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',
+  'profile_enrollment_id_mismatch','profile_project_mismatch','profile_member_binding_mismatch',
+  'profile_installation_binding_mismatch','profile_public_key_binding_mismatch','profile_certificate_hash_mismatch',
+  'profile_ca_binding_mismatch','profile_origin_mismatch','profile_tls_mode_mismatch',
+  'profile_server_leaf_pin_mismatch','profile_enrollment_expiry_mismatch','profile_certificate_expiry_mismatch',
+  'profile_issued_at_invalid','profile_enrollment_ttl_exceeded','profile_certificate_ttl_exceeded',
+  'profile_ca_signature_invalid',
+]);
 
 const operationAllowlist = new Set([
   'native_preflight','application_active_check','development_configuration_check','load_enrolled_identity',
@@ -43,10 +54,13 @@ export function profileRenewalFailureDetails(error: unknown): ProfileRenewalFail
     errorDomain?: string;
     errorCode?: number;
     httpStatus?: number;
+    validationCategory?: string;
   } = {};
   if (typeof operation === 'string' && operationAllowlist.has(operation)) details.operation = operation;
   if (typeof domain === 'string' && /^[A-Za-z0-9._-]{1,96}$/.test(domain)) details.errorDomain = domain;
   if (typeof rawErrorCode === 'number' && Number.isSafeInteger(rawErrorCode) && Math.abs(rawErrorCode) <= 2_147_483_647) details.errorCode = rawErrorCode;
   if (typeof status === 'number' && Number.isSafeInteger(status) && status >= 100 && status <= 599) details.httpStatus = status;
+  const validationCategory = userInfo.soulGolfValidationCategory ?? top.soulGolfValidationCategory;
+  if (typeof validationCategory === 'string' && validationCategories.has(validationCategory)) details.validationCategory = validationCategory;
   return Object.freeze(details);
 }
