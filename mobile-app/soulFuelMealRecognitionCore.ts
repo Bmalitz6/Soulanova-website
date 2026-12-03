@@ -290,6 +290,26 @@ export function createUnmatchedMealComponentReviews(components: readonly { name:
   });
 }
 
+/** Create unresolved member-entered components without assigning nutrition or USDA provenance. */
+export function createUnmatchedMealComponentReviews(components: readonly { name: string; grams: number }[], requestId: string, sourceDescription = 'a mixed photo item'): MealReview[] {
+  if (!/^[A-Za-z0-9_-]{16,80}$/.test(requestId) || components.length < 2 || components.length > MEAL_SCAN_MAX_LINES ||
+      components.some(item => !item.name.trim() || !Number.isFinite(item.grams) || item.grams < 1 || item.grams > 2000)) {
+    throw new Error('Enter at least two named components with portions from 1 to 2,000 g.');
+  }
+  return components.map((item, index) => {
+    const name = item.name.trim().slice(0, 80);
+    const grams = item.grams;
+    const estimate: MealEstimate = {
+      name, portion: `${Math.round(grams)} g`, estimatedGrams: grams,
+      calories: null, protein: null, carbs: null, fat: null, fiber: null,
+      confidence: 'medium', uncertainty: `Member split from “${sourceDescription.trim().slice(0, 120)}”; component and portion require USDA review.`,
+      nutrition: { status: 'unavailable', source: null, foodId: null, recordName: null, dataType: null,
+        basis: null, estimatedPortionGrams: grams, nutrientsPer100g: null },
+    };
+    return { id: `${requestId}-component-${index}`, estimate, name, grams, identityEdited: false };
+  });
+}
+
 /**
  * Convert only the USDA record the member explicitly chose into meal-review
  * provenance. Search results are suggestions; this function never chooses a
