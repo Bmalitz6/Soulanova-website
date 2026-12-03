@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches, foodNutritionValuesMatch } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
-import {defaultMealPortionUnit,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE} from '../mealPortionUnits.ts';
+import {defaultMealPortionUnit,diaryPortionWeightGrams,displayDiaryPortion,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE,parsePortionDescription} from '../mealPortionUnits.ts';
 
 const image = Buffer.concat([Buffer.from([0xff,0xd8,0xff]),Buffer.from(Array.from({length:125},(_,i)=>i%251))]).toString('base64');
 const input = (overrides={}) => ({ requestId:'11111111-1111-4111-8111-111111111111', imageMimeType:'image/jpeg', imageBase64:image, processingConsent:true, ...overrides });
@@ -148,6 +148,44 @@ test('Build 96 steak and squash mappings preserve the exact USDA basis and rejec
   const squashRow=createUnmatchedMealReviewRow('Yellow squash',113,'squash-row');
   assert.ok(applyMemberSelectedUsdaMatch(squashRow.estimate,squash,113));
   assert.equal(foodNutritionCategoryMatches('Yellow squash','Squash, summer, yellow, cooked, boiled, drained'),true);
+});
+
+test('plain steak rejects steak-shaped records with dish-like or implausible nutrient profiles',()=>{
+  assert.equal(foodNutritionCategoryMatches('Sliced steak','Beef, steak, cooked'),true);
+  assert.equal(foodNutritionCategoryMatches('Sliced steak','Beef steak pie, cooked'),false);
+  assert.equal(foodNutritionValuesMatch('Sliced steak',{proteinG:25,carbohydratesG:0}),true);
+  assert.equal(foodNutritionValuesMatch('Sliced steak',{proteinG:3.2,carbohydratesG:31}),false);
+  const bad=result(estimated([row({name:'Sliced steak',estimatedGrams:249,protein:8,carbs:77,nutrition:{...matchedNutrition,recordName:'Beef, steak, cooked',estimatedPortionGrams:249,nutrientsPer100g:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}}})])).foods[0];
+  assert.equal(bad.nutrition.status,'unavailable');
+  assert.equal(bad.protein,null); assert.equal(bad.carbs,null); assert.equal(bad.calories,null);
+  assert.match(bad.uncertainty,/record does not match/i);
+  const candidate={provider:'USDA FoodData Central',providerRecordId:'90001',name:'Beef, steak, cooked',fdcDataType:'SR Legacy',per100g:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}};
+  const unmatched=result(estimated([row({name:'Sliced steak',nutrition:unavailableNutrition,calories:null,protein:null,carbs:null,fat:null,fiber:null})])).foods[0];
+  assert.equal(applyMemberSelectedUsdaMatch(unmatched,candidate,249),null);
+});
+
+test('USDA-backed photo totals are recalculated from the attached record and portion, never stale response macros',()=>{
+  const parsed=result(estimated([row({name:'Steak',estimatedGrams:249,calories:795,protein:8,carbs:77,fat:19,fiber:null,nutrition:{...matchedNutrition,recordName:'Beef, steak, cooked',estimatedPortionGrams:249,nutrientsPer100g:{caloriesKcal:255,proteinG:25,carbohydratesG:0,fatG:17,fiberG:null}}})])).foods[0];
+  assert.deepEqual([parsed.calories,parsed.protein,parsed.carbs,parsed.fat,parsed.fiber],[635,62.3,0,42.3,null]);
+  assert.equal(parsed.nutrition.nutrientsPer100g.fiberG,null);
+});
+
+test('US diary portions display ounces while preserving canonical gram conversion and remote persistence',()=>{
+  assert.equal(displayDiaryPortion('249 g','en-US'),'8.8 oz');
+  assert.equal(displayDiaryPortion('8.8 oz','en-US'),'8.8 oz');
+  assert.equal(displayDiaryPortion('249 g','en-GB'),'249 g');
+  assert.ok(Math.abs(diaryPortionWeightGrams('8.8 oz')-8.8*GRAMS_PER_OUNCE)<1e-9);
+  assert.deepEqual(parsePortionDescription('8.8 oz'),{amount:8.8,unit:'oz'});
+  const entry={id:'saved-steak',name:'Sliced steak',day:'2026-12-03',meal:'Dinner',portion:'249 g',quantity:249,calories:500,protein:8,carbs:77,fat:10,fiber:null,source:'AI photo estimate',nutritionStatus:'incomplete',syncStatus:'pending'};
+  const payload=makeRemoteDiaryPayload(entry);
+  assert.equal(payload.p_quantity,249);
+  assert.equal(payload.p_serving_description,'249 g');
+  const roundTrip=normalizeRemoteDiaryEntry({id:entry.id,consumed_at:'2026-12-03T12:00:00Z',meal_type:'dinner',food_name:entry.name,quantity:payload.p_quantity,serving_description:payload.p_serving_description,nutrients:payload.p_nutrients,source:'custom',barcode:null});
+  assert.equal(displayDiaryPortion(roundTrip.portion,'en-US'),'8.8 oz');
+  assert.equal(diaryPortionWeightGrams(roundTrip.portion,roundTrip.quantity),249);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/diaryPortionLabel\(e\)/);
+  assert.match(screen,/USDA FDC \{e\.providerRecordId\}.*per 100 g/s);
 });
 
 test('baked potato and butter split into editable estimated portions without assigning nutrition',()=>{

@@ -16,6 +16,25 @@ export function portionToGrams(value: number, unit: PortionUnit): number {
   return unit === 'oz' ? value * GRAMS_PER_OUNCE : value;
 }
 
+export function parsePortionDescription(value: string): { amount: number; unit: PortionUnit } | null {
+  const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*(g|grams?|oz|ounces?)$/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 2000) return null;
+  return { amount, unit: /^g/i.test(match[2]) ? 'g' : 'oz' };
+}
+
+export function diaryPortionWeightGrams(portion: string, fallbackQuantity?: number): number | null {
+  const parsed = parsePortionDescription(portion);
+  const grams = parsed ? portionToGrams(parsed.amount, parsed.unit) : fallbackQuantity;
+  return typeof grams === 'number' && Number.isFinite(grams) && grams >= 1 && grams <= 2000 ? grams : null;
+}
+
+export function displayDiaryPortion(portion: string, locale?: string): string {
+  const parsed = parsePortionDescription(portion);
+  return parsed ? formatPortion(portionToGrams(parsed.amount, parsed.unit), defaultMealPortionUnit(locale)) : portion;
+}
+
 export function formatPortion(valueInGrams: number, unit: PortionUnit): string {
   const amount = gramsToPortion(valueInGrams, unit);
   return `${Number(amount.toFixed(unit === 'oz' ? 1 : 0)).toLocaleString()} ${unit}`;
