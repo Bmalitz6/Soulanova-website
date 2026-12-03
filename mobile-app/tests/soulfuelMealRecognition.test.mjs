@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches, COOKED_STEAK_CUTS, isCookedSteakRecordForCut, cookedSteakSearchQuery } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 import {defaultMealPortionUnit,diaryPortionWeightGrams,displayDiaryPortion,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE,parsePortionDescription} from '../mealPortionUnits.ts';
@@ -161,6 +161,24 @@ test('steak rejects explicit sauce and composite USDA record categories without 
   const candidate={provider:'USDA FoodData Central',providerRecordId:'90001',name:'Beef, steak, cooked',fdcDataType:'SR Legacy',per100g:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}};
   const unmatched=result(estimated([row({name:'Sliced steak',nutrition:unavailableNutrition,calories:null,protein:null,carbs:null,fat:null,fiber:null})])).foods[0];
   assert.ok(applyMemberSelectedUsdaMatch(unmatched,candidate,249));
+});
+
+test('member-selected steak cuts only accept cooked USDA records for that exact cut',()=>{
+  assert.deepEqual(COOKED_STEAK_CUTS.map(cut=>cut.id),['top_sirloin','ribeye','new_york_strip','tenderloin','flank','skirt','round']);
+  assert.equal(cookedSteakSearchQuery('top_sirloin','grilled'),'Beef top sirloin steak cooked grilled');
+  assert.equal(cookedSteakSearchQuery('new_york_strip','broiled'),'Beef New York strip steak cooked broiled');
+  assert.equal(isCookedSteakRecordForCut('top_sirloin','grilled','Beef, top sirloin steak, boneless, separable lean only, cooked, grilled'),true);
+  assert.equal(isCookedSteakRecordForCut('ribeye','grilled','Beef, rib eye steak, boneless, cooked, grilled'),true);
+  assert.equal(isCookedSteakRecordForCut('new_york_strip','broiled','Beef, New York strip steak, cooked, broiled'),true);
+  assert.equal(isCookedSteakRecordForCut('tenderloin','roasted','Beef, tenderloin steak, cooked, roasted'),true);
+  assert.equal(isCookedSteakRecordForCut('flank','grilled','Beef, flank steak, cooked, grilled'),true);
+  assert.equal(isCookedSteakRecordForCut('skirt','grilled','Beef, skirt steak, cooked, grilled'),true);
+  assert.equal(isCookedSteakRecordForCut('round','pan_fried','Beef, round steak, cooked, pan fried'),true);
+  assert.equal(isCookedSteakRecordForCut('top_sirloin','grilled','Beef, rib eye steak, cooked, grilled'),false,'a different cut must not be substituted');
+  assert.equal(isCookedSteakRecordForCut('top_sirloin','grilled','Beef, top sirloin steak, raw'),false,'raw data is not a cooked estimate');
+  assert.equal(isCookedSteakRecordForCut('top_sirloin','grilled','CRACKER BARREL, steak fries'),false);
+  assert.equal(isCookedSteakRecordForCut('top_sirloin','grilled','Swiss steak, cooked'),false);
+  assert.equal(isCookedSteakRecordForCut('top_sirloin','grilled','Sauce, tomato-based, steak sauce'),false);
 });
 
 test('USDA-backed photo totals are recalculated from the attached record and portion, never stale response macros',()=>{

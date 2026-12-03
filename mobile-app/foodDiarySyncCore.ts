@@ -1,4 +1,4 @@
-export type DiaryNutrition = Record<string, number | string | boolean | null | Record<string, number | null>>;
+export type DiaryNutrition = Record<string, number | string | boolean | null | Record<string, number | string | null>>;
 export type LocalDiarySyncEntry = {
   id: string;
   name: string;
@@ -23,6 +23,8 @@ export type LocalDiarySyncEntry = {
   nutritionDataType?: string | null;
   nutritionRecordName?: string | null;
   nutritionBasisValues?: Record<string, number | null> | null;
+  nutritionLabelValues?: Record<string, number | null> | null;
+  nutritionLabelConfidence?: Record<string, number | null> | null;
   score?: number | null;
   foodScore?: number | null;
   scoreBand?: string | null;
@@ -59,7 +61,7 @@ export function reviewedDiaryEntriesReadBack(expected: readonly LocalDiarySyncEn
   const keys: readonly (keyof LocalDiarySyncEntry)[] = [
     'id','name','day','meal','portion','quantity','calories','protein','carbs','fat','fiber',
     'nutritionStatus','source','sourceAttribution','providerRecordId','nutritionSource','nutritionBasis',
-    'nutritionDataType','nutritionRecordName','nutritionBasisValues','score','scoreBand','scoreMethod','scoreEvidence',
+    'nutritionDataType','nutritionRecordName','nutritionBasisValues','nutritionLabelValues','nutritionLabelConfidence','score','scoreBand','scoreMethod','scoreEvidence',
   ];
   return expected.length > 0 && expected.every(entry => {
     const saved = byId.get(entry.id);
@@ -121,6 +123,8 @@ export function makeRemoteDiaryPayload(entry: LocalDiarySyncEntry) {
     nutrition_data_type: entry.nutritionDataType ?? null,
     nutrition_record_name: entry.nutritionRecordName ?? null,
     nutrition_basis_values: entry.nutritionBasisValues ?? null,
+    nutrition_label_values: entry.nutritionLabelValues ?? null,
+    nutrition_label_confidence: entry.nutritionLabelConfidence ?? null,
     food_score: entry.foodScore ?? entry.score ?? null,
     food_score_band: entry.foodScoreBand ?? entry.scoreBand ?? null,
     food_score_method: entry.foodScoreMethod ?? entry.scoreMethod ?? null,
@@ -162,6 +166,8 @@ export function normalizeRemoteDiaryEntry(row: RemoteNutritionEntry): LocalDiary
     nutritionDataType: typeof nutrients.nutrition_data_type === 'string' ? nutrients.nutrition_data_type : null,
     nutritionRecordName: typeof nutrients.nutrition_record_name === 'string' ? nutrients.nutrition_record_name : null,
     nutritionBasisValues: normalizeBasisValues(nutrients.nutrition_basis_values),
+    nutritionLabelValues: normalizeLabelValues(nutrients.nutrition_label_values, false),
+    nutritionLabelConfidence: normalizeLabelValues(nutrients.nutrition_label_confidence, true),
     score: finite(nutrients.food_score),
     scoreBand: typeof nutrients.food_score_band === 'string' ? nutrients.food_score_band : null,
     scoreMethod: typeof nutrients.food_score_method === 'string' ? nutrients.food_score_method : null,
@@ -176,6 +182,18 @@ function normalizeBasisValues(value: unknown): Record<string, number | null> | n
   const keys = ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'];
   if (Object.keys(source).length !== keys.length || Object.keys(source).some(key => !keys.includes(key)) || keys.some(key => !(key in source) || (source[key] !== null && finite(source[key]) === null))) return null;
   return Object.fromEntries(keys.map(key => [key, finite(source[key])])) as Record<string, number | null>;
+}
+
+const LABEL_NUTRIENT_KEYS = ['caloriesKcal','totalFatG','saturatedFatG','transFatG','cholesterolMg','sodiumMg','totalCarbohydratesG','dietaryFiberG','totalSugarsG','addedSugarsG','proteinG'] as const;
+function normalizeLabelValues(value: unknown, confidence: boolean): Record<string, number | null> | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const source = value as Record<string, unknown>;
+  if (Object.keys(source).length !== LABEL_NUTRIENT_KEYS.length || Object.keys(source).some(key => !(LABEL_NUTRIENT_KEYS as readonly string[]).includes(key))) return null;
+  for (const key of LABEL_NUTRIENT_KEYS) {
+    const item = source[key];
+    if (item !== null && (typeof item !== 'number' || !Number.isFinite(item) || item < 0 || (confidence && item > 1))) return null;
+  }
+  return Object.fromEntries(LABEL_NUTRIENT_KEYS.map(key => [key, source[key]])) as Record<string, number | null>;
 }
 
 export function mergeDiaryWithoutLegacyUpload(local: readonly LocalDiarySyncEntry[], remote: readonly LocalDiarySyncEntry[]) {

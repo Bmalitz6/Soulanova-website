@@ -105,6 +105,47 @@ const sauceCategory = /\b(sauce|dressing|gravy|marinade|ketchup|mustard|dip|cond
 const compoundFoodPhrase = /\b(with|topped with|covered in|served with|and)\b/;
 const compositeDishRecord = /\b(pie|stew|casserole|sandwich|burger|meatloaf|meat loaf|soup|salad|pot pie|empanada|dumpling)\b/;
 
+export const COOKED_STEAK_CUTS = [
+  { id: 'top_sirloin', label: 'Top sirloin', search: 'Beef top sirloin steak', aliases: /\b(top sirloin|sirloin)\b/ },
+  { id: 'ribeye', label: 'Ribeye', search: 'Beef rib eye steak', aliases: /\b(rib eye|ribeye)\b/ },
+  { id: 'new_york_strip', label: 'New York strip', search: 'Beef New York strip steak', aliases: /\b(new york strip|strip loin|strip steak)\b/ },
+  { id: 'tenderloin', label: 'Tenderloin / filet', search: 'Beef tenderloin steak', aliases: /\b(tenderloin|filet|fillet)\b/ },
+  { id: 'flank', label: 'Flank', search: 'Beef flank steak', aliases: /\bflank\b/ },
+  { id: 'skirt', label: 'Skirt', search: 'Beef skirt steak', aliases: /\bskirt\b/ },
+  { id: 'round', label: 'Round', search: 'Beef round steak', aliases: /\bround\b/ },
+] as const;
+export type CookedSteakCutId = typeof COOKED_STEAK_CUTS[number]['id'];
+
+export const COOKED_STEAK_PREPARATIONS = [
+  { id: 'grilled', label: 'Grilled', search: 'grilled', aliases: /\bgrilled\b/ },
+  { id: 'broiled', label: 'Broiled', search: 'broiled', aliases: /\bbroiled\b/ },
+  { id: 'pan_fried', label: 'Pan-fried', search: 'pan fried', aliases: /\bpan fried\b/ },
+  { id: 'roasted', label: 'Roasted', search: 'roasted', aliases: /\broasted\b/ },
+] as const;
+export type CookedSteakPreparationId = typeof COOKED_STEAK_PREPARATIONS[number]['id'];
+
+export function cookedSteakCut(id: CookedSteakCutId) {
+  return COOKED_STEAK_CUTS.find(cut => cut.id === id)!;
+}
+
+export function cookedSteakPreparation(id: CookedSteakPreparationId) {
+  return COOKED_STEAK_PREPARATIONS.find(preparation => preparation.id === id)!;
+}
+
+export function cookedSteakSearchQuery(cutId: CookedSteakCutId, preparationId: CookedSteakPreparationId): string {
+  return `${cookedSteakCut(cutId).search} cooked ${cookedSteakPreparation(preparationId).search}`;
+}
+
+/** A member-selected cut narrows USDA search; reject raw, composite and title-collision records. */
+export function isCookedSteakRecordForCut(id: CookedSteakCutId, preparationId: CookedSteakPreparationId, recordLabel: string): boolean {
+  const record = foodCategoryText(recordLabel);
+  if (!record || !/\b(beef|steak)\b/.test(record)) return false;
+  if (sauceCategory.test(record) || compositeDishRecord.test(record) || /\b(steak fries|swiss steak|salisbury steak|steak pie)\b/.test(record)) return false;
+  if (!/\bcooked\b/.test(record) || !cookedSteakPreparation(preparationId).aliases.test(record)) return false;
+  if (/\b(raw|uncooked)\b/.test(record)) return false;
+  return cookedSteakCut(id).aliases.test(record);
+}
+
 /** Fail closed when a USDA row belongs to a different broad food category. */
 export function foodNutritionCategoryMatches(foodLabel: string, recordLabel: string): boolean {
   const food = foodCategoryText(foodLabel);
@@ -117,7 +158,7 @@ export function foodNutritionCategoryMatches(foodLabel: string, recordLabel: str
   // A compound plate description must be split into separately identified items
   // before any single-food record can be attached to it.
   if (compoundFoodPhrase.test(food)) return false;
-  if (/\b(steak|beef)\b/.test(food)) return /\b(steak|beef)\b/.test(record) && !sauceCategory.test(record);
+  if (/\b(steak|beef)\b/.test(food)) return /\b(steak|beef)\b/.test(record) && !sauceCategory.test(record) && !/\b(steak fries|swiss steak|salisbury steak)\b/.test(record);
   if (/\b(potato|potatoes)\b/.test(food)) return /\bpotato(?:es)?\b/.test(record) && !sauceCategory.test(record);
   if (/\b(squash|zucchini|courgette)\b/.test(food)) return /\b(squash|zucchini|courgette)\b/.test(record) && !sauceCategory.test(record);
   return true;
