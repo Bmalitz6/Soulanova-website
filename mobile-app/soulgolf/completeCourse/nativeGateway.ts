@@ -9,6 +9,8 @@ import {createCourseOutlineSession} from '../outlinesV1/courseSession';
 import type {CourseGeometryGateway,CourseMapSession,CourseEvent} from '../memberCourses/flow';
 import {createCompleteCourseSession,type CompleteAuthority} from './session';
 import {createCourseBrowser} from './browser';
+import {profileRenewalFailureDetails} from '../profileRenewalFailure';
+import {recordWatchV3Diagnostic} from '../watchV3RequestDiagnostics';
 export interface CompleteNativeBridge extends Partial<NativeDeviceCourseCacheBridge> {
  deviceCacheMigrateEnrollmentProfile?(config:unknown):Promise<{status:string;providerRequests:0;courseDataRead:false}>;
  /** Verifies an existing profile or creates first-time enrollment without reading course cache. */
@@ -49,17 +51,29 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
   // an enrolled identity, recover a revoked identity, or create first-time
   // enrollment. The old migration-only bridge cannot enroll a new customer.
   const ensure=bridge.deviceCacheEnsureEnrollmentProfile??bridge.deviceCacheMigrateEnrollmentProfile;
-  if(!ensure)return false;
+  if(!ensure){
+   recordWatchV3Diagnostic(host.memberId,'native_bridge_availability_checked','enrollment_method_missing','course_acquisition');
+   throw Error('Secure device setup is unavailable. Your saved course and scores are unchanged.');
+  }
+  recordWatchV3Diagnostic(host.memberId,'profile_state_check_started','native_profile_state_check_started','course_acquisition');
   try{
    await host.verifyMember();
-   if(host.currentMember()!==host.memberId)return false;
+   if(host.currentMember()!==host.memberId)throw Error('Signed-in account changed.');
+   recordWatchV3Diagnostic(host.memberId,'enrollment_initiation_started','native_enrollment_method_invoked','course_acquisition');
    const result=await ensure({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken});
-   return ['verified','enrolled'].includes(result?.status)&&result.providerRequests===0&&result.courseDataRead===false&&host.currentMember()===host.memberId;
-  }catch{return false;}
+   const accepted=['verified','enrolled'].includes(result?.status)&&result.providerRequests===0&&result.courseDataRead===false&&host.currentMember()===host.memberId;
+   recordWatchV3Diagnostic(host.memberId,'profile_state_check_completed',accepted?(result.status==='enrolled'?'device_enrollment_completed':'device_profile_verified'):'native_enrollment_result_rejected','course_acquisition');
+   if(!accepted)throw Error('Secure device setup did not complete. Your saved course and scores are unchanged.');
+   return true;
+  }catch(error){
+   const failure=profileRenewalFailureDetails(error);
+   recordWatchV3Diagnostic(host.memberId,'native_transport_failed','device_enrollment_or_renewal_failed','course_acquisition',failure.httpStatus,failure);
+   throw error;
+  }
  };
  const clear=()=>{revision++;map?.dispose();map=null;visibility=null;tickets.clear();pending=eventPending.then(()=>bridge.completeCourseClear()).then(()=>{},()=>{});};
  return {customerReceive:true,selectionIdentity,
-  async prepareForCourseSelection(){try{return await ensureEnrollmentProfile(await verify());}catch{return false;}},
+  async prepareForCourseSelection(){return ensureEnrollmentProfile(await verify());},
   async readiness(course:DiscoveryCourse){await pending;const start=revision,accessToken=await verify(),binding=directory(course);
    // Profile migration precedes the first course authorization. It uses only
    // the enrolled device profile and does not require a previous course cache
@@ -106,4 +120,4 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
  };
 }
 
-export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix'],receiveOptions:Parameters<typeof withDeviceCacheReceive>[2]&{preflightPermission?:boolean;recoverReplacement?:()=>Promise<unknown>}={}):CourseGeometryGateway{return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host,receiveOptions),host,readFix,receiveOptions.preflightPermission===true),readFix,receiveOptions.recoverReplacement?{beforeOpen:receiveOptions.recoverReplacement}:{});}
+export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix'],receiveOptions:Parameters<typeof withDeviceCacheReceive>[2]&{preflightPermission?:boolean;recoverReplacement?:()=>Promise<unknown>;diagnostic?:(code:string)=>void}={}):CourseGeometryGateway{return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host,receiveOptions),host,readFix,receiveOptions.preflightPermission===true),readFix,{...(receiveOptions.recoverReplacement?{beforeOpen:receiveOptions.recoverReplacement}:{}),...(receiveOptions.diagnostic?{diagnostic:receiveOptions.diagnostic}:{})});}

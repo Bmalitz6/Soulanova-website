@@ -13,9 +13,14 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "challenge_verified","phone_proof_created","authorization_call_started","authorization_call_returned",
         "authorization_verified","watch_send_call_started","watch_send_call_returned","client_flow_failed",
         "native_request_created","native_request_sent","native_tls_rejected","native_http_response",
-        "native_http_rejected","native_transport_failed","native_response_contract_rejected","native_preflight_rejected"
+        "native_http_rejected","native_transport_failed","native_response_contract_rejected","native_preflight_rejected",
+        "course_selection_started","course_selection_completed","native_bridge_availability_checked",
+        "profile_state_check_started","profile_state_check_completed","enrollment_initiation_started",
+        "native_tls_challenge","native_tls_verified","native_http_dispatch_started",
+        "course_cache_read_started","course_cache_hit","course_cache_miss","course_cache_read_unavailable",
+        "course_cache_fallback_authorization_started"
     ]
-    private static let routes:Set<String> = ["profile_renewal","watch_authorization","none"]
+    private static let routes:Set<String> = ["profile_renewal","watch_authorization","course_acquisition","none"]
     private static let validationCategories:Set<String> = [
         "profile_payload_not_json","profile_key_set_invalid","profile_schema_invalid","profile_revision_invalid",
         "profile_enrollment_id_mismatch","profile_project_mismatch","profile_member_binding_mismatch",
@@ -38,6 +43,19 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         events.append(event)
         if events.count>32{events.removeFirst(events.count-32)}
         UserDefaults.standard.set(events,forKey:key)
+    }
+    /// Native transport diagnostics share the same bounded, data-free ring as
+    /// the Development support screen. Production and non-owner members never
+    /// write these records, even if a call site accidentally invokes it.
+    static func recordOwner(member:String,stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,validationCategory:String?=nil) {
+        #if SOULGOLF_OWNER_FIELD_TEST
+        guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
+              let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
+              owner.caseInsensitiveCompare(member) == .orderedSame else { return }
+        record(stage:stage,code:code,route:route,httpStatus:httpStatus,operation:operation,errorDomain:errorDomain,errorCode:errorCode,validationCategory:validationCategory)
+        #else
+        _ = (member,stage,code,route,httpStatus,operation,errorDomain,errorCode,validationCategory)
+        #endif
     }
     static func read()->[[String:Any]] {
         let cutoff=Int64(Date().timeIntervalSince1970*1000)-24*60*60*1000

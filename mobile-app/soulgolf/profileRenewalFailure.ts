@@ -47,6 +47,9 @@ const operationAllowlist = new Set([
   'enrollment_tls_host_validation','enrollment_tls_server_trust','enrollment_tls_challenge_rejected',
   'enrollment_native_preparation','enrollment_key_generation','enrollment_csr_creation','enrollment_certificate_binding',
   'enrollment_pending_journal_persistence','enrollment_certificate_import','enrollment_profile_persistence',
+  'native_device_enrollment_v3_gate','native_device_enrollment_member_or_session','revoked_device_recovery_failed',
+  'device_enrollment_state_check','device_enrollment_state_check_failed','device_enrollment_host_unavailable','device_enrollment_profile_state',
+  'pending_revoked_enrollment_recovery',
 ]);
 
 function record(value: unknown): Record<string, unknown> {

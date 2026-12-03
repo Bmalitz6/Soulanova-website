@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 97;
+export const OWNER_FIELD_BUILD_NUMBER = 98;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -653,6 +653,16 @@ async function main() {
           session4DirectoryFilterCacheKey: '061993f06ea61245e12e9e88e41b0fcd973d13ef',
           session4GeometryThumbnails: '0d9f4b18ffeb9751c102d28fcf2c73b8e763a764',
           session4FinalDistanceAndThumbnailCorrection: '497109fafdabbbeb2cffdefb7f4ceef1dd310ca6',
+          build97TaiChiPlaybackAndWorkoutCards: 'd491eed394a73868168760be290d4fab14091cf9',
+          soulFuelCompositeReviewSplitTests: '5deadc8d',
+          soulFuelIngredientByIngredientReview: '895f7499',
+          soulFuelNutritionDashboardAndDiary: 'f54c464d',
+          soulFuelSavedNutritionProvenance: '0e649357',
+          soulFuelRemoveUnsupportedSteakThreshold: 'c817df02',
+          soulFuelMultiSourceBarcodeScores: '1ad801e8',
+          soulFuelOpenFoodFactsAttribution: '4b097a24',
+          soulFuelNutritionLabelOCRAndSteakChoices: '0e7e968c18d34021282f5488a5ef3c315c0a1b45',
+          soulFuelSourceIntegrationUpstreamPins: ['ccd0157', '585ff89', '294f202'],
         },
         courseDiscoveryAndThumbnailIntegration: JSON.parse(fs.readFileSync(path.join(appRoot, 'soulgolf/courseExplorer/SOURCE_MANIFEST.json'), 'utf8')),
         reviewedNativeMetadata: {
@@ -684,7 +694,7 @@ async function main() {
           projectRef: DEV_PROJECT_REF,
           lastConfirmedActiveVersion: 15,
           jwtVerification: true,
-          versionEvidence: 'latest canonical Development function inventory; live route/configuration readiness is separately required by the Build 97 integration gate',
+          versionEvidence: 'canonical handoff records Development version 15 ACTIVE with JWT verification; candidate-specific course runtime readiness is separately evaluated by Session 5',
           contract: 'round revision and accepted event count; conflict readback returns exact event receipts bound to submitted event IDs and sequences',
           watchReadiness: 'active member round, confirmed server revision, and zero pending score events',
           licensedCourseRowsSentToBackend: false,
@@ -694,17 +704,17 @@ async function main() {
           projectRef: DEV_PROJECT_REF,
           lastConfirmedActiveVersion: 18,
           jwtVerification: true,
-          versionEvidence: 'latest canonical Development function inventory; signed descriptor, source pins, active config and cache-access contract are checked against the exact candidate by Session 5',
+          versionEvidence: 'canonical handoff records Development version 18 ACTIVE with JWT verification; signed descriptor, source pins, active config and cache-access contract are separately checked against this exact candidate by Session 5',
         },
         mealRecognitionService: {
           function: 'soulfuel-meal-recognition',
           projectRef: DEV_PROJECT_REF,
           status: 'ACTIVE',
-          lastConfirmedActiveVersion: 13,
-          sourceCommit: '7e36a8ecce460ca538229d8cd65143bd75a98486',
-          deployedBundleSHA256: '2391598329f234c4d921a4e8a5dad5c9fe5413cdfa62e1e0000647f4edc591ae',
+          lastConfirmedActiveVersion: 15,
+          sourceCommit: '66e32aa7cc4e8815b16427eb226429072e8d2516',
+          deployedBundleSHA256: '47ba9c36ac1e39893df7ebcb813427948168459ed21338a0791fc536a8ad7b3c',
           jwtVerification: true,
-          versionEvidence: 'canonical handoff records owner-confirmed Development deployment and functions-list readback on 2026-11-30; ACTIVE v11, JWT verification true',
+          versionEvidence: 'Session 4 Development deployment and source readback on 2026-12-03 confirm ACTIVE v15, verify_jwt=true and exact OCR source bundle SHA-256',
           localEntrypointMatchesRemote: 'not independently asserted in this archive run',
           allowanceContract: 'server-authoritative scanAllowance { dailyLimit, remaining, resetsAtUtc }',
           effectiveDailyLimit: 'six per member per UTC day per Session 1 verified Development policy; mobile renders returned values',

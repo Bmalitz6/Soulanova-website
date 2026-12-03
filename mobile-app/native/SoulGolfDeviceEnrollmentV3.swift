@@ -208,7 +208,14 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("private, no-store, max-age=0", forHTTPHeaderField: "Cache-Control")
-        task = session.dataTask(with: request); task?.resume()
+        task = session.dataTask(with: request)
+        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_request_created",code:phase == "challenge" ? "enrollment_challenge_request_created":"enrollment_commit_request_created",route:"profile_renewal",operation:currentOperation)
+        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_http_dispatch_started",code:phase == "challenge" ? "enrollment_challenge_dispatched":"enrollment_commit_dispatched",route:"profile_renewal",operation:currentOperation)
+        // This means URLSession accepted the task for dispatch; it does not
+        // claim that an HTTP request reached the gateway. The response/TLS
+        // callbacks below record that boundary separately.
+        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_request_sent",code:phase == "challenge" ? "enrollment_challenge_task_resumed":"enrollment_commit_task_resumed",route:"profile_renewal",operation:currentOperation)
+        task?.resume()
     }
 
     func start(pending: [String: Any]?) {
@@ -602,8 +609,10 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         switch challenge.protectionSpace.authenticationMethod {
         case NSURLAuthenticationMethodServerTrust:
             currentOperation="enrollment_tls_server_trust"
+            SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_tls_challenge",code:"server_trust",route:"profile_renewal",operation:currentOperation)
             guard let trust = challenge.protectionSpace.serverTrust else {
                 responseFailure = Failure.trust(operation: currentOperation, domain: "SoulGolfDeviceEnrollment.Native", code: 2122)
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_tls_rejected",code:"server_trust_unavailable",route:"profile_renewal",operation:currentOperation,errorDomain:"SoulGolfDeviceEnrollment.Native",errorCode:2122)
                 completionHandler(.cancelAuthenticationChallenge,nil); return
             }
             var trustError: CFError?
@@ -612,18 +621,22 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                 if let trustError { error = trustError as NSError }
                 else { error = NSError(domain: "SoulGolfDeviceEnrollment.Native", code: 2122) }
                 responseFailure = Failure.trust(operation: currentOperation, domain: error.domain, code: error.code)
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_tls_rejected",code:"system_server_trust_rejected",route:"profile_renewal",operation:currentOperation,errorDomain:error.domain,errorCode:error.code)
                 completionHandler(.cancelAuthenticationChallenge,nil); return
             }
             peerLeafSHA256 = sha(SecCertificateCopyData(leaf) as Data)
+            SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_tls_verified",code:"system_server_trust_accepted",route:"profile_renewal",operation:currentOperation)
             completionHandler(.useCredential,URLCredential(trust:trust))
         case NSURLAuthenticationMethodClientCertificate:
             // The Development issuer authenticates first-time enrollment with
             // the member JWT and signed CSR. Do not offer any Keychain identity.
             currentOperation="enrollment_optional_client_certificate_omitted"
+            SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_tls_challenge",code:"optional_client_certificate_omitted",route:"profile_renewal",operation:currentOperation)
             completionHandler(.useCredential,nil)
         default:
             currentOperation="enrollment_tls_challenge_rejected"
             responseFailure = Failure.trust(operation: currentOperation, domain: "SoulGolfDeviceEnrollment.Native", code: 2123)
+            SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_tls_rejected",code:"unsupported_authentication_challenge",route:"profile_renewal",operation:currentOperation,errorDomain:"SoulGolfDeviceEnrollment.Native",errorCode:2123)
             completionHandler(.cancelAuthenticationChallenge,nil)
         }
     }
@@ -632,9 +645,11 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard session === self.session,let http=response as? HTTPURLResponse else { completionHandler(.cancel); return }
         status=http.statusCode; responseHTTPStatus=http.statusCode
+        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_http_response",code:phase == "challenge" ? "enrollment_challenge_http_response":"enrollment_commit_http_response",route:"profile_renewal",httpStatus:http.statusCode,operation:phase == "challenge" ? "enrollment_challenge_http":"enrollment_commit_http")
         let cache=(http.value(forHTTPHeaderField:"Cache-Control") ?? "").lowercased()
         guard http.statusCode == 200 else {
             currentOperation=phase == "challenge" ? "enrollment_challenge_http" : "enrollment_commit_http"
+            SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_http_rejected",code:phase == "challenge" ? "enrollment_challenge_status_rejected":"enrollment_commit_status_rejected",route:"profile_renewal",httpStatus:http.statusCode,operation:currentOperation)
             completionHandler(.allow);return
         }
         guard cache.contains("private"),cache.contains("no-store"),cache.contains("max-age=0") else { currentOperation="enrollment_http_cache_policy";responseFailure = Failure.http(operation: currentOperation, status: http.statusCode,serverCode:nil); completionHandler(.cancel);return }
@@ -652,6 +667,7 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
             if let responseFailure { throw responseFailure }
             if let error {
                 let value = error as NSError
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_transport_failed",code:phase == "challenge" ? "enrollment_challenge_transport_failed":"enrollment_commit_transport_failed",route:"profile_renewal",httpStatus:responseHTTPStatus,operation:phase == "challenge" ? "enrollment_challenge_transport":"enrollment_commit_transport",errorDomain:value.domain,errorCode:value.code)
                 throw Failure.transport(operation: phase == "challenge" ? "enrollment_challenge_transport" : "enrollment_commit_transport", domain: value.domain, code: value.code, httpStatus: responseHTTPStatus)
             }
             if status != 200 {

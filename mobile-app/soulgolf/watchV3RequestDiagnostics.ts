@@ -15,8 +15,13 @@ export type WatchV3DiagnosticStage =
   | 'authorization_verified' | 'watch_send_call_started' | 'watch_send_call_returned'
   | 'client_flow_failed' | 'native_request_created' | 'native_request_sent' | 'native_tls_rejected'
   | 'native_http_response' | 'native_http_rejected' | 'native_transport_failed'
-  | 'native_response_contract_rejected' | 'native_preflight_rejected';
-export type WatchV3DiagnosticRoute = 'profile_renewal' | 'watch_authorization' | 'none';
+  | 'native_response_contract_rejected' | 'native_preflight_rejected'
+  | 'course_selection_started' | 'course_selection_completed' | 'native_bridge_availability_checked'
+  | 'profile_state_check_started' | 'profile_state_check_completed' | 'enrollment_initiation_started'
+  | 'native_tls_challenge' | 'native_tls_verified' | 'native_http_dispatch_started'
+  | 'course_cache_read_started' | 'course_cache_hit' | 'course_cache_miss' | 'course_cache_read_unavailable'
+  | 'course_cache_fallback_authorization_started';
+export type WatchV3DiagnosticRoute = 'profile_renewal' | 'watch_authorization' | 'course_acquisition' | 'none';
 export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string}>;
 export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:string;errorCode?:number;httpStatus?:number;validationCategory?:string}>;
 
@@ -29,8 +34,13 @@ const stages = new Set<WatchV3DiagnosticStage>([
   'authorization_call_started','authorization_call_returned','authorization_verified','watch_send_call_started',
   'watch_send_call_returned','client_flow_failed','native_request_created','native_request_sent','native_tls_rejected',
   'native_http_response','native_http_rejected','native_transport_failed','native_response_contract_rejected','native_preflight_rejected',
+  'course_selection_started','course_selection_completed','native_bridge_availability_checked',
+  'profile_state_check_started','profile_state_check_completed','enrollment_initiation_started',
+  'native_tls_challenge','native_tls_verified','native_http_dispatch_started',
+  'course_cache_read_started','course_cache_hit','course_cache_miss','course_cache_read_unavailable',
+  'course_cache_fallback_authorization_started',
 ]);
-const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','none']);
+const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','course_acquisition','none']);
 const validationCategories = new Set([
   'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',
   'profile_enrollment_id_mismatch','profile_project_mismatch','profile_member_binding_mismatch',

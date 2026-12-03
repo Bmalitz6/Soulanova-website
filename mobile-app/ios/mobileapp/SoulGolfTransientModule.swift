@@ -303,7 +303,14 @@ final class SoulGolfTransientModule: NSObject {
     /// first-time branch never calls profile migration and never reads course
     /// data. The server derives member identity and entitlement from the JWT.
     @objc func deviceCacheEnsureEnrollmentProfile(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        let diagnosticMember=config["memberId"] as? String
+        if let diagnosticMember {
+            SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:diagnosticMember,stage:"profile_state_check_started",code:"profile_state_check_started",route:"profile_renewal",operation:"device_enrollment_profile_state")
+        }
         func deny(_ operation:String,_ code:Int,_ message:String){
+            if let diagnosticMember {
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:diagnosticMember,stage:"profile_state_check_completed",code:"profile_state_check_rejected",route:"profile_renewal",operation:operation,errorDomain:"SoulGolfDeviceEnrollment.NativeGate",errorCode:code)
+            }
             let error=NSError(domain:"SoulGolfDeviceEnrollment.NativeGate",code:code,userInfo:["soulGolfOperation":operation,"soulGolfErrorDomain":"SoulGolfDeviceEnrollment.NativeGate","soulGolfErrorCode":code])
             reject("GOLF_DEVICE_ENROLLMENT_UNAVAILABLE",message,error)
         }
@@ -321,24 +328,34 @@ final class SoulGolfTransientModule: NSObject {
         do{
             let enrollFresh:()->Void={ [weak self] in
                 guard let self else{deny("device_enrollment_host_unavailable",2105,"Secure device setup could not complete. Your saved data is unchanged.");return}
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"enrollment_initiation_started",code:"first_time_enrollment",route:"profile_renewal",operation:"enrollment_preflight")
                 self.gpsProvisioning.enrollFirstTime(member:member,project:"rhkaerduobytsmezllpe",accessToken:token){result in
                     switch result{
-                    case .success(let value):resolve(value)
+                    case .success(let value):
+                        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"profile_state_check_completed",code:"first_time_profile_persisted",route:"profile_renewal",operation:"enrollment_profile_persistence")
+                        resolve(value)
                     case .failure(let enrollmentError):
                         let error=SoulGolfEnrollmentNativeError.wrap(enrollmentError,operation:"enrollment_native_preparation")
+                        let info=(error as NSError).userInfo
+                        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"native_transport_failed",code:"enrollment_failed",route:"profile_renewal",httpStatus:info["soulGolfHTTPStatus"] as? Int,operation:info["soulGolfOperation"] as? String,errorDomain:info["soulGolfErrorDomain"] as? String,errorCode:info["soulGolfErrorCode"] as? Int,validationCategory:info["soulGolfValidationCategory"] as? String)
                         reject("GOLF_DEVICE_ENROLLMENT_FAILED","Secure device setup could not complete. Your account and saved rounds are unchanged.",error)
                     }
                 }
             }
             if try gpsProvisioning.resumePendingRevokedEnrollmentRecovery(member:member,project:"rhkaerduobytsmezllpe"){
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"profile_state_check_completed",code:"revoked_recovery_pending",route:"profile_renewal",operation:"pending_revoked_enrollment_recovery")
                 try deviceCache.invalidateEnrollmentContextPreservingPairing(member:member)
                 enrollFresh()
                 return
             }
             if try gpsProvisioning.hasEnrollmentProfile(member:member,project:"rhkaerduobytsmezllpe"){
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"profile_state_check_completed",code:"existing_profile_present",route:"profile_renewal",operation:"enrollment_existing_profile_check")
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"enrollment_initiation_started",code:"existing_profile_renewal",route:"profile_renewal",operation:"native_profile_migration")
                 deviceCache.migrateEndpointProfile(member:member,token:token){result in
                     switch result{
-                    case .success:resolve(["status":"verified","mode":"existing-profile-renewal","providerRequests":0,"courseDataRead":false])
+                    case .success:
+                        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"profile_state_check_completed",code:"existing_profile_renewed",route:"profile_renewal",operation:"native_profile_migration")
+                        resolve(["status":"verified","mode":"existing-profile-renewal","providerRequests":0,"courseDataRead":false])
                     case .failure(let error):
                         let failure=SoulGolfProfileMigrationFailure.wrapping(error,operation:"existing_profile_renewal")
                         if failure.httpStatus==410 && failure.serverCode=="DEVICE_ENROLLMENT_REVOKED"{
@@ -355,9 +372,14 @@ final class SoulGolfTransientModule: NSObject {
                     }
                 }
             }else{
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"profile_state_check_completed",code:"profile_absent",route:"profile_renewal",operation:"enrollment_existing_profile_check")
                 enrollFresh()
             }
         }catch{
+            if let diagnosticMember {
+                let nativeError=error as NSError
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:diagnosticMember,stage:"profile_state_check_completed",code:"profile_state_check_failed",route:"profile_renewal",operation:"device_enrollment_state_check",errorDomain:nativeError.domain,errorCode:nativeError.code)
+            }
             deny("device_enrollment_state_check_failed",2104,"Secure device setup could not complete. Your account and saved rounds are unchanged.")
         }
     }

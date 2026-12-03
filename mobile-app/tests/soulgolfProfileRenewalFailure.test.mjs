@@ -123,6 +123,44 @@ print(error.code)`],{encoding:'utf8'}).trim();
  assert.equal(code,'6');
 });
 
+test('Build 98 enrollment gate preserves the native exception instead of reducing it to false',()=>{
+ const gateway=read('soulgolf/completeCourse/nativeGateway.ts');
+ const ensure=gateway.slice(gateway.indexOf('const ensureEnrollmentProfile='),gateway.indexOf('const clear='));
+ assert.match(ensure,/profileRenewalFailureDetails\(error\)/);
+ assert.match(ensure,/recordWatchV3Diagnostic\([\s\S]*?native_transport_failed/);
+ assert.match(ensure,/throw error/);
+ assert.doesNotMatch(ensure,/catch\s*\{\s*return false/);
+ const details=programVisualSource().load('soulgolf/profileRenewalFailure.ts').profileRenewalFailureDetails;
+ assert.deepEqual(details({userInfo:{soulGolfOperation:'enrollment_challenge_transport',soulGolfErrorDomain:'NSURLErrorDomain',soulGolfErrorCode:-1004}}),{operation:'enrollment_challenge_transport',errorDomain:'NSURLErrorDomain',errorCode:-1004});
+});
+
+test('Build 98 persistent owner diagnostics cover course selection, bridge/profile state, TLS and HTTP dispatch without payload fields',()=>{
+ const js=read('soulgolf/watchV3RequestDiagnostics.ts'),swift=read('native/SoulGolfDirectCacheWatchV3.swift'),enrollment=read('native/SoulGolfDeviceEnrollmentV3.swift'),cache=read('native/SoulGolfDeviceCacheAccess.swift');
+ for(const stage of ['course_selection_started','course_selection_completed','native_bridge_availability_checked','profile_state_check_started','profile_state_check_completed','enrollment_initiation_started','native_tls_challenge','native_tls_verified','native_tls_rejected','native_http_dispatch_started','native_request_sent','native_http_response','native_http_rejected','native_transport_failed']){
+  assert.ok(js.includes(`'${stage}'`),`JS diagnostic allowlist missing ${stage}`);
+  assert.ok(swift.includes(`"${stage}"`),`persistent native stage allowlist missing ${stage}`);
+ }
+ assert.match(swift,/UserDefaults\.standard\.set\(events,forKey:key\)/);
+ assert.match(swift,/events\.count>32/);
+ assert.match(swift,/timestamp-24\*60\*60\*1000/);
+ assert.match(swift,/static func recordOwner\(member:String[\s\S]*?owner\.caseInsensitiveCompare\(member\)/);
+ assert.match(enrollment,/Diagnostics\.recordOwner\(member:member/);
+ assert.match(cache,/Diagnostics\.recordOwner\(member:member/);
+ assert.match(enrollment,/task\?\.resume\(\)/);
+ assert.match(enrollment,/native_http_dispatch_started/);
+ assert.match(enrollment,/native_tls_challenge/);
+ assert.match(enrollment,/native_http_response/);
+ assert.match(enrollment,/native_transport_failed/);
+ assert.match(cache,/native_http_dispatch_started/);
+ assert.match(cache,/native_tls_challenge/);
+ assert.match(cache,/native_http_response/);
+ assert.match(cache,/native_transport_failed/);
+ assert.doesNotMatch(swift,/"accessToken"\s*:/);
+ assert.doesNotMatch(swift,/"responseBody"\s*:/);
+ const eventConstruction=swift.slice(swift.indexOf('var event:[String:Any]'),swift.indexOf('events.append(event)'));
+ assert.doesNotMatch(eventConstruction,/courseId|teeId|memberId|accessToken|responseBody/i);
+});
+
 test('persisted device proof is verified with the public key returned by the signing key',()=>{
  const result=execFileSync('swift',['-e',`import Foundation
 import Security
