@@ -72,6 +72,26 @@ test('an unexpected native stop resumes once ready; native error pauses synchron
  unbind();
 });
 
+test('intentional Pause suppresses native auto-recovery until the member explicitly resumes',async()=>{
+ const videoPlayer=new FakeVideoPlayer(),audioPlayer=new FakeAudioPlayer();
+ let suppressed=false,paused=false;
+ const playback={getSnapshot:()=>({paused,preparing:false,role:'movement'}),pause:()=>{paused=true;},videoTime(){},audioTime(){},audioEnded(){},renew(){},stop(){}};
+ const unbind=driversModule.bindEvents({playback,videoPlayer,audioPlayer,isRecoverySuppressed:()=>suppressed});
+ try{
+  videoPlayer.status='readyToPlay';videoPlayer.playing=true;
+  suppressed=true;paused=true;videoPlayer.pause();
+  videoPlayer.emit('statusChange',{status:'loading'});
+  videoPlayer.status='readyToPlay';videoPlayer.emit('statusChange',{status:'readyToPlay'});
+  await new Promise(resolve=>setTimeout(resolve,180));
+  assert.equal(videoPlayer.playCalls,0,'an intentional pause must never be auto-resumed by delayed native events');
+  suppressed=false;paused=false;
+  videoPlayer.emit('statusChange',{status:'loading'});
+  videoPlayer.status='readyToPlay';videoPlayer.emit('statusChange',{status:'readyToPlay'});
+  await new Promise(resolve=>setTimeout(resolve,180));
+  assert.equal(videoPlayer.playCalls,1,'unexpected stops may recover again after explicit Resume');
+ }finally{unbind();}
+});
+
 test('protected workout playback sustains each approved movement window, cue-to-guidance narration and ordered transitions',async()=>{
  const videoPlayer=new FakeVideoPlayer(),audioPlayer=new FakeAudioPlayer(),media=driversModule.createDrivers({videoPlayer,audioPlayer});
  const now=1800000000000;
