@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 import {defaultMealPortionUnit,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE} from '../mealPortionUnits.ts';
@@ -205,6 +205,39 @@ test('partial steak protein is shown as a lower-bound total until a verified rec
   assert.match(screen,/protein not reported/);
 });
 
+test('steak nutrition rejects tomato steak sauce while retaining valid beef protein mapping',()=>{
+  const steakWithSauceRecord=row({name:'Sliced steak',nutrition:{...matchedNutrition,recordName:'Sauce, tomato-based, steak sauce'}});
+  const parsed=result(estimated([steakWithSauceRecord]));
+  assert.ok(parsed);
+  assert.equal(parsed.foods[0].nutrition.status,'unavailable');
+  assert.equal(parsed.foods[0].nutrition.foodId,null);
+  assert.deepEqual([parsed.foods[0].calories,parsed.foods[0].protein,parsed.foods[0].carbs,parsed.foods[0].fat],[null,null,null,null]);
+  assert.match(parsed.foods[0].uncertainty,/category/i);
+  const steak={...matchedNutrition,recordName:'Beef, top sirloin steak, cooked'};
+  assert.equal(foodNutritionCategoryMatches('Sliced steak',steak.recordName),true);
+  assert.equal(foodNutritionCategoryMatches('Sliced steak','Sauce, tomato-based, steak sauce'),false);
+  assert.equal(foodNutritionCategoryMatches('Baked potato with butter','Potatoes, baked, flesh and skin'),false);
+  assert.equal(foodNutritionCategoryMatches('Grilled yellow squash','Squash, summer, yellow, cooked'),true);
+  const noNutritionSteak=result(estimated([row({name:'Sliced steak',calories:null,protein:null,carbs:null,fat:null,fiber:null,nutrition:{...unavailableNutrition}})])).foods[0];
+  const sauceCandidate={provider:'USDA FoodData Central',providerRecordId:'333',name:'Sauce, tomato-based, steak sauce',fdcDataType:'SR Legacy',per100g:{caloriesKcal:100,proteinG:1,carbohydratesG:20,fatG:0,fiberG:0}};
+  assert.equal(applyMemberSelectedUsdaMatch(noNutritionSteak,sauceCandidate,280),null);
+  const verifiedSteak=result(estimated([row({name:'Sliced steak',estimatedGrams:311.8,nutrition:{...matchedNutrition,recordName:'Beef, steak, cooked',estimatedPortionGrams:312,nutrientsPer100g:{caloriesKcal:255,proteinG:25,carbohydratesG:0,fatG:17,fiberG:null}}})]));
+  const scaled=scaleMealEstimate(verifiedSteak.foods[0],312);
+  assert.equal(scaled.calories,795.6);
+  assert.equal(scaled.protein,78);
+  assert.equal(scaleMealEstimate(parsed.foods[0],312).protein,null);
+  const core=readFileSync(resolve('soulFuelMealRecognitionCore.ts'),'utf8');
+  assert.match(core,/foodNutritionCategoryMatches/);
+});
+
+test('meal review summary calorie text fits narrow cards and optional foods can be skipped',()=>{
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.ok(screen.includes('<Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.72} style={styles.reviewCalories}>'));
+  assert.match(screen,/Skip \$\{item\.editedDescription\} for this meal/);
+  assert.match(screen,/Optional items/);
+  assert.match(screen,/isCompositeFoodLabel\(item\.editedDescription,item\.uncertainty\)/);
+});
+
 test('separate potato and butter matches retain independent USDA provenance and live portion totals',()=>{
   // Synthetic arithmetic fixture only: backend components must each carry their own verified USDA record.
   const potato=result(estimated([row({name:'Baked potato',estimatedGrams:250,nutrition:{...matchedNutrition,foodId:'10001',recordName:'Baked potato fixture',estimatedPortionGrams:250,nutrientsPer100g:{caloriesKcal:93,proteinG:2.5,carbohydratesG:21,fatG:.1,fiberG:2.2}}})])).foods[0];
@@ -349,7 +382,7 @@ test('photo client has no build-specific recognition gate and preserves server a
   assert.doesNotMatch(screen,/AI recognition is not enabled in this Development build|Recognition unavailable/);
   assert.doesNotMatch(screen,/No foods could be identified with enough confidence/);
   assert.match(screen,/mealRecognitionStatus==='uncertain'/);
-  assert.match(screen,/Edit uncertain food description/);
+  assert.match(screen,/Edit optional food description/);
   assert.match(screen,/Enter a food to review manually/);
   assert.match(screen,/createUncertainMealReviewRows\(result\.uncertainFoods,requestId\)/);
   assert.match(screen,/Save Meal/);

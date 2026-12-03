@@ -99,6 +99,32 @@ function isObject(value: unknown): value is Record<string, unknown> {
 function boundedNullableNumber(value: unknown, max = 3000): value is number | null {
   return value === null || (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= max);
 }
+
+const foodCategoryText = (value: string) => value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const sauceCategory = /\b(sauce|dressing|gravy|marinade|ketchup|mustard|dip|condiment|relish|syrup|barbecue|bbq)\b/;
+const compoundFoodPhrase = /\b(with|topped with|covered in|served with|and)\b/;
+
+/** Fail closed when a USDA row belongs to a different broad food category. */
+export function foodNutritionCategoryMatches(foodLabel: string, recordLabel: string): boolean {
+  const food = foodCategoryText(foodLabel);
+  const record = foodCategoryText(recordLabel);
+  if (!food || !record) return false;
+  const wantsSauce = sauceCategory.test(food);
+  if (!wantsSauce && sauceCategory.test(record)) return false;
+  // A compound plate description must be split into separately identified items
+  // before any single-food record can be attached to it.
+  if (compoundFoodPhrase.test(food)) return false;
+  if (/\b(steak|beef)\b/.test(food)) return /\b(steak|beef)\b/.test(record) && !sauceCategory.test(record);
+  if (/\b(potato|potatoes)\b/.test(food)) return /\bpotato(?:es)?\b/.test(record) && !sauceCategory.test(record);
+  if (/\b(squash|zucchini|courgette)\b/.test(food)) return /\b(squash|zucchini|courgette)\b/.test(record) && !sauceCategory.test(record);
+  return true;
+}
+
+function unavailableNutrition(estimatedPortionGrams: number): MealNutritionProvenance {
+  return { status: 'unavailable', source: null, foodId: null, recordName: null, dataType: null,
+    basis: null, estimatedPortionGrams, nutrientsPer100g: null };
+}
+
 function validateNutrition(value: unknown, expectedGrams: number): MealNutritionProvenance | null {
   if (!isObject(value) || !['usda_matched', 'unavailable'].includes(String(value.status))) return null;
   if (value.estimatedPortionGrams !== expectedGrams) return null;
@@ -143,12 +169,16 @@ export function validateMealRecognitionResponse(value: unknown): MealRecognition
         typeof row.estimatedGrams !== 'number' || !Number.isFinite(row.estimatedGrams) || row.estimatedGrams < 1 || row.estimatedGrams > 2000 ||
         !['low', 'medium', 'high'].includes(String(row.confidence)) || estimateKeys.some(key => !boundedNullableNumber(row[key]))) return null;
     const estimatedGrams = Math.round(row.estimatedGrams);
-    const nutrition = validateNutrition(row.nutrition, estimatedGrams);
+    let nutrition = validateNutrition(row.nutrition, estimatedGrams);
     if (!nutrition) return null;
-    if (nutrition.status === 'unavailable' && estimateKeys.some(key => row[key] !== null)) return null;
-    foods.push({ name, portion, estimatedGrams, calories: round(row.calories as number | null), protein: round(row.protein as number | null),
-      carbs: round(row.carbs as number | null), fat: round(row.fat as number | null), fiber: round(row.fiber as number | null),
-      confidence: row.confidence as Confidence, uncertainty: typeof row.uncertainty === 'string' ? row.uncertainty.trim().slice(0, 240) : null, nutrition });
+    const categoryMismatch = nutrition.status === 'usda_matched' && !foodNutritionCategoryMatches(name, nutrition.recordName || '');
+    if (categoryMismatch) nutrition = unavailableNutrition(estimatedGrams);
+    if (!categoryMismatch && nutrition.status === 'unavailable' && estimateKeys.some(key => row[key] !== null)) return null;
+    foods.push({ name, portion, estimatedGrams, calories: categoryMismatch ? null : round(row.calories as number | null), protein: categoryMismatch ? null : round(row.protein as number | null),
+      carbs: categoryMismatch ? null : round(row.carbs as number | null), fat: categoryMismatch ? null : round(row.fat as number | null), fiber: categoryMismatch ? null : round(row.fiber as number | null),
+      confidence: row.confidence as Confidence, uncertainty: categoryMismatch
+        ? 'The suggested nutrition record does not match this food category. Choose a matching record or leave nutrition unavailable.'
+        : typeof row.uncertainty === 'string' ? row.uncertainty.trim().slice(0, 240) : null, nutrition });
   }
   const uncertainFoods: UncertainMealFood[] = [];
   for (const row of value.uncertainFoods) {
@@ -258,6 +288,7 @@ export function memberSelectedUsdaNutrition(candidate: unknown, portionGrams: nu
 }
 
 export function applyMemberSelectedUsdaMatch(estimate: MealEstimate, candidate: unknown, portionGrams: number): MealEstimate | null {
+  if (!isObject(candidate) || typeof candidate.name !== 'string' || !foodNutritionCategoryMatches(estimate.name, candidate.name)) return null;
   const nutrition = memberSelectedUsdaNutrition(candidate, portionGrams);
   return nutrition ? { ...estimate, nutrition } : null;
 }
@@ -281,6 +312,7 @@ type MatchablePhotoDiaryEntry = {
 /** Replace nutrition on one previously saved, incomplete AI-photo entry only. */
 export function applyMemberSelectedUsdaMatchToDiaryEntry<T extends MatchablePhotoDiaryEntry>(entry: T, candidate: unknown, portionGrams: number): T | null {
   if (entry.source !== 'AI photo estimate' || entry.nutritionStatus !== 'incomplete' || entry.providerRecordId) return null;
+  if (!isObject(candidate) || typeof candidate.name !== 'string' || !foodNutritionCategoryMatches(entry.name, candidate.name)) return null;
   const nutrition = memberSelectedUsdaNutrition(candidate, portionGrams);
   if (!nutrition) return null;
   const scaled = scaleUsdaNutrition(nutrition, portionGrams);
