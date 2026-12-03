@@ -40,6 +40,7 @@
     "zod": "4.6.6"
   },
   "scripts": {
+    "preinstall:development": "node tools/preinstall-integration-gate.mjs",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",

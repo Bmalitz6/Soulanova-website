@@ -1,0 +1,52 @@
+# Development pre-install integration gate — Build 97+
+
+## Mandatory policy
+
+Every signed Development iPhone/Watch candidate must pass an automated check against the currently deployed Development service **before installation**. Archive success, unit tests, and source review are necessary inputs but do not prove that the installed client matches the hosted descriptor or that cache access and Watch delivery are configured.
+
+The gate consumes a candidate identity derived from the signed archive/review and a fresh JSON receipt produced by Session 5's read-only command:
+
+```sh
+node developer/session5/serve-complete-course.mjs --preinstall-readiness --json --candidate-manifest <candidate-manifest.json>
+```
+
+The producer must be read-only. It must run the existing signed-profile, signed-descriptor, source-pin, cache-access, and Watch V3 preflight validators directly; it must not call `prepareOwnerCompleteCourseHandlers` because that routine creates ledger directories. It must report route readiness separately from route activation. It must cause zero provider requests, zero credit use, no descriptor mutation, and no route activation. Output is exactly one machine-readable JSON receipt on stdout; operational detail goes to stderr and secrets, member PII, course rows, certificates, tokens, file-system private paths, and geometry are omitted.
+
+## Receipt contract
+
+Schema: `soulgolf.development.preinstall-readiness.v1`.
+
+The exact schema is enforced by `tools/preinstall-integration-gate.mjs`. It binds:
+
+- Development project and stable origin, observation time, and short `validUntil` window.
+- Candidate Build number, source commit and Git tree object ID, signed archive and feature-manifest hashes, iPhone and Watch bundle IDs, both native integration commits, association digest, membership rule, and static-review digest.
+- Descriptor presence, signature validity, schema/activation state, SHA-256 identity, matching native/source-review/association/membership fields, expiry, and recomputed `sourcePins` plus `sourcePinSetSHA256`.
+- Cache-access config signature, prepared handler, exact function/project/registration and replacement contract hashes, and JWT verification.
+- Direct Watch V3 configuration and prepared handler. The receipt must explicitly show `routeEnabled:false` and `ownerApproved:false`; installation readiness does not open the route. `recipientBindingStatus` may be `not-yet-round-bound` before a round exists; the recipient, round, membership and course grant are rechecked when the actual delivery request occurs.
+- Acquisition/cache/Watch handler readiness, separate from route-open state. The receipt must show Watch route flags closed in both the runtime descriptor and observed route flags. A passing gate never opens a route or grants a course permission.
+- Active-process/config-freshness observations, side-effect counters, and the producer's GO/blocker result.
+
+The source-pin map is safe to disclose because it contains source filenames and SHA-256 digests only. Its set digest is SHA-256 of UTF-8 `JSON.stringify` over the map with lexicographically sorted keys. Session 5 must compare that recomputed set with the currently signed descriptor and deployed service code. The descriptor must bind the exact candidate's native commit, review digest, association digest and membership rule. The cache-access registration/replacement hashes are fixed in the client validator.
+
+## Client-side command and fail-closed behavior
+
+After the signed candidate metadata and Session 5 readiness receipt are generated, run:
+
+```sh
+node tools/preinstall-integration-gate.mjs \
+  --archive <candidate.xcarchive> \
+  --feature-manifest <manifest.json> \
+  --review-payload <payload.json> \
+  --review-signature <signature.json> \
+  --readiness <session5-preinstall-readiness.json>
+```
+
+The client gate verifies the detached review signature with the pinned Development review key, checks the feature-manifest digest and source/build/Hermes binding, runs `codesign --verify --deep --strict` on both archived targets, and verifies target bundle IDs/build numbers/team before comparing candidate fields with Session 5's live receipt. A protected credential may be read in memory by the local Watch preflight when needed; the receipt must prove no secret value was emitted. Exit 0 and `GO` are required before install. Any missing, stale, unsigned/unverified, mismatched, or not-ready descriptor/cache/Watch contract returns `NO-GO` with sanitized blocker codes. The gate is not a grant and does not call an acquisition, profile-renewal, authorization, or provider endpoint.
+
+## Current application to Build 97
+
+Session 5's 2026-12-03 15:22Z readiness record is **NO-GO**: it identifies a stale Build 88 descriptor, no signed descriptor, zero source pins, no cache-access config, and no Watch V3 config. Provider calls are disabled and no credits were used. No signed Build 97 archive/manifest or matching source review identity was present in that handoff receipt. Build 97 cannot be installed until a new descriptor is generated from the exact signed candidate and all cache/Watch service checks pass. This is a backend readiness result, not a reason to weaken licensing or open routes.
+
+## Coordination boundary
+
+Session 5 owns generating and validating the live protected descriptor and producing this read-only receipt. Session 3 owns verifying candidate binding and enforcing the installation gate. The check should be invoked automatically by the install/release wrapper; no one should manually transcribe hashes or change runtime settings to obtain GO. Per-round recipient authorization, entitlement, and actual route activation remain separate runtime controls.

@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+import { createHash } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { canonicalReviewJSON, verifyDevelopmentReview } from './native-review/contract.mjs';
+
+export const READINESS_SCHEMA = 'soulgolf.development.preinstall-readiness.v1';
+export const DEVELOPMENT_PROJECT = 'rhkaerduobytsmezllpe';
+export const DEVELOPMENT_ORIGIN = 'https://golf-dev.soulanova.com';
+export const CACHE_ACCESS_FUNCTION = 'soulgolf-course-cache-access';
+export const CACHE_REGISTRATION_SHA256 = 'ab6dbcaaf35ac63c62aa5c0ae2868e9fcf230bf68cbba130427bf572d6b86947';
+export const CACHE_REPLACEMENT_SHA256 = '820cc1707200c91476e262bfd99f8beef307b88c99e96a50fce55ebc547282e7';
+const HEX_40 = /^[a-f0-9]{40}$/;
+const HEX_64 = /^[a-f0-9]{64}$/;
+const exactKeys = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) &&
+  JSON.stringify(Object.keys(value).sort()) === JSON.stringify([...keys].sort());
+
+export function canonicalSourcePinSetSHA256(pins) {
+  if (!pins || typeof pins !== 'object' || Array.isArray(pins)) throw new Error('SOURCE_PIN_SET_INVALID');
+  const keys = Object.keys(pins).sort();
+  if (!keys.length || keys.some(key => typeof pins[key] !== 'string' || !HEX_64.test(pins[key]))) {
+    throw new Error('SOURCE_PIN_SET_INVALID');
+  }
+  const bytes = Buffer.from(JSON.stringify(Object.fromEntries(keys.map(key => [key, pins[key]]))), 'utf8');
+  return createHash('sha256').update(bytes).digest('hex');
+}
+
+/**
+ * Pure, fail-closed policy evaluator. Candidate identity must come from the
+ * already signature-verified archive/manifest/review pipeline. Backend
+ * readiness must come from Session 5's live, read-only preinstall command.
+ */
+export function evaluatePreinstallIntegration({ candidate, readiness, now = Date.now(), maxAgeMs = 10 * 60_000 } = {}) {
+  const blockers = [];
+  const block = code => { if (!blockers.includes(code)) blockers.push(code); };
+  let candidateMatchesDescriptor = false;
+  let cacheAccessReady = false;
+  let watchServiceReady = false;
+  const candidateKeys = ['buildNumber','sourceCommit','sourceTreeID','archiveSHA256','manifestSHA256',
+    'iphoneBundleId','watchBundleId','iphoneNativeIntegrationCommit','watchReceiverIntegrationCommit',
+    'associationSourceSHA256','membershipRule','nativeReviewSHA256'];
+  if (!exactKeys(candidate, candidateKeys)) block('CANDIDATE_IDENTITY_SCHEMA_INVALID');
+  else {
+    if (!Number.isSafeInteger(candidate.buildNumber) || candidate.buildNumber < 1 ||
+        ![candidate.sourceCommit, candidate.iphoneNativeIntegrationCommit, candidate.watchReceiverIntegrationCommit].every(x => HEX_40.test(x ?? '')) ||
+        !HEX_40.test(candidate.sourceTreeID ?? '') ||
+        ![candidate.archiveSHA256,candidate.manifestSHA256,candidate.associationSourceSHA256,candidate.nativeReviewSHA256].every(x => HEX_64.test(x ?? '')) ||
+        candidate.iphoneBundleId !== 'com.soulanova.wellness' || candidate.watchBundleId !== 'com.soulanova.wellness.watchkitapp' ||
+        typeof candidate.membershipRule !== 'string' || !candidate.membershipRule.trim()) block('CANDIDATE_IDENTITY_INVALID');
+    if (candidate.iphoneNativeIntegrationCommit !== candidate.sourceCommit ||
+        candidate.watchReceiverIntegrationCommit !== candidate.sourceCommit) block('CANDIDATE_TARGET_COMMIT_MISMATCH');
+  }
+
+  const topKeys = ['schemaVersion','environment','projectRef','observedAt','validUntil','candidate','backend','routeReadiness','routeFlags','checks','sideEffects','result'];
+  if (!exactKeys(readiness, topKeys) || readiness.schemaVersion !== READINESS_SCHEMA || readiness.environment !== 'development' ||
+      readiness.projectRef !== DEVELOPMENT_PROJECT) {
+    block('BACKEND_READINESS_SCHEMA_OR_ENVIRONMENT_INVALID');
+  } else {
+    if (!Number.isSafeInteger(readiness.observedAt) || !Number.isSafeInteger(readiness.validUntil) ||
+        readiness.observedAt > now || now >= readiness.validUntil || readiness.validUntil <= readiness.observedAt ||
+        readiness.validUntil - readiness.observedAt > maxAgeMs) block('BACKEND_READINESS_STALE_OR_INVALID');
+
+    const rc = readiness.candidate;
+    const rcKeys = ['buildNumber','sourceCommit','sourceTreeID','archiveSHA256','manifestSHA256','iphoneBundleId','watchBundleId',
+      'iphoneNativeIntegrationCommit','watchReceiverIntegrationCommit','associationSourceSHA256','membershipRule','nativeReviewSHA256'];
+    if (!exactKeys(rc, rcKeys) || !candidate || rc.buildNumber !== candidate.buildNumber || rc.sourceCommit !== candidate.sourceCommit ||
+        rc.sourceTreeID !== candidate.sourceTreeID || rc.archiveSHA256 !== candidate.archiveSHA256 ||
+        rc.manifestSHA256 !== candidate.manifestSHA256 || rc.iphoneBundleId !== candidate.iphoneBundleId ||
+        rc.watchBundleId !== candidate.watchBundleId || rc.iphoneNativeIntegrationCommit !== candidate.iphoneNativeIntegrationCommit ||
+        rc.watchReceiverIntegrationCommit !== candidate.watchReceiverIntegrationCommit ||
+        rc.associationSourceSHA256 !== candidate.associationSourceSHA256 || rc.membershipRule !== candidate.membershipRule ||
+        rc.nativeReviewSHA256 !== candidate.nativeReviewSHA256) block('BACKEND_DESCRIPTOR_CANDIDATE_MISMATCH');
+    else candidateMatchesDescriptor = true;
+
+    const backend = readiness.backend;
+    if (!exactKeys(backend, ['origin','descriptor','cacheAccess','watchDelivery','activeService']) || backend.origin !== DEVELOPMENT_ORIGIN) {
+      block('BACKEND_ORIGIN_OR_LAYOUT_INVALID');
+    }
+    if (!exactKeys(backend?.activeService, ['observed','configUnchangedSinceStart','startedAt','configSHA256']) ||
+        backend.activeService.observed !== true || backend.activeService.configUnchangedSinceStart !== true ||
+        !Number.isSafeInteger(backend.activeService.startedAt) || !HEX_64.test(backend.activeService.configSHA256 ?? '')) block('ACTIVE_RUNTIME_CONFIGURATION_NOT_VERIFIED');
+    const descriptor = backend?.descriptor;
+    const descriptorKeys = ['present','signatureValid','descriptorSHA256','schemaVersion','activationState','nativeInstalledCommit',
+      'nativeReviewSHA256','associationSourceSHA256','membershipRule','sourcePinSetSHA256','sourcePins','sourcePinsMatch','expiresAt'];
+    if (!exactKeys(descriptor, descriptorKeys) || descriptor.present !== true || descriptor.signatureValid !== true ||
+        descriptor.schemaVersion !== 'soulgolf.complete-course-server.v2' || descriptor.activationState !== 'development-enabled' ||
+        !HEX_64.test(descriptor.descriptorSHA256 ?? '') || !Number.isSafeInteger(descriptor.expiresAt) || now >= descriptor.expiresAt) {
+      block('BACKEND_DESCRIPTOR_MISSING_INVALID_OR_EXPIRED');
+    } else {
+      if (descriptor.nativeInstalledCommit !== candidate?.sourceCommit || descriptor.nativeReviewSHA256 !== candidate?.nativeReviewSHA256 ||
+          descriptor.associationSourceSHA256 !== candidate?.associationSourceSHA256 || descriptor.membershipRule !== candidate?.membershipRule) {
+        candidateMatchesDescriptor = false;
+        block('BACKEND_DESCRIPTOR_CANDIDATE_MISMATCH');
+      }
+      try {
+        const computedPinHash = canonicalSourcePinSetSHA256(descriptor.sourcePins);
+        if (descriptor.sourcePinsMatch !== true || computedPinHash !== descriptor.sourcePinSetSHA256 ||
+            Object.keys(descriptor.sourcePins).length === 0) block('BACKEND_SOURCE_PINS_MISMATCH');
+      } catch { block('BACKEND_SOURCE_PINS_MISSING_OR_INVALID'); }
+    }
+
+    const cache = backend?.cacheAccess;
+    cacheAccessReady = exactKeys(cache, ['present','configSignatureValid','handlerPrepared','function','projectRef','registrationContractSHA256','replacementContractSHA256','jwtVerified']) &&
+        cache.present === true && cache.configSignatureValid === true && cache.handlerPrepared === true &&
+        cache.function === CACHE_ACCESS_FUNCTION && cache.projectRef === DEVELOPMENT_PROJECT &&
+        cache.registrationContractSHA256 === CACHE_REGISTRATION_SHA256 && cache.replacementContractSHA256 === CACHE_REPLACEMENT_SHA256 &&
+        cache.jwtVerified === true;
+    if (!cacheAccessReady ||
+        cache.present !== true || cache.configSignatureValid !== true || cache.handlerPrepared !== true ||
+        cache.function !== CACHE_ACCESS_FUNCTION || cache.projectRef !== DEVELOPMENT_PROJECT ||
+        cache.registrationContractSHA256 !== CACHE_REGISTRATION_SHA256 || cache.replacementContractSHA256 !== CACHE_REPLACEMENT_SHA256 ||
+        cache.jwtVerified !== true) block('CACHE_ACCESS_NOT_READY_OR_CONTRACT_MISMATCH');
+
+    const watch = backend?.watchDelivery;
+    watchServiceReady = exactKeys(watch, ['configPresent','handlerPrepared','developmentRouteConfigured','routeEnabled','ownerApproved','recipientBindingStatus']) &&
+        watch.configPresent === true && watch.handlerPrepared === true && watch.developmentRouteConfigured === true &&
+        watch.routeEnabled === false && watch.ownerApproved === false &&
+        ['not-yet-round-bound','current'].includes(watch.recipientBindingStatus);
+    if (!watchServiceReady ||
+        watch.configPresent !== true || watch.handlerPrepared !== true || watch.developmentRouteConfigured !== true ||
+        watch.routeEnabled !== false || watch.ownerApproved !== false ||
+        !['not-yet-round-bound','current'].includes(watch.recipientBindingStatus)) block('WATCH_DELIVERY_SERVICE_NOT_READY');
+
+    if (!exactKeys(readiness.routeReadiness, ['courseAcquisition','cacheAccess','directWatchV3']) ||
+        readiness.routeReadiness.courseAcquisition !== true || readiness.routeReadiness.cacheAccess !== true ||
+        readiness.routeReadiness.directWatchV3 !== true) block('ROUTE_HANDLERS_NOT_READY');
+    if (!exactKeys(readiness.routeFlags, ['courseAcquisition','cacheAccess','directWatchV3']) ||
+        readiness.routeFlags.directWatchV3 !== false) block('WATCH_ROUTE_NOT_CONFIRMED_CLOSED');
+
+    if (!exactKeys(readiness.sideEffects, ['networkRequests','credentialsRead','providerRequests','creditsSpent','authorizationAttempts','permissionsIssued',
+      'descriptorMutated','routesActivated','listenerStarted','filesystemWrites','secretValuesEmitted']) ||
+        readiness.sideEffects.networkRequests !== 0 || typeof readiness.sideEffects.credentialsRead !== 'boolean' ||
+        readiness.sideEffects.providerRequests !== 0 || readiness.sideEffects.creditsSpent !== 0 ||
+        readiness.sideEffects.authorizationAttempts !== 0 || readiness.sideEffects.permissionsIssued !== 0 ||
+        readiness.sideEffects.descriptorMutated !== false || readiness.sideEffects.routesActivated !== false ||
+        readiness.sideEffects.listenerStarted !== false || readiness.sideEffects.filesystemWrites !== 0 ||
+        readiness.sideEffects.secretValuesEmitted !== false) block('READINESS_CHECK_HAD_SIDE_EFFECTS');
+
+    if (!exactKeys(readiness.checks, ['candidateMatchesDescriptor','serviceConfigFresh','activeProcessObserved']) ||
+        readiness.checks.candidateMatchesDescriptor !== candidateMatchesDescriptor ||
+        readiness.checks.serviceConfigFresh !== (descriptor?.signatureValid === true && Number.isSafeInteger(descriptor?.expiresAt) && now < descriptor.expiresAt) ||
+        readiness.checks.activeProcessObserved !== true) block('ACTIVE_RUNTIME_CONFIGURATION_NOT_VERIFIED');
+    const computedReady = blockers.length === 0;
+    if (!exactKeys(readiness.result, ['candidateMatchesDescriptor','cacheAccessReady','watchServiceReady','go','blockers']) ||
+        readiness.result.candidateMatchesDescriptor !== candidateMatchesDescriptor ||
+        readiness.result.cacheAccessReady !== cacheAccessReady || readiness.result.watchServiceReady !== watchServiceReady ||
+        readiness.result.go !== computedReady || !Array.isArray(readiness.result.blockers) ||
+        (computedReady && readiness.result.blockers.length !== 0) ||
+        (!computedReady && readiness.result.blockers.length === 0)) block('BACKEND_ATTESTED_RESULT_MISMATCH');
+  }
+  return Object.freeze({ go: blockers.length === 0, blockers: Object.freeze(blockers) });
+}
+
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+function plist(path) {
+  return JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', path], { encoding: 'utf8' }));
+}
+function verifyCodeSignature(path, expectedTeam) {
+  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', path], { stdio: 'ignore' });
+  const details = spawnSync('/usr/bin/codesign', ['-dv', '--verbose=2', path], { encoding: 'utf8' });
+  const output = `${details.stdout ?? ''}${details.stderr ?? ''}`;
+  if (details.status !== 0 || !output.includes(`TeamIdentifier=${expectedTeam}`)) throw new Error('CANDIDATE_SIGNATURE_OR_TEAM_INVALID');
+}
+
+/** Verify the signed review, manifest binding, archived app identities and both code signatures. */
+export async function verifySignedCandidateArtifacts({ archivePath, featureManifestPath, reviewPayloadPath, reviewSignaturePath } = {}) {
+  if (![archivePath,featureManifestPath,reviewPayloadPath,reviewSignaturePath].every(x => typeof x === 'string' && x.length)) {
+    throw new Error('SIGNED_CANDIDATE_INPUTS_REQUIRED');
+  }
+  const manifestBytes = await readFile(featureManifestPath);
+  const manifest = JSON.parse(manifestBytes.toString('utf8'));
+  const payloadBytes = await readFile(reviewPayloadPath);
+  const payload = JSON.parse(payloadBytes.toString('utf8'));
+  const signature = JSON.parse((await readFile(reviewSignaturePath)).toString('utf8'));
+  if (!canonicalReviewJSON(payload).equals(payloadBytes)) throw new Error('CANDIDATE_REVIEW_NOT_CANONICAL');
+  const verified = verifyDevelopmentReview(payloadBytes, signature);
+  const archive = verified.archive;
+  if (sha256(manifestBytes) !== archive.featureManifestSHA256 || manifest.sourceCommit !== verified.sourceTree.sourceCommit ||
+      manifest.buildNumber !== archive.appBuild || manifest.javascriptBundle?.sha256 !== archive.hermesSHA256 ||
+      manifest.nativeIntegrationCommit !== verified.sourceTree.sourceCommit) throw new Error('CANDIDATE_MANIFEST_REVIEW_BINDING_MISMATCH');
+  const appPath = join(archivePath, 'Products/Applications/mobileapp.app');
+  const watchPath = join(appPath, 'Watch/SoulwalkWatch Watch App.app');
+  verifyCodeSignature(appPath, archive.teamIdentifier);
+  verifyCodeSignature(watchPath, archive.teamIdentifier);
+  const app = plist(join(appPath, 'Info.plist'));
+  const watch = plist(join(watchPath, 'Info.plist'));
+  if (app.CFBundleIdentifier !== archive.appBundleId || Number(app.CFBundleVersion) !== archive.appBuild ||
+      watch.CFBundleIdentifier !== archive.watchBundleId || Number(watch.CFBundleVersion) !== archive.watchBuild ||
+      app.CFBundleIdentifier !== 'com.soulanova.wellness' || watch.CFBundleIdentifier !== 'com.soulanova.wellness.watchkitapp') {
+    throw new Error('CANDIDATE_ARCHIVE_TARGET_IDENTITY_MISMATCH');
+  }
+  const associationSourceSHA256 = manifest.reviewedNativeMetadata?.associationSourceSHA256;
+  const membershipRule = manifest.reviewedNativeMetadata?.membershipRule;
+  const watchReceiverIntegrationCommit = watch.SoulGolfNativeReceiverIntegrationCommit;
+  if (!HEX_64.test(associationSourceSHA256 ?? '') || typeof membershipRule !== 'string' ||
+      manifest.nativeIntegrationCommit !== watchReceiverIntegrationCommit) throw new Error('CANDIDATE_NATIVE_METADATA_MISMATCH');
+  return Object.freeze({
+    buildNumber: archive.appBuild,
+    sourceCommit: verified.sourceTree.sourceCommit,
+    sourceTreeID: verified.sourceTree.gitTree,
+    archiveSHA256: archive.archiveTreeSHA256,
+    manifestSHA256: archive.featureManifestSHA256,
+    iphoneBundleId: archive.appBundleId,
+    watchBundleId: archive.watchBundleId,
+    iphoneNativeIntegrationCommit: manifest.nativeIntegrationCommit,
+    watchReceiverIntegrationCommit,
+    associationSourceSHA256,
+    membershipRule,
+    nativeReviewSHA256: sha256(Buffer.from(JSON.stringify(manifest.reviewedNativeMetadata))),
+  });
+}
+
+async function main(argv) {
+  const args = argv.slice(2);
+  if (args.length !== 10 || args[0] !== '--archive' || args[2] !== '--feature-manifest' || args[4] !== '--review-payload' ||
+      args[6] !== '--review-signature' || args[8] !== '--readiness') {
+    throw new Error('Usage: node tools/preinstall-integration-gate.mjs --archive <candidate.xcarchive> --feature-manifest <manifest.json> --review-payload <payload.json> --review-signature <signature.json> --readiness <session5-readiness.json>');
+  }
+  const candidate = await verifySignedCandidateArtifacts({ archivePath:args[1], featureManifestPath:args[3], reviewPayloadPath:args[5], reviewSignaturePath:args[7] });
+  const readiness = JSON.parse(await readFile(args[9], 'utf8'));
+  const result = evaluatePreinstallIntegration({ candidate, readiness });
+  process.stdout.write(`${JSON.stringify({ status: result.go ? 'GO' : 'NO-GO', candidate: { buildNumber:candidate.buildNumber, sourceCommit:candidate.sourceCommit }, blockers: result.blockers }, null, 2)}\n`);
+  if (!result.go) process.exitCode = 2;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main(process.argv).catch(error => { process.stderr.write(`${error.message}\n`); process.exitCode = 2; });
+}
