@@ -637,6 +637,9 @@ async function main() {
         consolidatedSourceCommits: {
           soulFuelPhotoReviewAndDiarySync: '6572ffe',
           soulFuelForegroundDiarySync: 'e7787a1',
+          soulFuelPortionUnits: 'a2132b8',
+          soulFuelCompositeIngredientReview: '1bbe3ed',
+          dailyInspirationNoRepeatRotation: '44c91e5',
           taiChiProtectedPlaybackGate: '41a54dc828866810ccb6451378810a705797b586',
           taiChiApprovedMediaHostPinning: '1bc25266139d3c75bbc340a482e71c2084e849d5',
           soulGolfPerPredicateEnrollmentDiagnostics: 'a13a88b72bb3efbe18003bd3fc275f12f26a75f0',
