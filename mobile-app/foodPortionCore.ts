@@ -36,6 +36,10 @@ export function foodPortionChoices(product: FoodDataProduct): FoodPortionChoice[
       id: 'grams', label: 'Grams', unitLabel: 'g', nutrientsPerUnit: scaled(product.per100g, 0.01),
       gramsPerUnit: 1, basis: 'provider per-100-g',
     });
+    choices.push({
+      id: 'ounces', label: 'Ounces', unitLabel: 'oz', nutrientsPerUnit: scaled(product.per100g, 28.349523125 / 100),
+      gramsPerUnit: 28.349523125, basis: 'provider per-100-g',
+    });
   }
 
   for (const portion of product.providerPortions || []) {
@@ -78,10 +82,11 @@ export function foodPortionChoices(product: FoodDataProduct): FoodPortionChoice[
   return choices;
 }
 
-export function defaultFoodPortionChoice(choices: readonly FoodPortionChoice[]): FoodPortionChoice | null {
+export function defaultFoodPortionChoice(choices: readonly FoodPortionChoice[], preferredUnit: 'oz' | 'g' = 'g'): FoodPortionChoice | null {
   return choices.find(choice => choice.basis === 'provider-defined portion')
     || choices.find(choice => choice.id === 'provider-unit')
     || choices.find(choice => choice.id === 'provider-serving')
+    || (preferredUnit === 'oz' ? choices.find(choice => choice.id === 'ounces') : null)
     || choices.find(choice => choice.id === 'grams')
     || choices[0]
     || null;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 import {defaultMealPortionUnit,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE} from '../mealPortionUnits.ts';
@@ -137,6 +137,90 @@ test('recognized common foods require an explicit eligible USDA record selection
   assert.equal(memberSelectedUsdaNutrition({...chicken,per100g:{...chicken.per100g,proteinG:NaN}},240),null);
 });
 
+test('Build 96 steak and squash mappings preserve the exact USDA basis and reject sauce records',()=>{
+  const steak={provider:'USDA FoodData Central',providerRecordId:'999001',name:'Beef, steak, cooked, grilled',fdcDataType:'SR Legacy',per100g:{caloriesKcal:255,proteinG:25,carbohydratesG:0,fatG:16,fiberG:null}};
+  const steakRow=createUnmatchedMealReviewRow('Steak',312,'steak-row');
+  const matched=applyMemberSelectedUsdaMatch(steakRow.estimate,steak,312);
+  assert.ok(matched);
+  assert.deepEqual(scaleMealEstimate(matched,312),{calories:795.6,protein:78,carbs:0,fat:49.9,fiber:null});
+  assert.equal(applyMemberSelectedUsdaMatch(steakRow.estimate,{...steak,name:'Steak sauce, tomato based'},312),null);
+  const squash={...steak,providerRecordId:'999002',name:'Squash, summer, yellow, cooked, boiled, drained',per100g:{caloriesKcal:20,proteinG:1.2,carbohydratesG:4.3,fatG:.2,fiberG:1.1}};
+  const squashRow=createUnmatchedMealReviewRow('Yellow squash',113,'squash-row');
+  assert.ok(applyMemberSelectedUsdaMatch(squashRow.estimate,squash,113));
+  assert.equal(foodNutritionCategoryMatches('Yellow squash','Squash, summer, yellow, cooked, boiled, drained'),true);
+});
+
+test('baked potato and butter split into editable estimated portions without assigning nutrition',()=>{
+  assert.deepEqual(suggestCompositeMealComponents('baked potato with butter'),[
+    {name:'Baked potato',grams:227},{name:'Butter',grams:14},
+  ]);
+  const components=suggestCompositeMealComponents('baked potato with butter');
+  const rows=createUnmatchedMealComponentReviews(components,'11111111-1111-4111-8111-111111111111','photo composite');
+  assert.deepEqual(rows.map(item=>item.grams),[227,14]);
+  assert.ok(rows.every(item=>item.estimate.nutrition.status==='unavailable'));
+  assert.equal(suggestCompositeMealComponents('steak with herbs'),null);
+});
+
+test('manual meal-draft portions use ounces or grams and remain editable, scaled and user-sourced',()=>{
+  assert.equal(parseMemberEnteredPortionGrams('3 oz'),85.048569375);
+  assert.equal(parseMemberEnteredPortionGrams('85 g'),85);
+  assert.equal(parseMemberEnteredPortionGrams('1 serving'),null);
+  const entered=createMemberEnteredMealReviewRow('Roasted squash',85,'manual-row',{calories:40,protein:2,carbs:8,fat:1,fiber:2});
+  const totals=mealReviewNutritionTotals([entered]);
+  assert.deepEqual(Object.fromEntries(Object.entries(totals).map(([key,value])=>[key,value.value])),{calories:40,protein:2,carbs:8,fat:1,fiber:2});
+  assert.equal(scaleMealReviewNutrition(entered,170).calories,80);
+  const [saved]=confirmedMealReviewsToDiaryEntries([entered],'11111111-1111-4111-8111-111111111111','2026-11-23','Dinner');
+  assert.equal(saved.source,'Member-entered food');
+  assert.equal(saved.nutritionStatus,'user-supplied');
+  assert.equal(saved.calories,40);
+  assert.equal(saved.providerRecordId,null);
+  const edited={...entered,name:'Different food',identityEdited:true};
+  assert.equal(mealReviewNutritionTotals([edited]).calories.value,null);
+});
+
+test('one meal-draft save writes every reviewed item once and preserves source/account-safe fields',async()=>{
+  const steak=validateMealRecognitionResponse(estimated([row({name:'Steak',estimatedGrams:312,portion:'about 11 oz',nutrition:{...matchedNutrition,recordName:'Beef, steak, cooked, grilled',estimatedPortionGrams:312,nutrientsPer100g:{caloriesKcal:255,proteinG:25,carbohydratesG:0,fatG:16,fiberG:null}}})])).foods[0];
+  const potatoCandidate={provider:'USDA FoodData Central',providerRecordId:'11101',name:'Potatoes, baked, flesh and skin, without salt',fdcDataType:'SR Legacy',per100g:{caloriesKcal:93,proteinG:2.5,carbohydratesG:21.2,fatG:.1,fiberG:2.2}};
+  const butterCandidate={provider:'USDA FoodData Central',providerRecordId:'11102',name:'Butter, salted',fdcDataType:'SR Legacy',per100g:{caloriesKcal:717,proteinG:.9,carbohydratesG:.1,fatG:81.1,fiberG:null}};
+  const potatoSeed=createUnmatchedMealReviewRow('Baked potato',227,'potato-row');
+  const butterSeed=createUnmatchedMealReviewRow('Butter',14,'butter-row');
+  const potatoMatch=applyMemberSelectedUsdaMatch(potatoSeed.estimate,potatoCandidate,227);
+  const butterMatch=applyMemberSelectedUsdaMatch(butterSeed.estimate,butterCandidate,14);
+  const manual=createMemberEnteredMealReviewRow('Vegetable seasoning',3,'manual-row',{calories:5,protein:0,carbs:1,fat:0,fiber:0});
+  const rows=[{id:'steak-row',estimate:steak,name:'Steak',grams:312},{...potatoSeed,estimate:potatoMatch},{...butterSeed,estimate:butterMatch},manual];
+  const entries=confirmedMealReviewsToDiaryEntries(rows,'11111111-1111-4111-8111-111111111111','2026-12-03','Dinner');
+  assert.equal(entries.length,4);
+  assert.equal(entries[0].protein,78);
+  assert.equal(entries[1].providerRecordId,'11101');
+  assert.equal(entries[2].providerRecordId,'11102');
+  assert.equal(entries[3].nutritionStatus,'user-supplied');
+  assert.ok(entries.every(entry=>entry.meal==='Dinner'&&entry.day==='2026-12-03'));
+  const stored=new Map();let writes=0;
+  const storage={getItem:async key=>stored.get(key)??null,setItem:async(key,value)=>{writes++;stored.set(key,value)}};
+  const readBack=await persistReviewedDiaryEntriesWithReadback(storage,'member-diary',entries,entries);
+  assert.equal(writes,1);
+  assert.equal(readBack.length,4);
+  assert.deepEqual(readBack.map(entry=>entry.id),entries.map(entry=>entry.id));
+});
+
+test('meal draft survives lookup navigation and only the final Save Meal persists its rows',()=>{
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  const section=screen.slice(screen.indexOf('const setSection='),screen.indexOf('const today=',screen.indexOf('const setSection=')));
+  assert.doesNotMatch(section,/clearMealPhotoReview/);
+  assert.match(screen,/type MealDraftContext=\{requestId:string;memberId:string;day:string;meal:string\}/);
+  assert.match(screen,/Meal draft saved/);
+  assert.match(screen,/Return to meal draft/);
+  const saveProduct=screen.slice(screen.indexOf('const saveProduct='),screen.indexOf('const openProductSelection=',screen.indexOf('const saveProduct=')));
+  assert.ok(saveProduct.indexOf('if(activeMealDraft&&mealDraftLookupTarget)')<saveProduct.indexOf('saveScannedFoodOnce'));
+  assert.match(saveProduct,/setMealReviewRows\(old=>\[\.\.\.old,row\]\)/);
+  const saveMeal=screen.slice(screen.indexOf('const saveMealReview='),screen.indexOf('const runFoodSearch=',screen.indexOf('const saveMealReview=')));
+  assert.match(saveMeal,/confirmedMealReviewsToDiaryEntries\(mealReviewRows,draft\.requestId,draft\.day,draft\.meal\)/);
+  assert.match(saveMeal,/persistReviewedDiaryEntriesWithReadback/);
+  assert.match(saveMeal,/next\.forEach\(entry=>void syncOne\(entry\)\)/);
+  assert.match(screen,/Reference 3\.5 oz \(100 g\): \{provenance\.nutrientsPer100g\?\.caloriesKcal/);
+  assert.match(screen,/Break into ingredients/);
+});
+
 test('member-selected USDA nutrition is portion-scaled and saved with truthful provenance for local and account round trips',async()=>{
   const noNutrition=validateMealRecognitionResponse(estimated([row({name:'Grilled chicken breast',calories:null,protein:null,carbs:null,fat:null,fiber:null,nutrition:unavailableNutrition})])).foods[0];
   const candidate={provider:'USDA FoodData Central',providerRecordId:'171077',name:'Chicken, broilers or fryers, breast, meat only, cooked, roasted',fdcDataType:'SR Legacy',per100g:{caloriesKcal:165,proteinG:31,carbohydratesG:0,fatG:3.6,fiberG:null}};
@@ -202,7 +286,8 @@ test('partial steak protein is shown as a lower-bound total until a verified rec
   assert.equal(totals.protein.complete,false);
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(screen,/complete\?'':'At least '/);
-  assert.match(screen,/protein not reported/);
+  assert.match(screen,/Reference 3\.5 oz \(100 g\):/);
+  assert.match(screen,/mealTotalLabel\(metric\.value,metric\.complete,''\)/);
 });
 
 test('steak nutrition rejects tomato steak sauce while retaining valid beef protein mapping',()=>{
@@ -399,7 +484,7 @@ test('photo client has no build-specific recognition gate and preserves server a
   assert.match(screen,/Find a match/);
   assert.match(screen,/searchMealUsdaMatches/);
   assert.match(screen,/applyMemberSelectedUsdaMatch/);
-  assert.match(screen,/per 100 g/);
+  assert.match(screen,/3\.5 oz \(100 g\)/);
   assert.match(screen,/identityEdited/);
   assert.doesNotMatch(screen,/DEVELOPMENT MOCK|Load synthetic candidates|runDevelopmentPhotoMock/);
 });
@@ -411,7 +496,7 @@ test('meal review shows the temporary member photo, allows enlargement and uses 
   assert.match(screen,/Ionicons name="camera-outline"/);
   assert.match(screen,/Modal visible=\{mealPhotoExpanded&&Boolean\(mealPhotoUri\)\}/);
   assert.match(screen,/accessibilityLabel="Close enlarged meal photo"/);
-  assert.match(screen,/clearMealPhotoReview=\(\)=>\{[^\n]*setMealPhotoUri\(null\);setMealPhotoExpanded\(false\)/);
+  assert.match(screen,/clearMealPhotoReview=\(\)=>\{[^\n]*setMealPhotoUri\(null\);setMealDraftContext\(null\);setMealDraftLookupTarget\(null\);setMealPhotoExpanded\(false\)/);
   assert.match(screen,/setMealPhotoUri\(null\);setMealPhotoExpanded\(false\);setMealPhotoBase64\(null\);setSection\('diary'\)/);
   const review = result().foods[0];
   const diaryRows = confirmedMealReviewsToDiaryEntries([{id:'review-row',estimate:review,name:review.name,grams:review.estimatedGrams}],input().requestId,'2026-11-30','Lunch');

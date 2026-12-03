@@ -232,7 +232,43 @@ export function mealRecognitionFailureCategory(status: unknown, transportName?: 
   return 'provider_error';
 }
 
-export type MealReview = { id: string; estimate: MealEstimate; name: string; grams: number; identityEdited?: boolean };
+export type MemberEnteredMealNutrients = { calories: number | null; protein: number | null; carbs: number | null; fat: number | null; fiber: number | null };
+export type MealReview = { id: string; estimate: MealEstimate; name: string; grams: number; identityEdited?: boolean; memberEnteredNutrition?: MemberEnteredMealNutrients; memberEnteredBasisGrams?: number };
+
+export function createUnmatchedMealReviewRow(name: string, grams: number, id: string, sourceDescription = 'member-added ingredient'): MealReview {
+  const label = name.trim().slice(0, 80);
+  if (!label || !id || !Number.isFinite(grams) || grams < 1 || grams > 2000) throw new Error('Enter a food and portion from 1 to 2,000 g.');
+  const estimate: MealEstimate = {
+    name: label, portion: `${Math.round(grams)} g`, estimatedGrams: grams,
+    calories: null, protein: null, carbs: null, fat: null, fiber: null,
+    confidence: 'medium', uncertainty: `Member-added ingredient from ${sourceDescription}; nutrition requires a verified match.`,
+    nutrition: unavailableNutrition(grams),
+  };
+  return { id, estimate, name: label, grams };
+}
+
+export function createMemberEnteredMealReviewRow(name: string, grams: number, id: string, nutrition: MemberEnteredMealNutrients): MealReview {
+  if (Object.values(nutrition).some(value => value !== null && (!Number.isFinite(value) || value < 0 || value > 10000))) throw new Error('Nutrition values must be non-negative finite amounts.');
+  const row = createUnmatchedMealReviewRow(name, grams, id, 'member-entered nutrition label');
+  return { ...row, memberEnteredNutrition: nutrition, memberEnteredBasisGrams: grams };
+}
+
+export function parseMemberEnteredPortionGrams(value: string): number | null {
+  const match = value.trim().match(/^(\d+(?:\.\d+)?)\s*(g|grams?|oz|ounces?)$/i);
+  if (!match) return null;
+  const amount = Number(match[1]);
+  const grams = /^(oz|ounces?)$/i.test(match[2]) ? amount * 28.349523125 : amount;
+  return Number.isFinite(grams) && grams >= 1 && grams <= 2000 ? grams : null;
+}
+
+/** Visual starting estimates only; values remain editable and carry no nutrition. */
+export function suggestCompositeMealComponents(description: string): { name: string; grams: number }[] | null {
+  const normalized = foodCategoryText(description);
+  if (/\b(baked )?potato(?:es)?\b/.test(normalized) && /\bbutter\b/.test(normalized)) {
+    return [{ name: 'Baked potato', grams: 227 }, { name: 'Butter', grams: 14 }];
+  }
+  return null;
+}
 
 /** Create unresolved member-entered components without assigning nutrition or USDA provenance. */
 export function createUnmatchedMealComponentReviews(components: readonly { name: string; grams: number }[], requestId: string, sourceDescription = 'a mixed photo item'): MealReview[] {
@@ -349,7 +385,7 @@ export function mealReviewNutritionTotals(rows: readonly MealReview[]): MealRevi
     const identityChanged = Boolean(row.identityEdited) || row.name.trim() !== row.estimate.name;
     let scaled: ReturnType<typeof scaleMealEstimate> | null = null;
     if (!identityChanged && Number.isFinite(row.grams) && row.grams >= 1 && row.grams <= 2000) {
-      try { scaled = scaleMealEstimate(row.estimate, row.grams); } catch { scaled = null; }
+      try { scaled = scaleMealReviewNutrition(row, row.grams); } catch { scaled = null; }
     }
     for (const key of keys) {
       const value = scaled?.[key] ?? null;
@@ -363,6 +399,14 @@ export function mealReviewNutritionTotals(rows: readonly MealReview[]): MealRevi
     value: sums[key].known ? round(sums[key].total) : null,
     complete: rows.length > 0 && sums[key].missing === 0,
   }])) as MealReviewNutritionTotals;
+}
+
+export function scaleMealReviewNutrition(row: MealReview, grams: number) {
+  if (row.memberEnteredNutrition && row.memberEnteredBasisGrams && Number.isFinite(grams) && grams >= 1 && grams <= 2000) {
+    const scale = (value: number | null) => value === null ? null : round(value * grams / row.memberEnteredBasisGrams!);
+    return { calories: scale(row.memberEnteredNutrition.calories), protein: scale(row.memberEnteredNutrition.protein), carbs: scale(row.memberEnteredNutrition.carbs), fat: scale(row.memberEnteredNutrition.fat), fiber: scale(row.memberEnteredNutrition.fiber) };
+  }
+  return scaleMealEstimate(row.estimate, grams);
 }
 
 export function canApplyMealRecognitionResult(requestMemberId: string, activeMemberId: string | null) {
@@ -381,10 +425,12 @@ export function confirmedMealReviewsToDiaryEntries(rows: readonly MealReview[], 
   return rows.map((row, index) => {
     const corrected = Boolean(row.identityEdited) || row.name.trim() !== row.estimate.name;
     const matched = !corrected && row.estimate.nutrition.status === 'usda_matched';
-    const scaled = matched ? scaleMealEstimate(row.estimate, row.grams) : null;
+    const scaled = !corrected && row.memberEnteredNutrition ? scaleMealReviewNutrition(row, row.grams) : matched ? scaleMealEstimate(row.estimate, row.grams) : null;
     const nutritionAvailable = Boolean(scaled && Object.values(scaled).some(value => value !== null));
     const matchDescription = row.estimate.nutrition.recordMatch === 'member_selected_search' ? 'member-selected USDA search record' : 'USDA FoodData Central record';
-    const provenance = matched && nutritionAvailable
+    const provenance = !corrected && row.memberEnteredNutrition && nutritionAvailable
+      ? `Member-entered nutrition values for ${Math.round(row.memberEnteredBasisGrams || row.grams)} g, scaled to ${Math.round(row.grams)} g.`
+      : matched && nutritionAvailable
       ? `${matchDescription} ${row.estimate.nutrition.foodId} (${row.estimate.nutrition.recordName}; ${row.estimate.nutrition.dataType}; values per 100 g) scaled to member-reviewed visual portion ${Math.round(row.grams)} g. AI identification confidence: ${row.estimate.confidence}.${row.estimate.uncertainty ? ` ${row.estimate.uncertainty}` : ''}`
       : corrected
         ? `Member corrected AI photo label (original estimate: ${row.estimate.name}); USDA association and nutrients cleared because they may describe a different food. Nutrition is unavailable until entered or matched to a verified source.`
@@ -397,8 +443,8 @@ export function confirmedMealReviewsToDiaryEntries(rows: readonly MealReview[], 
       nutritionDataType: matched && nutritionAvailable ? row.estimate.nutrition.dataType : null,
       nutritionRecordName: matched && nutritionAvailable ? row.estimate.nutrition.recordName : null,
       nutritionBasisValues: matched && nutritionAvailable ? row.estimate.nutrition.nutrientsPer100g : null,
-      source: corrected ? 'Member-corrected photo label' : 'AI photo estimate',
-      nutritionStatus: corrected || !nutritionAvailable ? 'incomplete' as const : 'member-confirmed-estimate' as const, syncStatus: 'pending' as const,
+      source: row.memberEnteredNutrition && !corrected ? 'Member-entered food' : corrected ? 'Member-corrected photo label' : 'AI photo estimate',
+      nutritionStatus: row.memberEnteredNutrition && !corrected ? nutritionAvailable ? 'user-supplied' as const : 'incomplete' as const : corrected || !nutritionAvailable ? 'incomplete' as const : 'member-confirmed-estimate' as const, syncStatus: 'pending' as const,
       sourceAttribution: provenance };
   });
 }

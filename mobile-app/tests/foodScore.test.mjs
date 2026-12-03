@@ -187,6 +187,7 @@ test('food search hides inactive-provider warnings and labels verified per-100 g
  assert.equal(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'not_found'}),null);
  assert.match(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'network_error'})||'',/USDA FoodData Central could not be reached/);
  assert.equal(foodCaloriesBasisLabel(null,89,value=>String(Math.round(value))),'89 kcal / 100 g');
+ assert.equal(foodCaloriesBasisLabel(null,89,value=>String(Math.round(value)),'oz'),'89 kcal / 3.5 oz (100 g)');
  assert.equal(foodCaloriesBasisLabel(109,389,value=>String(Math.round(value))),'109 kcal per serving');
 });
 
@@ -213,6 +214,11 @@ test('USDA generic cookie results retain per-100-g basis and calculate weighed q
  assert.equal(result.nutrients.caloriesKcal,149.1);
  assert.equal(result.nutrients.proteinG,1.65);
  assert.equal(result.nutrients.fiberG,null);
+ const ounces=choices.find(choice=>choice.id==='ounces');
+ const ounceResult=calculateFoodPortion(ounces,3.5);
+ assert.ok(Math.abs(ounceResult.grams-99.2)<0.1);
+ assert.ok(Math.abs(ounceResult.nutrients.caloriesKcal-493.2)<0.2);
+ assert.ok(Math.abs(ounceResult.nutrients.proteinG-5.46)<0.02);
 });
 
 test('USDA household serving supports one or multiple cookies, grams, and persisted calculated nutrients',async()=>{
@@ -230,6 +236,8 @@ test('USDA household serving supports one or multiple cookies, grams, and persis
  assert.equal(three.nutrients.caloriesKcal,225);assert.equal(three.grams,45);
  const grams=choices.find(choice=>choice.id==='grams');
  assert.equal(calculateFoodPortion(grams,30).nutrients.caloriesKcal,150);
+ const ounces=choices.find(choice=>choice.id==='ounces');
+ assert.equal(defaultFoodPortionChoice(foodPortionChoices(normalizeFdcFood({fdcId:903,dataType:'Foundation',description:'Test calories',foodNutrients:[{nutrientNumber:'1008',value:100}]})),'oz').id,'ounces');
  const entry=makeScannedFoodEntryForPortion(product,'cookie-1','2026-12-01','Snack',one);
  const map=new Map();const storage={getItem:async key=>map.get(key)??null,setItem:async(key,value)=>map.set(key,value)};
  const result=await saveScannedFoodOnce(storage,'member-cookie',entry);
@@ -245,7 +253,7 @@ test('provider portions are omitted if source nutrition cannot support a calcula
 test('product presentation keeps attribution, insufficient data and member-confirmed save action',()=>{
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(screen,/FoodScore \$\{score\} out of 100/);
-  assert.match(screen,/Nutrients per 100 g/); assert.match(screen,/Scan Barcode/);
+  assert.match(screen,/Nutrition reference \(3\.5 oz \/ 100 g\)/); assert.match(screen,/Scan Barcode/);
   assert.match(screen,/FoodScore unavailable/); assert.match(screen,/product\.attribution/);
   assert.match(screen,/Add to Meal/); assert.match(screen,/FOOD_SCORE_METHOD/);
   assert.match(screen,/result\.status!=='found'/);

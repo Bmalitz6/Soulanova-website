@@ -20,9 +20,9 @@ export function foodProviderSearchWarning(statuses: FoodProviderSearchStatuses):
   return null;
 }
 
-export function foodCaloriesBasisLabel(perServingKcal: number | null, per100gKcal: number | null, format: (value: number) => string): string {
+export function foodCaloriesBasisLabel(perServingKcal: number | null, per100gKcal: number | null, format: (value: number) => string, preferredUnit: 'oz' | 'g' = 'g'): string {
   if (perServingKcal !== null) return `${format(perServingKcal)} kcal per serving`;
-  if (per100gKcal !== null) return `${format(per100gKcal)} kcal / 100 g`;
+  if (per100gKcal !== null) return `${format(per100gKcal)} kcal / ${preferredUnit === 'oz' ? '3.5 oz (100 g)' : '100 g'}`;
   return 'Calories unavailable';
 }
 
