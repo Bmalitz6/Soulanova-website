@@ -18,7 +18,7 @@ import {MEAL_SCAN_MAX_IMAGE_BYTES,MEAL_SCAN_MAX_LINES,canApplyMealRecognitionRes
 import {MealRecognitionError,recognizeMealPhoto,SOULFUEL_MEAL_RECOGNITION_BUILD_MARKER} from './mealRecognitionClient';
 import {fetchMemberDiaryDay,saveMemberDiaryEntry,deleteMemberDiaryEntry,FoodDiarySyncError} from './foodDiaryRemote';
 import {diarySyncRetryDelayMs,mergeDiaryWithoutLegacyUpload,omitTombstonedDiaryEntries,parseLocalDiaryEntries,pendingDiaryEntries,persistReviewedDiaryEntriesWithReadback} from './foodDiarySyncCore';
-import {calculateSoulFuelDashboard} from './soulFuelDashboardCore';
+import {calculateSoulFuelDashboard,resolveDiaryNutritionFromUsda} from './soulFuelDashboardCore';
 import {SoulFuelNutritionSummary} from './SoulFuelNutritionSummary';
 import {applyRecommendedGoalSet,calculateDiaryTotals,FAVORITES_KEY_PREFIX,GOAL_PROFILE_KEY_PREFIX,GOALS_KEY_PREFIX,SAVED_MEALS_KEY_PREFIX,SAVED_RECIPES_KEY_PREFIX,loadMemberNutritionGoals,makeFoodEntryId,memberStorageKey,nextDayKey,previousDayKey,saveMemberNutritionGoals,scaleEntryNutrients,toggleSavedRecipeId,validateMemberGoalValues} from './foodDiaryUiCore';
 import { refreshMealReminderSuppression } from './notificationReminders';
@@ -239,7 +239,8 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
  const setSection=(next:'home'|'recipes'|'diary'|'lookup'|'recipe'|'foodscore'|'foodSelection'|'mealScan'|'methodology'|'favorites'|'savedMeals'|'savedRecipes'|'goals')=>{if(section==='mealScan'&&next!=='mealScan'){setMealCameraOpen(false);setMealCameraReady(false)}setSectionRaw(next)};
  const today=selectedDay;
  const readyEntries=loaded&&loadedForKey===diaryKey&&!loadFailed?entries:[];
- const todays=readyEntries.filter(e=>e.day===today);
+ const resolvedEntries=readyEntries.map(resolveDiaryNutritionFromUsda);
+ const todays=resolvedEntries.filter(e=>e.day===today);
  const diaryMeals=foodDiaryMealSections(todays);
  const {totals}=calculateDiaryTotals(todays as Entry[],today);
  const mealReviewTotals=mealReviewNutritionTotals(mealReviewRows);

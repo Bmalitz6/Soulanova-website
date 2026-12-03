@@ -175,6 +175,7 @@ test('US diary portions display ounces while preserving canonical gram conversio
   assert.equal(displayDiaryPortion('8.8 oz','en-US'),'8.8 oz');
   assert.equal(displayDiaryPortion('249 g','en-GB'),'249 g');
   assert.ok(Math.abs(diaryPortionWeightGrams('8.8 oz')-8.8*GRAMS_PER_OUNCE)<1e-9);
+  assert.equal(diaryPortionWeightGrams('8.8 oz',249),249);
   assert.deepEqual(parsePortionDescription('8.8 oz'),{amount:8.8,unit:'oz'});
   const entry={id:'saved-steak',name:'Sliced steak',day:'2026-12-03',meal:'Dinner',portion:'249 g',quantity:249,calories:500,protein:8,carbs:77,fat:10,fiber:null,source:'AI photo estimate',nutritionStatus:'incomplete',syncStatus:'pending'};
   const payload=makeRemoteDiaryPayload(entry);

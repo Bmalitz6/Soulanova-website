@@ -26,7 +26,15 @@ export function parsePortionDescription(value: string): { amount: number; unit: 
 
 export function diaryPortionWeightGrams(portion: string, fallbackQuantity?: number): number | null {
   const parsed = parsePortionDescription(portion);
-  const grams = parsed ? portionToGrams(parsed.amount, parsed.unit) : fallbackQuantity;
+  const describedGrams = parsed ? portionToGrams(parsed.amount, parsed.unit) : null;
+  const canonicalGrams = typeof fallbackQuantity === 'number' && Number.isFinite(fallbackQuantity) && fallbackQuantity >= 1 && fallbackQuantity <= 2000 ? fallbackQuantity : null;
+  // Rounded labels (for example 8.8 oz) can differ slightly from the exact gram
+  // quantity stored for nutrient math. Keep that canonical quantity when it fits
+  // the label's display-rounding window.
+  const tolerance = parsed?.unit === 'oz' ? GRAMS_PER_OUNCE * 0.05 : 0.5;
+  const grams = describedGrams !== null && canonicalGrams !== null && Math.abs(describedGrams - canonicalGrams) <= tolerance
+    ? canonicalGrams
+    : describedGrams ?? canonicalGrams;
   return typeof grams === 'number' && Number.isFinite(grams) && grams >= 1 && grams <= 2000 ? grams : null;
 }
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateSoulFuelDashboard, SOULFUEL_WATER_ML_PER_FL_OZ } from '../soulFuelDashboardCore.ts';
+import { calculateSoulFuelDashboard, resolveDiaryNutritionFromUsda, SOULFUEL_WATER_ML_PER_FL_OZ } from '../soulFuelDashboardCore.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -29,6 +29,22 @@ test('dashboard changes with the selected day and never treats missing nutrients
   assert.equal(prior.incompleteCount,1);
   assert.equal(prior.caloriesRemaining,1700);
   assert.equal(prior.meals[1].itemCount,1);
+});
+
+test('saved photo nutrition is re-derived from verified USDA provenance without rewriting storage',()=>{
+  const stale={...entry({name:'Sliced steak',portion:'8.8 oz',quantity:249,calories:795,protein:8,carbs:77,fat:19,fiber:null,source:'AI photo estimate',nutritionStatus:'member-confirmed-estimate',providerRecordId:'12345',nutritionSource:'USDA FoodData Central',nutritionBasis:'per_100g',nutritionDataType:'SR Legacy',nutritionRecordName:'Beef, steak, cooked',nutritionBasisValues:{caloriesKcal:255,proteinG:25,carbohydratesG:0,fatG:17,fiberG:null}})};
+  const untouched=structuredClone(stale);
+  const resolved=resolveDiaryNutritionFromUsda(stale);
+  assert.deepEqual([resolved.calories,resolved.protein,resolved.carbs,resolved.fat,resolved.fiber],[635,62.3,0,42.3,null]);
+  assert.deepEqual(stale,untouched);
+  const dashboard=calculateSoulFuelDashboard([stale],'2026-12-03',{calories:2000});
+  assert.equal(dashboard.totals.protein,62.3);
+  assert.equal(dashboard.totals.carbs,0);
+  const contradictory={...stale,nutritionBasisValues:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}};
+  const guarded=calculateSoulFuelDashboard([contradictory],'2026-12-03');
+  assert.equal(guarded.counts.calories,0);
+  assert.equal(guarded.counts.protein,0);
+  assert.equal(guarded.incompleteCount,1);
 });
 
 test('premium dashboard exposes day navigation, meal details, progress ring, water, and incomplete-data warning',()=>{
