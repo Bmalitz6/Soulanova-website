@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 import {defaultMealPortionUnit,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE} from '../mealPortionUnits.ts';
@@ -203,6 +203,38 @@ test('partial steak protein is shown as a lower-bound total until a verified rec
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   assert.match(screen,/complete\?'':'At least '/);
   assert.match(screen,/protein not reported/);
+});
+
+test('separate potato and butter matches retain independent USDA provenance and live portion totals',()=>{
+  // Synthetic arithmetic fixture only: backend components must each carry their own verified USDA record.
+  const potato=result(estimated([row({name:'Baked potato',estimatedGrams:250,nutrition:{...matchedNutrition,foodId:'10001',recordName:'Baked potato fixture',estimatedPortionGrams:250,nutrientsPer100g:{caloriesKcal:93,proteinG:2.5,carbohydratesG:21,fatG:.1,fiberG:2.2}}})])).foods[0];
+  const butter=result(estimated([row({name:'Butter',estimatedGrams:14,nutrition:{...matchedNutrition,foodId:'10002',recordName:'Butter fixture',estimatedPortionGrams:14,nutrientsPer100g:{caloriesKcal:717,proteinG:.85,carbohydratesG:.06,fatG:81,fiberG:null}}})])).foods[0];
+  const meal=[{id:'potato',estimate:potato,name:potato.name,grams:250},{id:'butter',estimate:butter,name:butter.name,grams:14}];
+  const totals=mealReviewNutritionTotals(meal);
+  assert.equal(totals.calories.value,332.9);
+  assert.equal(totals.protein.value,6.4);
+  const edited=mealReviewNutritionTotals([{...meal[0],grams:300},meal[1]]);
+  assert.equal(edited.calories.value,379.4);
+  const [potatoEntry,butterEntry]=confirmedMealReviewsToDiaryEntries(meal,'11111111-1111-4111-8111-111111111111','2026-12-03','Dinner');
+  assert.equal(potatoEntry.providerRecordId,'10001');
+  assert.equal(butterEntry.providerRecordId,'10002');
+  assert.notEqual(potatoEntry.name,'Baked potato with butter');
+});
+
+test('uncertain composite foods can be split by the member without invented nutrients or losing the source item',()=>{
+  const components=createUnmatchedMealComponentReviews([{name:'Baked potato',grams:227},{name:'Butter',grams:14}],'11111111-1111-4111-8111-111111111111','baked potato with butter');
+  assert.equal(components.length,2);
+  assert.deepEqual(components.map(item=>item.name),['Baked potato','Butter']);
+  assert.equal(components[0].estimate.nutrition.status,'unavailable');
+  assert.equal(components[0].estimate.nutrition.foodId,null);
+  assert.equal(components[0].estimate.protein,null);
+  assert.match(components[0].estimate.uncertainty,/baked potato with butter/);
+  assert.equal(components[1].grams,14);
+  assert.throws(()=>createUnmatchedMealComponentReviews([{name:'Potato',grams:2000},{name:'Butter',grams:0}],'11111111-1111-4111-8111-111111111111'));
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/Break into ingredients/);
+  assert.match(screen,/USDA values are not assigned until you review a match/);
+  assert.match(screen,/accessibilityLabel="Add split ingredients to meal review"/);
 });
 
 test('ingredient edit keeps Done, Save and Cancel reachable above the numeric keyboard',()=>{
