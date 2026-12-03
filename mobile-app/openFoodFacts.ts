@@ -1,4 +1,4 @@
-import { normalizeOffFoodProduct, normalizeBarcode, type FoodDataProduct, type NormalizedBarcode } from './foodDataCore.ts';
+import { normalizeOffFoodProduct, normalizeBarcode, withVerifiedFoodScore, type FoodDataProduct, type NormalizedBarcode } from './foodDataCore.ts';
 
 /** Kept as a compatibility alias while the UI and tests use the provider-neutral model. */
 export type FoodProduct = FoodDataProduct;
@@ -15,9 +15,9 @@ export function normalizeOpenFoodFactsProduct(barcode: string, raw: Record<strin
 export type FoodLookupFailure = 'not_found' | 'network_error' | 'provider_error' | 'not_configured' | 'unauthenticated' | 'rate_limited';
 export type FoodLookupResult = { status: 'found'; product: FoodProduct } | { status: FoodLookupFailure; message: string };
 
-/** Providers accepted by the mobile barcode result validator. Keep OFF opt-in until its live-use terms are approved. */
+/** Providers accepted by the mobile barcode result validator. OFF results remain source-attributed and exact-GTIN-bound. */
 export type FoodBarcodeProvider = FoodProduct['provider'];
-export const DEFAULT_FOOD_BARCODE_PROVIDERS: readonly FoodBarcodeProvider[] = ['USDA FoodData Central'];
+export const DEFAULT_FOOD_BARCODE_PROVIDERS: readonly FoodBarcodeProvider[] = ['USDA FoodData Central', 'Open Food Facts'];
 
 /**
  * Resolves a provider response after the authenticated server has queried both
@@ -42,7 +42,8 @@ export function validateBarcodeLookupResponse(
     if (status === 'rate_limited') return { status, message: 'Food lookup limit reached. Wait a moment and try again.' };
     return { status: 'provider_error', message: 'A food data provider returned an error. Your diary has not changed.' };
   }
-  const product = payload.product as FoodProduct;
+  const rawProduct = payload.product as FoodProduct;
+  const product = withVerifiedFoodScore(rawProduct);
   if (!product.name || !product.provider || !product.per100g || !product.perServing) return { status: 'provider_error', message: 'Food lookup returned incomplete product details.' };
   if (!allowedProviders.includes(product.provider)) return { status: 'not_found', message: 'No exact product match was returned by an enabled food data provider. Search by product name or enter the package nutrition manually; the product was not accepted.' };
   if (!product.barcode || !barcodeMatches(product.barcode, requested)) {

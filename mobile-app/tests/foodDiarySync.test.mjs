@@ -64,6 +64,16 @@ test('remote RPC derives identity by omission and preserves local calendar date 
   assert.equal(remote.day,'2026-11-19'); assert.equal(remote.syncStatus,'synced');
 });
 
+test('verified FoodScore and evidence survive the account diary round trip',()=>{
+ const scored=entry({source:'USDA FoodData Central',score:91,scoreBand:'Excellent',scoreMethod:'soulanova-provisional-v1',scoreEvidence:'USDA Foundation basic food record'});
+ const payload=makeRemoteDiaryPayload(scored);
+ assert.equal(payload.p_nutrients.food_score,91);
+ assert.equal(payload.p_nutrients.food_score_band,'Excellent');
+ assert.equal(payload.p_nutrients.food_score_method,'soulanova-provisional-v1');
+ const restored=normalizeRemoteDiaryEntry({id:'e1',consumed_at:'2026-11-19T12:00:00.000Z',meal_type:'lunch',food_name:'Oats',quantity:1,serving_description:'1 cup',nutrients:payload.p_nutrients,source:'barcode',barcode:null});
+ assert.equal(restored.score,91);assert.equal(restored.scoreBand,'Excellent');assert.equal(restored.scoreMethod,'soulanova-provisional-v1');assert.equal(restored.scoreEvidence,'USDA Foundation basic food record');
+});
+
 test('confirmed photo estimates persist with account-scoped RPC metadata and remain identifiable after reload',()=>{
   const photo=entry({id:'11111111-1111-4111-8111-000000000000',name:'Cooked rice',meal:'Dinner',source:'AI photo estimate',nutritionStatus:'member-confirmed-estimate',sourceAttribution:'AI visual estimate, medium confidence; member-confirmed approximate 158 g portion.'});
   const payload=makeRemoteDiaryPayload(photo);

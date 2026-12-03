@@ -129,6 +129,10 @@ function errorBody(results: ProviderResult<unknown>[]) {
   return { status: 'provider_error' };
 }
 
+function providerStatus<T>(result: ProviderResult<T>) {
+  return result.kind === 'ok' ? 'ok' : result.kind;
+}
+
 Deno.serve(async request => {
   const origin = request.headers.get('Origin');
   const origins = allowedOrigins();
@@ -164,9 +168,10 @@ Deno.serve(async request => {
     if (off.kind === 'ok') exactProducts.push(off.value);
     if (fdc.kind === 'ok') exactProducts.push(...fdc.value);
     const preferred = preferFoodProduct(exactProducts);
-    if (preferred) return respond(200, { status: 'found', product: preferred });
-    if (off.kind === 'not_found' && fdc.kind === 'not_found') return respond(200, { status: 'not_found' });
-    return respond(503, errorBody([off, fdc]));
+    const sources = { openFoodFacts: providerStatus(off), usdaFoodDataCentral: providerStatus(fdc) };
+    if (preferred) return respond(200, { status: 'found', product: preferred, providerStatus: sources });
+    if (off.kind === 'not_found' && fdc.kind === 'not_found') return respond(200, { status: 'not_found', providerStatus: sources });
+    return respond(503, { ...errorBody([off, fdc]), providerStatus: sources });
   }
   if (body.action === 'search') {
     const query = typeof body.query === 'string' ? body.query.trim() : '';
@@ -176,9 +181,10 @@ Deno.serve(async request => {
       ...(off.kind === 'ok' ? off.value : []),
       ...(fdc.kind === 'ok' ? fdc.value : []),
     ].slice(0, 12);
-    if (products.length) return respond(200, { status: 'found', products, sources: [...new Set(products.map(product => product.provider))], partial: off.kind !== 'ok' || fdc.kind !== 'ok' });
-    if (off.kind === 'not_found' && fdc.kind === 'not_found') return respond(200, { status: 'not_found', products: [], sources: [] });
-    return respond(503, errorBody([off, fdc]));
+    const sources = { openFoodFacts: providerStatus(off), usdaFoodDataCentral: providerStatus(fdc) };
+    if (products.length) return respond(200, { status: 'found', products, sources: [...new Set(products.map(product => product.provider))], providerStatus: sources, partial: [off, fdc].some(result => !['ok','not_found'].includes(result.kind)) });
+    if (off.kind === 'not_found' && fdc.kind === 'not_found') return respond(200, { status: 'not_found', products: [], sources: [], providerStatus: sources });
+    return respond(503, { ...errorBody([off, fdc]), providerStatus: sources });
   }
   return respond(400, { status: 'invalid_request' });
 });

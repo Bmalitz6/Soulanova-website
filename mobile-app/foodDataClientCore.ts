@@ -5,19 +5,25 @@ export type FoodDataFailureCategory = 'not_configured' | 'unauthenticated' | 'ra
 export type FoodProviderSearchStatus = 'ok' | 'not_found' | FoodDataFailureCategory;
 export type FoodProviderSearchStatuses = { openFoodFacts?: FoodProviderSearchStatus; usdaFoodDataCentral?: FoodProviderSearchStatus };
 
-/** The owner-approved mobile catalog only displays USDA records. */
+/** Accept records from the authenticated, rate-limited sources configured by the food-data function. */
 export function filterMobileFoodProducts(products: readonly FoodDataProduct[]): FoodDataProduct[] {
-  return products.filter(product => product.provider === 'USDA FoodData Central');
+  return products.filter(product => product.provider === 'USDA FoodData Central' || product.provider === 'Open Food Facts');
 }
 
-/** Ignore inactive-provider failures when describing the approved USDA search path. */
+export function foodDataSources(products: readonly FoodDataProduct[]): string[] {
+  return [...new Set(filterMobileFoodProducts(products).map(product => product.provider))];
+}
+
+/** Report only explicit provider failures; an ordinary provider not-found is not an outage. */
 export function foodProviderSearchWarning(statuses: FoodProviderSearchStatuses): string | null {
-  const status = statuses.usdaFoodDataCentral;
-  if (status === 'not_configured') return 'USDA FoodData Central is not configured for this environment.';
-  if (status === 'network_error') return 'USDA FoodData Central could not be reached. Check your connection.';
-  if (status === 'rate_limited') return 'USDA FoodData Central is temporarily rate limited. Try again later.';
-  if (status === 'provider_error') return 'USDA FoodData Central returned an error. Try again later.';
-  return null;
+  const failures: string[] = [];
+  for (const [name, status] of [['USDA FoodData Central', statuses.usdaFoodDataCentral], ['Open Food Facts', statuses.openFoodFacts]] as const) {
+    if (status === 'network_error') failures.push(`${name} could not be reached`);
+    else if (status === 'provider_error') failures.push(`${name} returned an error`);
+    else if (status === 'rate_limited') failures.push(`${name} is temporarily rate limited`);
+    else if (status === 'not_configured') failures.push(`${name} is not configured`);
+  }
+  return failures.length ? `${failures.join('; ')}. Other sources may still have results.` : null;
 }
 
 export function foodCaloriesBasisLabel(perServingKcal: number | null, per100gKcal: number | null, format: (value: number) => string, preferredUnit: 'oz' | 'g' = 'g'): string {

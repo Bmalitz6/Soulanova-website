@@ -1,7 +1,7 @@
 import { supabase } from './supabase';
 import { validateBarcodeLookupResponse, type FoodLookupResult, type FoodProduct } from './openFoodFacts';
-import { normalizeBarcode, type BarcodeKind } from './foodDataCore';
-import { categorizeFoodFunctionFailure, filterMobileFoodProducts, type FoodDataFailureCategory, type FoodProviderSearchStatuses, type FoodProviderSearchStatus } from './foodDataClientCore';
+import { normalizeBarcode, withVerifiedFoodScore, type BarcodeKind } from './foodDataCore';
+import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodDataSources, type FoodDataFailureCategory, type FoodProviderSearchStatuses, type FoodProviderSearchStatus } from './foodDataClientCore';
 
 export class FoodDataServiceError extends Error {
   constructor(readonly category: FoodDataFailureCategory) {
@@ -60,8 +60,9 @@ export async function searchFoodDatabase(query: string): Promise<{ products: Foo
   if (data.status === 'not_found') return { products: [], sources: [], partial: false, providerStatus };
   if (data.status !== 'found' || !Array.isArray(data.products)) throw new FoodDataServiceError('provider_error');
   const validProducts = data.products.filter((item): item is FoodProduct => Boolean(item && typeof item === 'object' && (item as FoodProduct).name && (item as FoodProduct).per100g && (item as FoodProduct).perServing));
-  const products = filterMobileFoodProducts(validProducts);
-  const usdaStatus = providerStatus?.usdaFoodDataCentral;
-  const partial = ['network_error', 'provider_error', 'rate_limited', 'not_configured'].includes(usdaStatus || '');
-  return { products, sources: products.length ? ['USDA FoodData Central'] : [], partial, providerStatus };
+  const products = filterMobileFoodProducts(validProducts).map(withVerifiedFoodScore);
+  const failedStatuses = new Set(['network_error', 'provider_error', 'rate_limited', 'not_configured']);
+  const partial = Boolean(providerStatus && [providerStatus.usdaFoodDataCentral, providerStatus.openFoodFacts].some(status => status && failedStatuses.has(status)));
+  const sources = foodDataSources(products);
+  return { products, sources, partial, providerStatus };
 }

@@ -23,6 +23,13 @@ export type LocalDiarySyncEntry = {
   nutritionDataType?: string | null;
   nutritionRecordName?: string | null;
   nutritionBasisValues?: Record<string, number | null> | null;
+  score?: number | null;
+  foodScore?: number | null;
+  scoreBand?: string | null;
+  foodScoreBand?: string | null;
+  scoreMethod?: string | null;
+  foodScoreMethod?: string | null;
+  scoreEvidence?: string | null;
   syncStatus?: 'pending' | 'synced' | 'local-only';
   quantity?: number;
 };
@@ -52,7 +59,7 @@ export function reviewedDiaryEntriesReadBack(expected: readonly LocalDiarySyncEn
   const keys: readonly (keyof LocalDiarySyncEntry)[] = [
     'id','name','day','meal','portion','quantity','calories','protein','carbs','fat','fiber',
     'nutritionStatus','source','sourceAttribution','providerRecordId','nutritionSource','nutritionBasis',
-    'nutritionDataType','nutritionRecordName','nutritionBasisValues',
+    'nutritionDataType','nutritionRecordName','nutritionBasisValues','score','scoreBand','scoreMethod','scoreEvidence',
   ];
   return expected.length > 0 && expected.every(entry => {
     const saved = byId.get(entry.id);
@@ -114,6 +121,10 @@ export function makeRemoteDiaryPayload(entry: LocalDiarySyncEntry) {
     nutrition_data_type: entry.nutritionDataType ?? null,
     nutrition_record_name: entry.nutritionRecordName ?? null,
     nutrition_basis_values: entry.nutritionBasisValues ?? null,
+    food_score: entry.foodScore ?? entry.score ?? null,
+    food_score_band: entry.foodScoreBand ?? entry.scoreBand ?? null,
+    food_score_method: entry.foodScoreMethod ?? entry.scoreMethod ?? null,
+    food_score_evidence: entry.scoreEvidence ?? null,
     portion: entry.portion,
   };
   const source = entry.source === 'Manual entry' ? 'manual' : entry.source === 'Open Food Facts' || entry.source === 'USDA FoodData Central' ? 'barcode' : 'custom';
@@ -151,6 +162,10 @@ export function normalizeRemoteDiaryEntry(row: RemoteNutritionEntry): LocalDiary
     nutritionDataType: typeof nutrients.nutrition_data_type === 'string' ? nutrients.nutrition_data_type : null,
     nutritionRecordName: typeof nutrients.nutrition_record_name === 'string' ? nutrients.nutrition_record_name : null,
     nutritionBasisValues: normalizeBasisValues(nutrients.nutrition_basis_values),
+    score: finite(nutrients.food_score),
+    scoreBand: typeof nutrients.food_score_band === 'string' ? nutrients.food_score_band : null,
+    scoreMethod: typeof nutrients.food_score_method === 'string' ? nutrients.food_score_method : null,
+    scoreEvidence: typeof nutrients.food_score_evidence === 'string' ? nutrients.food_score_evidence : null,
     barcode: row.barcode, syncStatus: 'synced',
   };
 }

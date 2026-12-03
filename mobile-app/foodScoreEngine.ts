@@ -8,6 +8,8 @@ export type FoodScoreInputs = {
   sodiumG100g: number | null;
   ingredients: string | null;
   novaGroup: number | null;
+  /** USDA Foundation's documented basic-food record may qualify without a packaged ingredient list. */
+  processingEvidence?: 'open-food-facts-reported-nova' | 'usda-foundation-basic-food';
 };
 
 export type FoodScoreResult =
@@ -23,6 +25,7 @@ function trafficLightPoints(value: number, low: number, high: number, max: numbe
 }
 
 export function calculateFoodScore(input: FoodScoreInputs): FoodScoreResult {
+  const foundationEvidence = input.processingEvidence === 'usda-foundation-basic-food';
   const required: [keyof FoodScoreInputs, string][] = [
     ['caloriesKcal100g', 'Calories'], ['proteinG100g', 'Protein'], ['carbohydrateG100g', 'Carbohydrates'],
     ['sugarsG100g', 'Sugar'], ['fiberG100g', 'Fiber'], ['saturatedFatG100g', 'Saturated fat'],
@@ -30,7 +33,7 @@ export function calculateFoodScore(input: FoodScoreInputs): FoodScoreResult {
   ];
   const missing = required.filter(([key]) => {
     const value = input[key];
-    if (key === 'ingredients') return typeof value !== 'string' || value.trim().length === 0;
+    if (key === 'ingredients') return !foundationEvidence && (typeof value !== 'string' || value.trim().length === 0);
     if (key === 'novaGroup') return !Number.isInteger(value) || Number(value) < 1 || Number(value) > 4;
     return !validNonnegative(value as number | null);
   }).map(([, label]) => label);
@@ -62,12 +65,15 @@ export function calculateFoodScore(input: FoodScoreInputs): FoodScoreResult {
   if (input.fiberG100g! >= 6) positive.push('Meets the EU “high fibre” threshold per 100 g');
   else if (input.fiberG100g! >= 3) positive.push('Meets the EU “source of fibre” threshold per 100 g');
   else neutral.push('Fiber is below the EU source-of-fibre threshold');
-  if (nova >= 3) negative.push(`Open Food Facts lists NOVA group ${nova}`);
+  if (foundationEvidence) positive.push('USDA Foundation Foods identifies an eligible basic-food record; a packaged ingredient list is not required');
+  else if (nova >= 3) negative.push(`Open Food Facts lists NOVA group ${nova}`);
   else positive.push(`Open Food Facts lists NOVA group ${nova}`);
   neutral.push('Calories and carbohydrates are displayed but do not directly add or subtract points');
-  neutral.push('Ingredient list is displayed; the ingredient/processing points use the reported NOVA classification only');
+  neutral.push(foundationEvidence
+    ? 'Processing points use USDA Foundation Foods basic-food evidence, not an official NOVA classification'
+    : 'Ingredient list is displayed; ingredient/processing points use the reported NOVA classification only');
   return { status: 'scored', score, band, components: { nutritionalBalance, ingredientsProcessing, wholeFoodFiber }, positive, neutral, negative };
 }
 
-export const FOOD_SCORE_METHOD = 'Provisional Soulanova heuristic. UK front-of-pack per-100 g sugar/saturates/salt bands inform 45 nutrition points; the EU protein claim threshold informs up to 15 points, and EU fibre thresholds inform up to 10 points. Open Food Facts NOVA group informs up to 25 processing points plus up to 5 whole-food association points. Not official Nutri-Score, medical advice, or clinically validated.';
+export const FOOD_SCORE_METHOD = 'Provisional Soulanova heuristic. UK front-of-pack per-100 g sugar/saturates/salt bands inform 45 nutrition points; the EU protein claim threshold informs up to 15 points, and EU fibre thresholds inform up to 10 points. Reported Open Food Facts NOVA data informs processing points for packaged foods; a small explicit USDA Foundation basic-food allowlist may use that source class instead, with the basis disclosed. Not official Nutri-Score, medical advice, or clinically validated.';
 export const FOOD_SCORE_METHOD_ID = 'soulanova-provisional-v1';

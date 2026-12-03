@@ -58,6 +58,7 @@ export type FoodDataProduct = {
   novaGroup: number | null;
   nutriScore: string | null;
   score: FoodScoreResult;
+  scoreEvidence?: 'USDA Foundation basic food record' | 'Open Food Facts reported ingredients and NOVA' | null;
   attribution: string;
   dataQuality: 'provider-reported' | 'incomplete';
   /** Distinguishes absent USDA values from provider values this parser did not map. */
@@ -199,7 +200,7 @@ export function normalizeOffFoodProduct(raw: NumericRecord, expectedBarcode?: No
   const name = textOrNull(raw.product_name) || textOrNull(raw.product_name_en);
   if (!name) return null;
   const missingNutrition = Object.values(per100g).some(value => value === null);
-  return {
+  const product: FoodDataProduct = {
     id: returnedCode || `off:${name}`,
     barcode: returnedCode,
     name,
@@ -210,9 +211,11 @@ export function normalizeOffFoodProduct(raw: NumericRecord, expectedBarcode?: No
     per100g, perServing,
     provider: 'Open Food Facts', providerRecordId: returnedCode,
     novaGroup, nutriScore: textOrNull(raw.nutriscore_grade)?.toUpperCase() ?? null,
-    score, attribution: 'Open Food Facts · ODbL database; product content is community-contributed and may be incomplete or inaccurate.',
+    score, scoreEvidence: score.status === 'scored' ? 'Open Food Facts reported ingredients and NOVA' : null,
+    attribution: 'Open Food Facts · ODbL database; product content is community-contributed and may be incomplete or inaccurate.',
     dataQuality: missingNutrition ? 'incomplete' : 'provider-reported',
   };
+  return product;
 }
 
 const FDC_NUTRIENTS: Record<string, string[]> = {
@@ -220,6 +223,74 @@ const FDC_NUTRIENTS: Record<string, string[]> = {
   sugarsG: ['2000', 'Sugars, total including NLEA'], fiberG: ['1079', 'Fiber, total dietary'], fatG: ['1004', 'Total lipid (fat)'],
   saturatedFatG: ['1258', 'Fatty acids, total saturated'], sodiumMg: ['1093', 'Sodium, Na'],
 };
+
+const USDA_FOUNDATION_BASIC_FOODS = new Set([
+  'bananas raw', 'apples raw with skin', 'blueberries raw', 'strawberries raw',
+  'spinach raw', 'broccoli raw', 'carrots raw', 'cucumber with peel raw',
+  'tomatoes red ripe raw year round average', 'avocados raw all commercial varieties',
+]);
+
+function isEligibleFoundationBasicFood(dataType: string | null, description: string): boolean {
+  if (dataType?.trim().toLowerCase() !== 'foundation') return false;
+  const canonical = description.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+  return USDA_FOUNDATION_BASIC_FOODS.has(canonical);
+}
+
+/** Add the same formula's score for a narrow allowlist of USDA Foundation basic-food records.
+ * The record type documents basic unprocessed/lightly processed foods; branded, FNDDS,
+ * composites, other descriptions, incomplete nutrient sets, and guessed values stay unscored.
+ */
+export function scoreEligibleUsdaFoundationProduct(product: FoodDataProduct): FoodScoreResult {
+  const inputs = {
+    caloriesKcal100g: product.per100g.caloriesKcal,
+    proteinG100g: product.per100g.proteinG,
+    carbohydrateG100g: product.per100g.carbohydratesG,
+    sugarsG100g: product.per100g.sugarsG,
+    fiberG100g: product.per100g.fiberG,
+    saturatedFatG100g: product.per100g.saturatedFatG,
+    sodiumG100g: product.per100g.sodiumMg === null ? null : product.per100g.sodiumMg / 1000,
+    ingredients: null,
+    novaGroup: null as number | null,
+  };
+  if (product.provider !== 'USDA FoodData Central') return product.score ?? calculateFoodScore({ ...inputs, ingredients: product.ingredients, novaGroup: product.novaGroup });
+  if (!isEligibleFoundationBasicFood(product.fdcDataType ?? null, product.name)) return calculateFoodScore({ ...inputs, ingredients: product.ingredients, novaGroup: product.novaGroup });
+  return calculateFoodScore({ ...inputs, ingredients: null, novaGroup: 1, processingEvidence: 'usda-foundation-basic-food' });
+}
+
+/** Recalculate the app's displayed score from source fields, including older backend payloads. */
+export function withVerifiedFoodScore(product: FoodDataProduct): FoodDataProduct {
+  if (product.provider === 'USDA FoodData Central') {
+    const score = scoreEligibleUsdaFoundationProduct(product);
+    return {
+      ...product,
+      score,
+      scoreEvidence: score.status === 'scored' && isEligibleFoundationBasicFood(product.fdcDataType ?? null, product.name)
+        ? 'USDA Foundation basic food record' : null,
+    };
+  }
+  if (product.provider === 'Open Food Facts') {
+    const score = calculateFoodScore({
+      caloriesKcal100g: product.per100g.caloriesKcal,
+      proteinG100g: product.per100g.proteinG,
+      carbohydrateG100g: product.per100g.carbohydratesG,
+      sugarsG100g: product.per100g.sugarsG,
+      fiberG100g: product.per100g.fiberG,
+      saturatedFatG100g: product.per100g.saturatedFatG,
+      sodiumG100g: product.per100g.sodiumMg === null ? null : product.per100g.sodiumMg / 1000,
+      ingredients: product.ingredients,
+      novaGroup: product.novaGroup,
+      processingEvidence: 'open-food-facts-reported-nova',
+    });
+    return { ...product, score, scoreEvidence: score.status === 'scored' ? 'Open Food Facts reported ingredients and NOVA' : null };
+  }
+  return product.score ? product : { ...product, score: calculateFoodScore({
+    caloriesKcal100g: product.per100g.caloriesKcal, proteinG100g: product.per100g.proteinG,
+    carbohydrateG100g: product.per100g.carbohydratesG, sugarsG100g: product.per100g.sugarsG,
+    fiberG100g: product.per100g.fiberG, saturatedFatG100g: product.per100g.saturatedFatG,
+    sodiumG100g: product.per100g.sodiumMg === null ? null : product.per100g.sodiumMg / 1000,
+    ingredients: product.ingredients, novaGroup: product.novaGroup,
+  }) };
+}
 
 export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: NormalizedBarcode): FoodDataProduct | null {
   const fdcId = textOrNull(raw.fdcId?.toString?.());
@@ -274,7 +345,7 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
       : mappedNutrientCount < Object.keys(reportedNutrients).length
         ? 'partial'
         : 'available';
-  return {
+  const product: FoodDataProduct = {
     id: fdcId ? `fdc:${fdcId}` : `fdc:${name}`,
     barcode: gtin, name, brand,
     servingSize: servingDescription,
@@ -288,6 +359,7 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
     attribution: 'U.S. Department of Agriculture, Agricultural Research Service. FoodData Central, 2019. fdc.nal.usda.gov.',
     dataQuality: missing ? 'incomplete' : 'provider-reported', nutritionDataStatus,
   };
+  return withVerifiedFoodScore(product);
 }
 
 export function scaleNutrition(nutrients: FoodDataNutrients, factor: number): FoodDataNutrients {

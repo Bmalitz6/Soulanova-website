@@ -1,5 +1,6 @@
 import type { FoodProduct } from './openFoodFacts.ts';
 import type { CalculatedFoodPortion } from './foodPortionCore.ts';
+import { FOOD_SCORE_METHOD_ID } from './foodScoreEngine.ts';
 
 export type FoodDiaryStorage = { getItem(key: string): Promise<string | null>; setItem(key: string, value: string): Promise<void> };
 export type ScannedFoodDiaryEntry = {
@@ -7,7 +8,7 @@ export type ScannedFoodDiaryEntry = {
   quantity: number;
   calories: number | null; protein: number | null; carbs: number | null; sugar: number | null;
   fiber: number | null; saturatedFat: number | null; sodiumMg: number | null;
-  score: number | null; scoreBand: string | null; source: 'Open Food Facts' | 'USDA FoodData Central';
+  score: number | null; scoreBand: string | null; scoreMethod: string | null; scoreEvidence: string | null; source: 'Open Food Facts' | 'USDA FoodData Central';
   sourceAttribution: string; providerRecordId: string | null; nutritionStatus: 'provider-reported' | 'incomplete';
   syncStatus: 'pending' | 'local-only'; sourceUrl: string | null; day: string; meal: string;
 };
@@ -29,6 +30,8 @@ export function makeScannedFoodEntry(product: FoodProduct, scanId: string, day: 
     sodiumMg: servingNutrition.sodiumMg,
     score: product.score.status === 'scored' ? product.score.score : null,
     scoreBand: product.score.status === 'scored' ? product.score.band : null,
+    scoreMethod: product.score.status === 'scored' ? FOOD_SCORE_METHOD_ID : null,
+    scoreEvidence: product.score.status === 'scored' ? product.scoreEvidence ?? null : null,
     source: product.provider, sourceAttribution: product.attribution, providerRecordId: product.providerRecordId,
     nutritionStatus: product.dataQuality === 'incomplete' ? 'incomplete' : 'provider-reported',
     syncStatus: 'pending',

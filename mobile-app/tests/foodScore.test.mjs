@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { calculateFoodScore, FOOD_SCORE_METHOD } from '../foodScoreEngine.ts';
-import { barcodeMatches, validateBarcodeLookupResponse } from '../openFoodFacts.ts';
-import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct } from '../foodDataCore.ts';
+import { barcodeMatches, DEFAULT_FOOD_BARCODE_PROVIDERS, validateBarcodeLookupResponse } from '../openFoodFacts.ts';
+import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct, withVerifiedFoodScore } from '../foodDataCore.ts';
 import { makeScannedFoodEntry, makeScannedFoodEntryForAmount, makeScannedFoodEntryForPortion, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
 import { calculateFoodPortion, defaultFoodPortionChoice, foodPortionChoices } from '../foodPortionCore.ts';
-import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodCaloriesBasisLabel, foodProviderSearchWarning, foodScoreUnavailableMessage, formatNutrientValue, nutritionDataAvailabilityMessage } from '../foodDataClientCore.ts';
+import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodDataSources, foodCaloriesBasisLabel, foodProviderSearchWarning, foodScoreUnavailableMessage, formatNutrientValue, nutritionDataAvailabilityMessage } from '../foodDataClientCore.ts';
+import { foodScoreBadgeFromDiaryEntry, foodScoreBadgeFromResult } from '../foodScorePresentation.ts';
 
 const full = (overrides={}) => ({
   caloriesKcal100g: 200, proteinG100g: 6, carbohydrateG100g: 40, sugarsG100g: 5,
@@ -62,6 +63,26 @@ test('owner barcode is a valid EAN-13 and retains exact canonical provider candi
  assert.equal(code?.kind,'ean_13');
  assert.equal(code?.gtin14,'09400581053272');
  assert.deepEqual(code?.providerCandidates,['9400581053272','09400581053272']);
+});
+
+test('Build 97 failed UPC is a valid UPC-A and can only resolve by exact GTIN',()=>{
+ const code=normalizeBarcode('014100071662');
+ assert.equal(code?.kind,'upc_a'); assert.equal(code?.gtin14,'00014100071662');
+ assert.equal(hasValidGs1CheckDigit('014100071662'),true);
+ assert.equal(barcodeExactlyMatches(code,'0014100071662'),true);
+ assert.equal(barcodeExactlyMatches(code,'014100071663'),false);
+ assert.equal(validateBarcodeLookupResponse('014100071662',{status:'not_found'}).status,'not_found');
+});
+
+test('common retail UPC inputs preserve exact canonical identity without inventing catalog coverage',()=>{
+ for(const input of ['014100071662','077975094877','016300169255','854401004309']) {
+  const code=normalizeBarcode(input);
+  assert.ok(code,input);
+  assert.equal(hasValidGs1CheckDigit(input),true,input);
+  assert.equal(barcodeExactlyMatches(code,code?.providerCandidates.find(value=>value.length===13)),true,input);
+  const other=input==='014100071662'?'014100071663':'014100071662';
+  assert.equal(barcodeExactlyMatches(code,other),false,input);
+ }
 });
 
 test('owner barcode resolves to the exact OFF EAN with leading zero; missing label facts stay missing',()=>{
@@ -120,6 +141,28 @@ test('USDA branded nutrition is serving-scoped unless gram serving permits conve
   assert.equal(normalizeFdcFood({...raw,gtinUpc:'0000000000000'},normalizeBarcode('077975094877')),null);
 });
 
+test('eligible USDA Foundation whole foods can score without package ingredients when all verified nutrients exist',()=>{
+ const food=normalizeFdcFood({fdcId:800,dataType:'Foundation',description:'Bananas, raw',foodNutrients:[
+  {nutrientNumber:'1008',value:89},{nutrientNumber:'1003',value:1.09},{nutrientNumber:'1005',value:22.84},
+  {nutrientNumber:'2000',value:12.23},{nutrientNumber:'1079',value:2.6},{nutrientNumber:'1004',value:.33},
+  {nutrientNumber:'1258',value:.112},{nutrientNumber:'1093',value:1},
+ ]});
+ assert.equal(food?.ingredients,null);
+ assert.equal(food?.score.status,'scored');
+ assert.equal(food?.scoreEvidence,'USDA Foundation basic food record');
+ assert.ok(food?.score.status==='scored'&&food.score.positive.some(value=>/USDA Foundation Foods/.test(value)));
+ const branded=normalizeFdcFood({fdcId:801,dataType:'Branded',description:'Bananas, raw',foodNutrients:[
+  {nutrientNumber:'1008',value:89},{nutrientNumber:'1003',value:1.09},{nutrientNumber:'1005',value:22.84},
+  {nutrientNumber:'2000',value:12.23},{nutrientNumber:'1079',value:2.6},{nutrientNumber:'1004',value:.33},
+  {nutrientNumber:'1258',value:.112},{nutrientNumber:'1093',value:1},
+ ]});
+ assert.equal(branded?.score.status,'insufficient-data');
+ const incomplete=normalizeFdcFood({fdcId:802,dataType:'Foundation',description:'Bananas, raw',foodNutrients:[{nutrientNumber:'1008',value:89}]});
+ assert.equal(incomplete?.score.status,'insufficient-data');
+ const composite=normalizeFdcFood({fdcId:803,dataType:'Foundation',description:'Bananas, raw, with yogurt',foodNutrients:food?.per100g?[]:[]});
+ assert.notEqual(composite?.score.status,'scored');
+});
+
 test('branded USDA nutrition distinguishes absent values from present but unmapped fields',()=>{
   const base={fdcId:804,dataType:'Branded',description:'Packaged cookies',gtinUpc:'0016300169255',servingSize:2,servingSizeUnit:'cookies'};
   const missing=normalizeFdcFood({...base,foodNutrients:[]});
@@ -155,6 +198,28 @@ test('exact product selection prefers a complete scoreable result, otherwise mor
   assert.equal(preferFoodProduct([]),null);
 });
 
+test('FoodScore presentation accepts only internally consistent verified score/band data',()=>{
+ assert.deepEqual(foodScoreBadgeFromResult({status:'scored',score:85,band:'Excellent'}),{score:85,band:'Excellent'});
+ assert.equal(foodScoreBadgeFromResult({status:'scored',score:85,band:'Good'}),null);
+ assert.equal(foodScoreBadgeFromResult({status:'insufficient-data',score:85,band:'Excellent'}),null);
+ assert.deepEqual(foodScoreBadgeFromDiaryEntry({score:62,scoreBand:'Good'}),{score:62,band:'Good'});
+ assert.equal(foodScoreBadgeFromDiaryEntry({score:0,scoreBand:'Poor'}),null);
+ assert.equal(foodScoreBadgeFromDiaryEntry({score:62,scoreBand:'Poor'}),null);
+});
+
+test('mobile restores eligible scores from verified legacy provider payload fields',()=>{
+ const foundation=normalizeFdcFood({fdcId:909,dataType:'Foundation',description:'Bananas, raw',foodNutrients:[
+  {nutrientNumber:'1008',value:89},{nutrientNumber:'1003',value:1.09},{nutrientNumber:'1005',value:22.84},{nutrientNumber:'2000',value:12.23},
+  {nutrientNumber:'1079',value:2.6},{nutrientNumber:'1004',value:.33},{nutrientNumber:'1258',value:.112},{nutrientNumber:'1093',value:1},
+ ]});
+ const legacyFoundation={...foundation,score:{status:'insufficient-data',missing:['legacy server scoring']},scoreEvidence:null};
+ assert.equal(withVerifiedFoodScore(legacyFoundation).score.status,'scored');
+ const off=normalizeOffFoodProduct(rawProduct());
+ const legacyOff={...off,score:{status:'insufficient-data',missing:['legacy server scoring']},scoreEvidence:null};
+ assert.equal(withVerifiedFoodScore(legacyOff).score.status,'scored');
+ assert.equal(withVerifiedFoodScore({...legacyFoundation,name:'Baked chicken entree'}).score.status,'insufficient-data');
+});
+
 test('scanned saves are idempotent and isolated by member-specific key',async()=>{
   const map=new Map();const storage={getItem:async key=>map.get(key)??null,setItem:async(key,value)=>map.set(key,value)};
   const product=normalizeOffFoodProduct(rawProduct(),normalizeBarcode('077975094877'));
@@ -167,24 +232,28 @@ test('scanned saves are idempotent and isolated by member-specific key',async()=
   assert.equal(entry.calories,109); assert.equal(entry.nutritionStatus,'incomplete');
 });
 
-test('mobile barcode response requires an exact enabled-provider GTIN match; OFF remains opt-in',()=>{
+test('mobile barcode response accepts the configured multi-source set but requires exact GTIN matches',()=>{
  const requested=normalizeBarcode('077975094877');
  const exact=normalizeFdcFood({fdcId:77,dataType:'Branded',description:'Pretzels',gtinUpc:'0077975094877',servingSize:28,servingSizeUnit:'g',foodNutrients:[{nutrientNumber:'1008',value:109}]},requested);
  assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:exact}).status,'found');
  const off=normalizeOffFoodProduct(rawProduct(),requested);
- assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:off}).status,'not_found');
- assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:off},undefined,['USDA FoodData Central','Open Food Facts']).status,'found');
+ assert.deepEqual(DEFAULT_FOOD_BARCODE_PROVIDERS,['USDA FoodData Central','Open Food Facts']);
+ assert.equal(validateBarcodeLookupResponse('077975094877',{status:'found',product:off}).status,'found');
  const wrongOff=normalizeOffFoodProduct(rawProduct({code:'0000000000000'}),requested);
  assert.equal(wrongOff,null);
  assert.equal(barcodeExactlyMatches(requested,'0077975094877'),true);
  assert.equal(barcodeExactlyMatches(requested,'0077975094878'),false);
 });
 
-test('food search hides inactive-provider warnings and labels verified per-100 g calories',()=>{
+test('food search reports only explicit source failures and labels verified per-100 g calories',()=>{
  const usda=normalizeFdcFood({fdcId:88,dataType:'Foundation',description:'Bananas, raw',foodNutrients:[{nutrientNumber:'1008',value:89}]});
  const off=normalizeOffFoodProduct(rawProduct());
- assert.deepEqual(filterMobileFoodProducts([off,usda]),[usda]);
- assert.equal(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'not_found'}),null);
+ assert.deepEqual(filterMobileFoodProducts([off,usda]),[off,usda]);
+ assert.deepEqual(foodDataSources([off,usda]),['Open Food Facts','USDA FoodData Central']);
+ assert.deepEqual(foodDataSources([usda,usda]),['USDA FoodData Central']);
+ assert.equal(foodProviderSearchWarning({openFoodFacts:'not_found',usdaFoodDataCentral:'ok'}),null);
+ assert.equal(foodProviderSearchWarning({openFoodFacts:'not_found',usdaFoodDataCentral:'not_found'}),null);
+ assert.match(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'not_found'})||'',/Open Food Facts is not configured/);
  assert.match(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'network_error'})||'',/USDA FoodData Central could not be reached/);
  assert.equal(foodCaloriesBasisLabel(null,89,value=>String(Math.round(value))),'89 kcal / 100 g');
  assert.equal(foodCaloriesBasisLabel(null,89,value=>String(Math.round(value)),'oz'),'89 kcal / 3.5 oz (100 g)');
@@ -236,7 +305,6 @@ test('USDA household serving supports one or multiple cookies, grams, and persis
  assert.equal(three.nutrients.caloriesKcal,225);assert.equal(three.grams,45);
  const grams=choices.find(choice=>choice.id==='grams');
  assert.equal(calculateFoodPortion(grams,30).nutrients.caloriesKcal,150);
- const ounces=choices.find(choice=>choice.id==='ounces');
  assert.equal(defaultFoodPortionChoice(foodPortionChoices(normalizeFdcFood({fdcId:903,dataType:'Foundation',description:'Test calories',foodNutrients:[{nutrientNumber:'1008',value:100}]})),'oz').id,'ounces');
  const entry=makeScannedFoodEntryForPortion(product,'cookie-1','2026-12-01','Snack',one);
  const map=new Map();const storage={getItem:async key=>map.get(key)??null,setItem:async(key,value)=>map.set(key,value)};
@@ -279,5 +347,7 @@ test('food provider handler authenticates members, rate-limits fail-closed, and 
   assert.match(handler,/world\.openfoodfacts\.net/);
   assert.match(handler,/UPSTASH_REDIS_REST_TOKEN/);
   assert.match(handler,/limit === 'unavailable'.*not_configured/);
+  assert.match(handler,/providerStatus:\s*sources/);
+  assert.match(handler,/partial:\s*\[off, fdc\]\.some\(result => !\['ok','not_found'\]\.includes\(result\.kind\)\)/);
   assert.doesNotMatch(handler,/SUPABASE_SERVICE_ROLE_KEY|service_role/i);
 });
