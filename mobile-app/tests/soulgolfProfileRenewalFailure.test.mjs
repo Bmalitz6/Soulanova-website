@@ -52,6 +52,20 @@ test('signed enrollment profile failures expose only an allowlisted validation c
  });
 });
 
+test('outer enrollment-response predicate categories survive native error extraction',()=>{
+ const {profileRenewalFailureDetails}=programVisualSource().load('soulgolf/profileRenewalFailure.ts');
+ assert.deepEqual(profileRenewalFailureDetails({userInfo:{soulGolfOperation:'enrollment_response_validation',
+  soulGolfErrorDomain:'SoulGolfDeviceEnrollmentV3.ResponseValidation',soulGolfErrorCode:109,soulGolfHTTPStatus:200,
+  soulGolfValidationCategory:'response_ca_binding_mismatch'}}),{
+  operation:'enrollment_response_validation',errorDomain:'SoulGolfDeviceEnrollmentV3.ResponseValidation',
+  errorCode:109,httpStatus:200,validationCategory:'response_ca_binding_mismatch',
+ });
+ assert.deepEqual(profileRenewalFailureDetails({userInfo:{soulGolfOperation:'enrollment_response_validation',
+  soulGolfErrorDomain:'SoulGolfDeviceEnrollmentV3.ResponseValidation',soulGolfValidationCategory:'response-secret-value'}}),{
+  operation:'enrollment_response_validation',errorDomain:'SoulGolfDeviceEnrollmentV3.ResponseValidation',
+ });
+});
+
 test('Build 96 native profile validator names each strict signed-profile predicate without exposing values',()=>{
  const native=read('native/SoulGolfDeviceEnrollmentV3.swift');
  const validator=native.slice(native.indexOf('private func successResponse'),native.indexOf('private struct DERReader'));

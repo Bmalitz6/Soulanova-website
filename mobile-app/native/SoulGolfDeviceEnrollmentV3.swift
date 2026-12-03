@@ -51,7 +51,7 @@ enum SoulGolfEnrollmentNativeError {
         if let status, (100...599).contains(status) { info["soulGolfHTTPStatus"]=status }
         if let serverCode, SoulGolfDeviceEnrollmentV3.safeServerCodes.contains(serverCode) { info["soulGolfServerCode"]=serverCode }
         if let failure=error as? SoulGolfDeviceEnrollmentV3.SecurityFailure,
-           SoulGolfDeviceEnrollmentV3.safeProfileValidationCategories.contains(failure.category) {
+           SoulGolfDeviceEnrollmentV3.safeValidationCategories.contains(failure.category) {
             info["soulGolfValidationCategory"]=failure.category
         }
         return NSError(domain:domain,code:code,userInfo:info)
@@ -73,7 +73,18 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
         "SIGNED_CHALLENGE_PAYLOAD_INVALID", "ENTITLEMENT_REQUIRED", "MEMBER_SESSION_INVALID",
         "ENROLLMENT_ALREADY_EXISTS", "ENROLLMENT_CONFLICT", "DEVICE_ENROLLMENT_UNAVAILABLE"
     ]
-    fileprivate static let safeProfileValidationCategories: Set<String> = [
+    fileprivate static let safeValidationCategories: Set<String> = [
+        "response_payload_not_json_object","response_top_level_keys_invalid","response_schema_version_invalid",
+        "response_provider_requests_invalid","response_paid_requests_authorized_invalid",
+        "response_installation_binding_mismatch","response_public_key_binding_mismatch",
+        "response_ca_der_encoding_invalid","response_ca_binding_mismatch",
+        "response_client_certificate_encoding_invalid","response_signed_profile_envelope_invalid",
+        "response_signed_profile_keys_invalid","response_signed_profile_algorithm_invalid",
+        "response_signed_profile_payload_encoding_invalid","response_signed_profile_signature_encoding_invalid",
+        "response_client_certificate_hash_mismatch","response_profile_payload_hash_mismatch",
+        "response_certificate_expiry_type_invalid","response_enrollment_expiry_type_invalid",
+        "response_certificate_expired","response_enrollment_expired","response_certificate_outlives_enrollment",
+        "response_enrollment_id_invalid","response_server_leaf_binding_unavailable","response_server_leaf_binding_invalid",
         "profile_payload_not_json","profile_key_set_invalid","profile_schema_invalid","profile_revision_invalid",
         "profile_enrollment_id_mismatch","profile_project_mismatch","profile_member_binding_mismatch",
         "profile_installation_binding_mismatch","profile_public_key_binding_mismatch","profile_certificate_hash_mismatch",
@@ -426,26 +437,23 @@ final class SoulGolfDeviceEnrollmentV3: NSObject, URLSessionDataDelegate, @unche
     }
 
     private func successResponse(_ data: Data) throws -> [String: Any] {
-        currentOperation="enrollment_signed_profile_validation"
-        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              Set(object.keys) == Set(["schemaVersion","signedProfile","clientCertificateDERBase64","caCertificateDERBase64",
-                "enrollmentId","installationScope","publicKeyX963SHA256","clientCertificateSHA256","profileSHA256",
-                "enrollmentExpiresAt","certificateExpiresAt","providerRequests","paidRequestsAuthorized"]),
-              object["schemaVersion"] as? String == "soulgolf.device-enrollment-v3.response.v1",
-              integer(object["providerRequests"]) == 0, integer(object["paidRequestsAuthorized"]) == 0,
-              object["installationScope"] as? String == enrollmentScope,
-              object["publicKeyX963SHA256"] as? String == pointDigest,
-              let caBytes = canonicalBase64(object["caCertificateDERBase64"], limit:16384), caBytes == caDER,
-              let certBytes = canonicalBase64(object["clientCertificateDERBase64"], limit:16384),
-              let profileEnvelope = self.envelope(object["signedProfile"]),
-              object["clientCertificateSHA256"] as? String == sha(certBytes),
-              object["profileSHA256"] as? String == sha(profileEnvelope.1),
-              let certExpiry = integer(object["certificateExpiresAt"]),let enrollmentExpiry = integer(object["enrollmentExpiresAt"]),
-              enrollmentExpiry > Int64(Date().timeIntervalSince1970 * 1000),
-              certExpiry > Int64(Date().timeIntervalSince1970 * 1000), certExpiry <= enrollmentExpiry,
-              let enrollmentId = object["enrollmentId"] as? String,
-              enrollmentId.range(of:"^[A-Za-z0-9_:.-]{1,150}$",options:.regularExpression) != nil,
-              let peerLeafSHA256, peerLeafSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil else { throw Failure.response }
+        currentOperation="enrollment_response_validation"
+        let context = SoulGolfEnrollmentResponseEnvelope.Context(installationScope: enrollmentScope,
+            publicKeyX963SHA256: pointDigest, trustedCADER: caDER, peerLeafSHA256: peerLeafSHA256,
+            nowMilliseconds: Int64(Date().timeIntervalSince1970 * 1000))
+        let response: SoulGolfEnrollmentResponseEnvelope.Validated
+        do {
+            response = try SoulGolfEnrollmentResponseEnvelope.validate(data, context: context)
+        } catch let failure as SoulGolfEnrollmentResponseEnvelope.Failure {
+            throw SecurityFailure(operation: currentOperation, domain: "SoulGolfDeviceEnrollmentV3.ResponseValidation",
+                                  code: failure.code, category: failure.category)
+        }
+        let object = response.object
+        let certBytes = response.certificateDER
+        let profileEnvelope = (response.profileEnvelope, response.profilePayload, response.profileSignature)
+        let certExpiry = response.certificateExpiresAt
+        let enrollmentExpiry = response.enrollmentExpiresAt
+        let enrollmentId = response.enrollmentId
         let ca = try caCertificate()
         func rejectProfile(_ category:String,_ code:Int) -> SecurityFailure {
             SecurityFailure(operation:"enrollment_signed_profile_validation",domain:"SoulGolfDeviceEnrollmentV3.ProfileValidation",code:code,category:category)

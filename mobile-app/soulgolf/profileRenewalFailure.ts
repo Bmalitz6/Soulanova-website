@@ -8,6 +8,17 @@ export type ProfileRenewalFailureDetails = Readonly<{
 }>;
 
 const validationCategories = new Set([
+  'response_payload_not_json_object','response_top_level_keys_invalid','response_schema_version_invalid',
+  'response_provider_requests_invalid','response_paid_requests_authorized_invalid',
+  'response_installation_binding_mismatch','response_public_key_binding_mismatch',
+  'response_ca_der_encoding_invalid','response_ca_binding_mismatch',
+  'response_client_certificate_encoding_invalid','response_signed_profile_envelope_invalid',
+  'response_signed_profile_keys_invalid','response_signed_profile_algorithm_invalid',
+  'response_signed_profile_payload_encoding_invalid','response_signed_profile_signature_encoding_invalid',
+  'response_client_certificate_hash_mismatch','response_profile_payload_hash_mismatch',
+  'response_certificate_expiry_type_invalid','response_enrollment_expiry_type_invalid',
+  'response_certificate_expired','response_enrollment_expired','response_certificate_outlives_enrollment',
+  'response_enrollment_id_invalid','response_server_leaf_binding_unavailable','response_server_leaf_binding_invalid',
   'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',
   'profile_enrollment_id_mismatch','profile_project_mismatch','profile_member_binding_mismatch',
   'profile_installation_binding_mismatch','profile_public_key_binding_mismatch','profile_certificate_hash_mismatch',
