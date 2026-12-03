@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canonicalSourcePinSetSHA256, evaluatePreinstallIntegration, CACHE_ACCESS_FUNCTION,
   CACHE_REGISTRATION_SHA256, CACHE_REPLACEMENT_SHA256, DEVELOPMENT_ORIGIN, DEVELOPMENT_PROJECT,
-  READINESS_SCHEMA } from './preinstall-integration-gate.mjs';
+  READINESS_SCHEMA, verifiedCandidateManifest } from './preinstall-integration-gate.mjs';
 
 const sha = x => x.repeat(64);
 const candidate = () => ({
@@ -42,6 +42,19 @@ const readiness = (c, now = 2_000_000) => {
 test('matching signed-candidate identity and ready Development runtime yields GO without route activation', () => {
   const c = candidate();
   assert.deepEqual(evaluatePreinstallIntegration({ candidate: c, readiness: readiness(c), now: 2_000_000 }), { go: true, blockers: [] });
+});
+
+test('candidate handoff JSON is deterministic and carries identity fields without copied hashes', () => {
+  const c = candidate();
+  const bytes = verifiedCandidateManifest(c);
+  const parsed = JSON.parse(bytes.toString('utf8'));
+  assert.equal(parsed.sourceTreeID, c.sourceTreeID);
+  assert.equal(parsed.archiveSHA256, c.archiveSHA256);
+  assert.equal(parsed.app.build, c.iphoneBuildNumber);
+  assert.equal(parsed.watch.build, c.watchBuildNumber);
+  assert.equal(parsed.nativeIntegrationCommit, c.nativeIntegrationCommit);
+  assert.equal('manifestSHA256' in parsed, false);
+  assert.deepEqual(verifiedCandidateManifest(c), bytes);
 });
 
 test('stale descriptor identity and changed source pins fail closed', () => {

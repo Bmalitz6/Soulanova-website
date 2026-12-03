@@ -4,10 +4,14 @@
 
 Every signed Development iPhone/Watch candidate must pass an automated check against the currently deployed Development service **before installation**. Archive success, unit tests, and source review are necessary inputs but do not prove that the installed client matches the hosted descriptor or that cache access and Watch delivery are configured.
 
-The gate consumes a candidate identity derived from the signed archive/review and a fresh JSON receipt produced by Session 5's read-only command:
+The mobile release step creates a deterministic candidate package from the signed archive/review, then Session 5 evaluates that same package on the Development host. This removes hand-copied build, source, policy, or pin hashes.
+
+The current producer entry point is `developer/session5/preinstall-readiness.mjs` (commit `9d531d72d6f6b274cbe59709eddc77c717936149`):
 
 ```sh
-node developer/session5/serve-complete-course.mjs --preinstall-readiness --json --candidate-manifest <candidate-manifest.json>
+SOULGOLF_GATEWAY_CONFIG=/var/lib/soulgolf-dev/synthetic.json \
+node developer/session5/preinstall-readiness.mjs --preinstall-readiness --json \
+  --candidate-manifest <generated-candidate-manifest.json>
 ```
 
 The producer must be read-only. It must run the existing signed-profile, signed-descriptor, source-pin, cache-access, and Watch V3 preflight validators directly; it must not call `prepareOwnerCompleteCourseHandlers` because that routine creates ledger directories. It must report route readiness separately from route activation. It must cause zero provider requests, zero credit use, no descriptor mutation, and no route activation. Output is exactly one machine-readable JSON receipt on stdout; operational detail goes to stderr and secrets, member PII, course rows, certificates, tokens, file-system private paths, and geometry are omitted.
@@ -30,7 +34,18 @@ The source-pin map is safe to disclose because it contains source filenames and 
 
 ## Client-side command and fail-closed behavior
 
-After the signed candidate metadata and Session 5 readiness receipt are generated, run:
+First generate the exact candidate package from the signed archive and review (the helper verifies review signature, feature-manifest binding, codesign, both bundles/builds, and matching native target identity):
+
+```sh
+npm run preinstall:development:candidate -- \
+  --archive <candidate.xcarchive> \
+  --feature-manifest <feature-manifest.json> \
+  --review-payload <review-payload.json> \
+  --review-signature <review-signature.json> \
+  --out <generated-candidate-manifest.json>
+```
+
+Session 5 runs its read-only producer against that generated file and returns the JSON receipt. Then run the local gate:
 
 ```sh
 node tools/preinstall-integration-gate.mjs \
@@ -38,6 +53,7 @@ node tools/preinstall-integration-gate.mjs \
   --feature-manifest <manifest.json> \
   --review-payload <payload.json> \
   --review-signature <signature.json> \
+  --candidate-manifest <generated-candidate-manifest.json> \
   --readiness <session5-preinstall-readiness.json>
 ```
 

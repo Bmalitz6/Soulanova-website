@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -25,6 +25,22 @@ export function canonicalSourcePinSetSHA256(pins) {
   }
   const bytes = Buffer.from(JSON.stringify(Object.fromEntries(keys.map(key => [key, pins[key]]))), 'utf8');
   return createHash('sha256').update(bytes).digest('hex');
+}
+
+export function verifiedCandidateManifest(candidate) {
+  const manifest = {
+    buildNumber:candidate.buildNumber,
+    sourceCommit:candidate.sourceCommit,
+    sourceTreeID:candidate.sourceTreeID,
+    archiveSHA256:candidate.archiveSHA256,
+    app:{ bundleId:candidate.iphoneBundleId, build:candidate.iphoneBuildNumber },
+    watch:{ bundleId:candidate.watchBundleId, build:candidate.watchBuildNumber },
+    nativeIntegrationCommit:candidate.nativeIntegrationCommit,
+    associationSourceSHA256:candidate.associationSourceSHA256,
+    membershipRule:candidate.membershipRule,
+    nativeReviewSHA256:candidate.nativeReviewSHA256,
+  };
+  return Buffer.from(JSON.stringify(manifest), 'utf8');
 }
 
 /**
@@ -178,7 +194,10 @@ export async function verifySignedCandidateArtifacts({ archivePath, featureManif
   const archive = verified.archive;
   if (sha256(manifestBytes) !== archive.featureManifestSHA256 || manifest.sourceCommit !== verified.sourceTree.sourceCommit ||
       manifest.buildNumber !== archive.appBuild || manifest.javascriptBundle?.sha256 !== archive.hermesSHA256 ||
-      manifest.nativeIntegrationCommit !== verified.sourceTree.sourceCommit) throw new Error('CANDIDATE_MANIFEST_REVIEW_BINDING_MISMATCH');
+      manifest.nativeIntegrationCommit !== verified.sourceTree.sourceCommit ||
+      manifest.app?.bundleId !== archive.appBundleId || Number(manifest.app?.build) !== archive.appBuild ||
+      manifest.watch?.bundleId !== archive.watchBundleId || Number(manifest.watch?.build) !== archive.watchBuild ||
+      manifest.reviewedNativeMetadata?.nativeIntegrationCommit !== manifest.nativeIntegrationCommit) throw new Error('CANDIDATE_MANIFEST_REVIEW_BINDING_MISMATCH');
   const appPath = join(archivePath, 'Products/Applications/mobileapp.app');
   const watchPath = join(appPath, 'Watch/SoulwalkWatch Watch App.app');
   verifyCodeSignature(appPath, archive.teamIdentifier);
@@ -195,12 +214,11 @@ export async function verifySignedCandidateArtifacts({ archivePath, featureManif
   const watchReceiverIntegrationCommit = watch.SoulGolfNativeReceiverIntegrationCommit;
   if (!HEX_64.test(associationSourceSHA256 ?? '') || typeof membershipRule !== 'string' ||
       manifest.nativeIntegrationCommit !== watchReceiverIntegrationCommit) throw new Error('CANDIDATE_NATIVE_METADATA_MISMATCH');
-  return Object.freeze({
+  const candidate = {
     buildNumber: archive.appBuild,
     sourceCommit: verified.sourceTree.sourceCommit,
     sourceTreeID: verified.sourceTree.gitTree,
     archiveSHA256: archive.archiveTreeSHA256,
-    manifestSHA256: archive.featureManifestSHA256,
     iphoneBundleId: archive.appBundleId,
     iphoneBuildNumber: archive.appBuild,
     watchBundleId: archive.watchBundleId,
@@ -209,17 +227,35 @@ export async function verifySignedCandidateArtifacts({ archivePath, featureManif
     associationSourceSHA256,
     membershipRule,
     nativeReviewSHA256: sha256(Buffer.from(JSON.stringify(manifest.reviewedNativeMetadata))),
-  });
+  };
+  candidate.manifestSHA256 = sha256(verifiedCandidateManifest(candidate));
+  return Object.freeze(candidate);
+}
+
+export async function writeVerifiedCandidateManifest({ archivePath, featureManifestPath, reviewPayloadPath, reviewSignaturePath, outputPath } = {}) {
+  const candidate = await verifySignedCandidateArtifacts({ archivePath, featureManifestPath, reviewPayloadPath, reviewSignaturePath });
+  const bytes = verifiedCandidateManifest(candidate);
+  await writeFile(outputPath, bytes, { flag:'wx', mode:0o600 });
+  return Object.freeze({ path:outputPath, manifestSHA256:candidate.manifestSHA256,
+    buildNumber:candidate.buildNumber, sourceCommit:candidate.sourceCommit });
 }
 
 async function main(argv) {
   const args = argv.slice(2);
-  if (args.length !== 10 || args[0] !== '--archive' || args[2] !== '--feature-manifest' || args[4] !== '--review-payload' ||
-      args[6] !== '--review-signature' || args[8] !== '--readiness') {
-    throw new Error('Usage: node tools/preinstall-integration-gate.mjs --archive <candidate.xcarchive> --feature-manifest <manifest.json> --review-payload <payload.json> --review-signature <signature.json> --readiness <session5-readiness.json>');
+  if (args.length === 11 && args[0] === '--export-candidate' && args[1] === '--archive' && args[3] === '--feature-manifest' &&
+      args[5] === '--review-payload' && args[7] === '--review-signature' && args[9] === '--out') {
+    const result = await writeVerifiedCandidateManifest({ archivePath:args[2], featureManifestPath:args[4], reviewPayloadPath:args[6], reviewSignaturePath:args[8], outputPath:args[10] });
+    process.stdout.write(`${JSON.stringify(result)}\n`);
+    return;
+  }
+  if (args.length !== 12 || args[0] !== '--archive' || args[2] !== '--feature-manifest' || args[4] !== '--review-payload' ||
+      args[6] !== '--review-signature' || args[8] !== '--candidate-manifest' || args[10] !== '--readiness') {
+    throw new Error('Usage: node tools/preinstall-integration-gate.mjs --archive <candidate.xcarchive> --feature-manifest <manifest.json> --review-payload <payload.json> --review-signature <signature.json> --candidate-manifest <verified-candidate.json> --readiness <session5-readiness.json>');
   }
   const candidate = await verifySignedCandidateArtifacts({ archivePath:args[1], featureManifestPath:args[3], reviewPayloadPath:args[5], reviewSignaturePath:args[7] });
-  const readiness = JSON.parse(await readFile(args[9], 'utf8'));
+  const candidatePackage = await readFile(args[9]);
+  if (!candidatePackage.equals(verifiedCandidateManifest(candidate))) throw new Error('VERIFIED_CANDIDATE_PACKAGE_MISMATCH');
+  const readiness = JSON.parse(await readFile(args[11], 'utf8'));
   const result = evaluatePreinstallIntegration({ candidate, readiness });
   process.stdout.write(`${JSON.stringify({ status: result.go ? 'GO' : 'NO-GO', candidate: { buildNumber:candidate.buildNumber, sourceCommit:candidate.sourceCommit }, blockers: result.blockers }, null, 2)}\n`);
   if (!result.go) process.exitCode = 2;

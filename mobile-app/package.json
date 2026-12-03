@@ -41,6 +41,7 @@
   },
   "scripts": {
     "preinstall:development": "node tools/preinstall-integration-gate.mjs",
+    "preinstall:development:candidate": "node tools/preinstall-integration-gate.mjs --export-candidate",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
