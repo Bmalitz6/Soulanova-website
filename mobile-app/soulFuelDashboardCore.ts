@@ -1,5 +1,5 @@
 import { calculateDiaryTotals, type MemberNutritionGoals } from './foodDiaryUiCore.ts';
-import { foodNutritionCategoryMatches, foodNutritionValuesMatch, scaleUsdaNutrition } from './soulFuelMealRecognitionCore.ts';
+import { foodNutritionCategoryMatches, scaleUsdaNutrition } from './soulFuelMealRecognitionCore.ts';
 import { diaryPortionWeightGrams } from './mealPortionUnits.ts';
 
 export const SOULFUEL_WATER_ML_PER_FL_OZ = 29.5735295625;
@@ -62,8 +62,7 @@ export function resolveDiaryNutritionFromUsda<T extends SoulFuelDashboardEntry>(
   const validType = ['Foundation', 'SR Legacy', 'Survey (FNDDS)'].includes(String(entry.nutritionDataType));
   const validBasis = Boolean(basis && ['caloriesKcal', 'proteinG', 'carbohydratesG', 'fatG', 'fiberG'].every(key => basis[key] === null || (typeof basis[key] === 'number' && Number.isFinite(basis[key]) && basis[key]! >= 0)) && Object.values(basis).some(value => typeof value === 'number'));
   const categoryMatch = typeof recordName === 'string' && foodNutritionCategoryMatches(entry.name, recordName);
-  const valuesMatch = validBasis && foodNutritionValuesMatch(entry.name, { proteinG: typeof basis?.proteinG === 'number' ? basis.proteinG : null, carbohydratesG: typeof basis?.carbohydratesG === 'number' ? basis.carbohydratesG : null });
-  if (!validType || !validBasis || !categoryMatch || !valuesMatch || grams === null) {
+  if (!validType || !validBasis || !categoryMatch || grams === null) {
     return { ...entry, calories: null, protein: null, carbs: null, fat: null, fiber: null, nutritionStatus: 'incomplete' };
   }
   const nutrition = {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches, foodNutritionValuesMatch } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 import {defaultMealPortionUnit,diaryPortionWeightGrams,displayDiaryPortion,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE,parsePortionDescription} from '../mealPortionUnits.ts';
@@ -150,18 +150,17 @@ test('Build 96 steak and squash mappings preserve the exact USDA basis and rejec
   assert.equal(foodNutritionCategoryMatches('Yellow squash','Squash, summer, yellow, cooked, boiled, drained'),true);
 });
 
-test('plain steak rejects steak-shaped records with dish-like or implausible nutrient profiles',()=>{
+test('steak rejects explicit sauce and composite USDA record categories without inventing numeric thresholds',()=>{
   assert.equal(foodNutritionCategoryMatches('Sliced steak','Beef, steak, cooked'),true);
   assert.equal(foodNutritionCategoryMatches('Sliced steak','Beef steak pie, cooked'),false);
-  assert.equal(foodNutritionValuesMatch('Sliced steak',{proteinG:25,carbohydratesG:0}),true);
-  assert.equal(foodNutritionValuesMatch('Sliced steak',{proteinG:3.2,carbohydratesG:31}),false);
-  const bad=result(estimated([row({name:'Sliced steak',estimatedGrams:249,protein:8,carbs:77,nutrition:{...matchedNutrition,recordName:'Beef, steak, cooked',estimatedPortionGrams:249,nutrientsPer100g:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}}})])).foods[0];
-  assert.equal(bad.nutrition.status,'unavailable');
-  assert.equal(bad.protein,null); assert.equal(bad.carbs,null); assert.equal(bad.calories,null);
-  assert.match(bad.uncertainty,/record does not match/i);
+  assert.equal(foodNutritionCategoryMatches('Sliced steak','Sauce, tomato-based, steak sauce'),false);
+  const sauce=result(estimated([row({name:'Sliced steak',nutrition:{...matchedNutrition,recordName:'Sauce, tomato-based, steak sauce'}})])).foods[0];
+  assert.equal(sauce.nutrition.status,'unavailable');
+  assert.equal(sauce.protein,null); assert.equal(sauce.carbs,null); assert.equal(sauce.calories,null);
+  assert.match(sauce.uncertainty,/category/i);
   const candidate={provider:'USDA FoodData Central',providerRecordId:'90001',name:'Beef, steak, cooked',fdcDataType:'SR Legacy',per100g:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}};
   const unmatched=result(estimated([row({name:'Sliced steak',nutrition:unavailableNutrition,calories:null,protein:null,carbs:null,fat:null,fiber:null})])).foods[0];
-  assert.equal(applyMemberSelectedUsdaMatch(unmatched,candidate,249),null);
+  assert.ok(applyMemberSelectedUsdaMatch(unmatched,candidate,249));
 });
 
 test('USDA-backed photo totals are recalculated from the attached record and portion, never stale response macros',()=>{

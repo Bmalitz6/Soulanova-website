@@ -123,19 +123,6 @@ export function foodNutritionCategoryMatches(foodLabel: string, recordLabel: str
   return true;
 }
 
-/** Reject extreme nutrient profiles that contradict a plain steak identity. */
-export function foodNutritionValuesMatch(foodLabel: string, values: { proteinG: number | null; carbohydratesG: number | null }): boolean {
-  const food = foodCategoryText(foodLabel);
-  if (!/\b(steak|beef)\b/.test(food) || compoundFoodPhrase.test(food)) return true;
-  // USDA per-100-g values for a plain meat cut should not resemble a starch-heavy dish.
-  // Fail closed on a very low protein / high carbohydrate profile instead of showing
-  // a confident but visibly implausible steak total. The item remains editable and
-  // reviewable; no replacement values are synthesized.
-  if (values.proteinG !== null && values.proteinG < 10) return false;
-  if (values.carbohydratesG !== null && values.carbohydratesG > 20) return false;
-  return true;
-}
-
 function unavailableNutrition(estimatedPortionGrams: number): MealNutritionProvenance {
   return { status: 'unavailable', source: null, foodId: null, recordName: null, dataType: null,
     basis: null, estimatedPortionGrams, nutrientsPer100g: null };
@@ -187,7 +174,7 @@ export function validateMealRecognitionResponse(value: unknown): MealRecognition
     const estimatedGrams = Math.round(row.estimatedGrams);
     let nutrition = validateNutrition(row.nutrition, estimatedGrams);
     if (!nutrition) return null;
-    const categoryMismatch = nutrition.status === 'usda_matched' && (!foodNutritionCategoryMatches(name, nutrition.recordName || '') || !foodNutritionValuesMatch(name, nutrition.nutrientsPer100g || { proteinG: null, carbohydratesG: null }));
+    const categoryMismatch = nutrition.status === 'usda_matched' && !foodNutritionCategoryMatches(name, nutrition.recordName || '');
     if (categoryMismatch) nutrition = unavailableNutrition(estimatedGrams);
     if (!categoryMismatch && nutrition.status === 'unavailable' && estimateKeys.some(key => row[key] !== null)) return null;
     // When USDA is the declared source, derive every reported value from its
@@ -372,7 +359,7 @@ export function memberSelectedUsdaNutrition(candidate: unknown, portionGrams: nu
 
 export function applyMemberSelectedUsdaMatch(estimate: MealEstimate, candidate: unknown, portionGrams: number): MealEstimate | null {
   if (!isObject(candidate) || typeof candidate.name !== 'string' || !foodNutritionCategoryMatches(estimate.name, candidate.name)) return null;
-  if (!isObject(candidate.per100g) || !foodNutritionValuesMatch(estimate.name, candidate.per100g as { proteinG: number | null; carbohydratesG: number | null })) return null;
+  if (!isObject(candidate.per100g)) return null;
   const nutrition = memberSelectedUsdaNutrition(candidate, portionGrams);
   return nutrition ? { ...estimate, nutrition } : null;
 }
@@ -397,7 +384,7 @@ type MatchablePhotoDiaryEntry = {
 export function applyMemberSelectedUsdaMatchToDiaryEntry<T extends MatchablePhotoDiaryEntry>(entry: T, candidate: unknown, portionGrams: number): T | null {
   if (entry.source !== 'AI photo estimate' || entry.nutritionStatus !== 'incomplete' || entry.providerRecordId) return null;
   if (!isObject(candidate) || typeof candidate.name !== 'string' || !foodNutritionCategoryMatches(entry.name, candidate.name)) return null;
-  if (!isObject(candidate.per100g) || !foodNutritionValuesMatch(entry.name, candidate.per100g as { proteinG: number | null; carbohydratesG: number | null })) return null;
+  if (!isObject(candidate.per100g)) return null;
   const nutrition = memberSelectedUsdaNutrition(candidate, portionGrams);
   if (!nutrition) return null;
   const scaled = scaleUsdaNutrition(nutrition, portionGrams);

@@ -40,7 +40,7 @@ test('saved photo nutrition is re-derived from verified USDA provenance without 
   const dashboard=calculateSoulFuelDashboard([stale],'2026-12-03',{calories:2000});
   assert.equal(dashboard.totals.protein,62.3);
   assert.equal(dashboard.totals.carbs,0);
-  const contradictory={...stale,nutritionBasisValues:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}};
+  const contradictory={...stale,nutritionRecordName:'Sauce, tomato-based, steak sauce',nutritionBasisValues:{caloriesKcal:210,proteinG:3.2,carbohydratesG:31,fatG:8,fiberG:null}};
   const guarded=calculateSoulFuelDashboard([contradictory],'2026-12-03');
   assert.equal(guarded.counts.calories,0);
   assert.equal(guarded.counts.protein,0);
