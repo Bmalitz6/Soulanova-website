@@ -177,7 +177,7 @@ test('actual Hermes runtime must include the member meal workflow and cannot ret
       'Analyze meal photo', 'I agree to send this meal photo to OpenAI', 'soulfuel-meal-recognition',
       'The authenticated service controls the daily photo allowance.', 'photo scans remain',
       'No photo scans remain today', 'PHOTO', 'ESTIMATE', 'Ingredients', 'Tap a row to edit', 'Edit ingredient',
-      'No result is selected automatically', 'Save Meal',
+      'No result is selected automatically', 'Save Meal', 'Read Nutrition Facts', 'Save label food', 'nutrition_label',
       'Manual entries, meal corrections and portion edits are unlimited',
     ];
     fs.writeFileSync(bundle, Buffer.from(markers.join('|')));
@@ -389,7 +389,9 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'snapshot_trusted_clock','snapshot_source_evidence','snapshot_hole_identity','snapshot_course_facts',
       'snapshot_selection_requested_identity_invalid','snapshot_selection_tee_card_missing',
       'Owner V3 request diagnostics','Refresh Watch authorization diagnostics','Validate Course Snapshot',
-      'Local encrypted-cache validation only.','not-present-in-cache',
+      'Local encrypted-cache validation only.','not-present-in-cache','course_selection_started',
+      'native_bridge_availability_checked','profile_state_check_started','enrollment_initiation_started',
+      'native_tls_challenge','native_http_dispatch_started','native_http_response','native_transport_failed',
     ].join('\n'));
     const binary=[
       'GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_REJECTED','GOLF_WATCH_V3_SNAPSHOT_CACHE_ACCESS_SUSPENDED',
@@ -402,7 +404,10 @@ test('Owner-field archive postflight requires owner-only native snapshot rejecti
       'selection_tee_card_ambiguous','selection_tee_card_identity_mismatch',
       'selection_tee_card_hole_count_invalid','selection_tee_pair_incomplete',
       'selection_tee_pair_identity_mismatch','selection_tee_pair_card_invalid',
-      'selection_tee_pair_hole_association_invalid',
+      'selection_tee_pair_hole_association_invalid','course_selection_started',
+      'native_bridge_availability_checked','profile_state_check_started','enrollment_initiation_started',
+      'native_tls_challenge','native_tls_verified','native_tls_rejected','native_http_dispatch_started',
+      'native_http_response','native_http_rejected','native_transport_failed',
       'deviceCacheWatchV3ValidateSnapshot:','GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION',
     ];
     const result=verifyNativeSnapshotDiagnosticArtifacts(bundle,binary);

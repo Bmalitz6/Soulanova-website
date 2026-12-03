@@ -415,6 +415,9 @@ export function verifyOwnerFieldMealRecognitionRuntimeBundle(bundlePath) {
     'Tap a row to edit',
     'Edit ingredient',
     'No result is selected automatically',
+    'Read Nutrition Facts',
+    'Save label food',
+    'nutrition_label',
     'Save Meal',
     'Manual entries, meal corrections and portion edits are unlimited',
   ];
@@ -468,6 +471,14 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'Validate Course Snapshot',
     'Local encrypted-cache validation only.',
     'not-present-in-cache',
+    'course_selection_started',
+    'native_bridge_availability_checked',
+    'profile_state_check_started',
+    'enrollment_initiation_started',
+    'native_tls_challenge',
+    'native_http_dispatch_started',
+    'native_http_response',
+    'native_transport_failed',
   ];
   if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
     throw new Error('Archived Hermes bundle is missing the owner-only native snapshot failure diagnostics.');
@@ -496,6 +507,17 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
     'selection_tee_pair_hole_association_invalid',
     'deviceCacheWatchV3ValidateSnapshot:',
     'GOLF_WATCH_V3_SNAPSHOT_DEVELOPMENT_CONFIGURATION',
+    'course_selection_started',
+    'native_bridge_availability_checked',
+    'profile_state_check_started',
+    'enrollment_initiation_started',
+    'native_tls_challenge',
+    'native_tls_verified',
+    'native_tls_rejected',
+    'native_http_dispatch_started',
+    'native_http_response',
+    'native_http_rejected',
+    'native_transport_failed',
   ];
   if (nativeMarkers.some(marker => !nativeExecutableStrings.includes(marker))) {
     throw new Error('Archived iPhone native executable is missing a sanitized snapshot failure category.');
@@ -664,6 +686,14 @@ async function main() {
           soulFuelNutritionLabelOCRAndSteakChoices: '0e7e968c18d34021282f5488a5ef3c315c0a1b45',
           soulFuelSourceIntegrationUpstreamPins: ['ccd0157', '585ff89', '294f202'],
         },
+        build98RegressionCorrection: {
+          lastDocumentedWorkingIPhoneBaseline: { build: 89, sourceCommit: 'f183e05d2c3842e620fe2dac2114f3d2b87378a8' },
+          build97SourceCommit: '39e4246e087760013aa7e49e975d453601a5a9d6',
+          confirmedClientRegression: 'The encrypted-cache gateway attempted staged server replacement/CAS recovery before opening the existing active local cache; failure in that unrelated recovery path prevented previously working cached course access.',
+          correction: 'Open and validate the existing member-scoped signed encrypted cache first. Require replacement recovery only on cache miss/unreadable fallback before signed acquisition; preserve the prior active cache and all licensing, member, signature, expiry, entitlement and one-shot checks.',
+          nativeEnrollmentDiagnostics: 'Bounded 24-hour owner-only ring records course selection, bridge availability, profile state, enrollment initiation, TLS challenge/trust outcome, request dispatch, HTTP result, URLSession domain/code/status and signed-response validation category; no IDs, URLs, headers, tokens, bodies or course facts are stored.',
+          physicalBuild97TransportEvidence: 'Three failed and one successful TLS handshakes were recorded with zero parsed HTTP requests; the successful connection was unattributed. No claim of Build 97 enrollment, acquisition or provider dispatch is made.',
+        },
         courseDiscoveryAndThumbnailIntegration: JSON.parse(fs.readFileSync(path.join(appRoot, 'soulgolf/courseExplorer/SOURCE_MANIFEST.json'), 'utf8')),
         reviewedNativeMetadata: {
           nativeIntegrationCommit: sourceCommit,
@@ -717,6 +747,9 @@ async function main() {
           versionEvidence: 'Session 4 Development deployment and source readback on 2026-12-03 confirm ACTIVE v15, verify_jwt=true and exact OCR source bundle SHA-256',
           localEntrypointMatchesRemote: 'not independently asserted in this archive run',
           allowanceContract: 'server-authoritative scanAllowance { dailyLimit, remaining, resetsAtUtc }',
+          nutritionLabelOCR: { endpoint: 'POST /functions/v1/soulfuel-meal-recognition', scanType: 'nutrition_label', developmentVersion: 15, sourceCommit: '66e32aa7cc4e8815b16427eb226429072e8d2516', consentAndReviewRequired: true, imagesPersisted: false },
+          openFoodFactsLiveLookup: false,
+          productImages: false,
           effectiveDailyLimit: 'six per member per UTC day per Session 1 verified Development policy; mobile renders returned values',
         },
         savedRoundRegistration: {

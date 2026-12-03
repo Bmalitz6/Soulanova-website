@@ -127,9 +127,11 @@ test('Build 98 enrollment gate preserves the native exception instead of reducin
  const gateway=read('soulgolf/completeCourse/nativeGateway.ts');
  const ensure=gateway.slice(gateway.indexOf('const ensureEnrollmentProfile='),gateway.indexOf('const clear='));
  assert.match(ensure,/profileRenewalFailureDetails\(error\)/);
- assert.match(ensure,/recordWatchV3Diagnostic\([\s\S]*?native_transport_failed/);
+ assert.match(ensure,/diagnostic\?\.\([\s\S]*?native_transport_failed/);
  assert.match(ensure,/throw error/);
  assert.doesNotMatch(ensure,/catch\s*\{\s*return false/);
+ assert.match(gateway,/import type \{WatchV3DiagnosticFailure,WatchV3DiagnosticStage,WatchV3DiagnosticRoute\}/);
+ assert.doesNotMatch(gateway,/import \{recordWatchV3Diagnostic\}/,'the logic module stays runnable in native-free integration tests');
  const details=programVisualSource().load('soulgolf/profileRenewalFailure.ts').profileRenewalFailureDetails;
  assert.deepEqual(details({userInfo:{soulGolfOperation:'enrollment_challenge_transport',soulGolfErrorDomain:'NSURLErrorDomain',soulGolfErrorCode:-1004}}),{operation:'enrollment_challenge_transport',errorDomain:'NSURLErrorDomain',errorCode:-1004});
 });

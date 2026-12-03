@@ -47,7 +47,7 @@ test('profile migration failure blocks course acquisition and never reaches rece
  const prior=process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED='true';let prepares=0,receives=0;
  const bridge={deviceCacheMigrateEnrollmentProfile:async()=>{throw Error('fixture route unavailable');},completeCoursePrepare:async()=>{prepares++;return{ready:true};},completeCourseReceive:async()=>{receives++;throw Error('must not be called');},completeCourseClear:async()=>{}};
  const host={memberId:'LOCAL-MEMBER',currentMember:()=> 'LOCAL-MEMBER',ownerAllowed:()=>true,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=>'LOCAL-ONLY'},gateway=createCompleteGateway(bridge,host);
- try{const result=await gateway.readiness({key:'STONY',name:'Stony Ford',course:{id:'3182'}});assert.equal(result.ready,false);assert.equal(prepares,0);assert.equal(receives,0);}finally{gateway.dispose();if(prior===undefined)delete process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;else process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED=prior;}
+ try{await assert.rejects(gateway.readiness({key:'STONY',name:'Stony Ford',course:{id:'3182'}}),/fixture route unavailable/);assert.equal(prepares,0);assert.equal(receives,0);}finally{gateway.dispose();if(prior===undefined)delete process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED;else process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED=prior;}
 });
 
 test('normal authenticated Stony Ford selection enrolls a first-time member before signed policy preparation without a prior profile, cache, or round',async()=>{
