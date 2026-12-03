@@ -207,12 +207,13 @@ export function normalizeOffFoodProduct(raw: NumericRecord, expectedBarcode?: No
     brand: textOrNull(raw.brands),
     servingSize: textOrNull(raw.serving_size),
     ingredients,
-    imageUrl: textOrNull(raw.image_front_url) || textOrNull(raw.image_url),
+    // Product images carry separate CC BY-SA terms; keep the licensed text/nutrient path data-only here.
+    imageUrl: null,
     per100g, perServing,
     provider: 'Open Food Facts', providerRecordId: returnedCode,
     novaGroup, nutriScore: textOrNull(raw.nutriscore_grade)?.toUpperCase() ?? null,
     score, scoreEvidence: score.status === 'scored' ? 'Open Food Facts reported ingredients and NOVA' : null,
-    attribution: 'Open Food Facts · ODbL database; product content is community-contributed and may be incomplete or inaccurate.',
+    attribution: 'Open Food Facts · database under ODbL; product contents under DbCL. Community-reported data may be incomplete or inaccurate.',
     dataQuality: missingNutrition ? 'incomplete' : 'provider-reported',
   };
   return product;

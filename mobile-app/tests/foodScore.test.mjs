@@ -86,12 +86,14 @@ test('common retail UPC inputs preserve exact canonical identity without inventi
 });
 
 test('owner barcode resolves to the exact OFF EAN with leading zero; missing label facts stay missing',()=>{
-  const ownerRecord=rawProduct({nutriments:{}});
+  const ownerRecord=rawProduct({nutriments:{},image_front_url:'https://images.example.test/licensed-product-image.jpg'});
   const product=normalizeOffFoodProduct(ownerRecord,normalizeBarcode('077975094877'));
   assert.ok(product);
   assert.equal(product.barcode,'0077975094877');
   assert.equal(product.name,'Sour Cream & Onion Pretzel Sticks');
   assert.equal(product.perServing.caloriesKcal,null);
+  assert.equal(product.imageUrl,null,'product image licensing remains out of scope for this data-only integration');
+  assert.match(product.attribution,/ODbL.*DbCL/);
   assert.equal(product.score.status,'insufficient-data');
   const noFacts=normalizeOffFoodProduct({code:'0077975094877',product_name:'Product only'},normalizeBarcode('077975094877'));
   assert.equal(noFacts?.per100g.caloriesKcal,null);
