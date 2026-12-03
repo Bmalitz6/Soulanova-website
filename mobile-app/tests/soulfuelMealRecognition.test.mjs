@@ -355,6 +355,22 @@ test('uncertain composite foods can be split by the member without invented nutr
   assert.match(screen,/accessibilityLabel="Add split ingredients to meal review"/);
 });
 
+test('separate potato and butter matches retain independent USDA provenance and live portion totals',()=>{
+  // Synthetic arithmetic fixture only: backend components must each carry their own verified USDA record.
+  const potato=result(estimated([row({name:'Baked potato',estimatedGrams:250,nutrition:{...matchedNutrition,foodId:'10001',recordName:'Baked potato fixture',estimatedPortionGrams:250,nutrientsPer100g:{caloriesKcal:93,proteinG:2.5,carbohydratesG:21,fatG:.1,fiberG:2.2}}})])).foods[0];
+  const butter=result(estimated([row({name:'Butter',estimatedGrams:14,nutrition:{...matchedNutrition,foodId:'10002',recordName:'Butter fixture',estimatedPortionGrams:14,nutrientsPer100g:{caloriesKcal:717,proteinG:.85,carbohydratesG:.06,fatG:81,fiberG:null}}})])).foods[0];
+  const meal=[{id:'potato',estimate:potato,name:potato.name,grams:250},{id:'butter',estimate:butter,name:butter.name,grams:14}];
+  const totals=mealReviewNutritionTotals(meal);
+  assert.equal(totals.calories.value,332.9);
+  assert.equal(totals.protein.value,6.4);
+  const edited=mealReviewNutritionTotals([{...meal[0],grams:300},meal[1]]);
+  assert.equal(edited.calories.value,379.4);
+  const [potatoEntry,butterEntry]=confirmedMealReviewsToDiaryEntries(meal,'11111111-1111-4111-8111-111111111111','2026-12-03','Dinner');
+  assert.equal(potatoEntry.providerRecordId,'10001');
+  assert.equal(butterEntry.providerRecordId,'10002');
+  assert.notEqual(potatoEntry.name,'Baked potato with butter');
+});
+
 test('ingredient edit keeps Done, Save and Cancel reachable above the numeric keyboard',()=>{
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   const modal=screen.slice(screen.indexOf('<Modal visible={mealReviewEditingId'),screen.indexOf('</Modal>',screen.indexOf('<Modal visible={mealReviewEditingId')));
