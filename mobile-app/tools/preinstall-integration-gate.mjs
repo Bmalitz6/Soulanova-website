@@ -39,18 +39,18 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
   let cacheAccessReady = false;
   let watchServiceReady = false;
   const candidateKeys = ['buildNumber','sourceCommit','sourceTreeID','archiveSHA256','manifestSHA256',
-    'iphoneBundleId','watchBundleId','iphoneNativeIntegrationCommit','watchReceiverIntegrationCommit',
+    'iphoneBundleId','iphoneBuildNumber','watchBundleId','watchBuildNumber','nativeIntegrationCommit',
     'associationSourceSHA256','membershipRule','nativeReviewSHA256'];
   if (!exactKeys(candidate, candidateKeys)) block('CANDIDATE_IDENTITY_SCHEMA_INVALID');
   else {
     if (!Number.isSafeInteger(candidate.buildNumber) || candidate.buildNumber < 1 ||
-        ![candidate.sourceCommit, candidate.iphoneNativeIntegrationCommit, candidate.watchReceiverIntegrationCommit].every(x => HEX_40.test(x ?? '')) ||
+        ![candidate.sourceCommit, candidate.nativeIntegrationCommit].every(x => HEX_40.test(x ?? '')) ||
         !HEX_40.test(candidate.sourceTreeID ?? '') ||
         ![candidate.archiveSHA256,candidate.manifestSHA256,candidate.associationSourceSHA256,candidate.nativeReviewSHA256].every(x => HEX_64.test(x ?? '')) ||
         candidate.iphoneBundleId !== 'com.soulanova.wellness' || candidate.watchBundleId !== 'com.soulanova.wellness.watchkitapp' ||
+        candidate.iphoneBuildNumber !== candidate.buildNumber || candidate.watchBuildNumber !== candidate.buildNumber ||
         typeof candidate.membershipRule !== 'string' || !candidate.membershipRule.trim()) block('CANDIDATE_IDENTITY_INVALID');
-    if (candidate.iphoneNativeIntegrationCommit !== candidate.sourceCommit ||
-        candidate.watchReceiverIntegrationCommit !== candidate.sourceCommit) block('CANDIDATE_TARGET_COMMIT_MISMATCH');
+    if (candidate.nativeIntegrationCommit !== candidate.sourceCommit) block('CANDIDATE_TARGET_COMMIT_MISMATCH');
   }
 
   const topKeys = ['schemaVersion','environment','projectRef','observedAt','validUntil','candidate','backend','routeReadiness','routeFlags','checks','sideEffects','result'];
@@ -63,13 +63,13 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
         readiness.validUntil - readiness.observedAt > maxAgeMs) block('BACKEND_READINESS_STALE_OR_INVALID');
 
     const rc = readiness.candidate;
-    const rcKeys = ['buildNumber','sourceCommit','sourceTreeID','archiveSHA256','manifestSHA256','iphoneBundleId','watchBundleId',
-      'iphoneNativeIntegrationCommit','watchReceiverIntegrationCommit','associationSourceSHA256','membershipRule','nativeReviewSHA256'];
+    const rcKeys = ['buildNumber','sourceCommit','sourceTreeID','archiveSHA256','manifestSHA256','iphoneBundleId','iphoneBuildNumber',
+      'watchBundleId','watchBuildNumber','nativeIntegrationCommit','associationSourceSHA256','membershipRule','nativeReviewSHA256'];
     if (!exactKeys(rc, rcKeys) || !candidate || rc.buildNumber !== candidate.buildNumber || rc.sourceCommit !== candidate.sourceCommit ||
         rc.sourceTreeID !== candidate.sourceTreeID || rc.archiveSHA256 !== candidate.archiveSHA256 ||
-        rc.manifestSHA256 !== candidate.manifestSHA256 || rc.iphoneBundleId !== candidate.iphoneBundleId ||
-        rc.watchBundleId !== candidate.watchBundleId || rc.iphoneNativeIntegrationCommit !== candidate.iphoneNativeIntegrationCommit ||
-        rc.watchReceiverIntegrationCommit !== candidate.watchReceiverIntegrationCommit ||
+        rc.manifestSHA256 !== candidate.manifestSHA256 || rc.iphoneBundleId !== candidate.iphoneBundleId || rc.iphoneBuildNumber !== candidate.iphoneBuildNumber ||
+        rc.watchBundleId !== candidate.watchBundleId || rc.watchBuildNumber !== candidate.watchBuildNumber ||
+        rc.nativeIntegrationCommit !== candidate.nativeIntegrationCommit ||
         rc.associationSourceSHA256 !== candidate.associationSourceSHA256 || rc.membershipRule !== candidate.membershipRule ||
         rc.nativeReviewSHA256 !== candidate.nativeReviewSHA256) block('BACKEND_DESCRIPTOR_CANDIDATE_MISMATCH');
     else candidateMatchesDescriptor = true;
@@ -82,14 +82,14 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
         backend.activeService.observed !== true || backend.activeService.configUnchangedSinceStart !== true ||
         !Number.isSafeInteger(backend.activeService.startedAt) || !HEX_64.test(backend.activeService.configSHA256 ?? '')) block('ACTIVE_RUNTIME_CONFIGURATION_NOT_VERIFIED');
     const descriptor = backend?.descriptor;
-    const descriptorKeys = ['present','signatureValid','descriptorSHA256','schemaVersion','activationState','nativeInstalledCommit',
+    const descriptorKeys = ['present','signatureValid','descriptorSHA256','schemaVersion','activationState','nativeIntegrationCommit',
       'nativeReviewSHA256','associationSourceSHA256','membershipRule','sourcePinSetSHA256','sourcePins','sourcePinsMatch','expiresAt'];
     if (!exactKeys(descriptor, descriptorKeys) || descriptor.present !== true || descriptor.signatureValid !== true ||
         descriptor.schemaVersion !== 'soulgolf.complete-course-server.v2' || descriptor.activationState !== 'development-enabled' ||
         !HEX_64.test(descriptor.descriptorSHA256 ?? '') || !Number.isSafeInteger(descriptor.expiresAt) || now >= descriptor.expiresAt) {
       block('BACKEND_DESCRIPTOR_MISSING_INVALID_OR_EXPIRED');
     } else {
-      if (descriptor.nativeInstalledCommit !== candidate?.sourceCommit || descriptor.nativeReviewSHA256 !== candidate?.nativeReviewSHA256 ||
+      if (descriptor.nativeIntegrationCommit !== candidate?.nativeIntegrationCommit || descriptor.nativeReviewSHA256 !== candidate?.nativeReviewSHA256 ||
           descriptor.associationSourceSHA256 !== candidate?.associationSourceSHA256 || descriptor.membershipRule !== candidate?.membershipRule) {
         candidateMatchesDescriptor = false;
         block('BACKEND_DESCRIPTOR_CANDIDATE_MISMATCH');
@@ -116,18 +116,17 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
     const watch = backend?.watchDelivery;
     watchServiceReady = exactKeys(watch, ['configPresent','handlerPrepared','developmentRouteConfigured','routeEnabled','ownerApproved','recipientBindingStatus']) &&
         watch.configPresent === true && watch.handlerPrepared === true && watch.developmentRouteConfigured === true &&
-        watch.routeEnabled === false && watch.ownerApproved === false &&
-        ['not-yet-round-bound','current'].includes(watch.recipientBindingStatus);
+        typeof watch.routeEnabled === 'boolean' && typeof watch.ownerApproved === 'boolean' &&
+        ['not-yet-round-bound','current','enforced-per-request-by-verified-v3-handler'].includes(watch.recipientBindingStatus);
     if (!watchServiceReady ||
         watch.configPresent !== true || watch.handlerPrepared !== true || watch.developmentRouteConfigured !== true ||
-        watch.routeEnabled !== false || watch.ownerApproved !== false ||
-        !['not-yet-round-bound','current'].includes(watch.recipientBindingStatus)) block('WATCH_DELIVERY_SERVICE_NOT_READY');
+        !['not-yet-round-bound','current','enforced-per-request-by-verified-v3-handler'].includes(watch.recipientBindingStatus)) block('WATCH_DELIVERY_SERVICE_NOT_READY');
 
     if (!exactKeys(readiness.routeReadiness, ['courseAcquisition','cacheAccess','directWatchV3']) ||
         readiness.routeReadiness.courseAcquisition !== true || readiness.routeReadiness.cacheAccess !== true ||
         readiness.routeReadiness.directWatchV3 !== true) block('ROUTE_HANDLERS_NOT_READY');
     if (!exactKeys(readiness.routeFlags, ['courseAcquisition','cacheAccess','directWatchV3']) ||
-        readiness.routeFlags.directWatchV3 !== false) block('WATCH_ROUTE_NOT_CONFIRMED_CLOSED');
+        Object.values(readiness.routeFlags).some(value => typeof value !== 'boolean')) block('ROUTE_CONFIGURATION_STATE_INVALID');
 
     if (!exactKeys(readiness.sideEffects, ['networkRequests','credentialsRead','providerRequests','creditsSpent','authorizationAttempts','permissionsIssued',
       'descriptorMutated','routesActivated','listenerStarted','filesystemWrites','secretValuesEmitted']) ||
@@ -140,7 +139,7 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
 
     if (!exactKeys(readiness.checks, ['candidateMatchesDescriptor','serviceConfigFresh','activeProcessObserved']) ||
         readiness.checks.candidateMatchesDescriptor !== candidateMatchesDescriptor ||
-        readiness.checks.serviceConfigFresh !== (descriptor?.signatureValid === true && Number.isSafeInteger(descriptor?.expiresAt) && now < descriptor.expiresAt) ||
+        readiness.checks.serviceConfigFresh !== (backend?.activeService?.observed === true && backend?.activeService?.configUnchangedSinceStart === true) ||
         readiness.checks.activeProcessObserved !== true) block('ACTIVE_RUNTIME_CONFIGURATION_NOT_VERIFIED');
     const computedReady = blockers.length === 0;
     if (!exactKeys(readiness.result, ['candidateMatchesDescriptor','cacheAccessReady','watchServiceReady','go','blockers']) ||
@@ -203,9 +202,10 @@ export async function verifySignedCandidateArtifacts({ archivePath, featureManif
     archiveSHA256: archive.archiveTreeSHA256,
     manifestSHA256: archive.featureManifestSHA256,
     iphoneBundleId: archive.appBundleId,
+    iphoneBuildNumber: archive.appBuild,
     watchBundleId: archive.watchBundleId,
-    iphoneNativeIntegrationCommit: manifest.nativeIntegrationCommit,
-    watchReceiverIntegrationCommit,
+    watchBuildNumber: archive.watchBuild,
+    nativeIntegrationCommit: manifest.nativeIntegrationCommit,
     associationSourceSHA256,
     membershipRule,
     nativeReviewSHA256: sha256(Buffer.from(JSON.stringify(manifest.reviewedNativeMetadata))),

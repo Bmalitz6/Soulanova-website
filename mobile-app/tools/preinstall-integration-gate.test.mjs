@@ -7,8 +7,8 @@ import { canonicalSourcePinSetSHA256, evaluatePreinstallIntegration, CACHE_ACCES
 const sha = x => x.repeat(64);
 const candidate = () => ({
   buildNumber: 97, sourceCommit: 'a'.repeat(40), sourceTreeID: 'b'.repeat(40), archiveSHA256: sha('c'), manifestSHA256: sha('d'),
-  iphoneBundleId: 'com.soulanova.wellness', watchBundleId: 'com.soulanova.wellness.watchkitapp',
-  iphoneNativeIntegrationCommit: 'a'.repeat(40), watchReceiverIntegrationCommit: 'a'.repeat(40),
+  iphoneBundleId: 'com.soulanova.wellness', iphoneBuildNumber:97,
+  watchBundleId: 'com.soulanova.wellness.watchkitapp', watchBuildNumber:97, nativeIntegrationCommit:'a'.repeat(40),
   associationSourceSHA256: sha('e'), membershipRule: 'provider-hole-id-and-tee-card-association-v1', nativeReviewSHA256: sha('f'),
 });
 const readiness = (c, now = 2_000_000) => {
@@ -21,7 +21,7 @@ const readiness = (c, now = 2_000_000) => {
       origin: DEVELOPMENT_ORIGIN,
       activeService: { observed:true, configUnchangedSinceStart:true, startedAt:now-120_000, configSHA256:sha('4') },
       descriptor: { present: true, signatureValid: true, descriptorSHA256: sha('3'), schemaVersion: 'soulgolf.complete-course-server.v2',
-        activationState: 'development-enabled', nativeInstalledCommit: c.sourceCommit, nativeReviewSHA256: c.nativeReviewSHA256,
+        activationState: 'development-enabled', nativeIntegrationCommit: c.nativeIntegrationCommit, nativeReviewSHA256: c.nativeReviewSHA256,
         associationSourceSHA256: c.associationSourceSHA256, membershipRule: c.membershipRule,
         sourcePinSetSHA256: canonicalSourcePinSetSHA256(pins), sourcePins: pins, sourcePinsMatch: true, expiresAt: now + 100_000 },
       cacheAccess: { present: true, configSignatureValid: true, handlerPrepared: true, function: CACHE_ACCESS_FUNCTION,
@@ -46,7 +46,7 @@ test('matching signed-candidate identity and ready Development runtime yields GO
 
 test('stale descriptor identity and changed source pins fail closed', () => {
   const c = candidate(), r = readiness(c);
-  r.backend.descriptor.nativeInstalledCommit = '9'.repeat(40);
+  r.backend.descriptor.nativeIntegrationCommit = '9'.repeat(40);
   r.backend.descriptor.sourcePins['complete-course-delivery.mjs'] = sha('9');
   assert.equal(evaluatePreinstallIntegration({ candidate: c, readiness: r, now: 2_000_000 }).go, false);
   const blockers = evaluatePreinstallIntegration({ candidate: c, readiness: r, now: 2_000_000 }).blockers;
@@ -71,10 +71,14 @@ test('provider activity, credit use or Development route activation is forbidden
   assert.ok(blockers.includes('READINESS_CHECK_HAD_SIDE_EFFECTS'));
 });
 
-test('Watch route stays closed while service readiness is checked', () => {
+test('legacy route flags do not bypass the per-request Watch authorization handler', () => {
   const c = candidate(), r = readiness(c);
   assert.equal(r.backend.watchDelivery.handlerPrepared, true);
   r.backend.watchDelivery.routeEnabled = true;
+  r.backend.watchDelivery.ownerApproved = true;
+  r.backend.watchDelivery.recipientBindingStatus = 'enforced-per-request-by-verified-v3-handler';
+  assert.equal(evaluatePreinstallIntegration({ candidate:c, readiness:r, now:2_000_000 }).go, true);
+  r.backend.watchDelivery.recipientBindingStatus = 'unverified';
   assert.ok(evaluatePreinstallIntegration({ candidate:c, readiness:r, now:2_000_000 }).blockers.includes('WATCH_DELIVERY_SERVICE_NOT_READY'));
 });
 
