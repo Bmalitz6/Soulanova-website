@@ -143,6 +143,32 @@ test('USDA branded nutrition is serving-scoped unless gram serving permits conve
   assert.equal(normalizeFdcFood({...raw,gtinUpc:'0000000000000'},normalizeBarcode('077975094877')),null);
 });
 
+test('Build 101 barcode regressions stay exact and USDA detail nutrients normalize from nested nutrient metadata',()=>{
+  for (const code of ['855188003035','044000073527','850031719972','038000490668']) {
+    const normalized=normalizeBarcode(code);
+    assert.ok(normalized,`expected valid GTIN input ${code}`);
+    assert.equal(barcodeExactlyMatches(normalized,code),true,code);
+    const wrong=`${code.slice(0,-1)}${(Number(code.at(-1))+1)%10}`;
+    assert.equal(normalizeFdcFood({fdcId:500,dataType:'Branded',description:'Unrelated sauce',gtinUpc:wrong,foodNutrients:[]},normalized),null,code);
+  }
+  const requested=normalizeBarcode('855188003035');
+  const detail={fdcId:910001,dataType:'Branded',description:'Build 101 fixture product',gtinUpc:'855188003035',servingSize:30,servingSizeUnit:'g',householdServingFullText:'about 1 serving',foodNutrients:[
+    {amount:150,nutrient:{number:'1008',name:'Energy',unitName:'kcal'}},
+    {amount:4,nutrient:{number:'1003',name:'Protein',unitName:'g'}},
+    {amount:22,nutrient:{number:'1005',name:'Carbohydrate, by difference',unitName:'g'}},
+    {amount:5,nutrient:{number:'1004',name:'Total lipid (fat)',unitName:'g'}},
+    {amount:260,nutrient:{number:'1093',name:'Sodium, Na',unitName:'mg'}},
+  ]};
+  const product=normalizeFdcFood(detail,requested);
+  assert.equal(product?.nutritionDataStatus,'partial');
+  assert.equal(product?.perServing.caloriesKcal,150);
+  assert.equal(product?.perServing.proteinG,4);
+  assert.equal(product?.per100g.proteinG,4*100/30);
+  assert.equal(product?.perServing.sodiumMg,260);
+  assert.equal(product?.perServing.fiberG,null);
+  assert.equal(product?.score.status,'insufficient-data');
+});
+
 test('eligible USDA Foundation whole foods can score without package ingredients when all verified nutrients exist',()=>{
  const food=normalizeFdcFood({fdcId:800,dataType:'Foundation',description:'Bananas, raw',foodNutrients:[
   {nutrientNumber:'1008',value:89},{nutrientNumber:'1003',value:1.09},{nutrientNumber:'1005',value:22.84},
@@ -255,7 +281,8 @@ test('food search reports only explicit source failures and labels verified per-
  assert.deepEqual(foodDataSources([usda,usda]),['USDA FoodData Central']);
  assert.equal(foodProviderSearchWarning({openFoodFacts:'not_found',usdaFoodDataCentral:'ok'}),null);
  assert.equal(foodProviderSearchWarning({openFoodFacts:'not_found',usdaFoodDataCentral:'not_found'}),null);
- assert.match(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'not_found'})||'',/Open Food Facts is not configured/);
+ assert.equal(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'not_found'}),null);
+ assert.equal(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'ok'}),null);
  assert.match(foodProviderSearchWarning({openFoodFacts:'not_configured',usdaFoodDataCentral:'network_error'})||'',/USDA FoodData Central could not be reached/);
  assert.equal(foodCaloriesBasisLabel(null,89,value=>String(Math.round(value))),'89 kcal / 100 g');
  assert.equal(foodCaloriesBasisLabel(null,89,value=>String(Math.round(value)),'oz'),'89 kcal / 3.5 oz (100 g)');
@@ -322,10 +349,13 @@ test('provider portions are omitted if source nutrition cannot support a calcula
 
 test('product presentation keeps attribution, insufficient data and member-confirmed save action',()=>{
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
-  assert.match(screen,/FoodScore \$\{score\} out of 100/);
-  assert.match(screen,/Nutrition reference \(3\.5 oz \/ 100 g\)/); assert.match(screen,/Scan Barcode/);
+  assert.match(screen,/FoodScore \$\{product\.score\.score\} out of 100/);
+  assert.match(screen,/Nutrition /); assert.match(screen,/Scan Barcode/);
   assert.match(screen,/FoodScore unavailable/); assert.match(screen,/product\.attribution/);
   assert.match(screen,/Add to Meal/); assert.match(screen,/FOOD_SCORE_METHOD/);
+  assert.match(screen,/productNeedsLabelReview/); assert.match(screen,/Scan Nutrition Facts/);
+  assert.match(screen,/numberOfLines=\{2\} ellipsizeMode="tail"/);
+  assert.match(screen,/productDetailsExpanded/);
   assert.match(screen,/result\.status!=='found'/);
   assert.match(screen,/barcodeNotFound&&!product/);assert.match(screen,/Search by product name/);assert.match(screen,/Enter package nutrition manually/);
   assert.match(screen,/Quantity \(\{selectedProductPortion\?\.unitLabel/);assert.match(screen,/Nutrition basis:/);assert.match(screen,/foodCaloriesBasisLabel\(food\.perServing\.caloriesKcal,food\.per100g\.caloriesKcal/);

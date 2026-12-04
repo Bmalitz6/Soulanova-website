@@ -21,7 +21,8 @@ export function foodProviderSearchWarning(statuses: FoodProviderSearchStatuses):
     if (status === 'network_error') failures.push(`${name} could not be reached`);
     else if (status === 'provider_error') failures.push(`${name} returned an error`);
     else if (status === 'rate_limited') failures.push(`${name} is temporarily rate limited`);
-    else if (status === 'not_configured') failures.push(`${name} is not configured`);
+    // An intentionally inactive provider did not receive this lookup; it is not a
+    // transient failed request and should not create a customer-facing outage warning.
   }
   return failures.length ? `${failures.join('; ')}. Other sources may still have results.` : null;
 }

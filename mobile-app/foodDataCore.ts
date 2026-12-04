@@ -298,11 +298,16 @@ export function normalizeFdcFood(raw: NumericRecord, expectedBarcode?: Normalize
   const gtin = textOrNull(raw.gtinUpc) || textOrNull(raw.gtinUPC) || textOrNull(raw.upcCode);
   if (expectedBarcode && !barcodeExactlyMatches(expectedBarcode, gtin)) return null;
   const nutrientItems = Array.isArray(raw.foodNutrients) ? raw.foodNutrients as NumericRecord[] : [];
-  const usableRawNutrients = nutrientItems.filter(item => numberOrNull(item?.value ?? item?.amount) !== null);
+  const nestedNutrient = (item: NumericRecord) => item.nutrient && typeof item.nutrient === 'object' && !Array.isArray(item.nutrient)
+    ? item.nutrient as NumericRecord : {};
+  const nutrientNumber = (item: NumericRecord) => String(item.nutrientNumber ?? item.number ?? nestedNutrient(item).number ?? '');
+  const nutrientName = (item: NumericRecord) => item.nutrientName ?? item.name ?? nestedNutrient(item).name;
+  const nutrientAmount = (item: NumericRecord) => numberOrNull(item?.value ?? item?.amount);
+  const usableRawNutrients = nutrientItems.filter(item => nutrientAmount(item) !== null);
   const reportedNutrients = emptyNutrients();
   for (const [key, [number, name]] of Object.entries(FDC_NUTRIENTS)) {
-    const item = nutrientItems.find(value => String(value.nutrientNumber ?? value.number) === number || value.nutrientName === name || value.name === name);
-    const amount = numberOrNull(item?.value ?? item?.amount);
+    const item = nutrientItems.find(value => nutrientNumber(value) === number || nutrientName(value) === name);
+    const amount = item ? nutrientAmount(item) : null;
     if (amount === null) continue;
     if (key === 'sodiumMg') reportedNutrients.sodiumMg = amount;
     else if (key === 'caloriesKcal') reportedNutrients.caloriesKcal = amount;
