@@ -18,9 +18,9 @@ import {prepareOwnerCompleteCourseHandlers} from '../session5/serve-complete-cou
 import {prepareCandidateServiceCacheAccess} from '../session5/candidate-service-cache-access.mjs';
 import {verifySession4CacheBindingV18DeploymentReceipt} from '../session5/serve-complete-course.mjs';
 import {prepareIndependentEndpointProfileMigration} from './profile-endpoint-migration-runtime.mjs';
-import {prepareDeviceEnrollmentV3Runtime as prepareTrustedDeviceEnrollmentV3Runtime,
- createDevelopmentMemberEntitlementResolver} from './device-enrollment-v3-runtime.mjs';
+import {prepareDeviceEnrollmentV3Runtime as prepareTrustedDeviceEnrollmentV3Runtime} from './device-enrollment-v3-runtime.mjs';
 import {prepareActiveEnrollmentRequestResolver} from './active-enrollment-request-resolver.mjs';
+import {prepareDevelopmentMemberCourseAcquisitionV2 as prepareTrustedMemberCourseAcquisitionV2} from '../session5/member-course-acquisition-v2.mjs';
 export function schemaFixture(raw){const v=structuredClone(raw);v.publicId='SCHEMA-connection-course';v.name='Generated schema connection test';v.holes=v.holes.map(h=>({holeId:h.DEMOHoleId,holeNumber:h.DEMOHoleNumber}));for(const g of v.gpsItems)if(g.gpsType==='TeeBoxTrace')g.gpsType='TeeboxTrace';return v;}
 async function metadataSeal(root,name,fields){const d=join(root,'schema-dispatch');await mkdir(d,{mode:0o700,recursive:true});const s=await lstat(d);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077))throw Error('Private state required');const f=await open(join(d,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify(fields));await f.sync();}finally{await f.close();}}
 export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,now=Date.now,telemetry=null,profileRenewalHandler=null,profileEndpointMigrationHandler=null,deviceEnrollmentV3Handler=null,scorecardWatchV3Handler=null,courseOnceHandler=null,memberCourseOnceV2Handler=null,coursePolicyHandler=null,courseStatusHandler=null,cacheAccessHandler=null,memberCourseReadiness=null}={}){
@@ -121,7 +121,7 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
 // must be prepared before the TLS listener is created.
 export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwnerOnly,prepareHandlers=prepareOwnerCompleteCourseHandlers,
   prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3=prepareTrustedDeviceEnrollmentV3Runtime,verifyMember=null,telemetry=null,
-  prepareMemberCourseAcquisitionV2=null,
+  prepareMemberCourseAcquisitionV2=prepareTrustedMemberCourseAcquisitionV2,
   resolveActiveEnrollment:providedEnrollmentResolver=null,tlsLeafCertificateDER,tlsLeafPrivateKey,
   prepareCandidateCache=prepareCandidateServiceCacheAccess,verifyCachePostflight=verifySession4CacheBindingV18DeploymentReceipt}={}){
  // Profile endpoint migration is a device-enrollment operation, not a course
@@ -206,14 +206,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  if(prepareMemberCourseAcquisitionV2!==null){
   try{
    if(typeof prepareMemberCourseAcquisitionV2!=='function'||typeof verifyMember!=='function')throw Error('MEMBER_COURSE_V2_AUTHORITY_UNAVAILABLE');
-   let resolveEntitlement=deviceEnrollmentRuntime?.resolveMemberEntitlement??null;
-   if(typeof resolveEntitlement!=='function'&&typeof c.deviceEnrollmentV3RuntimeConfigFile==='string'){
-    const enrollmentConfig=JSON.parse(await readConfig(c.deviceEnrollmentV3RuntimeConfigFile));
-    const credential=JSON.parse(await readConfig(enrollmentConfig.credentialsFile));
-    resolveEntitlement=createDevelopmentMemberEntitlementResolver({apiKey:credential.secretKey,serviceRoleJWT:credential.serviceRoleJWT});
-   }
-   if(typeof resolveEntitlement!=='function')throw Error('MEMBER_COURSE_V2_AUTHORITY_UNAVAILABLE');
-   const prepared=await prepareMemberCourseAcquisitionV2(c,{verifyMember,resolveEntitlement});
+   const prepared=await prepareMemberCourseAcquisitionV2(c,{verifyMember,telemetry,tlsLeafCertificateDER,tlsLeafPrivateKey,readConfig});
    if(typeof prepared?.handler!=='function'||prepared.ready!==true)throw Error('MEMBER_COURSE_V2_PREPARATION_FAILED');
    handlers={...handlers,memberCourseOnceV2Handler:prepared.handler};handlerReadiness.memberCourseAcquisitionV2=true;
   }catch{handlers={...handlers,memberCourseOnceV2Handler:unavailable('MEMBER_COURSE_ACQUISITION_V2_NOT_READY')};}
@@ -302,7 +295,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
 }
 export async function startDevelopmentGateway(configPath,{prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3Runtime=prepareTrustedDeviceEnrollmentV3Runtime,
- prepareMemberCourseAcquisitionV2=null}={}){
+ prepareMemberCourseAcquisitionV2=prepareTrustedMemberCourseAcquisitionV2}={}){
  const c=JSON.parse(await readOwnerOnly(configPath));if(c.mode!=='synthetic-connection-only'||c.developmentProjectRef!=='rhkaerduobytsmezllpe'||!c.ownerId||!c.developmentPublishableKey||c.port!==443||!c.listenHost)throw Error('Development-only configuration required');
  const state=await lstat(c.directory);if(!state.isDirectory()||state.isSymbolicLink()||(state.mode&0o077)||state.uid!==process.getuid())throw Error('Private state required');
  const bytes=await readFile(new URL('./synthetic-course.json',import.meta.url)),receipt=JSON.parse(await readFile(new URL('./deployment/synthetic-fixture-source.json',import.meta.url),'utf8'));if(createHash('sha256').update(bytes).digest('hex')!==receipt.fixtureSHA256)throw Error('Fixture integrity unavailable');const fixture=JSON.parse(bytes);

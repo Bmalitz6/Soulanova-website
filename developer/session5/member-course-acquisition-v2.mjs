@@ -1,244 +1,220 @@
-// First-time member course display for Development. This route deliberately
-// has no mTLS/profile/device-enrollment prerequisite. It is a transient
-// iPhone response only; cache persistence and Watch delivery remain separate
-// protocols with their existing binding/recipient checks.
-import {createHash,createPrivateKey,sign as signBytes,verify as verifyBytes,X509Certificate} from 'node:crypto';
-import {open,mkdir,lstat} from 'node:fs/promises';
+// Authenticated member course acquisition. Supabase authenticates the member;
+// the server checks current membership and active STRACKA API entitlement.
+// Course bytes exist only in request memory and the HTTPS response stream.
+import {createHash,createPrivateKey,sign,X509Certificate} from 'node:crypto';
 import {constants} from 'node:fs';
+import {mkdir,open,lstat,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import {signedMetadata,verifySignedMetadata} from './development-enrollment-v2.mjs';
+import {readOwnerOnly} from '../soulgolf-delivery/prepare-development-config.mjs';
+import {createDevelopmentMemberEntitlementResolver} from '../soulgolf-delivery/device-enrollment-v3-runtime.mjs';
 
 export const MEMBER_COURSE_ACQUISITION_V2_ROUTE='/v2/course-once';
-export const MEMBER_COURSE_ACQUISITION_V2_POLICY='soulgolf.member-course-acquisition-policy.v1';
-export const MEMBER_COURSE_REQUEST_PERMISSION_V2='soulgolf.member-course-request-permission.v1';
-export const MEMBER_COURSE_DELIVERY_RECEIPT_V2='soulgolf.member-course-delivery-receipt.v1';
-const SHA=/^[a-f0-9]{64}$/;
-const ID=/^[A-Za-z0-9_-]{1,150}$/;
+export const MEMBER_COURSE_SOURCE_RECEIPT='soulgolf.course-source-receipt.v1';
+export const STRACKA_DEVICE_RETENTION_MS=365*24*60*60_000;
+const HOST='https://api.golfintelligence.com';
+const AUTH_ENDPOINT=HOST+'/auth/authenticateToken';
+const sha=value=>createHash('sha256').update(value).digest('hex');
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const ENDPOINT='/courses/getCourseGroupDetail';
+const PUBLIC_ID=/^[A-Za-z0-9_-]{1,150}$/;
+const REQUEST_ID=/^[A-Za-z0-9._:-]{1,160}$/;
 const noStore={'Cache-Control':'private, no-store, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff'};
-const digest=value=>createHash('sha256').update(value).digest('hex');
-const exact=(value,keys)=>!!value&&typeof value==='object'&&!Array.isArray(value)&&JSON.stringify(Object.keys(value).sort())===JSON.stringify([...keys].sort());
-const policyKeys=['schemaVersion','environment','projectRef','policyId','publicId','endpoint','sourceClass','sourcePermissionSHA256','licenseEvidenceRef','nativeReviewSHA256','associationSourceSHA256','nativeIntegrationCommit','membershipRule','priceCredits','maximumCredits','maximumRequests','standingOwnerApprovalRef','sourcePermissionExpiresAt','sourceRetentionExpiresAt','issuedAt','expiresAt','noRetry','watchTransfer','serverPersistence','devicePersistence'];
-const TLS_LEAF_ALGORITHMS=new Map([['ec','ECDSA-SHA256-TLS-LEAF-V1'],['rsa','RSA-SHA256-TLS-LEAF-V1']]);
-export function signedTLSLeafMetadata(payload,{signingKey,signerCertificateChainDER}={}){
- if(!payload||typeof payload!=='object'||!Buffer.isBuffer(signingKey)||!Array.isArray(signerCertificateChainDER)||signerCertificateChainDER.length<1||signerCertificateChainDER.length>4||
-    signerCertificateChainDER.some(cert=>!Buffer.isBuffer(cert)||cert.length<128||cert.length>8192))throw Error('TLS_LEAF_METADATA_SIGNER_INVALID');
- const leaf=new X509Certificate(signerCertificateChainDER[0]),key=signingKey.type==='private'?signingKey:createPrivateKey(signingKey),type=key.asymmetricKeyType,algorithm=TLS_LEAF_ALGORITHMS.get(type);
- if(!algorithm||leaf.publicKey.asymmetricKeyType!==type)throw Error('TLS_LEAF_METADATA_KEY_MISMATCH');
- const bytes=Buffer.from(JSON.stringify(payload)),signature=signBytes('sha256',bytes,key);
- return{algorithm,payloadBase64:bytes.toString('base64'),signatureBase64:signature.toString('base64'),signerCertificateChainDERBase64:signerCertificateChainDER.map(c=>c.toString('base64'))};
-}
-/** Signature verification only. Caller must first validate the system-PKI
- * TLS chain/hostname and provide the exact peer leaf DER from that connection. */
-export function verifyTLSLeafMetadata(envelope,{peerLeafDER,now=Date.now(),maxBytes=8192}={}){
- if(!Buffer.isBuffer(peerLeafDER)||!Array.isArray(envelope?.signerCertificateChainDERBase64)||envelope.signerCertificateChainDERBase64.length<1||envelope.signerCertificateChainDERBase64.length>4||
-    !['ECDSA-SHA256-TLS-LEAF-V1','RSA-SHA256-TLS-LEAF-V1'].includes(envelope.algorithm)||typeof envelope.payloadBase64!=='string'||
-    typeof envelope.signatureBase64!=='string')throw Error('TLS_LEAF_METADATA_INVALID');
- const chain=envelope.signerCertificateChainDERBase64.map(value=>{const b=Buffer.from(value,'base64');if(!b.length||b.length>8192||b.toString('base64')!==value)throw Error('TLS_LEAF_METADATA_INVALID');return b;});
- if(!chain[0].equals(peerLeafDER))throw Error('TLS_LEAF_METADATA_PEER_MISMATCH');
- const leaf=new X509Certificate(chain[0]),type=leaf.publicKey.asymmetricKeyType;
- if(TLS_LEAF_ALGORITHMS.get(type)!==envelope.algorithm)throw Error('TLS_LEAF_METADATA_ALGORITHM_MISMATCH');
- const payload=Buffer.from(envelope.payloadBase64,'base64'),signature=Buffer.from(envelope.signatureBase64,'base64');
- if(payload.length>maxBytes||payload.toString('base64')!==envelope.payloadBase64||signature.toString('base64')!==envelope.signatureBase64||
-    !verifyBytes('sha256',payload,leaf.publicKey,signature))throw Error('TLS_LEAF_METADATA_SIGNATURE_INVALID');
- const value=JSON.parse(payload.toString('utf8'));
- if(Number.isSafeInteger(value.expiresAt)&&value.expiresAt<=now)throw Error('TLS_LEAF_METADATA_EXPIRED');
- return value;
+
+function validateSourceSigner(signingKey,signerCertificateDER,at=Date.now()){
+ if(!Buffer.isBuffer(signingKey)||!Buffer.isBuffer(signerCertificateDER))throw Error('COURSE_SOURCE_SIGNER_UNAVAILABLE');
+ const cert=new X509Certificate(signerCertificateDER),key=signingKey.type==='private'?signingKey:createPrivateKey(signingKey);
+ if(key.asymmetricKeyType!=='ec'||cert.publicKey.asymmetricKeyType!=='ec')throw Error('COURSE_SOURCE_ECDSA_SIGNER_REQUIRED');
+ if(!cert.checkPrivateKey(key)||Date.parse(cert.validFrom)>at||Date.parse(cert.validTo)<=at)throw Error('COURSE_SOURCE_SIGNER_CERTIFICATE_MISMATCH');
+ return{cert,key};
 }
 
-function validatePolicy(envelope,{pinnedCA,publicId,now}){
- if(!Buffer.isBuffer(pinnedCA))throw Error('COURSE_POLICY_TRUST_UNAVAILABLE');
- const p=verifySignedMetadata(envelope,pinnedCA,8192);
- if(!exact(p,policyKeys)||p.schemaVersion!==MEMBER_COURSE_ACQUISITION_V2_POLICY||p.environment!=='development'||p.projectRef!=='rhkaerduobytsmezllpe'||
-    !ID.test(p.policyId??'')||p.publicId!==publicId||p.endpoint!==ENDPOINT||p.sourceClass!=='STRACKA_INTERNAL'||!SHA.test(p.sourcePermissionSHA256??'')||
-    !ID.test(p.licenseEvidenceRef??'')||!SHA.test(p.nativeReviewSHA256??'')||!SHA.test(p.associationSourceSHA256??'')||!/^[a-f0-9]{40}$/.test(p.nativeIntegrationCommit??'')||
-    !ID.test(p.membershipRule??'')||!Number.isInteger(p.priceCredits)||p.priceCredits<1||p.priceCredits>3||!Number.isInteger(p.maximumCredits)||p.maximumCredits<p.priceCredits||p.maximumCredits>3||
-    p.maximumRequests!==1||!ID.test(p.standingOwnerApprovalRef??'')||!Number.isSafeInteger(p.sourcePermissionExpiresAt)||p.sourcePermissionExpiresAt<=now||
-    !Number.isSafeInteger(p.sourceRetentionExpiresAt)||p.sourceRetentionExpiresAt<=now||
-    !Number.isSafeInteger(p.issuedAt)||p.issuedAt>now||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=now||p.expiresAt-p.issuedAt>24*60*60_000||
-    p.noRetry!==true||p.watchTransfer!==false||p.serverPersistence!==false||typeof p.devicePersistence!=='boolean')
-  throw Error('COURSE_POLICY_INVALID');
- return p;
-}
-
-const REQUEST_PERMISSION_KEYS=['schemaVersion','environment','projectRef','policyId','policySHA256','sourcePermissionSHA256','publicId','endpoint','memberId','entitlementRevision','requestId','issuedAt','expiresAt','priceCredits','maximumRequests','maximumCredits','standingOwnerApprovalRef','noRetry','watchTransfer','serverPersistence','devicePersistence'];
-export function issueMemberCourseRequestPermissionV2({policy,policySHA256,memberId,entitlementRevision,requestId,issuedAt,expiresAt,signingKey,signerCertificateChainDER}={}){
- if(!policy||!SHA.test(policySHA256??'')||!UUID.test(memberId??'')||!Number.isSafeInteger(entitlementRevision)||entitlementRevision<1||!UUID.test(requestId??'')||
-    !Number.isSafeInteger(issuedAt)||!Number.isSafeInteger(expiresAt)||expiresAt<=issuedAt||expiresAt>Math.min(policy.expiresAt,policy.sourcePermissionExpiresAt,issuedAt+5*60_000)||
-    !Buffer.isBuffer(signingKey))throw Error('MEMBER_COURSE_REQUEST_PERMISSION_INPUT_INVALID');
- const payload={schemaVersion:MEMBER_COURSE_REQUEST_PERMISSION_V2,environment:'development',projectRef:'rhkaerduobytsmezllpe',policyId:policy.policyId,
-  policySHA256,sourcePermissionSHA256:policy.sourcePermissionSHA256,publicId:policy.publicId,endpoint:ENDPOINT,memberId,entitlementRevision,requestId,
-  issuedAt,expiresAt,priceCredits:policy.priceCredits,maximumRequests:1,maximumCredits:policy.maximumCredits,
-  standingOwnerApprovalRef:policy.standingOwnerApprovalRef,noRetry:true,watchTransfer:false,serverPersistence:false,devicePersistence:policy.devicePersistence};
- return signedTLSLeafMetadata(payload,{signingKey,signerCertificateChainDER});
-}
-export function verifyMemberCourseRequestPermissionV2(envelope,{peerLeafDER,expected={},now=Date.now()}={}){
- const p=verifyTLSLeafMetadata(envelope,{peerLeafDER,now,maxBytes:8192});
- if(!exact(p,REQUEST_PERMISSION_KEYS)||p.schemaVersion!==MEMBER_COURSE_REQUEST_PERMISSION_V2||p.environment!=='development'||p.projectRef!=='rhkaerduobytsmezllpe'||
-    !ID.test(p.policyId??'')||!SHA.test(p.policySHA256??'')||!SHA.test(p.sourcePermissionSHA256??'')||!ID.test(p.publicId??'')||p.endpoint!==ENDPOINT||
-    !UUID.test(p.memberId??'')||!Number.isSafeInteger(p.entitlementRevision)||p.entitlementRevision<1||!UUID.test(p.requestId??'')||
-    !Number.isSafeInteger(p.issuedAt)||p.issuedAt>now||!Number.isSafeInteger(p.expiresAt)||p.expiresAt<=now||p.expiresAt-p.issuedAt>5*60_000||
-    !Number.isInteger(p.priceCredits)||p.priceCredits<1||p.priceCredits>3||!Number.isInteger(p.maximumCredits)||p.maximumCredits<p.priceCredits||p.maximumCredits>3||
-    p.maximumRequests!==1||!ID.test(p.standingOwnerApprovalRef??'')||p.noRetry!==true||p.watchTransfer!==false||p.serverPersistence!==false||typeof p.devicePersistence!=='boolean')
-  throw Error('MEMBER_COURSE_PERMISSION_INVALID');
- for(const [key,value] of Object.entries(expected))if(value!==undefined&&p[key]!==value)throw Error('MEMBER_COURSE_PERMISSION_BINDING_MISMATCH');
- return p;
-}
-export function issueMemberCourseDeliveryReceiptV2({policy,policySHA256,memberId,entitlementRevision,requestId,fetchedAt,displayUntil,signingKey,signerCertificateChainDER}={}){
- if(!policy||!SHA.test(policySHA256??'')||!UUID.test(memberId??'')||!Number.isSafeInteger(entitlementRevision)||entitlementRevision<1||!UUID.test(requestId??'')||
-    !Number.isSafeInteger(fetchedAt)||!Number.isSafeInteger(displayUntil)||displayUntil<=fetchedAt||displayUntil>policy.expiresAt||
-    displayUntil>policy.sourcePermissionExpiresAt||!Buffer.isBuffer(signingKey))throw Error('MEMBER_COURSE_DELIVERY_RECEIPT_INPUT_INVALID');
- return signedTLSLeafMetadata({schemaVersion:MEMBER_COURSE_DELIVERY_RECEIPT_V2,environment:'development',projectRef:'rhkaerduobytsmezllpe',
-  policyId:policy.policyId,policySHA256,sourcePermissionSHA256:policy.sourcePermissionSHA256,publicId:policy.publicId,endpoint:ENDPOINT,
-  memberId,entitlementRevision,requestId,licenseEvidenceRef:policy.licenseEvidenceRef,nativeReviewSHA256:policy.nativeReviewSHA256,
-  associationSourceSHA256:policy.associationSourceSHA256,nativeIntegrationCommit:policy.nativeIntegrationCommit,membershipRule:policy.membershipRule,
-  sourceClass:policy.sourceClass,fetchedAt,displayUntil,policyExpiresAt:policy.expiresAt,sourcePermissionExpiresAt:policy.sourcePermissionExpiresAt,
-  courseExpiresAt:policy.sourceRetentionExpiresAt,priceCredits:policy.priceCredits,maximumCredits:policy.maximumCredits,maximumRequests:1,
-  noRetry:true,watchTransfer:false,serverPersistence:false,devicePersistence:policy.devicePersistence},
-  {signingKey,signerCertificateChainDER});
+export function signCourseSourceReceipt(payload,{signingKey,signerCertificateDER}={}){
+ if(!payload||typeof payload!=='object')throw Error('COURSE_SOURCE_SIGNER_UNAVAILABLE');
+ const {key}=validateSourceSigner(signingKey,signerCertificateDER);
+ const bytes=Buffer.from(JSON.stringify(payload));
+ return{algorithm:'ECDSA-SHA256',payloadBase64:bytes.toString('base64'),signatureBase64:sign('sha256',bytes,key).toString('base64'),signerCertificateDERBase64:signerCertificateDER.toString('base64')};
 }
 
 async function ensurePrivateDirectory(path){
  await mkdir(path,{recursive:true,mode:0o700});const s=await lstat(path);
  if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077)!==0||s.uid!==process.getuid())throw Error('COURSE_LEDGER_UNSAFE');
 }
-async function reserveOnce(dir,policy,memberScope,requestId,now){
- const memberHash=digest(Buffer.from(memberScope)),requestHash=digest(Buffer.from(requestId));
- const policyHash=digest(Buffer.from(policy.envelopeBytes));
- const name=`${policy.publicId}.${memberHash}.${policyHash}.dispatch.json`,path=join(dir,name);
- const record={schemaVersion:'soulgolf.member-course-dispatch-ledger.v1',policyId:policy.policyId,policySHA256:policyHash,
-  publicId:policy.publicId,memberScopeSHA256:memberHash,requestIdSHA256:requestHash,issuedAt:now,
-  maximumRequests:1,maximumCredits:policy.maximumCredits,state:'dispatch-intent-no-retry'};
+async function reserveExclusive(path,record){
  let fd;try{fd=await open(path,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);}
- catch(e){if(e.code==='EEXIST')return false;throw e;}
+ catch(error){if(error.code==='EEXIST')return false;throw error;}
  try{await fd.writeFile(JSON.stringify(record)+'\n');await fd.sync();}finally{await fd.close();}
  return true;
 }
+async function replaceMetadata(path,record,requestHash){
+ const temporary=`${path}.${requestHash}.tmp`;
+ const fd=await open(temporary,constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);
+ try{await fd.writeFile(JSON.stringify(record)+'\n');await fd.sync();}finally{await fd.close();}
+ const {rename,unlink}=await import('node:fs/promises');
+ try{await rename(temporary,path);}catch(error){await unlink(temporary).catch(()=>{});throw error;}
+}
+async function readOwnerOnlyJSON(path){
+ const s=await lstat(path);if(!s.isFile()||s.isSymbolicLink()||(s.mode&0o077)!==0||s.uid!==process.getuid()||s.size>65536)throw Error('PRIVATE_PROVIDER_FILE_INVALID');
+ return JSON.parse(await readFile(path,'utf8'));
+}
+
+/** Provider exchange has no retry. A valid API token is verified at dispatch;
+ * token expiration/subscription cancellation therefore stops later requests. */
+export function createSTRACKACourseDispatcher({credentialsProvider,fetcher=fetch,now=Date.now,timeoutMs=15000}={}){
+ if(typeof credentialsProvider!=='function'||typeof fetcher!=='function'||typeof now!=='function')throw Error('STRACKA_DISPATCHER_CONFIGURATION_INVALID');
+ return async({publicId,signal}={})=>{
+  if(!PUBLIC_ID.test(publicId??''))throw Error('COURSE_ID_INVALID');
+  let credentials=await credentialsProvider();
+  if(typeof credentials?.clientId!=='string'||!credentials.clientId||typeof credentials?.activeToken!=='string'||!credentials.activeToken)throw Error('STRACKA_CREDENTIALS_INVALID');
+  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),Math.max(1,Math.min(timeoutMs,30000)));timeout.unref?.();
+  const abort=()=>controller.abort();signal?.addEventListener?.('abort',abort,{once:true});
+  let bearer=null,response=null,chunks=[];
+  try{
+   const auth=await fetcher(AUTH_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
+    body:new URLSearchParams({grant_type:'client_credentials',code:credentials.activeToken,client_id:credentials.clientId}),
+    redirect:'error',cache:'no-store',signal:controller.signal});
+   if(!auth?.ok||!/^application\/json\b/i.test(auth.headers?.get?.('content-type')??''))throw Error('STRACKA_AUTH_REJECTED');
+   let tokenBody;try{tokenBody=await auth.json();}catch{throw Error('STRACKA_AUTH_INVALID');}
+   if(typeof tokenBody?.access_token!=='string'||!tokenBody.access_token||
+      (tokenBody.expires_in!==undefined&&(!Number.isFinite(tokenBody.expires_in)||tokenBody.expires_in<=0)))throw Error('STRACKA_AUTH_INVALID');
+   bearer=tokenBody.access_token;tokenBody=null;
+   const url=HOST+'/courses/getCourseGroupDetail?PublicId='+encodeURIComponent(publicId);
+   // This is the single chargeable request. It is never retried, including
+   // on transport errors or a lost downstream connection.
+   response=await fetcher(url,{method:'GET',headers:{Authorization:'Bearer '+bearer,Accept:'application/json','Cache-Control':'no-cache, no-store',Pragma:'no-cache'},redirect:'error',cache:'no-store',signal:controller.signal});
+   if(response?.status!==200||!/^application\/json\b/i.test(response.headers?.get?.('content-type')??''))throw Error('STRACKA_COURSE_REJECTED');
+   let size=0;for await(const chunk of response.body){size+=chunk.byteLength;if(size>8*1024*1024)throw Error('STRACKA_RESPONSE_BOUND');chunks.push(Buffer.from(chunk));}
+   const body=Buffer.concat(chunks);let root;try{root=JSON.parse(body.toString('utf8'));}catch{body.fill(0);throw Error('STRACKA_RESPONSE_INVALID');}
+   if(!root||typeof root!=='object'||Array.isArray(root)){body.fill(0);throw Error('STRACKA_RESPONSE_INVALID');}
+   // If the provider includes an explicit ID, require an exact match. The
+   // request URL itself always carries the validated canonical provider ID.
+   for(const field of ['publicId','PublicId'])if(root[field]!==undefined&&root[field]!==publicId){body.fill(0);throw Error('STRACKA_COURSE_ID_MISMATCH');}
+   return{status:200,body,providerId:'STRACKA_GI',fetchedAt:now()};
+  }finally{
+   clearTimeout(timeout);signal?.removeEventListener?.('abort',abort);bearer=null;
+   if(credentials){credentials.clientId='';credentials.activeToken='';}credentials=null;
+   for(const chunk of chunks)chunk.fill(0);try{await response?.body?.cancel();}catch{}
+  }
+ };
+}
 
 /**
- * Dependencies are trusted Development composition, never request input:
- * - verifyMember(accessToken) calls Supabase Auth and returns its UUID.
- * - resolveEntitlement(memberId) reads the authoritative membership projection.
- * - resolveSignedPolicy(publicId) loads a server-held signed source/spend policy.
- * - prepareRequestPermission signs a short-lived member/entitlement/request scope.
- * - dispatchAuthorizedCourse performs exactly one provider call after every gate.
- *
- * A missing policy/permission returns 423 before provider credentials are read.
+ * Trusted dependencies are composed only at service startup. Request body is
+ * exactly {publicId, requestId}; no member, tee, price, source hash, or device
+ * identity is accepted from the client. The source receipt binds the response
+ * bytes to authenticated member/course and the original one-year expiry.
  */
 export function createMemberCourseAcquisitionV2Handler({
- verifyMember,resolveEntitlement,resolveSignedPolicy,pinnedPolicyCA,prepareRequestPermission,
- resolveSourcePermission,verifySourcePermission,verifyRequestPermission,verifyDeliveryMetadata,
- dispatchAuthorizedCourse,ledgerDirectory,now=Date.now,
- onStage=()=>{},
+ verifyMember,resolveEntitlement,dispatchCourse,signingKey,signerCertificateDER,ledgerDirectory,
+ now=Date.now,onStage=()=>{},perMemberCourseCooldownMs=60_000,
 }={}){
- if(![verifyMember,resolveEntitlement,resolveSignedPolicy,resolveSourcePermission,verifySourcePermission,prepareRequestPermission,verifyRequestPermission,
-      verifyDeliveryMetadata,dispatchAuthorizedCourse,now,onStage].every(x=>typeof x==='function')||
-    !Buffer.isBuffer(pinnedPolicyCA)||typeof ledgerDirectory!=='string'||!ledgerDirectory.startsWith('/'))throw Error('MEMBER_COURSE_V2_DEPENDENCIES_REQUIRED');
+ if([verifyMember,resolveEntitlement,dispatchCourse,now,onStage].some(value=>typeof value!=='function')||
+    !Buffer.isBuffer(signingKey)||!Buffer.isBuffer(signerCertificateDER)||typeof ledgerDirectory!=='string'||!ledgerDirectory.startsWith('/')||
+    !Number.isSafeInteger(perMemberCourseCooldownMs)||perMemberCourseCooldownMs<0||perMemberCourseCooldownMs>5*60_000)
+  throw Error('MEMBER_COURSE_ACQUISITION_V2_DEPENDENCIES_REQUIRED');
+ validateSourceSigner(signingKey,signerCertificateDER,now());
  return async(req,res)=>{
-  let providerDispatchAttempted=false;
-  const stage=(name,code)=>{try{onStage({stage:name,code,providerRequests:providerDispatchAttempted?1:0,paidRequestsAuthorized:providerDispatchAttempted?1:0});}catch{}};
-  const send=(status,code)=>{if(res.headersSent||res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json',...noStore});res.end(JSON.stringify({available:false,error:code,providerRequests:0,paidRequestsAuthorized:0}));};
-  let body,accessToken,member,entitlement,policyEnvelope,sourcePermission,sourcePermissionHeader=null,permission,providerResult;
+  let member=null,body=null,dispatchResult=null,providerDispatchAttempted=false,accessToken='';
+  const stage=(name,code)=>{try{onStage({stage:name,code,providerRequests:providerDispatchAttempted?1:0});}catch{}};
+  const send=(status,error,headers={})=>{if(res.headersSent||res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json',...noStore,...headers});res.end(JSON.stringify({available:false,error,providerRequests:providerDispatchAttempted?1:0}));};
   try{
    if(req.method!=='POST'||req.url!==MEMBER_COURSE_ACQUISITION_V2_ROUTE){send(404,'NOT_FOUND');return;}
    if(req.headers.origin||req.headers['sec-fetch-mode']){send(403,'ORIGIN_NOT_ALLOWED');return;}
-   const auth=req.headers.authorization;
-   if(typeof auth!=='string'||auth.length>16384||!/^Bearer [A-Za-z0-9._~-]+$/.test(auth)){stage('auth','missing_or_malformed');send(401,'AUTH_REQUIRED');return;}
-   accessToken=auth.slice(7);stage('auth','verification_started');
-   member=await verifyMember(accessToken);
-   if(!UUID.test(member?.id??'')){stage('auth','rejected');send(401,'AUTH_REQUIRED');return;}
+   const authorization=req.headers.authorization;
+   if(typeof authorization!=='string'||authorization.length>16384||!/^Bearer [A-Za-z0-9._~-]+$/.test(authorization)){stage('authentication','missing');send(401,'AUTH_REQUIRED');return;}
+   accessToken=authorization.slice(7);member=await verifyMember(accessToken);
+   if(!UUID.test(member?.id??'')){stage('authentication','rejected');send(401,'AUTH_REQUIRED');return;}
    let text='';for await(const chunk of req){text+=chunk.toString('utf8');if(Buffer.byteLength(text)>2048){send(400,'REQUEST_BOUND');return;}}
    try{body=JSON.parse(text);}catch{send(400,'INVALID_REQUEST');return;}finally{text='';}
-   if(!exact(body,['publicId','requestId'])||!ID.test(body.publicId??'')||!UUID.test(body.requestId??'')){send(400,'INVALID_REQUEST');return;}
-   const checkedAt=now();stage('entitlement','lookup_started');
-   entitlement=await resolveEntitlement(member.id);
+   if(!body||typeof body!=='object'||Array.isArray(body)||JSON.stringify(Object.keys(body).sort())!==JSON.stringify(['publicId','requestId'].sort())||
+      !PUBLIC_ID.test(body.publicId??'')||!REQUEST_ID.test(body.requestId??'')){send(400,'INVALID_REQUEST');return;}
+   const authorizedAt=now();stage('membership','checking');
+   const entitlement=await resolveEntitlement(member.id);
    if(entitlement?.active!==true||entitlement.memberScope!==member.id||!Number.isSafeInteger(entitlement.revision)||entitlement.revision<1||
-      !Number.isSafeInteger(entitlement.accessUntil)||entitlement.accessUntil<=checkedAt){stage('entitlement','inactive');send(403,'MEMBERSHIP_REQUIRED');return;}
-   stage('entitlement','active');
-   policyEnvelope=await resolveSignedPolicy(body.publicId);
-   if(!policyEnvelope){stage('source_permission','missing');send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;}
-   let policy;
-   try{policy=validatePolicy(policyEnvelope,{pinnedCA: pinnedPolicyCA,publicId:body.publicId,now:checkedAt});}
-   catch{stage('source_permission','invalid');send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;}
-   policy.envelopeBytes=Buffer.from(policyEnvelope.payloadBase64,'base64');
-   try{sourcePermission=await resolveSourcePermission(policy.sourcePermissionSHA256);}catch{sourcePermission=null;}
-   let verifiedSource;
-   try{verifiedSource=await verifySourcePermission(sourcePermission,{policy,publicId:body.publicId,now:checkedAt});}
-   catch{verifiedSource=null;}
-   if(!verifiedSource||verifiedSource.valid!==true||verifiedSource.publicId!==policy.publicId||verifiedSource.endpoint!==ENDPOINT||
-      verifiedSource.sourcePermissionSHA256!==policy.sourcePermissionSHA256||verifiedSource.sourceClass!=='STRACKA_INTERNAL'||
-    verifiedSource.serverPersistence!==false||verifiedSource.devicePersistence!==policy.devicePersistence||verifiedSource.watchTransfer!==false||
-      verifiedSource.noAITransfer!==true||!Number.isSafeInteger(verifiedSource.expiresAt)||verifiedSource.expiresAt<=checkedAt||
-      verifiedSource.retentionExpiresAt!==policy.sourceRetentionExpiresAt){
-    policy.envelopeBytes.fill(0);stage('source_permission','rejected');send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;
-   }
-   if(policy.devicePersistence){sourcePermissionHeader=Buffer.from(JSON.stringify(sourcePermission)).toString('base64');if(sourcePermissionHeader.length>16384){policy.envelopeBytes.fill(0);send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;}}
-   if(verifiedSource.expiresAt<policy.sourcePermissionExpiresAt||
-      (policy.devicePersistence&&verifiedSource.retentionExpiresAt<=checkedAt)){policy.envelopeBytes.fill(0);send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;}
-   if(policy.sourcePermissionExpiresAt<=checkedAt||policy.expiresAt<=checkedAt){stage('source_permission','expired');send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;}
-   const expiry=Math.min(entitlement.accessUntil,policy.expiresAt,policy.sourcePermissionExpiresAt,verifiedSource.expiresAt,checkedAt+5*60_000);
-   if(expiry<=checkedAt){send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;}
-   const policySHA256=digest(policy.envelopeBytes);
-   permission=await prepareRequestPermission({policy,policySHA256,memberId:member.id,entitlementRevision:entitlement.revision,
-    entitlementExpiresAt:entitlement.accessUntil,requestId:body.requestId,issuedAt:checkedAt,expiresAt:expiry});
-   const verified=await verifyRequestPermission(permission,{expected:{publicId:policy.publicId,policyId:policy.policyId,
-    policySHA256,sourcePermissionSHA256:policy.sourcePermissionSHA256,endpoint:ENDPOINT,memberId:member.id,
-    entitlementRevision:entitlement.revision,requestId:body.requestId,priceCredits:policy.priceCredits,maximumRequests:1,
-    maximumCredits:policy.maximumCredits,standingOwnerApprovalRef:policy.standingOwnerApprovalRef,noRetry:true,
-    watchTransfer:false,serverPersistence:false,devicePersistence:policy.devicePersistence},now:checkedAt});
-   if(!verified||verified.publicId!==body.publicId||verified.memberId!==member.id||verified.entitlementRevision!==entitlement.revision||
-      verified.policySHA256!==policySHA256||verified.sourcePermissionSHA256!==policy.sourcePermissionSHA256||
-      verified.requestId!==body.requestId||verified.expiresAt>expiry||verified.expiresAt<=checkedAt){send(423,'COURSE_AUTHORIZATION_UNAVAILABLE');return;}
+      !Number.isSafeInteger(entitlement.accessUntil)||entitlement.accessUntil<=authorizedAt){stage('membership','denied');send(403,'MEMBERSHIP_REQUIRED');return;}
    await ensurePrivateDirectory(ledgerDirectory);
-   const reserved=await reserveOnce(ledgerDirectory,{...policy,envelopeBytes:policy.envelopeBytes},member.id,body.requestId,checkedAt);
-   policy.envelopeBytes.fill(0);
-   if(!reserved){stage('dispatch','already_consumed');send(409,'REQUEST_ALREADY_CONSUMED');return;}
-   const currentMember=await verifyMember(accessToken),currentEntitlement=await resolveEntitlement(member.id);
-   if(currentMember?.id!==member.id||currentEntitlement?.active!==true||currentEntitlement.memberScope!==member.id||
-      currentEntitlement.revision!==entitlement.revision||!Number.isSafeInteger(currentEntitlement.accessUntil)||currentEntitlement.accessUntil<=now()){
-    stage('dispatch','member_or_entitlement_changed');send(403,'MEMBERSHIP_REQUIRED');return;
-   }
-   // One invocation only. The dispatcher must validate the signed permission
-   // again immediately before credential read and provider dispatch.
-   stage('dispatch','intent_reserved');
-   providerDispatchAttempted=true;
-   providerResult=await dispatchAuthorizedCourse({permission,verifiedPermission:verified,publicId:policy.publicId,
-    endpoint:ENDPOINT,requestId:body.requestId,memberId:member.id,entitlementRevision:entitlement.revision,policy,policySHA256,
-    maximumCredits:policy.maximumCredits,signal:req.signal});
-   const bytes=Buffer.isBuffer(providerResult?.body)?providerResult.body:null;
-   let validJSON=false;try{const parsed=JSON.parse(bytes?.toString('utf8')??'');validJSON=!!parsed&&typeof parsed==='object'&&!Array.isArray(parsed);}catch{}
-   if(providerResult?.status!==200||!bytes||bytes.length===0||bytes.length>8*1024*1024||!validJSON||
-      !providerResult.signedEnvelope||typeof providerResult.signedEnvelope!=='object'||
-      !providerResult.signedRequestPermission||typeof providerResult.signedRequestPermission!=='object'||
-      !Number.isSafeInteger(providerResult.fetchedAt)||!Number.isSafeInteger(providerResult.displayUntil)||
-      providerResult.fetchedAt<checkedAt||providerResult.displayUntil<=providerResult.fetchedAt||providerResult.displayUntil>expiry||
-      providerResult.courseExpiresAt!==policy.sourceRetentionExpiresAt){bytes?.fill(0);send(502,'COURSE_RESPONSE_INVALID');return;}
-   const delivery=await verifyDeliveryMetadata({signedEnvelope:providerResult.signedEnvelope,
-    signedRequestPermission:providerResult.signedRequestPermission,expected:{publicId:policy.publicId,memberId:member.id,
-     requestId:body.requestId,sourcePermissionSHA256:policy.sourcePermissionSHA256,policyId:policy.policyId,policySHA256,
-     fetchedAt:providerResult.fetchedAt,displayUntil:providerResult.displayUntil,courseExpiresAt:policy.sourceRetentionExpiresAt,
-     devicePersistence:policy.devicePersistence},now:now()});
-   if(delivery?.valid!==true||delivery.publicId!==policy.publicId||delivery.memberId!==member.id||delivery.requestId!==body.requestId||
-      delivery.sourcePermissionSHA256!==policy.sourcePermissionSHA256||delivery.policyId!==policy.policyId||
-      delivery.policySHA256!==policySHA256||
-      delivery.fetchedAt!==providerResult.fetchedAt||delivery.displayUntil!==providerResult.displayUntil||
-      delivery.courseExpiresAt!==policy.sourceRetentionExpiresAt||delivery.devicePersistence!==policy.devicePersistence){bytes.fill(0);send(502,'COURSE_RESPONSE_INVALID');return;}
-   const envelopeHeader=Buffer.from(JSON.stringify(providerResult.signedEnvelope)).toString('base64');
-   const permissionHeader=Buffer.from(JSON.stringify(providerResult.signedRequestPermission)).toString('base64');
-   if(envelopeHeader.length>8192||permissionHeader.length>8192){bytes.fill(0);send(502,'COURSE_RESPONSE_INVALID');return;}
-   res.writeHead(200,{'Content-Type':'application/json',...noStore,
-    'X-SoulGolf-Complete-Course-Envelope':envelopeHeader,
-    'X-SoulGolf-Complete-Course-Permission':permissionHeader,
-    ...(sourcePermissionHeader?{'X-SoulGolf-Device-Cache-Permission':sourcePermissionHeader}:{}),
-    'X-SoulGolf-Device-Persistence':policy.devicePersistence?'enabled':'disabled','X-SoulGolf-Fetched-At':String(providerResult.fetchedAt),
-    'X-SoulGolf-Display-Until':String(providerResult.displayUntil),'X-SoulGolf-Course-Expires-At':String(policy.sourceRetentionExpiresAt)});
-   res.end(bytes);bytes.fill(0);stage('dispatch','response_streamed_to_iphone');
-  }catch{
-   stage('dispatch','failed_no_retry');send(503,'COURSE_SERVICE_UNAVAILABLE');
-  }finally{
-   if(Buffer.isBuffer(providerResult?.body))providerResult.body.fill(0);
-   body=null;accessToken='';member=null;entitlement=null;policyEnvelope=null;sourcePermission=null;permission=null;providerResult=null;
-  }
+   const memberHash=sha(Buffer.from(member.id)),requestHash=sha(Buffer.from(body.requestId)),courseHash=sha(Buffer.from(body.publicId));
+   const requestPath=join(ledgerDirectory,`request-${requestHash}.json`),coursePath=join(ledgerDirectory,`course-${memberHash}-${courseHash}.json`);
+   const reservation={schemaVersion:'soulgolf.course-request-ledger.v1',memberSHA256:memberHash,courseSHA256:courseHash,requestSHA256:requestHash,
+    createdAt:authorizedAt,state:'reserved-no-retry'};
+   let courseLock;try{courseLock=await open(coursePath+'.lock',constants.O_WRONLY|constants.O_CREAT|constants.O_EXCL|constants.O_NOFOLLOW,0o600);}
+   catch(error){if(error.code==='EEXIST'){stage('idempotency','course_in_flight');send(409,'COURSE_REQUEST_IN_PROGRESS');return;}throw error;}
+   try{
+    let prior=null;try{prior=JSON.parse(await readFile(coursePath,'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
+    if(prior&&Number.isSafeInteger(prior.lastRequestAt)&&authorizedAt-prior.lastRequestAt<perMemberCourseCooldownMs){
+     stage('idempotency','rapid_duplicate');send(429,'COURSE_REQUEST_RATE_LIMITED',{'Retry-After':String(Math.max(1,Math.ceil((prior.lastRequestAt+perMemberCourseCooldownMs-authorizedAt)/1000)))});return;
+    }
+    if(!await reserveExclusive(requestPath,reservation)){stage('idempotency','duplicate_request');send(409,'REQUEST_ALREADY_CONSUMED');return;}
+    await courseLock.writeFile(JSON.stringify({memberSHA256:memberHash,courseSHA256:courseHash,requestSHA256:requestHash,createdAt:authorizedAt}));await courseLock.sync();
+    const [preflightMember,preflightEntitlement]=await Promise.all([verifyMember(accessToken),resolveEntitlement(member.id)]);
+    if(preflightMember?.id!==member.id||preflightEntitlement?.active!==true||preflightEntitlement.memberScope!==member.id||
+       preflightEntitlement.revision!==entitlement.revision||!Number.isSafeInteger(preflightEntitlement.accessUntil)||preflightEntitlement.accessUntil<=now()){
+     stage('membership','changed_before_dispatch');send(403,'MEMBERSHIP_REQUIRED');return;
+    }
+    // Record the attempt before dispatch. If the process or provider response
+    // fails after this point, the same member/course still receives the
+    // cooldown and cannot trigger a duplicate charge immediately.
+    await replaceMetadata(coursePath,{...reservation,state:'provider-dispatch-started',lastRequestAt:authorizedAt,
+     cooldownUntil:authorizedAt+perMemberCourseCooldownMs},requestHash);
+    // Do not log identity, provider response, token, or course data.
+    providerDispatchAttempted=true;stage('provider','dispatch_started');
+    dispatchResult=await dispatchCourse({publicId:body.publicId,signal:req.signal});
+    if(dispatchResult?.status!==200||!Buffer.isBuffer(dispatchResult.body)||dispatchResult.body.length<1||dispatchResult.body.length>8*1024*1024||
+       dispatchResult.providerId!=='STRACKA_GI'||!Number.isSafeInteger(dispatchResult.fetchedAt)||dispatchResult.fetchedAt<authorizedAt){send(502,'COURSE_RESPONSE_INVALID');return;}
+    const [currentMember,currentEntitlement]=await Promise.all([verifyMember(accessToken),resolveEntitlement(member.id)]);
+    if(currentMember?.id!==member.id||currentEntitlement?.active!==true||currentEntitlement.memberScope!==member.id||
+       currentEntitlement.revision!==entitlement.revision||!Number.isSafeInteger(currentEntitlement.accessUntil)||currentEntitlement.accessUntil<=now()){
+     dispatchResult.body.fill(0);stage('membership','changed_during_acquisition');send(403,'MEMBERSHIP_REQUIRED');return;
+    }
+    const courseExpiresAt=dispatchResult.fetchedAt+STRACKA_DEVICE_RETENTION_MS;
+    if(!Number.isSafeInteger(courseExpiresAt)){send(502,'COURSE_RESPONSE_INVALID');return;}
+    const sourceReceipt=signCourseSourceReceipt({schemaVersion:MEMBER_COURSE_SOURCE_RECEIPT,environment:'development',providerId:'STRACKA_GI',
+     sourceClass:'STRACKA_INTERNAL',licenseEvidence:'ryan-powell-written-2026-11-25',publicId:body.publicId,memberId:member.id,requestId:body.requestId,
+     sourceDataSHA256:sha(dispatchResult.body),acquiredAt:dispatchResult.fetchedAt,courseExpiresAt,deviceRetentionMs:STRACKA_DEVICE_RETENTION_MS,
+     membershipRevision:entitlement.revision,providerAuthorization:'active-api-token-accepted-at-acquisition',serverPersistence:false,
+     phoneCache:{allowed:true,encrypted:true,expiresAt:courseExpiresAt},watchDelivery:'paired-device-direct-volatile',watchPersistence:false,
+     noAITransfer:true},{signingKey,signerCertificateDER});
+    // Only hashes and timestamps persist in the ledger; the licensed response
+    // remains in memory and is delivered over HTTPS with cache disabled.
+    const record={...reservation,state:'delivered',providerId:'STRACKA_GI',fetchedAt:dispatchResult.fetchedAt,courseExpiresAt,
+     sourceDataSHA256:sha(dispatchResult.body),lastRequestAt:dispatchResult.fetchedAt,
+     cooldownUntil:dispatchResult.fetchedAt+perMemberCourseCooldownMs};
+    await replaceMetadata(coursePath,record,requestHash);
+    const encoded=Buffer.from(JSON.stringify(sourceReceipt)).toString('base64');
+    if(encoded.length>8192){dispatchResult.body.fill(0);send(502,'COURSE_RESPONSE_INVALID');return;}
+    res.writeHead(200,{'Content-Type':'application/json',...noStore,'X-SoulGolf-Course-Source':encoded,
+     'X-SoulGolf-Provider':'STRACKA_GI','X-SoulGolf-Fetched-At':String(dispatchResult.fetchedAt),
+     'X-SoulGolf-Course-Expires-At':String(courseExpiresAt),'X-SoulGolf-Device-Persistence':'encrypted-phone-only',
+     'X-SoulGolf-Watch-Delivery':'paired-device-direct-volatile'});
+    res.end(dispatchResult.body);dispatchResult.body.fill(0);stage('provider','response_delivered');
+   }finally{try{await courseLock.close();}catch{}try{await (await import('node:fs/promises')).unlink(coursePath+'.lock');}catch{}}
+  }catch{stage('request','failed');send(503,'COURSE_SERVICE_UNAVAILABLE');}
+  finally{if(Buffer.isBuffer(dispatchResult?.body))dispatchResult.body.fill(0);accessToken='';member=null;body=null;dispatchResult=null;}
  };
+}
+
+/** Startup composition for the continuously mounted Development route. The
+ * membership credentials file is independent of device enrollment state. A
+ * compatibility fallback can read the same shared Supabase credentials path
+ * from the legacy enrollment descriptor, but never requires a device record,
+ * client certificate, profile or enrollment proof. */
+export async function prepareDevelopmentMemberCourseAcquisitionV2(c,{verifyMember,resolveEntitlement=null,
+ tlsLeafCertificateDER,tlsLeafPrivateKey,telemetry=null,fetcher=fetch,readConfig=readOwnerOnly}={}){
+ if(typeof verifyMember!=='function'||!Buffer.isBuffer(tlsLeafCertificateDER)||!Buffer.isBuffer(tlsLeafPrivateKey)||
+    typeof c?.providerDirectory!=='string'||!c.providerDirectory.startsWith('/')||typeof c?.directory!=='string'||!c.directory.startsWith('/'))
+  throw Error('MEMBER_COURSE_V2_RUNTIME_INPUTS_REQUIRED');
+ let credentialsFile=c.developmentMembershipCredentialsFile;
+ if(typeof credentialsFile!=='string'&&typeof c.deviceEnrollmentV3RuntimeConfigFile==='string'){
+  const descriptor=JSON.parse(await readConfig(c.deviceEnrollmentV3RuntimeConfigFile));credentialsFile=descriptor.credentialsFile;
+ }
+ if(typeof credentialsFile!=='string'||!credentialsFile.startsWith('/'))throw Error('MEMBERSHIP_CREDENTIAL_PATH_UNAVAILABLE');
+ const credentials=JSON.parse(await readConfig(credentialsFile));
+ if(credentials.supabaseUrl!=='https://rhkaerduobytsmezllpe.supabase.co'||typeof credentials.secretKey!=='string'||
+    typeof credentials.serviceRoleJWT!=='string')throw Error('MEMBERSHIP_CREDENTIALS_INVALID');
+ const entitlementResolver=resolveEntitlement??createDevelopmentMemberEntitlementResolver({apiKey:credentials.secretKey,serviceRoleJWT:credentials.serviceRoleJWT,fetcher});
+ const providerCredentialsFile=join(c.providerDirectory,'credentials.json');
+ const dispatchCourse=createSTRACKACourseDispatcher({credentialsProvider:()=>readOwnerOnlyJSON(providerCredentialsFile),fetcher});
+ const cert=new X509Certificate(tlsLeafCertificateDER),signerCertificateDER=cert.raw;
+ const handler=createMemberCourseAcquisitionV2Handler({verifyMember,resolveEntitlement:entitlementResolver,dispatchCourse,
+  signingKey:tlsLeafPrivateKey,signerCertificateDER,ledgerDirectory:join(c.directory,'member-course-acquisition-v2'),
+  onStage:event=>telemetry?.recordStage?.('member_course_acquisition_v2',{outcome:`${event.stage}:${event.code}`,failureCode:event.code})});
+ return Object.freeze({handler,ready:true});
 }
