@@ -125,7 +125,7 @@ async function verifyClientAuthCertificate(clientDER,caDER,opensslPath){
  }catch{return false;}finally{await rm(dir,{recursive:true,force:true});}
 }
 
-function entitlementAccessUntil(rows, currentTime){
+export function entitlementAccessUntil(rows, currentTime){
  if(!Array.isArray(rows))return null;
  const valid=[];
  for(const row of rows){
@@ -148,6 +148,36 @@ function entitlementAccessUntil(rows, currentTime){
           paidThrough>0&&accessUntil<=paidThrough+72*60*60_000)valid.push(accessUntil);
  }
  return valid.length?Math.max(...valid):null;
+}
+
+/** Authoritative member entitlement lookup used by the JWT-only transient
+ * acquisition path. It shares the existing access RPC and active entitlement
+ * projection, without consulting certificate/profile/enrollment state. */
+export function createDevelopmentMemberEntitlementResolver({apiKey,serviceRoleJWT,fetcher=fetch,now=Date.now}={}){
+ if(typeof now!=='function'||typeof fetcher!=='function')fail('DEVELOPMENT_MEMBERSHIP_RESOLVER_INVALID');
+ const authenticatedFetch=createEnrollmentPostgrestFetcher({apiKey,serviceRoleJWT,fetcher,now});
+ const request=async(path,init={})=>{
+  let response;try{response=await authenticatedFetch(`${DEV_URL}${path}`,init);}catch{fail('DEVELOPMENT_MEMBERSHIP_AUTHORITY_UNAVAILABLE');}
+  if(!response?.ok)fail('DEVELOPMENT_MEMBERSHIP_AUTHORITY_UNAVAILABLE');
+  try{return await response.json();}catch{fail('DEVELOPMENT_MEMBERSHIP_AUTHORITY_RESPONSE_INVALID');}
+ };
+ return async memberId=>{
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(memberId??''))return null;
+  const checkedAt=now();if(!Number.isSafeInteger(checkedAt))return null;
+  const revisionQuery=new URLSearchParams({member_id:`eq.${memberId}`,select:'revision',limit:'2'});
+  const revisions=await request(`/rest/v1/soulgolf_member_entitlement_revisions?${revisionQuery}`);
+  if(!Array.isArray(revisions)||revisions.length!==1||!Number.isSafeInteger(revisions[0]?.revision)||revisions[0].revision<1)return null;
+  const hasAccess=await request('/rest/v1/rpc/soulgolf_watch_member_has_access',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({p_member_id:memberId,p_now:new Date(checkedAt).toISOString()})});
+  if(hasAccess!==true)return null;
+  const query=new URLSearchParams({member_id:`eq.${memberId}`,provider:'in.(revenuecat,soulanova_vip)',
+   entitlement_key:'eq.soulanova_all_access',plan_key:'in.(soulanova_monthly,soulanova_annual,soulanova_vip)',
+   select:'provider,entitlement_key,plan_key,provider_product_id,underlying_store,status,access_until,paid_through_until,provider_confirmed_grace',
+   order:'access_until.desc',limit:'20'});
+  const rows=await request(`/rest/v1/membership_entitlements?${query}`);
+  const accessUntil=entitlementAccessUntil(rows,checkedAt);
+  if(!Number.isSafeInteger(accessUntil)||accessUntil<=checkedAt)return null;
+  return{memberScope:memberId,active:true,revision:revisions[0].revision,accessUntil};
+ };
 }
 
 function postgrest(fetcher,serviceRoleKey,now){
@@ -310,6 +340,7 @@ export async function prepareDeviceEnrollmentV3Runtime(c,{verifyMember,tlsLeafCe
   onStage:event=>telemetry?.recordStage?.('device_enrollment',event)});
  const nodeRoute=createDeviceEnrollmentV3NodeRoute(handler);
  return Object.freeze({handler:telemetry?.wrapNode?telemetry.wrapNode('device_enrollment',nodeRoute):nodeRoute,clientCA:ca.toString(),
+  resolveMemberEntitlement:authority.loadEntitlement,
   // Share the existing proof-bound artifact reader with Session 4's active
   // enrollment resolver. It exposes only public signed profile/certificate
   // artifacts and is never a source of request identity.

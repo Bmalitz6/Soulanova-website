@@ -4,6 +4,7 @@ import {X509Certificate} from 'node:crypto';
 // Route registration is independent from the per-request authorization checks.
 export const MEMBER_COURSE_PATHS = Object.freeze({
   courseOnce: '/course-once',
+  memberCourseOnceV2: '/v2/course-once',
   coursePolicy: '/session5/course-detail-policy',
   courseStatus: '/session5/course-detail-status',
   cacheAccess: '/session5/course-cache-access',
@@ -52,7 +53,7 @@ function unavailable(res) {
  * endpoint. A synthetic schema fixture may be explicitly passed through by the caller;
  * this mux never falls back to another provider or generic handler.
  */
-export function createMemberCourseRouteMap({ config, courseOnceHandler, coursePolicyHandler, courseStatusHandler, cacheAccessHandler,
+export function createMemberCourseRouteMap({ config, courseOnceHandler, memberCourseOnceV2Handler, coursePolicyHandler, courseStatusHandler, cacheAccessHandler,
   directWatchV3Handler } = {}) {
   // V3 separates service registration from request authorization. Exact paths
   // remain mounted for the lifetime of the service; each concrete handler
@@ -62,6 +63,7 @@ export function createMemberCourseRouteMap({ config, courseOnceHandler, coursePo
   if (serviceAvailable(config) || legacyV2Descriptor(config)) {
     const handlers = new Map([
       [MEMBER_COURSE_PATHS.courseOnce, courseOnceHandler],
+      [MEMBER_COURSE_PATHS.memberCourseOnceV2, memberCourseOnceV2Handler],
       [MEMBER_COURSE_PATHS.coursePolicy, coursePolicyHandler],
       [MEMBER_COURSE_PATHS.courseStatus, courseStatusHandler],
       [MEMBER_COURSE_PATHS.cacheAccess, cacheAccessHandler],
@@ -76,6 +78,10 @@ export function createMemberCourseRouteMap({ config, courseOnceHandler, coursePo
   }
 
   return (req, res) => {
+    if(req.url===MEMBER_COURSE_PATHS.memberCourseOnceV2){
+      if(req.method!=='POST')return methodNotAllowed(res);
+      return unavailable(res);
+    }
     if (!Object.values(MEMBER_COURSE_PATHS).includes(req.url)) return false;
     if (req.method !== 'POST') return methodNotAllowed(res);
     return unavailable(res);

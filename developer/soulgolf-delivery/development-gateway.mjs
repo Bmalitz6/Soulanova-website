@@ -18,11 +18,12 @@ import {prepareOwnerCompleteCourseHandlers} from '../session5/serve-complete-cou
 import {prepareCandidateServiceCacheAccess} from '../session5/candidate-service-cache-access.mjs';
 import {verifySession4CacheBindingV18DeploymentReceipt} from '../session5/serve-complete-course.mjs';
 import {prepareIndependentEndpointProfileMigration} from './profile-endpoint-migration-runtime.mjs';
-import {prepareDeviceEnrollmentV3Runtime as prepareTrustedDeviceEnrollmentV3Runtime} from './device-enrollment-v3-runtime.mjs';
+import {prepareDeviceEnrollmentV3Runtime as prepareTrustedDeviceEnrollmentV3Runtime,
+ createDevelopmentMemberEntitlementResolver} from './device-enrollment-v3-runtime.mjs';
 import {prepareActiveEnrollmentRequestResolver} from './active-enrollment-request-resolver.mjs';
 export function schemaFixture(raw){const v=structuredClone(raw);v.publicId='SCHEMA-connection-course';v.name='Generated schema connection test';v.holes=v.holes.map(h=>({holeId:h.DEMOHoleId,holeNumber:h.DEMOHoleNumber}));for(const g of v.gpsItems)if(g.gpsType==='TeeBoxTrace')g.gpsType='TeeboxTrace';return v;}
 async function metadataSeal(root,name,fields){const d=join(root,'schema-dispatch');await mkdir(d,{mode:0o700,recursive:true});const s=await lstat(d);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077))throw Error('Private state required');const f=await open(join(d,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify(fields));await f.sync();}finally{await f.close();}}
-export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,now=Date.now,telemetry=null,profileRenewalHandler=null,profileEndpointMigrationHandler=null,deviceEnrollmentV3Handler=null,scorecardWatchV3Handler=null,courseOnceHandler=null,coursePolicyHandler=null,courseStatusHandler=null,cacheAccessHandler=null,memberCourseReadiness=null}={}){
+export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,now=Date.now,telemetry=null,profileRenewalHandler=null,profileEndpointMigrationHandler=null,deviceEnrollmentV3Handler=null,scorecardWatchV3Handler=null,courseOnceHandler=null,memberCourseOnceV2Handler=null,coursePolicyHandler=null,courseStatusHandler=null,cacheAccessHandler=null,memberCourseReadiness=null}={}){
  const legacy=createSyntheticConnectionHandler({...c,mode:'synthetic-connection-only',liveProviderDeliveryEnabled:false,fixture,verifyMember,now});
  const sample=schemaFixture(fixture);
  const prepareSchemaScope=async b=>{
@@ -79,6 +80,8 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
  const memberCourseRoutes=createMemberCourseRouteMap({config:c.developmentMemberGolfRuntime??DEFAULT_MEMBER_COURSE_SERVICE,
   courseOnceHandler:typeof courseOnceHandler==='function'&&telemetry?.wrapNode?
    telemetry.wrapNode('course_acquisition',courseOnceHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):courseOnceHandler,
+  memberCourseOnceV2Handler:typeof memberCourseOnceV2Handler==='function'&&telemetry?.wrapNode?
+   telemetry.wrapNode('member_course_acquisition_v2',memberCourseOnceV2Handler,{blockOnTelemetryError:false,inspectResponseBody:false}):memberCourseOnceV2Handler,
   coursePolicyHandler:typeof coursePolicyHandler==='function'&&telemetry?.wrapNode?
    telemetry.wrapNode('course_policy',coursePolicyHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):coursePolicyHandler,
   courseStatusHandler:typeof courseStatusHandler==='function'&&telemetry?.wrapNode?
@@ -93,13 +96,13 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
   if(req.url==='/device/enrollment-v3'){if(typeof deviceEnrollmentV3Handler!=='function'){res.writeHead(423,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end('{"available":false,"code":"DEVICE_ENROLLMENT_V3_DISABLED","providerRequests":0}');return;}return deviceEnrollmentV3Handler(req,res);}
   if(req.url==='/device/profile-endpoint-renewal-v1'){if(typeof profileEndpointMigrationHandler!=='function'){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end('{"available":false,"error":"PROFILE_ENDPOINT_MIGRATION_HANDLER_UNAVAILABLE","providerRequests":0,"paidRequestsAuthorized":0}');return;}return profileEndpointMigrationHandler(req,res);}
   if(req.url===WATCH_DIRECT_V3_HOSTED_PATH){if(req.headers['x-soulgolf-client-scope']==='SCHEMA_FIXTURE')return schema(req,res);return memberCourseRoutes(req,res);}
-  if((req.url===MEMBER_COURSE_PATHS.courseOnce||req.url===MEMBER_COURSE_PATHS.coursePolicy||req.url===MEMBER_COURSE_PATHS.courseStatus)&&req.headers['x-soulgolf-client-scope']!=='SCHEMA_FIXTURE')return memberCourseRoutes(req,res);
+  if((req.url===MEMBER_COURSE_PATHS.courseOnce||req.url===MEMBER_COURSE_PATHS.memberCourseOnceV2||req.url===MEMBER_COURSE_PATHS.coursePolicy||req.url===MEMBER_COURSE_PATHS.courseStatus)&&req.headers['x-soulgolf-client-scope']!=='SCHEMA_FIXTURE')return memberCourseRoutes(req,res);
   if(req.url===MEMBER_COURSE_PATHS.cacheAccess)return memberCourseRoutes(req,res);
   if(req.url?.startsWith('/device/')||String(req.headers['x-soulgolf-grant']??'').startsWith('DEV-persistent-'))return persistent(req,res);
   if(req.method==='GET'&&req.url==='/health'){
    if(req.socket?.encrypted!==true||req.headers.origin){res.writeHead(403,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"status":"closed"}');return;}
    const enabled=c.liveProviderDeliveryEnabled===true&&c.ownerLiveExecutionApproved===true&&!!c.providerDirectory&&liveAttemptPreflight({ownerExecutionApproved:true,balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()});
-   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({status:'running',source:'DEVELOPMENT_GATEWAY',schemaFixtureEnabled:true,persistentEnrollmentEnabled:true,profileEndpointMigrationMounted:typeof profileEndpointMigrationHandler==='function',deviceEnrollmentV3Mounted:typeof deviceEnrollmentV3Handler==='function',memberCourseServiceAvailable:true,memberCourseHandlerReadiness:{courseAcquisition:memberCourseReadiness?.courseAcquisition===true,requestTimeAcquisition:memberCourseReadiness?.requestTimeAcquisition===true,coursePolicy:memberCourseReadiness?.coursePolicy===true,courseStatus:memberCourseReadiness?.courseStatus===true,cacheAccess:memberCourseReadiness?.cacheAccess===true,watchAuthorization:memberCourseReadiness?.directWatchV3===true},memberCourseRoutes:['POST /course-once','POST /session5/course-detail-policy','POST /session5/course-detail-status','POST /session5/course-cache-access','POST /session5/scorecard-watch-direct-v3'],providerCallsEnabled:enabled,liveProgress:Object.fromEntries(Object.entries(liveProgress).filter(([key])=>['stage','httpStatus','lastHTTPStatus','lastHTTPStage','authCalls','searchCalls','detailCalls','identityVerified','tokenExpiresAt','tokenExpired','attemptId'].includes(key)))}));return;
+   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({status:'running',source:'DEVELOPMENT_GATEWAY',schemaFixtureEnabled:true,persistentEnrollmentEnabled:true,profileEndpointMigrationMounted:typeof profileEndpointMigrationHandler==='function',deviceEnrollmentV3Mounted:typeof deviceEnrollmentV3Handler==='function',memberCourseServiceAvailable:true,memberCourseHandlerReadiness:{courseAcquisition:memberCourseReadiness?.courseAcquisition===true,memberCourseAcquisitionV2:memberCourseReadiness?.memberCourseAcquisitionV2===true,requestTimeAcquisition:memberCourseReadiness?.requestTimeAcquisition===true,coursePolicy:memberCourseReadiness?.coursePolicy===true,courseStatus:memberCourseReadiness?.courseStatus===true,cacheAccess:memberCourseReadiness?.cacheAccess===true,watchAuthorization:memberCourseReadiness?.directWatchV3===true},memberCourseRoutes:['POST /course-once','POST /v2/course-once','POST /session5/course-detail-policy','POST /session5/course-detail-status','POST /session5/course-cache-access','POST /session5/scorecard-watch-direct-v3'],providerCallsEnabled:enabled,liveProgress:Object.fromEntries(Object.entries(liveProgress).filter(([key])=>['stage','httpStatus','lastHTTPStatus','lastHTTPStage','authCalls','searchCalls','detailCalls','identityVerified','tokenExpiresAt','tokenExpired','attemptId'].includes(key)))}));return;
   }
   const scope=req.headers['x-soulgolf-client-scope'];
   if(scope==='SCHEMA_FIXTURE')return schema(req,res);
@@ -118,6 +121,7 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
 // must be prepared before the TLS listener is created.
 export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwnerOnly,prepareHandlers=prepareOwnerCompleteCourseHandlers,
   prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3=prepareTrustedDeviceEnrollmentV3Runtime,verifyMember=null,telemetry=null,
+  prepareMemberCourseAcquisitionV2=null,
   resolveActiveEnrollment:providedEnrollmentResolver=null,tlsLeafCertificateDER,tlsLeafPrivateKey,
   prepareCandidateCache=prepareCandidateServiceCacheAccess,verifyCachePostflight=verifySession4CacheBindingV18DeploymentReceipt}={}){
  // Profile endpoint migration is a device-enrollment operation, not a course
@@ -176,6 +180,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  } catch { resolveActiveEnrollment=null; }
  const independentHandlers={profileEndpointMigrationHandler:profileEndpointMigrationHandler??unavailable('PROFILE_ENDPOINT_MIGRATION_HANDLER_UNAVAILABLE'),...(deviceEnrollmentV3Handler?{deviceEnrollmentV3Handler}:{})};
  const emptyServiceHandlers={courseOnceHandler:unavailable('COURSE_ACQUISITION_HANDLER_UNAVAILABLE'),
+  memberCourseOnceV2Handler:unavailable('MEMBER_COURSE_ACQUISITION_V2_HANDLER_UNAVAILABLE'),
   coursePolicyHandler:unavailable('COURSE_POLICY_HANDLER_UNAVAILABLE'),
   courseStatusHandler:unavailable('COURSE_STATUS_HANDLER_UNAVAILABLE'),
   cacheAccessHandler:unavailable('COURSE_CACHE_ACCESS_HANDLER_UNAVAILABLE'),
@@ -198,6 +203,21 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  let handlers={...emptyServiceHandlers},clientCA=profileEndpointMigrationClientCA;
  let completeCourseCacheHandlerPrepared=false,candidateCacheRuntime=null;
  const handlerReadiness={courseAcquisition:false,requestTimeAcquisition:false,courseStatus:false,cacheAccess:false,directWatchV3:false};
+ if(prepareMemberCourseAcquisitionV2!==null){
+  try{
+   if(typeof prepareMemberCourseAcquisitionV2!=='function'||typeof verifyMember!=='function')throw Error('MEMBER_COURSE_V2_AUTHORITY_UNAVAILABLE');
+   let resolveEntitlement=deviceEnrollmentRuntime?.resolveMemberEntitlement??null;
+   if(typeof resolveEntitlement!=='function'&&typeof c.deviceEnrollmentV3RuntimeConfigFile==='string'){
+    const enrollmentConfig=JSON.parse(await readConfig(c.deviceEnrollmentV3RuntimeConfigFile));
+    const credential=JSON.parse(await readConfig(enrollmentConfig.credentialsFile));
+    resolveEntitlement=createDevelopmentMemberEntitlementResolver({apiKey:credential.secretKey,serviceRoleJWT:credential.serviceRoleJWT});
+   }
+   if(typeof resolveEntitlement!=='function')throw Error('MEMBER_COURSE_V2_AUTHORITY_UNAVAILABLE');
+   const prepared=await prepareMemberCourseAcquisitionV2(c,{verifyMember,resolveEntitlement});
+   if(typeof prepared?.handler!=='function'||prepared.ready!==true)throw Error('MEMBER_COURSE_V2_PREPARATION_FAILED');
+   handlers={...handlers,memberCourseOnceV2Handler:prepared.handler};handlerReadiness.memberCourseAcquisitionV2=true;
+  }catch{handlers={...handlers,memberCourseOnceV2Handler:unavailable('MEMBER_COURSE_ACQUISITION_V2_NOT_READY')};}
+ }
  if(!legacyV2&&!v3Service)return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
  const prepareCandidateCacheHandler=async()=>{
   if(typeof c.candidateServiceCacheAccessConfigFile!=='string'||typeof resolveActiveEnrollment!=='function')return false;
@@ -281,7 +301,8 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  }
  return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
 }
-export async function startDevelopmentGateway(configPath,{prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3Runtime=prepareTrustedDeviceEnrollmentV3Runtime}={}){
+export async function startDevelopmentGateway(configPath,{prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3Runtime=prepareTrustedDeviceEnrollmentV3Runtime,
+ prepareMemberCourseAcquisitionV2=null}={}){
  const c=JSON.parse(await readOwnerOnly(configPath));if(c.mode!=='synthetic-connection-only'||c.developmentProjectRef!=='rhkaerduobytsmezllpe'||!c.ownerId||!c.developmentPublishableKey||c.port!==443||!c.listenHost)throw Error('Development-only configuration required');
  const state=await lstat(c.directory);if(!state.isDirectory()||state.isSymbolicLink()||(state.mode&0o077)||state.uid!==process.getuid())throw Error('Private state required');
  const bytes=await readFile(new URL('./synthetic-course.json',import.meta.url)),receipt=JSON.parse(await readFile(new URL('./deployment/synthetic-fixture-source.json',import.meta.url),'utf8'));if(createHash('sha256').update(bytes).digest('hex')!==receipt.fixtureSHA256)throw Error('Fixture integrity unavailable');const fixture=JSON.parse(bytes);
@@ -302,6 +323,7 @@ export async function startDevelopmentGateway(configPath,{prepareIndependentProf
   // gate or require /course-once preparation. The production entry point can
   // supply this only from its reviewed Development runtime composition.
   prepareIndependentProfileMigration:prepareProfileMigration,verifyMember,
+  prepareMemberCourseAcquisitionV2,
   ...(typeof prepareDeviceEnrollmentV3Runtime==='function'?{prepareDeviceEnrollmentV3:(config,context)=>prepareDeviceEnrollmentV3Runtime(config,context)}:{})});
  if(memberGolf.runtime)c.developmentMemberGolfRuntime=memberGolf.runtime;
  let clientCA=memberGolf.clientCA;
