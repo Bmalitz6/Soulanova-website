@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches, COOKED_STEAK_CUTS, isCookedSteakRecordForCut, cookedSteakSearchQuery, withPhotoMealCategory } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches, COOKED_STEAK_CUTS, isCookedSteakRecordForCut, cookedSteakSearchQuery, withPhotoMealCategory, unmatchedMealNutritionMessage } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 import {defaultMealPortionUnit,diaryPortionWeightGrams,displayDiaryPortion,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE,parsePortionDescription} from '../mealPortionUnits.ts';
@@ -71,6 +71,38 @@ test('USDA match metadata, nullable nutrients and uncertainty survive response v
   assert.equal(parsed.foods[0].uncertainty,row().uncertainty);
   assert.equal(validateMealRecognitionResponse(estimated([row({calories:Infinity})])),null);
   assert.equal(validateMealRecognitionResponse(estimated([row({nutrition:{...matchedNutrition,foodId:'not-a-usda-id'}})])),null);
+});
+
+test('Build 103 meal response auto-scales ordinary USDA matches and keeps ambiguous cheese as the exception',()=>{
+  const food=(name,recordName,grams,id,outcome='matched')=>{
+    if(outcome!=='matched') return row({name,portion:`${grams} g`,estimatedGrams:grams,calories:null,protein:null,carbs:null,fat:null,fiber:null,nutrition:{...unavailableNutrition,matchOutcome:outcome,estimatedPortionGrams:grams}});
+    const basis={caloriesKcal:120,proteinG:18,carbohydratesG:14,fatG:3,fiberG:2};
+    return row({name,portion:`${grams} g`,estimatedGrams:grams,calories:120,protein:18,carbs:14,fat:3,fiber:2,nutrition:{...matchedNutrition,matchOutcome:'matched',foodId:id,recordName,estimatedPortionGrams:grams,nutrientsPer100g:basis}});
+  };
+  const parsed=result(estimated([
+    food('Roasted potato wedges','Potatoes, roasted, NFS',170,'990001'),
+    food('Broccoli','Broccoli, NFS',90,'990003'),
+    food('Beef','Beef, cooked, NFS',140,'990005'),
+    food('Onions','Onions, NFS',20,'990007'),
+    food('Cheese','Cheese',25,'', 'ambiguous'),
+  ]));
+  assert.ok(parsed);
+  assert.deepEqual(parsed.foods.slice(0,4).map(item=>item.nutrition.matchOutcome),['matched','matched','matched','matched']);
+  assert.deepEqual(parsed.foods.slice(0,4).map(item=>item.protein),[30.6,16.2,25.2,3.6]);
+  assert.deepEqual(parsed.foods.slice(0,4).map(item=>item.calories),[204,108,168,24]);
+  assert.equal(parsed.foods[4].nutrition.matchOutcome,'ambiguous');
+  assert.equal(parsed.foods[4].protein,null);
+  const reviews=parsed.foods.map((estimate,index)=>({id:`meal-${index}`,estimate,name:estimate.name,grams:estimate.estimatedGrams}));
+  const saved=confirmedMealReviewsToDiaryEntries(reviews,'11111111-1111-4111-8111-111111111111','2026-12-04','Dinner');
+  assert.equal(saved.length,5);
+  assert.ok(saved.every(entry=>entry.meal==='Dinner'));
+  assert.deepEqual(saved.slice(0,4).map(entry=>entry.protein),[30.6,16.2,25.2,3.6]);
+  assert.equal(saved[4].nutritionStatus,'incomplete');
+  assert.equal(unmatchedMealNutritionMessage('ambiguous'),'A few USDA foods could fit. Choose the closest match to add nutrition.');
+  assert.equal(unmatchedMealNutritionMessage('lookup_unavailable'),'Nutrition lookup is temporarily unavailable. You can review it later.');
+  assert.equal(validateMealRecognitionResponse(estimated([row({nutrition:{...matchedNutrition,matchOutcome:'wrong_outcome'}})])),null);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/unmatchedMealNutritionMessage\(provenance\.matchOutcome\)/);
 });
 
 test('ambiguous or unavailable foods remain reviewable without invented nutrients',()=>{

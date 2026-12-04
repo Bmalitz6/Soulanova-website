@@ -16,6 +16,7 @@ export type MealRecognitionInput = {
 
 export type MealNutritionProvenance = {
   status: 'usda_matched' | 'unavailable';
+  matchOutcome?: 'matched' | 'no_candidates' | 'ambiguous' | 'category_rejected' | 'lookup_unavailable';
   recordMatch?: 'unique_category_label' | 'member_selected_search' | null;
   portionStatus?: 'visual_estimate' | null;
   reviewRequired?: true;
@@ -177,8 +178,18 @@ function unavailableNutrition(estimatedPortionGrams: number): MealNutritionProve
     basis: null, estimatedPortionGrams, nutrientsPer100g: null };
 }
 
+export function unmatchedMealNutritionMessage(outcome: MealNutritionProvenance['matchOutcome']): string {
+  if (outcome === 'ambiguous') return 'A few USDA foods could fit. Choose the closest match to add nutrition.';
+  if (outcome === 'category_rejected') return 'The suggested record did not match this food. Choose a closer match.';
+  if (outcome === 'lookup_unavailable') return 'Nutrition lookup is temporarily unavailable. You can review it later.';
+  if (outcome === 'no_candidates') return 'No suitable USDA record was found. Search for a match or enter label nutrition.';
+  return 'No reliable food record was matched. Search and select the record that best describes this food; until then its nutrients stay out of the meal totals.';
+}
+
 function validateNutrition(value: unknown, expectedGrams: number): MealNutritionProvenance | null {
   if (!isObject(value) || !['usda_matched', 'unavailable'].includes(String(value.status))) return null;
+  const matchOutcomes = ['matched', 'no_candidates', 'ambiguous', 'category_rejected', 'lookup_unavailable'];
+  if (value.matchOutcome !== undefined && !matchOutcomes.includes(String(value.matchOutcome))) return null;
   if (value.estimatedPortionGrams !== expectedGrams) return null;
   if (value.status === 'usda_matched') {
     const per100g = value.nutrientsPer100g;
@@ -186,6 +197,7 @@ function validateNutrition(value: unknown, expectedGrams: number): MealNutrition
         value.source !== 'USDA FoodData Central' || typeof value.foodId !== 'string' || !/^\d+$/.test(value.foodId) ||
         typeof value.recordName !== 'string' || !value.recordName.trim() ||
         !['Foundation', 'SR Legacy', 'Survey (FNDDS)'].includes(String(value.dataType)) || value.basis !== 'per_100g' ||
+        (value.matchOutcome !== undefined && value.matchOutcome !== 'matched') ||
         !isObject(per100g) || nutrientKeys.some(key => !boundedNullableNumber(per100g[key]))) return null;
   } else if (value.source !== null || value.foodId !== null || value.recordName !== null || value.dataType !== null ||
       value.basis !== null || (value.nutrientsPer100g !== null && value.nutrientsPer100g !== undefined)) return null;
@@ -194,6 +206,7 @@ function validateNutrition(value: unknown, expectedGrams: number): MealNutrition
     source: value.source as MealNutritionProvenance['source'], foodId: value.foodId as string | null,
     recordName: value.recordName as string | null, dataType: value.dataType as MealNutritionProvenance['dataType'],
     basis: value.basis as MealNutritionProvenance['basis'], estimatedPortionGrams: expectedGrams,
+    ...(value.matchOutcome ? { matchOutcome: value.matchOutcome as MealNutritionProvenance['matchOutcome'] } : {}),
     nutrientsPer100g: null,
   };
   if (value.status === 'usda_matched') {
@@ -224,7 +237,7 @@ export function validateMealRecognitionResponse(value: unknown): MealRecognition
     let nutrition = validateNutrition(row.nutrition, estimatedGrams);
     if (!nutrition) return null;
     const categoryMismatch = nutrition.status === 'usda_matched' && !foodNutritionCategoryMatches(name, nutrition.recordName || '');
-    if (categoryMismatch) nutrition = unavailableNutrition(estimatedGrams);
+    if (categoryMismatch) nutrition = { ...unavailableNutrition(estimatedGrams), matchOutcome: 'category_rejected' };
     if (!categoryMismatch && nutrition.status === 'unavailable' && estimateKeys.some(key => row[key] !== null)) return null;
     // When USDA is the declared source, derive every reported value from its
     // per-100-g basis and the reviewed portion. This prevents stale or wrongly
