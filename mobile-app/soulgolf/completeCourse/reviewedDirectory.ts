@@ -34,10 +34,15 @@ export function reviewedDirectoryPublicIdForCourseRecord(course:Course):string|n
 }
 // Explicit reviewed directory-key association, not a guessed OpenGolf UUID or a live-provider claim.
 export function reviewedDirectoryBinding(course:DiscoveryCourse):DirectoryBinding|null{
- if(course.course?.demo||!course.booking||!['verified-directory','course-api'].includes(course.source))return null;
- const key=course.source==='verified-directory'?course.key:'directory:'+course.booking.key;
+ if(course.course?.demo||!['verified-directory','course-api'].includes(course.source))return null;
+ // Some live discovery adapters omit the optional booking field even when the
+ // underlying provider record exactly matches our reviewed course directory.
+ // Recompute only through the existing exact name/locality/postcode matcher;
+ // never infer a FairwayMapper identity from a fuzzy course name.
+ const booking=course.booking??(course.course?matchedBooking(course.course):undefined);if(!booking)return null;
+ const key=course.source==='verified-directory'?course.key:'directory:'+booking.key;
  const entry=Object.values(bindings).find(v=>v.sourceCourseId===key),official=bookingLinks.find(v=>'directory:'+v.key===key);
- if(!entry||!official||course.booking.key!==official.key||course.booking.url!==official.url)return null;
+ if(!entry||!official||booking.key!==official.key||booking.url!==official.url)return null;
  const trusted=reviewedCourse(entry.publicId);if(!trusted)return null;const review=trusted.identityReview;
  if(typeof course.name!=='string'||typeof course.state!=='string'||(course.city!=null&&typeof course.city!=='string'))return null;
  if(!review.approvedNames.some(n=>identityName(n)===identityName(course.name))||(course.city?.trim()&&!review.approvedLocalities.some(n=>identityName(n)===identityName(course.city)))||!(identityName(course.state)===identityName(review.regionCode)||(review.regionCode==='NY'&&['newyork','usny'].includes(identityName(course.state)))))return null;

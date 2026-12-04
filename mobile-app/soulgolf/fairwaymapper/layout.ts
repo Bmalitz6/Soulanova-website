@@ -27,15 +27,15 @@ function buildFairwayMapperLayout(course:DiscoveryCourse):OwnerExportLayout|null
  const layout:OwnerExportLayout={kind:'fairwaymapper-osm',sourceHash:raw.sourceResponseSHA256,sourceURL:raw.sourceURL,attribution:raw.attribution+' · ODbL 1.0 · mapped, not surveyed',fetchedAt:raw.fetchedAt,directoryKey:course.key,holeNumbers:[...paths.keys()].sort((a,b)=>a-b),paths,context:contexts,facts};cache.set(raw.courseKey,layout);return layout;
 }
 
-// Course-card illustrations are public, attributed directory artwork. They do
+// These are public, attributed OSM/FairwayMapper features. Rendering them does
 // not expose owner diagnostics, targets, licensed snapshots, or Watch delivery.
-// Identity is still bound by reviewedDirectoryBinding before mapped geometry is
-// rendered. Detailed owner layout access remains behind fairwayMapperLayout.
+// Identity remains bound by reviewedDirectoryBinding before any geometry is
+// returned. Public FairwayMapper geometry is available to every signed-in
+// member; private owner-export layouts remain separately gated.
 export function fairwayMapperCourseThumbnailLayout(course:DiscoveryCourse):OwnerExportLayout|null{
  return buildFairwayMapperLayout(course);
 }
 
-export function fairwayMapperLayout(course:DiscoveryCourse,ownerAllowed:boolean):OwnerExportLayout|null{
- if(!ownerAllowed)return null;
+export function fairwayMapperLayout(course:DiscoveryCourse,_ownerAllowed?:boolean):OwnerExportLayout|null{
  return buildFairwayMapperLayout(course);
 }

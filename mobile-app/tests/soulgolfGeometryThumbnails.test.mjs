@@ -48,3 +48,13 @@ test('Stony Ford directory data restores an attributed illustrated course thumbn
  const preserved=directoryCourseGeometry({...discovered,course:{...base,holes:base.holes.map((hole,index)=>index===0?{...hole,features:[surface]}:hole)}},layout);assert.ok(preserved.holes[0].features.includes(surface),'refreshing OSM path does not discard pre-existing mapped surfaces');
  const pathOnly=directoryHoleMap(course.id,layout,1,null,discovered.key),rendered=s.expand({type:HoleThumbnail,props:{course,holeNumber:1,mapping:pathOnly,width:100,height:52}});assert.ok(!nodes(rendered).some(node=>node.type==='SvgXml'));assert.ok(nodes(rendered).some(node=>/geometry unavailable/.test(node.props?.accessibilityLabel??'')),'unassociated nearby surfaces are not presented as hole-owned illustration');
 });
+
+test('ordinary member course-selection path shows FairwayMapper Hole 1 thumbnail and all mapped holes without owner layouts or STRACKA cache',()=>{
+ const s=programVisualSource(),{CourseBookingDiscovery}=s.load('soulgolf/canonical/src/data/teeTimes/discovery.ts'),{MemberCoursesScreen}=s.load('soulgolf/memberCourses/MemberCoursesScreen.tsx');
+ const course=new CourseBookingDiscovery({search(){throw Error('network forbidden');}},{}).directory().courses.find(item=>item.booking.key==='stony-ford'),flow={subscribe(){return()=>{};},getSnapshot(){return{view:'map',selected:course,map:null,hidden:false,busy:false,loading:false};},back(){},resumeRound(){throw Error('not used');}};
+ const tree=s.expand({type:MemberCoursesScreen,props:{flow,ownerLayoutsAllowed:false,onBack(){}}}),rendered=nodes(tree);
+ assert.equal(rendered.filter(node=>/^hole-row-\d+$/.test(node.props?.testID??'')).length,18,'the mapped public geometry supplies the hole list on a cold account');
+ const thumbnail=rendered.find(node=>node.props?.testID==='fairwaymapper-hole-thumbnail-1');assert.ok(thumbnail,'Hole 1 uses the existing FairwayMapper perspective renderer');
+ assert.match(thumbnail.props.accessibilityLabel,/approximate OSM vector layout via FairwayMapper, not aerial photography/);
+ assert.ok(rendered.some(node=>typeof node.type==='string'&&node.type==='Text'&&JSON.stringify(node.props?.children??'').includes('OpenStreetMap contributors')),'visible OSM/FairwayMapper attribution remains in the member screen');
+});
