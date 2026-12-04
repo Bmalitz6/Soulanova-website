@@ -18,6 +18,12 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 const PUBLIC_ID=/^[A-Za-z0-9_-]{1,150}$/;
 const REQUEST_ID=/^[A-Za-z0-9._:-]{1,160}$/;
 const noStore={'Cache-Control':'private, no-store, max-age=0','Pragma':'no-cache','X-Content-Type-Options':'nosniff'};
+const DIAGNOSTIC_CODES=new Set(['COURSE_SERVICE_UNAVAILABLE','STRACKA_CREDENTIALS_UNAVAILABLE','STRACKA_CREDENTIALS_INVALID',
+ 'STRACKA_AUTH_TRANSPORT_FAILED','STRACKA_AUTH_REJECTED','STRACKA_AUTH_INVALID','STRACKA_COURSE_TRANSPORT_FAILED',
+ 'STRACKA_COURSE_REJECTED','STRACKA_COURSE_BODY_READ_FAILED','STRACKA_RESPONSE_BOUND','STRACKA_RESPONSE_INVALID',
+ 'STRACKA_COURSE_ID_MISMATCH','COURSE_RESPONSE_INVALID','COURSE_SOURCE_SIGNER_UNAVAILABLE',
+ 'COURSE_SOURCE_ECDSA_SIGNER_REQUIRED','COURSE_SOURCE_SIGNER_CERTIFICATE_MISMATCH','COURSE_SOURCE_RECEIPT_SIGN_FAILED',
+ 'COURSE_LEDGER_WRITE_FAILED']);
 
 function validateSourceSigner(signingKey,signerCertificateDER,at=Date.now()){
  if(!Buffer.isBuffer(signingKey)||!Buffer.isBuffer(signerCertificateDER))throw Error('COURSE_SOURCE_SIGNER_UNAVAILABLE');
@@ -58,35 +64,51 @@ async function readOwnerOnlyJSON(path){
 
 /** Provider exchange has no retry. A valid API token is verified at dispatch;
  * token expiration/subscription cancellation therefore stops later requests. */
-export function createSTRACKACourseDispatcher({credentialsProvider,fetcher=fetch,now=Date.now,timeoutMs=15000}={}){
+export function createSTRACKACourseDispatcher({credentialsProvider,fetcher=fetch,now=Date.now,timeoutMs=15000,onStage=()=>{}}={}){
  if(typeof credentialsProvider!=='function'||typeof fetcher!=='function'||typeof now!=='function')throw Error('STRACKA_DISPATCHER_CONFIGURATION_INVALID');
+ const emit=(outcome,failureCode,httpStatus)=>{try{onStage({outcome,...(failureCode?{failureCode}:{}),...(Number.isInteger(httpStatus)?{httpStatus}:{})});}catch{}};
  return async({publicId,signal}={})=>{
   if(!PUBLIC_ID.test(publicId??''))throw Error('COURSE_ID_INVALID');
-  let credentials=await credentialsProvider();
-  if(typeof credentials?.clientId!=='string'||!credentials.clientId||typeof credentials?.activeToken!=='string'||!credentials.activeToken)throw Error('STRACKA_CREDENTIALS_INVALID');
+  let credentials;
+  try{credentials=await credentialsProvider();}catch{emit('provider_credentials_failed','STRACKA_CREDENTIALS_UNAVAILABLE');throw Error('STRACKA_CREDENTIALS_UNAVAILABLE');}
+  if(typeof credentials?.clientId!=='string'||!credentials.clientId||typeof credentials?.activeToken!=='string'||!credentials.activeToken){
+   emit('provider_credentials_failed','STRACKA_CREDENTIALS_INVALID');throw Error('STRACKA_CREDENTIALS_INVALID');}
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),Math.max(1,Math.min(timeoutMs,30000)));timeout.unref?.();
   const abort=()=>controller.abort();signal?.addEventListener?.('abort',abort,{once:true});
   let bearer=null,response=null,chunks=[];
   try{
-   const auth=await fetcher(AUTH_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
+   emit('provider_authentication_started');
+   let auth;
+   try{auth=await fetcher(AUTH_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',Accept:'application/json'},
     body:new URLSearchParams({grant_type:'client_credentials',code:credentials.activeToken,client_id:credentials.clientId}),
-    redirect:'error',cache:'no-store',signal:controller.signal});
-   if(!auth?.ok||!/^application\/json\b/i.test(auth.headers?.get?.('content-type')??''))throw Error('STRACKA_AUTH_REJECTED');
-   let tokenBody;try{tokenBody=await auth.json();}catch{throw Error('STRACKA_AUTH_INVALID');}
+    redirect:'error',cache:'no-store',signal:controller.signal});}
+   catch{emit('provider_authentication_failed','STRACKA_AUTH_TRANSPORT_FAILED');throw Error('STRACKA_AUTH_TRANSPORT_FAILED');}
+   if(!auth?.ok||!/^application\/json\b/i.test(auth.headers?.get?.('content-type')??'')){
+    emit('provider_authentication_failed','STRACKA_AUTH_REJECTED',auth?.status);throw Error('STRACKA_AUTH_REJECTED');}
+   let tokenBody;try{tokenBody=await auth.json();}catch{emit('provider_authentication_failed','STRACKA_AUTH_INVALID',auth.status);throw Error('STRACKA_AUTH_INVALID');}
    if(typeof tokenBody?.access_token!=='string'||!tokenBody.access_token||
-      (tokenBody.expires_in!==undefined&&(!Number.isFinite(tokenBody.expires_in)||tokenBody.expires_in<=0)))throw Error('STRACKA_AUTH_INVALID');
+      (tokenBody.expires_in!==undefined&&(!Number.isFinite(tokenBody.expires_in)||tokenBody.expires_in<=0))){
+    emit('provider_authentication_failed','STRACKA_AUTH_INVALID',auth.status);throw Error('STRACKA_AUTH_INVALID');}
    bearer=tokenBody.access_token;tokenBody=null;
+   emit('provider_authentication_succeeded',undefined,auth.status);
    const url=HOST+'/courses/getCourseGroupDetail?PublicId='+encodeURIComponent(publicId);
    // This is the single chargeable request. It is never retried, including
    // on transport errors or a lost downstream connection.
-   response=await fetcher(url,{method:'GET',headers:{Authorization:'Bearer '+bearer,Accept:'application/json','Cache-Control':'no-cache, no-store',Pragma:'no-cache'},redirect:'error',cache:'no-store',signal:controller.signal});
-   if(response?.status!==200||!/^application\/json\b/i.test(response.headers?.get?.('content-type')??''))throw Error('STRACKA_COURSE_REJECTED');
-   let size=0;for await(const chunk of response.body){size+=chunk.byteLength;if(size>8*1024*1024)throw Error('STRACKA_RESPONSE_BOUND');chunks.push(Buffer.from(chunk));}
-   const body=Buffer.concat(chunks);let root;try{root=JSON.parse(body.toString('utf8'));}catch{body.fill(0);throw Error('STRACKA_RESPONSE_INVALID');}
-   if(!root||typeof root!=='object'||Array.isArray(root)){body.fill(0);throw Error('STRACKA_RESPONSE_INVALID');}
+   emit('course_detail_request_started');
+   try{response=await fetcher(url,{method:'GET',headers:{Authorization:'Bearer '+bearer,Accept:'application/json','Cache-Control':'no-cache, no-store',Pragma:'no-cache'},redirect:'error',cache:'no-store',signal:controller.signal});}
+   catch{emit('course_detail_request_failed','STRACKA_COURSE_TRANSPORT_FAILED');throw Error('STRACKA_COURSE_TRANSPORT_FAILED');}
+   emit('course_detail_response_received',undefined,response?.status);
+   if(response?.status!==200||!/^application\/json\b/i.test(response.headers?.get?.('content-type')??'')){
+    emit('course_detail_request_failed','STRACKA_COURSE_REJECTED',response?.status);throw Error('STRACKA_COURSE_REJECTED');}
+   let size=0;try{for await(const chunk of response.body){size+=chunk.byteLength;if(size>8*1024*1024)throw Error('STRACKA_RESPONSE_BOUND');chunks.push(Buffer.from(chunk));}}
+   catch(error){const code=error?.message==='STRACKA_RESPONSE_BOUND'?'STRACKA_RESPONSE_BOUND':'STRACKA_COURSE_BODY_READ_FAILED';
+    emit('course_detail_request_failed',code,response.status);throw Error(code);}
+   const body=Buffer.concat(chunks);let root;try{root=JSON.parse(body.toString('utf8'));}catch{body.fill(0);emit('course_detail_request_failed','STRACKA_RESPONSE_INVALID',response.status);throw Error('STRACKA_RESPONSE_INVALID');}
+   if(!root||typeof root!=='object'||Array.isArray(root)){body.fill(0);emit('course_detail_request_failed','STRACKA_RESPONSE_INVALID',response.status);throw Error('STRACKA_RESPONSE_INVALID');}
    // If the provider includes an explicit ID, require an exact match. The
    // request URL itself always carries the validated canonical provider ID.
-   for(const field of ['publicId','PublicId'])if(root[field]!==undefined&&root[field]!==publicId){body.fill(0);throw Error('STRACKA_COURSE_ID_MISMATCH');}
+   for(const field of ['publicId','PublicId'])if(root[field]!==undefined&&root[field]!==publicId){body.fill(0);emit('course_detail_request_failed','STRACKA_COURSE_ID_MISMATCH',response.status);throw Error('STRACKA_COURSE_ID_MISMATCH');}
+   emit('course_detail_response_validated',undefined,response.status);
    return{status:200,body,providerId:'STRACKA_GI',fetchedAt:now()};
   }finally{
    clearTimeout(timeout);signal?.removeEventListener?.('abort',abort);bearer=null;
@@ -114,7 +136,8 @@ export function createMemberCourseAcquisitionV2Handler({
  return async(req,res)=>{
   let member=null,body=null,dispatchResult=null,providerDispatchAttempted=false,accessToken='';
   const stage=(name,code)=>{try{onStage({stage:name,code,providerRequests:providerDispatchAttempted?1:0});}catch{}};
-  const send=(status,error,headers={})=>{if(res.headersSent||res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json',...noStore,...headers});res.end(JSON.stringify({available:false,error,providerRequests:providerDispatchAttempted?1:0}));};
+  const diagnostic=(outcome,failureCode,httpStatus)=>{try{onStage({outcome,...(failureCode?{failureCode}:{}),...(Number.isInteger(httpStatus)?{httpStatus}:{})});}catch{}};
+  const send=(status,error,headers={})=>{if(res.headersSent||res.writableEnded)return;res.writeHead(status,{'Content-Type':'application/json',...noStore,...headers});res.end(JSON.stringify({available:false,error:DIAGNOSTIC_CODES.has(error)?error:'COURSE_SERVICE_UNAVAILABLE',providerRequests:providerDispatchAttempted?1:0}));};
   try{
    if(req.method!=='POST'||req.url!==MEMBER_COURSE_ACQUISITION_V2_ROUTE){send(404,'NOT_FOUND');return;}
    if(req.headers.origin||req.headers['sec-fetch-mode']){send(403,'ORIGIN_NOT_ALLOWED');return;}
@@ -158,7 +181,8 @@ export function createMemberCourseAcquisitionV2Handler({
     providerDispatchAttempted=true;stage('provider','dispatch_started');
     dispatchResult=await dispatchCourse({publicId:body.publicId,signal:req.signal});
     if(dispatchResult?.status!==200||!Buffer.isBuffer(dispatchResult.body)||dispatchResult.body.length<1||dispatchResult.body.length>8*1024*1024||
-       dispatchResult.providerId!=='STRACKA_GI'||!Number.isSafeInteger(dispatchResult.fetchedAt)||dispatchResult.fetchedAt<authorizedAt){send(502,'COURSE_RESPONSE_INVALID');return;}
+       dispatchResult.providerId!=='STRACKA_GI'||!Number.isSafeInteger(dispatchResult.fetchedAt)||dispatchResult.fetchedAt<authorizedAt){
+     diagnostic('course_acquisition_failed','COURSE_RESPONSE_INVALID',502);send(502,'COURSE_RESPONSE_INVALID');return;}
     const [currentMember,currentEntitlement]=await Promise.all([verifyMember(accessToken),resolveEntitlement(member.id)]);
     if(currentMember?.id!==member.id||currentEntitlement?.active!==true||currentEntitlement.memberScope!==member.id||
        currentEntitlement.revision!==entitlement.revision||!Number.isSafeInteger(currentEntitlement.accessUntil)||currentEntitlement.accessUntil<=now()){
@@ -166,27 +190,33 @@ export function createMemberCourseAcquisitionV2Handler({
     }
     const courseExpiresAt=dispatchResult.fetchedAt+STRACKA_DEVICE_RETENTION_MS;
     if(!Number.isSafeInteger(courseExpiresAt)){send(502,'COURSE_RESPONSE_INVALID');return;}
-    const sourceReceipt=signCourseSourceReceipt({schemaVersion:MEMBER_COURSE_SOURCE_RECEIPT,environment:'development',providerId:'STRACKA_GI',
+    let sourceReceipt;diagnostic('source_receipt_signing_started');
+    try{sourceReceipt=signCourseSourceReceipt({schemaVersion:MEMBER_COURSE_SOURCE_RECEIPT,environment:'development',providerId:'STRACKA_GI',
      sourceClass:'STRACKA_INTERNAL',licenseEvidence:'ryan-powell-written-2026-11-25',publicId:body.publicId,memberId:member.id,requestId:body.requestId,
      sourceDataSHA256:sha(dispatchResult.body),acquiredAt:dispatchResult.fetchedAt,courseExpiresAt,deviceRetentionMs:STRACKA_DEVICE_RETENTION_MS,
      membershipRevision:entitlement.revision,providerAuthorization:'active-api-token-accepted-at-acquisition',serverPersistence:false,
      phoneCache:{allowed:true,encrypted:true,expiresAt:courseExpiresAt},watchDelivery:'paired-device-direct-volatile',watchPersistence:false,
-     noAITransfer:true},{signingKey,signerCertificateDER});
+     noAITransfer:true},{signingKey,signerCertificateDER});}
+    catch{diagnostic('source_receipt_signing_failed','COURSE_SOURCE_RECEIPT_SIGN_FAILED',503);throw Error('COURSE_SOURCE_RECEIPT_SIGN_FAILED');}
+    diagnostic('source_receipt_signing_succeeded');
     // Only hashes and timestamps persist in the ledger; the licensed response
     // remains in memory and is delivered over HTTPS with cache disabled.
     const record={...reservation,state:'delivered',providerId:'STRACKA_GI',fetchedAt:dispatchResult.fetchedAt,courseExpiresAt,
      sourceDataSHA256:sha(dispatchResult.body),lastRequestAt:dispatchResult.fetchedAt,
      cooldownUntil:dispatchResult.fetchedAt+perMemberCourseCooldownMs};
-    await replaceMetadata(coursePath,record,requestHash);
+    try{await replaceMetadata(coursePath,record,requestHash);}catch{diagnostic('course_acquisition_failed','COURSE_LEDGER_WRITE_FAILED',503);throw Error('COURSE_LEDGER_WRITE_FAILED');}
     const encoded=Buffer.from(JSON.stringify(sourceReceipt)).toString('base64');
-    if(encoded.length>8192){dispatchResult.body.fill(0);send(502,'COURSE_RESPONSE_INVALID');return;}
+    if(encoded.length>8192){dispatchResult.body.fill(0);diagnostic('course_acquisition_failed','COURSE_RESPONSE_INVALID',502);send(502,'COURSE_RESPONSE_INVALID');return;}
     res.writeHead(200,{'Content-Type':'application/json',...noStore,'X-SoulGolf-Course-Source':encoded,
      'X-SoulGolf-Provider':'STRACKA_GI','X-SoulGolf-Fetched-At':String(dispatchResult.fetchedAt),
      'X-SoulGolf-Course-Expires-At':String(courseExpiresAt),'X-SoulGolf-Device-Persistence':'encrypted-phone-only',
      'X-SoulGolf-Watch-Delivery':'paired-device-direct-volatile'});
     res.end(dispatchResult.body);dispatchResult.body.fill(0);stage('provider','response_delivered');
    }finally{try{await courseLock.close();}catch{}try{await (await import('node:fs/promises')).unlink(coursePath+'.lock');}catch{}}
-  }catch{stage('request','failed');send(503,'COURSE_SERVICE_UNAVAILABLE');}
+  }catch(error){
+   const code=DIAGNOSTIC_CODES.has(error?.message)?error.message:'COURSE_SERVICE_UNAVAILABLE';
+   stage('request',code);diagnostic('course_acquisition_failed',code,503);send(503,code);
+  }
   finally{if(Buffer.isBuffer(dispatchResult?.body))dispatchResult.body.fill(0);accessToken='';member=null;body=null;dispatchResult=null;}
  };
 }
@@ -211,9 +241,10 @@ export async function prepareDevelopmentMemberCourseAcquisitionV2(c,{verifyMembe
     typeof credentials.serviceRoleJWT!=='string')throw Error('MEMBERSHIP_CREDENTIALS_INVALID');
  const entitlementResolver=resolveEntitlement??createDevelopmentMemberEntitlementResolver({apiKey:credentials.secretKey,serviceRoleJWT:credentials.serviceRoleJWT,fetcher});
  const providerCredentialsFile=join(c.providerDirectory,'credentials.json');
- const dispatchCourse=createSTRACKACourseDispatcher({credentialsProvider:()=>readOwnerOnlyJSON(providerCredentialsFile),fetcher});
+ const telemetryStage=event=>telemetry?.recordStage?.('course_acquisition',event);
+ const dispatchCourse=createSTRACKACourseDispatcher({credentialsProvider:()=>readOwnerOnlyJSON(providerCredentialsFile),fetcher,onStage:telemetryStage});
  const cert=new X509Certificate(tlsLeafCertificateDER),signerCertificateDER=cert.raw;
  const handler=createMemberCourseAcquisitionV2Handler({verifyMember,resolveEntitlement:entitlementResolver,dispatchCourse,
-  signingKey:tlsLeafPrivateKey,signerCertificateDER,ledgerDirectory:join(c.directory,'member-course-acquisition-v2')});
+  signingKey:tlsLeafPrivateKey,signerCertificateDER,ledgerDirectory:join(c.directory,'member-course-acquisition-v2'),onStage:telemetryStage});
  return Object.freeze({handler,ready:true});
 }

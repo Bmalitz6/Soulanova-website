@@ -26,6 +26,9 @@ const OUTCOMES = new Set([
   'tls_handshake_succeeded', 'tls_handshake_failed', 'bearer_authentication_succeeded',
   'certificate_issuance_succeeded', 'certificate_issuance_failed', 'course_authorization_succeeded',
   'course_authorization_failed', 'course_acquisition_succeeded', 'course_acquisition_failed',
+  'provider_credentials_failed','provider_authentication_started','provider_authentication_succeeded','provider_authentication_failed',
+  'course_detail_request_started','course_detail_response_received','course_detail_response_validated','course_detail_request_failed',
+  'source_receipt_signing_started','source_receipt_signing_succeeded','source_receipt_signing_failed',
   'cache_access_succeeded', 'cache_access_failed', 'watch_rebinding_succeeded', 'watch_rebinding_failed', 'enrollment_succeeded', 'challenge_issuance_failed',
 ]);
 const SAFE_CODES = new Set([
@@ -61,6 +64,12 @@ const SAFE_CODES = new Set([
   'DEVICE_ENROLLMENT_CLIENT_CERTIFICATE_INVALID', 'DEVICE_ENROLLMENT_CLIENT_AUTH_USAGE_INVALID', 'CHALLENGE_EXPIRED',
   'DEVICE_ENROLLMENT_AUTHORITY_UNAVAILABLE','DEVICE_ENROLLMENT_AUTHORITY_RESPONSE_INVALID',
   'DEVICE_ENROLLMENT_STORE_UNAVAILABLE','DEVICE_ENROLLMENT_STORE_RESPONSE_INVALID','DEVICE_ENROLLMENT_STORE_CONFLICT',
+  'COURSE_SERVICE_UNAVAILABLE','STRACKA_CREDENTIALS_UNAVAILABLE','STRACKA_CREDENTIALS_INVALID',
+  'STRACKA_AUTH_TRANSPORT_FAILED','STRACKA_AUTH_REJECTED','STRACKA_AUTH_INVALID','STRACKA_COURSE_TRANSPORT_FAILED',
+  'STRACKA_COURSE_REJECTED','STRACKA_COURSE_BODY_READ_FAILED','STRACKA_RESPONSE_BOUND','STRACKA_RESPONSE_INVALID',
+  'STRACKA_COURSE_ID_MISMATCH','COURSE_RESPONSE_INVALID','COURSE_SOURCE_SIGNER_UNAVAILABLE',
+  'COURSE_SOURCE_ECDSA_SIGNER_REQUIRED','COURSE_SOURCE_SIGNER_CERTIFICATE_MISMATCH','COURSE_SOURCE_RECEIPT_SIGN_FAILED',
+  'COURSE_LEDGER_WRITE_FAILED',
 ]);
 
 const stageForOutcome = new Map([
@@ -70,6 +79,13 @@ const stageForOutcome = new Map([
   ['certificate_issuance_succeeded','certificate_issuance'], ['certificate_issuance_failed','certificate_issuance'],
   ['course_authorization_succeeded','course_authorization'], ['course_authorization_failed','course_authorization'],
   ['watch_rebinding_succeeded','watch_rebinding'], ['watch_rebinding_failed','watch_rebinding'],
+  ['course_acquisition_succeeded','course_acquisition'],['course_acquisition_failed','course_acquisition'],
+  ['provider_credentials_failed','course_acquisition'],['provider_authentication_started','course_acquisition'],
+  ['provider_authentication_succeeded','course_acquisition'],['provider_authentication_failed','course_acquisition'],
+  ['course_detail_request_started','course_acquisition'],['course_detail_response_received','course_acquisition'],
+  ['course_detail_response_validated','course_acquisition'],['course_detail_request_failed','course_acquisition'],
+  ['source_receipt_signing_started','source_validation'],['source_receipt_signing_succeeded','source_validation'],
+  ['source_receipt_signing_failed','source_validation'],
 ]);
 const TLS_CORRELATION = new WeakMap();
 
@@ -360,14 +376,15 @@ export function createDevelopmentV3Telemetry({ directoryPath, enabled = true, no
     };
   }
 
-  async function recordStage(route, { outcome, failureCode } = {}) {
+  async function recordStage(route, { outcome, failureCode, httpStatus } = {}) {
     const failureStage=stageForOutcome.get(outcome);
     if(!ROUTES.has(route)||!failureStage||!OUTCOMES.has(outcome)||
-      (failureCode!==undefined&&!SAFE_CODES.has(failureCode))) return false;
+      (failureCode!==undefined&&!SAFE_CODES.has(failureCode))||
+      (httpStatus!==undefined&&httpStatus!==null&&(!Number.isInteger(httpStatus)||httpStatus<100||httpStatus>599))) return false;
     const context=requestContext.getStore();
     if(!context||context.base.route!==route)return false;
     try {
-      await context.emit({phase:'stage',outcome,failureStage,httpStatus:null,
+      await context.emit({phase:'stage',outcome,failureStage,httpStatus:httpStatus??null,
         elapsedMs:Math.max(0,now()-context.startedAt),...(failureCode?{failureCode}:{})});
       return true;
     } catch { return false; }
