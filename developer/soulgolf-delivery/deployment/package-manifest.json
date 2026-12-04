@@ -64,7 +64,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
-      "sha256": "7d8b4b1fea98975a94ed1b1d0f27761331df3fb1863150e070927470cfd6b704"
+      "sha256": "f46855c49ca24d6aff97ce56bfda41fc5a315b65ee62f74549469f89eea1dffc"
     },
     {
       "path": "developer/soulgolf-delivery/enrolled-delivery.mjs",
@@ -97,5 +97,5 @@
     "workout media",
     "provider datasets"
   ],
-  "implementationCommit": "455ba9a"
+  "implementationCommit": "b84ee550f1df32c2ad8696b5666a0c899f28e673"
 }

@@ -1,0 +1,45 @@
+{
+  "schemaVersion": "soulgolf.development.phase2-acquisition-runtime-candidate.v1",
+  "environment": "development",
+  "authoritativeBranch": "codex/build96-consolidated-2026-12-03",
+  "runtimeSourceCommit": "b84ee550f1df32c2ad8696b5666a0c899f28e673",
+  "phase1MobileSourceCommit": "91fc8a219cd32aceb71054edd5b65af38acfe07a",
+  "host": "golf-dev.soulanova.com",
+  "service": "soulgolf-synthetic.service",
+  "deploymentScope": "six hash-pinned runtime modules only; runtime descriptor, credentials, CA material, provider configuration, TLS certificate, systemd unit, database, and Watch authorization are unchanged",
+  "routes": [
+    "POST /session5/course-detail-policy",
+    "POST /course-once",
+    "POST /session5/course-detail-status",
+    "POST /session5/course-cache-access"
+  ],
+  "requestAuthorization": "per-request member/device/enrollment/entitlement/source/one-use checks; no global route enable toggle",
+  "watchTransfer": false,
+  "providerCallsDuringDeployment": 0,
+  "files": [
+    {
+      "path": "developer/session5/development-member-golf-router.mjs",
+      "sha256": "52a17b0e5e5fc62ede101e03a6f0947d726eb2245f6d1d877b4cdf0b9b84510e"
+    },
+    {
+      "path": "developer/session5/development-v3-telemetry.mjs",
+      "sha256": "f511c300f2758b85542e25246b0248d501652dddd126ed305685684c98c7a509"
+    },
+    {
+      "path": "developer/session5/request-time-complete-course-scope.mjs",
+      "sha256": "64a0c1bd7318ec0e36dd5183cc8975e8d769c05e55e591b65ad1cf2a343f6493"
+    },
+    {
+      "path": "developer/session5/serve-complete-course.mjs",
+      "sha256": "c769efe66444fe8eb999366cdab5c81a84947b208ab68c9b057ffd2830be2368"
+    },
+    {
+      "path": "developer/soulgolf-delivery/development-gateway.mjs",
+      "sha256": "f46855c49ca24d6aff97ce56bfda41fc5a315b65ee62f74549469f89eea1dffc"
+    },
+    {
+      "path": "developer/soulgolf-delivery/member-course-routes.mjs",
+      "sha256": "acdfce83e4132fade3dffd0971bc01849879d7774e9cde84ff5889585a76973f"
+    }
+  ]
+}
