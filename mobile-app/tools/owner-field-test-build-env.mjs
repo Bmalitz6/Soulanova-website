@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 103;
+export const OWNER_FIELD_BUILD_NUMBER = 104;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -73,7 +73,7 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     throw new Error('Owner iPhone + Watch archive must use -destination generic/platform=iOS without forcing an SDK, so Xcode selects the embedded watchOS SDK for the companion target.');
   }
   const pin = parseApprovedDevelopmentSignerPin(pinText);
-  // Build 103 carries the Build 102 authenticated V2 member cache and paired-device sender.
+  // Build 104 carries forward the authenticated V2 member cache and paired-device sender.
   // The older profile/certificate migration and backend Watch V3 grant path
   // stay disabled; they are not prerequisites for this customer workflow.
   if (memberCourseV2Enabled !== true || mealRecognitionEnabled !== true) {
@@ -164,7 +164,7 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     // Normal signed acquisition is exposed through complete-course transport.
     EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP: 'false',
     EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP: 'false',
-    // The legacy server-grant protocols stay off. Build 103 uses the member
+    // The legacy server-grant protocols stay off. Build 104 uses the member
     // V2 bearer-authenticated acquisition path and the provider-permitted
     // paired-device volatile transfer implemented in the native V2 bridge.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
