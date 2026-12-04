@@ -53,6 +53,14 @@ export type MealRecognitionResult = {
   scanAllowance?: MealScanAllowance;
 };
 
+export type PhotoMealCategory = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
+export type PhotoMealDraftContext = { requestId: string; memberId: string; day: string; meal: PhotoMealCategory };
+
+/** Keep the member's final meal-category choice bound to the persistent photo draft. */
+export function withPhotoMealCategory(draft: PhotoMealDraftContext | null, meal: PhotoMealCategory): PhotoMealDraftContext | null {
+  return draft ? { ...draft, meal } : null;
+}
+
 /** Validate the actual encoded image signature against picker MIME metadata. */
 export function mealImageSignatureMatches(imageMimeType: string, imageBase64: string): boolean {
   if (!imageTypes.has(imageMimeType) || typeof imageBase64 !== 'string') return false;

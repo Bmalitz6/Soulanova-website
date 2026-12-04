@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { resolve } from 'node:path';
-import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches, COOKED_STEAK_CUTS, isCookedSteakRecordForCut, cookedSteakSearchQuery } from '../soulFuelMealRecognitionCore.ts';
+import { validateMealRecognitionInput, mealImageSignatureMatches, validateMealRecognitionResponse, validateMealScanAllowance, formatMealScanResetUtc, confirmedMealReviewsToDiaryEntries, scaleMealEstimate, scaleMealReviewNutrition, mealReviewNutritionTotals, canApplyMealRecognitionResult, createUncertainMealReviewRows, createUnmatchedMealComponentReviews, createUnmatchedMealReviewRow, createMemberEnteredMealReviewRow, parseMemberEnteredPortionGrams, suggestCompositeMealComponents, editUncertainMealReview, mealRecognitionFailureCategory, MEAL_SCAN_MAX_IMAGE_BYTES, memberSelectedUsdaNutrition, applyMemberSelectedUsdaMatch, applyMemberSelectedUsdaMatchToDiaryEntry, foodNutritionCategoryMatches, COOKED_STEAK_CUTS, isCookedSteakRecordForCut, cookedSteakSearchQuery, withPhotoMealCategory } from '../soulFuelMealRecognitionCore.ts';
 import { calculateDiaryTotals } from '../foodDiaryUiCore.ts';
 import { diarySyncRetryDelayMs, makeRemoteDiaryPayload, normalizeRemoteDiaryEntry, reviewedDiaryEntriesReadBack, persistReviewedDiaryEntriesWithReadback } from '../foodDiarySyncCore.ts';
 import {defaultMealPortionUnit,diaryPortionWeightGrams,displayDiaryPortion,formatPortion,gramsToPortion,portionToGrams,GRAMS_PER_OUNCE,parsePortionDescription} from '../mealPortionUnits.ts';
@@ -96,6 +96,21 @@ test('all-uncertain results, including an empty uncertain list, remain a member-
   assert.equal(corrected[0].description,uncertain.uncertainFoods[0].description);
   assert.throws(()=>createUncertainMealReviewRows(uncertain.uncertainFoods,'bad-id'),/Invalid uncertain/);
   assert.equal(validateMealRecognitionResponse({...uncertain,uncertainFoods:[{...uncertain.uncertainFoods[0],confidence:'high'}]}),null);
+});
+
+test('photo meal destination is explicit, editable on review, and saved with the reviewed draft',()=>{
+  const original={requestId:input().requestId,memberId:'member-1',day:'2026-12-04',meal:'Lunch'};
+  const dinner=withPhotoMealCategory(original,'Dinner');
+  assert.deepEqual(dinner,{...original,meal:'Dinner'});
+  const [entry]=confirmedMealReviewsToDiaryEntries([{id:'photo-food',estimate:result().foods[0],name:'Cooked rice',grams:158}],dinner.requestId,dinner.day,dinner.meal);
+  assert.equal(entry.meal,'Dinner');
+  assert.equal(confirmedMealReviewsToDiaryEntries([{id:'photo-food',estimate:result().foods[0],name:'Cooked rice',grams:158}],original.requestId,original.day,original.meal)[0].meal,'Lunch');
+  assert.equal(withPhotoMealCategory(null,'Dinner'),null);
+  const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
+  assert.match(screen,/Save to/);
+  assert.match(screen,/accessibilityLabel=\{`Save meal to \$\{category\}`\}/);
+  assert.match(screen,/choosePhotoMealCategory\(category\)/);
+  assert.match(screen,/confirmedMealReviewsToDiaryEntries\(mealReviewRows,draft\.requestId,draft\.day,draft\.meal\)/);
 });
 
 test('backend feature, budget and transport failures map to actionable server-controlled statuses',()=>{
@@ -263,7 +278,7 @@ test('meal draft survives lookup navigation and only the final Save Meal persist
   const screen=readFileSync(resolve('SoulFuelScreen.tsx'),'utf8');
   const section=screen.slice(screen.indexOf('const setSection='),screen.indexOf('const today=',screen.indexOf('const setSection=')));
   assert.doesNotMatch(section,/clearMealPhotoReview/);
-  assert.match(screen,/type MealDraftContext=\{requestId:string;memberId:string;day:string;meal:string\}/);
+  assert.match(screen,/type PhotoMealDraftContext\} from '\.\/soulFuelMealRecognitionCore'/);
   assert.match(screen,/Meal draft saved/);
   assert.match(screen,/Return to meal draft/);
   const saveProduct=screen.slice(screen.indexOf('const saveProduct='),screen.indexOf('const openProductSelection=',screen.indexOf('const saveProduct=')));
@@ -553,7 +568,7 @@ test('photo client has no build-specific recognition gate and preserves server a
   assert.match(screen,/mealUncertainOpen/);
   assert.match(screen,/estimates, data and privacy/);
   assert.match(screen,/Unknown nutrients are excluded, never treated as zero/);
-  assert.match(screen,/Find a match/);
+  assert.match(screen,/Review nutrition/);
   assert.match(screen,/searchMealUsdaMatches/);
   assert.match(screen,/applyMemberSelectedUsdaMatch/);
   assert.match(screen,/3\.5 oz \(100 g\)/);
