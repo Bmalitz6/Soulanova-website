@@ -31,6 +31,24 @@ export function normalizedCourseIdentityName(value: string): string {
   return value.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .split(/[^\p{L}\p{N}]+/u).filter(Boolean).filter(word => !GENERIC_COURSE_WORDS.has(word)).join('');
 }
+function courseIdentityTokens(value:string):string[]{
+  return value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u).filter(Boolean).filter(word=>!GENERIC_COURSE_WORDS.has(word));
+}
+function sameCourseName(a:string,b:string):boolean{
+  if(normalizedCourseIdentityName(a)===normalizedCourseIdentityName(b))return true;
+  const left=courseIdentityTokens(a),right=courseIdentityTokens(b);
+  if(!left.length||left.length!==right.length)return false;
+  let pluralAliasCount=0;
+  for(let i=0;i<left.length;i++){
+    if(left[i]===right[i])continue;
+    const aSingular=left[i].length>4&&left[i].endsWith('s')?left[i].slice(0,-1):'';
+    const bSingular=right[i].length>4&&right[i].endsWith('s')?right[i].slice(0,-1):'';
+    if(aSingular===right[i]||bSingular===left[i]){pluralAliasCount++;continue;}
+    return false;
+  }
+  return pluralAliasCount===1;
+}
 const STATE_CODES = new Set('AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC'.split(' '));
 const STATE_NAMES: Record<string, string> = {
   alabama:'AL', alaska:'AK', arizona:'AZ', arkansas:'AR', california:'CA', colorado:'CO', connecticut:'CT', delaware:'DE', florida:'FL', georgia:'GA', hawaii:'HI', idaho:'ID', illinois:'IL', indiana:'IN', iowa:'IA', kansas:'KS', kentucky:'KY', louisiana:'LA', maine:'ME', maryland:'MD', massachusetts:'MA', michigan:'MI', minnesota:'MN', mississippi:'MS', missouri:'MO', montana:'MT', nebraska:'NE', nevada:'NV', 'newhampshire':'NH', 'newjersey':'NJ', 'newmexico':'NM', 'newyork':'NY', 'northcarolina':'NC', 'northdakota':'ND', ohio:'OH', oklahoma:'OK', oregon:'OR', pennsylvania:'PA', 'rhodeisland':'RI', 'southcarolina':'SC', 'southdakota':'SD', tennessee:'TN', texas:'TX', utah:'UT', vermont:'VT', virginia:'VA', washington:'WA', 'westvirginia':'WV', wisconsin:'WI', wyoming:'WY', 'districtofcolumbia':'DC'
@@ -102,20 +120,46 @@ function sameIndependentCourse(a: Course, b: Course): boolean {
   if (a.providerSelection && b.providerSelection &&
       (a.providerSelection.groupPublicId !== b.providerSelection.groupPublicId || String(a.providerSelection.courseId) !== String(b.providerSelection.courseId))) return false;
   if (a.holeCount && b.holeCount && a.holeCount !== b.holeCount) return false;
-  if (a.osmRef && b.osmRef) return a.osmRef.type === b.osmRef.type && a.osmRef.id === b.osmRef.id;
-  // A reviewed course binding is stronger than inconsistent directory
-  // locality labels (for example Stony Ford listed by OpenGolf as Montgomery
-  // and by FairwayMapper/OSM as Campbell Hall). Keep provider/course-layout
-  // conflict guards above and preserve distinct OSM objects; only collapse
-  // records that independently resolve to the same reviewed public identity.
+  // A reviewed public identity is the strongest cross-provider binding and
+  // may join different OSM objects for the same facility. Provider-layout
+  // conflicts above still take precedence.
   const reviewedA = reviewedDirectoryPublicId(a), reviewedB = reviewedDirectoryPublicId(b);
   if (reviewedA && reviewedB) return reviewedA === reviewedB;
-  const nameA = normalizedCourseIdentityName(a.name), nameB = normalizedCourseIdentityName(b.name);
-  if (!nameA || nameA !== nameB || !a.location || !b.location || !a.state || !b.state || stateCode(a.state) === '' || stateCode(a.state) !== stateCode(b.state)) return false;
+  if(a.osmRef&&b.osmRef&&a.osmRef.type===b.osmRef.type&&a.osmRef.id===b.osmRef.id)return true;
+  // Independent directories often describe one facility with different OSM
+  // objects (entrance node vs course boundary) and incomplete locality tags.
+  // Fall through to normalized name plus non-conflicting geography instead
+  // of treating different source IDs as proof of different golf courses.
+  if(!sameCourseName(a.name,b.name))return false;
+  const stateA=stateCode(a.state??''),stateB=stateCode(b.state??'');
+  if(stateA&&stateB&&stateA!==stateB)return false;
+  const zipA=(a.postalCode??'').replace(/\s/g,'').slice(0,5),zipB=(b.postalCode??'').replace(/\s/g,'').slice(0,5);
+  if(zipA&&zipB&&zipA!==zipB)return false;
   const sameCity = !!a.city && !!b.city && norm(a.city) === norm(b.city);
-  const samePostcode = !!a.postalCode && !!b.postalCode && a.postalCode.replace(/\s/g, '').toLowerCase() === b.postalCode.replace(/\s/g, '').toLowerCase();
+  const samePostcode = !!zipA && zipA===zipB;
+  if(!a.location||!b.location){
+    return samePostcode||(sameCity&&(!stateA||!stateB||stateA===stateB));
+  }
   const distance = distanceMeters(a.location, b.location);
-  return distance <= (sameCity || samePostcode ? 500 : 100) && (sameCity || samePostcode || distance <= 100);
+  const maximumDistance=samePostcode?2500:sameCity?1000:(!a.city||!b.city)?500:250;
+  return distance<=maximumDistance;
+}
+function mergeCourseRecords(existing:Course,candidate:Course):Course{
+  const existingScore=existing.holes.length+existing.tees.length,candidateScore=candidate.holes.length+candidate.tees.length;
+  const preferred=candidateScore>existingScore?candidate:existing,other=preferred===existing?candidate:existing;
+  const fairwayMapperRecord=[existing,candidate].find(course=>course.osmRef&&/fairwaymapper/i.test(course.source));
+  const sources=[...new Set([existing.source,candidate.source].filter(Boolean))];
+  return{
+    ...other,...preferred,
+    city:preferred.city||other.city,
+    state:preferred.state||other.state,
+    postalCode:preferred.postalCode||other.postalCode,
+    address:preferred.address||other.address,
+    location:preferred.location??other.location,
+    locationSource:preferred.locationSource??other.locationSource,
+    osmRef:fairwayMapperRecord?.osmRef??preferred.osmRef??other.osmRef,
+    source:sources.join(' · '),
+  };
 }
 function isUSCourse(course: Course): boolean {
   return stateCode(course.state) !== '';
@@ -127,27 +171,23 @@ export function mergeCourseDirectoryResults(primary: Course[], osm: Course[]): C
     if (duplicateIndex < 0) rows.push(candidate);
     else {
       const existing = rows[duplicateIndex];
-      const preferred = (candidate.holes.length + candidate.tees.length) > (existing.holes.length + existing.tees.length) ? candidate : existing;
-      rows[duplicateIndex] = { ...preferred, osmRef: preferred.osmRef ?? existing.osmRef ?? candidate.osmRef };
+      rows[duplicateIndex] = mergeCourseRecords(existing,candidate);
     }
     return rows;
   }, []);
-  const osmRecords = [...new Map(osm.filter(c => c.osmRef).map(c => [`${c.osmRef!.type}/${c.osmRef!.id}`, c])).values()];
+  const osmRecords = [...new Map(osm.filter(c => c.osmRef).map(c => [`${c.osmRef!.type}/${c.osmRef!.id}`, c])).values()]
+    .reduce<Course[]>((rows,candidate)=>{const index=rows.findIndex(existing=>sameIndependentCourse(existing,candidate));if(index<0)rows.push(candidate);else rows[index]=mergeCourseRecords(rows[index],candidate);return rows;},[]);
   const consumed = new Set<string>();
   const merged = base.map(course => {
     if (course.osmRef) {
       const exact = osmRecords.find(c => sameIndependentCourse(course, c));
       if (exact) consumed.add(exact.id);
-      return course;
+      return exact?mergeCourseRecords(course,exact):course;
     }
     const matches = osmRecords.filter(c => !consumed.has(c.id) && sameIndependentCourse(course, c));
     if (matches.length !== 1) return course;
     consumed.add(matches[0].id);
-      return {
-        ...course,
-        osmRef: matches[0].osmRef,
-        source: `${course.source} · OSM identity ${matches[0].osmRef!.type}/${matches[0].osmRef!.id}`
-      };
+    return mergeCourseRecords(course,matches[0]);
   });
   return [...merged, ...osmRecords.filter(c => !consumed.has(c.id))];
 }

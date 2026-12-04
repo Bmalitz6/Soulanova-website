@@ -11,7 +11,11 @@ const cache=new Map<string,OwnerExportLayout>();
 function buildFairwayMapperLayout(course:DiscoveryCourse):OwnerExportLayout|null{
  const binding=reviewedDirectoryBinding(course);if(!binding)return null;
  const raw=binding.publicId==='2FYFPX7Z'?otterkill:binding.publicId==='2XS4FGGP'?stonyFord:null;if(!raw)return null;
- if(cache.has(raw.courseKey))return cache.get(raw.courseKey)!;
+ // Geometry is cached by its reviewed FairwayMapper course, but the layout's
+ // directoryKey binds it to one runtime result row. Rebind that lightweight
+ // key on every lookup so a cached directory/booking row cannot poison a
+ // later provider-backed row for the same exact OSM course identity.
+ const cached=cache.get(raw.courseKey);if(cached)return{...cached,directoryKey:course.key};
  const paths=new Map<number,readonly MapPoint[]>(),facts=new Map<number,{par?:number;allocation?:number}>(),surfaces:LayoutContext[]=[];
  const bounds=binding.publicId==='2FYFPX7Z'?{south:41.43,north:41.49,west:-74.26,east:-74.19}:{south:41.44,north:41.51,west:-74.31,east:-74.24};
  for(const row of raw.features){const tags=row.tags as Record<string,string|undefined>,points=row.points.map(p=>({longitude:p[0],latitude:p[1]}));

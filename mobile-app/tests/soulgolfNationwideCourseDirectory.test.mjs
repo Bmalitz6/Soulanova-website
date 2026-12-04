@@ -41,6 +41,19 @@ test('duplicate provider aliases collapse safely while distinct layouts and conf
  assert.ok(result.some(course=>course.id==='alias-c'),'East/West/layout-bearing names are retained');
 });
 
+test('cross-provider aliases deduplicate across different OSM objects and incomplete locality metadata',()=>{
+ const s=programVisualSource(),{mergeCourseDirectoryResults}=s.load('soulgolf/canonical/src/data/courseDirectory.ts');
+ const primary={id:'provider-scotts-1',name:'Scotts Corners Golf Course',city:'Scotts Corners',state:'NY',postalCode:'10590',location:{latitude:41.2710,longitude:-73.5960},holes:[],tees:[],source:'OpenGolfAPI',demo:false};
+ const mapped={id:'osm:way/7001',name:'Scotts Corner Golf Club',city:'',state:'',location:{latitude:41.2715,longitude:-73.5958},osmRef:{type:'way',id:7001},holes:[],tees:[],source:'FairwayMapper / OpenStreetMap / ODbL-1.0',demo:false};
+ const result=mergeCourseDirectoryResults([primary],[mapped]);
+ assert.equal(result.length,1,'source object IDs and missing OSM locality tags do not create duplicate course cards');
+ assert.equal(result[0].id,primary.id,'the provider course identity remains the visible record');
+ assert.deepEqual(result[0].osmRef,mapped.osmRef,'the mapped geometry identity survives the merge');
+ assert.match(result[0].source,/FairwayMapper/,'mapped source attribution is preserved for the card renderer');
+ const east={...primary,id:'east',name:'Scotts Corners East Golf Course'},west={...primary,id:'west',name:'Scotts Corners West Golf Course'};
+ assert.equal(mergeCourseDirectoryResults([east,west],[]).length,2,'layout-bearing East/West course names remain distinct');
+});
+
 test('reviewed Stony Ford identity joins Montgomery provider and Campbell Hall FairwayMapper rows without locality rewrites',()=>{
  const s=programVisualSource(),{mergeCourseDirectoryResults}=s.load('soulgolf/canonical/src/data/courseDirectory.ts');
  const provider={id:'og-stony-ford',name:'Stony Ford Golf Course',city:'Montgomery',state:'NY',postalCode:'10916',location:{latitude:41.49,longitude:-74.25},holes:[],tees:[],source:'OpenGolfAPI',demo:false};
