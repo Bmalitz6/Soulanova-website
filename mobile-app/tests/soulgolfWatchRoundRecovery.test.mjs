@@ -43,8 +43,8 @@ test('host retries restore after authenticated runtime becomes ready, explicitly
  assert.ok(restoredIntent>=0&&resumeAfterRestore>restoredIntent&&foregroundResume>resumeAfterRestore,
   'same-intent foreground retry follows authoritative encrypted-round restoration');
  assert.ok(host.includes("recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');"));
- assert.match(host,/readReadyStonyFordRoundForWatch\(storage/);
- assert.match(host,/roundId:current\?\.roundId/);
+ assert.match(host,/const rounds=await readMemberPhoneRounds\(storage,\{memberId,currentMember:currentMemberId,sessionCurrent:/,'V2 recovery restores the authenticated member-scoped encrypted phone round');
+ assert.match(host,/current\?rounds\.find\(value=>value\.id===current\.roundId\):null/,'an existing active round identity is preserved when selecting the recovered round');
  assert.doesNotMatch(host,/restoreWatchRoundIntent[\s\S]{0,1800}\.start\(round/);
  const native=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
  const watch=fs.readFileSync(new URL('../../watchos/SoulGolfWatchInstallation.swift',import.meta.url),'utf8');
@@ -70,12 +70,14 @@ test('explicit Phone Scorecard Resume invokes the coordinator only after encrypt
  assert.doesNotMatch(preview,/resumeWatchRoundDelivery|\.resume\(/);
 });
 
-test('course profile enrollment does not await Watch pairing; Watch preparation still requires confirmed pairing',()=>{
+test('V2 course access is independent of legacy enrollment and Watch transfer requires the active paired session',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
- const renewal=host.slice(host.indexOf('const renewEnrollmentProfile='),host.indexOf('const delivered='));
  const watchResume=host.slice(host.indexOf('const resumeWatchRoundDelivery='),host.indexOf('const onPhoneRoundResumeRequested='));
- assert.doesNotMatch(renewal,/enrollDevelopmentPairedWatch/,'profile enrollment and course/cache access are independent of the paired Watch');
- assert.ok(watchResume.indexOf('await renewEnrollmentProfile()')<watchResume.indexOf('enrollDevelopmentPairedWatch'));
- assert.ok(watchResume.indexOf('enrollDevelopmentPairedWatch')<watchResume.indexOf('createWatchRoundDeliveryIntent'));
- assert.match(watchResume,/paired_watch_rebind_not_confirmed/,'Watch delivery remains fail-closed until the current pair is confirmed');
+ assert.doesNotMatch(watchResume,/renewEnrollmentProfile|enrollDevelopmentPairedWatch/,'V2 round delivery does not depend on legacy profile migration or manual Watch rebind');
+ const native=fs.readFileSync(new URL('../ios/mobileapp/SoulGolfTransientModule.swift',import.meta.url),'utf8');
+ const sender=native.slice(native.indexOf('func memberCourseV2SendWatch('),native.indexOf('func completeCourseRecordEvent('));
+ assert.match(sender,/session\.isPaired,session\.isWatchAppInstalled,session\.isReachable/,'V2 Watch transfer still requires the actual paired, installed and reachable recipient');
+ assert.match(sender,/soulgolf\.member-course-watch-v2-challenge/,'receiver must prove live paired-session possession before packet delivery');
+ assert.match(sender,/signed\["watchDelivery"\] as\? String=="paired-device-direct-volatile"/,'the source receipt must expressly permit volatile paired-Watch display');
+ assert.match(sender,/signed\["watchPersistence"\] as\? Bool==false/,'licensed course facts remain nonpersistent on Watch');
 });

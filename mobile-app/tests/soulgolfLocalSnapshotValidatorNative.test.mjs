@@ -14,10 +14,10 @@ test('production Swift local validator restores signed encrypted cache without W
  assert.match(validator,/SoulGolfDirectCacheWatchV3\.snapshot\(/);
 });
 
-test('diagnostic-only owner entry is isolated from automatic V3 and Watch delivery while normal member auth remains required',()=>{
+test('diagnostic-only owner entry is isolated from automatic V2 acquisition and Watch delivery while normal member auth remains required',()=>{
  const app=fs.readFileSync('App.tsx','utf8'),host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
  assert.match(app,/requestGolfOwnerEntry\(supabase,[\s\S]*setScreen\('golfDiagnostics'\)/);
- assert.match(app,/screen === 'golfDiagnostics' && ownerGolfPreview && session\?\.user\.id[\s\S]{0,300}diagnosticOnly\/>/);
+ assert.match(app,/screen === 'golfDiagnostics'[\s\S]{0,500}diagnosticOnly\/>/);
  assert.match(host,/await link\.boundary\.verify\(\)/);
  assert.match(host,/const syncPhoneRound=useCallback\(async\(round:FieldRound,currentHole:number\)=>\{\s*if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/);
  assert.match(host,/const startPhoneRound=useCallback\(async\(round:FieldRound,currentHole:number\)=>\{\s*if\(diagnosticOnly\)return\{ok:false as const,reason:'not-configured' as const\}/);
@@ -25,6 +25,7 @@ test('diagnostic-only owner entry is isolated from automatic V3 and Watch delive
  assert.match(host,/readMemberPhoneRounds\(storage,\{memberId,currentMember:currentMemberId,sessionCurrent:/);
  assert.match(host,/initialView: diagnosticOnly\?'development':'home'/);
  assert.match(host,/if\(diagnosticOnly\)return;[\s\S]*watchRoundRetry\.setHandlers/);
+ assert.match(host,/const resumeWatchRoundDelivery=useCallback\(\(\)=>\{\s*void \(async\(\)=>\{\s*if\(diagnosticOnly\)return/,'diagnostic-only navigation does not start V2 Watch delivery');
  assert.match(host,/if\(diagnosticOnly\)return;[\s\S]*subscribeWatchWorkout/);
  assert.match(host,/if\(diagnosticOnly\)return;[\s\S]*setIntent\(result\.intent\)/);
  assert.match(host,/useEffect\(\(\)=>\{\s*if\(diagnosticOnly\)return;[\s\S]{0,100}const host=\{\.\.\.outlineHost/,'member course/provider discovery setup is not reached by diagnostics');

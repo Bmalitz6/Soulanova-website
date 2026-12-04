@@ -64,6 +64,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/tests/support/programVisualSource.mjs',
     'mobile-app/tests/soulgolfPinnedManifest.test.mjs',
     'mobile-app/tests/soulgolfMountedHost.test.mjs',
+    'mobile-app/tests/teeTimesRecovery.test.mjs',
     'mobile-app/tests/soulgolfOutlinesV1.test.mjs',
     'mobile-app/tests/deliveredExplore.test.mjs',
     'mobile-app/tests/support/golfMountedHost.mjs',

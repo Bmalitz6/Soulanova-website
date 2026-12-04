@@ -67,14 +67,16 @@ test('native Watch V3 verifier accepts only an ephemeral, recipient-bound signed
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test('V3 sender reads the encrypted cache, preserves signed V2 evidence and uses reachable-only direct send',()=>{
- const access=readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
- assert.match(access,/restoreCloud\(publicId:\"2XS4FGGP\",pinnedSigners:pins/);
- const cache=readFileSync(new URL('../native/SoulGolfDeviceCourseCache.swift',import.meta.url),'utf8');
- assert.match(cache,/signedAccessDecision:\s*proof,\s*signedAccessSignerKeyId:\s*decision\.signerKeyId/);
- assert.match(access,/verifyTransportProof/);
- assert.match(access,/SoulGolfReachableWatchTransport\.send\(message,on:session\)/);
- assert.doesNotMatch(access,/transferUserInfo|transferFile|updateApplicationContext/);
+test('V2 sender reopens the encrypted cache and transfers only provider-permitted volatile data to the paired Watch',()=>{
+ const native=readFileSync(new URL('../ios/mobileapp/SoulGolfTransientModule.swift',import.meta.url),'utf8');
+ const sender=native.slice(native.indexOf('func memberCourseV2SendWatch('),native.indexOf('func completeCourseRecordEvent('));
+ assert.match(sender,/memberCourseV2\.open\(member:member,publicId:publicId\)/);
+ assert.match(sender,/signed\[\"watchDelivery\"\] as\? String==\"paired-device-direct-volatile\"/);
+ assert.match(sender,/signed\[\"watchPersistence\"\] as\? Bool==false/);
+ assert.match(sender,/signed\[\"serverPersistence\"\] as\? Bool==false/);
+ assert.match(sender,/signed\[\"noAITransfer\"\] as\? Bool==true/);
+ assert.match(sender,/memberCourseV2ProjectionMatchesSource/);
+ assert.doesNotMatch(sender,/transferUserInfo|transferFile|updateApplicationContext/);
  const transport=readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
  const reachable=transport.match(/enum SoulGolfReachableWatchTransport\s*\{[\s\S]*?\n\}/)?.[0]??'';
  assert.match(reachable,/session\.activationState\s*==\s*\.activated/);
@@ -83,13 +85,11 @@ test('V3 sender reads the encrypted cache, preserves signed V2 evidence and uses
  assert.match(reachable,/session\.isReachable/);
  assert.match(reachable,/session\.sendMessage\(payload,\s*replyHandler:/);
  const host=readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
- assert.match(host,/prepareDirectCacheWatchV3/);assert.match(host,/sendPreparedDirectCacheWatchV3/);
+ assert.match(host,/prepareMemberCourseV2Watch/);assert.match(host,/deliverMemberCourseV2Watch/);
+ assert.match(host,/memberCourseV2SendWatch/);
  assert.doesNotMatch(host,/sendPermittedDerivedWatchHole/);
- const build=readFileSync(new URL('../tools/owner-field-test-build-env.mjs',import.meta.url),'utf8');
- assert.match(build,/directCacheWatchV3 \? 'YES' : 'NO'/);
- assert.match(build,/directCacheWatchV3Enabled \? 'true' : 'false'/);
- assert.match(readFileSync(new URL('../soulgolf/directCacheWatchV3.ts',import.meta.url),'utf8'),/soulgolf\.direct-cache-watch-v3\.owner-development-enabled/);
- assert.match(access,/soulgolf\.watch\.scorecard\.v3\.ack/);
  const watch=readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
- assert.match(watch,/result":"alreadyAccepted"/);assert.match(watch,/allowIdenticalRetry:true/);
+ assert.match(watch,/memberCourseV2Challenge/);
+ assert.match(watch,/authorizedCourseExpiresAt|courseExpiresAt/);
+ assert.match(watch,/clearMemberCourseV2/);
 });

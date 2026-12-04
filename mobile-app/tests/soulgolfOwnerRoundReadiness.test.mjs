@@ -54,8 +54,8 @@ test('round readiness uses the exact active Stony course/tee IDs like Watch reco
   const context={memberId:'member-a',currentMember:()=>'member-a',sessionCurrent:()=>true};
   const recovered=await readReadyStonyFordRoundForWatch(nativeReader,{...context,roundId:round.id});
   assert.equal(recovered?.id,round.id,'Watch recovery identifies the exact saved round by its Stony provider ID and account readiness');
-  const intent=createWatchRoundDeliveryIntent({memberId:round.memberId,roundId:round.id,publicId:round.publicId,courseId:round.courseId,teeId:round.teeId,serverReady:true,serverRevision:round.serverRevision},'member-a');
-  assert.equal(intent.eligible,true);
+  const intent=createWatchRoundDeliveryIntent({memberId:round.memberId,roundId:round.id,publicId:round.publicId,courseId:round.courseId,teeId:round.teeId,hole:1,serverReady:true,serverRevision:round.serverRevision},'member-a');
+  assert.equal(intent.eligible,true,JSON.stringify(intent));
   const readiness=await readOwnerStonyFordReadiness(nativeReader,{...context,selectedRoundId:round.id,selectedCourseId:round.courseId,selectedTeeId:round.teeId});
   assert.deepEqual(readiness,{course:'STONY FORD · OWNER CACHE',tee:'WHT',activeIncomplete:true,serverRevisionValid:true,pendingScoreEventCount:0,ready:true});
   assert.ok(reads.every(([,input])=>input.memberScope==='member-a'),'both readers stay member-scoped');

@@ -35,6 +35,7 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
   if(request==='expo-notifications')return{getLastNotificationResponseAsync:async()=>null,addNotificationResponseReceivedListener:()=>({remove(){}})};
   if(request==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
   if(request==='@expo/vector-icons')return{Ionicons:'Ionicons'};
+  if(request.endsWith('PlatformBuildInfo'))return{PlatformBuildInfoButton:marker('PlatformBuildInfoButton'),ProgramBuildInfoLayer:({children})=>children};
   if(/\.(jpg|png|mp3|mp4)$/.test(request))return request;
   if(request.endsWith('supabase'))return{supabase:client,supabaseProjectUrl:projectUrl};
   if(request.endsWith('notificationReminders'))return{addReminderForegroundRefresh:()=>()=>{},setActiveReminderMember:async()=>{}};
@@ -57,9 +58,9 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
   throw Error('Unexpected synthetic dependency '+request);
  };
  new Function('require','module','exports','__DEV__','process',source)(require,module,module.exports,development,{env:{EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP:deliverySetup?'true':'false',EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW:enabled?'true':'false',EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID:owner,EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF:projectRef}});return module.exports;}
- function renderer(component,props={}){const h={cells:[],index:0,pending:[],dirty:true,tree:null,render(){rendering=h;h.index=0;h.pending=[];h.dirty=false;h.tree=component(props);rendering=null;for(const fn of h.pending)fn();return h.tree;},async flush(){for(let i=0;i<24;i++){if(h.dirty)h.render();await Promise.resolve();}return h.tree;},dispose(){for(const cell of h.cells)cell?.cleanup?.();}};return h;}
+ function renderer(component,props={}){const h={cells:[],index:0,pending:[],dirty:true,tree:null,render(){rendering=h;h.index=0;h.pending=[];h.dirty=false;h.tree=component(props);if(h.tree?.type?.name==='ProgramBuildInfoLayer')h.tree=h.tree.props.children;rendering=null;for(const fn of h.pending)fn();return h.tree;},async flush(){for(let i=0;i<24;i++){if(h.dirty)h.render();await Promise.resolve();}return h.tree;},dispose(){for(const cell of h.cells)cell?.cleanup?.();}};return h;}
  const app=renderer(load('App.tsx').default);
- return{app,calls,client,renderer,module:load,hostComponent:()=>load('soulgolf/SoulGolfHostScreen.tsx').default,bag(memberId=current?.id){return memberBags.get(memberId)??{schemaVersion:1,memberId,revision:0,clubs:[]};},auth(user){current=user;for(const fn of [...listeners])fn(user?'SIGNED_IN':'SIGNED_OUT',session());},deferVerification(fn){reader=fn;},visibility(state){activeState=state;for(const fn of [...stateListeners])fn(state);}};
+ return{app,calls,client,renderer,module:load,hostComponent:()=>{const Host=load('soulgolf/SoulGolfHostScreen.tsx').default;return props=>Host({memberId:current?.id??null,currentMemberId:()=>current?.id??null,onBack:()=>{},...props});},bag(memberId=current?.id){return memberBags.get(memberId)??{schemaVersion:1,memberId,revision:0,clubs:[]};},auth(user){current=user;for(const fn of [...listeners])fn(user?'SIGNED_IN':'SIGNED_OUT',session());},deferVerification(fn){reader=fn;},visibility(state){activeState=state;for(const fn of [...stateListeners])fn(state);}};
 }
 export function nodes(node){if(!node||typeof node!=='object')return[];return[node,...[node.props?.children].flat(Infinity).flatMap(nodes)];}
 export function cards(tree){return nodes(tree).filter(n=>n.type?.name==='ProgramCard');}

@@ -1037,8 +1037,8 @@
   ],
   "dependencyPins": {
     "lockfile": "mobile-app/package-lock.json",
-    "lockfileSha256": "3ad8737bcd5b96fb3b4200a01fa19f38f6c78207001aa0080a455bae8318fb6f",
-    "packageJsonSha256": "fb475593ff8eb4cf0949a37fc2ff4809d5a034f5aec97ee73bf211c760c84246",
+    "lockfileSha256": "fdb68427570c80d4f60b8ef2ace57e84a21bfc48daa09686b83bf9e5e3ef1326",
+    "packageJsonSha256": "7b7e82c5d04c30bdd9318f7ec5e24411b1cf8f4be0987759f21af5a475c5cb19",
     "exactVersions": {
       "expo": "58.0.25",
       "react": "19.3.0",

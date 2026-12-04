@@ -21,7 +21,10 @@ test('Release course thumbnails require field-test flag, owner authorization, an
  assert.match(host,/ownerLayoutsAllowed=\(__DEV__\|\|process\.env\.EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST==='true'\)[\s\S]*canOpenGolfOwnerPreview\(layoutOwner\)[\s\S]*runtime\?\.auth\.isCurrent\(\)===true[\s\S]*currentMemberId\(\)===memberId/);
  assert.match(screen,/ownerLayoutsAllowed=\{ownerLayoutsAllowed\}/);
  assert.match(selection,/ownerLayoutsAllowed=\{ownerLayoutsAllowed\}/);
- assert.match(thumb,/fairwayMapperLayout\(course,ownerLayoutsAllowed\)/);
+ assert.match(thumb,/fairwayMapperCourseThumbnailLayout\(course\)/,
+  'attributed course thumbnails render from public directory geometry without owner-only detail access');
+ assert.match(screen,/fairwayMapperLayout\(state\.selected,ownerLayoutsAllowed\)/,
+  'full course geometry remains behind the current member/owner layout checks');
 });
 
 test('SoulWalk uses the approved premium photographic hero and keeps its four functional destinations',()=>{

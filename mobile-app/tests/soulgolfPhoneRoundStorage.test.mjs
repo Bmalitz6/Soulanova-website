@@ -95,40 +95,35 @@ test('Resume keeps the requested round on a restore screen instead of falling th
   assert.match(phone,/Try Resume Again/);
   assert.doesNotMatch(phone.slice(phone.indexOf('if(initialRoundId&&round?.id!==initialRoundId)'),phone.indexOf('const saveAndNext=')),/teeOptions\.length\?/,
     'the course/tee picker is not rendered while a requested saved round is unresolved');
-  assert.ok(resume.indexOf('onResumeRequested?.(r)')>=0&&resume.indexOf('onResumeRequested?.(r)')<resume.indexOf('recovered=await readJournal(r)'),
-    'the profile-only renewal trigger starts before journal readback');
   assert.ok(resume.indexOf('setActiveRound(recovered)')<resume.indexOf('onResumeRound?.()'),
-    'Watch preparation runs only after the restored identity is published');
+    'round preparation runs only after the restored identity is published');
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
   assert.match(overview,/onResumeRequested=\{onResumeRequested\}/,'the Rounds Resume action must pass its saved round through the explicit-resume callback');
   const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
-  assert.match(host,/const onPhoneRoundResumeRequested=useCallback\(\(round:FieldRound\)=>\{if\(round\.memberId===memberId&&currentMemberId\(\)===memberId\)void renewEnrollmentProfile\(\);/,
-    'profile enrollment/renewal runs for any authenticated member round, not only the historic Stony Ford identifier');
+  assert.match(host,/const onPhoneRoundResumeRequested=useCallback\(\(round:FieldRound\)=>\{if\(round\.memberId!==memberId\|\|currentMemberId\(\)!==memberId\)return;/,
+    'Resume validates the existing authenticated member binding without legacy profile migration');
   const watchResume=host.slice(host.indexOf('const resumeWatchRoundDelivery='),host.indexOf('const onPhoneRoundResumeRequested='));
-  assert.ok(watchResume.indexOf('await renewEnrollmentProfile()')<watchResume.indexOf('createWatchRoundDeliveryIntent'),
-    'the independent profile migration is not gated on Watch intent eligibility');
-  assert.match(host,/profileRenewalRef\.current=state/,'concurrent Resume and Watch preparation share one profile renewal request');
+  assert.match(watchResume,/createWatchRoundDeliveryIntent/,'Watch delivery starts from the restored round identity');
+  assert.doesNotMatch(watchResume,/renewEnrollmentProfile|deviceCacheEnsureEnrollmentProfile/,
+    'the centralized-auth V2 path does not depend on legacy profile migration');
 });
 
-test('Stony Ford phone round reports the V3 authorization gate and never queues licensed data',()=>{
+test('Stony Ford phone round uses authenticated V2 cache acquisition and direct paired Watch delivery',()=>{
   const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
-  const sender=fs.readFileSync(path.resolve('soulgolf/licensedWatchScorecardV2.ts'),'utf8');
-  assert.match(host,/Your round is saved on this iPhone\. Sync it to your account before starting the Watch round\./);
-  assert.match(host,/account-round-revision-unavailable/);
-  assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id,roundRevision:Number\(round\.serverRevision\),courseId:String\(round\.courseId\),teeId:String\(round\.teeId\)\}\)/);
-  const retry=fs.readFileSync(path.resolve('soulgolf/watchRoundDeliveryRetry.ts'),'utf8');
-  assert.match(retry,/Course access is ready\. Waiting for your Watch to reconnect/);
-  assert.match(retry,/authorizationCycles/);
-  assert.match(retry,/maxDeliveryAttempts/);
-  assert.match(host,/current member session is not verified/);
-  assert.match(host,/current verified course receipt does not match this course and tee/);
+  assert.match(host,/prepareMemberCourseV2Watch=useCallback/);
+  assert.match(host,/deliverMemberCourseV2Watch=useCallback/);
+  assert.match(host,/memberCourseV2SendWatch/);
+  assert.match(host,/watchRoundRetry\.setHandlers\(\{prepare:prepareMemberCourseV2Watch,deliver:deliverMemberCourseV2Watch\}\)/);
   assert.match(overview,/watchDeliveryStatus=\{watchDeliveryStatus\}/);
-  assert.match(sender,/licensedWatchV2Enabled=ownerFieldTestEnabled&&process\.env\.EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED==='true'/);
-  assert.match(sender,/reason:'licensed-watch-v2-disabled'/);
-  assert.match(host,/direct-cache-v3-disabled/);
+  const retry=fs.readFileSync(path.resolve('soulgolf/watchRoundDeliveryRetry.ts'),'utf8');
+  assert.match(retry,/maxDeliveryAttempts/);
+  assert.match(retry,/resume\(value:/);
   const native=fs.readFileSync(path.resolve('ios/mobileapp/SoulGolfTransientModule.swift'),'utf8');
-  assert.match(native,/guard publicId != "2XS4FGGP" else\{reject\("GOLF_WATCH_PROTOCOL_UNAVAILABLE"/);
+  assert.match(native,/func memberCourseV2SendWatch/);
+  assert.match(native,/paired-device-direct-volatile/);
+  assert.match(native,/session\.isPaired,session\.isWatchAppInstalled,session\.isReachable/);
+  assert.match(native,/soulgolf\.member-course-watch-v2-challenge/);
 });
 
 test('Watch reports no received Stony Ford packet and identifies a disabled build gate',()=>{
