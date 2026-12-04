@@ -2,7 +2,7 @@
   "schemaVersion": "soulgolf.development.simplified-member-acquisition.v1",
   "environment": "development",
   "authoritativeBranch": "codex/build96-consolidated-2026-12-03",
-  "sourceCommit": "2bb8620d35bc965644036b0b2a82507bb4dc8402",
+  "sourceCommit": "7f950b8cf521e5291345d33556bb27220b183d67",
   "host": "golf-dev.soulanova.com",
   "dropletId": "619343811",
   "service": "soulgolf-synthetic.service",
@@ -14,11 +14,11 @@
   "files": [
     {
       "path": "developer/session5/member-course-acquisition-v2.mjs",
-      "sha256": "c97c71f2d39705312c5ae4b220a57a77bf9f41b95cc756fdd3910055f43f45fd"
+      "sha256": "f87f6272e6ed20a1d87444664e19d2109fdbbba74a97ccab30cd1f9e374fb010"
     },
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
-      "sha256": "00f3f522f90b69a0875856cedd7e4e9beee364bf07de24828d0cacf8dd3bcfc3"
+      "sha256": "98622f0fb9241528b6bece4c8ef03c57b28686ce464e4e768d830261ea614ae8"
     },
     {
       "path": "developer/soulgolf-delivery/member-course-routes.mjs",
