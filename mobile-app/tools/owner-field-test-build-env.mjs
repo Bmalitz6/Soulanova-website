@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 102;
+export const OWNER_FIELD_BUILD_NUMBER = 103;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -73,7 +73,7 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     throw new Error('Owner iPhone + Watch archive must use -destination generic/platform=iOS without forcing an SDK, so Xcode selects the embedded watchOS SDK for the companion target.');
   }
   const pin = parseApprovedDevelopmentSignerPin(pinText);
-  // Build 102 uses the authenticated V2 member cache and paired-device sender.
+  // Build 103 carries the Build 102 authenticated V2 member cache and paired-device sender.
   // The older profile/certificate migration and backend Watch V3 grant path
   // stay disabled; they are not prerequisites for this customer workflow.
   if (memberCourseV2Enabled !== true || mealRecognitionEnabled !== true) {
@@ -164,7 +164,7 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     // Normal signed acquisition is exposed through complete-course transport.
     EXPO_PUBLIC_SOULGOLF_PROVIDER_DELIVERY_SETUP: 'false',
     EXPO_PUBLIC_SOULGOLF_SYNTHETIC_SETUP: 'false',
-    // The legacy server-grant protocols stay off. Build 102 uses the member
+    // The legacy server-grant protocols stay off. Build 103 uses the member
     // V2 bearer-authenticated acquisition path and the provider-permitted
     // paired-device volatile transfer implemented in the native V2 bridge.
     EXPO_PUBLIC_SOULGOLF_LICENSED_WATCH_V2_ENABLED: 'false',
@@ -355,7 +355,7 @@ export function verifyAutomaticWatchDeliveryArtifacts(bundlePath, watchExecutabl
   return Object.freeze({ javascriptMarkers, watchMarkers });
 }
 
-/** Verify Build 102's phone-local, provider-permitted V2 transfer path. */
+/** Verify the phone-local, provider-permitted V2 transfer path. */
 export function verifyMemberCourseV2Artifacts(bundlePath, phoneExecutableStrings, watchExecutableStrings) {
   const bundle = fs.readFileSync(bundlePath);
   const javascriptMarkers = [
@@ -659,7 +659,7 @@ async function main() {
       verifyDirectCacheWatchV3Gate(target => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfDirectCacheWatchV3Enabled', target === 'iPhone' ? appPlist : watchPlist], { encoding: 'utf8' }).trim(), directCacheWatchV3Enabled);
       const profileRenewalGate = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfProfileRenewalDevelopmentEnabled', appPlist], { encoding: 'utf8' }).trim();
       const enrollmentGate = execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfDeviceEnrollmentV3Enabled', appPlist], { encoding: 'utf8' }).trim();
-      if (profileRenewalGate !== 'NO' || enrollmentGate !== 'NO') throw new Error('Build 102 must keep superseded certificate enrollment and profile renewal paths disabled.');
+      if (profileRenewalGate !== 'NO' || enrollmentGate !== 'NO') throw new Error(`Build ${OWNER_FIELD_BUILD_NUMBER} must keep superseded certificate enrollment and profile renewal paths disabled.`);
       verifyOwnerFieldLocalSnapshotGate(() => execFileSync('/usr/libexec/PlistBuddy', ['-c', 'Print :SoulGolfLocalSnapshotValidationEnabled', appPlist], { encoding: 'utf8' }).trim());
       const watchInfo = JSON.parse(execFileSync('/usr/bin/plutil', ['-convert', 'json', '-o', '-', watchPlist], { encoding: 'utf8' }));
       for (const targetPath of [appPath, path.join(appPath, 'Watch/SoulwalkWatch Watch App.app')]) {

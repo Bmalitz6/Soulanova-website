@@ -3,19 +3,12 @@ import {Modal, Pressable, SafeAreaView, StyleSheet, Text, TouchableOpacity, View
 import {Ionicons} from '@expo/vector-icons';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
+import {formatBuildDate} from './buildInfoDate.mjs';
 
 type EmbeddedBuildMetadata={environment?:string|null;sourceCommit?:string|null;buildDate?:string|null};
 type Props={programName:string;style?:StyleProp<ViewStyle>};
 
 function metadataValue(value:string|null|undefined){return value?.trim()||'Unavailable in this build';}
-
-function formatBuildDate(value:string|null|undefined){
-  if(!value)return 'Unavailable in this build';
-  const date=new Date(value);
-  return Number.isFinite(date.getTime())
-    ?new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short',timeZoneName:'short'}).format(date)
-    :'Unavailable in this build';
-}
 
 export function PlatformBuildInfoButton({programName,style}:Props){
   const [visible,setVisible]=useState(false);
