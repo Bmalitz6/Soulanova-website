@@ -513,8 +513,9 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         guard session.activationState == .activated, session.isReachable else { resolve(false); return }
         session.sendMessage(["type":"soulgolf-derived-watch-course-clear-v1","schemaVersion":1,"reason":"account-logout"], replyHandler: { reply in
             resolve(reply["accepted"] as? Bool == true)
-        }, errorHandler: { error in
-            reject("GOLF_WATCH_COURSE_CLEAR_FAILED", "The paired Watch could not be reached to clear temporary course details.", error)
+        }, errorHandler: { _ in
+            // Logout is never blocked by best-effort volatile-data invalidation.
+            resolve(false)
         })
     }
 

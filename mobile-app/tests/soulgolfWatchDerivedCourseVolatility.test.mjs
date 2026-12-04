@@ -36,6 +36,7 @@ test('course facts clear on actual background, expiry, round changes, account ch
   assert.match(receiver, /clearLicensedCourseFacts\(reason:old\.identity\.member != authorized\.context\.memberScope \? \.accountChanged : \.roundChanged/);
   assert.match(receiver, /case \.expired: status=/);
   assert.match(phoneBridge, /soulgolf-derived-watch-course-clear-v1/);
+  assert.match(phoneBridge, /errorHandler: \{ _ in[\s\S]{0,180}resolve\(false\)/, 'unreachable Watch cleanup must not fail member sign-out');
   assert.match(connectivity, /soulgolf-derived-watch-course-clear-v1/);
   assert.match(memberScreen, /watchCourseLifecycle\?\.clearDerivedWatchCourse\?\.\(\)/);
 });
