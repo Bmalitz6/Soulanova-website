@@ -100,8 +100,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       return{data:result.data as unknown,error:result.error?{code:result.error.code}:null};
     };
     const cloud=createMemberBagCloud(memberId,currentMemberId,rpc);
-    const verify=async()=>{if(currentMemberId()!==memberId)throw Error('Account changed.');const result=await client.auth.getUser();const user=result.data.user;if(result.error||!user||user.is_anonymous||user.id!==memberId||currentMemberId()!==memberId)throw Error('Verify your Soulanova account to use your saved Golf Bag.');};
-    return createPersistentMemberBag(memberId,currentMemberId,cloud,verify,publishBag);
+    return createPersistentMemberBag(memberId,currentMemberId,cloud,publishBag);
   },[memberId,currentMemberId,publishBag]);
   const bagState=useSyncExternalStore(cb=>memberBag?.subscribe(cb)??(()=>{}),()=>memberBag?.read()??IDLE_BAG_STATE,()=>memberBag?.read()??IDLE_BAG_STATE);
   const bagClubs=bagData?.memberId===memberId&&currentMemberId()===memberId?bagData.clubs:EMPTY_BAG;

@@ -113,8 +113,9 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
   }
 
   const host=fs.readFileSync(path.join(root,'mobile-app/soulgolf/SoulGolfHostScreen.tsx'),'utf8');
-  assert.match(host,/createPersistentMemberBag\(memberId,currentMemberId,cloud,verify,publishBag\)/);
+  assert.match(host,/createPersistentMemberBag\(memberId,currentMemberId,cloud,publishBag\)/);
   assert.match(host,/project!=='rhkaerduobytsmezllpe'/);
+  assert.doesNotMatch(host,/createPersistentMemberBag\(memberId,currentMemberId,cloud,verify/,'bag retrieval relies on the authenticated RPC rather than a redundant remote auth preflight');
   assert.match(host,/bagPersistenceVerified=\{bagState\.confirmedSave\}/);
 
   const entry=fs.readFileSync(path.join(root,'mobile-app/soulgolf/SoulGolfBetaEntry.tsx'),'utf8');
