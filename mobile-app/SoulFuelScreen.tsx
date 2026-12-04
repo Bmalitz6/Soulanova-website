@@ -322,7 +322,10 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
  const productHasNutritionValues=Boolean(product&&(Object.values(product.per100g).some(value=>value!==null)||Object.values(product.perServing).some(value=>value!==null)));
  const productNutritionMessage=product?.provider==='USDA FoodData Central'?nutritionDataAvailabilityMessage(product.nutritionDataStatus,productHasNutritionValues):null;
  const productNeedsLabelReview=Boolean(product&&(['caloriesKcal','proteinG','carbohydratesG','fatG'] as const).some(key=>product.perServing[key]===null&&product.per100g[key]===null));
- const hasServingValues=(item:FoodProduct)=>Object.values(item.perServing).some(value=>value!==null);
+ const productCoreKeys=['caloriesKcal','proteinG','carbohydratesG','fatG'] as const;
+ const coreCount=(values:FoodProduct['perServing'])=>productCoreKeys.filter(key=>values[key]!==null).length;
+ const useServingNutrition=Boolean(product&&coreCount(product.perServing)>0&&coreCount(product.perServing)>=coreCount(product.per100g));
+ const displayedNutrition=product?(useServingNutrition?product.perServing:product.per100g):null;
  const productDetails=product&&<View style={styles.card}>
   <View style={styles.productHead}><View style={[styles.productImage,styles.productPlaceholder]}><Ionicons name="nutrition-outline" color={teal} size={28}/></View><View style={{flex:1,minWidth:0}}><Text numberOfLines={2} ellipsizeMode="tail" style={[styles.heading,{fontSize:17,lineHeight:21,marginTop:0}]}>{product.name||'Product name unavailable'}</Text><Text numberOfLines={1} style={styles.sub}>{product.brand||product.provider}{product.servingSize?` · ${product.servingSize}`:''}</Text></View></View>
   <Text numberOfLines={2} style={[styles.sourceTiny,{marginTop:5}]}>Source: {product.provider} · {product.attribution}</Text>
@@ -330,12 +333,12 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><Text accessibilityLabel={product.score.status==='scored'?`FoodScore ${product.score.score} out of 100, ${product.score.band}`:'FoodScore unavailable'} style={[styles.scoreBand,{fontSize:19}]}>{product.score.status==='scored'?<><Text style={{color:gold,fontSize:27}}>{product.score.score}</Text><Text> / 100 · {product.score.band}</Text></>:'FoodScore unavailable'}</Text><Text style={styles.sourceTiny}>Soulanova</Text></View>
    {product.score.status==='insufficient-data'&&<Text numberOfLines={2} style={[styles.sourceTiny,{marginTop:4}]}>{foodScoreUnavailableMessage(product.score.missing)}</Text>}
    {!!productNutritionMessage&&<Text numberOfLines={2} accessibilityRole="text" style={[styles.sourceTiny,{marginTop:5}]}>{productNutritionMessage}</Text>}
-   <Text style={[styles.label,{marginTop:12}]}>Nutrition {hasServingValues(product)?`· ${product.servingSize||'per serving'}`:`· per ${defaultMealPortionUnit()==='oz'?'3.5 oz (100 g)':'100 g'}`}</Text>
+   <Text style={[styles.label,{marginTop:12}]}>Nutrition {useServingNutrition?`· ${product.servingSize||'per serving'}`:`· per ${defaultMealPortionUnit()==='oz'?'3.5 oz (100 g)':'100 g'}`}</Text>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:7}}>{([
-    ['Calories',hasServingValues(product)?product.perServing.caloriesKcal:product.per100g.caloriesKcal,'kcal'],
-    ['Protein',hasServingValues(product)?product.perServing.proteinG:product.per100g.proteinG,'g'],
-    ['Carbs',hasServingValues(product)?product.perServing.carbohydratesG:product.per100g.carbohydratesG,'g'],
-    ['Fat',hasServingValues(product)?product.perServing.fatG:product.per100g.fatG,'g'],
+    ['Calories',displayedNutrition?.caloriesKcal??null,'kcal'],
+    ['Protein',displayedNutrition?.proteinG??null,'g'],
+    ['Carbs',displayedNutrition?.carbohydratesG??null,'g'],
+    ['Fat',displayedNutrition?.fatG??null,'g'],
    ] as const).map(([label,value,unit])=><View key={label} style={{minWidth:'46%',flexGrow:1,backgroundColor:'#FFFFFF',borderRadius:10,padding:9}}><Text style={styles.sourceTiny}>{label}</Text><Text style={{color:forest,fontSize:15,fontWeight:'900',marginTop:2}}>{nfmt(value,unit)}</Text></View>)}</View>
    {product.score.status==='scored'&&<TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:productDetailsExpanded}} onPress={()=>setProductDetailsExpanded(value=>!value)} style={{paddingTop:11}}><Text style={styles.goldLink}>{productDetailsExpanded?'Hide':'Why this score?'}</Text></TouchableOpacity>}
   </View>
