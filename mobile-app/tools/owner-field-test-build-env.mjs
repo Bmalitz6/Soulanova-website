@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 99;
+export const OWNER_FIELD_BUILD_NUMBER = 100;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -620,7 +620,7 @@ async function main() {
       if (associationSourceSHA256 !== OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 ||
           !nativePolicy.includes(`static let associationSourceSHA256="${OWNER_FIELD_ASSOCIATION_SOURCE_SHA256}"`) ||
           !nativePolicy.includes(`static let multiCourseRule="${OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE}"`)) {
-        throw new Error('Archived Build 89 native review association metadata does not match the reviewed source and policy.');
+        throw new Error('Archived candidate native review association metadata does not match the reviewed source and policy.');
       }
       verifyOwnerFieldV2SignerPin(appInfo, parseApprovedDevelopmentSignerPin(pinText));
       verifyOwnerFieldDirectCacheWatchBundle(path.join(archivePath, 'Products/Applications/mobileapp.app/main.jsbundle'), directCacheWatchV3Enabled);
