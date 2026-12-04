@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { CHAIR_YOGA_PROGRAMS, CHAIR_YOGA_CATALOG, CHAIR_YOGA_NARRATION, chairYogaLoopCount, chairYogaMovement, chairYogaTransitionTarget, selectChairYogaNarration, resolveChairYogaPreviewAccess, chairYogaMediaUri } from './support/chairYogaRuntime.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const chairYogaScreen = readFileSync(resolve(app, 'ChairYogaScreen.tsx'), 'utf8');
 
 test('approved Chair Yoga matrix has 36 workouts, 12 per level and 12 movements per workout', () => {
   assert.deepEqual(CHAIR_YOGA_PROGRAMS.levels.map(level => [level.id, level.workouts.length]), [['beginner', 12], ['intermediate', 12], ['advanced', 12]]);
@@ -16,6 +17,21 @@ test('approved Chair Yoga matrix has 36 workouts, 12 per level and 12 movements 
   assert.equal(CHAIR_YOGA_PROGRAMS.playback.transitionDurationSeconds, 5);
   assert.equal(chairYogaTransitionTarget(10, 12), 11);
   assert.equal(chairYogaTransitionTarget(11, 12), null);
+});
+
+test('Chair Yoga selection uses fixed authenticated thumbnails and compact full-title cards at every level',()=>{
+  assert.match(chairYogaScreen,/CHAIR_YOGA_PROGRAMS\.levels\.map/);
+  assert.match(chairYogaScreen,/level\.workouts\.map/);
+  assert.match(chairYogaScreen,/function WorkoutCardArtwork/);
+  assert.match(chairYogaScreen,/chairYogaImageUri\(firstMovement,mediaBaseUrl\)/);
+  assert.match(chairYogaScreen,/source=\{\{uri,headers\}\}/);
+  assert.match(chairYogaScreen,/workoutArtwork: \{ width: 76, height: 76/);
+  assert.match(chairYogaScreen,/36 guided workouts/);
+  assert.match(chairYogaScreen,/12 guided workouts/);
+  assert.doesNotMatch(chairYogaScreen,/12 approved workouts|Videos coming soon/);
+  assert.match(chairYogaScreen,/VideoOutputControls player=\{player\}/);
+  assert.match(chairYogaScreen,/Full screen workout video/);
+  assert.match(chairYogaScreen,/accessibilityLabel="Chair Yoga workout progress"/);
 });
 
 test('all included Chair Yoga runtime media hashes still match the checkpoint manifest', () => {

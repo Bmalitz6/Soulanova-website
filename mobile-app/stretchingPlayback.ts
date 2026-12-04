@@ -2,6 +2,11 @@ export const STRETCH_TRANSITION_SECONDS = 5;
 export const STRETCH_TRANSITION_MS = STRETCH_TRANSITION_SECONDS * 1000;
 
 export type StretchTimelineStatus = 'idle' | 'playing' | 'transition' | 'paused' | 'complete';
+/** Native readiness/recovery must never override a user's explicit pause. */
+export function shouldAutoStartStretchMedia(status: StretchTimelineStatus, pauseIntent: boolean): boolean {
+  return status === 'playing' && !pauseIntent;
+}
+
 export type StretchTimeline = {
   status: StretchTimelineStatus;
   segmentIndex: number;

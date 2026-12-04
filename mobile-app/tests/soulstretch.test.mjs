@@ -348,7 +348,7 @@ test('timeline, coordinated player actions and member history are wired',()=>{
  assert.match(screen,/audioRef\.current\.pause\(\)/);
  assert.match(screen,/audioRef\.current\.seekTo\(0\)/);
  assert.match(screen,/narrationVolume/);
- assert.match(screen,/Narration coming soon/);
+ assert.match(screen,/Narration unavailable for this movement/);
  assert.match(screen,/appendStretchCompletion/);
  assert.match(screen,/timelineRef\.current\.status!=='complete'\)return/);
  assert.match(screen,/usePauseWorkoutOnAppExit/);
@@ -376,7 +376,29 @@ test('timeline, coordinated player actions and member history are wired',()=>{
 test('SoulStretch narration cannot deactivate the shared iOS session at track end',()=>{
  // Expo Audio defaults keepAudioSessionActive to false, which deactivates
  // AVAudioSession after narration completes and can stop the muted video.
- assert.match(screen,/useAudioPlayer\(null,\{updateInterval:500,keepAudioSessionActive:true\}\)/);
+ assert.match(screen,/useAudioPlayer\(null,\{updateInterval:500,keepAudioSessionActive:true,allowsExternalPlayback:false\}\)/);
+});
+
+test('SoulStretch user pause blocks delayed native auto-start and can resume explicitly',()=>{
+ const {shouldAutoStartStretchMedia}=require(path.join(root,'stretchingPlayback.ts'));
+ assert.equal(shouldAutoStartStretchMedia('playing',true),false,'explicit pause remains authoritative');
+ assert.equal(shouldAutoStartStretchMedia('paused',false),false,'timeline pause remains authoritative');
+ assert.equal(shouldAutoStartStretchMedia('playing',false),true,'intentional resume can start media');
+ assert.match(screen,/pauseIntent\.current=true;expectedNarrationPlaying\.current=false;setMediaPlaying\(false\);videoRef\.current\.pause\(\);audioRef\.current\.pause\(\)/);
+ assert.match(screen,/shouldAutoStartStretchMedia\(timelineRef\.current\.status,pauseIntent\.current\)/);
+ assert.match(screen,/pauseIntent\.current=false;diagnostic\('control\.resume'/);
+});
+
+test('SoulStretch uses compact playback, progress, complete titles and shared AirPlay guidance',()=>{
+ assert.match(screen,/VideoOutputControls player=\{player\}/);
+ assert.match(screen,/allowsExternalPlayback=true/);
+ assert.match(screen,/IconButton title="Full screen video"/);
+ assert.match(screen,/accessibilityLabel="SoulStretch workout progress"/);
+ assert.match(screen,/summaryLabel}>NOW/);
+ assert.match(screen,/summaryLabel}>UP NEXT/);
+ assert.match(screen,/<Text style=\{s\.title\}>\{routine\.title\}<\/Text>/);
+ assert.match(screen,/Browse movement library · 22/);
+ assert.doesNotMatch(screen,/routine\.title\}[^<]{0,80}numberOfLines/);
 });
 
 test('Expo audio seeks use the method API and no audio time getter is assigned',()=>{
