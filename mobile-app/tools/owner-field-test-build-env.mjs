@@ -153,6 +153,12 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     ...safeInherited,
     ...file,
     ...config,
+    // The About panel reads these values from the embedded Expo config. The
+    // source revision is the same reviewed revision supplied to the archive
+    // settings below, and the timestamp is captured once before native build.
+    EXPO_PUBLIC_BUILD_ENVIRONMENT: 'Development · owner field',
+    EXPO_PUBLIC_SOURCE_COMMIT: inherited.EXPO_PUBLIC_SOURCE_COMMIT || inherited.SOULGOLF_NATIVE_INTEGRATION_COMMIT || null,
+    EXPO_PUBLIC_BUILD_DATE: new Date().toISOString(),
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
     SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED: 'YES',
     // Synthetic setup/provider-delivery controls are not part of the member

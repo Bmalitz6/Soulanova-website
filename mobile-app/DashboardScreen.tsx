@@ -13,6 +13,7 @@ import ActivityRings from './ActivityRings';
 import {activityRingGoals,activityRingReadings,DEFAULT_ACTIVITY_GOALS} from './activityRingPresentation';
 import {Ionicons} from '@expo/vector-icons';
 import DashboardSettings from './DashboardSettings';
+import {PlatformBuildInfoButton} from './PlatformBuildInfo';
 import {APPROVED_PROGRAMS} from './programLineup';
 import {defaultDashboardPreferences,loadDashboardPreferences,saveDashboardPreferences,type DashboardPreferences} from './dashboardPreferences';
 import {memberScopedValue,memberMeasurementsKey,normalizeLocalMeasurements,calculateBmi,displayWeight,displayHeight,emptyLocalMeasurements,type LocalMeasurements} from './dashboardNutrition';
@@ -251,7 +252,10 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
       <View style={styles.topBar}>
         <TouchableOpacity accessibilityRole="button" onPress={onBack} style={styles.backButton}><Text style={styles.backText}>‹ Programs</Text></TouchableOpacity>
         <Text style={styles.brand}>SOULANOVA</Text>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Dashboard Settings" disabled={!userId||!goalsReady} onPress={()=>setSettingsOpen(true)} style={styles.healthDetailsButton}><Ionicons name="options-outline" size={21} color={COLORS.teal}/></TouchableOpacity>
+        <View style={styles.headerActions}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Dashboard Settings" disabled={!userId||!goalsReady} onPress={()=>setSettingsOpen(true)} style={styles.healthDetailsButton}><Ionicons name="options-outline" size={21} color={COLORS.teal}/></TouchableOpacity>
+          <PlatformBuildInfoButton programName="Dashboard" />
+        </View>
       </View>
       <View style={styles.intro}>
         <Text style={styles.eyebrow}>YOUR PERSONAL WELLNESS SPACE</Text>
@@ -388,6 +392,7 @@ const styles=StyleSheet.create(premiumStyles({
   healthBanner:{flexDirection:'row',alignItems:'center',gap:6,paddingHorizontal:12,paddingVertical:8,borderRadius:14,backgroundColor:'#EAF1E8'},
   healthBannerTitle:{color:COLORS.teal,fontSize:12,fontWeight:'800'},
   healthDetailsButton:{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'},
+  headerActions:{flexDirection:'row',alignItems:'center',gap:4},
   healthDetails:{paddingHorizontal:12,paddingBottom:8},
   progressHeader:{minHeight:50,flexDirection:'row',alignItems:'center',gap:10},
   programRow:{flexDirection:'row',alignItems:'center',gap:10,paddingVertical:10,borderTopWidth:1,borderTopColor:'#ECF0EA'},

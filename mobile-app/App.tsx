@@ -23,6 +23,7 @@ import { canOpenChairYogaOwnerPreview, chairYogaOwnerUserId } from './chairYogaO
 import { visibleYogaProgramCards } from './yogaNavigation';
 import SoulStretchScreen from './SoulStretchScreen';
 import DashboardScreen from './DashboardScreen';
+import {PlatformBuildInfoButton, ProgramBuildInfoLayer} from './PlatformBuildInfo';
 import HomeHero from './HomeHero';
 import {colors as brandColors} from './design/tokens';
 import { premiumImages } from './soulgolf/canonical/src/theme/assets';
@@ -194,25 +195,25 @@ export default function App() {
   ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
 
-  if (screen === 'golf' && golfMemberAccess && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/>;
-  if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/>;
+  if (screen === 'golf' && golfMemberAccess && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/></ProgramBuildInfoLayer>;
+  if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/></ProgramBuildInfoLayer>;
   if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity></View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
-  if (screen === 'walk') return <SoulWalkScreen onBack={() => setScreen('programs')} />;
-  if (screen === 'fuel') return <SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} />;
-  if (screen === 'meditation') return <MeditationScreen key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} />;
-  if (screen === 'taichi') return <TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} />;
-  if (screen === 'strength') return <SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
-  if (screen === 'stretching') return <SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} />;
-  if (screen === 'yogaDiscovery' && session?.user.id) return <YogaDiscoveryScreen key={session.user.id} onBack={() => setScreen('programs')} />;
-  if (screen === 'yogaSelection') return <YogaProgramSelectionScreen
+  if (screen === 'walk') return <ProgramBuildInfoLayer programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'fuel') return <ProgramBuildInfoLayer programName="SoulFuel"><SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} /></ProgramBuildInfoLayer>;
+  if (screen === 'meditation') return <ProgramBuildInfoLayer programName="Meditation"><MeditationScreen key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'taichi') return <ProgramBuildInfoLayer programName="Tai Chi"><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'strength') return <ProgramBuildInfoLayer programName="SoulStrength"><SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'stretching') return <ProgramBuildInfoLayer programName="Stretching"><SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'yogaDiscovery' && session?.user.id) return <ProgramBuildInfoLayer programName="Yoga"><YogaDiscoveryScreen key={session.user.id} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'yogaSelection') return <ProgramBuildInfoLayer programName="Yoga"><YogaProgramSelectionScreen
     showChairYoga={chairYogaOwnerPreview}
     onBack={() => setScreen('programs')}
     onSelectChairYoga={() => setScreen('chairYoga')}
     onSelectTraditionalYoga={() => Alert.alert('Traditional Yoga', 'The active Traditional Yoga route is maintained in the separate Yoga session. This isolated Chair Yoga preview does not replace or modify it.')}
-  />;
+  /></ProgramBuildInfoLayer>;
   if (screen === 'chairYoga' && chairYogaOwnerPreview && session?.user.id) {
-    return <ChairYogaScreen key={session.user.id} onBack={() => setScreen('yogaSelection')} />;
+    return <ProgramBuildInfoLayer programName="Chair Yoga"><ChairYogaScreen key={session.user.id} onBack={() => setScreen('yogaSelection')} /></ProgramBuildInfoLayer>;
   }
   if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenSoulFuel={()=>setScreen('fuel')} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
   return frame(
@@ -228,12 +229,12 @@ export default function App() {
             <Text testID="soulanova-wordmark" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.brand}>✺ SOULANOVA</Text>
             <Text style={styles.tagline}>MOVE  •  BREATHE  •  THRIVE</Text>
           </View>
-          <TouchableOpacity
-            style={styles.profile}
-            onPress={() => setScreen('account')}
-          >
-            <Ionicons name="person-outline" size={23} color={TEAL} />
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Account" style={styles.profile} onPress={() => setScreen('account')}>
+              <Ionicons name="person-outline" size={23} color={TEAL} />
+            </TouchableOpacity>
+            <PlatformBuildInfoButton programName="Soulanova" />
+          </View>
         </View>
 
         <HomeHero key={session?.user.id??'signed-out'} userId={session?.user.id??null} onOpenDashboard={()=>setScreen('dashboard')} onOpenSoulFuel={()=>setScreen('fuel')}/>
@@ -299,6 +300,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#E5F1EC', alignItems: 'center',
     justifyContent: 'center'
   },
+  headerActions:{flexDirection:'row',alignItems:'center',gap:8},
   sectionHeading: { marginBottom: 18 },
   sectionTitle: { color: DARK, fontSize: 25, fontWeight: '800' },
   sectionSub: { color: '#788B85', fontSize: 14, marginTop: 5 },
