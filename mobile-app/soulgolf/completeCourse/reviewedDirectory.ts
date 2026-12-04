@@ -5,7 +5,8 @@ import {identityName} from '../canonical/src/data/courseIdentity';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {Course} from '../canonical/src/domain/types';
 export type DirectoryBinding=Readonly<{publicId:string;sourceProvider:'SoulanovaVerifiedDirectory';sourceCourseId:string;evidenceRef:string;reviewed:true}>;
-const reviewedCourse=(publicId:string)=>(courses as Record<string,typeof courses['2FYFPX7Z']>)[publicId];
+type ReviewedCourseIdentity={identityReview:{displayName:string;approvedNames:string[];approvedLocalities:string[];regionCode:string;countryCode:string;approvedAddresses:string[];osmIdentity?:{type:'node'|'way'|'relation';id:number}};bounds:{west:number;east:number;south:number;north:number}};
+const reviewedCourse=(publicId:string)=>(courses as Record<string,ReviewedCourseIdentity>)[publicId];
 
 /**
  * Resolve only a course record that matches the human-reviewed official
