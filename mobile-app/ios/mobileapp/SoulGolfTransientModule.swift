@@ -20,6 +20,7 @@ final class SoulGolfTransientModule: NSObject {
     private let gpsTransport = SoulGolfGPSHTTPS()
     private let courseTransport = SoulGolfMemberCourses()
     private let completeTransport = SoulGolfMemberCourses(completeCourse:true)
+    private let memberCourseV2 = SoulGolfMemberCourseAcquisitionV2()
     private let gpsProvisioning = SoulGolfGPSProvisioning()
     private let deviceCache = SoulGolfDeviceCacheAccess()
     private var ownerFieldTestCacheEnabled: Bool {
@@ -666,6 +667,39 @@ final class SoulGolfTransientModule: NSObject {
         #else
         reject("GOLF_COURSE_CLOSED","Course status is not available in this build.",nil)
         #endif
+    }
+    /// Normal authenticated member acquisition. Authorization comes from the
+    /// Supabase bearer token and server membership check; no enrollment profile,
+    /// owner approval, local signed policy, or client certificate is required.
+    @objc func memberCourseV2Acquire(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,UUID(uuidString:member) != nil,
+              let token=config["accessToken"] as? String,let publicId=config["publicId"] as? String,
+              let requestId=config["requestId"] as? String else{reject("GOLF_MEMBER_COURSE_CONTEXT","Sign in to load this course.",nil);return}
+        memberCourseV2.acquire(member:member,accessToken:token,publicId:publicId,requestId:requestId){result in
+            DispatchQueue.main.async{switch result{case .success(let value):resolve(value);case .failure(let error):
+                let status=(error as? SoulGolfMemberCourseAcquisitionV2.Failure).flatMap{if case .http(let value)=$0{return value};return nil}
+                reject(status.map{"GOLF_MEMBER_COURSE_HTTP_\($0)"} ?? "GOLF_MEMBER_COURSE_UNAVAILABLE","Course details could not be loaded. No automatic retry was made.",nil)
+            }}
+        }
+    }
+    @objc func memberCourseV2Store(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,UUID(uuidString:member) != nil,let publicId=config["publicId"] as? String,
+              let requestId=config["requestId"] as? String,
+              let body=config["body"] as? String,let receipt=config["sourceReceipt"] as? String,
+              let peer=config["peerCertificateDERBase64"] as? String else{reject("GOLF_MEMBER_COURSE_CACHE_CONTEXT","Encrypted course cache is unavailable.",nil);return}
+        do{resolve(try memberCourseV2.store(member:member,publicId:publicId,requestId:requestId,rawBody:body,sourceReceipt:receipt,peerCertificateDERBase64:peer))}
+        catch{reject("GOLF_MEMBER_COURSE_CACHE_REJECTED","Course source verification or encrypted cache storage failed.",nil)}
+    }
+    @objc func memberCourseV2Open(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,UUID(uuidString:member) != nil,let publicId=config["publicId"] as? String else{reject("GOLF_MEMBER_COURSE_CACHE_CONTEXT","Saved course access is unavailable.",nil);return}
+        do{resolve(try memberCourseV2.open(member:member,publicId:publicId))}
+        catch{reject("GOLF_MEMBER_COURSE_CACHE_INVALID","Saved course data could not be verified.",nil)}
     }
     @objc func completeCourseRecordEvent(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard let member=config["memberId"] as? String,let ticket=config["ticket"] as? String,let event=config["event"] as? [String:Any] else{reject("GOLF_EVENT_CLOSED","Event unavailable",nil);return}

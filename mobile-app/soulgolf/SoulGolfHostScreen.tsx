@@ -1,6 +1,7 @@
 import {createMemberBagCloud} from './touchTarget/memberBagCloud';
 import {createPersistentMemberBag} from './touchTarget/persistentMemberBag';
 import {createCompleteGateway,type CompleteNativeBridge} from './completeCourse/nativeGateway';
+import type {MemberCourseV2Bridge} from './completeCourse/memberV2Gateway';
 import {withDeviceCourseCache} from './courseCache/gateway';
 import {ownerFieldCacheOnlyGeometry,ownerFieldCacheReplacementEnabled,ownerFieldTestEnabled} from './ownerFieldTest';
 import {createCacheReplacementTransaction} from './courseCache/replacementTransaction.mjs';
@@ -522,20 +523,21 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     verifyMember:async()=>{if(!runtime)throw Error('Current member required');await runtime.auth.verify();},
     accessToken:async()=>{if(!supabase)return null;const result=await supabase.auth.getSession();const session=result.data.session;return !result.error&&session?.user.id===memberId&&!session.user.is_anonymous?session.access_token:null;},
   }),[memberId,currentMemberId,runtime]);
-  const targetReadFix=useCallback((signal?:AbortSignal)=>createNativeCourseFix(outlineHost.verifyMember,()=>outlineHost.ownerAllowed()&&AppState.currentState==='active'&&['nearby','courses'].includes(runtime?.nav.getSnapshot().view??''))(signal),[outlineHost,runtime]);
+  const targetReadFix=useCallback((signal?:AbortSignal)=>createNativeCourseFix(outlineHost.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&AppState.currentState==='active'&&['nearby','courses'].includes(runtime?.nav.getSnapshot().view??''))(signal),[outlineHost,runtime,currentMemberId,memberId]);
   const [memberCourses,setMemberCourses]=useState<ReturnType<typeof createMemberCourseFlow>|null>(null);
   useEffect(()=>{
     if(diagnosticOnly)return;
     const host={...outlineHost,foreground:()=>AppState.currentState==='active'&&['nearby','courses'].includes(runtime?.nav.getSnapshot().view??'')};
-    const native=(__DEV__||ownerFieldTestEnabled)&&Platform.OS==='ios'?NativeModules.SoulGolfTransientModule as (MemberCourseNativeBridge&NativeDiscoveryBridge&CompleteNativeBridge)|undefined:undefined;
+    const native=Platform.OS==='ios'?NativeModules.SoulGolfTransientModule as (MemberCourseNativeBridge&NativeDiscoveryBridge&CompleteNativeBridge&Partial<MemberCourseV2Bridge>)|undefined:undefined;
     const compatible=native&&typeof native.gpsCoursePrepare==='function'&&typeof native.gpsCourseReceive==='function'&&typeof native.gpsCourseStatus==='function'&&typeof native.gpsCourseClear==='function'?native:null;
     const cacheBridgeAvailable=!!native&&native.deviceCourseCacheVersion==='soulgolf.device-course-cache.v1'&&typeof native.deviceCacheOpen==='function'&&typeof native.deviceCacheCommit==='function'&&typeof native.deviceCacheClear==='function'&&typeof native.deviceCacheSelect==='function';
-    const completeBridgeAvailable=!!native&&typeof native.completeCoursePrepare==='function'&&typeof native.completeCourseReceive==='function'&&typeof native.completeCourseStatus==='function'&&typeof native.completeCourseClear==='function';
+    const v2MemberBridgeAvailable=!!native&&typeof native.memberCourseV2Acquire==='function'&&typeof native.memberCourseV2Open==='function'&&typeof native.memberCourseV2Store==='function';
+    const completeBridgeAvailable=v2MemberBridgeAvailable||(!!native&&typeof native.completeCoursePrepare==='function'&&typeof native.completeCourseReceive==='function'&&typeof native.completeCourseStatus==='function'&&typeof native.completeCourseClear==='function');
     // A course-selection flow needs the unified native operation: it renews a
     // stored profile or performs first-time enrollment. Migration alone cannot
     // enroll a member who has no device identity yet.
     const enrollmentBridgeAvailable=!!native&&typeof native.deviceCacheEnsureEnrollmentProfile==='function';
-    recordWatchV3Diagnostic(memberId,'native_bridge_availability_checked',!native?'native_module_missing':!cacheBridgeAvailable?'course_cache_bridge_incomplete':!completeBridgeAvailable?'complete_course_bridge_incomplete':!enrollmentBridgeAvailable?'enrollment_bridge_missing':'course_enrollment_and_cache_bridges_available','course_acquisition');
+    recordWatchV3Diagnostic(memberId,'native_bridge_availability_checked',!native?'native_module_missing':v2MemberBridgeAvailable?'member_course_v2_bridge_available':!cacheBridgeAvailable?'course_cache_bridge_incomplete':!completeBridgeAvailable?'complete_course_bridge_incomplete':!enrollmentBridgeAvailable?'enrollment_bridge_missing':'course_enrollment_and_cache_bridges_available','course_acquisition');
     let mounted=true,flow:ReturnType<typeof createMemberCourseFlow>|null=null;
     const canUseOwnerReplacement=!!native&&ownerFieldTestEnabled&&ownerFieldCacheReplacementEnabled&&
       typeof native.deviceCacheReplacementAuthority==='function'&&typeof native.deviceCacheReplacementStage==='function'&&
@@ -555,7 +557,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     // not prevent a new member from enrolling or reaching signed acquisition
     // preparation. Keep cache-only behavior solely for older native bridges.
     const fieldCache=native&&ownerFieldTestEnabled&&!completeBridgeAvailable?withDeviceCourseCache(native,host,ownerFieldCacheOnlyGeometry):null;
-    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},onDiagnostic:(stage,code)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition'),nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>host.ownerAllowed()&&host.foreground(),true),geometry:fieldCache??(completeBridgeAvailable&&native?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),{...(replacement?{replacement:input=>replacement.replace(input),recoverReplacement:()=>replacement.recover(),requirePersistence:true,preflightPermission:true}:{}),diagnostic:code=>recordWatchV3Diagnostic(memberId,code as Parameters<typeof recordWatchV3Diagnostic>[1],code,'course_acquisition'),nativeDiagnostic:recordWatchV3Diagnostic}):createMemberCourseGateway(compatible,host))});
+    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},onDiagnostic:(stage,code)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition'),nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground(),true),geometry:fieldCache??(completeBridgeAvailable&&native?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground()),{...(replacement?{replacement:input=>replacement.replace(input),recoverReplacement:()=>replacement.recover(),requirePersistence:true,preflightPermission:true}:{}),diagnostic:code=>recordWatchV3Diagnostic(memberId,code as Parameters<typeof recordWatchV3Diagnostic>[1],code,'course_acquisition'),nativeDiagnostic:recordWatchV3Diagnostic}):createMemberCourseGateway(compatible,host))});
     memberCourseRef.current=flow;setMemberCourses(flow);}).catch(()=>{recordWatchV3Diagnostic(memberId,'course_selection_completed','course_flow_initialization_failed','course_acquisition');});return()=>{mounted=false;memberCourseRef.current=null;flow?.dispose();};
   },[outlineHost,runtime,memberId,currentMemberId,teeDiscovery,diagnosticOnly]);
   const endDelivered=async()=>{setActiveRound(null);delivered.clear();return endSyntheticRound();};

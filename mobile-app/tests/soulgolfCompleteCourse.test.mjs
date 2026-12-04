@@ -1,7 +1,8 @@
 import {programVisualSource} from './support/programVisualSource.mjs';
 import {Buffer} from 'node:buffer';import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import ts from 'typescript';import {createRequire} from 'node:module';import {gzipSync} from 'node:zlib';
 const require=createRequire(import.meta.url),cache=new Map();
-function load(file){file=path.resolve(file);if(file.endsWith('.json'))return JSON.parse(fs.readFileSync(file,'utf8'));if(cache.has(file))return cache.get(file);const mod={exports:{}};cache.set(file,mod.exports);new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>name.startsWith('.')?load(path.resolve(path.dirname(file),/\.(ts|mjs|json)$/.test(name)?name:name+'.ts')):require(name),mod,mod.exports);return mod.exports;}
+const asyncStore=new Map(),asyncStorage={getItem:async k=>asyncStore.get(k)??null,setItem:async(k,v)=>asyncStore.set(k,v),removeItem:async k=>asyncStore.delete(k)};
+function load(file){file=path.resolve(file);if(file.endsWith('.json'))return JSON.parse(fs.readFileSync(file,'utf8'));if(cache.has(file))return cache.get(file);const mod={exports:{}};cache.set(file,mod.exports);new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>name.startsWith('.')?load(path.resolve(path.dirname(file),/\.(ts|mjs|json)$/.test(name)?name:name+'.ts')):name==='@react-native-async-storage/async-storage'?{__esModule:true,default:asyncStorage}:require(name),mod,mod.exports);return mod.exports;}
 const {createCompleteCourseSession,completeRanges}=load('soulgolf/completeCourse/session.ts');
 const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts');const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
 test('normal Development SoulGolf access accepts an authenticated member without conflating member access with owner diagnostics',()=>{
@@ -115,6 +116,27 @@ test('v3 provenance identifies root fallback and retains exact rejection codes a
 const {CourseBookingDiscovery}=load('soulgolf/canonical/src/data/teeTimes/discovery.ts');
 const {reviewedDirectoryBinding}=load('soulgolf/completeCourse/reviewedDirectory.ts');
 function actualDirectory(){return new CourseBookingDiscovery({search:async()=>{throw Error('NETWORK FORBIDDEN');}},{lookup:async()=>{throw Error('NETWORK FORBIDDEN');}}).directory().courses;}
+test('Build 102 member V2 gateway uses central auth and encrypted native cache without legacy enrollment or policy preparation',async()=>{
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),course=actualDirectory().find(c=>c.booking.key==='stony-ford'),f=multiFixture('2XS4FGGP');
+ const acquiredAt=time,expiresAt=time+31_536_000_000,receipt='SIGNED-BY-NATIVE-TRANSPORT',peer='TLS-LEAF-DER';let cache=null,acquisitions=0,stores=0,legacyCalls=0,auth=0;
+ const bridge={
+  deviceCacheEnsureEnrollmentProfile:async()=>{legacyCalls++;throw Error('superseded profile gate reached');},
+  completeCoursePrepare:async()=>{legacyCalls++;throw Error('superseded signed-policy gate reached');},
+  memberCourseV2Open:async()=>cache?{status:'hit',memberId,publicId:'2XS4FGGP',installationScope:'phone-install',rawBody:cache.body,requestId:cache.requestId,acquiredAt,expiresAt,encrypted:true}:{status:'miss'},
+  memberCourseV2Acquire:async input=>{acquisitions++;assert.deepEqual(Object.keys(input).sort(),['accessToken','developmentProjectRef','memberId','publicId','requestId'].sort());assert.equal(input.publicId,'2XS4FGGP');return{body:JSON.stringify(f.body),sourceReceipt:receipt,peerCertificateDERBase64:peer,requestId:input.requestId,acquiredAt,expiresAt};},
+  memberCourseV2Store:async input=>{stores++;assert.equal(input.publicId,'2XS4FGGP');assert.equal(input.requestId,cache?.requestId??input.requestId);cache={body:input.body,requestId:input.requestId};return{stored:true,memberId,publicId:'2XS4FGGP',installationScope:'phone-install',acquiredAt,expiresAt,encrypted:true};},
+ };
+ const member='123e4567-e89b-42d3-a456-426614174000';
+ const host={memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{auth++;},accessToken:async()=>'SUPABASE-JWT',now:()=>time};
+ let memberId=member;const gateway=createCompleteGateway(bridge,host);try{
+  assert.equal(await gateway.prepareForCourseSelection(),true);
+  const ready=await gateway.readiness(course);assert.equal(ready.ready,true);assert.match(ready.ticket,/^member-v2:/);assert.equal(acquisitions,1);assert.equal(stores,1);assert.equal(legacyCalls,0);
+  const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);assert.equal(map.complete.read().holeNumber,1);assert.equal(map.complete.read().teeChoices.length,1);assert.equal(map.complete.read().selectedTee?.associatedRows,18);
+  gateway.dispose();
+  const cached=createCompleteGateway(bridge,host);try{const hit=await cached.readiness(course);assert.equal(hit.ready,true);assert.match(hit.reason,/Saved/);assert.equal(acquisitions,1);assert.equal(stores,1);}finally{cached.dispose();}
+  assert.ok(auth>=4);
+ }finally{gateway.dispose();}
+});
 test('actual fallback directory rows bind both reviewed public IDs without an invented provider UUID',async()=>{
  for(const [key,id]of [['otterkill','2FYFPX7Z'],['stony-ford','2XS4FGGP']]){
  const course=actualDirectory().find(c=>c.booking.key===key);assert.equal(course.course?.id,undefined);assert.equal(reviewedDirectoryBinding(course).publicId,id);

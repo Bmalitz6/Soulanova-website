@@ -9,6 +9,7 @@ import {createCourseOutlineSession} from '../outlinesV1/courseSession';
 import type {CourseGeometryGateway,CourseMapSession,CourseEvent} from '../memberCourses/flow';
 import {createCompleteCourseSession,type CompleteAuthority} from './session';
 import {createCourseBrowser} from './browser';
+import {createMemberCourseV2Gateway,type MemberCourseV2Bridge} from './memberV2Gateway';
 import {profileRenewalFailureDetails} from '../profileRenewalFailure';
 import type {WatchV3DiagnosticFailure,WatchV3DiagnosticStage,WatchV3DiagnosticRoute} from '../watchV3RequestDiagnostics';
 type NativeGatewayDiagnostic=(memberId:string,stage:WatchV3DiagnosticStage,code:string,route?:WatchV3DiagnosticRoute,httpStatus?:number,failure?:WatchV3DiagnosticFailure)=>void;
@@ -131,4 +132,14 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
  };
 }
 
-export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix'],receiveOptions:Parameters<typeof withDeviceCacheReceive>[2]&{preflightPermission?:boolean;recoverReplacement?:()=>Promise<unknown>;diagnostic?:(code:string)=>void;nativeDiagnostic?:NativeGatewayDiagnostic}={}):CourseGeometryGateway{return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host,receiveOptions),host,readFix,receiveOptions.preflightPermission===true,receiveOptions.nativeDiagnostic),readFix,{...(receiveOptions.recoverReplacement?{beforeOpen:receiveOptions.recoverReplacement}:{}),...(receiveOptions.diagnostic?{diagnostic:receiveOptions.diagnostic}:{})});}
+export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix'],receiveOptions:Parameters<typeof withDeviceCacheReceive>[2]&{preflightPermission?:boolean;recoverReplacement?:()=>Promise<unknown>;diagnostic?:(code:string)=>void;nativeDiagnostic?:NativeGatewayDiagnostic}={}):CourseGeometryGateway{
+ // Prefer the current bearer-authenticated member route whenever it is compiled
+ // into the signed app. This path has no enrollment-profile, client-certificate
+ // or manually provisioned course-policy prerequisite. Older bridges remain
+ // readable during rollout, but a V2-capable build never falls back to them.
+ if(typeof (bridge as unknown as Partial<MemberCourseV2Bridge>).memberCourseV2Acquire==='function'&&
+    typeof (bridge as unknown as Partial<MemberCourseV2Bridge>).memberCourseV2Open==='function'&&
+    typeof (bridge as unknown as Partial<MemberCourseV2Bridge>).memberCourseV2Store==='function')
+  return createMemberCourseV2Gateway(bridge as unknown as MemberCourseV2Bridge,host,readFix);
+ return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host,receiveOptions),host,readFix,receiveOptions.preflightPermission===true,receiveOptions.nativeDiagnostic),readFix,{...(receiveOptions.recoverReplacement?{beforeOpen:receiveOptions.recoverReplacement}:{}),...(receiveOptions.diagnostic?{diagnostic:receiveOptions.diagnostic}:{})});
+}

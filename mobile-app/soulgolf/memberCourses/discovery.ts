@@ -5,7 +5,7 @@ export interface NativeDiscoveryBridge{gpsCourseDiscover(config:{memberId:string
 // Uses provider-issued publicId, not a guessed OpenGolfAPI/name association. No work until member taps search.
 export function createNativeMemberDiscovery(bridge:NativeDiscoveryBridge,host:GPSHost,zip:Pick<ZippopotamusProvider,'lookup'>=new ZippopotamusProvider()):TeeCourseDiscoveryProvider{
  const search=async(filters:TeeFilters,signal?:AbortSignal,origin?:{latitude:number;longitude:number}):Promise<DiscoveryResult>=>{
-  const check=()=>{if(signal?.aborted||host.currentMember()!==host.memberId||!host.ownerAllowed()||!host.foreground())throw Error('Course search cancelled or member session changed.');};check();await host.verifyMember();check();const token=await host.accessToken();if(!token)throw Error('Sign in to search courses.');
+  const check=()=>{if(signal?.aborted||host.currentMember()!==host.memberId||!host.foreground())throw Error('Course search cancelled or member session changed.');};check();await host.verifyMember();check();const token=await host.accessToken();if(!token)throw Error('Sign in to search courses.');
   if(!origin&&/^\d{5}$/.test(filters.location.trim()))origin=(await zip.lookup(filters.location.trim(),signal)).location;check();
   const keywords=[filters.courseName,origin?'':filters.location].filter(Boolean).join(' ').trim();if(!origin&&keywords.length<2)throw Error('Enter a city, ZIP or course name.');
   const r=await bridge.gpsCourseDiscover({memberId:host.memberId,accessToken:token,query:{...(keywords?{keywords}:{}),...(origin?{gpsCoordinate:origin}:{})}});await host.verifyMember();check();

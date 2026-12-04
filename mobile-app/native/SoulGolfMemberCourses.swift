@@ -298,3 +298,202 @@ final class SoulGolfMemberCourses:NSObject,URLSessionDataDelegate,@unchecked Sen
   }catch{clear(reason:mode=="status" ? "native-status-rejected":"native-transport-rejected")}
  }
 }
+
+/// Authenticated member acquisition for the normal course-selection flow.
+/// Unlike the legacy owner-field transport, it uses only the current Supabase
+/// bearer session and the server's TLS-leaf-signed source receipt. Licensed
+/// bytes are kept in RAM during transfer and encrypted locally before cache
+/// retention; no URL cache, cookie jar, client certificate, profile, or server
+/// course store is used.
+final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, @unchecked Sendable {
+ enum Failure:Error { case unavailable, http(Int), sourceReceipt, storage }
+ static let origin="https://golf-dev.soulanova.com"
+ static let route="/v2/course-once"
+ static let retention:Int64=365*24*60*60*1000
+ private let lock=NSRecursiveLock()
+ private var session:URLSession?
+ private var task:URLSessionDataTask?
+ private var completion:((Result<[String:Any],Error>)->Void)?
+ private var responseBody=Data()
+ private var responseHeaders:[String:String]=[:]
+ private var peerCertificateDER:Data?
+ private var failedHTTPStatus:Int?
+ private var expectedMember:String?
+ private var expectedPublicId:String?
+ private var expectedRequestId:String?
+ private let now:()->Int64
+ private let keychainService="com.soulanova.golf.member-course-v2"
+ private let directoryName="SoulGolfMemberCourseV2"
+
+ init(now:@escaping()->Int64={Int64(Date().timeIntervalSince1970*1000)}){self.now=now;super.init()}
+
+ func acquire(member:String,accessToken:String,publicId:String,requestId:String,finish:@escaping(Result<[String:Any],Error>)->Void){
+  lock.lock();defer{lock.unlock()}
+  guard completion==nil,task==nil,UUID(uuidString:member) != nil,
+        publicId.range(of:"^[A-Za-z0-9_-]{1,150}$",options:.regularExpression) != nil,
+        requestId.range(of:"^[A-Za-z0-9._:-]{1,160}$",options:.regularExpression) != nil,
+        !accessToken.isEmpty,accessToken.utf8.count<=16384,!accessToken.contains("\r"),!accessToken.contains("\n"),
+        let url=URL(string:Self.origin+Self.route) else{finish(.failure(Failure.unavailable));return}
+  var request=URLRequest(url:url,cachePolicy:.reloadIgnoringLocalAndRemoteCacheData,timeoutInterval:25)
+  request.httpMethod="POST";request.setValue("Bearer "+accessToken,forHTTPHeaderField:"Authorization")
+  request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("application/json",forHTTPHeaderField:"Accept")
+  request.setValue("no-store",forHTTPHeaderField:"Cache-Control")
+  request.httpBody=try? JSONSerialization.data(withJSONObject:["publicId":publicId,"requestId":requestId],options:[.sortedKeys])
+  guard (request.httpBody?.count ?? 4096)<=2048 else{finish(.failure(Failure.unavailable));return}
+  let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.httpCookieStorage=nil;config.httpShouldSetCookies=false;config.urlCredentialStorage=nil
+  config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData;config.timeoutIntervalForRequest=25;config.timeoutIntervalForResource=30
+  responseBody.removeAll(keepingCapacity:false);responseHeaders=[:];peerCertificateDER=nil;failedHTTPStatus=nil
+  expectedMember=member;expectedPublicId=publicId;expectedRequestId=requestId;completion=finish
+  let queue=OperationQueue();queue.maxConcurrentOperationCount=1
+  session=URLSession(configuration:config,delegate:self,delegateQueue:queue);task=session!.dataTask(with:request);task!.resume()
+ }
+
+ func store(member:String,publicId:String,requestId:String,rawBody:String,sourceReceipt:String,peerCertificateDERBase64:String)throws->[String:Any]{
+  guard UUID(uuidString:member) != nil,let body=rawBody.data(using:.utf8),!body.isEmpty,body.count<=8*1024*1024,
+        let peer=Data(base64Encoded:peerCertificateDERBase64),peer.base64EncodedString()==peerCertificateDERBase64 else{throw Failure.storage}
+  let verified=try Self.verifyReceipt(sourceReceipt,peerDER:peer,body:body,member:member,publicId:publicId,requestId:requestId,now:now())
+  let record:[String:Any]=["schemaVersion":"soulgolf.member-course-cache.v2","memberId":member,"publicId":publicId,
+   "rawBody":rawBody,"sourceReceipt":sourceReceipt,"peerCertificateDERBase64":peerCertificateDERBase64,"requestId":requestId,
+   "acquiredAt":verified.acquiredAt,"courseExpiresAt":verified.expiresAt]
+  let bytes=try JSONSerialization.data(withJSONObject:record,options:[.sortedKeys]),aad=Data((member+"\n"+publicId).utf8)
+  guard let sealed=try AES.GCM.seal(bytes,using:Self.cacheKey(service:keychainService,account:Self.cacheAccount(member,publicId)),authenticating:aad).combined else{throw Failure.storage}
+  let folder=try cacheDirectory(),url=folder.appendingPathComponent(Self.cacheFile(member,publicId))
+  #if os(iOS)
+  try sealed.write(to:url,options:[.atomic,.completeFileProtection])
+  #else
+  try sealed.write(to:url,options:[.atomic])
+  #endif
+  try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path)
+  var values=URLResourceValues();values.isExcludedFromBackup=true;try url.setResourceValues(values)
+  return ["stored":true,"publicId":publicId,"memberId":member,"installationScope":try Self.installationScope(service:keychainService),"acquiredAt":verified.acquiredAt,"expiresAt":verified.expiresAt,"encrypted":true]
+ }
+
+ func open(member:String,publicId:String)throws->[String:Any]{
+  guard UUID(uuidString:member) != nil,let folder=try? cacheDirectory() else{return ["status":"miss"]}
+  let url=folder.appendingPathComponent(Self.cacheFile(member,publicId))
+  guard let attributes=try? FileManager.default.attributesOfItem(atPath:url.path),
+        attributes[.type] as? FileAttributeType == .typeRegular,
+        let size=attributes[.size] as? NSNumber, size.intValue > 0, size.intValue <= 12*1024*1024,
+        let sealed=try? Data(contentsOf:url,options:.mappedIfSafe), !sealed.isEmpty else{return ["status":"miss"]}
+  do{
+   let aad=Data((member+"\n"+publicId).utf8),key=try Self.cacheKey(service:keychainService,account:Self.cacheAccount(member,publicId))
+   let clear=try AES.GCM.open(AES.GCM.SealedBox(combined:sealed),using:key,authenticating:aad)
+   guard let record=try JSONSerialization.jsonObject(with:clear) as? [String:Any],record["schemaVersion"] as? String=="soulgolf.member-course-cache.v2",
+         record["memberId"] as? String==member,record["publicId"] as? String==publicId,
+         let bodyText=record["rawBody"] as? String,let body=bodyText.data(using:.utf8),
+         let receipt=record["sourceReceipt"] as? String,let peerText=record["peerCertificateDERBase64"] as? String,
+         let peer=Data(base64Encoded:peerText),peer.base64EncodedString()==peerText else{throw Failure.storage}
+   guard let requestId=record["requestId"] as? String,
+         requestId.range(of:"^[A-Za-z0-9._:-]{1,160}$",options:.regularExpression) != nil else{throw Failure.storage}
+   let verified=try Self.verifyReceipt(receipt,peerDER:peer,body:body,member:member,publicId:publicId,requestId:requestId,now:now())
+   return ["status":"hit","memberId":member,"publicId":publicId,"installationScope":try Self.installationScope(service:keychainService),"rawBody":bodyText,"sourceReceipt":receipt,
+    "peerCertificateDERBase64":peerText,"requestId":requestId ?? "","acquiredAt":verified.acquiredAt,"expiresAt":verified.expiresAt,"encrypted":true]
+  }catch{throw Failure.storage}
+ }
+
+ private struct VerifiedReceipt { let acquiredAt:Int64;let expiresAt:Int64 }
+ private static func verifyReceipt(_ encoded:String,peerDER:Data,body:Data,member:String,publicId:String,requestId:String?,now:Int64)throws->VerifiedReceipt{
+  guard encoded.utf8.count<=8192,let envelopeBytes=Data(base64Encoded:encoded),envelopeBytes.base64EncodedString()==encoded,
+        let envelope=try JSONSerialization.jsonObject(with:envelopeBytes) as? [String:Any],Set(envelope.keys)==Set(["algorithm","payloadBase64","signatureBase64","signerCertificateDERBase64"]),
+        envelope["algorithm"] as? String=="ECDSA-SHA256",let payloadText=envelope["payloadBase64"] as? String,
+        let payloadBytes=Data(base64Encoded:payloadText),payloadBytes.base64EncodedString()==payloadText,payloadBytes.count<=32768,
+        let signatureText=envelope["signatureBase64"] as? String,let signature=Data(base64Encoded:signatureText),signature.base64EncodedString()==signatureText,
+        let signerText=envelope["signerCertificateDERBase64"] as? String,let signerDER=Data(base64Encoded:signerText),signerDER==peerDER,
+        let certificate=SecCertificateCreateWithData(nil,signerDER as CFData),let key=SecCertificateCopyKey(certificate),
+        let attrs=SecKeyCopyAttributes(key) as? [String:Any],(attrs[kSecAttrKeyType as String] as? String)==(kSecAttrKeyTypeECSECPrimeRandom as String),
+        SecKeyVerifySignature(key,.ecdsaSignatureMessageX962SHA256,payloadBytes as CFData,signature as CFData,nil),
+        let payload=try JSONSerialization.jsonObject(with:payloadBytes) as? [String:Any],
+        payload["schemaVersion"] as? String=="soulgolf.course-source-receipt.v1",payload["environment"] as? String=="development",
+        payload["providerId"] as? String=="STRACKA_GI",payload["sourceClass"] as? String=="STRACKA_INTERNAL",
+        payload["licenseEvidence"] as? String=="ryan-powell-written-2026-11-25",payload["publicId"] as? String==publicId,
+        payload["memberId"] as? String==member,let requestId, payload["requestId"] as? String==requestId,
+        let acquired=payload["acquiredAt"] as? NSNumber,CFGetTypeID(acquired) != CFBooleanGetTypeID(),acquired.doubleValue.isFinite,acquired.doubleValue.rounded()==acquired.doubleValue,
+        let expires=payload["courseExpiresAt"] as? NSNumber,CFGetTypeID(expires) != CFBooleanGetTypeID(),expires.doubleValue.isFinite,expires.doubleValue.rounded()==expires.doubleValue,
+        let retention=payload["deviceRetentionMs"] as? NSNumber,CFGetTypeID(retention) != CFBooleanGetTypeID(),retention.int64Value==Self.retention,
+        let revision=payload["membershipRevision"] as? NSNumber,CFGetTypeID(revision) != CFBooleanGetTypeID(),revision.intValue>0,
+        let hash=payload["sourceDataSHA256"] as? String,hash==Self.sha256(body),
+        let persistence=payload["phoneCache"] as? [String:Any],Set(persistence.keys)==Set(["allowed","encrypted","expiresAt"]),persistence["allowed"] as? Bool==true,persistence["encrypted"] as? Bool==true,
+        (persistence["expiresAt"] as? NSNumber)?.int64Value==expires.int64Value,
+        payload["watchDelivery"] as? String=="paired-device-direct-volatile",payload["watchPersistence"] as? Bool==false,
+        payload["serverPersistence"] as? Bool==false,payload["noAITransfer"] as? Bool==true,
+        payload["providerAuthorization"] as? String=="active-api-token-accepted-at-acquisition",
+        Set(payload.keys)==Set(["schemaVersion","environment","providerId","sourceClass","licenseEvidence","publicId","memberId","requestId","sourceDataSHA256","acquiredAt","courseExpiresAt","deviceRetentionMs","membershipRevision","providerAuthorization","serverPersistence","phoneCache","watchDelivery","watchPersistence","noAITransfer"]),
+        acquired.int64Value>0,acquired.int64Value<=now,expires.int64Value==acquired.int64Value+Self.retention,expires.int64Value>now else{throw Failure.sourceReceipt}
+  return VerifiedReceipt(acquiredAt:acquired.int64Value,expiresAt:expires.int64Value)
+ }
+ private static func sha256(_ data:Data)->String{SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()}
+ private static func cacheAccount(_ member:String,_ publicId:String)->String{sha256(Data((member+"\n"+publicId).utf8))}
+ private static func cacheFile(_ member:String,_ publicId:String)->String{cacheAccount(member,publicId)+".sealed"}
+ private static func installationScope(service:String)throws->String{
+  let account="installation-scope-v1",query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account,kSecAttrSynchronizable as String:false]
+  var result:CFTypeRef?;let status=SecItemCopyMatching(query.merging([kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]){a,_ in a} as CFDictionary,&result)
+  if status==errSecSuccess,let data=result as? Data,let value=String(data:data,encoding:.utf8),UUID(uuidString:value) != nil{return value.lowercased()}
+  guard status==errSecItemNotFound else{throw Failure.storage}
+  let value=UUID().uuidString.lowercased(),data=Data(value.utf8),item=query.merging([kSecValueData as String:data,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]){a,_ in a}
+  let added=SecItemAdd(item as CFDictionary,nil);if added==errSecDuplicateItem{return try installationScope(service:service)}
+  guard added==errSecSuccess else{throw Failure.storage};return value
+ }
+ private func cacheDirectory()throws->URL{
+  guard let base=FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask).first else{throw Failure.storage}
+  let directory=base.appendingPathComponent(directoryName,isDirectory:true)
+  try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
+  try FileManager.default.setAttributes([.posixPermissions:0o700],ofItemAtPath:directory.path)
+  var values=URLResourceValues();values.isExcludedFromBackup=true;var mutable=directory;try mutable.setResourceValues(values)
+  return directory
+ }
+ private static func cacheKey(service:String,account:String)throws->SymmetricKey{
+  let query:[String:Any]=[kSecClass as String:kSecClassGenericPassword,kSecAttrService as String:service,kSecAttrAccount as String:account,kSecAttrSynchronizable as String:false]
+  var result:CFTypeRef?;let status=SecItemCopyMatching(query.merging([kSecReturnData as String:true,kSecMatchLimit as String:kSecMatchLimitOne]){a,_ in a} as CFDictionary,&result)
+  if status==errSecSuccess,let bytes=result as? Data,bytes.count==32{return SymmetricKey(data:bytes)}
+  guard status==errSecItemNotFound else{throw Failure.storage}
+  var bytes=Data(count:32);guard bytes.withUnsafeMutableBytes({SecRandomCopyBytes(kSecRandomDefault,$0.count,$0.baseAddress!)})==errSecSuccess else{throw Failure.storage}
+  let item=query.merging([kSecValueData as String:bytes,kSecAttrAccessible as String:kSecAttrAccessibleWhenUnlockedThisDeviceOnly]){a,_ in a}
+  let add=SecItemAdd(item as CFDictionary,nil)
+  if add==errSecDuplicateItem{return try cacheKey(service:service,account:account)}
+  guard add==errSecSuccess else{bytes.resetBytes(in:0..<bytes.count);throw Failure.storage}
+  let key=SymmetricKey(data:bytes);bytes.resetBytes(in:0..<bytes.count);return key
+ }
+
+ private func header(_ name:String,_ response:HTTPURLResponse)->String?{response.value(forHTTPHeaderField:name)}
+ func urlSession(_ session:URLSession,task:URLSessionTask,willPerformHTTPRedirection response:HTTPURLResponse,newRequest request:URLRequest,completionHandler:@escaping(URLRequest?)->Void){completionHandler(nil)}
+ func urlSession(_ session:URLSession,didReceive challenge:URLAuthenticationChallenge,completionHandler:@escaping(URLSession.AuthChallengeDisposition,URLCredential?)->Void){
+  let space=challenge.protectionSpace
+  guard space.host=="golf-dev.soulanova.com" else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+  if space.authenticationMethod==NSURLAuthenticationMethodClientCertificate{completionHandler(.rejectProtectionSpace,nil);return}
+  guard space.authenticationMethod==NSURLAuthenticationMethodServerTrust,let trust=space.serverTrust else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+  SecTrustSetPolicies(trust,SecPolicyCreateSSL(true,space.host as CFString));var trustError:CFError?
+  guard SecTrustEvaluateWithError(trust,&trustError),let leaf=SecTrustGetCertificateAtIndex(trust,0) else{completionHandler(.cancelAuthenticationChallenge,nil);return}
+  let der=SecCertificateCopyData(leaf) as Data;lock.lock();peerCertificateDER=der;lock.unlock();completionHandler(.useCredential,URLCredential(trust:trust))
+ }
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive response:URLResponse,completionHandler:@escaping(URLSession.ResponseDisposition)->Void){
+  guard let http=response as? HTTPURLResponse else{completionHandler(.cancel);return}
+  lock.lock();defer{lock.unlock()}
+  guard task===dataTask else{completionHandler(.cancel);return}
+  guard http.statusCode==200 else{failedHTTPStatus=http.statusCode;completionHandler(.cancel);return}
+  let cache=(header("Cache-Control",http) ?? "").lowercased().split(separator:",").map{$0.trimmingCharacters(in:.whitespaces)}
+  guard http.mimeType?.lowercased()=="application/json",http.expectedContentLength<0 || http.expectedContentLength<=8*1024*1024,
+        cache.contains("private"),cache.contains("no-store"),cache.contains("max-age=0"),
+        (header("Pragma",http) ?? "").lowercased()=="no-cache",
+        (header("X-Content-Type-Options",http) ?? "").lowercased()=="nosniff",
+        header("X-SoulGolf-Provider",http)=="STRACKA_GI",
+        header("X-SoulGolf-Device-Persistence",http)=="encrypted-phone-only",
+        header("X-SoulGolf-Watch-Delivery",http)=="paired-device-direct-volatile",
+        let fetched=Int64(header("X-SoulGolf-Fetched-At",http) ?? ""),let expires=Int64(header("X-SoulGolf-Course-Expires-At",http) ?? ""),
+        fetched>0,expires==fetched+Self.retention,expires>now(),header("X-SoulGolf-Course-Source",http) != nil else{completionHandler(.cancel);return}
+  for (key,value) in http.allHeaderFields{if let k=key as? String,let v=value as? String{responseHeaders[k.lowercased()]=v}}
+  completionHandler(.allow)
+ }
+ func urlSession(_ session:URLSession,dataTask:URLSessionDataTask,didReceive data:Data){
+  lock.lock();defer{lock.unlock()};guard task===dataTask,responseBody.count+data.count<=8*1024*1024 else{dataTask.cancel();return};responseBody.append(data)
+ }
+ func urlSession(_ session:URLSession,task completedTask:URLSessionTask,didCompleteWithError error:Error?){
+  lock.lock();defer{lock.unlock()};guard task===completedTask else{return};let callback=completion;completion=nil
+  let result:Result<[String:Any],Error>
+  if let status=failedHTTPStatus{result = .failure(Failure.http(status))}
+  else if error==nil,let peer=peerCertificateDER,let source=responseHeaders["x-soulgolf-course-source"],let fetched=Int64(responseHeaders["x-soulgolf-fetched-at"] ?? ""),let expires=Int64(responseHeaders["x-soulgolf-course-expires-at"] ?? ""),let body=String(data:responseBody,encoding:.utf8),let bytes=body.data(using:.utf8),let member=expectedMember,let publicId=expectedPublicId,let requestId=expectedRequestId{
+   do{let verified=try Self.verifyReceipt(source,peerDER:peer,body:bytes,member:member,publicId:publicId,requestId:requestId,now:now());guard verified.acquiredAt==fetched,verified.expiresAt==expires else{throw Failure.sourceReceipt};result = .success(["body":body,"sourceReceipt":source,"peerCertificateDERBase64":peer.base64EncodedString(),"requestId":requestId,"acquiredAt":fetched,"expiresAt":expires])}
+   catch{result = .failure(Failure.sourceReceipt)}
+  }else{result = .failure(Failure.unavailable)}
+  task=nil;session.invalidateAndCancel();self.session=nil;responseBody.removeAll(keepingCapacity:false);responseHeaders=[:];peerCertificateDER=nil;failedHTTPStatus=nil;expectedMember=nil;expectedPublicId=nil;expectedRequestId=nil;callback?(result)
+ }
+}
