@@ -41,7 +41,14 @@
         "211 Route 416",
         "211 State Route 416",
         "211 State Highway 416"
-      ]
+      ],
+      "osmIdentity": {
+        "type": "way",
+        "id": 382389545,
+        "evidenceRef": "OSM-WAY-382389545-V5-COARSE-REGION-20261118",
+        "fairwayMapperCourseKey": "stony-ford",
+        "sourceResponseSHA256": "25babe205f3c6d903092353d9baea4cbd2d9eecbdbcbdbf0289ccaf8261cae2f"
+      }
     },
     "bounds": {
       "west": -74.31,

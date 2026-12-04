@@ -1,6 +1,7 @@
 import { distanceMeters, validCoordinate } from '../domain/golf.ts';
 import type { Coordinate, Course, CourseProvider, SearchInput, SearchResult } from '../domain/types.ts';
 import { OpenGolfProvider, ProviderError } from './openGolf.ts';
+import { reviewedDirectoryPublicIdForCourseRecord } from '../../../completeCourse/reviewedDirectory.ts';
 
 // OpenGolfAPI remains the searchable scorecard directory. OSM adds nearby
 // independent identities and mapped facility names; it never supplies a
@@ -93,11 +94,22 @@ export function normalizeOSMCourseDirectory(raw: unknown, input: DirectorySearch
   return { courses: unique, truncated: (root.elements as unknown[]).length >= OSM_RESULT_LIMIT };
 }
 
+function reviewedDirectoryPublicId(course: Course): string | undefined {
+  return reviewedDirectoryPublicIdForCourseRecord(course) ?? undefined;
+}
+
 function sameIndependentCourse(a: Course, b: Course): boolean {
-  if (a.osmRef && b.osmRef) return a.osmRef.type === b.osmRef.type && a.osmRef.id === b.osmRef.id;
   if (a.providerSelection && b.providerSelection &&
       (a.providerSelection.groupPublicId !== b.providerSelection.groupPublicId || String(a.providerSelection.courseId) !== String(b.providerSelection.courseId))) return false;
   if (a.holeCount && b.holeCount && a.holeCount !== b.holeCount) return false;
+  if (a.osmRef && b.osmRef) return a.osmRef.type === b.osmRef.type && a.osmRef.id === b.osmRef.id;
+  // A reviewed course binding is stronger than inconsistent directory
+  // locality labels (for example Stony Ford listed by OpenGolf as Montgomery
+  // and by FairwayMapper/OSM as Campbell Hall). Keep provider/course-layout
+  // conflict guards above and preserve distinct OSM objects; only collapse
+  // records that independently resolve to the same reviewed public identity.
+  const reviewedA = reviewedDirectoryPublicId(a), reviewedB = reviewedDirectoryPublicId(b);
+  if (reviewedA && reviewedB) return reviewedA === reviewedB;
   const nameA = normalizedCourseIdentityName(a.name), nameB = normalizedCourseIdentityName(b.name);
   if (!nameA || nameA !== nameB || !a.location || !b.location || !a.state || !b.state || stateCode(a.state) === '' || stateCode(a.state) !== stateCode(b.state)) return false;
   const sameCity = !!a.city && !!b.city && norm(a.city) === norm(b.city);
@@ -131,7 +143,11 @@ export function mergeCourseDirectoryResults(primary: Course[], osm: Course[]): C
     const matches = osmRecords.filter(c => !consumed.has(c.id) && sameIndependentCourse(course, c));
     if (matches.length !== 1) return course;
     consumed.add(matches[0].id);
-    return { ...course, osmRef: matches[0].osmRef, source: `${course.source} · OSM identity ${matches[0].osmRef!.type}/${matches[0].osmRef!.id}` };
+      return {
+        ...course,
+        osmRef: matches[0].osmRef,
+        source: `${course.source} · OSM identity ${matches[0].osmRef!.type}/${matches[0].osmRef!.id}`
+      };
   });
   return [...merged, ...osmRecords.filter(c => !consumed.has(c.id))];
 }

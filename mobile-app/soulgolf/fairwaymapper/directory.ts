@@ -11,8 +11,8 @@ import type {OpenGolfProvider as OpenGolfProviderType} from '../canonical/src/da
 export class MappedCourseDirectory {
  readonly publicDiscovery=true;
  private nationwide:CourseDirectoryProvider|null;
- constructor(private backup:Pick<OpenGolfProviderType,'search'>|null=new OpenGolfProvider()){
-  this.nationwide=this.backup instanceof OpenGolfProvider?new CourseDirectoryProvider(this.backup):this.backup?new CourseDirectoryProvider(this.backup as OpenGolfProvider):null;
+ constructor(private backup:Pick<OpenGolfProviderType,'search'>|null=new OpenGolfProvider(),private fetcher:typeof fetch=fetch){
+  this.nationwide=this.backup instanceof OpenGolfProvider?new CourseDirectoryProvider(this.backup,this.fetcher):this.backup?new CourseDirectoryProvider(this.backup as OpenGolfProvider,this.fetcher):null;
  }
  async search(query:SearchInput&{radiusMiles?:5|10|25|50},signal?:AbortSignal):Promise<SearchResult>{
   if(signal?.aborted)throw Error('Search cancelled.');

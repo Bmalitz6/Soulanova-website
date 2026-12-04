@@ -27,11 +27,12 @@
     "sourcePath": "developer/session5/reviewed-course-registry.mjs",
     "sourceSHA256": "59b78f183aa4405f4de2b5d0ca8ccef407f5cd8be7011f47b0da66d71747866b",
     "localPath": "mobile-app/soulgolf/completeCourse/contracts/reviewed-course-identities.json",
-    "sha256": "c6885b5e8649218a348cd2850096e37635b7550d67895f3bfa685ea6f8ebca94",
+    "sha256": "68618d6096b889104df9ba1fb38a871645845c29b7e493fc8699d97babf8dea5",
     "fields": [
       "identityReview",
       "bounds",
-      "boundsEvidenceRef"
+      "boundsEvidenceRef",
+      "osmIdentity"
     ],
     "noCoursePayload": true
   }

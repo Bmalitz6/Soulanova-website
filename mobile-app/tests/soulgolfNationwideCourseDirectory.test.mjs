@@ -41,6 +41,40 @@ test('duplicate provider aliases collapse safely while distinct layouts and conf
  assert.ok(result.some(course=>course.id==='alias-c'),'East/West/layout-bearing names are retained');
 });
 
+test('reviewed Stony Ford identity joins Montgomery provider and Campbell Hall FairwayMapper rows without locality rewrites',()=>{
+ const s=programVisualSource(),{mergeCourseDirectoryResults}=s.load('soulgolf/canonical/src/data/courseDirectory.ts');
+ const provider={id:'og-stony-ford',name:'Stony Ford Golf Course',city:'Montgomery',state:'NY',postalCode:'10916',location:{latitude:41.49,longitude:-74.25},holes:[],tees:[],source:'OpenGolfAPI',demo:false};
+ const mapped={id:'osm:way:382389545',name:'Stony Ford Golf Course',city:'Campbell Hall',state:'NY',postalCode:'10916',address:'211 State Route 416',location:{latitude:41.4734893,longitude:-74.2736487},osmRef:{type:'way',id:382389545},holes:[],tees:[],source:'FairwayMapper / OpenStreetMap / ODbL-1.0',demo:false};
+ const result=mergeCourseDirectoryResults([provider],[mapped]),{reviewedDirectoryPublicIdForCourseRecord}=s.load('soulgolf/completeCourse/reviewedDirectory.ts');
+ assert.equal(result.length,1,'both approved directory sources resolve to one Stony Ford record');
+ assert.equal(result[0].id,'og-stony-ford','provider scorecard identity remains the selected row');
+ assert.equal(result[0].city,'Montgomery','the provider locality is preserved rather than rewritten');
+ assert.deepEqual(result[0].osmRef,{type:'way',id:382389545});
+ assert.equal(reviewedDirectoryPublicIdForCourseRecord(result[0]),'2XS4FGGP');
+});
+
+test('reviewed Stony Ford join retains conflicting provider layouts and unverified same-name records',()=>{
+ const s=programVisualSource(),{mergeCourseDirectoryResults}=s.load('soulgolf/canonical/src/data/courseDirectory.ts');
+ const point={latitude:41.49,longitude:-74.25},provider={id:'og-stony',name:'Stony Ford Golf Course',city:'Montgomery',state:'NY',postalCode:'10916',location:point,holes:[],tees:[],source:'OpenGolfAPI',demo:false,providerSelection:{groupPublicId:'2XS4FGGP',courseId:3182,teeId:497961}},mapped={id:'osm:way:382389545',name:'Stony Ford Golf Course',city:'Campbell Hall',state:'NY',postalCode:'10916',location:{latitude:41.4734893,longitude:-74.2736487},osmRef:{type:'way',id:382389545},holes:[],tees:[],source:'FairwayMapper / ODbL-1.0',demo:false};
+ assert.equal(mergeCourseDirectoryResults([provider],[mapped]).length,1,'same reviewed public identity and selected provider layout join');
+ const conflictingLayout={...mapped,providerSelection:{groupPublicId:'2XS4FGGP',courseId:999,teeId:497961}};
+ assert.equal(mergeCourseDirectoryResults([{...provider,osmRef:{type:'way',id:382389545},providerSelection:{...provider.providerSelection,courseId:3182}}],[conflictingLayout]).length,2,'a conflicting course layout is never collapsed, even with the same OSM ref');
+ assert.equal(mergeCourseDirectoryResults([{...provider,postalCode:'10001'}],[mapped]).length,2,'same name alone cannot establish identity');
+});
+
+test('the member-facing mapped directory returns one Stony Ford row across Montgomery and Campbell Hall sources',async()=>{
+ const fetcher=async()=>new Response(JSON.stringify({elements:[]}),{status:200,headers:{'content-type':'application/json'}}),s=programVisualSource(390,844,undefined,{fetcher,timers:{setTimeout:(fn,ms)=>setTimeout(fn,ms),clearTimeout}}),{MappedCourseDirectory}=s.load('soulgolf/fairwaymapper/directory.ts');
+ const primary={id:'og-stony-ford',name:'Stony Ford Golf Course',city:'Montgomery',state:'NY',postalCode:'10916',location:{latitude:41.49,longitude:-74.25},holes:[],tees:[],source:'OpenGolfAPI',demo:false};
+ const directory=new MappedCourseDirectory({publicDiscovery:true,search:async()=>({courses:[primary],total:1})});
+ const result=await directory.search({near:{latitude:41.49,longitude:-74.25},radiusMiles:5});
+ const stony=result.courses.filter(course=>/stony ford/i.test(course.name));
+ assert.equal(stony.length,1);
+ assert.equal(stony[0].city,'Montgomery');
+ const {reviewedDirectoryPublicIdForCourseRecord}=s.load('soulgolf/completeCourse/reviewedDirectory.ts');
+ assert.equal(reviewedDirectoryPublicIdForCourseRecord(stony[0]),'2XS4FGGP');
+ assert.deepEqual(stony[0].osmRef,{type:'way',id:382389545});
+});
+
 test('OSM response cache key includes radius, state, city and course-name filters',async()=>{
  const source=await import('node:fs/promises').then(fs=>fs.readFile('soulgolf/canonical/src/data/courseDirectory.ts','utf8'));
  assert.match(source,/\[searchPointKey\(point\), radiusMiles, stateCode\(input\.state \?\? ''\), norm\(input\.city \?\? ''\), norm\(input\.name \?\? ''\)\]/);
