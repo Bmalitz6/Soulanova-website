@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {X509Certificate,verify as verifySignature} from 'node:crypto';
 import {createMemberCourseAcquisitionV2Handler,createSTRACKACourseDispatcher,prepareDevelopmentMemberCourseAcquisitionV2,MEMBER_COURSE_ACQUISITION_V2_ROUTE,STRACKA_DEVICE_RETENTION_MS} from './member-course-acquisition-v2.mjs';
+import {createDevelopmentV3Telemetry} from './development-v3-telemetry.mjs';
 
 const MEMBER='123e4567-e89b-42d3-a456-426614174000',REQUEST='123e4567-e89b-42d3-a456-426614174001';
 const NOW=Date.now(),COURSE='2XS4FGGP';
@@ -99,6 +100,12 @@ test('Development composition reads membership credentials independently of enro
  const prepared=await prepareDevelopmentMemberCourseAcquisitionV2({developmentProjectRef:'rhkaerduobytsmezllpe',developmentMembershipCredentialsFile:credentialsFile,
   providerDirectory,directory},{verifyMember:async()=>({id:MEMBER}),tlsLeafCertificateDER:f.certDER,tlsLeafPrivateKey:f.key,fetcher:async()=>{throw Error('must not call on startup');}});
  assert.equal(prepared.ready,true);assert.equal(typeof prepared.handler,'function');
+});
+
+test('acquisition handler uses an existing privacy-safe telemetry route identifier',async t=>{
+ const f=await fixture(t),telemetry=createDevelopmentV3Telemetry({directoryPath:join(f.dir,'telemetry')});t.after(()=>telemetry.close());
+ assert.doesNotThrow(()=>telemetry.wrapNode('course_acquisition',async()=>{}, {blockOnTelemetryError:false,inspectResponseBody:false}));
+ assert.throws(()=>telemetry.wrapNode('member_course_acquisition_v2',async()=>{}),/DEV_V3_TELEMETRY_ROUTE_INVALID/);
 });
 
 test('STRACKA adapter makes one authentication call and one exact canonical course request without retries',async t=>{

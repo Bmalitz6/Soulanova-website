@@ -214,7 +214,6 @@ export async function prepareDevelopmentMemberCourseAcquisitionV2(c,{verifyMembe
  const dispatchCourse=createSTRACKACourseDispatcher({credentialsProvider:()=>readOwnerOnlyJSON(providerCredentialsFile),fetcher});
  const cert=new X509Certificate(tlsLeafCertificateDER),signerCertificateDER=cert.raw;
  const handler=createMemberCourseAcquisitionV2Handler({verifyMember,resolveEntitlement:entitlementResolver,dispatchCourse,
-  signingKey:tlsLeafPrivateKey,signerCertificateDER,ledgerDirectory:join(c.directory,'member-course-acquisition-v2'),
-  onStage:event=>telemetry?.recordStage?.('member_course_acquisition_v2',{outcome:`${event.stage}:${event.code}`,failureCode:event.code})});
+  signingKey:tlsLeafPrivateKey,signerCertificateDER,ledgerDirectory:join(c.directory,'member-course-acquisition-v2')});
  return Object.freeze({handler,ready:true});
 }

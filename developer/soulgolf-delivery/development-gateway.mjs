@@ -81,7 +81,7 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
   courseOnceHandler:typeof courseOnceHandler==='function'&&telemetry?.wrapNode?
    telemetry.wrapNode('course_acquisition',courseOnceHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):courseOnceHandler,
   memberCourseOnceV2Handler:typeof memberCourseOnceV2Handler==='function'&&telemetry?.wrapNode?
-   telemetry.wrapNode('member_course_acquisition_v2',memberCourseOnceV2Handler,{blockOnTelemetryError:false,inspectResponseBody:false}):memberCourseOnceV2Handler,
+   telemetry.wrapNode('course_acquisition',memberCourseOnceV2Handler,{blockOnTelemetryError:false,inspectResponseBody:false}):memberCourseOnceV2Handler,
   coursePolicyHandler:typeof coursePolicyHandler==='function'&&telemetry?.wrapNode?
    telemetry.wrapNode('course_policy',coursePolicyHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):coursePolicyHandler,
   courseStatusHandler:typeof courseStatusHandler==='function'&&telemetry?.wrapNode?
