@@ -1,6 +1,6 @@
 import { premiumStyles } from './design/styles';
 import React, {useState} from 'react';
-import {ActivityIndicator, Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity} from 'react-native';
+import {ActivityIndicator, Alert, KeyboardAvoidingView, NativeModules, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {supabase} from './supabase';
 
@@ -9,6 +9,7 @@ export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications
  const [password,setPassword]=useState('');
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
+ const watchCourseLifecycle=NativeModules.SoulWalkWatchConnectivityModule as {clearDerivedWatchCourse?:()=>Promise<boolean>}|undefined;
  async function signIn(){
   if(!supabase){setMessage('Soulanova account service is not configured for this app session. For Development, set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY in the local Metro environment, then restart Metro. Use the existing project’s publishable key only; never put a service-role key in the app.');return;}
   if(!email.trim()||!password){setMessage('Enter email and password.');return;}
@@ -26,6 +27,7 @@ export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications
    {text:'Sign Out',style:'destructive',onPress:async()=>{
     if(!supabase)return;
     setBusy(true);
+    try{await watchCourseLifecycle?.clearDerivedWatchCourse?.();}catch{/* Logout must not be blocked by an unavailable Watch. */}
     const {error}=await supabase.auth.signOut();
     setBusy(false);
     setMessage(error?error.message:'Signed out.');

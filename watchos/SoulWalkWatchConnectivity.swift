@@ -850,6 +850,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         appForegroundState = active ? "active" : "inactive-or-background"
         lastAppLifecycleSource = source
         lastAppLifecycleAt = Int64(Date().timeIntervalSince1970 * 1000)
+        // Wrist-lowering can make a Watch scene inactive without backgrounding
+        // the app. Keep the authorized RAM view during that short transition, but
+        // clear it when WatchKit or SwiftUI reports actual backgrounding.
+        if source == "scene-phase-background" || source == "watchkit-did-enter-background" {
+            derivedGolf.clearLicensedCourseFacts(reason:.background)
+        }
         refreshConnectivityDiagnostics(WCSession.default)
         syncLogger.info("app lifecycle source=\(source, privacy: .public) foreground=\(self.appForegroundState, privacy: .public) activation=\(self.activationName(WCSession.default.activationState), privacy: .public) reachable=\(WCSession.default.isReachable)")
         guard active, WCSession.isSupported() else { return }
@@ -1136,6 +1142,20 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf-derived-watch-course-clear-v1" {
+            guard session === WCSession.default, session.activationState == .activated,
+                  session.isCompanionAppInstalled,
+                  Set(message.keys) == Set(["type", "schemaVersion", "reason"]),
+                  message["schemaVersion"] as? Int == 1,
+                  message["reason"] as? String == "account-logout" else {
+                replyHandler(["accepted":false,"reason":"clear-command-invalid"]);return
+            }
+            Task { @MainActor in
+                self.derivedGolf.clearLicensedCourseFacts(reason:.logout)
+                replyHandler(["accepted":true])
+            }
+            return
+        }
         if message["type"] as? String == "soulgolf.watchconnectivity.ping.v1" {
             lastPingReceivedAt = Int64(Date().timeIntervalSince1970 * 1000)
             let reply = receiveConnectivityPing(message, session: session)

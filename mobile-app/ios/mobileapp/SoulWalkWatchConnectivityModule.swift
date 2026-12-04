@@ -503,6 +503,21 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #endif
     }
 
+    /// Best-effort logout invalidation. This sends only a clear command (no course,
+    /// round, score, member, or authorization data) over the already paired session.
+    /// If the Watch is not reachable, its own background lifecycle clears RAM data.
+    @objc(clearDerivedWatchCourse:rejecter:)
+    func clearDerivedWatchCourse(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        guard WCSession.isSupported() else { resolve(false); return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isReachable else { resolve(false); return }
+        session.sendMessage(["type":"soulgolf-derived-watch-course-clear-v1","schemaVersion":1,"reason":"account-logout"], replyHandler: { reply in
+            resolve(reply["accepted"] as? Bool == true)
+        }, errorHandler: { error in
+            reject("GOLF_WATCH_COURSE_CLEAR_FAILED", "The paired Watch could not be reached to clear temporary course details.", error)
+        })
+    }
+
     @objc(sendGolfScorecardV2:resolver:rejecter:)
     func sendGolfScorecardV2(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
