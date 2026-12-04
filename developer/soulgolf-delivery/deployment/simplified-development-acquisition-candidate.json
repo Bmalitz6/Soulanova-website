@@ -1,0 +1,43 @@
+{
+  "schemaVersion": "soulgolf.development.simplified-member-acquisition.v1",
+  "environment": "development",
+  "authoritativeBranch": "codex/build96-consolidated-2026-12-03",
+  "sourceCommit": "2bb8620d35bc965644036b0b2a82507bb4dc8402",
+  "host": "golf-dev.soulanova.com",
+  "dropletId": "619343811",
+  "service": "soulgolf-synthetic.service",
+  "endpoint": "POST /v2/course-once",
+  "deploymentScope": "Install only hash-pinned runtime modules; add developmentMembershipCredentialsFile pointing to the existing protected Supabase Development credentials file; preserve provider credentials, device identity, member data, caches, rounds, scores, pairing, listener TLS identity, database and Production.",
+  "authorization": "Supabase authenticated member UUID plus current centralized membership entitlement; no custom enrollment/profile/native-build/owner-policy prerequisite; provider token validated at dispatch.",
+  "providerCallsDuringDeployment": 0,
+  "watchTransfer": "Provider written confirmation permits direct authorized iPhone-cache to paired Watch transfer without another API call only when licensed Watch course data remains volatile and is not stored elsewhere; no backend/cloud relay.",
+  "files": [
+    {
+      "path": "developer/session5/member-course-acquisition-v2.mjs",
+      "sha256": "c97c71f2d39705312c5ae4b220a57a77bf9f41b95cc756fdd3910055f43f45fd"
+    },
+    {
+      "path": "developer/soulgolf-delivery/development-gateway.mjs",
+      "sha256": "00f3f522f90b69a0875856cedd7e4e9beee364bf07de24828d0cacf8dd3bcfc3"
+    },
+    {
+      "path": "developer/soulgolf-delivery/member-course-routes.mjs",
+      "sha256": "5d2dd6c105c470f93ef524688f4e324b9ef025e9fbb7e8c090e3e2a12b184970"
+    },
+    {
+      "path": "developer/soulgolf-delivery/device-enrollment-v3-runtime.mjs",
+      "sha256": "130d90fbff0e6bb86937f6db318da03ff1fdcb9588f7e3d2d58fe6437d6e4179"
+    },
+    {
+      "path": "developer/session5/device-enrollment-v3.mjs",
+      "sha256": "4636af7024cf88d768a48b5a5d21cf2b1b284458459f509fa139ad71ef5b129a"
+    }
+  ],
+  "postflight": [
+    "service active",
+    "GET /health returns 200",
+    "memberCourseAcquisitionV2 readiness true",
+    "unauthenticated POST /v2/course-once returns 401 and provider dispatch count remains zero"
+  ],
+  "rollback": "Restore fresh snapshot of the five runtime files and protected config; restart service; verify health 200 and route unavailable/503 until previous code restored."
+}
