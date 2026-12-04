@@ -12,6 +12,7 @@ Applies to Tai Chi, Chair Yoga with Miriam, SoulStretch and SoulStrength across 
 - Synchronize narration against that program's authoritative video/workout timeline. Pause video, narration and progress together; resume only after an explicit member action when the member intentionally paused or left the app.
 - Any asynchronous media readiness, interruption recovery or playback retry must check the current workout state and explicit pause intent before issuing a play command.
 - Retain each program's approved workout catalog, exact movement order, loop counts, narration and access/entitlement checks. Do not merge or regenerate content to achieve visual consistency.
+- Keep Chair Yoga's entry into the player restricted to the existing authorized owner Development preview while `mobileIntegrationAllowed` remains false. Do not change public member discovery wording or release access until that contract and per-file media approvals permit member playback; the authorized preview must not show a stale “Videos coming soon” label.
 
 ## Integration boundary
 

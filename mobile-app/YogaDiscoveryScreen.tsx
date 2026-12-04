@@ -13,13 +13,13 @@ import {
   type YogaLevelId,
 } from './yogaMobileCatalog';
 
-type Props = { onBack: () => void };
+type Props = { onBack: () => void; onOpenChairYoga?: () => void };
 const TEAL = colors.teal;
 const DARK = colors.ink;
 const MUTED = colors.muted;
 const levelVisual={beginner:{color:colors.teal,icon:'leaf-outline'},intermediate:{color:colors.blue,icon:'layers-outline'},advanced:{color:colors.plum,icon:'sparkles-outline'}} as const;
 
-export default function YogaDiscoveryScreen({ onBack }: Props) {
+export default function YogaDiscoveryScreen({ onBack, onOpenChairYoga }: Props) {
   const [selectedLevel, setSelectedLevel] = useState<YogaLevelId>('beginner');
   const [expandedWorkout, setExpandedWorkout] = useState<string | null>(null);
   const visual=levelVisual[selectedLevel];
@@ -33,7 +33,7 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
           <Text style={styles.backText}>Programs</Text>
         </TouchableOpacity>
         <YogaStudioHero title="Chair Yoga with Miriam" eyebrow="SOULANOVA · FIND YOUR EVERYDAY EASE" description="36 thoughtful workouts. Find your pace, one movement at a time."/>
-        <StatusPill label="Videos coming soon · explore the movements"/>
+        {onOpenChairYoga ? <TouchableOpacity accessibilityRole="button" onPress={onOpenChairYoga} style={styles.previewEntry}><Text style={styles.previewEntryText}>Open Chair Yoga preview</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity> : <StatusPill label="Videos coming soon · explore the movements"/>}
 
         <View accessibilityRole="tablist" style={styles.levelTabs}>
           {CHAIR_YOGA_LEVELS.map(item => (
@@ -91,7 +91,7 @@ export default function YogaDiscoveryScreen({ onBack }: Props) {
             </TouchableOpacity>
           );
         })}
-        {!CHAIR_YOGA_PLAYBACK_AVAILABLE && <Text style={styles.footerNote}>Discovery only. Videos are not yet available.</Text>}
+        {!CHAIR_YOGA_PLAYBACK_AVAILABLE && !onOpenChairYoga && <Text style={styles.footerNote}>Discovery only. Videos are not yet available.</Text>}
       </ScrollView>
     </SafeAreaView>
   );
@@ -107,6 +107,8 @@ const styles = StyleSheet.create({
   description: { color: MUTED, fontSize: 14, lineHeight: 21, marginTop: 6, marginBottom: 12 },
   notice: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#E8F2EE', marginBottom: 12 },
   noticeText: { flex: 1, color: DARK, fontSize: 13, lineHeight: 19, fontWeight: '600' },
+  previewEntry: { minHeight: 44, paddingHorizontal: 13, borderRadius: 13, borderWidth: 1, borderColor: '#C5A568', backgroundColor: '#FFFEFA', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  previewEntryText: { color: '#123D32', fontSize: 13, fontWeight: '700' },
   levelTabs: { flexDirection: 'row', gap: 7, marginBottom: 20 },
   levelTab: { flex: 1, minHeight: 68, gap:4, paddingVertical:10, borderRadius: radii.control, borderWidth: 1, borderColor: '#DFEAE4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   levelTabSelected: { backgroundColor: TEAL, borderColor: TEAL },

@@ -205,7 +205,7 @@ export default function App() {
   if (screen === 'taichi') return <ProgramBuildInfoLayer programName="Tai Chi"><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
   if (screen === 'strength') return <ProgramBuildInfoLayer programName="SoulStrength"><SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
   if (screen === 'stretching') return <ProgramBuildInfoLayer programName="Stretching"><SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'yogaDiscovery' && session?.user.id) return <ProgramBuildInfoLayer programName="Yoga"><YogaDiscoveryScreen key={session.user.id} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'yogaDiscovery' && session?.user.id) return <ProgramBuildInfoLayer programName="Yoga"><YogaDiscoveryScreen key={session.user.id} onBack={() => setScreen('programs')} onOpenChairYoga={chairYogaOwnerPreview ? () => setScreen('chairYoga') : undefined} /></ProgramBuildInfoLayer>;
   if (screen === 'yogaSelection') return <ProgramBuildInfoLayer programName="Yoga"><YogaProgramSelectionScreen
     showChairYoga={chairYogaOwnerPreview}
     onBack={() => setScreen('programs')}
