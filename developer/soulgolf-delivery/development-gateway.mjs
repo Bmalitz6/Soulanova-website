@@ -1,5 +1,5 @@
 // Dedicated Development gateway. Fixture route never has a provider adapter; live route is default-closed.
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash,randomBytes,X509Certificate} from 'node:crypto';
 import {createServer} from 'node:https';import {readFile,mkdir,open,lstat,rename,access} from 'node:fs/promises';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
 import {createSyntheticConnectionHandler} from './synthetic-connection.mjs';
 import {createPersistentEnrollment} from './persistent-enrollment.mjs';
@@ -10,9 +10,19 @@ import {prepareBoundedLiveAttempt,liveAttemptPreflight,OWNER_GEOMETRY_SCOPE} fro
 import {createReceiveGrant} from './receive-grant.mjs';
 import {identityFromRetainedSearch} from './bounded-live-attempt.mjs';
 import {readOwnerOnly} from './prepare-development-config.mjs';
+import {DEVICE_PROFILE_RENEWAL_V3_PATH} from '../session5/device-profile-renewal-v3.mjs';
+import {WATCH_DIRECT_V3_HOSTED_PATH} from '../session5/scorecard-watch-direct-v3-hosted.mjs';
+import {prepareStableDevelopmentWatchV3Handlers} from '../session5/stable-development-watch-v3-adapters.mjs';
+import {createMemberCourseRouteMap, MEMBER_COURSE_PATHS, DEFAULT_MEMBER_COURSE_SERVICE, stableMemberClientTLSOptions} from './member-course-routes.mjs';
+import {prepareOwnerCompleteCourseHandlers} from '../session5/serve-complete-course.mjs';
+import {prepareCandidateServiceCacheAccess} from '../session5/candidate-service-cache-access.mjs';
+import {verifySession4CacheBindingV18DeploymentReceipt} from '../session5/serve-complete-course.mjs';
+import {prepareIndependentEndpointProfileMigration} from './profile-endpoint-migration-runtime.mjs';
+import {prepareDeviceEnrollmentV3Runtime as prepareTrustedDeviceEnrollmentV3Runtime} from './device-enrollment-v3-runtime.mjs';
+import {prepareActiveEnrollmentRequestResolver} from './active-enrollment-request-resolver.mjs';
 export function schemaFixture(raw){const v=structuredClone(raw);v.publicId='SCHEMA-connection-course';v.name='Generated schema connection test';v.holes=v.holes.map(h=>({holeId:h.DEMOHoleId,holeNumber:h.DEMOHoleNumber}));for(const g of v.gpsItems)if(g.gpsType==='TeeBoxTrace')g.gpsType='TeeboxTrace';return v;}
 async function metadataSeal(root,name,fields){const d=join(root,'schema-dispatch');await mkdir(d,{mode:0o700,recursive:true});const s=await lstat(d);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077))throw Error('Private state required');const f=await open(join(d,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify(fields));await f.sync();}finally{await f.close();}}
-export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,now=Date.now}={}){
+export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,now=Date.now,telemetry=null,profileRenewalHandler=null,profileEndpointMigrationHandler=null,deviceEnrollmentV3Handler=null,scorecardWatchV3Handler=null,courseOnceHandler=null,coursePolicyHandler=null,courseStatusHandler=null,cacheAccessHandler=null,memberCourseReadiness=null}={}){
  const legacy=createSyntheticConnectionHandler({...c,mode:'synthetic-connection-only',liveProviderDeliveryEnabled:false,fixture,verifyMember,now});
  const sample=schemaFixture(fixture);
  const prepareSchemaScope=async b=>{
@@ -63,12 +73,33 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
   return{eligible:true,code:'GOLF_GRANT_NOT_ISSUED'};
  };
  const persistent=createPersistentEnrollment(c,{verifyMember,now,deliveryPreflight,prepareScope:(scope,b)=>scope==='SCHEMA_FIXTURE'?prepareSchemaScope(b):prepareLiveScope(b)});
+ // Stable Development route paths stay mounted. A handler performs all
+ // request-specific authentication and authorization; if that handler's
+ // trusted dependencies are unavailable, only that endpoint returns 503.
+ const memberCourseRoutes=createMemberCourseRouteMap({config:c.developmentMemberGolfRuntime??DEFAULT_MEMBER_COURSE_SERVICE,
+  courseOnceHandler:typeof courseOnceHandler==='function'&&telemetry?.wrapNode?
+   telemetry.wrapNode('course_acquisition',courseOnceHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):courseOnceHandler,
+  coursePolicyHandler:typeof coursePolicyHandler==='function'&&telemetry?.wrapNode?
+   telemetry.wrapNode('course_policy',coursePolicyHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):coursePolicyHandler,
+  courseStatusHandler:typeof courseStatusHandler==='function'&&telemetry?.wrapNode?
+   telemetry.wrapNode('course_status',courseStatusHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):courseStatusHandler,
+  cacheAccessHandler:typeof cacheAccessHandler==='function'&&telemetry?.wrapNode?
+   telemetry.wrapNode('cache_access',cacheAccessHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):cacheAccessHandler,
+  directWatchV3Handler:scorecardWatchV3Handler});
  const gateway=(req,res)=>{
+  // Stable-host V3 renewal route. No service/provider dependency is enabled by
+  // default; absent trusted adapters fail closed without changing other routes.
+  if(req.url===DEVICE_PROFILE_RENEWAL_V3_PATH){if(typeof profileRenewalHandler!=='function'){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end('{"available":false,"error":"PROFILE_RENEWAL_HANDLER_UNAVAILABLE","providerRequests":0,"paidRequestsAuthorized":0}');return;}return profileRenewalHandler(req,res);}
+  if(req.url==='/device/enrollment-v3'){if(typeof deviceEnrollmentV3Handler!=='function'){res.writeHead(423,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end('{"available":false,"code":"DEVICE_ENROLLMENT_V3_DISABLED","providerRequests":0}');return;}return deviceEnrollmentV3Handler(req,res);}
+  if(req.url==='/device/profile-endpoint-renewal-v1'){if(typeof profileEndpointMigrationHandler!=='function'){res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end('{"available":false,"error":"PROFILE_ENDPOINT_MIGRATION_HANDLER_UNAVAILABLE","providerRequests":0,"paidRequestsAuthorized":0}');return;}return profileEndpointMigrationHandler(req,res);}
+  if(req.url===WATCH_DIRECT_V3_HOSTED_PATH){if(req.headers['x-soulgolf-client-scope']==='SCHEMA_FIXTURE')return schema(req,res);return memberCourseRoutes(req,res);}
+  if((req.url===MEMBER_COURSE_PATHS.courseOnce||req.url===MEMBER_COURSE_PATHS.coursePolicy||req.url===MEMBER_COURSE_PATHS.courseStatus)&&req.headers['x-soulgolf-client-scope']!=='SCHEMA_FIXTURE')return memberCourseRoutes(req,res);
+  if(req.url===MEMBER_COURSE_PATHS.cacheAccess)return memberCourseRoutes(req,res);
   if(req.url?.startsWith('/device/')||String(req.headers['x-soulgolf-grant']??'').startsWith('DEV-persistent-'))return persistent(req,res);
   if(req.method==='GET'&&req.url==='/health'){
    if(req.socket?.encrypted!==true||req.headers.origin){res.writeHead(403,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end('{"status":"closed"}');return;}
    const enabled=c.liveProviderDeliveryEnabled===true&&c.ownerLiveExecutionApproved===true&&!!c.providerDirectory&&liveAttemptPreflight({ownerExecutionApproved:true,balanceEvidence:c.balanceEvidence,deviceFlowVerified:c.liveDeviceFlowVerified,cleanupVerified:c.cleanupVerified,now:now()});
-   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({status:'running',source:'DEVELOPMENT_GATEWAY',schemaFixtureEnabled:true,persistentEnrollmentEnabled:true,providerCallsEnabled:enabled,liveProgress:Object.fromEntries(Object.entries(liveProgress).filter(([key])=>['stage','httpStatus','lastHTTPStatus','lastHTTPStage','authCalls','searchCalls','detailCalls','identityVerified','tokenExpiresAt','tokenExpired','attemptId'].includes(key)))}));return;
+   res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'private, no-store'});res.end(JSON.stringify({status:'running',source:'DEVELOPMENT_GATEWAY',schemaFixtureEnabled:true,persistentEnrollmentEnabled:true,profileEndpointMigrationMounted:typeof profileEndpointMigrationHandler==='function',deviceEnrollmentV3Mounted:typeof deviceEnrollmentV3Handler==='function',memberCourseServiceAvailable:true,memberCourseHandlerReadiness:{courseAcquisition:memberCourseReadiness?.courseAcquisition===true,requestTimeAcquisition:memberCourseReadiness?.requestTimeAcquisition===true,coursePolicy:memberCourseReadiness?.coursePolicy===true,courseStatus:memberCourseReadiness?.courseStatus===true,cacheAccess:memberCourseReadiness?.cacheAccess===true,watchAuthorization:memberCourseReadiness?.directWatchV3===true},memberCourseRoutes:['POST /course-once','POST /session5/course-detail-policy','POST /session5/course-detail-status','POST /session5/course-cache-access','POST /session5/scorecard-watch-direct-v3'],providerCallsEnabled:enabled,liveProgress:Object.fromEntries(Object.entries(liveProgress).filter(([key])=>['stage','httpStatus','lastHTTPStatus','lastHTTPStage','authCalls','searchCalls','detailCalls','identityVerified','tokenExpiresAt','tokenExpired','attemptId'].includes(key)))}));return;
   }
   const scope=req.headers['x-soulgolf-client-scope'];
   if(scope==='SCHEMA_FIXTURE')return schema(req,res);
@@ -81,13 +112,224 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
  gateway.primeLive=primeLive;
  return gateway;
 }
-export async function startDevelopmentGateway(configPath){
+// Startup composition is deliberately separate from route dispatch so a
+// default-off runtime cannot be accidentally made operational by a partial
+// config file. When enabled, every handler and the same enrolled client CA
+// must be prepared before the TLS listener is created.
+export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwnerOnly,prepareHandlers=prepareOwnerCompleteCourseHandlers,
+  prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3=prepareTrustedDeviceEnrollmentV3Runtime,verifyMember=null,telemetry=null,
+  resolveActiveEnrollment:providedEnrollmentResolver=null,tlsLeafCertificateDER,tlsLeafPrivateKey,
+  prepareCandidateCache=prepareCandidateServiceCacheAccess,verifyCachePostflight=verifySession4CacheBindingV18DeploymentReceipt}={}){
+ // Profile endpoint migration is a device-enrollment operation, not a course
+ // acquisition operation. Prepare its handler before inspecting the
+ // course-delivery descriptor so a missing/expired provider permission can
+ // never prevent an already-enrolled phone from renewing its signed endpoint
+ // profile. The callback is supplied only by the trusted Development startup
+ // composition; absent configuration remains fail-closed at the route.
+ let profileEndpointMigrationHandler=null,profileEndpointMigrationClientCA=null,deviceEnrollmentV3Handler=null,
+  deviceEnrollmentRuntime=null,resolveActiveEnrollment=typeof providedEnrollmentResolver==='function'?providedEnrollmentResolver:null;
+ const unavailable=(code)=>async(_req,res)=>{if(res.headersSent||res.writableEnded)return;res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify({available:false,error:code,providerRequests:0,paidRequestsAuthorized:0}));};
+ try{
+  if(prepareIndependentProfileMigration!==null){
+   if(typeof prepareIndependentProfileMigration!=='function')throw Error('PROFILE_ENDPOINT_MIGRATION_PREPARER_INVALID');
+   const independent=await prepareIndependentProfileMigration(c);
+   if(independent!==null){
+    if(typeof independent?.handler!=='function'||typeof independent.clientCA!=='string'||independent.clientCA.length===0)
+     throw Error('PROFILE_ENDPOINT_MIGRATION_RUNTIME_INCOMPLETE');
+    profileEndpointMigrationHandler=telemetry?.wrapNode
+      ? telemetry.wrapNode('profile_endpoint_migration',independent.handler)
+      : independent.handler;
+    profileEndpointMigrationClientCA=independent.clientCA;
+   }
+  }
+ }catch{profileEndpointMigrationHandler=unavailable('PROFILE_ENDPOINT_MIGRATION_HANDLER_UNAVAILABLE');}
+ // First-time enrollment is a separate default-closed route. It may only be
+ // supplied by a dedicated trusted issuer runtime, never by course/watch config.
+ try {
+  if(prepareDeviceEnrollmentV3!==null){
+   if(typeof prepareDeviceEnrollmentV3!=='function')throw Error('DEVICE_ENROLLMENT_V3_PREPARER_INVALID');
+   const prepared=await prepareDeviceEnrollmentV3(c,{verifyMember,tlsLeafCertificateDER,telemetry});
+   if(prepared!==null){if(typeof prepared?.handler!=='function')throw Error('DEVICE_ENROLLMENT_V3_RUNTIME_INCOMPLETE');deviceEnrollmentRuntime=prepared;deviceEnrollmentV3Handler=prepared.handler;}
+  }
+ } catch {
+  if(typeof c.deviceEnrollmentV3RuntimeConfigFile==='string')deviceEnrollmentV3Handler=async(_req,res)=>{
+   if(res.headersSent||res.writableEnded)return;
+   res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});
+   res.end('{"available":false,"code":"DEVICE_ENROLLMENT_RUNTIME_UNAVAILABLE","providerRequests":0,"paidRequestsAuthorized":0}');
+  };
+ }
+ // Resolve the existing Session 4 enrollment record for every authenticated
+ // acquisition/cache request. The resolver is configured from the same
+ // protected Development adapter credentials used by the Watch V3 service,
+ // and receives only the verified enrollment artifact escrow reader.
+ try {
+  if(typeof resolveActiveEnrollment!=='function'&&deviceEnrollmentRuntime?.artifactRecovery&&typeof c.watchV3RuntimeConfigFile==='string'){
+   const watchConfig=JSON.parse(await readConfig(c.watchV3RuntimeConfigFile));
+   if(typeof watchConfig.contextAdapterModulePath==='string'&&typeof watchConfig.credentialsFile==='string'){
+    resolveActiveEnrollment=await prepareActiveEnrollmentRequestResolver({
+     runtimeConfig:{contextAdapterModulePath:watchConfig.contextAdapterModulePath,credentialsFile:watchConfig.credentialsFile,
+      pinnedCA:new X509Certificate(Buffer.from(deviceEnrollmentRuntime.clientCA,'utf8')).raw},
+     artifactRecovery:deviceEnrollmentRuntime.artifactRecovery,readPrivate:readConfig,
+    });
+   }
+  }
+ } catch { resolveActiveEnrollment=null; }
+ const independentHandlers={profileEndpointMigrationHandler:profileEndpointMigrationHandler??unavailable('PROFILE_ENDPOINT_MIGRATION_HANDLER_UNAVAILABLE'),...(deviceEnrollmentV3Handler?{deviceEnrollmentV3Handler}:{})};
+ const emptyServiceHandlers={courseOnceHandler:unavailable('COURSE_ACQUISITION_HANDLER_UNAVAILABLE'),
+  coursePolicyHandler:unavailable('COURSE_POLICY_HANDLER_UNAVAILABLE'),
+  courseStatusHandler:unavailable('COURSE_STATUS_HANDLER_UNAVAILABLE'),
+  cacheAccessHandler:unavailable('COURSE_CACHE_ACCESS_HANDLER_UNAVAILABLE'),
+  scorecardWatchV3Handler:unavailable('WATCH_AUTHORIZATION_HANDLER_UNAVAILABLE'),
+  ...independentHandlers};
+ const configPath=c.developmentMemberGolfRuntimeConfigFile;
+ if(typeof configPath!=='string')return {runtime:DEFAULT_MEMBER_COURSE_SERVICE,handlers:emptyServiceHandlers,clientCA:profileEndpointMigrationClientCA};
+ let rawRuntime=null;
+ try{if(configPath.startsWith('/'))rawRuntime=JSON.parse(await readConfig(configPath));}catch{}
+ const legacyV2=rawRuntime?.schemaVersion==='soulgolf.development-member-golf-runtime.v2'&&rawRuntime.environment==='development'&&
+   typeof rawRuntime.enabled==='boolean'&&rawRuntime.routes&&typeof rawRuntime.routes==='object'&&
+   !Array.isArray(rawRuntime.routes)&&JSON.stringify(Object.keys(rawRuntime).sort())===JSON.stringify(['enabled','environment','routes','schemaVersion'].sort())&&
+   JSON.stringify(Object.keys(rawRuntime.routes).sort())===JSON.stringify(['cacheAccess','courseOnce','courseStatus','directWatchV3'].sort())&&
+   Object.values(rawRuntime.routes).every(value=>typeof value==='boolean');
+ const v3Service=rawRuntime?.schemaVersion===DEFAULT_MEMBER_COURSE_SERVICE.schemaVersion&&rawRuntime.environment==='development'&&rawRuntime.serviceAvailable===true&&
+   JSON.stringify(Object.keys(rawRuntime).sort())===JSON.stringify(Object.keys(DEFAULT_MEMBER_COURSE_SERVICE).sort());
+ // Legacy route booleans are compatibility metadata only. They no longer
+ // determine whether an endpoint is mounted or a handler is prepared.
+ const runtime=DEFAULT_MEMBER_COURSE_SERVICE;
+ let handlers={...emptyServiceHandlers},clientCA=profileEndpointMigrationClientCA;
+ let completeCourseCacheHandlerPrepared=false,candidateCacheRuntime=null;
+ const handlerReadiness={courseAcquisition:false,requestTimeAcquisition:false,courseStatus:false,cacheAccess:false,directWatchV3:false};
+ if(!legacyV2&&!v3Service)return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
+ const prepareCandidateCacheHandler=async()=>{
+  if(typeof c.candidateServiceCacheAccessConfigFile!=='string'||typeof resolveActiveEnrollment!=='function')return false;
+  const candidateConfig=JSON.parse(await readConfig(c.candidateServiceCacheAccessConfigFile));
+  const candidate=await prepareCandidateCache(candidateConfig,{resolveActiveEnrollment,
+   // Candidate trust material is binary X.509/PKCS#8. `readConfig` is a
+   // text-only protected JSON reader; letting it override the candidate's
+   // binary privateRead caused startup to fail before the cache handler could
+   // mount. Keep config reads and opaque trust-artifact reads separate.
+   verifyHostedReceipt:(receipt,options)=>verifyCachePostflight(receipt,options),
+   publicAnonKey:c.developmentPublishableKey});
+  if(typeof candidate?.handler!=='function'||candidate.handlerPrepared!==true)return false;
+  candidateCacheRuntime=candidate.runtime;
+  handlers={...handlers,cacheAccessHandler:candidate.handler};
+  if(!clientCA&&Buffer.isBuffer(candidate.runtime?.ca?.raw))clientCA=`-----BEGIN CERTIFICATE-----\n${candidate.runtime.ca.raw.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;
+  return true;
+ };
+ if(typeof c.completeCourseRuntimeConfigFile!=='string'||!c.completeCourseRuntimeConfigFile.startsWith('/')){
+  try{handlerReadiness.cacheAccess=await prepareCandidateCacheHandler();}catch{/* Cache route remains fail-closed if its candidate trust inputs do not verify. */}
+  return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
+ }
+ try{
+  const courseConfig=JSON.parse(await readConfig(c.completeCourseRuntimeConfigFile));
+  if(courseConfig.transportMode!=='stable-development-gateway'||courseConfig.stableOrigin!=='https://golf-dev.soulanova.com'||courseConfig.serviceOrigin!=='https://golf-dev.soulanova.com'||
+     courseConfig.stableServerCertificateFile!==c.tlsCertificateFile)throw Error('DEVELOPMENT_MEMBER_GOLF_STABLE_PROFILE_MISMATCH');
+  if(!Buffer.isBuffer(tlsLeafCertificateDER)||!Buffer.isBuffer(tlsLeafPrivateKey))throw Error('DEVELOPMENT_MEMBER_GOLF_TLS_LEAF_SIGNER_REQUIRED');
+  // Prepare the candidate-bound, metadata-only cache permission registry
+  // before the acquisition handler. A freshly signed cache permission must be
+  // registered by digest in this same process before the phone can redeem it
+  // through /session5/course-cache-access. No course rows enter this registry.
+  if(typeof c.candidateServiceCacheAccessConfigFile==='string'&&typeof resolveActiveEnrollment==='function'){
+   try{const candidateConfig=JSON.parse(await readConfig(c.candidateServiceCacheAccessConfigFile));
+    const candidate=await prepareCandidateCache(candidateConfig,{resolveActiveEnrollment,
+     verifyHostedReceipt:(receipt,options)=>verifyCachePostflight(receipt,options),publicAnonKey:c.developmentPublishableKey});
+    if(typeof candidate?.handler==='function'&&candidate.handlerPrepared===true){candidateCacheRuntime=candidate.runtime;handlers={...handlers,cacheAccessHandler:candidate.handler};handlerReadiness.cacheAccess=true;
+     if(!clientCA&&Buffer.isBuffer(candidate.runtime?.ca?.raw))clientCA=`-----BEGIN CERTIFICATE-----\n${candidate.runtime.ca.raw.toString('base64').match(/.{1,64}/g).join('\n')}\n-----END CERTIFICATE-----\n`;}
+   }catch{/* Acquisition will remain not ready if it cannot register its fresh cache permission. */}
+  }
+  const prepared=await prepareHandlers(courseConfig,{tlsLeafCertificateDER,tlsLeafPrivateKey,
+   // The configured Development publishable key is already the trusted
+   // runtime input. Falling back to serve-complete-course's local .env reader
+   // made the remote gateway depend on a developer Mac path and silently
+   // left /course-once unmounted.
+   ...(typeof c.developmentPublishableKey==='string'?{loadPublicKey:async()=>c.developmentPublishableKey}:{}),
+   ...(typeof resolveActiveEnrollment==='function'?{resolveActiveEnrollment}:{}),
+   ...(typeof candidateCacheRuntime?.registerPermission==='function'?{registerCachePermission:candidateCacheRuntime.registerPermission}:{}),
+   ...(typeof c.deviceEnrollmentV3RuntimeConfigFile==='string'?{requireActiveEnrollmentResolver:true}:{})});
+  if(profileEndpointMigrationClientCA!==null&&typeof prepared?.clientCA==='string'){
+   const independentCA=new X509Certificate(profileEndpointMigrationClientCA),courseCA=new X509Certificate(prepared.clientCA);
+   if(!independentCA.raw.equals(courseCA.raw))throw Error('PROFILE_ENDPOINT_MIGRATION_CA_MISMATCH');
+  }
+  handlers={...handlers,
+   ...(typeof prepared?.courseOnceHandler==='function'?{courseOnceHandler:prepared.courseOnceHandler}:{}),
+   ...(typeof prepared?.coursePolicyHandler==='function'?{coursePolicyHandler:prepared.coursePolicyHandler}:{}),
+   ...(typeof prepared?.courseStatusHandler==='function'?{courseStatusHandler:prepared.courseStatusHandler}:{}),
+   ...(typeof prepared?.cacheAccessHandler==='function'?{cacheAccessHandler:prepared.cacheAccessHandler}:{}),
+   ...(typeof prepared?.watchDirectV3Handler==='function'?{scorecardWatchV3Handler:prepared.watchDirectV3Handler}:{}),
+   ...(typeof prepared?.profileEndpointMigrationHandler==='function'?{profileEndpointMigrationHandler:prepared.profileEndpointMigrationHandler}:{})};
+  completeCourseCacheHandlerPrepared=typeof prepared?.cacheAccessHandler==='function';
+  handlerReadiness.courseAcquisition=typeof prepared?.courseOnceHandler==='function'&&
+   (!prepared?.requestTimeReadiness||prepared.requestTimeReadiness.available===true);
+  handlerReadiness.requestTimeAcquisition=prepared?.requestTimeReadiness?.available===true;
+  handlerReadiness.courseStatus=typeof prepared?.courseStatusHandler==='function';
+  handlerReadiness.coursePolicy=typeof prepared?.coursePolicyHandler==='function';
+  handlerReadiness.cacheAccess=completeCourseCacheHandlerPrepared;
+  handlerReadiness.directWatchV3=typeof prepared?.watchDirectV3Handler==='function';
+  if(typeof prepared?.clientCA==='string'&&prepared.clientCA.length>0)clientCA=prepared.clientCA;
+ }catch{
+  // A course, cache or Watch trust/configuration issue is local to that
+  // request family. Keep the listener and sibling routes available; the
+  // affected exact endpoint returns a sanitized 503 until its inputs validate.
+ }
+ // Candidate-bound cache access is independent of a member's acquisition
+ // grant. The handler can be mounted at startup while every request still
+ // requires the trusted Session 4 enrollment, entitlement, course binding,
+ // certificate and signed permission checks. This also prevents a stale
+ // complete-course descriptor from shadowing the cache endpoint.
+ if(typeof c.candidateServiceCacheAccessConfigFile==='string'&&!handlerReadiness.cacheAccess&&
+    !completeCourseCacheHandlerPrepared&&typeof resolveActiveEnrollment==='function'){
+  try{handlerReadiness.cacheAccess=await prepareCandidateCacheHandler();}catch{/* Candidate cache configuration fails closed at this route only. */}
+ }
+ return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
+}
+export async function startDevelopmentGateway(configPath,{prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3Runtime=prepareTrustedDeviceEnrollmentV3Runtime}={}){
  const c=JSON.parse(await readOwnerOnly(configPath));if(c.mode!=='synthetic-connection-only'||c.developmentProjectRef!=='rhkaerduobytsmezllpe'||!c.ownerId||!c.developmentPublishableKey||c.port!==443||!c.listenHost)throw Error('Development-only configuration required');
  const state=await lstat(c.directory);if(!state.isDirectory()||state.isSymbolicLink()||(state.mode&0o077)||state.uid!==process.getuid())throw Error('Private state required');
  const bytes=await readFile(new URL('./synthetic-course.json',import.meta.url)),receipt=JSON.parse(await readFile(new URL('./deployment/synthetic-fixture-source.json',import.meta.url),'utf8'));if(createHash('sha256').update(bytes).digest('hex')!==receipt.fixtureSHA256)throw Error('Fixture integrity unavailable');const fixture=JSON.parse(bytes);
  if(c.useRetainedSearchIdentity===true)c.retainedSearchIdentity=JSON.parse(await readOwnerOnly(join(c.directory,'live-progress-corrected-search.json')));
- const gateway=createDevelopmentGateway(c,{fixture,verifyMember:developmentMemberVerifier({publishableKey:c.developmentPublishableKey})});
- const server=createServer({key:await readOwnerOnly(c.tlsKeyFile),cert:await readOwnerOnly(c.tlsCertificateFile),minVersion:'TLSv1.2'},gateway);
+ const tlsKey=await readOwnerOnly(c.tlsKeyFile),tlsCertificate=await readOwnerOnly(c.tlsCertificateFile);
+ const verifyMember=developmentMemberVerifier({publishableKey:c.developmentPublishableKey});
+ let v3Handlers={};
+ if(typeof c.watchV3RuntimeConfigFile==='string'){
+  const watchConfig=JSON.parse(await readOwnerOnly(c.watchV3RuntimeConfigFile));
+  v3Handlers=await prepareStableDevelopmentWatchV3Handlers(watchConfig);
+ }
+ const prepareProfileMigration=prepareIndependentProfileMigration??(config=>prepareIndependentEndpointProfileMigration(config,{
+  verifyMember,tlsLeafCertificateDER:Buffer.from(tlsCertificate,'utf8')}));
+ const memberGolf=await prepareDevelopmentMemberGolfStartup(c,{telemetry:v3Handlers.telemetry,
+  tlsLeafCertificateDER:Buffer.from(tlsCertificate,'utf8'),tlsLeafPrivateKey:Buffer.from(tlsKey,'utf8'),
+  // Deliberately separate from prepareOwnerCompleteCourseHandlers: the
+  // enrollment migration adapter must never inherit the provider permission
+  // gate or require /course-once preparation. The production entry point can
+  // supply this only from its reviewed Development runtime composition.
+  prepareIndependentProfileMigration:prepareProfileMigration,verifyMember,
+  ...(typeof prepareDeviceEnrollmentV3Runtime==='function'?{prepareDeviceEnrollmentV3:(config,context)=>prepareDeviceEnrollmentV3Runtime(config,context)}:{})});
+ if(memberGolf.runtime)c.developmentMemberGolfRuntime=memberGolf.runtime;
+ let clientCA=memberGolf.clientCA;
+ const clientAuth=c.developmentMemberGolfRuntime?.enabled===true||typeof memberGolf.handlers.profileEndpointMigrationHandler==='function';
+ const alwaysAvailableService=c.developmentMemberGolfRuntime?.schemaVersion===DEFAULT_MEMBER_COURSE_SERVICE.schemaVersion&&
+  c.developmentMemberGolfRuntime.environment==='development'&&c.developmentMemberGolfRuntime.serviceAvailable===true;
+ if(clientAuth&&!alwaysAvailableService&&(typeof clientCA!=='string'||clientCA.length===0))throw Error('DEVELOPMENT_MEMBER_GOLF_CLIENT_CA_REQUIRED');
+ // Member-golf startup supplies only its explicitly prepared routes. Keep the
+ // independently configured V3 handlers when a sibling course handler is
+ // unavailable; a generic 503 fallback must never shadow a ready handler.
+ const gateway=createDevelopmentGateway(c,{fixture,verifyMember,...memberGolf.handlers,...v3Handlers,memberCourseReadiness:memberGolf.handlerReadiness});
+ // Ask for a client certificate only in the explicitly owner-approved
+ // Development route mode. Keep the public service TLS usable for unrelated
+ // routes; each member route still requires socket.authorized and exact device
+ // certificate/enrollment binding in its handler.
+ const tls={key:tlsKey,cert:tlsCertificate,minVersion:'TLSv1.2',
+  ...stableMemberClientTLSOptions(c.developmentMemberGolfRuntime,clientCA)};
+ if(c.developmentMemberGolfRuntime?.enabled!==true&&typeof memberGolf.handlers.profileEndpointMigrationHandler==='function'&&typeof clientCA==='string'){
+  // The profile-only route requests a client certificate against the CA
+  // supplied by its independent trusted adapter. TLS does not reject unrelated
+  // public routes; the migration handler itself requires an authorized peer
+  // and exact enrolled-certificate match.
+  const ca=new X509Certificate(clientCA);
+  if(!ca.ca||Date.parse(ca.validFrom)>Date.now()||Date.parse(ca.validTo)<=Date.now())throw Error('PROFILE_ENDPOINT_MIGRATION_CLIENT_CA_INVALID');
+  tls.requestCert=true;tls.rejectUnauthorized=false;tls.ca=clientCA;
+ }
+ const server=createServer(tls,gateway);
+ if(typeof v3Handlers.telemetry?.attachTLS==='function')await v3Handlers.telemetry.attachTLS(server);
  server.requestTimeout=35000;server.headersTimeout=10000;server.maxRequestsPerSocket=1;await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(c.port,c.listenHost,resolve);});
  if(c.primeApprovedSearchOnStart===true){const records=await readOwnerOnly(join(c.directory,'live-device-acceptance.json'));const accepted=JSON.parse(records);if(accepted.ownerPhysicalAcceptance!==true||accepted.enrollmentVerified!==true)throw Error('Owner device acceptance required');void gateway.primeLive().catch(()=>{});}
  const stop=()=>{server.close();server.closeAllConnections();};process.once('SIGTERM',stop);process.once('SIGINT',stop);return server;
