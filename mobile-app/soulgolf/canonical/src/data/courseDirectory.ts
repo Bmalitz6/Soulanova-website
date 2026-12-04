@@ -188,23 +188,43 @@ export class CourseDirectoryProvider implements CourseProvider {
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
   }
   async search(input: DirectorySearchInput, signal?: AbortSignal): Promise<SearchResult> {
+    // Nearby discovery needs both verified public sources, but neither depends
+    // on the other. Start OSM enrichment alongside OpenGolf; do not make the
+    // member wait on a slow enrichment response after the primary results are
+    // already usable and have provider-supplied coordinates.
+    if (input.near) {
+      const osmPromise = this.nearby(input, signal);
+      let primary: SearchResult;
+      try { primary = await this.primary.search(input, signal); }
+      catch (error) {
+        if (signal?.aborted) throw error;
+        const osm = await osmPromise;
+        if (osm.courses.length) return { courses: osm.courses, total: osm.courses.length, note: `OpenGolfAPI search unavailable. Showing OpenStreetMap course identities only; scorecard, tee and hole data remain unverified. ${osm.note}` };
+        throw error;
+      }
+      if (signal?.aborted) throw new ProviderError('Nearby course search cancelled.');
+      let enrichmentTimer: ReturnType<typeof setTimeout> | undefined;
+      const osm = await Promise.race([
+        osmPromise,
+        new Promise<null>(resolve => { enrichmentTimer = setTimeout(() => resolve(null), 600); }),
+      ]);
+      if (enrichmentTimer !== undefined) clearTimeout(enrichmentTimer);
+      if (osm) {
+        const courses = mergeCourseDirectoryResults(primary.courses.filter(isUSCourse), osm.courses);
+        const near = courses.filter(c => !c.location || distanceMeters(c.location, input.near!) <= radiusMeters(input));
+        return { ...primary, courses: near, total: Math.max(primary.total, near.length), note: [primary.note, osm.note].filter(Boolean).join(' ') };
+      }
+      const courses = [...new Map(primary.courses.filter(isUSCourse).map(c => [c.id, c])).values()];
+      return { ...primary, courses, note: [primary.note, 'OpenStreetMap layout enrichment is continuing; listed distances use OpenGolfAPI coordinates.'].filter(Boolean).join(' ') };
+    }
     let primary: SearchResult;
     try { primary = await this.primary.search(input, signal); }
     catch (error) {
-      if (!input.near || signal?.aborted) throw error;
-      const fallback = await this.nearby(input, signal);
-      if (!fallback.courses.length) throw error;
-      return { courses: fallback.courses, total: fallback.courses.length, note: `OpenGolfAPI search unavailable. Showing OpenStreetMap course identities only; scorecard, tee and hole data remain unverified. ${fallback.note}` };
+      throw error;
     }
-    if (!input.near) {
-      const courses = [...new Map(primary.courses.filter(isUSCourse).map(c => [c.id, c])).values()];
-      const note = input.state ? primary.note : [primary.note, 'Showing US-state records from the current name-search page; narrow by state for complete statewide results.'].filter(Boolean).join(' ');
-      return { ...primary, courses, note };
-    }
-    const osm = await this.nearby(input, signal);
-    const courses = mergeCourseDirectoryResults(primary.courses.filter(isUSCourse), osm.courses);
-    const near = courses.filter(c => !c.location || distanceMeters(c.location, input.near!) <= radiusMeters(input));
-    return { ...primary, courses: near, total: Math.max(primary.total, near.length), note: [primary.note, osm.note].filter(Boolean).join(' ') };
+    const courses = [...new Map(primary.courses.filter(isUSCourse).map(c => [c.id, c])).values()];
+    const note = input.state ? primary.note : [primary.note, 'Showing US-state records from the current name-search page; narrow by state for complete statewide results.'].filter(Boolean).join(' ');
+    return { ...primary, courses, note };
   }
   detail(id: string, signal?: AbortSignal): Promise<Course> {
     if (id.startsWith('osm:')) return Promise.reject(new ProviderError('This OpenStreetMap-only layout has no OpenGolfAPI scorecard. Course identity and location are available; par and tee data remain unavailable until a provider match is verified.'));

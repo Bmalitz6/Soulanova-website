@@ -39,17 +39,20 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
  const searchWork=async(nearby:boolean,replace=false)=>{
   if((state.busy&&!replace)||!current())return false;const revision=++generation;request?.abort();const controller=new AbortController();request=controller;
   const trace:DiscoveryPerformance={requestNumber:revision,startedAt:clock(),locationMs:null,positionMs:null,permissionMs:null,providerMs:null,publishMs:null,listCommitMs:null,fixAgeMs:null,lastKnownUsed:null,originCacheHit:false,resultsCacheHit:false,resultCount:0,outcome:'pending'};lastPerformance=trace;update({busy:true,searching:true,message:'',searchError:''});
-  const check=()=>{if(controller.signal.aborted||revision!==generation||!current())throw Error('Search cancelled.');};
+  const check=()=>{if(controller.signal.aborted||revision!==generation||!current()||!options.foreground())throw Error('Search cancelled.');};
   try{await verify();check();const filters={...state.filters};let result:DiscoveryResult;let nearbyPoint:{latitude:number;longitude:number}|undefined;
    if(nearby){if(!options.provider.searchNearby)throw Error('Nearby discovery unavailable. Use city or ZIP.');const locationStart=clock();let origin:{latitude:number;longitude:number};
     if(cacheTTL&&recentOrigin&&clock()>=recentOrigin.at&&clock()<recentOrigin.until){origin=recentOrigin.point;trace.originCacheHit=true;trace.positionMs=0;trace.permissionMs=0;}
     else{origin=await nearbyOrigin(controller.signal,(stage,value)=>{if(Number.isFinite(value)&&value>=0)trace[stage]=value;});check();if(cacheTTL){const at=clock(),age=trace.fixAgeMs;recentOrigin=age!==null?{point:origin,at,until:at+Math.min(30000,Math.max(0,60000-age))}:null;}}
-    nearbyPoint=origin;trace.locationMs=Math.max(0,clock()-locationStart);await verify();check();const key=JSON.stringify([origin.latitude,origin.longitude,filters.radiusMiles,filters.courseName]);
+    nearbyPoint=origin;trace.locationMs=Math.max(0,clock()-locationStart);check();const key=JSON.stringify([origin.latitude,origin.longitude,filters.radiusMiles,filters.courseName]);
     const cached=cacheTTL?recentResults.get(key):null;
     if(cached&&clock()>=cached.at&&clock()-cached.at<cacheTTL){result=cached.result;trace.resultsCacheHit=true;trace.providerMs=0;}
     else{const providerStart=clock();try{result=await options.provider.searchNearby(filters,origin,controller.signal);}finally{trace.providerMs=Math.max(0,clock()-providerStart);}check();if(cacheTTL&&result.availability!=='fallback'){for(const[k,v]of recentResults)if(clock()-v.at>=cacheTTL||clock()<v.at)recentResults.delete(k);if(recentResults.size>=8)recentResults.delete(recentResults.keys().next().value!);recentResults.set(key,{at:clock(),result});}}
    }else{const providerStart=clock();try{result=await options.provider.search(filters,controller.signal);}finally{trace.providerMs=Math.max(0,clock()-providerStart);}}
-   await verify();check();
+   // This is public directory data, not member/course authorization. The
+   // account was verified at dispatch; after each async boundary the current
+   // member, foreground and request generation are checked synchronously.
+   check();
    if(nearbyPoint){
     const known=result.courses.flatMap(row=>row.course?[row.course]:[]);
     const visible=new Set(coursesWithinRadius(known,nearbyPoint,filters.radiusMiles).map(course=>`${typeof course.id}:${course.id}`));
@@ -58,7 +61,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
       .sort((a,b)=>(a.distanceMiles??Infinity)-(b.distanceMiles??Infinity)||a.name.localeCompare(b.name))};
    }
    trace.resultCount=result.courses.length;trace.outcome=result.availability==='fallback'?'fallback':'success';trace.publishMs=Math.max(0,clock()-trace.startedAt);update({results:result.courses,view:'results',searched:true,message:result.note,searchError:result.failure??'',discoveryFallback:result.availability==='fallback',resultRevision:revision});return true;
-  }catch(e){trace.outcome=controller.signal.aborted||revision!==generation?'cancelled':'error';if(current()&&revision===generation&&!controller.signal.aborted){const failure=e instanceof Error?e.message:'Course search unavailable.',fallback=options.provider.fallback?.(state.filters,undefined,failure);update({searched:true,message:fallback?.note??'',searchError:failure,...(fallback?{results:fallback.courses,discoveryFallback:true}:{})});options.onPerformance?.({...trace});}return false;}finally{if(current()&&revision===generation){if(request===controller)request=null;update({busy:false,searching:false});}}
+  }catch(e){const cancelled=controller.signal.aborted||revision!==generation||!current()||!options.foreground();trace.outcome=cancelled?'cancelled':'error';if(!cancelled){const failure=e instanceof Error?e.message:'Course search unavailable.',fallback=options.provider.fallback?.(state.filters,undefined,failure);update({searched:true,message:fallback?.note??'',searchError:failure,...(fallback?{results:fallback.courses,discoveryFallback:true}:{})});options.onPerformance?.({...trace});}return false;}finally{if(current()&&revision===generation){if(request===controller)request=null;update({busy:false,searching:false});}}
  };
  const search=(nearby:boolean,replace=false)=>{const radius=state.filters.radiusMiles;if(nearby&&activeNearby?.radius===radius&&state.busy)return activeNearby.promise;const promise=searchWork(nearby,replace);if(nearby){const active={radius,promise};activeNearby=active;void promise.finally(()=>{if(activeNearby===active)activeNearby=null;});}return promise;};
  const locked:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'Sign in to continue.',searchError:'',selected:null,map:null,courseOutcomes:{}});
@@ -74,15 +77,11 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
     if(!same)clearMap();selectedIdentity=courseIdentity;
     // A course selection always starts Hole 1, even if a valid RAM session previously showed another hole.
     if(reusable){if(reusable.holes().includes(1))reusable.selectHole(1);else if(!(reusable.complete?reusable.complete.read():reusable.session.read())){clearMap();reusable=null;}}
-    update({view:'satellite',selected:course,map:reusable,hidden:false,message:'',busy:!!options.geometry.prepareForCourseSelection});
-    // Enrollment/profile renewal is selection-scoped, not round-scoped. Run it
-    // before the cache-first gateway so a first-time member without a saved
-    // round or cache can proceed to signed course acquisition.
-    if(options.geometry.prepareForCourseSelection){
-     try{const prepared=await options.geometry.prepareForCourseSelection();await verify();if(revision!==generation)return false;if(prepared===false)throw Error('Course access could not be securely prepared.');}
-     catch(error){if(current()&&revision===generation)update({busy:false,message:memberCourseRecoveryMessage(error)});options.onDiagnostic?.('course_selection_completed','profile_preparation_failed');return true;}
-    }
-    update({busy:false});
+    // Readiness is cache-first. The encrypted-cache gateway validates an
+    // existing signed, unexpired cache before its acquisition fallback performs
+    // enrollment/profile preparation. A renewal outage must not hide usable
+    // member-authorized cached course facts.
+    update({view:'satellite',selected:course,map:reusable,hidden:false,message:'',busy:false});
     if(!reusable&&options.geometry.customerReceive){
      update({busy:true});let receivedCandidate:CourseMapSession|null=null;try{const ready=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;
       if(ready.ready&&ready.ticket&&!used.has(ready.ticket)){used.add(ready.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Loading authorized course details…'}});const received=await options.geometry.receive(course,ready.ticket);receivedCandidate=received;await verify();if(revision!==generation){received.dispose();return false;}received.recordEvent?.({stage:'attached',reason:'none'});update({map:received,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course details are ready.'}});receivedCandidate=null;}
@@ -95,7 +94,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    if(state.busy||!current()||!state.results.includes(course))return false;
    options.onDiagnostic?.('course_selection_started',options.geometry.selectionIdentity?.(course)?'reviewed_course_selected':'directory_course_selected');
    const revision=++generation;update({busy:true});
-   try{await verify();if(revision!==generation)return false;if(options.geometry.prepareForCourseSelection){const prepared=await options.geometry.prepareForCourseSelection();await verify();if(revision!==generation)return false;if(prepared===false)throw Error('Course access could not be securely prepared.');}}catch(error){if(current()&&revision===generation)update({busy:false,selected:course,message:memberCourseRecoveryMessage(error)});options.onDiagnostic?.('course_selection_completed','profile_preparation_failed');return false;}
+   try{await verify();if(revision!==generation)return false;}catch{if(current()&&revision===generation)update({busy:false});options.onDiagnostic?.('course_selection_completed','course_open_failed');return false;}
    if(selectedIdentity===identity(course)&&state.map&&(state.map.complete?state.map.complete.read():state.map.session.read())){state.map.holes().includes(1)&&state.map.selectHole(1);update({selected:course,view:'map',busy:false});options.onDiagnostic?.('course_selection_completed','existing_verified_map_reused');return true;}
    clearMap();selectedIdentity=identity(course);update({busy:true,map:null,selected:course,message:''});
    let candidate:CourseMapSession|null=null;try{await verify();const readiness=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;if(!readiness.ready||!readiness.ticket){const message=memberCourseRecoveryMessage(readiness.reason||'Course details are not available.');update({message,...(readiness.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:message}}:{})});options.onDiagnostic?.('course_selection_completed','course_readiness_not_ready');return false;}

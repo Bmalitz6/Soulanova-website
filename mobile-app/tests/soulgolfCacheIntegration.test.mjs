@@ -105,20 +105,29 @@ test('new-member course selection recovers from no profile/cache, enrolls, then 
  finally{gateway.dispose();}
 });
 
-test('first-time customer tapping Stony Ford starts enrollment before cache read and acquisition without a saved round',async()=>{
+test('first-time customer checks for an existing cache, then enrolls before signed acquisition without a saved round',async()=>{
  const f=fixture(),events=[];let profile=null,savedRound=null,receives=0,providerCalls=0;
  const native={deviceCourseCacheVersion:'soulgolf.device-course-cache.v1',supportedCompleteCourseDiscoveryProviders:['SoulanovaVerifiedDirectory'],
   async deviceCacheEnsureEnrollmentProfile({memberId}){assert.equal(profile,null);assert.equal(savedRound,null);assert.equal(memberId,f.frame.memberScope);events.push('enrollment');profile='issued-profile';return{status:'enrolled',providerRequests:0,courseDataRead:false};},
-  async deviceCacheOpen({publicId}){assert.equal(profile,'issued-profile','enrollment must precede an encrypted-cache lookup');assert.equal(savedRound,null);assert.equal(publicId,'2XS4FGGP');events.push('cache-miss');return{status:'miss'};},
+  async deviceCacheOpen({publicId}){assert.equal(profile,null,'cache lookup is independent of device enrollment');assert.equal(savedRound,null);assert.equal(publicId,'2XS4FGGP');events.push('cache-miss');return{status:'miss'};},
   async deviceCacheCommit(){assert.fail('no cache can be committed without a signed acquisition');},async deviceCacheSelect(){},async deviceCacheClear(){},
   async completeCoursePrepare({course}){assert.equal(profile,'issued-profile');assert.equal(savedRound,null);assert.equal(course.providerId,'directory:stony-ford');events.push('signed-acquisition-gate');return{ready:false,reason:'Course acquisition is not available yet'};},
   async completeCourseReceive(){receives++;throw Error('No signed permission was issued in this fixture');},async completeCourseClear(){}};
  const host={...f.host,currentMember:()=>f.frame.memberScope};
  const gateway=f.s.load('soulgolf/completeCourse/nativeGateway.ts').createCompleteGateway(native,host);
  const flow=f.s.load('soulgolf/memberCourses/flow.ts').createMemberCourseFlow({member:f.frame.memberScope,currentMember:()=>f.frame.memberScope,verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[f.course],note:'LOCAL DIRECTORY'}),search:async()=>{providerCalls++;return{courses:[f.course],note:'LOCAL DIRECTORY'};}},nearby:async()=>({latitude:41.47,longitude:-74.27}),geometry:gateway});
- try{flow.browseVerifiedDirectory();assert.equal(savedRound,null);assert.equal(await flow.preview(f.course),true);assert.deepEqual(events,['enrollment','cache-miss','signed-acquisition-gate']);assert.equal(profile,'issued-profile');assert.equal(flow.getSnapshot().selected,f.course);assert.equal(flow.getSnapshot().map,null);assert.match(flow.getSnapshot().message,/temporarily unavailable|couldn’t open/i);assert.equal(receives,0);assert.equal(providerCalls,0,'a verified directory selection is not a provider search or paid request');
+ try{flow.browseVerifiedDirectory();assert.equal(savedRound,null);assert.equal(await flow.preview(f.course),true);assert.deepEqual(events,['cache-miss','enrollment','signed-acquisition-gate']);assert.equal(profile,'issued-profile');assert.equal(flow.getSnapshot().selected,f.course);assert.equal(flow.getSnapshot().map,null);assert.match(flow.getSnapshot().message,/temporarily unavailable|couldn’t open/i);assert.equal(receives,0);assert.equal(providerCalls,0,'a verified directory selection is not a provider search or paid request');
   const hostSource=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');assert.match(hostSource,/const fieldCache=native&&ownerFieldTestEnabled&&!completeBridgeAvailable\?/,'signed Development releases with the complete bridge must not be forced into cache-only mode');assert.match(hostSource,/geometry:fieldCache\?\?\(completeBridgeAvailable&&native\?createCompleteGateway/);
  }
+ finally{flow.dispose();}
+});
+
+test('Build 100 regression: failed renewal cannot hide a valid member-bound cache during course selection',async()=>{
+ const f=fixture();let enrollmentAttempts=0,cacheReads=0,acquisitionCalls=0;
+ const base={customerReceive:true,prepareForCourseSelection:async()=>{enrollmentAttempts++;throw Error('403 ENTITLEMENT_REQUIRED');},async readiness(){acquisitionCalls++;return{ready:false,reason:'unexpected acquisition fallback'};},async receive(){assert.fail('valid cache does not use transient acquisition');},clear(){},dispose(){}};
+ const bridge={deviceCourseCacheVersion:'soulgolf.device-course-cache.v1',deviceCacheOpen:async()=>{cacheReads++;return{status:'hit',...f.frame};},deviceCacheCommit:async()=>{},deviceCacheSelect:async()=>true,deviceCacheClear:async()=>true};
+ const gateway=f.s.load('soulgolf/courseCache/gateway.ts').withDeviceCourseCache(bridge,f.host,base),provider={id:'LOCAL',directory:()=>({courses:[f.course],note:'LOCAL DIRECTORY'}),search:async()=>({courses:[f.course],note:'LOCAL DIRECTORY'})},flow=f.s.load('soulgolf/memberCourses/flow.ts').createMemberCourseFlow({member:f.frame.memberScope,currentMember:()=>f.frame.memberScope,verify:async()=>{},foreground:()=>true,provider,nearby:async()=>({latitude:41.47,longitude:-74.27}),geometry:gateway});
+ try{flow.browseVerifiedDirectory();assert.equal(await flow.preview(f.course),true);assert.ok(flow.getSnapshot().map?.complete?.read(),'valid signed, unexpired Stony Ford cache is displayed');assert.equal(cacheReads,1);assert.equal(enrollmentAttempts,0,'cache hit does not require profile renewal');assert.equal(acquisitionCalls,0,'cache hit does not enter acquisition');}
  finally{flow.dispose();}
 });
 

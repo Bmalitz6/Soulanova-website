@@ -13,8 +13,12 @@ async function requestNearbyPermission(){
  });
  return permission;
 }
-export function createNativeNearbyLocation(verify:()=>Promise<unknown>,current:()=>boolean){
- return createNearbyLocation({verify,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:async()=>{const recent=await Location.getLastKnownPositionAsync({maxAge:30000,requiredAccuracy:1000}).catch(()=>null);return recent?{...recent,discoverySource:'last-known' as const}:{...await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),discoverySource:'current' as const};}});
+export function createNativeNearbyLocation(verify:()=>Promise<unknown>,current:()=>boolean,memberFlowAlreadyVerified=false){
+ // MemberCourses verifies the signed-in member once before public directory
+ // discovery. Its synchronous member/foreground checks guard each later stage;
+ // do not repeat remote `auth.getUser()` calls around GPS acquisition.
+ const verifyBeforeLocation=memberFlowAlreadyVerified?async()=>{}:verify;
+ return createNearbyLocation({verify:verifyBeforeLocation,current:()=>AppState.currentState==='active'&&current(),prepare:()=>foregroundLocationOwnership.prepareGolf(),acquire:()=>foregroundLocationOwnership.acquireGolfForeground(),permission:requestNearbyPermission,position:async()=>{const recent=await Location.getLastKnownPositionAsync({maxAge:30000,requiredAccuracy:1000}).catch(()=>null);return recent?{...recent,discoverySource:'last-known' as const}:{...await Location.getCurrentPositionAsync({accuracy:Location.Accuracy.Balanced}),discoverySource:'current' as const};}});
 }
 
 // Same shared lease and existing foreground permission flow, stricter fresh-fix acceptance for ranges.

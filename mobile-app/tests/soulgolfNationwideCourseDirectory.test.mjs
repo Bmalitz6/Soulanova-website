@@ -18,6 +18,17 @@ test('nationwide course directory merges public OpenGolf and OSM identities cons
  assert.ok(urls.every(item=>!/stracka/i.test(item.url)));assert.ok(result.courses.every(course=>course.source.includes('OpenStreetMap')||course.source.includes('ODbL')));
 });
 
+test('nearby OpenGolf results return without waiting for slower OSM layout enrichment',async()=>{
+ let resolvePrimary,resolveOSM;const requests=[];
+ const fetcher=(url,options={})=>{const value={url:String(url),method:options.method??'GET'};requests.push(value);return new Promise(resolve=>{if(value.url.startsWith('https://api.opengolfapi.org/'))resolvePrimary=resolve;else if(value.url==='https://overpass-api.de/api/interpreter')resolveOSM=resolve;else assert.fail('Unexpected discovery request '+value.url);});};
+ const s=programVisualSource(390,844,undefined,{fetcher,timers:{setTimeout:(fn,ms)=>setTimeout(fn,ms)}}),{OpenGolfProvider}=s.load('soulgolf/canonical/src/data/openGolf.ts'),{CourseDirectoryProvider}=s.load('soulgolf/canonical/src/data/courseDirectory.ts'),provider=new CourseDirectoryProvider(new OpenGolfProvider(fetcher),fetcher);
+ const pending=provider.search({near:origin,radiusMiles:10});assert.equal(requests.length,2,'OpenGolf and OSM start concurrently');
+ resolvePrimary(response({total:1,courses:[openGolfCourse('og-fast','Fast Golf',321)]}));
+ const returned=await Promise.race([pending.then(value=>({value})),new Promise(resolve=>setTimeout(()=>resolve({timeout:true}),900))]);
+ assert.ok(returned.value,'primary nearby results should not wait for OSM enrichment');assert.equal(returned.value.courses[0].id,'og-fast');assert.match(returned.value.note,/enrichment is continuing/);
+ resolveOSM(response({elements:[{type:'way',id:321,center:{lat:origin.latitude,lon:origin.longitude},tags:{leisure:'golf_course',name:'Fast Golf','addr:city':'Albany','addr:state':'NY'}}]}));
+});
+
 test('duplicate provider aliases collapse safely while distinct layouts and conflicting selections remain separate',()=>{
  const s=programVisualSource(),{mergeCourseDirectoryResults,normalizedCourseIdentityName}=s.load('soulgolf/canonical/src/data/courseDirectory.ts');
  const point={latitude:42.65,longitude:-73.75},base={city:'Albany',state:'NY',location:point,holes:[],tees:[],source:'OpenGolfAPI',demo:false};
