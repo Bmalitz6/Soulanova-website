@@ -1,0 +1,54 @@
+project_id = "rhkaerduobytsmezllpe"
+
+# Keep the branded invitation-aware templates aligned with hosted Development.
+# Supabase Auth uses stored user_metadata for .Data on existing accounts.
+[auth.email.template.magic_link]
+subject = "Your secure Soulanova sign-in link"
+content_path = "./supabase/templates/membership-magic-link.html"
+
+[auth.email.template.confirmation]
+subject = '{{ if eq .Data.soulanova_membership_offer "vip_six_months" }}Your VIP Soulanova invitation{{ else if eq .Data.soulanova_membership_offer "friends_30" }}Your Soulanova Friends invitation{{ else }}Confirm your Soulanova email{{ end }}'
+content_path = "./supabase/templates/membership-invitation-magic-link.html"
+
+# Prepared source only; not deployed. Every request requires provider raw-body signature.
+[functions.membership-stripe-webhook]
+verify_jwt = false
+[functions.membership-revenuecat-webhook]
+verify_jwt = false
+# Authenticated Development-only invitation dispatcher; SMS sends fail closed
+# until Twilio A2P campaign approval is recorded in server configuration.
+[functions.membership-invitation-admin]
+verify_jwt = true
+# Twilio callbacks authenticate the raw callback with X-Twilio-Signature.
+[functions.membership-invitation-twilio-hooks]
+verify_jwt = false
+# Public config is publishable only; the accept operation manually verifies the
+# member JWT before invoking a service-role-only one-time invitation RPC.
+[functions.membership-invitation-accept]
+verify_jwt = false
+
+# User-authenticated Development-only SoulGolf score synchronization.
+[functions.soulgolf-round-sync]
+verify_jwt = true
+
+# Development-only signed access renewal; not deployed until owner approval.
+[functions.soulgolf-course-cache-access]
+verify_jwt = true
+
+# Read-only member-scoped facts for issuer-mediated Watch V2. Development only.
+[functions.soulgolf-watch-authority]
+verify_jwt = true
+
+# Development-only nutrition lookup; user JWT is verified before entitlement,
+# rate-limit, or provider work. Never deploy with --no-verify-jwt.
+[functions.soulfuel-food-data]
+verify_jwt = true
+
+# Development-only photo recognition. The handler repeats Supabase Auth and
+# soulanova_all_access checks; never deploy this function with JWT disabled.
+[functions.soulfuel-meal-recognition]
+verify_jwt = true
+
+# Development-only signed Watch pairing challenge/enrollment/revocation and active-pair read.
+[functions.soulgolf-watch-pairing]
+verify_jwt = true

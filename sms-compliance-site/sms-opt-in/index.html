@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Choose whether to receive one personalized Soulanova VIP or Friends membership invitation by text.">
+  <title>SMS Invitation Opt-In | Soulanova</title>
+  <style>
+    :root{--green:#103f3d;--teal:#17695c;--cream:#f7f6f0;--gold:#b49a5a;--line:#d9e3da}
+    *{box-sizing:border-box}body{margin:0;background:var(--cream);color:#183d39;font:17px/1.65 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    header,footer{background:var(--green);color:#fff;padding:20px max(24px,calc((100vw - 920px)/2))}header a,footer a{color:#fff}header a{text-decoration:none;font-weight:750}
+    main{max-width:760px;margin:42px auto;padding:clamp(22px,5vw,44px);background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 14px 38px #123f3510}
+    .eyebrow{color:var(--teal);font-size:.77rem;font-weight:800;letter-spacing:.12em}h1,h2{font-family:Georgia,serif;font-weight:500}h1{font-size:clamp(2rem,6vw,3.25rem);line-height:1.12;margin:.3em 0}.offer{padding:18px;margin:18px 0;border:1px solid var(--line);border-radius:14px;background:#fbfaf5}.offer h2{margin:0;font-size:1.35rem}.offer p{margin:.4em 0 0;color:#4c635b}
+    fieldset{border:0;padding:0;margin:26px 0}legend{font-weight:750;margin-bottom:10px}.choice{display:flex;gap:12px;padding:12px 0;align-items:flex-start}.choice input{margin-top:7px;accent-color:var(--teal)}
+    .consent{display:flex;gap:12px;align-items:flex-start;padding:18px;background:#f1f5ef;border-radius:12px}.consent input{margin-top:7px;accent-color:var(--teal)}
+    .button{display:inline-block;margin:18px 0;padding:12px 18px;border-radius:9px;background:var(--teal);color:#fff;font-weight:750;text-decoration:none;border:0}.button[aria-disabled="true"]{opacity:.48;pointer-events:none}.disclosure{font-size:.94rem;color:#4c625a}.fine{font-size:.86rem;color:#61736b}a{color:#116653}footer{display:flex;gap:20px;flex-wrap:wrap;margin-top:48px}footer span{margin-left:auto}
+  </style>
+</head>
+<body>
+  <header><a href="/" aria-label="Soulanova home">✺ Soulanova</a> · <a href="/membership-development/">Membership</a></header>
+  <main>
+    <p class="eyebrow">SOULANOVA MEMBERSHIP INVITATIONS</p>
+    <h1>Choose an invitation by text</h1>
+    <p>Select the offer you were invited to. Soulanova will use your mobile number only to send the one matching membership invitation after our carrier campaign is approved.</p>
+    <section class="offer"><h2>VIP</h2><p>Six calendar months of complimentary Soulanova All Access. No credit card is required.</p></section>
+    <section class="offer"><h2>Friends</h2><p>An invitation-only 30% recurring discount on an eligible monthly or annual membership.</p></section>
+    <fieldset>
+      <legend>Select the offer you want to receive</legend>
+      <label class="choice"><input type="radio" name="offer" value="VIP" checked><span><strong>VIP</strong> — six months of complimentary All Access</span></label>
+      <label class="choice"><input type="radio" name="offer" value="FRIENDS"><span><strong>Friends</strong> — 30% recurring membership discount</span></label>
+    </fieldset>
+    <label class="consent"><input id="sms-consent" type="checkbox"><span><strong>I agree to receive up to two SMS messages from Soulanova</strong> for the selected offer at the mobile number I use to send the text below: one opt-in confirmation and one personalized membership invitation. No recurring marketing messages. Message and data rates may apply. Consent is not a condition of purchase or membership eligibility. Reply STOP to opt out or HELP for help. See our <a href="/privacy/">Privacy Policy</a> and <a href="/terms/">Terms of Service</a>.</span></label>
+    <a id="send-keyword" class="button" href="sms:+18454976548?&body=VIP" aria-disabled="true">Continue to text VIP</a>
+    <p id="campaign-status" class="fine" role="status" aria-live="polite">The SMS campaign is awaiting carrier approval. Sending is currently paused. Your opt-in keyword will be recorded when you send the text; Soulanova will not send an invitation before approval.</p>
+    <p class="disclosure">When you tap Continue, your messaging app opens with the selected keyword addressed to Soulanova at <a href="tel:+18454976548">+1 (845) 497-6548</a>. You must press Send to opt in. After consent is recorded and the campaign is approved, an administrator can send the matching invitation. Email invitations remain available while SMS is paused.</p>
+    <p class="fine">Need help? Email <a href="mailto:support@soulanova.com">support@soulanova.com</a>. Reply HELP to a Soulanova text for support details. Reply STOP at any time to opt out. After opting out, reply START to re-enable texts, then return here and send VIP or FRIENDS to request a new invitation.</p>
+  </main>
+  <footer><a href="/">Home</a><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="/contact/">Contact</a><span>© 2026 Soulanova</span></footer>
+  <script>
+    (() => {
+      const consent = document.getElementById('sms-consent');
+      const button = document.getElementById('send-keyword');
+      const offer = () => document.querySelector('input[name="offer"]:checked')?.value || 'VIP';
+      const render = () => {
+        const value = offer();
+        button.href = `sms:+18454976548?body=${encodeURIComponent(value)}`;
+        button.textContent = `Continue to text ${value}`;
+        button.setAttribute('aria-disabled', consent.checked ? 'false' : 'true');
+        button.tabIndex = consent.checked ? 0 : -1;
+      };
+      button.addEventListener('click', event => { if (!consent.checked) event.preventDefault(); });
+      consent.addEventListener('change', render);
+      document.querySelectorAll('input[name="offer"]').forEach(item => item.addEventListener('change', render));
+      render();
+    })();
+  </script>
+</body>
+</html>

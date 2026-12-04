@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Sign in to review your Soulanova membership invitation.">
+  <title>Accept your invitation | Soulanova</title>
+  <style>
+    :root{color-scheme:light;--green:#103f3d;--gold:#b99a5b;--paper:#f7f6f0}
+    *{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--green);font:17px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    main{width:min(100% - 32px,620px);margin:8vh auto;background:#fff;border-radius:18px;padding:clamp(24px,6vw,48px);box-shadow:0 12px 38px #103f3d18}
+    .brand{font-weight:750;letter-spacing:.08em}.seal{color:var(--gold)}h1{font-size:clamp(2rem,7vw,3rem);line-height:1.12;margin:.5em 0}p{max-width:58ch}label{display:block;font-weight:650;margin:24px 0 8px}input{width:100%;padding:14px;border:1px solid #9aaca8;border-radius:8px;font:inherit}button{margin-top:16px;padding:13px 20px;border:0;border-radius:8px;background:var(--green);color:#fff;font:inherit;font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:wait}#status{min-height:2em;margin-top:18px}a{color:#08715e}footer{margin-top:30px;font-size:.9rem;display:flex;gap:18px;flex-wrap:wrap}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="seal">✺</span> SOULANOVA</div>
+    <h1>Review your invitation</h1>
+    <p>Sign in or create your Soulanova account with a secure email link. We’ll verify the invitation and apply its eligible VIP or Friends benefit after you continue.</p>
+    <form id="signin-form">
+      <label for="email">Email address</label>
+      <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      <button id="send-link" type="submit" disabled>Send secure sign-in link</button>
+    </form>
+    <p id="status" role="status" aria-live="polite">Checking invitation…</p>
+    <footer><a href="/privacy/">Privacy</a><a href="/terms/">Terms</a><a href="mailto:support@soulanova.com">Support</a></footer>
+  </main>
+  <script>
+    (() => {
+      'use strict';
+      const ENDPOINT = 'https://rhkaerduobytsmezllpe.supabase.co/functions/v1/membership-invitation-accept';
+      const form = document.getElementById('signin-form');
+      const emailInput = document.getElementById('email');
+      const button = document.getElementById('send-link');
+      const status = document.getElementById('status');
+      const params = new URLSearchParams(location.search);
+      const invitationToken = params.get('invitationToken') || '';
+      let config = null;
+      const show = value => { status.textContent = value; };
+      const safeToken = /^[A-Za-z0-9_-]{32,128}$/.test(invitationToken);
+      const cleanAddress = () => `${location.origin}${location.pathname}${safeToken ? `?invitationToken=${encodeURIComponent(invitationToken)}` : ''}`;
+
+      async function accept(accessToken) {
+        const response = await fetch(`${ENDPOINT}/accept`, {
+          method:'POST', headers:{ 'content-type':'application/json', authorization:`Bearer ${accessToken}` },
+          body:JSON.stringify({ invitationToken }), cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer'
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'INVITATION_NOT_AVAILABLE');
+        history.replaceState(null, '', location.pathname);
+        show(result.benefit === 'vip_six_months' ? 'Your six-month VIP All Access is active.' : result.benefit === 'friends_30' ? 'Your Friends membership invitation is accepted. Continue to membership checkout to use the approved offer.' : 'Your invitation was already accepted.');
+        form.hidden = true;
+      }
+
+      (async () => {
+        if (!safeToken) { show('This invitation link is incomplete or invalid. Contact support@soulanova.com for help.'); return; }
+        try {
+          const response = await fetch(`${ENDPOINT}/config`, { cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer' });
+          if (!response.ok) throw new Error('INVITATION_UNAVAILABLE');
+          config = await response.json();
+          if (config.schemaVersion !== 1 || config.supabaseUrl !== 'https://rhkaerduobytsmezllpe.supabase.co' || typeof config.supabasePublishableKey !== 'string' || config.supabasePublishableKey.length < 16) throw new Error('INVITATION_UNAVAILABLE');
+          button.disabled = false;
+          const accessToken = new URLSearchParams(location.hash.slice(1)).get('access_token');
+          if (accessToken) {
+            show('Verifying your invitation…');
+            await accept(accessToken);
+          } else {
+            history.replaceState(null, '', cleanAddress());
+            show('Enter the email address for your Soulanova account. The secure link will return here to finish your invitation.');
+          }
+        } catch { show('Invitation sign-in is temporarily unavailable. Please try again later or contact support@soulanova.com.'); }
+      })();
+
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!config || !safeToken || !emailInput.reportValidity()) return;
+        button.disabled = true;
+        try {
+          const redirectTo = cleanAddress();
+          const url = `${config.supabaseUrl}/auth/v1/otp?redirect_to=${encodeURIComponent(redirectTo)}`;
+          const response = await fetch(url, {
+            method:'POST', headers:{ apikey:config.supabasePublishableKey, 'content-type':'application/json' },
+            body:JSON.stringify({ email:emailInput.value.trim().toLowerCase(), create_user:true }), cache:'no-store', credentials:'omit', referrerPolicy:'no-referrer'
+          });
+          if (!response.ok) throw new Error('SIGN_IN_LINK_UNAVAILABLE');
+          show('If this address can receive a Soulanova sign-in link, check its inbox and follow the link to finish acceptance.');
+          form.hidden = true;
+          history.replaceState(null, '', location.pathname);
+        } catch { button.disabled = false; show('The secure email could not be sent. Check the address or contact support@soulanova.com.'); }
+      });
+    })();
+  </script>
+</body>
+</html>
