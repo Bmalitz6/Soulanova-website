@@ -135,13 +135,13 @@ test('Build 102 archive rejects an incomplete V2 acquisition or direct paired-Wa
     const bundle=path.join(dir,'main.jsbundle');
     // Hermes may inline callback names; the V2 wire-schema is in native code.
     const javascript=['memberCourseV2Acquire','memberCourseV2Open','memberCourseV2Store','memberCourseV2SendWatch'];
-    const phone=['paired-device-direct-volatile','phoneCacheReopened','course-projection-source-mismatch','paired-watch-unreachable','soulgolf.member-course-watch.v2-challenge'];
+    const phone=['paired-device-direct-volatile','phoneCacheReopened','course-projection-source-mismatch','paired-watch-unreachable','soulgolf.member-course-watch-v2-challenge'];
     const watch=['soulgolf.member-course-watch.v2','paired-device-direct-volatile','phoneCacheReopened','watchPersistence','serverPersistence','noAITransfer','memberCourseV2Challenge'];
     fs.writeFileSync(bundle,javascript.join(' '));
     const verified=verifyMemberCourseV2Artifacts(bundle,phone,watch);
     assert.equal(verified.courseFactsPersistentOnWatch,false);
-    assert.throws(()=>verifyMemberCourseV2Artifacts(bundle,phone.filter(value=>value!=='paired-watch-unreachable'),watch),/complete authenticated V2 paired-Watch sender\/receiver contract/);
-    assert.throws(()=>verifyMemberCourseV2Artifacts(bundle,phone,watch.filter(value=>value!=='watchPersistence')),/complete authenticated V2 paired-Watch sender\/receiver contract/);
+    assert.throws(()=>verifyMemberCourseV2Artifacts(bundle,phone.filter(value=>value!=='paired-watch-unreachable'),watch),/missing authenticated V2 paired-Watch contract markers/);
+    assert.throws(()=>verifyMemberCourseV2Artifacts(bundle,phone,watch.filter(value=>value!=='watchPersistence')),/missing authenticated V2 paired-Watch contract markers/);
   }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
 

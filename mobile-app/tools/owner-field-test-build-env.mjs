@@ -366,16 +366,19 @@ export function verifyMemberCourseV2Artifacts(bundlePath, phoneExecutableStrings
   ];
   const phoneMarkers = [
     'paired-device-direct-volatile', 'phoneCacheReopened', 'course-projection-source-mismatch',
-    'paired-watch-unreachable', 'soulgolf.member-course-watch.v2-challenge',
+    'paired-watch-unreachable', 'soulgolf.member-course-watch-v2-challenge',
   ];
   const watchMarkers = [
     'soulgolf.member-course-watch.v2', 'paired-device-direct-volatile', 'phoneCacheReopened',
     'watchPersistence', 'serverPersistence', 'noAITransfer', 'memberCourseV2Challenge',
   ];
-  if (javascriptMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8'))) ||
-      phoneMarkers.some(marker => !phoneExecutableStrings.includes(marker)) ||
-      watchMarkers.some(marker => !watchExecutableStrings.includes(marker))) {
-    throw new Error('Archive does not contain the complete authenticated V2 paired-Watch sender/receiver contract.');
+  const missing = {
+    javascript: javascriptMarkers.filter(marker => !bundle.includes(Buffer.from(marker, 'utf8'))),
+    iphone: phoneMarkers.filter(marker => !phoneExecutableStrings.includes(marker)),
+    watch: watchMarkers.filter(marker => !watchExecutableStrings.includes(marker)),
+  };
+  if (Object.values(missing).some(markers => markers.length > 0)) {
+    throw new Error(`Archive is missing authenticated V2 paired-Watch contract markers: ${JSON.stringify(missing)}.`);
   }
   return Object.freeze({ javascriptMarkers, phoneMarkers, watchMarkers, courseFactsPersistentOnWatch: false });
 }
