@@ -364,7 +364,7 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
   try sealed.write(to:url,options:[.atomic])
   #endif
   try FileManager.default.setAttributes([.posixPermissions:0o600],ofItemAtPath:url.path)
-  var values=URLResourceValues();values.isExcludedFromBackup=true;try url.setResourceValues(values)
+  var values=URLResourceValues();values.isExcludedFromBackup=true;var cacheURL=url;try cacheURL.setResourceValues(values)
   return ["stored":true,"publicId":publicId,"memberId":member,"installationScope":try Self.installationScope(service:keychainService),"acquiredAt":verified.acquiredAt,"expiresAt":verified.expiresAt,"encrypted":true]
  }
 
