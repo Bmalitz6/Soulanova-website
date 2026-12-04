@@ -1,5 +1,19 @@
 import SwiftUI
 import WatchConnectivity
+import CryptoKit
+
+/// Decoded V2 provider-authorized hole. This value exists only in Watch RAM.
+struct SoulGolfMemberCourseWatchHole: Codable {
+    let schemaVersion, publicId, roundId, sourceNormalizedSHA256, courseName: String
+    let teeName: String?
+    let holeNumber, holeId: Int
+    let sequence, originalFetchedAt, cacheExpiresAt: Int64
+    let par, handicap: Int?
+    let publishedDistance: Double?
+    let publishedUnit: String
+    let references: [String: SoulGolfDerivedHoleView.Point]
+    let chains: [SoulGolfDerivedHoleView.Chain]
+}
 
 private enum SoulGolfWatchPalette {
     static let green=Color(red:18/255,green:61/255,blue:50/255)
@@ -11,7 +25,14 @@ private enum SoulGolfWatchPalette {
 /// Geometry-only thumbnail. This draws verified source outlines, never map tiles,
 /// aerial pixels or filled shapes whose source did not permit filling.
 struct SoulGolfVerifiedMiniHole: View {
-    let hole: SoulGolfDerivedHoleView.View
+    let hole: SoulGolfMemberCourseWatchHole
+    init(hole: SoulGolfDerivedHoleView.View) {
+        self.hole = SoulGolfMemberCourseWatchHole(schemaVersion:hole.schemaVersion,publicId:hole.publicId,roundId:hole.roundId,
+            sourceNormalizedSHA256:hole.sourceNormalizedSHA256,courseName:hole.courseName,teeName:nil,holeNumber:hole.holeNumber,holeId:hole.holeId,
+            sequence:hole.sequence,originalFetchedAt:hole.originalFetchedAt,cacheExpiresAt:hole.cacheExpiresAt,par:hole.par,handicap:hole.handicap,
+            publishedDistance:hole.publishedDistance,publishedUnit:hole.publishedUnit,references:hole.references,chains:hole.chains)
+    }
+    init(hole: SoulGolfMemberCourseWatchHole) { self.hole=hole }
     var body: some View {
         GeometryReader { box in
             let project=projection(in:box.size)
@@ -52,10 +73,19 @@ struct SoulGolfVerifiedMiniHole: View {
 }
 
 struct SoulGolfVerifiedRoundScreen: View {
-    let hole: SoulGolfDerivedHoleView.View
+    private let hole: SoulGolfMemberCourseWatchHole
     let memberScope: String
     let status: String
+    private let isMemberCourse: Bool
     let onSoulWalk: () -> Void
+    init(hole: SoulGolfDerivedHoleView.View, memberScope: String, status: String, onSoulWalk: @escaping () -> Void) {
+        self.hole = SoulGolfMemberCourseWatchHole(schemaVersion:hole.schemaVersion,publicId:hole.publicId,roundId:hole.roundId,sourceNormalizedSHA256:hole.sourceNormalizedSHA256,courseName:hole.courseName,teeName:nil,holeNumber:hole.holeNumber,holeId:hole.holeId,sequence:hole.sequence,originalFetchedAt:hole.originalFetchedAt,cacheExpiresAt:hole.cacheExpiresAt,par:hole.par,handicap:hole.handicap,publishedDistance:hole.publishedDistance,publishedUnit:hole.publishedUnit,references:hole.references,chains:hole.chains)
+        self.memberScope=memberScope;self.status=status;self.isMemberCourse=false;self.onSoulWalk=onSoulWalk
+    }
+    init(memberHole: SoulGolfMemberCourseWatchHole, memberScope: String, status: String, onSoulWalk: @escaping () -> Void) {
+        self.hole = memberHole
+        self.memberScope=memberScope;self.status=status;self.isMemberCourse=true;self.onSoulWalk=onSoulWalk
+    }
     @State private var scoreNotice=""
     @State private var scoreEvents:[SoulGolfRoundEvent]=[]
     @State private var queuedScoreIDs=Set<String>()
@@ -119,8 +149,9 @@ struct SoulGolfVerifiedRoundScreen: View {
     }
     private var gps:some View {
         ScrollView { VStack(spacing:7) {
-            HStack { Text("SOULGOLF").font(.system(size:11,weight:.bold)).tracking(1.3);Spacer();Text("PREVIEW").font(.system(size:8,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold);Button(action:onSoulWalk){Label("Walk",systemImage:"figure.walk").font(.system(size:8,weight:.semibold))}.buttonStyle(.bordered).tint(SoulGolfWatchPalette.gold).accessibilityLabel("Return to SoulWalk") }
+            HStack { Text("SOULGOLF").font(.system(size:11,weight:.bold)).tracking(1.3);Spacer();Text(isMemberCourse ? "COURSE" : "PREVIEW").font(.system(size:8,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold);Button(action:onSoulWalk){Label("Walk",systemImage:"figure.walk").font(.system(size:8,weight:.semibold))}.buttonStyle(.bordered).tint(SoulGolfWatchPalette.gold).accessibilityLabel("Return to SoulWalk") }
             Text(hole.courseName).font(.system(size:11,weight:.medium)).lineLimit(2).multilineTextAlignment(.center)
+            if let tee=hole.teeName{Text(tee).font(.system(size:9,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold)}
             HStack(alignment:.firstTextBaseline,spacing:8){Text(String(format:"%02d",hole.holeNumber)).font(.system(size:37,weight:.medium,design:.serif)).monospacedDigit();if let par=hole.par{Text("Par \(par)").font(.system(size:12))};if let hcp=hole.handicap{Text("HCP \(hcp)").font(.system(size:10)).foregroundStyle(.secondary)}}
             if let distance=greenPreview {
                 HStack(spacing:4) { greenMetric("BACK", distance.back, center:false); greenMetric("CENTER", distance.center, center:true); greenMetric("FRONT", distance.front, center:false) }

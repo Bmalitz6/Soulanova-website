@@ -1,6 +1,8 @@
 import Foundation
 import React
 import WatchConnectivity
+import CryptoKit
+import CoreFoundation
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -700,6 +702,157 @@ final class SoulGolfTransientModule: NSObject {
               let member=config["memberId"] as? String,UUID(uuidString:member) != nil,let publicId=config["publicId"] as? String else{reject("GOLF_MEMBER_COURSE_CACHE_CONTEXT","Saved course access is unavailable.",nil);return}
         do{resolve(try memberCourseV2.open(member:member,publicId:publicId))}
         catch{reject("GOLF_MEMBER_COURSE_CACHE_INVALID","Saved course data could not be verified.",nil)}
+    }
+    private func memberCourseV2SourceID(_ value:Any?)->String? {
+        if let value=value as? String,!value.isEmpty,value.utf8.count<=150{return value}
+        guard let number=value as? NSNumber,CFGetTypeID(number) != CFBooleanGetTypeID(),number.doubleValue.isFinite,
+              number.doubleValue.rounded()==number.doubleValue,number.doubleValue>0,number.doubleValue<=9_007_199_254_740_991 else{return nil}
+        return String(number.int64Value)
+    }
+    private func memberCourseV2Number(_ value:Any?)->Double? {
+        guard let number=value as? NSNumber,CFGetTypeID(number) != CFBooleanGetTypeID(),number.doubleValue.isFinite else{return nil};return number.doubleValue
+    }
+    /// Bind the JS projection back to the exact receipt-verified source body.
+    /// This prevents a well-formed but caller-invented map from riding a valid receipt.
+    private func memberCourseV2ProjectionMatchesSource(_ hole:[String:Any],body:String,publicId:String,courseId:String,teeId:String,holeNumber:Int)->Bool {
+        guard let bodyData=body.data(using:.utf8),bodyData.count<=8*1024*1024,
+              let root=try? JSONSerialization.jsonObject(with:bodyData) as? [String:Any],root["publicId"] as? String==publicId,
+              let bounds=SoulGolfCourseGeometry.regions[publicId],
+              let roots=root["holes"] as? [[String:Any]],roots.count<=500,
+              let holeID=(hole["holeId"] as? NSNumber).flatMap({CFGetTypeID($0) != CFBooleanGetTypeID() && $0.doubleValue.rounded()==$0.doubleValue ? $0.intValue:nil}),holeID>0,
+              roots.filter({memberCourseV2SourceID($0["holeId"])==String(holeID)}).count==1,
+              let rootHole=roots.first(where:{memberCourseV2SourceID($0["holeId"])==String(holeID)}),
+              memberCourseV2SourceID(rootHole["holeNumber"])==String(holeNumber),
+              let courses=root["courses"] as? [[String:Any]],courses.count<=64,
+              courses.filter({memberCourseV2SourceID($0["courseId"])==courseId}).count==1,
+              let course=courses.first(where:{memberCourseV2SourceID($0["courseId"])==courseId}),
+              let tees=course["tees"] as? [[String:Any]],tees.count<=100,
+              tees.filter({memberCourseV2SourceID($0["teeId"])==teeId}).count==1,
+              let tee=tees.first(where:{memberCourseV2SourceID($0["teeId"])==teeId}),
+              let teeName=tee["teeName"] as? String,teeName==(hole["teeName"] as? String),
+              let courseName=root["name"] as? String,courseName==(hole["courseName"] as? String) else{return false}
+        let teeRows=tee["holes"] as? [[String:Any]] ?? []
+        guard teeRows.count<=72,teeRows.filter({memberCourseV2SourceID($0["holeId"])==String(holeID)}).count<=1 else{return false}
+        let teeHole=teeRows.first(where:{memberCourseV2SourceID($0["holeId"])==String(holeID)})
+        func fact(_ field:String,limit:Double)->Double?{
+            func valid(_ row:[String:Any]?)->Double? {
+                guard let number=row.flatMap({memberCourseV2Number($0[field])}),number>0,number<=limit,number.rounded()==number else{return nil};return number
+            }
+            return valid(teeHole) ?? valid(rootHole)
+        }
+        for (payload,source,limit) in [("par","par",10.0),("handicap","allocation",18.0),("publishedDistance","yardage",100_000.0)] {
+            let actual=memberCourseV2Number(hole[payload]),expected=fact(source,limit:limit)
+            if let actual{guard actual==expected else{return false}}else if expected != nil{return false}
+        }
+        guard hole["publishedUnit"] as? String=="provider-unconfirmed",
+              let actualRefs=hole["references"] as? [String:[String:Double]],
+              Set(actualRefs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"]) else{return false}
+        let sourceRows=(teeHole.map{[$0]} ?? [])+[rootHole]
+        for (role,field) in [("tee-reference","teeGPSCoordinate"),("approach-reference","approachGPSCoordinate"),("green-reference","greenGPSCoordinate")] {
+            let expected=sourceRows.compactMap{row->(Double,Double)? in
+                guard let point=row[field] as? [String:Any],let lat=memberCourseV2Number(point["latitude"]),let lon=memberCourseV2Number(point["longitude"]),
+                      (lat != 0 || lon != 0),lat>=bounds["south"]!,lat<=bounds["north"]!,lon>=bounds["west"]!,lon<=bounds["east"]! else{return nil};return(lat,lon)
+            }.first
+            if let actual=actualRefs[role]{guard let expected,actual["latitude"]==expected.0,actual["longitude"]==expected.1 else{return false}}
+            else if expected != nil{return false}
+        }
+        var gps=root["gpsItems"] as? [[String:Any]] ?? []
+        if let encoded=root["data"] as? String,!encoded.isEmpty {
+            guard encoded.utf8.count<=8*1024*1024,let packed=Data(base64Encoded:encoded+String(repeating:"=",count:(4-encoded.count%4)%4)),
+                  let inflated=try? SoulGolfCourseGeometry.inflate(packed),let decoded=try? SoulGolfCourseGeometry.json(inflated) as? [[String:Any]],decoded.count<=2_000 else{return false};gps=decoded
+        }
+        guard gps.count<=2_000,let chains=hole["chains"] as? [[String:Any]],chains.count<=256 else{return false}
+        let acceptedKinds=SoulGolfDerivedHoleView.kinds
+        var actualKeys=Set<String>(),pointTotal=0
+        for chain in chains {
+            guard let key=chain["key"] as? String,actualKeys.insert(key).inserted,
+                  let kind=chain["kind"] as? String,acceptedKinds.contains(kind) else{return false}
+            let parts=key.split(separator:":",omittingEmptySubsequences:false)
+            guard parts.count==2,let itemIndex=Int(parts[0]),let shapeIndex=Int(parts[1]),itemIndex>=0,itemIndex<gps.count,shapeIndex>=0 else{return false}
+            let source=gps[itemIndex]
+            guard memberCourseV2SourceID(source["holeId"])==String(holeID),source["gpsType"] as? String==kind,
+                  let shapes=source["shapes"] as? [[Any]],shapes.count<=32,shapeIndex<shapes.count,
+                  let sourcePoints=shapes[shapeIndex] as? [[String:Any]],(2...256).contains(sourcePoints.count),
+                  let sentPoints=chain["points"] as? [[String:Double]],sentPoints.count==sourcePoints.count else{return false}
+            pointTotal+=sourcePoints.count;guard pointTotal<=16_384 else{return false}
+            var coords:[(Double,Double)]=[]
+            for point in sourcePoints {
+                guard let lat=memberCourseV2Number(point["latitude"]),let lon=memberCourseV2Number(point["longitude"]),
+                      (lat != 0 || lon != 0),lat>=bounds["south"]!,lat<=bounds["north"]!,lon>=bounds["west"]!,lon<=bounds["east"]! else{return false}
+                coords.append((lat,lon))
+            }
+            guard coords.dropFirst().contains(where:{$0.0 != coords[0].0 || $0.1 != coords[0].1}) else{return false}
+            for index in coords.indices where sentPoints[index]["latitude"] != coords[index].0 || sentPoints[index]["longitude"] != coords[index].1{return false}
+        }
+        var expectedKeys=Set<String>()
+        for (index,source) in gps.enumerated() where memberCourseV2SourceID(source["holeId"])==String(holeID) {
+            guard let kind=source["gpsType"] as? String,acceptedKinds.contains(kind),let shapes=source["shapes"] as? [[Any]],shapes.count<=32 else{continue}
+            for (shapeIndex,shape) in shapes.enumerated() {
+                guard let points=shape as? [[String:Any]],(2...256).contains(points.count) else{continue}
+                let valid=points.allSatisfy{p in guard let lat=memberCourseV2Number(p["latitude"]),let lon=memberCourseV2Number(p["longitude"]) else{return false};return(lat != 0 || lon != 0)&&lat>=bounds["south"]!&&lat<=bounds["north"]!&&lon>=bounds["west"]!&&lon<=bounds["east"]!}
+                if valid,points.dropFirst().contains(where:{p in guard let lat=memberCourseV2Number(p["latitude"]),let lon=memberCourseV2Number(p["longitude"]),let firstLat=memberCourseV2Number(points[0]["latitude"]),let firstLon=memberCourseV2Number(points[0]["longitude"]) else{return false};return lat != firstLat || lon != firstLon}){expectedKeys.insert("\(index):\(shapeIndex)")}
+            }
+        }
+        return actualKeys==expectedKeys
+    }
+    /// Sends one selected hole directly over the existing paired WatchConnectivity
+    /// session. The native method reopens and verifies the encrypted member cache
+    /// immediately before sending; no Watch grant, profile, queued transfer, or
+    /// provider request is involved.
+    @objc func memberCourseV2SendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        guard config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
+              let member=config["memberId"] as? String,UUID(uuidString:member) != nil,
+              let publicId=config["publicId"] as? String,
+              let roundId=config["roundId"] as? String,roundId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
+              let courseId=config["courseId"] as? String,!courseId.isEmpty,courseId.utf8.count<=150,
+              let teeId=config["teeId"] as? String,!teeId.isEmpty,teeId.utf8.count<=150,
+              let holeNumber=config["holeNumber"] as? Int,(1...18).contains(holeNumber),
+              let sequence=config["sequence"] as? Int64,sequence>0,
+              let hole=config["hole"] as? [String:Any],
+              Set(hole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]),
+              hole["holeNumber"] as? Int==holeNumber,
+              let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee","approach","green"]),
+              let chains=hole["chains"] as? [[String:Any]],chains.count<=256,
+              let serializedHole=try? JSONSerialization.data(withJSONObject:hole,options:[.sortedKeys]),serializedHole.count<=48_000 else{
+            resolve(["accepted":false,"reason":"invalid-hole-payload"]);return
+        }
+        do{
+            guard let cached=try memberCourseV2.open(member:member,publicId:publicId) as? [String:Any],
+                  cached["status"] as? String=="hit",cached["memberId"] as? String==member,
+                  cached["publicId"] as? String==publicId,let raw=cached["rawBody"] as? String,
+                  let receipt=cached["sourceReceipt"] as? String,let peer=cached["peerCertificateDERBase64"] as? String,
+                  let requestId=cached["requestId"] as? String,
+                  let installation=cached["installationScope"] as? String,
+                  let acquired=cached["acquiredAt"] as? Int64,let expires=cached["expiresAt"] as? Int64,
+                  let body=raw.data(using:.utf8),let envelopeBytes=Data(base64Encoded:receipt),
+                  let envelope=try JSONSerialization.jsonObject(with:envelopeBytes) as? [String:Any],
+                  let payloadText=envelope["payloadBase64"] as? String,let payloadBytes=Data(base64Encoded:payloadText),
+                  let signed=try JSONSerialization.jsonObject(with:payloadBytes) as? [String:Any],
+                  signed["sourceDataSHA256"] as? String==SHA256.hash(data:body).map({String(format:"%02x",$0)}).joined(),
+                  signed["watchDelivery"] as? String=="paired-device-direct-volatile",signed["watchPersistence"] as? Bool==false,
+                  signed["serverPersistence"] as? Bool==false,signed["noAITransfer"] as? Bool==true,
+                  signed["courseExpiresAt"] as? Int64==expires,signed["acquiredAt"] as? Int64==acquired,
+                  expires>Int64(Date().timeIntervalSince1970*1000) else{resolve(["accepted":false,"reason":"verified-course-cache-unavailable"]);return}
+            guard memberCourseV2ProjectionMatchesSource(hole,body:raw,publicId:publicId,courseId:courseId,teeId:teeId,holeNumber:holeNumber) else{resolve(["accepted":false,"reason":"course-projection-source-mismatch"]);return}
+            var payload:[String:Any]=["type":"soulgolf.member-course-watch.v2","schemaVersion":2,"phoneCacheReopened":true,"memberId":member,
+                "phoneInstallationScope":installation,"roundId":roundId,"publicId":publicId,"courseId":courseId,"teeId":teeId,
+                "holeNumber":holeNumber,"sequence":sequence,"issuedAt":Int64(Date().timeIntervalSince1970*1000),
+                "acquiredAt":acquired,"courseExpiresAt":expires,"requestId":requestId,"sourceDataSHA256":signed["sourceDataSHA256"]!,
+                "sourceReceipt":receipt,"peerCertificateDERBase64":peer,"hole":hole,
+                "holeProjectionSHA256":SHA256.hash(data:serializedHole).map({String(format:"%02x",$0)}).joined()]
+            guard let bytes=try? JSONSerialization.data(withJSONObject:payload,options:[.sortedKeys]),bytes.count<=60_000 else{resolve(["accepted":false,"reason":"watch-packet-too-large"]);return}
+            let session=WCSession.default
+            guard WCSession.isSupported(),session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{resolve(["accepted":false,"reason":"paired-watch-unreachable"]);return}
+            session.sendMessage(["type":"soulgolf.member-course-watch-v2-challenge","schemaVersion":1],replyHandler:{reply in
+                guard reply["accepted"] as? Bool==true,let challenge=reply["challenge"] as? String,UUID(uuidString:challenge) != nil else{resolve(["accepted":false,"reason":"watch-challenge-unavailable"]);return}
+                payload["challenge"]=challenge
+                SoulGolfReachableWatchTransport.send(payload,on:session){result in
+                    switch result{case .success(let answer):resolve(["accepted":answer["accepted"] as? Bool==true,"reason":answer["reason"] as? String ?? "watch-rejected"])
+                    case .failure:resolve(["accepted":false,"reason":"paired-watch-unreachable"])}
+                }
+            },errorHandler:{_ in resolve(["accepted":false,"reason":"watch-challenge-unavailable"])})
+        }catch{resolve(["accepted":false,"reason":"verified-course-cache-unavailable"])}
     }
     @objc func completeCourseRecordEvent(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard let member=config["memberId"] as? String,let ticket=config["ticket"] as? String,let event=config["event"] as? [String:Any] else{reject("GOLF_EVENT_CLOSED","Event unavailable",nil);return}

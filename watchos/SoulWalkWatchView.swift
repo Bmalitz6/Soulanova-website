@@ -566,7 +566,11 @@ struct SoulWalkWatchView: View {
 
     @ViewBuilder private var golfDashboard: some View {
         Group {
-        if let scorecard = golf.licensedScorecardV2ForDisplay {
+        if let memberHole = golf.memberCourseV2Hole,
+           let memberScope = golf.memberCourseV2MemberScope {
+            SoulGolfVerifiedRoundScreen(memberHole: memberHole, memberScope: memberScope,
+                status: golf.memberCourseV2Status, onSoulWalk: { showingGolf = false })
+        } else if let scorecard = golf.licensedScorecardV2ForDisplay {
             GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status,
                 savedIdentity: golf.licensedScoreOnlyIdentity,
                 onSelectedHole: { golf.selectLicensedScoreOnlyHole($0) },

@@ -4,7 +4,7 @@ import {programVisualSource} from './support/programVisualSource.mjs';
 
 const timerHarness=()=>{const pending=[];return{pending,setTimeout:(callback,delay)=>{const token={callback,delay};pending.push(token);return token;},setInterval:(callback,delay)=>{const token={callback,delay};pending.push(token);return token;}};};
 const load=()=>programVisualSource(390,844,undefined,{timers:timerHarness()}).load('soulgolf/watchRoundDeliveryRetry.ts');
-const intent=Object.freeze({memberId:'member-a',roundId:'round-a',roundRevision:7,courseId:'stony-ford',teeId:'white'});
+const intent=Object.freeze({memberId:'member-a',roundId:'round-a',publicId:'2XS4FGGP',roundRevision:7,courseId:'stony-ford',teeId:'white',holeNumber:1});
 const flush=async()=>{for(let i=0;i<5;i++)await new Promise(resolve=>setImmediate(resolve));};
 const auth=(value='auth-1',expiresAt=Date.now()+60_000)=>Object.freeze({value,expiresAt});
 

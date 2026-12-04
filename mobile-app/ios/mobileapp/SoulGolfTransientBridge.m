@@ -27,6 +27,7 @@ RCT_EXTERN_METHOD(completeCourseRecordEvent:(NSDictionary *)config resolver:(RCT
 RCT_EXTERN_METHOD(memberCourseV2Acquire:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(memberCourseV2Store:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(memberCourseV2Open:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(memberCourseV2SendWatch:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(deviceCacheOpen:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 #if defined(SOULGOLF_OWNER_FIELD_TEST)
 RCT_EXTERN_METHOD(deviceCacheReplacementStage:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)

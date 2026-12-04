@@ -3,6 +3,8 @@ import WatchConnectivity
 import Combine
 import os
 import CoreFoundation
+import Security
+import CryptoKit
 
 @MainActor
 final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableObject {
@@ -38,6 +40,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     }
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
+    @Published private(set) var memberCourseV2Hole: SoulGolfMemberCourseWatchHole?
+    @Published private(set) var memberCourseV2MemberScope: String?
+    @Published private(set) var memberCourseV2Status = "No authorized course received from iPhone."
     @Published private(set) var licensedScorecardV2Status = "No signed Stony Ford round packet has been received from iPhone."
     @Published private(set) var licensedScoreOnlyIdentity: GolfLicensedScoreOnlyIdentity?
     @Published private(set) var licensedScoreOnlyAvailable = false
@@ -108,6 +113,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private var directCacheWatchV3PairGeneration: Int64?
     private var directCacheWatchV3RoundRevisions: [String:Int64] = [:]
     private var directCacheWatchV3Seen = Set<String>()
+    private var memberCourseV2Sequence: Int64 = 0
+    private var memberCourseV2Expiry: Task<Void, Never>?
+    private var memberCourseV2Seen = Set<String>()
+    // Ephemeral challenge prevents replay after process restart without storing
+    // licensed course facts or a course-transfer receipt on the Watch.
+    private var memberCourseV2Challenge = UUID().uuidString.lowercased()
     private var foregroundRetryTask: Task<Void, Never>?
 
     private func syntheticVault() throws -> SoulGolfWatchVault {
@@ -386,6 +397,106 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private func clearLicensedScorecardV2(_ status: String) {
         licensedScorecardV2Expiry?.cancel(); licensedScorecardV2Expiry = nil
         licensedScorecardV2 = nil; licensedScorecardV2Status = status
+    }
+
+    private func clearMemberCourseV2(_ status:String) {
+        memberCourseV2Expiry?.cancel();memberCourseV2Expiry=nil
+        memberCourseV2Hole=nil;memberCourseV2MemberScope=nil;memberCourseV2Status=status
+        memberCourseV2Challenge=UUID().uuidString.lowercased()
+    }
+    private func digest(_ data:Data)->String { SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined() }
+    /// Receives only through the already-paired live WCSession. The source
+    /// receipt is verified against its TLS leaf and enforces the provider's
+    /// direct-volatile permission. Course facts are never written to disk.
+    private func receiveMemberCourseWatchV2(_ message:[String:Any],session:WCSession)->[String:Any] {
+        let keys:Set<String>=["type","schemaVersion","challenge","phoneCacheReopened","memberId","phoneInstallationScope","roundId","publicId","courseId","teeId","holeNumber","sequence","issuedAt","acquiredAt","courseExpiresAt","requestId","sourceDataSHA256","sourceReceipt","peerCertificateDERBase64","hole","holeProjectionSHA256"]
+        let now=Int64(Date().timeIntervalSince1970*1000)
+        guard session === WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,
+              Set(message.keys)==keys,message["type"] as? String=="soulgolf.member-course-watch.v2",message["schemaVersion"] as? Int==2,
+              message["challenge"] as? String==memberCourseV2Challenge,message["phoneCacheReopened"] as? Bool==true,
+              let member=message["memberId"] as? String,UUID(uuidString:member) != nil,
+              let phone=message["phoneInstallationScope"] as? String,UUID(uuidString:phone) != nil,
+              let round=message["roundId"] as? String,round.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
+              let publicId=message["publicId"] as? String,publicId.range(of:"^[A-Za-z0-9_-]{1,150}$",options:.regularExpression) != nil,
+              let course=message["courseId"] as? String,!course.isEmpty,course.utf8.count<=150,
+              let tee=message["teeId"] as? String,!tee.isEmpty,tee.utf8.count<=150,
+              let holeNumber=message["holeNumber"] as? Int,(1...18).contains(holeNumber),
+              let sequence=message["sequence"] as? Int64,sequence>=memberCourseV2Sequence,
+              let issued=message["issuedAt"] as? Int64,issued<=now+5_000,issued>=now-120_000,
+              let acquired=message["acquiredAt"] as? Int64,acquired>0,acquired<=issued,
+              let expires=message["courseExpiresAt"] as? Int64,expires==acquired+365*24*60*60*1000,now<expires,
+              let requestId=message["requestId"] as? String,requestId.range(of:"^[A-Za-z0-9._:-]{1,160}$",options:.regularExpression) != nil,
+              let sourceHash=message["sourceDataSHA256"] as? String,sourceHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+              let projectionHash=message["holeProjectionSHA256"] as? String,projectionHash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+              let receipt=message["sourceReceipt"] as? String,receipt.utf8.count<=8192,let envelopeBytes=Data(base64Encoded:receipt),envelopeBytes.base64EncodedString()==receipt,
+              let envelope=try? JSONSerialization.jsonObject(with:envelopeBytes) as? [String:Any],Set(envelope.keys)==Set(["algorithm","payloadBase64","signatureBase64","signerCertificateDERBase64"]),
+              envelope["algorithm"] as? String=="ECDSA-SHA256",
+              let payloadText=envelope["payloadBase64"] as? String,let signedBytes=Data(base64Encoded:payloadText),signedBytes.base64EncodedString()==payloadText,
+              let signatureText=envelope["signatureBase64"] as? String,let signature=Data(base64Encoded:signatureText),signature.base64EncodedString()==signatureText,
+              let peerText=message["peerCertificateDERBase64"] as? String,let peer=Data(base64Encoded:peerText),peer.base64EncodedString()==peerText,
+              let signerText=envelope["signerCertificateDERBase64"] as? String,let signer=Data(base64Encoded:signerText),signer==peer,
+              let certificate=SecCertificateCreateWithData(nil,signer as CFData),let publicKey=SecCertificateCopyKey(certificate),
+              SecKeyVerifySignature(publicKey,.ecdsaSignatureMessageX962SHA256,signedBytes as CFData,signature as CFData,nil),
+              let signed=try? JSONSerialization.jsonObject(with:signedBytes) as? [String:Any],
+              signed["schemaVersion"] as? String=="soulgolf.course-source-receipt.v1",signed["environment"] as? String=="development",
+              signed["providerId"] as? String=="STRACKA_GI",signed["sourceClass"] as? String=="STRACKA_INTERNAL",
+              signed["licenseEvidence"] as? String=="ryan-powell-written-2026-11-25",signed["memberId"] as? String==member,
+              signed["publicId"] as? String==publicId,signed["requestId"] as? String==requestId,signed["sourceDataSHA256"] as? String==sourceHash,
+              signed["acquiredAt"] as? Int64==acquired,signed["courseExpiresAt"] as? Int64==expires,
+              signed["watchDelivery"] as? String=="paired-device-direct-volatile",signed["watchPersistence"] as? Bool==false,
+              signed["serverPersistence"] as? Bool==false,signed["noAITransfer"] as? Bool==true,
+              signed["providerAuthorization"] as? String=="active-api-token-accepted-at-acquisition",
+              let cache=signed["phoneCache"] as? [String:Any],Set(cache.keys)==Set(["allowed","encrypted","expiresAt"]),
+              cache["allowed"] as? Bool==true,cache["encrypted"] as? Bool==true,(cache["expiresAt"] as? Int64)==expires,
+              signed["deviceRetentionMs"] as? Int64==365*24*60*60*1000,
+              let membership=signed["membershipRevision"] as? Int,membership>0,
+              Set(signed.keys)==Set(["schemaVersion","environment","providerId","sourceClass","licenseEvidence","publicId","memberId","requestId","sourceDataSHA256","acquiredAt","courseExpiresAt","deviceRetentionMs","membershipRevision","providerAuthorization","serverPersistence","phoneCache","watchDelivery","watchPersistence","noAITransfer"]),
+              let rawHole=message["hole"] as? [String:Any],Set(rawHole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]),
+              rawHole["holeNumber"] as? Int==holeNumber,let holeId=rawHole["holeId"] as? Int,holeId>0,
+              let name=rawHole["courseName"] as? String,!name.isEmpty,name.utf8.count<=300,
+              let teeName=rawHole["teeName"] as? String,!teeName.isEmpty,teeName.utf8.count<=200,
+              let unit=rawHole["publishedUnit"] as? String,unit=="provider-unconfirmed",
+              let refs=rawHole["references"] as? [String:[String:Double]],Set(refs.keys).isSubset(of:["tee-reference","approach-reference","green-reference","green-front","green-center","green-back","tee","approach"]),
+              refs.values.allSatisfy({Set($0.keys)==Set(["latitude","longitude"]) && ($0["latitude"] ?? 90).isFinite && abs($0["latitude"] ?? 90)<85 && ($0["longitude"] ?? 181).isFinite && abs($0["longitude"] ?? 181)<=180}),
+              let rawChains=rawHole["chains"] as? [[String:Any]],rawChains.count<=256,
+              let holeBytes=try? JSONSerialization.data(withJSONObject:rawHole,options:[.sortedKeys]),digest(holeBytes)==projectionHash,holeBytes.count<=48_000,
+              let parValue=rawHole["par"],parValue is NSNull || ((parValue as? Int).map{(1...10).contains($0)} ?? false),
+              let handicapValue=rawHole["handicap"],handicapValue is NSNull || ((handicapValue as? Int).map{(1...18).contains($0)} ?? false),
+              let distanceValue=rawHole["publishedDistance"],distanceValue is NSNull || ((distanceValue as? Double).map{$0.isFinite && (0...2000).contains($0)} ?? false) else {
+            clearMemberCourseV2("The iPhone course could not be verified or has expired.");return ["accepted":false,"reason":"member-course-v2-validation-failed"]
+        }
+        var chains:[SoulGolfDerivedHoleView.Chain]=[]
+        for item in rawChains {
+            guard Set(item.keys)==Set(["key","kind","points"]),let key=item["key"] as? String,key.utf8.count<=200,
+                  let kind=item["kind"] as? String,SoulGolfDerivedHoleView.kinds.contains(kind),
+                  let points=item["points"] as? [[String:Double]],(2...4096).contains(points.count) else{return ["accepted":false,"reason":"invalid-hole-geometry"]}
+            let values=points.compactMap{p->SoulGolfDerivedHoleView.Point? in guard Set(p.keys)==Set(["latitude","longitude"]),let lat=p["latitude"],let lon=p["longitude"],lat.isFinite,lon.isFinite,abs(lat)<85,abs(lon)<=180 else{return nil};return .init(latitude:lat,longitude:lon)}
+            guard values.count==points.count else{return ["accepted":false,"reason":"invalid-hole-geometry"]}
+            chains.append(.init(key:key,kind:kind,points:values))
+        }
+        guard Set(chains.map(\.key)).count==chains.count else{return ["accepted":false,"reason":"invalid-hole-geometry"]}
+        let references=refs.mapValues{SoulGolfDerivedHoleView.Point(latitude:$0["latitude"]!,longitude:$0["longitude"]!)}
+        let par=(rawHole["par"] as? Int),handicap=(rawHole["handicap"] as? Int),distance=rawHole["publishedDistance"] as? Double
+        let view=SoulGolfMemberCourseWatchHole(schemaVersion:"soulgolf.member-course-watch-hole.v2",publicId:publicId,roundId:round,sourceNormalizedSHA256:projectionHash,courseName:name,teeName:teeName,holeNumber:holeNumber,holeId:holeId,sequence:sequence,originalFetchedAt:acquired,cacheExpiresAt:expires,par:par,handicap:handicap,publishedDistance:distance,publishedUnit:unit,references:references,chains:chains)
+        guard let viewBytes=try? JSONEncoder().encode(view) else{return ["accepted":false,"reason":"invalid-hole-view"]}
+        let nowHash=digest(viewBytes)
+        if sequence==memberCourseV2Sequence {
+            guard memberCourseV2Seen.contains(nowHash) else{return ["accepted":false,"reason":"replayed-sequence"]}
+            memberCourseV2Challenge=UUID().uuidString.lowercased()
+            return ["accepted":true,"reason":"already-accepted","sequence":sequence]
+        }
+        if let existing=memberCourseV2MemberScope,existing != member {
+            clearMemberCourseV2("Account changed; prior temporary course details cleared.")
+            memberCourseV2Sequence=0;memberCourseV2Seen.removeAll(keepingCapacity:true)
+        } else { clearMemberCourseV2("Authorized course received from iPhone · temporary on Watch.") }
+        memberCourseV2Hole=view;memberCourseV2MemberScope=member;memberCourseV2Sequence=sequence;memberCourseV2Seen.insert(nowHash)
+        if memberCourseV2Seen.count>64,let first=memberCourseV2Seen.first{memberCourseV2Seen.remove(first)}
+        memberCourseV2Expiry=Task{@MainActor [weak self] in
+            try? await Task.sleep(nanoseconds:UInt64(max(0,Double(expires-Int64(Date().timeIntervalSince1970*1000)))*1_000_000))
+            guard !Task.isCancelled,let self,self.memberCourseV2Hole?.sourceNormalizedSHA256==projectionHash else{return}
+            self.clearMemberCourseV2("Course authorization expired; temporary course details cleared.")
+        }
+        return ["accepted":true,"sequence":sequence,"holeNumber":holeNumber,"publicId":publicId,"courseId":course,"teeId":tee]
     }
 
     private func receiveDirectCacheWatchV3(_ message:[String:Any],session:WCSession)->[String:Any] {
@@ -855,6 +966,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         // clear it when WatchKit or SwiftUI reports actual backgrounding.
         if source == "scene-phase-background" || source == "watchkit-did-enter-background" {
             derivedGolf.clearLicensedCourseFacts(reason:.background)
+            clearMemberCourseV2("Course details cleared while SoulGolf was closed. Reopen the round on iPhone to sync again.")
         }
         refreshConnectivityDiagnostics(WCSession.default)
         syncLogger.info("app lifecycle source=\(source, privacy: .public) foreground=\(self.appForegroundState, privacy: .public) activation=\(self.activationName(WCSession.default.activationState), privacy: .public) reachable=\(WCSession.default.isReachable)")
@@ -1142,6 +1254,14 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return workout.state == expected
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf.member-course-watch-v2-challenge" {
+            guard session === WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,
+                  Set(message.keys)==Set(["type","schemaVersion"]),message["schemaVersion"] as? Int==1 else {
+                replyHandler(["accepted":false,"reason":"watch-challenge-invalid"]);return
+            }
+            Task { @MainActor in replyHandler(["accepted":true,"challenge":self.memberCourseV2Challenge]) }
+            return
+        }
         if message["type"] as? String == "soulgolf-derived-watch-course-clear-v1" {
             guard session === WCSession.default, session.activationState == .activated,
                   session.isCompanionAppInstalled,
@@ -1152,6 +1272,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             }
             Task { @MainActor in
                 self.derivedGolf.clearLicensedCourseFacts(reason:.logout)
+                self.clearMemberCourseV2("Signed out; temporary course details cleared.")
                 replyHandler(["accepted":true])
             }
             return
@@ -1172,6 +1293,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         if message["type"] as? String == "soulgolf.watch.scorecard.v3" {
             Task { @MainActor in replyHandler(self.receiveDirectCacheWatchV3(message,session:session)) }; return
+        }
+        if message["type"] as? String == "soulgolf.member-course-watch.v2" {
+            Task { @MainActor in replyHandler(self.receiveMemberCourseWatchV2(message,session:session)) }; return
         }
         if message["type"] as? String == "soulgolf-derived-watch-prepare-v1" {
             guard let answer=derivedGolf.prepare(message:message,session:session) else { replyHandler(["accepted":false,"reason":"watch-not-ready"]); return }

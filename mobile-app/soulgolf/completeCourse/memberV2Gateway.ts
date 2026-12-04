@@ -22,6 +22,7 @@ export type MemberCourseV2Bridge={
  memberCourseV2Acquire(config:{developmentProjectRef:string;memberId:string;accessToken:string;publicId:string;requestId:string}):Promise<Acquired>;
  memberCourseV2Store(config:{developmentProjectRef:string;memberId:string;publicId:string;requestId:string;body:string;sourceReceipt:string;peerCertificateDERBase64:string}):Promise<Stored>;
  memberCourseV2Open(config:{developmentProjectRef:string;memberId:string;publicId:string}):Promise<Opened>;
+ memberCourseV2SendWatch(config:{developmentProjectRef:string;memberId:string;publicId:string;roundId:string;courseId:string;teeId:string;holeNumber:number;sequence:number;hole:Record<string,unknown>}):Promise<{accepted:boolean;reason?:string}>;
 };
 const project='rhkaerduobytsmezllpe';
 const retention=365*24*60*60*1000;
