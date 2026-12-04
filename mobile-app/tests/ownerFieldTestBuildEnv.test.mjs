@@ -133,7 +133,8 @@ test('Build 102 archive rejects an incomplete V2 acquisition or direct paired-Wa
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'soulgolf-v2-build-gate-'));
   try{
     const bundle=path.join(dir,'main.jsbundle');
-    const javascript=['memberCourseV2Acquire','memberCourseV2Open','memberCourseV2Store','memberCourseV2SendWatch','prepareMemberCourseV2Watch','deliverMemberCourseV2Watch','soulgolf.member-course-watch.v2'];
+    // Hermes may inline callback names; the V2 wire-schema is in native code.
+    const javascript=['memberCourseV2Acquire','memberCourseV2Open','memberCourseV2Store','memberCourseV2SendWatch'];
     const phone=['paired-device-direct-volatile','phoneCacheReopened','course-projection-source-mismatch','paired-watch-unreachable','soulgolf.member-course-watch.v2-challenge'];
     const watch=['soulgolf.member-course-watch.v2','paired-device-direct-volatile','phoneCacheReopened','watchPersistence','serverPersistence','noAITransfer','memberCourseV2Challenge'];
     fs.writeFileSync(bundle,javascript.join(' '));

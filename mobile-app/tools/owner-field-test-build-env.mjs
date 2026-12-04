@@ -360,8 +360,9 @@ export function verifyMemberCourseV2Artifacts(bundlePath, phoneExecutableStrings
   const bundle = fs.readFileSync(bundlePath);
   const javascriptMarkers = [
     'memberCourseV2Acquire', 'memberCourseV2Open', 'memberCourseV2Store',
-    'memberCourseV2SendWatch', 'prepareMemberCourseV2Watch', 'deliverMemberCourseV2Watch',
-    'soulgolf.member-course-watch.v2',
+    // Callback names are minifier implementation details and the wire-schema
+    // literal lives in the native sender/receiver, not the JS bundle.
+    'memberCourseV2SendWatch',
   ];
   const phoneMarkers = [
     'paired-device-direct-volatile', 'phoneCacheReopened', 'course-projection-source-mismatch',
