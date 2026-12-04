@@ -8,8 +8,8 @@ import otterkill from './data/otterkill.json';
 import stonyFord from './data/stony-ford.json';
 const cache=new Map<string,OwnerExportLayout>();
 // Actual subscribed Overpass response: OSM source paths/closed surfaces, never surveyed targets or imagery.
-export function fairwayMapperLayout(course:DiscoveryCourse,ownerAllowed:boolean):OwnerExportLayout|null{
- if(!ownerAllowed)return null;const binding=reviewedDirectoryBinding(course);if(!binding)return null;
+function buildFairwayMapperLayout(course:DiscoveryCourse):OwnerExportLayout|null{
+ const binding=reviewedDirectoryBinding(course);if(!binding)return null;
  const raw=binding.publicId==='2FYFPX7Z'?otterkill:binding.publicId==='2XS4FGGP'?stonyFord:null;if(!raw)return null;
  if(cache.has(raw.courseKey))return cache.get(raw.courseKey)!;
  const paths=new Map<number,readonly MapPoint[]>(),facts=new Map<number,{par?:number;allocation?:number}>(),surfaces:LayoutContext[]=[];
@@ -21,4 +21,17 @@ export function fairwayMapperLayout(course:DiscoveryCourse,ownerAllowed:boolean)
  // A spatial drawing context is not a declaration of hole ownership or distance target semantics.
  const contexts=new Map<number,readonly LayoutContext[]>();for(const [n,path]of paths){const west=Math.min(...path.map(p=>p.longitude))-.00045,east=Math.max(...path.map(p=>p.longitude))+.00045,south=Math.min(...path.map(p=>p.latitude))-.00035,north=Math.max(...path.map(p=>p.latitude))+.00035;contexts.set(n,surfaces.filter(s=>s.rings[0].some(p=>p.longitude>=west&&p.longitude<=east&&p.latitude>=south&&p.latitude<=north)));}
  const layout:OwnerExportLayout={kind:'fairwaymapper-osm',sourceHash:raw.sourceResponseSHA256,sourceURL:raw.sourceURL,attribution:raw.attribution+' · ODbL 1.0 · mapped, not surveyed',fetchedAt:raw.fetchedAt,directoryKey:course.key,holeNumbers:[...paths.keys()].sort((a,b)=>a-b),paths,context:contexts,facts};cache.set(raw.courseKey,layout);return layout;
+}
+
+// Course-card illustrations are public, attributed directory artwork. They do
+// not expose owner diagnostics, targets, licensed snapshots, or Watch delivery.
+// Identity is still bound by reviewedDirectoryBinding before mapped geometry is
+// rendered. Detailed owner layout access remains behind fairwayMapperLayout.
+export function fairwayMapperCourseThumbnailLayout(course:DiscoveryCourse):OwnerExportLayout|null{
+ return buildFairwayMapperLayout(course);
+}
+
+export function fairwayMapperLayout(course:DiscoveryCourse,ownerAllowed:boolean):OwnerExportLayout|null{
+ if(!ownerAllowed)return null;
+ return buildFairwayMapperLayout(course);
 }

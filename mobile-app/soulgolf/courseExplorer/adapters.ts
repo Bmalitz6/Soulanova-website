@@ -13,10 +13,21 @@ function pathFeature(hole:number,path:readonly {latitude:number;longitude:number
 
 /** Add only the exact numbered OSM playing paths; nearby surfaces remain unassigned context. */
 export function directoryCourseGeometry(discovery:DiscoveryCourse,layout:PublicLayout|null):Course|null{
-  const course=discovery.course;
+  const course=discovery.course??(layout?.kind==='fairwaymapper-osm'&&layout.directoryKey===discovery.key?{
+    id:discovery.key,name:discovery.name,city:discovery.city,state:discovery.state,
+    holes:[],tees:[],source:discovery.source,demo:false,
+  }:undefined);
   if(!course)return null;
   if(!layout||layout.kind!=='fairwaymapper-osm'||layout.directoryKey!==discovery.key||!/openstreetmap|fairwaymapper/i.test(layout.sourceURL))return course;
-  const holes=course.holes.map(hole=>{
+  // Nearby directory matches can contain a verified course identity and mapped
+  // FairwayMapper paths while the scorecard provider has not supplied hole
+  // records. Create geometry-only rows for explicit source hole numbers so the
+  // shared course illustrator can draw the actual mapped perspective. These
+  // rows intentionally contain no tee, par, rating, slope, or yardage facts.
+  const existing=new Map(course.holes.map(hole=>[hole.number,hole]));
+  const numbers=new Set([...existing.keys(),...layout.paths.keys()]);
+  const holes=[...numbers].sort((a,b)=>a-b).map(number=>{
+    const hole=existing.get(number)??{number,features:[]};
     const feature=pathFeature(hole.number,layout.paths.get(hole.number)??[]);
     // Refresh only the adapter-owned path for this exact hole. Do not discard
     // existing polygons, tee surfaces, markers, or richer verified geometry.

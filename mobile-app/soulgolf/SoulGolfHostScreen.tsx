@@ -532,7 +532,10 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     const compatible=native&&typeof native.gpsCoursePrepare==='function'&&typeof native.gpsCourseReceive==='function'&&typeof native.gpsCourseStatus==='function'&&typeof native.gpsCourseClear==='function'?native:null;
     const cacheBridgeAvailable=!!native&&native.deviceCourseCacheVersion==='soulgolf.device-course-cache.v1'&&typeof native.deviceCacheOpen==='function'&&typeof native.deviceCacheCommit==='function'&&typeof native.deviceCacheClear==='function'&&typeof native.deviceCacheSelect==='function';
     const completeBridgeAvailable=!!native&&typeof native.completeCoursePrepare==='function'&&typeof native.completeCourseReceive==='function'&&typeof native.completeCourseStatus==='function'&&typeof native.completeCourseClear==='function';
-    const enrollmentBridgeAvailable=!!native&&(typeof native.deviceCacheEnsureEnrollmentProfile==='function'||typeof native.deviceCacheMigrateEnrollmentProfile==='function');
+    // A course-selection flow needs the unified native operation: it renews a
+    // stored profile or performs first-time enrollment. Migration alone cannot
+    // enroll a member who has no device identity yet.
+    const enrollmentBridgeAvailable=!!native&&typeof native.deviceCacheEnsureEnrollmentProfile==='function';
     recordWatchV3Diagnostic(memberId,'native_bridge_availability_checked',!native?'native_module_missing':!cacheBridgeAvailable?'course_cache_bridge_incomplete':!completeBridgeAvailable?'complete_course_bridge_incomplete':!enrollmentBridgeAvailable?'enrollment_bridge_missing':'course_enrollment_and_cache_bridges_available','course_acquisition');
     let mounted=true,flow:ReturnType<typeof createMemberCourseFlow>|null=null;
     const canUseOwnerReplacement=!!native&&ownerFieldTestEnabled&&ownerFieldCacheReplacementEnabled&&
@@ -548,9 +551,11 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       // than requiring the signed-in member to equal the field-test owner.
       ownerMemberId:memberId,
       publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY}):null;
-    // Cache-only remains the default. A signed owner-field build must explicitly
-    // opt in after the Session 4 CAS and Session 5 mTLS prerequisites are ready.
-    const fieldCache=native&&ownerFieldTestEnabled&&!canUseOwnerReplacement?withDeviceCourseCache(native,host,ownerFieldCacheOnlyGeometry):null;
+    // Use the full course-selection coordinator whenever the native bridge is
+    // present. Cache-replacement readiness controls persistence only; it must
+    // not prevent a new member from enrolling or reaching signed acquisition
+    // preparation. Keep cache-only behavior solely for older native bridges.
+    const fieldCache=native&&ownerFieldTestEnabled&&!completeBridgeAvailable?withDeviceCourseCache(native,host,ownerFieldCacheOnlyGeometry):null;
     void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},onDiagnostic:(stage,code)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition'),nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),geometry:fieldCache??(completeBridgeAvailable&&native?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>host.ownerAllowed()&&host.foreground()),{...(replacement?{replacement:input=>replacement.replace(input),recoverReplacement:()=>replacement.recover(),requirePersistence:true,preflightPermission:true}:{}),diagnostic:code=>recordWatchV3Diagnostic(memberId,code as Parameters<typeof recordWatchV3Diagnostic>[1],code,'course_acquisition'),nativeDiagnostic:recordWatchV3Diagnostic}):createMemberCourseGateway(compatible,host))});
     memberCourseRef.current=flow;setMemberCourses(flow);}).catch(()=>{recordWatchV3Diagnostic(memberId,'course_selection_completed','course_flow_initialization_failed','course_acquisition');});return()=>{mounted=false;memberCourseRef.current=null;flow?.dispose();};
   },[outlineHost,runtime,memberId,currentMemberId,teeDiscovery,diagnosticOnly]);

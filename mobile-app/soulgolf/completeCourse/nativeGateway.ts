@@ -37,6 +37,7 @@ export interface CompleteNativeBridge extends Partial<NativeDeviceCourseCacheBri
 // Additive native contract only. No URL, credentials, policy or acquisition allowance is minted in JS.
 function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>,cachePermissionPreflight=false,diagnostic?:NativeGatewayDiagnostic):CourseGeometryGateway {
  const now=host.now??Date.now;let revision=0,disposed=false,map:CourseMapSession|null=null,visibility:((s:'active'|'inactive')=>Promise<boolean>)|null=null,pending=Promise.resolve();
+ let enrollmentValidUntil=0,enrollmentFlight:Promise<boolean>|null=null;
  let eventPending=Promise.resolve();
  const emit=(ticket:string,event:CourseEvent)=>{eventPending=eventPending.then(()=>bridge.completeCourseRecordEvent?.({memberId:host.memberId,ticket,event})).then(()=>{},()=>{});};
  const directory=(course:DiscoveryCourse)=>bridge.supportedCompleteCourseDiscoveryProviders?.includes('SoulanovaVerifiedDirectory')?reviewedDirectoryBinding(course):null;
@@ -47,11 +48,16 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
  const allowed=()=>identity()&&host.foreground();
  const verify=async()=>{if(!allowed())throw Error('Member or foreground changed.');await host.verifyMember();if(!allowed())throw Error('Member changed.');const accessToken=await host.accessToken();if(!accessToken)throw Error('Sign in to continue.');return accessToken;};
  const ensureEnrollmentProfile=async(accessToken:string):Promise<boolean>=>{
-  if(process.env.EXPO_PUBLIC_SOULGOLF_PROFILE_RENEWAL_ENABLED!=='true')return true;
+  if(enrollmentValidUntil>now())return true;
+  if(enrollmentFlight)return enrollmentFlight;
+  const operation=(async()=>{
   // The native ensure operation chooses the correct secure path: reuse/renew
   // an enrolled identity, recover a revoked identity, or create first-time
   // enrollment. The old migration-only bridge cannot enroll a new customer.
-  const ensure=bridge.deviceCacheEnsureEnrollmentProfile??bridge.deviceCacheMigrateEnrollmentProfile;
+  // Course selection must use the unified native operation. It renews an
+  // existing profile or performs first-time enrollment; the migration-only
+  // method cannot create an identity for a new member.
+  const ensure=bridge.deviceCacheEnsureEnrollmentProfile;
   if(!ensure){
    diagnostic?.(host.memberId,'native_bridge_availability_checked','enrollment_method_missing','course_acquisition');
    throw Error('Secure device setup is unavailable. Your saved course and scores are unchanged.');
@@ -65,12 +71,16 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
    const accepted=['verified','enrolled'].includes(result?.status)&&result.providerRequests===0&&result.courseDataRead===false&&host.currentMember()===host.memberId;
    diagnostic?.(host.memberId,'profile_state_check_completed',accepted?(result.status==='enrolled'?'device_enrollment_completed':'device_profile_verified'):'native_enrollment_result_rejected','course_acquisition');
    if(!accepted)throw Error('Secure device setup did not complete. Your saved course and scores are unchanged.');
+   enrollmentValidUntil=now()+60_000;
    return true;
   }catch(error){
    const failure=profileRenewalFailureDetails(error);
    diagnostic?.(host.memberId,'native_transport_failed','device_enrollment_or_renewal_failed','course_acquisition',failure.httpStatus,failure);
    throw error;
   }
+  })();
+  enrollmentFlight=operation;
+  try{return await operation;}finally{if(enrollmentFlight===operation)enrollmentFlight=null;}
  };
  const clear=()=>{revision++;map?.dispose();map=null;visibility=null;tickets.clear();pending=eventPending.then(()=>bridge.completeCourseClear()).then(()=>{},()=>{});};
  return {customerReceive:true,selectionIdentity,

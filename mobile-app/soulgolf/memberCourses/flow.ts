@@ -72,13 +72,17 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    const revision=++generation;try{await verify();if(revision!==generation)return false;
     const courseIdentity=identity(course),same=selectedIdentity===courseIdentity;let reusable=same?state.map:null;
     if(!same)clearMap();selectedIdentity=courseIdentity;
-    // Reusing a still-authorized map skips geometry.readiness below. Keep the
-    // independent enrollment-profile migration on this normal course-selection
-    // path too; a migration failure must not discard a valid in-memory map.
-    if(reusable&&options.geometry.prepareForCourseSelection){try{await options.geometry.prepareForCourseSelection();await verify();if(revision!==generation)return false;}catch{/* The cached map remains usable under its original signed expiry. */}}
     // A course selection always starts Hole 1, even if a valid RAM session previously showed another hole.
     if(reusable){if(reusable.holes().includes(1))reusable.selectHole(1);else if(!(reusable.complete?reusable.complete.read():reusable.session.read())){clearMap();reusable=null;}}
-    update({view:'satellite',selected:course,map:reusable,hidden:false,message:''});
+    update({view:'satellite',selected:course,map:reusable,hidden:false,message:'',busy:!!options.geometry.prepareForCourseSelection});
+    // Enrollment/profile renewal is selection-scoped, not round-scoped. Run it
+    // before the cache-first gateway so a first-time member without a saved
+    // round or cache can proceed to signed course acquisition.
+    if(options.geometry.prepareForCourseSelection){
+     try{const prepared=await options.geometry.prepareForCourseSelection();await verify();if(revision!==generation)return false;if(prepared===false)throw Error('Course access could not be securely prepared.');}
+     catch(error){if(current()&&revision===generation)update({busy:false,message:memberCourseRecoveryMessage(error)});options.onDiagnostic?.('course_selection_completed','profile_preparation_failed');return true;}
+    }
+    update({busy:false});
     if(!reusable&&options.geometry.customerReceive){
      update({busy:true});let receivedCandidate:CourseMapSession|null=null;try{const ready=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;
       if(ready.ready&&ready.ticket&&!used.has(ready.ticket)){used.add(ready.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Loading authorized course details…'}});const received=await options.geometry.receive(course,ready.ticket);receivedCandidate=received;await verify();if(revision!==generation){received.dispose();return false;}received.recordEvent?.({stage:'attached',reason:'none'});update({map:received,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course details are ready.'}});receivedCandidate=null;}
@@ -91,7 +95,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    if(state.busy||!current()||!state.results.includes(course))return false;
    options.onDiagnostic?.('course_selection_started',options.geometry.selectionIdentity?.(course)?'reviewed_course_selected':'directory_course_selected');
    const revision=++generation;update({busy:true});
-   try{await verify();if(revision!==generation)return false;}catch{if(current()&&revision===generation)update({busy:false});options.onDiagnostic?.('course_selection_completed','member_verification_rejected');return false;}
+   try{await verify();if(revision!==generation)return false;if(options.geometry.prepareForCourseSelection){const prepared=await options.geometry.prepareForCourseSelection();await verify();if(revision!==generation)return false;if(prepared===false)throw Error('Course access could not be securely prepared.');}}catch(error){if(current()&&revision===generation)update({busy:false,selected:course,message:memberCourseRecoveryMessage(error)});options.onDiagnostic?.('course_selection_completed','profile_preparation_failed');return false;}
    if(selectedIdentity===identity(course)&&state.map&&(state.map.complete?state.map.complete.read():state.map.session.read())){state.map.holes().includes(1)&&state.map.selectHole(1);update({selected:course,view:'map',busy:false});options.onDiagnostic?.('course_selection_completed','existing_verified_map_reused');return true;}
    clearMap();selectedIdentity=identity(course);update({busy:true,map:null,selected:course,message:''});
    let candidate:CourseMapSession|null=null;try{await verify();const readiness=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;if(!readiness.ready||!readiness.ticket){const message=memberCourseRecoveryMessage(readiness.reason||'Course details are not available.');update({message,...(readiness.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:message}}:{})});options.onDiagnostic?.('course_selection_completed','course_readiness_not_ready');return false;}

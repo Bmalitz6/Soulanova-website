@@ -38,6 +38,10 @@ export function withDeviceCourseCache(bridge:CompleteNativeBridge&Partial<Native
   },holes:()=>[...(complete.read()?.holeNumbers??[])],selectHole:n=>!hidden&&complete.selectHole(n),clear(){complete.clear('END_ROUND');outline.clear('end-round');},dispose(){complete.dispose();outline.dispose();}};return map;
  };
  return{...base,customerReceive:true,
+  // Run first-time/renewal enrollment before attempting a cache read. A new
+  // member has no cache binding to open, so cache existence cannot gate the
+  // normal course-selection workflow.
+  async prepareForCourseSelection(){return base.prepareForCourseSelection?.();},
   async readiness(course){const id=reviewedDirectoryBinding(course)?.publicId;if(!id)return base.readiness(course);const revision=generation;
    // Preserve Build 89's customer path: a committed, still-authorized local
    // cache can open even if a separate staged replacement cannot currently be
