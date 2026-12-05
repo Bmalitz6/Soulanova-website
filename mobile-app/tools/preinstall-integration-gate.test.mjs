@@ -106,6 +106,18 @@ const v2Readiness = (c, now = 2_000_000, featureManifestSHA256 = sha('8'), signa
   };
 };
 
+const v2InstallationReceipt = (c, now=2_000_000, featureHash=sha('8'), signatureHash=sha('9')) => {
+  const r=v2Readiness(c,now,featureHash,signatureHash);
+  r.candidate={...r.candidate,appBuildNumber:c.iphoneBuildNumber,appBundleId:c.iphoneBundleId,
+    watchBuildNumber:c.watchBuildNumber,watchBundleId:c.watchBundleId};
+  r.installationReadiness={candidateBound:true,detachedReviewSignatureVerified:true,developmentV2ServiceContractReady:true,
+    physicalFeatureAcceptanceEstablished:false,providerCallsEnabled:false,routesChanged:false,runtimeAuthorizationEvaluated:false,
+    signedArchiveAndManifestVerified:true,status:'GO'};
+  r.requestTimePolicy={candidateBoundToBuild108:false,currentDescriptorReadback:false,previouslyObservedPolicyBuild:100,
+    providerCallsEnabled:false,runtimeAuthorizationEvaluated:false};
+  return r;
+};
+
 test('matching signed-candidate identity and ready Development runtime yields GO without route activation', () => {
   const c = candidate();
   assert.deepEqual(evaluatePreinstallIntegration({ candidate: c, readiness: readiness(c), now: 2_000_000 }), { go: true, blockers: [] });
@@ -151,6 +163,29 @@ test('V2 readiness rejects candidate mismatch, a weakened per-request contract, 
   const sideEffect=v2Readiness(c,2_000_000,featureHash,signatureHash);
   sideEffect.actions.providerRequestMade=true;
   assert.ok(evaluatePreinstallIntegration({candidate:c,readiness:sideEffect,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}).blockers.includes('V2_READINESS_SIDE_EFFECTS_DETECTED'));
+});
+
+test('installation-only V2 GO is candidate-bound and does not require runtime authorization or provider enablement', () => {
+  const c=candidate(), featureHash=sha('8'), signatureHash=sha('9'), r=v2InstallationReceipt(c,2_000_000,featureHash,signatureHash);
+  assert.deepEqual(evaluatePreinstallIntegration({candidate:c,readiness:r,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}),{go:true,blockers:[]});
+  assert.equal(r.installationReadiness.runtimeAuthorizationEvaluated,false);
+  assert.equal(r.installationReadiness.providerCallsEnabled,false);
+  r.candidate.archiveTreeSHA256=sha('6');
+  assert.ok(evaluatePreinstallIntegration({candidate:c,readiness:r,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}).blockers.includes('V2_READINESS_CANDIDATE_MISMATCH'));
+});
+
+test('installation-only V2 receipt rejects an overbroad GO or provider side effect', () => {
+  const c=candidate(), featureHash=sha('8'), signatureHash=sha('9');
+  const routeChange=v2InstallationReceipt(c,2_000_000,featureHash,signatureHash);
+  routeChange.installationReadiness.routesChanged=true;
+  assert.ok(evaluatePreinstallIntegration({candidate:c,readiness:routeChange,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}).blockers.includes('V2_INSTALLATION_GO_INVALID_OR_OVERBROAD'));
+  const providerCall=v2InstallationReceipt(c,2_000_000,featureHash,signatureHash);
+  providerCall.actions.providerRequestMade=true;
+  assert.ok(evaluatePreinstallIntegration({candidate:c,readiness:providerCall,now:2_000_000,
     featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}).blockers.includes('V2_READINESS_SIDE_EFFECTS_DETECTED'));
 });
 
