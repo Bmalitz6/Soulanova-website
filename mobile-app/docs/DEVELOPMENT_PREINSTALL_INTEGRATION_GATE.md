@@ -16,7 +16,7 @@ node developer/session5/preinstall-readiness.mjs --preinstall-readiness --json \
 
 The producer must be read-only. It must run the existing signed-profile, signed-descriptor, source-pin, cache-access, and Watch V3 preflight validators directly; it must not call `prepareOwnerCompleteCourseHandlers` because that routine creates ledger directories. It must report route readiness separately from route activation. It must cause zero provider requests, zero credit use, no descriptor mutation, and no route activation. Output is exactly one machine-readable JSON receipt on stdout; operational detail goes to stderr and secrets, member PII, course rows, certificates, tokens, file-system private paths, and geometry are omitted.
 
-## Receipt contract
+## Receipt contracts
 
 Schema: `soulgolf.development.preinstall-readiness.v1`.
 
@@ -31,6 +31,14 @@ The exact schema is enforced by `tools/preinstall-integration-gate.mjs`. It bind
 - Active-process/config-freshness observations, side-effect counters, and the producer's GO/blocker result.
 
 The source-pin map is safe to disclose because it contains source filenames and SHA-256 digests only. Its set digest is SHA-256 of UTF-8 `JSON.stringify` over the map with lexicographically sorted keys. Session 5 must compare that recomputed set with the currently signed descriptor and deployed service code. The descriptor must bind the exact candidate's native commit, review digest, association digest and membership rule. The cache-access registration/replacement hashes are fixed in the client validator.
+
+### V2 member-course candidate readiness
+
+V2 candidates use `soulgolf.development.v2-candidate-readiness.v1`. The producer binds Build, source/tree/archive/feature-manifest and review payload/signature hashes to the generated candidate package and verifies the deployed V2 handler contract. The local evaluator requires a fresh receipt for the exact candidate, active Development service health, V2 acquisition/course-status/cache-access handler readiness, bearer Supabase JWT authentication, member identity derived from the JWT, per-request entitlement and signed server-held course permission enforcement, one-use request IDs, and no server persistence of course bodies.
+
+The signed source receipt binds member, public course identity, request ID, body hash, expiry and permitted direct paired-device volatile display. The iOS cache uses device-only AES-GCM key material, file protection, member/course associated data, and verifies receipt/body hashes on open. V2 Watch transport is native direct paired `WCSession`; the phone reopens and verifies the cache/receipt, challenges the paired recipient, and sends only when reachable. V3 server Watch authorization is not a V2 prerequisite. Licensed course facts remain volatile on Watch. Round synchronization is member scoped and uses expected-revision compare-and-set.
+
+A V2 install GO proves only that the signed app candidate and deployed service contract are compatible. It does **not** claim a current member entitlement, cache hit/readback, provider permission for a new acquisition, Watch reachability/ACK, or end-to-end physical acceptance. These are runtime and physical acceptance checks. All read-only gate side effects must remain zero. Build107 readiness identifies provider dispatch as disabled and the request-policy metadata as Build100-bound; this does not block installation of the already signed candidate, but it does block claiming a new acquisition is available. Do not change policy or request course data as part of installation readiness.
 
 ## Client-side command and fail-closed behavior
 

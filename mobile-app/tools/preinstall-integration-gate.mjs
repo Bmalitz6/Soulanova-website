@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { canonicalReviewJSON, verifyDevelopmentReview, REVIEW_SIGNER_CERT_SHA256, REVIEW_SIGNER_KEY_ID } from './native-review/contract.mjs';
 
 export const READINESS_SCHEMA = 'soulgolf.development.preinstall-readiness.v1';
+export const V2_READINESS_SCHEMA = 'soulgolf.development.v2-candidate-readiness.v1';
 export const DEVELOPMENT_PROJECT = 'rhkaerduobytsmezllpe';
 export const DEVELOPMENT_ORIGIN = 'https://golf-dev.soulanova.com';
 export const CACHE_ACCESS_FUNCTION = 'soulgolf-course-cache-access';
@@ -133,7 +134,8 @@ export function verifiedCandidateManifest(candidate) {
  * already signature-verified archive/manifest/review pipeline. Backend
  * readiness must come from Session 5's live, read-only preinstall command.
  */
-export function evaluatePreinstallIntegration({ candidate, readiness, now = Date.now(), maxAgeMs = 10 * 60_000 } = {}) {
+export function evaluatePreinstallIntegration({ candidate, readiness, now = Date.now(), maxAgeMs = 10 * 60_000,
+  featureManifestSHA256, nativeReviewSignatureSHA256 } = {}) {
   const blockers = [];
   const block = code => { if (!blockers.includes(code)) blockers.push(code); };
   let candidateMatchesDescriptor = false;
@@ -156,6 +158,105 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
         candidate.nativeReviewEvidence.signerKeyId !== REVIEW_SIGNER_KEY_ID ||
         candidate.nativeReviewEvidence.signerCertificateSHA256 !== REVIEW_SIGNER_CERT_SHA256) block('CANDIDATE_IDENTITY_INVALID');
     if (candidate.nativeIntegrationCommit !== candidate.sourceCommit) block('CANDIDATE_TARGET_COMMIT_MISMATCH');
+  }
+
+  // Build 107+ member acquisition is V2: authenticated request-time
+  // authorization and the paired Watch transfer are enforced by the signed
+  // source receipt and local WCSession path. Do not make this client depend on
+  // the superseded V3 descriptor/cache-access/Watch issuer. This gate checks
+  // that the V2 handler contract is available for the exact signed candidate;
+  // it does not authorize a member request, provider spend, or Watch transfer.
+  if (readiness?.schemaVersion === V2_READINESS_SCHEMA) {
+    const validUntil = readiness.validUntil;
+    const observedAt = readiness.observedAt;
+    if (readiness.service?.environment !== 'development' || readiness.service?.projectRef !== DEVELOPMENT_PROJECT ||
+        readiness.service?.origin !== DEVELOPMENT_ORIGIN || !Number.isSafeInteger(observedAt) ||
+        !Number.isSafeInteger(validUntil) || observedAt > now || now >= validUntil || validUntil <= observedAt ||
+        validUntil - observedAt > maxAgeMs) block('V2_READINESS_ENVIRONMENT_OR_FRESHNESS_INVALID');
+
+    const c = readiness.candidate;
+    const expected = {
+      archiveTreeSHA256: candidate?.archiveSHA256,
+      associationSourceSHA256: candidate?.associationSourceSHA256,
+      buildNumber: candidate?.buildNumber,
+      membershipRule: candidate?.membershipRule,
+      nativeIntegrationCommit: candidate?.nativeIntegrationCommit,
+      sourceCommit: candidate?.sourceCommit,
+      sourceTreeID: candidate?.sourceTreeID,
+    };
+    const candidateFields = ['archiveTreeSHA256','associationSourceSHA256','buildNumber','candidatePackageSHA256',
+      'featureManifestSHA256','membershipRule','nativeIntegrationCommit','nativeReviewPayloadSHA256',
+      'nativeReviewSignatureSHA256','sourceCommit','sourceTreeID'];
+    if (!exactKeys(c, candidateFields) || Object.entries(expected).some(([key,value]) => key !== 'candidatePackageSHA256' && c?.[key] !== value) ||
+        c?.candidatePackageSHA256 !== candidate?.manifestSHA256 ||
+        c?.featureManifestSHA256 !== featureManifestSHA256 || c?.nativeReviewSignatureSHA256 !== nativeReviewSignatureSHA256 ||
+        !HEX_64.test(c?.candidatePackageSHA256 ?? '') || !HEX_64.test(c?.featureManifestSHA256 ?? '') ||
+        !HEX_64.test(c?.nativeReviewPayloadSHA256 ?? '') || !HEX_64.test(c?.nativeReviewSignatureSHA256 ?? '')) {
+      block('V2_READINESS_CANDIDATE_MISMATCH');
+    }
+    const review = readiness.review;
+    if (!review || review.valid !== true || review.reviewStatus !== 'PASS_STATIC_REVIEW_WITH_LIMITS' ||
+        review.authorizesAcquisition !== false || review.authorizesProviderSpend !== false || review.authorizesWatchTransfer !== false ||
+        review.signerKeyId !== candidate?.nativeReviewEvidence?.signerKeyId ||
+        c?.nativeReviewPayloadSHA256 !== candidate?.nativeReviewEvidence?.payloadSHA256) block('V2_STATIC_REVIEW_INVALID_OR_OVERBROAD');
+
+    const service = readiness.service;
+    if (!service || service.status !== 'running' || service.serviceActive !== true || service.healthHTTP !== 200 ||
+        !HEX_64.test(service.gatewayConfigSHA256 ?? '') || !Number.isFinite(Date.parse(service.serviceStartedAt ?? '')) ||
+        service.handlers?.memberCourseAcquisitionV2 !== true || service.handlers?.requestTimeAcquisition !== true ||
+        service.handlers?.courseStatus !== true || service.handlers?.cacheAccess !== true || service.handlers?.watchAuthorizationV3 !== false) {
+      block('V2_SERVICE_CONTRACT_NOT_READY');
+    }
+    const contract = readiness.v2Contract;
+    if (!contract || contract.method !== 'POST' || contract.path !== '/v2/course-once' ||
+        contract.bearerSupabaseJWTRequired !== true || contract.memberUUIDDerivedFromJWT !== true ||
+        contract.activeEntitlementCheckedPerRequest !== true || contract.serverHeldSignedCoursePolicyRequired !== true ||
+        contract.signedSourcePermissionVerified !== true || contract.oneUseRequestLedger !== true ||
+        contract.bodyKeys?.length !== 2 || contract.bodyKeys[0] !== 'publicId' || contract.bodyKeys[1] !== 'requestId' ||
+        contract.serverCourseBodyPersistence !== false || contract.serverClientBuildCommitCheck !== false ||
+        contract.buildCommitSentByClient !== false || contract.responseIncludesSignedSourceReceipt !== true) {
+      block('V2_REQUEST_CONTRACT_MISMATCH');
+    }
+    const receipt = readiness.sourceReceipt;
+    if (!receipt || receipt.schemaVersion !== 'soulgolf.course-source-receipt.v1' || receipt.signatureCheckedAgainstAuthenticatedTLSLeaf !== true ||
+        receipt.expiryBound !== true || receipt.memberPublicIdRequestIdAndBodyHashBound !== true ||
+        receipt.requiredDirectWatchMode !== 'paired-device-direct-volatile' || receipt.watchPersistenceFalse !== true ||
+        receipt.serverPersistenceFalse !== true || receipt.noAITransferTrue !== true) block('V2_SOURCE_RECEIPT_POLICY_NOT_READY');
+    const cache = readiness.cache;
+    if (!cache || cache.storage !== 'encrypted iOS AES-GCM cache with device-only Keychain key' ||
+        cache.memberScoped !== true || cache.courseScoped !== true || cache.completeFileProtection !== true ||
+        cache.excludedFromBackup !== true || cache.sourceReceiptAndBodyHashReverifiedOnOpen !== true ||
+        cache.associatedData !== 'memberId + publicId' || cache.serverStoresOnlyAcquisitionMetadataAndHashes !== true) {
+      block('V2_ENCRYPTED_CACHE_CONTRACT_NOT_READY');
+    }
+    const watch = readiness.watch;
+    if (!watch || watch.v2Path !== 'native direct paired WCSession' || watch.v3WatchRouteRequired !== false ||
+        watch.receiptReopenedAndRevalidatedBeforeSend !== true || watch.pairedWatchChallengeRequired !== true ||
+        watch.sendAckObserved !== false || watch.physicalAcceptanceObserved !== false ||
+        typeof watch.pairedWatchReachabilityObserved !== 'boolean') {
+      block('V2_DIRECT_WATCH_CONTRACT_NOT_READY');
+    }
+    const sync = readiness.roundSync;
+    if (!sync || sync.authentication !== 'Bearer JWT' || sync.memberScoped !== true || sync.expectedRevisionCAS !== true ||
+        sync.path !== 'soulgolf-round-sync' || !Array.isArray(sync.fields) ||
+        !['strokes','putts','fairway','bunkerShots','penalties'].every(field => sync.fields.includes(field))) {
+      block('V2_ROUND_SYNC_CONTRACT_NOT_READY');
+    }
+    const policy = readiness.requestTimePolicy;
+    if (!policy || policy.enabled !== true || policy.maximumRequests !== 1 || policy.maximumCredits !== 3 || policy.noRetry !== true ||
+        policy.providerCallsEnabled !== false || policy.ownerApprovalActive !== true) block('V2_REQUEST_POLICY_UNSAFE_OR_UNAVAILABLE');
+    const actions = readiness.actions;
+    if (!actions || actions.courseRoutesActivated !== false || actions.watchRoutesActivated !== false || actions.creditsSpent !== 0 ||
+        actions.providerRequestMade !== false || actions.memberAuthRequestMade !== false || actions.permissionsIssued !== 0 ||
+        actions.productionChanged !== false || actions.serviceConfigChanged !== false || actions.secretValuesEmitted !== false) {
+      block('V2_READINESS_SIDE_EFFECTS_DETECTED');
+    }
+    const result = readiness.result;
+    if (!result || result.candidateStaticReviewValid !== true || result.v2ServiceContractAvailable !== true ||
+        result.providerDispatchReady !== false || result.fullCustomerWorkflowReady !== false ||
+        result.memberEntitlementVerified !== false || result.currentMemberCacheHitVerified !== false || result.directWatchPhysicalReady !== false ||
+        !Array.isArray(result.blockers) || result.blockers.length === 0) block('V2_READINESS_RESULT_CONTRADICTS_SCOPE');
+    return Object.freeze({ go: blockers.length === 0, blockers: Object.freeze(blockers) });
   }
 
   // New-customer installation is checked against candidate/service readiness,
@@ -356,7 +457,9 @@ async function main(argv) {
   const candidatePackage = await readFile(args[9]);
   if (!candidatePackage.equals(verifiedCandidateManifest(candidate))) throw new Error('VERIFIED_CANDIDATE_PACKAGE_MISMATCH');
   const readiness = JSON.parse(await readFile(args[11], 'utf8'));
-  const result = evaluatePreinstallIntegration({ candidate, readiness });
+  const featureManifestSHA256 = sha256(await readFile(args[3]));
+  const nativeReviewSignatureSHA256 = sha256(await readFile(args[7]));
+  const result = evaluatePreinstallIntegration({ candidate, readiness, featureManifestSHA256, nativeReviewSignatureSHA256 });
   process.stdout.write(`${JSON.stringify({ status: result.go ? 'GO' : 'NO-GO', candidate: { buildNumber:candidate.buildNumber, sourceCommit:candidate.sourceCommit }, blockers: result.blockers }, null, 2)}\n`);
   if (!result.go) process.exitCode = 2;
 }

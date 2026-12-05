@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { canonicalSourcePinSetSHA256, evaluateCandidateServiceReadiness, evaluatePreinstallIntegration, CACHE_ACCESS_FUNCTION,
   CACHE_REGISTRATION_SHA256, CACHE_REPLACEMENT_SHA256, DEVELOPMENT_ORIGIN, DEVELOPMENT_PROJECT,
-  READINESS_SCHEMA, verifiedCandidateManifest } from './preinstall-integration-gate.mjs';
+  READINESS_SCHEMA, V2_READINESS_SCHEMA, verifiedCandidateManifest } from './preinstall-integration-gate.mjs';
 
 const sha = x => x.repeat(64);
 const candidate = () => ({
@@ -67,6 +68,44 @@ const serviceReadiness = (c, now=2_000_000) => {
   }};
 };
 
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const v2Readiness = (c, now = 2_000_000, featureManifestSHA256 = sha('8'), signatureSHA256 = sha('9')) => {
+  c.manifestSHA256 = digest(verifiedCandidateManifest(c));
+  return {
+    schemaVersion: V2_READINESS_SCHEMA, observedAt: now - 1000, validUntil: now + 60_000, environment:'development',
+    candidate:{archiveTreeSHA256:c.archiveSHA256,associationSourceSHA256:c.associationSourceSHA256,buildNumber:c.buildNumber,
+      candidatePackageSHA256:c.manifestSHA256,featureManifestSHA256,membershipRule:c.membershipRule,
+      nativeIntegrationCommit:c.nativeIntegrationCommit,nativeReviewPayloadSHA256:c.nativeReviewEvidence.payloadSHA256,
+      nativeReviewSignatureSHA256:signatureSHA256,sourceCommit:c.sourceCommit,sourceTreeID:c.sourceTreeID},
+    review:{valid:true,reviewStatus:'PASS_STATIC_REVIEW_WITH_LIMITS',authorizesAcquisition:false,authorizesProviderSpend:false,
+      authorizesWatchTransfer:false,signerKeyId:c.nativeReviewEvidence.signerKeyId,payloadSHA256:c.nativeReviewEvidence.payloadSHA256},
+    service:{environment:'development',projectRef:DEVELOPMENT_PROJECT,origin:DEVELOPMENT_ORIGIN,status:'running',serviceActive:true,
+      healthHTTP:200,gatewayConfigSHA256:sha('4'),serviceStartedAt:new Date(now-120_000).toISOString(),providerCallsEnabled:false,
+      handlers:{memberCourseAcquisitionV2:true,requestTimeAcquisition:true,courseStatus:true,cacheAccess:true,watchAuthorizationV3:false}},
+    requestTimePolicy:{candidateBoundToBuild107:false,enabled:true,maximumRequests:1,maximumCredits:3,noRetry:true,
+      ownerApprovalActive:true,providerCallsEnabled:false,ownerApprovalBuild:100},
+    v2Contract:{method:'POST',path:'/v2/course-once',bearerSupabaseJWTRequired:true,memberUUIDDerivedFromJWT:true,
+      activeEntitlementCheckedPerRequest:true,serverHeldSignedCoursePolicyRequired:true,signedSourcePermissionVerified:true,
+      oneUseRequestLedger:true,bodyKeys:['publicId','requestId'],serverCourseBodyPersistence:false,
+      serverClientBuildCommitCheck:false,buildCommitSentByClient:false,responseIncludesSignedSourceReceipt:true},
+    sourceReceipt:{schemaVersion:'soulgolf.course-source-receipt.v1',signatureCheckedAgainstAuthenticatedTLSLeaf:true,
+      expiryBound:true,memberPublicIdRequestIdAndBodyHashBound:true,requiredDirectWatchMode:'paired-device-direct-volatile',
+      watchPersistenceFalse:true,serverPersistenceFalse:true,noAITransferTrue:true},
+    cache:{storage:'encrypted iOS AES-GCM cache with device-only Keychain key',memberScoped:true,courseScoped:true,
+      completeFileProtection:true,excludedFromBackup:true,sourceReceiptAndBodyHashReverifiedOnOpen:true,
+      associatedData:'memberId + publicId',serverStoresOnlyAcquisitionMetadataAndHashes:true,currentMemberCacheReadbackObserved:false},
+    watch:{v2Path:'native direct paired WCSession',v3WatchRouteRequired:false,receiptReopenedAndRevalidatedBeforeSend:true,
+      pairedWatchChallengeRequired:true,pairedWatchReachabilityObserved:false,sendAckObserved:false,physicalAcceptanceObserved:false},
+    roundSync:{path:'soulgolf-round-sync',authentication:'Bearer JWT',memberScoped:true,expectedRevisionCAS:true,
+      fields:['strokes','putts','puttFeet','teeClubId','fairway','bunkerShots','penalties'],serverReadyRevisionObserved:false},
+    actions:{courseRoutesActivated:false,watchRoutesActivated:false,creditsSpent:0,providerRequestMade:false,memberAuthRequestMade:false,
+      permissionsIssued:0,productionChanged:false,serviceConfigChanged:false,secretValuesEmitted:false},
+    result:{candidateStaticReviewValid:true,v2ServiceContractAvailable:true,providerDispatchReady:false,fullCustomerWorkflowReady:false,
+      memberEntitlementVerified:false,currentMemberCacheHitVerified:false,directWatchPhysicalReady:false,
+      blockers:['PROVIDER_CALLS_DISABLED','NO_MEMBER_AUTH_OR_ENTITLEMENT_CHECK_PERFORMED','NO_CURRENT_MEMBER_CACHE_READBACK_OR_WATCH_ACK']},
+  };
+};
+
 test('matching signed-candidate identity and ready Development runtime yields GO without route activation', () => {
   const c = candidate();
   assert.deepEqual(evaluatePreinstallIntegration({ candidate: c, readiness: readiness(c), now: 2_000_000 }), { go: true, blockers: [] });
@@ -88,6 +127,31 @@ test('candidate service readiness keeps profile, course permission, source pins 
   const result=evaluateCandidateServiceReadiness({candidate:c,readiness:r,now:2_000_000});
   assert.ok(result.blockers.includes('SERVICE_HANDLERS_NOT_READY_OR_CONTRACT_MISMATCH'));
   assert.ok(result.blockers.includes('SERVICE_SOURCE_PINS_INVALID'));
+});
+
+test('V2 readiness permits signed Build107 installation without treating runtime grants as installed-build prerequisites', () => {
+  const c=candidate(), featureHash=sha('8'), signatureHash=sha('9'), r=v2Readiness(c,2_000_000,featureHash,signatureHash);
+  assert.deepEqual(evaluatePreinstallIntegration({candidate:c,readiness:r,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}),{go:true,blockers:[]});
+  assert.equal(r.result.fullCustomerWorkflowReady,false);
+  assert.equal(r.requestTimePolicy.providerCallsEnabled,false);
+  assert.equal(r.watch.v3WatchRouteRequired,false);
+});
+
+test('V2 readiness rejects candidate mismatch, a weakened per-request contract, or any gate side effect', () => {
+  const c=candidate(), featureHash=sha('8'), signatureHash=sha('9');
+  const wrongCandidate=v2Readiness(c,2_000_000,featureHash,signatureHash);
+  wrongCandidate.candidate.sourceCommit='9'.repeat(40);
+  assert.ok(evaluatePreinstallIntegration({candidate:c,readiness:wrongCandidate,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}).blockers.includes('V2_READINESS_CANDIDATE_MISMATCH'));
+  const weakPolicy=v2Readiness(c,2_000_000,featureHash,signatureHash);
+  weakPolicy.v2Contract.activeEntitlementCheckedPerRequest=false;
+  assert.ok(evaluatePreinstallIntegration({candidate:c,readiness:weakPolicy,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}).blockers.includes('V2_REQUEST_CONTRACT_MISMATCH'));
+  const sideEffect=v2Readiness(c,2_000_000,featureHash,signatureHash);
+  sideEffect.actions.providerRequestMade=true;
+  assert.ok(evaluatePreinstallIntegration({candidate:c,readiness:sideEffect,now:2_000_000,
+    featureManifestSHA256:featureHash,nativeReviewSignatureSHA256:signatureHash}).blockers.includes('V2_READINESS_SIDE_EFFECTS_DETECTED'));
 });
 
 test('candidate handoff JSON is deterministic and carries identity fields without copied hashes', () => {
