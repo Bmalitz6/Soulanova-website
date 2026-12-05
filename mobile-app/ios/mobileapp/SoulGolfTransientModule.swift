@@ -9,6 +9,32 @@ import UIKit
 #if canImport(GoogleMaps)
 import GoogleMaps
 #endif
+
+/// In-memory correlation for one volatile Watch display acknowledgment. The
+/// member identifier and sequence are never persisted; only the owner-only,
+/// data-free diagnostic event is written to the bounded local ring.
+final class SoulGolfMemberCourseV2Trace {
+    static let shared = SoulGolfMemberCourseV2Trace()
+    private let lock = NSLock()
+    private var pending: (member: String, sequence: Int64)?
+    func record(member: String, stage: String, code: String) {
+        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member: member, stage: stage, code: code, route: "watch_v2_delivery")
+    }
+    func expectDisplay(member: String, sequence: Int64) {
+        lock.lock(); defer { lock.unlock() }; pending = (member, sequence)
+    }
+    func member(for sequence: Int64) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        return pending?.sequence == sequence ? pending?.member : nil
+    }
+    func consumeDisplay(sequence: Int64) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        guard let value = pending, value.sequence == sequence else { return nil }
+        pending = nil
+        return value.member
+    }
+}
+
 @objc(SoulGolfTransientModule)
 final class SoulGolfTransientModule: NSObject {
     @objc func satelliteConfiguration(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
@@ -800,6 +826,8 @@ final class SoulGolfTransientModule: NSObject {
     /// immediately before sending; no Watch grant, profile, queued transfer, or
     /// provider request is involved.
     @objc func memberCourseV2SendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
+        let traceMember=config["memberId"] as? String
+        if let traceMember { SoulGolfMemberCourseV2Trace.shared.record(member:traceMember,stage:"v2_native_send_started",code:"native_sender_entered") }
         guard config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
               Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
               let member=config["memberId"] as? String,UUID(uuidString:member) != nil,
@@ -815,6 +843,7 @@ final class SoulGolfTransientModule: NSObject {
               let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee","approach","green"]),
               let chains=hole["chains"] as? [[String:Any]],chains.count<=256,
               let serializedHole=try? JSONSerialization.data(withJSONObject:hole,options:[.sortedKeys]),serializedHole.count<=48_000 else{
+            if let traceMember { SoulGolfMemberCourseV2Trace.shared.record(member:traceMember,stage:"v2_native_send_returned",code:"invalid_hole_payload") }
             resolve(["accepted":false,"reason":"invalid-hole-payload"]);return
         }
         do{
@@ -833,26 +862,53 @@ final class SoulGolfTransientModule: NSObject {
                   signed["watchDelivery"] as? String=="paired-device-direct-volatile",signed["watchPersistence"] as? Bool==false,
                   signed["serverPersistence"] as? Bool==false,signed["noAITransfer"] as? Bool==true,
                   signed["courseExpiresAt"] as? Int64==expires,signed["acquiredAt"] as? Int64==acquired,
-                  expires>Int64(Date().timeIntervalSince1970*1000) else{resolve(["accepted":false,"reason":"verified-course-cache-unavailable"]);return}
-            guard memberCourseV2ProjectionMatchesSource(hole,body:raw,publicId:publicId,courseId:courseId,teeId:teeId,holeNumber:holeNumber) else{resolve(["accepted":false,"reason":"course-projection-source-mismatch"]);return}
+                  expires>Int64(Date().timeIntervalSince1970*1000) else{
+                SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"verified_course_cache_unavailable")
+                resolve(["accepted":false,"reason":"verified-course-cache-unavailable"]);return
+            }
+            SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_cache_reopened",code:"encrypted_cache_verified")
+            guard memberCourseV2ProjectionMatchesSource(hole,body:raw,publicId:publicId,courseId:courseId,teeId:teeId,holeNumber:holeNumber) else{
+                SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"course_projection_source_mismatch")
+                resolve(["accepted":false,"reason":"course-projection-source-mismatch"]);return
+            }
+            SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_preparation_ready",code:"cache_projection_verified")
             var payload:[String:Any]=["type":"soulgolf.member-course-watch.v2","schemaVersion":2,"phoneCacheReopened":true,"memberId":member,
                 "phoneInstallationScope":installation,"roundId":roundId,"publicId":publicId,"courseId":courseId,"teeId":teeId,
                 "holeNumber":holeNumber,"sequence":sequence,"issuedAt":Int64(Date().timeIntervalSince1970*1000),
                 "acquiredAt":acquired,"courseExpiresAt":expires,"requestId":requestId,"sourceDataSHA256":signed["sourceDataSHA256"]!,
                 "sourceReceipt":receipt,"peerCertificateDERBase64":peer,"hole":hole,
                 "holeProjectionSHA256":SHA256.hash(data:serializedHole).map({String(format:"%02x",$0)}).joined()]
-            guard let bytes=try? JSONSerialization.data(withJSONObject:payload,options:[.sortedKeys]),bytes.count<=60_000 else{resolve(["accepted":false,"reason":"watch-packet-too-large"]);return}
+            guard let bytes=try? JSONSerialization.data(withJSONObject:payload,options:[.sortedKeys]),bytes.count<=60_000 else{SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"watch_packet_too_large");resolve(["accepted":false,"reason":"watch-packet-too-large"]);return}
             let session=WCSession.default
-            guard WCSession.isSupported(),session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{resolve(["accepted":false,"reason":"paired-watch-unreachable"]);return}
+            guard WCSession.isSupported(),session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"paired_watch_unreachable");resolve(["accepted":false,"reason":"paired-watch-unreachable"]);return}
+            SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_sent",code:"challenge_request_sent")
             session.sendMessage(["type":"soulgolf.member-course-watch-v2-challenge","schemaVersion":1],replyHandler:{reply in
-                guard reply["accepted"] as? Bool==true,let challenge=reply["challenge"] as? String,UUID(uuidString:challenge) != nil else{resolve(["accepted":false,"reason":"watch-challenge-unavailable"]);return}
+                guard reply["accepted"] as? Bool==true,let challenge=reply["challenge"] as? String,UUID(uuidString:challenge) != nil else{SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_returned",code:"challenge_rejected");resolve(["accepted":false,"reason":"watch-challenge-unavailable"]);return}
+                SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_returned",code:"challenge_accepted")
                 payload["challenge"]=challenge
+                SoulGolfMemberCourseV2Trace.shared.expectDisplay(member:member,sequence:sequence)
+                SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_packet_transmission_started",code:"reachable_send_message")
                 SoulGolfReachableWatchTransport.send(payload,on:session){result in
-                    switch result{case .success(let answer):resolve(["accepted":answer["accepted"] as? Bool==true,"reason":answer["reason"] as? String ?? "watch-rejected"])
-                    case .failure:resolve(["accepted":false,"reason":"paired-watch-unreachable"])}
+                    switch result {
+                    case .success(let answer):
+                        let accepted=answer["accepted"] as? Bool==true
+                        let rawCode=answer["diagnosticCode"] as? String
+                        let code=rawCode.flatMap{$0.range(of:"^[a-z0-9_-]{1,64}$",options:.regularExpression) != nil ? $0 : nil} ?? (accepted ? "watch_packet_validated" : "watch_rejected")
+                        let watchStages=answer["diagnosticStages"] as? [String] ?? []
+                        for stage in watchStages where ["v2_watch_packet_received","v2_watch_signature_validated","v2_watch_signature_rejected","v2_watch_payload_validated","v2_watch_payload_rejected","v2_watch_display_model_published"].contains(stage) {
+                            SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:stage,code:code)
+                        }
+                        SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:accepted ? "v2_watch_packet_acknowledged" : "v2_watch_packet_rejected",code:code)
+                        SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_native_send_returned",code:accepted ? "receiver_acknowledged" : "receiver_rejected")
+                        resolve(["accepted":accepted,"reason":answer["reason"] as? String ?? "watch-rejected"])
+                    case .failure:
+                        SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_packet_rejected",code:"wc_session_send_failed")
+                        SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_native_send_returned",code:"wc_session_send_failed")
+                        resolve(["accepted":false,"reason":"paired-watch-unreachable"])
+                    }
                 }
-            },errorHandler:{_ in resolve(["accepted":false,"reason":"watch-challenge-unavailable"])})
-        }catch{resolve(["accepted":false,"reason":"verified-course-cache-unavailable"])}
+            },errorHandler:{_ in SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_returned",code:"challenge_transport_failed");resolve(["accepted":false,"reason":"watch-challenge-unavailable"])})
+        }catch{if let traceMember {SoulGolfMemberCourseV2Trace.shared.record(member:traceMember,stage:"v2_prepare_rejected",code:"encrypted_cache_read_failed")};resolve(["accepted":false,"reason":"verified-course-cache-unavailable"])}
     }
     @objc func completeCourseRecordEvent(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){
         guard let member=config["memberId"] as? String,let ticket=config["ticket"] as? String,let event=config["event"] as? [String:Any] else{reject("GOLF_EVENT_CLOSED","Event unavailable",nil);return}

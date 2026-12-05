@@ -531,6 +531,12 @@ struct SoulWalkWatchView: View {
         .onChange(of: workout.state) { _, state in
             if restoredWalkingState && state != .ready && state != .completed { showingGolf = false }
         }
+        .onChange(of: golf.memberCourseV2Hole?.sequence) { _, sequence in
+            // A verified V2 member-course packet is the start of the round on
+            // Watch. Bring the Golf surface forward so the receiver's display
+            // acknowledgment means the hole screen actually appeared.
+            if sequence != nil { showingGolf = true }
+        }
         .onChange(of: scenePhase) { _, phase in
             // WatchKit's application delegate is authoritative for active and
             // resign-active transitions. SwiftUI can report `.inactive` while
@@ -570,6 +576,7 @@ struct SoulWalkWatchView: View {
            let memberScope = golf.memberCourseV2MemberScope {
             SoulGolfVerifiedRoundScreen(memberHole: memberHole, memberScope: memberScope,
                 status: golf.memberCourseV2Status, onSoulWalk: { showingGolf = false })
+                .onAppear { golf.confirmMemberCourseV2Displayed(sequence: memberHole.sequence) }
         } else if let scorecard = golf.licensedScorecardV2ForDisplay {
             GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status,
                 savedIdentity: golf.licensedScoreOnlyIdentity,

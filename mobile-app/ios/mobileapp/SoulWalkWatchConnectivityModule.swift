@@ -982,6 +982,17 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return true
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf.member-course-watch-v2-display-ack" {
+            guard session === WCSession.default,session.activationState == .activated,session.isPaired,
+                  Set(message.keys)==Set(["type","schemaVersion","sequence"]),
+                  message["schemaVersion"] as? Int==1,
+                  let sequence=positiveRevision(message["sequence"]),
+                  let member=SoulGolfMemberCourseV2Trace.shared.consumeDisplay(sequence:sequence) else {
+                replyHandler(["accepted":false]);return
+            }
+            SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_display_confirmed",code:"member_hole_screen_appeared")
+            replyHandler(["accepted":true]);return
+        }
         if message["type"] as? String == "soulgolf-watch-installation-v2" {
             let accepted = SoulGolfPairedWatch.receive(message, session: session)
             pairingProofStatusLock.lock(); lastWatchPairingProofOutcome = accepted ? "accepted" : "rejected"; pairingProofStatusLock.unlock()

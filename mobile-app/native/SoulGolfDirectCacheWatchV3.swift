@@ -8,6 +8,13 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
     private static let stages:Set<String> = [
         "round_intent_armed","round_intent_blocked","app_foregrounded","app_backgrounded",
         "round_state_restore_started","round_state_restored","round_state_restore_rejected",
+        "v2_round_resume_callback_entered","v2_round_resume_rejected","v2_coordinator_started",
+        "v2_prepare_started","v2_prepare_rejected","v2_preparation_ready",
+        "v2_delivery_started","v2_delivery_rejected","v2_native_send_started","v2_native_send_returned",
+        "v2_watch_challenge_returned","v2_watch_packet_acknowledged","v2_watch_packet_rejected","v2_watch_display_confirmed",
+        "v2_cache_reopened","v2_watch_challenge_sent","v2_packet_transmission_started",
+        "v2_watch_packet_received","v2_watch_signature_validated","v2_watch_signature_rejected",
+        "v2_watch_payload_validated","v2_watch_payload_rejected","v2_watch_display_model_published",
         "feature_gate_rejected","round_preflight_rejected","native_bridge_missing","authorization_preflight_started",
         "cache_snapshot_verified","profile_or_challenge_call_started","profile_or_challenge_call_returned",
         "challenge_verified","phone_proof_created","authorization_call_started","authorization_call_returned",
@@ -20,7 +27,7 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "course_cache_read_started","course_cache_hit","course_cache_miss","course_cache_read_unavailable",
         "course_cache_fallback_authorization_started"
     ]
-    private static let routes:Set<String> = ["profile_renewal","watch_authorization","course_acquisition","none"]
+    private static let routes:Set<String> = ["profile_renewal","watch_authorization","course_acquisition","watch_v2_delivery","none"]
     private static let validationCategories:Set<String> = [
         "profile_payload_not_json","profile_key_set_invalid","profile_schema_invalid","profile_revision_invalid",
         "profile_enrollment_id_mismatch","profile_project_mismatch","profile_member_binding_mismatch",

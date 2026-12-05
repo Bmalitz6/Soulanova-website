@@ -114,6 +114,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private var directCacheWatchV3RoundRevisions: [String:Int64] = [:]
     private var directCacheWatchV3Seen = Set<String>()
     private var memberCourseV2Sequence: Int64 = 0
+    private var memberCourseV2DisplayAcknowledged = Set<Int64>()
     private var memberCourseV2Expiry: Task<Void, Never>?
     private var memberCourseV2Seen = Set<String>()
     // Ephemeral challenge prevents replay after process restart without storing
@@ -403,12 +404,51 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         memberCourseV2Expiry?.cancel();memberCourseV2Expiry=nil
         memberCourseV2Hole=nil;memberCourseV2MemberScope=nil;memberCourseV2Status=status
         memberCourseV2Challenge=UUID().uuidString.lowercased()
+        memberCourseV2DisplayAcknowledged.removeAll(keepingCapacity:true)
+    }
+    /// Sends a data-free acknowledgment only after SwiftUI has actually shown
+    /// the volatile, validated member hole screen. It contains a per-attempt
+    /// sequence solely for correlation and never persists course facts.
+    func confirmMemberCourseV2Displayed(sequence:Int64) {
+        guard memberCourseV2Hole?.sequence==sequence,
+              !memberCourseV2DisplayAcknowledged.contains(sequence) else{return}
+        let session=WCSession.default
+        // WCSession.isPaired is iOS-only. On watchOS require the companion app
+        // to be installed and the live session to be reachable; the preceding
+        // one-use challenge/sequence still binds this acknowledgment to the
+        // same paired iPhone transfer.
+        guard WCSession.isSupported(),session.activationState == .activated,
+              session.isCompanionAppInstalled,session.isReachable else{return}
+        memberCourseV2DisplayAcknowledged.insert(sequence)
+        session.sendMessage(["type":"soulgolf.member-course-watch-v2-display-ack","schemaVersion":1,"sequence":sequence],replyHandler:{reply in
+            if reply["accepted"] as? Bool != true { Task { @MainActor [weak self] in self?.memberCourseV2DisplayAcknowledged.remove(sequence) } }
+        },errorHandler:{_ in Task { @MainActor [weak self] in self?.memberCourseV2DisplayAcknowledged.remove(sequence) }})
+    }
+    private func memberCourseV2SourceSignatureValid(_ message:[String:Any])->Bool {
+        guard let receipt=message["sourceReceipt"] as? String,receipt.utf8.count<=8192,
+              let envelopeBytes=Data(base64Encoded:receipt),envelopeBytes.base64EncodedString()==receipt,
+              let envelope=try? JSONSerialization.jsonObject(with:envelopeBytes) as? [String:Any],
+              Set(envelope.keys)==Set(["algorithm","payloadBase64","signatureBase64","signerCertificateDERBase64"]),
+              envelope["algorithm"] as? String=="ECDSA-SHA256",
+              let payloadText=envelope["payloadBase64"] as? String,let payload=Data(base64Encoded:payloadText),payload.base64EncodedString()==payloadText,
+              let signatureText=envelope["signatureBase64"] as? String,let signature=Data(base64Encoded:signatureText),signature.base64EncodedString()==signatureText,
+              let peerText=message["peerCertificateDERBase64"] as? String,let peer=Data(base64Encoded:peerText),peer.base64EncodedString()==peerText,
+              let signerText=envelope["signerCertificateDERBase64"] as? String,let signer=Data(base64Encoded:signerText),signer==peer,
+              let certificate=SecCertificateCreateWithData(nil,signer as CFData),let key=SecCertificateCopyKey(certificate) else{return false}
+        return SecKeyVerifySignature(key,.ecdsaSignatureMessageX962SHA256,payload as CFData,signature as CFData,nil)
     }
     private func digest(_ data:Data)->String { SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined() }
     /// Receives only through the already-paired live WCSession. The source
     /// receipt is verified against its TLS leaf and enforces the provider's
     /// direct-volatile permission. Course facts are never written to disk.
     private func receiveMemberCourseWatchV2(_ message:[String:Any],session:WCSession)->[String:Any] {
+        var diagnosticStages=["v2_watch_packet_received"]
+        guard memberCourseV2SourceSignatureValid(message) else {
+            diagnosticStages.append("v2_watch_signature_rejected")
+            clearMemberCourseV2("The iPhone course signature could not be verified.")
+            return ["accepted":false,"reason":"member-course-v2-signature-invalid","diagnosticCode":"source_signature_invalid","diagnosticStages":diagnosticStages]
+        }
+        diagnosticStages.append("v2_watch_signature_validated")
         let keys:Set<String>=["type","schemaVersion","challenge","phoneCacheReopened","memberId","phoneInstallationScope","roundId","publicId","courseId","teeId","holeNumber","sequence","issuedAt","acquiredAt","courseExpiresAt","requestId","sourceDataSHA256","sourceReceipt","peerCertificateDERBase64","hole","holeProjectionSHA256"]
         let now=Int64(Date().timeIntervalSince1970*1000)
         guard session === WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,
@@ -463,27 +503,28 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let parValue=rawHole["par"],parValue is NSNull || ((parValue as? Int).map{(1...10).contains($0)} ?? false),
               let handicapValue=rawHole["handicap"],handicapValue is NSNull || ((handicapValue as? Int).map{(1...18).contains($0)} ?? false),
               let distanceValue=rawHole["publishedDistance"],distanceValue is NSNull || ((distanceValue as? Double).map{$0.isFinite && (0...2000).contains($0)} ?? false) else {
-            clearMemberCourseV2("The iPhone course could not be verified or has expired.");return ["accepted":false,"reason":"member-course-v2-validation-failed"]
+            diagnosticStages.append("v2_watch_payload_rejected")
+            clearMemberCourseV2("The iPhone course could not be verified or has expired.");return ["accepted":false,"reason":"member-course-v2-validation-failed","diagnosticCode":"watch_payload_binding_or_schema_invalid","diagnosticStages":diagnosticStages]
         }
         var chains:[SoulGolfDerivedHoleView.Chain]=[]
         for item in rawChains {
             guard Set(item.keys)==Set(["key","kind","points"]),let key=item["key"] as? String,key.utf8.count<=200,
                   let kind=item["kind"] as? String,SoulGolfDerivedHoleView.kinds.contains(kind),
-                  let points=item["points"] as? [[String:Double]],(2...4096).contains(points.count) else{return ["accepted":false,"reason":"invalid-hole-geometry"]}
+                  let points=item["points"] as? [[String:Double]],(2...4096).contains(points.count) else{return ["accepted":false,"reason":"invalid-hole-geometry","diagnosticCode":"watch_geometry_invalid","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
             let values=points.compactMap{p->SoulGolfDerivedHoleView.Point? in guard Set(p.keys)==Set(["latitude","longitude"]),let lat=p["latitude"],let lon=p["longitude"],lat.isFinite,lon.isFinite,abs(lat)<85,abs(lon)<=180 else{return nil};return .init(latitude:lat,longitude:lon)}
-            guard values.count==points.count else{return ["accepted":false,"reason":"invalid-hole-geometry"]}
+            guard values.count==points.count else{return ["accepted":false,"reason":"invalid-hole-geometry","diagnosticCode":"watch_geometry_invalid","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
             chains.append(.init(key:key,kind:kind,points:values))
         }
-        guard Set(chains.map(\.key)).count==chains.count else{return ["accepted":false,"reason":"invalid-hole-geometry"]}
+        guard Set(chains.map(\.key)).count==chains.count else{return ["accepted":false,"reason":"invalid-hole-geometry","diagnosticCode":"watch_geometry_invalid","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
         let references=refs.mapValues{SoulGolfDerivedHoleView.Point(latitude:$0["latitude"]!,longitude:$0["longitude"]!)}
         let par=(rawHole["par"] as? Int),handicap=(rawHole["handicap"] as? Int),distance=rawHole["publishedDistance"] as? Double
         let view=SoulGolfMemberCourseWatchHole(schemaVersion:"soulgolf.member-course-watch-hole.v2",publicId:publicId,roundId:round,sourceNormalizedSHA256:projectionHash,courseName:name,teeName:teeName,holeNumber:holeNumber,holeId:holeId,sequence:sequence,originalFetchedAt:acquired,cacheExpiresAt:expires,par:par,handicap:handicap,publishedDistance:distance,publishedUnit:unit,references:references,chains:chains)
-        guard let viewBytes=try? JSONEncoder().encode(view) else{return ["accepted":false,"reason":"invalid-hole-view"]}
+        guard let viewBytes=try? JSONEncoder().encode(view) else{return ["accepted":false,"reason":"invalid-hole-view","diagnosticCode":"watch_view_encoding_failed","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
         let nowHash=digest(viewBytes)
         if sequence==memberCourseV2Sequence {
-            guard memberCourseV2Seen.contains(nowHash) else{return ["accepted":false,"reason":"replayed-sequence"]}
+            guard memberCourseV2Seen.contains(nowHash) else{return ["accepted":false,"reason":"replayed-sequence","diagnosticCode":"watch_sequence_replayed","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
             memberCourseV2Challenge=UUID().uuidString.lowercased()
-            return ["accepted":true,"reason":"already-accepted","sequence":sequence]
+            return ["accepted":true,"reason":"already-accepted","sequence":sequence,"diagnosticCode":"watch_packet_already_accepted","diagnosticStages":diagnosticStages+["v2_watch_payload_validated","v2_watch_display_model_published"]]
         }
         if let existing=memberCourseV2MemberScope,existing != member {
             clearMemberCourseV2("Account changed; prior temporary course details cleared.")
@@ -496,7 +537,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             guard !Task.isCancelled,let self,self.memberCourseV2Hole?.sourceNormalizedSHA256==projectionHash else{return}
             self.clearMemberCourseV2("Course authorization expired; temporary course details cleared.")
         }
-        return ["accepted":true,"sequence":sequence,"holeNumber":holeNumber,"publicId":publicId,"courseId":course,"teeId":tee]
+        diagnosticStages.append(contentsOf:["v2_watch_payload_validated","v2_watch_display_model_published"])
+        return ["accepted":true,"sequence":sequence,"holeNumber":holeNumber,"publicId":publicId,"courseId":course,"teeId":tee,"diagnosticCode":"watch_display_model_published","diagnosticStages":diagnosticStages]
     }
 
     private func receiveDirectCacheWatchV3(_ message:[String:Any],session:WCSession)->[String:Any] {

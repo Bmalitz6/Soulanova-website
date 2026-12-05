@@ -373,55 +373,83 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     onStatus:setWatchRoundDeliveryStatus,
   }));
   const prepareMemberCourseV2Watch=useCallback(async(intent:WatchRoundDeliveryIntent):Promise<{accepted:false;reason?:string}|{expiresAt:number;value:Record<string,unknown>}>=>{
+    recordWatchV3Diagnostic(memberId,'v2_prepare_started','active_course_hole','watch_v2_delivery');
+    const reject=(reason:string)=>{recordWatchV3Diagnostic(memberId,'v2_prepare_rejected',reason,'watch_v2_delivery');return{accepted:false as const,reason};};
+    const activeRuntime=runtime;
+    if(!activeRuntime)return reject('authenticated_runtime_unavailable');
+    try{await activeRuntime.auth.verify();}catch{return reject('member_auth_verification_failed');}
+    if(!activeRuntime.auth.isCurrent())return reject('authenticated_runtime_not_current');
+    if(currentMemberId()!==memberId)return reject('member_session_mismatch');
     const identity=phoneRoundIdentityRef.current;
+    if(!identity)return reject('active_round_identity_unavailable');
+    if(identity.memberId!==memberId)return reject('active_round_member_mismatch');
+    if(identity.roundId!==intent.roundId)return reject('active_round_id_mismatch');
+    if(identity.publicId!==intent.publicId||String(identity.courseId)!==intent.courseId||String(identity.teeId)!==intent.teeId)return reject('active_course_selection_mismatch');
+    if(identity.hole!==intent.holeNumber)return reject('active_hole_mismatch');
     const map=memberCourseRef.current?.getSnapshot().map;
-    if(!runtimeRef.current?.auth.isCurrent()||currentMemberId()!==memberId||!identity||identity.memberId!==memberId||
-       identity.roundId!==intent.roundId||identity.publicId!==intent.publicId||String(identity.courseId)!==intent.courseId||
-       String(identity.teeId)!==intent.teeId||identity.hole!==intent.holeNumber||!map?.complete?.readHole)
-      return{accepted:false,reason:'round-selection-mismatch'};
+    if(!map?.complete?.readHole)return reject('verified_course_map_unavailable');
     const view=map.complete.readHole(intent.holeNumber);
     if(!view||view.publicId!==intent.publicId||String(view.courseId)!==intent.courseId||String(view.teeId)!==intent.teeId||
        view.holeNumber!==intent.holeNumber||!Number.isInteger(view.holeId)||view.holeId===null||view.displayUntil<=Date.now())
-      return{accepted:false,reason:'verified-cache-selection-unavailable'};
+      return reject('verified_cache_selection_unavailable');
     const references:Record<string,unknown>={};
     if(view.tee)references['tee-reference']=view.tee;
     if(view.approach)references['approach-reference']=view.approach;
     if(view.green)references['green-reference']=view.green;
     const teeName=view.teeChoices.find(value=>String(value.id)===intent.teeId)?.name??null;
-    if(!teeName)return{accepted:false,reason:'verified-cache-selection-unavailable'};
+    if(!teeName)return reject('verified_cache_tee_unavailable');
     const hole={courseName:view.courseName,teeName,holeId:view.holeId,holeNumber:view.holeNumber,par:view.par,handicap:view.allocation,
       publishedDistance:view.cardDistance,publishedUnit:'provider-unconfirmed',references,
       chains:view.chains.filter(chain=>['HoleBoundry','GreenTrace','FairwayTrace','BunkerTrace','WaterTrace','TeeboxTrace','CartpathTrace','WaterPath'].includes(chain.kind))
         .map(chain=>({key:chain.key,kind:chain.kind,points:chain.points.map(point=>({latitude:point.latitude,longitude:point.longitude}))}))};
+    recordWatchV3Diagnostic(memberId,'v2_preparation_ready','authorized_hole_projection_ready','watch_v2_delivery');
     return{expiresAt:view.displayUntil,value:hole};
-  },[memberId,currentMemberId]);
+  },[memberId,currentMemberId,runtime]);
   const deliverMemberCourseV2Watch=useCallback(async(intent:WatchRoundDeliveryIntent,prepared:{value:unknown}):Promise<{accepted:boolean;reason?:string}>=>{
+    recordWatchV3Diagnostic(memberId,'v2_delivery_started','paired_watch_direct','watch_v2_delivery');
+    const reject=(reason:string)=>{recordWatchV3Diagnostic(memberId,'v2_delivery_rejected',reason,'watch_v2_delivery');return{accepted:false,reason};};
+    const activeRuntime=runtime;
+    if(!activeRuntime)return reject('authenticated_runtime_unavailable');
+    try{await activeRuntime.auth.verify();}catch{return reject('member_auth_verification_failed');}
+    if(!activeRuntime.auth.isCurrent())return reject('authenticated_runtime_not_current');
+    if(currentMemberId()!==memberId)return reject('member_session_mismatch');
     const active=phoneRoundIdentityRef.current;
-    if(!runtimeRef.current?.auth.isCurrent()||currentMemberId()!==memberId||!active||active.roundId!==intent.roundId||active.hole!==intent.holeNumber)
-      return{accepted:false,reason:'account-changed'};
+    if(!active||active.memberId!==memberId||active.roundId!==intent.roundId||active.hole!==intent.holeNumber)return reject('active_round_identity_mismatch');
     const native=NativeModules.SoulGolfTransientModule as {memberCourseV2SendWatch?:(value:{developmentProjectRef:string;memberId:string;publicId:string;roundId:string;courseId:string;teeId:string;holeNumber:number;sequence:number;hole:Record<string,unknown>})=>Promise<{accepted:boolean;reason?:string}>}|undefined;
-    if(typeof native?.memberCourseV2SendWatch!=='function')return{accepted:false,reason:'native-bridge-missing'};
+    if(typeof native?.memberCourseV2SendWatch!=='function')return reject('native_bridge_missing');
     try{
-      await runtimeRef.current.auth.verify();
       const sequence=Math.max(Date.now(),memberCourseWatchSequenceRef.current+1);memberCourseWatchSequenceRef.current=sequence;
+      recordWatchV3Diagnostic(memberId,'v2_native_send_started','native_sender_invoked','watch_v2_delivery');
       const result=await native.memberCourseV2SendWatch({developmentProjectRef:'rhkaerduobytsmezllpe',memberId,publicId:intent.publicId,
         roundId:intent.roundId,courseId:intent.courseId,teeId:intent.teeId,holeNumber:intent.holeNumber,sequence,hole:prepared.value as Record<string,unknown>});
-      return result?.accepted===true?{accepted:true}:{accepted:false,reason:result?.reason??'watch-rejected'};
-    }catch{return{accepted:false,reason:'watch-unreachable'};}
-  },[memberId,currentMemberId]);
+      recordWatchV3Diagnostic(memberId,'v2_native_send_returned',result?.accepted===true?'receiver_acknowledged':'receiver_rejected','watch_v2_delivery');
+      if(result?.accepted===true)return{accepted:true};
+      const reason=result?.reason??'watch-rejected';
+      recordWatchV3Diagnostic(memberId,'v2_delivery_rejected',reason.replace(/[^a-zA-Z0-9_-]/g,'_').slice(0,64),'watch_v2_delivery');
+      return{accepted:false,reason};
+    }catch{return reject('native_watch_transport_failed');}
+  },[memberId,currentMemberId,runtime]);
   const resumeWatchRoundDelivery=useCallback(()=>{
     void (async()=>{
-    if(diagnosticOnly)return;
-    const activeRuntime=runtimeRef.current;
-    if(!activeRuntime?.auth.isCurrent()||currentMemberId()!==memberId){setWatchRoundDeliveryStatus('Sign in to the account that owns this round to connect your Watch.');return;}
-    const active=phoneRoundIdentityRef.current;
-    if(currentMemberId()!==memberId||!active||active.memberId!==memberId){recordWatchV3Diagnostic(memberId,'round_intent_blocked','resume_identity_unavailable');return;}
-    const selected=createWatchRoundDeliveryIntent(active,memberId);
-    if(!selected.eligible){recordWatchV3Diagnostic(memberId,'round_intent_blocked',selected.reason);return;}
-    const resumed=watchRoundRetry.resume(selected.intent);
-    recordWatchV3Diagnostic(memberId,'coordinator_resume_requested',resumed?'member_cache_watch_transfer_started':'member_cache_watch_transfer_joined_inflight');
+      recordWatchV3Diagnostic(memberId,'v2_round_resume_callback_entered','start_round_callback','watch_v2_delivery');
+      if(diagnosticOnly){recordWatchV3Diagnostic(memberId,'v2_round_resume_rejected','diagnostic_only_entry','watch_v2_delivery');return;}
+      const activeRuntime=runtime;
+      if(!activeRuntime){setWatchRoundDeliveryStatus('Sign in to the account that owns this round to connect your Watch.');recordWatchV3Diagnostic(memberId,'v2_round_resume_rejected','authenticated_runtime_unavailable','watch_v2_delivery');return;}
+      try{await activeRuntime.auth.verify();}catch{setWatchRoundDeliveryStatus('Your account session could not be verified. Your round remains on iPhone.');recordWatchV3Diagnostic(memberId,'v2_round_resume_rejected','member_auth_verification_failed','watch_v2_delivery');return;}
+      if(!activeRuntime.auth.isCurrent()){setWatchRoundDeliveryStatus('Sign in to the account that owns this round to connect your Watch.');recordWatchV3Diagnostic(memberId,'v2_round_resume_rejected','authenticated_runtime_not_current','watch_v2_delivery');return;}
+      if(currentMemberId()!==memberId){setWatchRoundDeliveryStatus('Sign in to the account that owns this round to connect your Watch.');recordWatchV3Diagnostic(memberId,'v2_round_resume_rejected','member_session_mismatch','watch_v2_delivery');return;}
+      const active=phoneRoundIdentityRef.current;
+      if(!active){recordWatchV3Diagnostic(memberId,'round_intent_blocked','active_round_identity_unavailable','watch_v2_delivery');return;}
+      if(active.memberId!==memberId){recordWatchV3Diagnostic(memberId,'round_intent_blocked','active_round_member_mismatch','watch_v2_delivery');return;}
+      const selected=createWatchRoundDeliveryIntent(active,memberId);
+      if(!selected.eligible){recordWatchV3Diagnostic(memberId,'round_intent_blocked',selected.reason,'watch_v2_delivery');return;}
+      try{
+        const resumed=watchRoundRetry.resume(selected.intent);
+        recordWatchV3Diagnostic(memberId,'coordinator_resume_requested',resumed?'member_cache_watch_transfer_started':'member_cache_watch_transfer_joined_inflight');
+        recordWatchV3Diagnostic(memberId,'v2_coordinator_started',resumed?'bounded_cycle_started':'inflight_cycle_joined','watch_v2_delivery');
+      }catch{setWatchRoundDeliveryStatus('Course access could not be prepared for Apple Watch. Your round remains on iPhone.');recordWatchV3Diagnostic(memberId,'v2_round_resume_rejected','coordinator_start_failed','watch_v2_delivery');}
     })();
-  },[memberId,currentMemberId,watchRoundRetry,diagnosticOnly]);
+  },[memberId,currentMemberId,watchRoundRetry,diagnosticOnly,runtime]);
   const onPhoneRoundResumeRequested=useCallback((round:FieldRound)=>{if(round.memberId!==memberId||currentMemberId()!==memberId)return;},[memberId,currentMemberId]);
   useEffect(()=>{if(diagnosticOnly)return;watchRoundRetry.setHandlers({prepare:prepareMemberCourseV2Watch,deliver:deliverMemberCourseV2Watch});},[watchRoundRetry,prepareMemberCourseV2Watch,deliverMemberCourseV2Watch,diagnosticOnly]);
   const restoreWatchRoundIntent=useCallback(async(reason:'host-ready'|'phone-foreground'|'watch-reachable')=>{
@@ -429,18 +457,21 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     if(AppState.currentState!=='active'){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','phone_not_foregrounded');return;}
     if(currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','member_session_mismatch');return;}
     const current=phoneRoundIdentityRef.current;
-    if(current&&current.memberId!==memberId)return;
-    const activeRuntime=runtimeRef.current;
-    if(!activeRuntime?.auth.isCurrent()){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','authenticated_runtime_not_ready');return;}
-    if(restoringWatchRoundRef.current)return;
+    if(current&&current.memberId!==memberId){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','active_round_member_mismatch');return;}
+    const activeRuntime=runtime;
+    if(!activeRuntime){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','authenticated_runtime_unavailable');return;}
+    if(restoringWatchRoundRef.current){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','round_restore_inflight');return;}
     restoringWatchRoundRef.current=true;
     recordWatchV3Diagnostic(memberId,'round_state_restore_started',reason);
     try{
       await activeRuntime.auth.verify();
+      if(!activeRuntime.auth.isCurrent()||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','authenticated_member_context_invalid');return;}
       const storage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
-      const rounds=await readMemberPhoneRounds(storage,{memberId,currentMember:currentMemberId,sessionCurrent:()=>runtimeRef.current?.auth.isCurrent()===true});
+      const rounds=await readMemberPhoneRounds(storage,{memberId,currentMember:currentMemberId,sessionCurrent:()=>runtime?.auth.isCurrent()===true});
       const round=(current?rounds.find(value=>value.id===current.roundId):null)??rounds.filter(value=>!value.completedAt&&!value.deletion).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0]??null;
-      if(AppState.currentState!=='active'||currentMemberId()!==memberId||!runtimeRef.current?.auth.isCurrent())return;
+      if(AppState.currentState!=='active'||currentMemberId()!==memberId||!runtime?.auth.isCurrent()){
+        recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','member_context_changed_after_read');return;
+      }
       if(!round){
         watchRoundRetry.setIntent(null);
         recordWatchV3Diagnostic(memberId,'round_state_restore_rejected',current?'saved_round_unavailable':'no_active_round');
@@ -453,20 +484,19 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:true,serverRevision:round.serverRevision};
       publishPhoneRoundIdentity(identity);
       const intentChanged=watchRoundRetry.setIntent({memberId,roundId:round.id,publicId:round.publicId!,roundRevision:Number(round.serverRevision??0),courseId:String(round.courseId),teeId:String(round.teeId),holeNumber:hole});
-      // Resume an unchanged delivery only after encrypted round recovery has
-      // published the authoritative identity. A foreground callback before
-      // this point can spend the bounded retry against a stale ref.
+      if(intentChanged)recordWatchV3Diagnostic(memberId,'v2_coordinator_started','restored_round_intent_started','watch_v2_delivery');
       if(reason==='phone-foreground'&&!intentChanged){
         recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');
         watchRoundRetry.foregrounded();
+        recordWatchV3Diagnostic(memberId,'v2_coordinator_started','foreground_retry_requested','watch_v2_delivery');
       }
     }catch{
       watchRoundRetry.setIntent(null);
       if(current)publishPhoneRoundIdentity({...current,serverReady:false});
-      recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','encrypted_round_read_failed');
+      recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','authenticated_round_restore_failed');
     }
     finally{restoringWatchRoundRef.current=false;}
-  },[memberId,currentMemberId,publishPhoneRoundIdentity,watchRoundRetry,diagnosticOnly]);
+  },[memberId,currentMemberId,publishPhoneRoundIdentity,watchRoundRetry,diagnosticOnly,runtime]);
   useEffect(()=>{
     if(diagnosticOnly)return;
     const subscription=subscribeWatchWorkout(event=>{
@@ -492,7 +522,8 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     }
     if(currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_intent_blocked','current_member_mismatch');watchRoundRetry.setIntent(null);queueMicrotask(()=>setWatchRoundDeliveryStatus('Sign in to the account that owns this round to connect Apple Watch.'));return;}
     recordWatchV3Diagnostic(memberId,'round_intent_armed','eligible_member_course_round_selected');
-    watchRoundRetry.setIntent(result.intent);
+    const started=watchRoundRetry.setIntent(result.intent);
+    if(started)recordWatchV3Diagnostic(memberId,'v2_coordinator_started','eligible_round_intent_started','watch_v2_delivery');
   },[phoneRoundIdentity,memberId,currentMemberId,watchRoundRetry,diagnosticOnly]);
   useEffect(()=>{
     if(!diagnosticOnly||!runtime)return;
