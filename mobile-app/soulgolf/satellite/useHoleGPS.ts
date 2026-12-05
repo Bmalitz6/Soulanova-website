@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {AppState} from 'react-native';
 import {fixIssue} from '../canonical/src/domain/golf';
 import type {CourseMapSession} from '../memberCourses/flow';
@@ -20,5 +20,6 @@ export function useHoleGPS(map:CourseMapSession|null,deadline:number|undefined,i
   void update();const timer=setInterval(()=>{void update();},5000);return()=>{active=false;clearInterval(timer);request?.abort();};
  },[live,mode.attempt,enabled,map,deadline,readFix,scope,independentReadFix]);
  useEffect(()=>{if(!position)return;const timer=setTimeout(()=>{setPosition(null);setMessage('Waiting for a fresh GPS fix.');},Math.max(0,Math.min(position.fix.timestamp+15000,deadline??Infinity)-Date.now()));return()=>clearTimeout(timer);},[position,deadline]);
- return{live,fix:visibility==='active'&&(deadline!==undefined||!!independentReadFix)&&position?.scope===scope?position.fix:null,message,foreground:visibility==='active',setLive:(value:boolean)=>{setMessage('');setMode(old=>({scope,live:value,attempt:old.attempt+1}));}};
+ const setLive=useCallback((value:boolean)=>{setMessage('');setMode(old=>({scope,live:value,attempt:old.attempt+1}));},[scope]);
+ return{live,fix:visibility==='active'&&(deadline!==undefined||!!independentReadFix)&&position?.scope===scope?position.fix:null,message,foreground:visibility==='active',setLive};
 }
