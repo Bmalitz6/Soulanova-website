@@ -31,7 +31,7 @@ import {parseScoreDraft,sanitizeScoreDraft} from '../scoreInput';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const emptyRead=()=>null,emptySubscribe=()=>()=>{};
 const phoneRoundsStorage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
-export function SatelliteCourseScreen({course,map,onBack,loading=false,message='',backLabel='Back to Courses',initialMode='hole',initialHoleNumber=1,startRoundRequest=0,onStartRoundRequestHandled,layout=null,targetMemberScope,currentMember,targetReadFix,targetClubs=[],memberSessionCurrent,onPhoneRoundSaved,syncPhoneRound,startPhoneRound}:{targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startRoundRequest?:number;onStartRoundRequestHandled?:()=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;initialHoleNumber?:number;backLabel?:string;initialMode?:'hole'|'overview';course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
+export function SatelliteCourseScreen({course,map,onBack,loading=false,message='',backLabel='Back to Courses',initialMode='hole',initialHoleNumber=1,startRoundRequest=0,onStartRoundRequestHandled,onPhoneRoundSaved,onStartRoundWatchDelivery,layout=null,targetMemberScope,currentMember,targetReadFix,targetClubs=[],memberSessionCurrent,syncPhoneRound,startPhoneRound}:{targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:()=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startRoundRequest?:number;onStartRoundRequestHandled?:()=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;initialHoleNumber?:number;backLabel?:string;initialMode?:'hole'|'overview';course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
  const {width,height}=useWindowDimensions();
  const complete=useSyncExternalStore(map?.complete?.subscribe??emptySubscribe,map?.complete?.read??emptyRead,emptyRead);
  const dto=useSyncExternalStore(map?.session.subscribe??emptySubscribe,map?.session.read??emptyRead,emptyRead);
@@ -112,13 +112,17 @@ export function SatelliteCourseScreen({course,map,onBack,loading=false,message='
    const restoredDraft={scope:scoreScope,strokes:holeScore?.strokes===null||!holeScore?'':String(holeScore.strokes),putts:holeScore?.putts===null||!holeScore?'':String(holeScore.putts),penalties:String(holeScore?.penalties??0),bunkerShots:String(holeScore?.bunkerShots??0),fairway:holeScore?.fairway??'na',teeClubId:holeScore?.teeClubId??''};
    setScoreDraft(restoredDraft);scoreDraftCache.current.set(scoreScope,restoredDraft);
    onPhoneRoundSaved?.(activeRound,number);
+   // An explicit Start/Resume must restart an identical idle V2 transfer too.
+   // The intent effect deduplicates state publication; it must not suppress a
+   // fresh bounded send cycle after a prior attempt ended without delivery.
+   onStartRoundWatchDelivery?.();
    // Round start also initializes live GPS; the existing permission and fix-quality checks remain authoritative.
    setGpsLive(true);
    if(registration.ready)setScoreMessage(result.resumed?'Resumed this synced course and tee round. It is ready to connect to Apple Watch.':'Round started and synced to your account. It is ready to connect to Apple Watch.');
    else setScoreMessage(registration.attempted?'Round remains saved on this iPhone; account sync needs attention before Watch delivery. Your local scoring is available.':'Round remains saved on this iPhone; account sync is needed before Watch delivery. Your local scoring is available.');
   }catch(error){setScoreMessage(error instanceof Error?error.message:'The course round could not be verified. Score entry remains closed.');}
   finally{setScoreBusy(false);}
- },[targetMemberScope,currentMember,memberSessionCurrent,courseRoundSelection,number,startPhoneRound,scoreScope,onPhoneRoundSaved,setGpsLive]);
+ },[targetMemberScope,currentMember,memberSessionCurrent,courseRoundSelection,number,startPhoneRound,scoreScope,onPhoneRoundSaved,onStartRoundWatchDelivery,setGpsLive]);
  const handledStartRoundRequest=useRef(0);
  useEffect(()=>{
   if(!startRoundRequest||handledStartRoundRequest.current===startRoundRequest||!courseRoundSelection||mode!=='hole')return;

@@ -36,6 +36,21 @@ test('course-list start action uses the same tee and round-registration path as 
  assert.match(raw,/setGpsLive\(true\)/,'successful round initialization starts the existing live GPS reader');
 });
 
+test('Start Round explicitly resumes V2 Watch delivery after publishing the active round identity',()=>{
+ const screen=fs.readFileSync('soulgolf/satellite/SatelliteCourseScreen.tsx','utf8');
+ const experience=fs.readFileSync('soulgolf/satellite/CourseExperience.tsx','utf8');
+ const courses=fs.readFileSync('soulgolf/memberCourses/MemberCoursesScreen.tsx','utf8');
+ const host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
+ const start=screen.slice(screen.indexOf('const startCourseRound='),screen.indexOf('const handledStartRoundRequest='));
+ assert.ok(start.indexOf('registerPhoneCourseRoundForWatch(')<start.indexOf('onPhoneRoundSaved?.(activeRound,number)'), 'round is registered before its identity is published');
+ assert.ok(start.indexOf('onPhoneRoundSaved?.(activeRound,number)')<start.indexOf('onStartRoundWatchDelivery?.()'), 'the coordinator receives the newly published identity');
+ assert.match(screen,/onStartRoundWatchDelivery\?:\(\)=>void/);
+ assert.match(experience,/onStartRoundWatchDelivery=\{onStartRoundWatchDelivery\}/);
+ assert.match(courses,/onStartRoundWatchDelivery=\{onStartRoundWatchDelivery\}/);
+ assert.equal((host.match(/onStartRoundWatchDelivery=\{resumeWatchRoundDelivery\}/g)??[]).length,2,'all normal course entry points use the shared V2 resume action');
+ assert.match(host,/const resumed=watchRoundRetry\.resume\(selected\.intent\)/,'an unchanged intent restarts bounded preparation instead of being deduplicated');
+});
+
 
 test('hole preview keeps Start Round visible when individual GPS imagery is unavailable',()=>{
  const source=programVisualSource(390,844),{SatelliteCourseScreen}=source.load('soulgolf/satellite/SatelliteCourseScreen.tsx');
