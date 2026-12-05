@@ -62,6 +62,7 @@ import {canOpenGolfDevelopmentMember,canOpenGolfOwnerPreview} from './ownerPrevi
 import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
 import {recordWatchV3Diagnostic} from './watchV3RequestDiagnostics';
+import {buildMemberCourseV2HoleProjection} from './memberCourseV2HoleProjection';
 import {profileRenewalFailureDetails} from './profileRenewalFailure';
 import {enrollDevelopmentPairedWatch} from './watchPairingEnrollmentV1';
 import {nativeSnapshotFailureDiagnostic} from './nativeSnapshotFailureDiagnostic';
@@ -392,16 +393,9 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     if(!view||view.publicId!==intent.publicId||String(view.courseId)!==intent.courseId||String(view.teeId)!==intent.teeId||
        view.holeNumber!==intent.holeNumber||!Number.isInteger(view.holeId)||view.holeId===null||view.displayUntil<=Date.now())
       return reject('verified_cache_selection_unavailable');
-    const references:Record<string,unknown>={};
-    if(view.tee)references['tee-reference']=view.tee;
-    if(view.approach)references['approach-reference']=view.approach;
-    if(view.green)references['green-reference']=view.green;
     const teeName=view.teeChoices.find(value=>String(value.id)===intent.teeId)?.name??null;
     if(!teeName)return reject('verified_cache_tee_unavailable');
-    const hole={courseName:view.courseName,teeName,holeId:view.holeId,holeNumber:view.holeNumber,par:view.par,handicap:view.allocation,
-      publishedDistance:view.cardDistance,publishedUnit:'provider-unconfirmed',references,
-      chains:view.chains.filter(chain=>['HoleBoundry','GreenTrace','FairwayTrace','BunkerTrace','WaterTrace','TeeboxTrace','CartpathTrace','WaterPath'].includes(chain.kind))
-        .map(chain=>({key:chain.key,kind:chain.kind,points:chain.points.map(point=>({latitude:point.latitude,longitude:point.longitude}))}))};
+    const hole=buildMemberCourseV2HoleProjection(view,teeName);
     recordWatchV3Diagnostic(memberId,'v2_preparation_ready','authorized_hole_projection_ready','watch_v2_delivery');
     return{expiresAt:view.displayUntil,value:hole};
   },[memberId,currentMemberId,runtime]);

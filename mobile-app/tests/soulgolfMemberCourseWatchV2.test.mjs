@@ -1,8 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import ts from 'typescript';
 const read=path=>fs.readFileSync(new URL(path,import.meta.url),'utf8');
 const between=(source,start,end)=>{const a=source.indexOf(start),b=source.indexOf(end,a+start.length);assert.ok(a>=0&&b>a);return source.slice(a,b);};
+
+function loadProjection(){
+ const file=new URL('../soulgolf/memberCourseV2HoleProjection.ts',import.meta.url);
+ const source=fs.readFileSync(file,'utf8');
+ const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const module={exports:{}};new Function('module','exports',js)(module,module.exports);return module.exports;
+}
+
+test('V2 hole projection emits native reference keys and preserves the verified selected-hole facts',()=>{
+ const {buildMemberCourseV2HoleProjection}=loadProjection();
+ const tee={latitude:41.501,longitude:-74.225},approach={latitude:41.502,longitude:-74.226},green={latitude:41.503,longitude:-74.227};
+ const view={courseName:'Stony Ford Golf Course',holeId:817,holeNumber:1,par:4,allocation:7,cardDistance:412,
+  tee,approach,green,chains:[{key:'line-1',kind:'FairwayTrace',points:[tee,green]},{key:'excluded',kind:'Unknown',points:[]}]};
+ const projection=buildMemberCourseV2HoleProjection(view,'White');
+ assert.deepEqual(Object.keys(projection).sort(),['chains','courseName','handicap','holeId','holeNumber','par','publishedDistance','publishedUnit','references','teeName'].sort());
+ assert.deepEqual(projection.references,{tee,approach,green});
+ assert.deepEqual(Object.keys(projection.references).sort(),['approach','green','tee']);
+ assert.equal(projection.teeName,'White');assert.equal(projection.holeNumber,1);assert.equal(projection.handicap,7);
+ assert.equal(projection.publishedDistance,412);assert.equal(projection.chains.length,1);
+ const sender=between(read('../ios/mobileapp/SoulGolfTransientModule.swift'),'@objc func memberCourseV2SendWatch','@objc func completeCourseRecordEvent');
+ assert.ok(sender.includes('Set(refs.keys).isSubset(of:["tee","approach","green"])'));
+});
 
 test('V2 iPhone sender reopens the encrypted cache and sends only through live paired WatchConnectivity',()=>{
  const native=read('../ios/mobileapp/SoulGolfTransientModule.swift');
