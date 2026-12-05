@@ -62,7 +62,7 @@ import {canOpenGolfDevelopmentMember,canOpenGolfOwnerPreview} from './ownerPrevi
 import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
 import {recordWatchV3Diagnostic} from './watchV3RequestDiagnostics';
-import {buildMemberCourseV2HoleProjection} from './memberCourseV2HoleProjection';
+import {buildMemberCourseV2HoleProjection,waitForMemberCourseV2Hole} from './memberCourseV2HoleProjection';
 import {profileRenewalFailureDetails} from './profileRenewalFailure';
 import {enrollDevelopmentPairedWatch} from './watchPairingEnrollmentV1';
 import {nativeSnapshotFailureDiagnostic} from './nativeSnapshotFailureDiagnostic';
@@ -387,17 +387,19 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     if(identity.roundId!==intent.roundId)return reject('active_round_id_mismatch');
     if(identity.publicId!==intent.publicId||String(identity.courseId)!==intent.courseId||String(identity.teeId)!==intent.teeId)return reject('active_course_selection_mismatch');
     if(identity.hole!==intent.holeNumber)return reject('active_hole_mismatch');
-    const map=memberCourseRef.current?.getSnapshot().map;
-    if(!map?.complete?.readHole)return reject('verified_course_map_unavailable');
-    const view=map.complete.readHole(intent.holeNumber);
-    if(!view||view.publicId!==intent.publicId||String(view.courseId)!==intent.courseId||String(view.teeId)!==intent.teeId||
-       view.holeNumber!==intent.holeNumber||!Number.isInteger(view.holeId)||view.holeId===null||view.displayUntil<=Date.now())
-      return reject('verified_cache_selection_unavailable');
-    const teeName=view.teeChoices.find(value=>String(value.id)===intent.teeId)?.name??null;
-    if(!teeName)return reject('verified_cache_tee_unavailable');
+    const selection={publicId:intent.publicId,courseId:intent.courseId,teeId:intent.teeId,holeNumber:intent.holeNumber};
+    const selected=await waitForMemberCourseV2Hole(
+      ()=>memberCourseRef.current?.getSnapshot().map?.complete?.readHole?.(intent.holeNumber)??null,
+      selection,
+      ()=>AppState.currentState==='active'&&currentMemberId()===memberId&&runtimeRef.current?.auth.isCurrent()===true&&
+        phoneRoundIdentityRef.current?.memberId===memberId&&phoneRoundIdentityRef.current.roundId===intent.roundId&&
+        phoneRoundIdentityRef.current.hole===intent.holeNumber,
+    );
+    if('reason'in selected)return reject(selected.reason);
+    const {view,teeName}=selected;
     const hole=buildMemberCourseV2HoleProjection(view,teeName);
     recordWatchV3Diagnostic(memberId,'v2_preparation_ready','authorized_hole_projection_ready','watch_v2_delivery');
-    return{expiresAt:view.displayUntil,value:hole};
+    return{expiresAt:selected.expiresAt,value:hole};
   },[memberId,currentMemberId,runtime]);
   const deliverMemberCourseV2Watch=useCallback(async(intent:WatchRoundDeliveryIntent,prepared:{value:unknown}):Promise<{accepted:boolean;reason?:string}>=>{
     recordWatchV3Diagnostic(memberId,'v2_delivery_started','paired_watch_direct','watch_v2_delivery');

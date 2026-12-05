@@ -6,9 +6,14 @@ type ProjectableChain = Readonly<{
 }>;
 
 export type MemberCourseV2HoleSource = Readonly<{
+  publicId?: string;
+  courseId?: string | number | null;
+  teeId?: string | number | null;
   courseName: string;
   holeId: number | null;
   holeNumber: number;
+  displayUntil?: number;
+  teeChoices?: readonly Readonly<{id: string | number; name: string}>[];
   par: number | null;
   allocation: number | null;
   cardDistance: number | null;
@@ -17,6 +22,56 @@ export type MemberCourseV2HoleSource = Readonly<{
   green: ProjectablePoint | null;
   chains: readonly ProjectableChain[];
 }>;
+
+export type MemberCourseV2Selection = Readonly<{
+  publicId: string;
+  courseId: string;
+  teeId: string;
+  holeNumber: number;
+}>;
+
+/** Keep preparation fail-closed while allowing the restored course map to publish. */
+export function memberCourseV2HoleFailure(
+  view: MemberCourseV2HoleSource | null,
+  selection: MemberCourseV2Selection,
+  now: number,
+): string | null {
+  if (!view) return 'hole_view_not_ready';
+  if (view.publicId !== selection.publicId) return 'hole_public_id_mismatch';
+  if (String(view.courseId) !== selection.courseId) return 'hole_course_id_mismatch';
+  if (String(view.teeId) !== selection.teeId) return 'hole_tee_id_mismatch';
+  if (view.holeNumber !== selection.holeNumber) return 'hole_number_mismatch';
+  if (!Number.isSafeInteger(view.holeId) || view.holeId === null) return 'hole_id_invalid';
+  if (!Number.isFinite(view.displayUntil) || view.displayUntil! <= now) return 'course_data_expired';
+  if (!view.teeChoices?.some(choice => String(choice.id) === selection.teeId && !!choice.name)) {
+    return 'selected_tee_card_missing';
+  }
+  return null;
+}
+
+/** Poll only local map state; never performs authorization, acquisition, or transport. */
+export async function waitForMemberCourseV2Hole(
+  read: () => MemberCourseV2HoleSource | null,
+  selection: MemberCourseV2Selection,
+  isCurrent: () => boolean,
+  now: () => number = Date.now,
+  pause: (ms: number) => Promise<void> = ms => new Promise(resolve => setTimeout(resolve, ms)),
+): Promise<{view: MemberCourseV2HoleSource; teeName: string; expiresAt: number} | {reason: string}> {
+  let reason = 'hole_view_not_ready';
+  for (let attempt = 0; attempt < 9; attempt += 1) {
+    if (!isCurrent()) return {reason: 'round_or_member_changed'};
+    let view: MemberCourseV2HoleSource | null = null;
+    try { view = read(); } catch { /* A changing map is treated as not ready. */ }
+    reason = memberCourseV2HoleFailure(view, selection, now()) ?? '';
+    if (view && !reason) {
+      const teeName = view.teeChoices?.find(choice => String(choice.id) === selection.teeId)?.name;
+      if (teeName) return {view, teeName, expiresAt: view.displayUntil!};
+      reason = 'selected_tee_card_missing';
+    }
+    if (attempt < 8) await pause(125);
+  }
+  return {reason: reason || 'hole_view_not_ready'};
+}
 
 const watchChainKinds = new Set([
   'HoleBoundry', 'GreenTrace', 'FairwayTrace', 'BunkerTrace',

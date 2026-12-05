@@ -27,6 +27,28 @@ test('V2 hole projection emits native reference keys and preserves the verified 
  assert.ok(sender.includes('Set(refs.keys).isSubset(of:["tee","approach","green"])'));
 });
 
+test('same-round restoration waits briefly for its matching cache-map projection and then prepares the exact hole',async()=>{
+ const {waitForMemberCourseV2Hole,memberCourseV2HoleFailure}=loadProjection();
+ const selection={publicId:'2XS4FGGP',courseId:'3182',teeId:'497961',holeNumber:1};
+ const valid={publicId:'2XS4FGGP',courseId:3182,teeId:497961,courseName:'Stony Ford Golf Course',
+  holeId:817,holeNumber:1,displayUntil:5000,teeChoices:[{id:497961,name:'White'}],par:4,allocation:7,cardDistance:412,
+  tee:{latitude:41.501,longitude:-74.225},approach:null,green:{latitude:41.503,longitude:-74.227},chains:[]};
+ let reads=0;
+ const result=await waitForMemberCourseV2Hole(()=>++reads<3?null:valid,selection,()=>true,()=>1000,async()=>{});
+ assert.equal(reads,3);assert.equal(result.view,valid);assert.equal(result.teeName,'White');
+ assert.equal(memberCourseV2HoleFailure(valid,selection,1000),null);
+ for(const [field,value,expected] of [
+  ['publicId','OTHER','hole_public_id_mismatch'],['courseId',1,'hole_course_id_mismatch'],
+  ['teeId',999,'hole_tee_id_mismatch'],['holeNumber',2,'hole_number_mismatch'],
+  ['holeId',null,'hole_id_invalid'],['displayUntil',999,'course_data_expired'],
+  ['teeChoices',[],'selected_tee_card_missing'],
+ ]) assert.equal(memberCourseV2HoleFailure({...valid,[field]:value},selection,1000),expected,field);
+ const expired=await waitForMemberCourseV2Hole(()=>valid,selection,()=>true,()=>6000,async()=>{});
+ assert.deepEqual(expired,{reason:'course_data_expired'});
+ const interrupted=await waitForMemberCourseV2Hole(()=>null,selection,()=>false,()=>1000,async()=>{});
+ assert.deepEqual(interrupted,{reason:'round_or_member_changed'});
+});
+
 test('V2 iPhone sender reopens the encrypted cache and sends only through live paired WatchConnectivity',()=>{
  const native=read('../ios/mobileapp/SoulGolfTransientModule.swift');
  const sender=between(native,'@objc func memberCourseV2SendWatch','@objc func completeCourseRecordEvent');
@@ -58,6 +80,8 @@ test('normal Resume uses authenticated local V2 cache transfer without profile r
  assert.match(host,/prepareMemberCourseV2Watch/);
  assert.match(host,/memberCourseV2SendWatch/);
  assert.match(host,/watchRoundRetry\.setHandlers\(\{prepare:prepareMemberCourseV2Watch,deliver:deliverMemberCourseV2Watch\}\)/);
+ assert.match(host,/await waitForMemberCourseV2Hole/,'restored-round preparation waits for the selected local cache projection to publish');
+ assert.match(host,/phoneRoundIdentityRef\.current\.roundId===intent\.roundId/,'the local wait remains bound to the same member round');
 });
 
 test('stale auth-current snapshot cannot silently stop coordinator startup after Start Round',()=>{
