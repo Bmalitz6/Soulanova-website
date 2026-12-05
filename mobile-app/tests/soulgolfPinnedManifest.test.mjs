@@ -18,6 +18,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/App.tsx',
     'mobile-app/soulgolf/SoulGolfHostScreen.tsx',
     'mobile-app/soulgolf/SoulGolfClubhouse.tsx',
+    'mobile-app/soulgolf/restored/Dashboard.tsx',
     // Session 3 wires the owner-field acquisition bridge into the existing native gateway.
     'mobile-app/soulgolf/completeCourse/nativeGateway.ts',
     'mobile-app/soulgolf/courseCache/gateway.ts',
@@ -39,6 +40,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/tests/soulgolfNavigatorUI.test.mjs',
     'mobile-app/tests/soulgolfPremiumNavigation.test.mjs',
     'mobile-app/tests/soulgolfResumeEntryPoints.test.mjs',
+    'mobile-app/tests/soulgolfHomeRoundHistory.test.mjs',
     // Session 4 nationwide public directory and geometry-derived thumbnails are a
     // selective mobile integration; existing source/license bindings remain intact.
     'mobile-app/soulgolf/canonical/src/data/courseDirectory.ts',
@@ -56,6 +58,7 @@ test('historical SoulGolf source pins remain intact and Development Golf Bag add
     'mobile-app/soulgolf/courseExplorer/domain/mapProjection.ts',
     'mobile-app/soulgolf/courseExplorer/domain/types.ts',
     'mobile-app/soulgolf/memberCourses/CourseThumbnail.tsx',
+    'mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx',
     'mobile-app/soulgolf/satellite/CourseHoleList.tsx',
     'mobile-app/tests/soulgolfFairwayMapper.test.mjs',
     'mobile-app/tests/soulgolfCustomerAccess.test.mjs',

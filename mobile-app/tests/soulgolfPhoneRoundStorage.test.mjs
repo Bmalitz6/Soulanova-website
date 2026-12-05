@@ -40,6 +40,13 @@ test('member-scoped round readback reconciles the same journal event despite nat
   validateFieldRound(restored,'member-a');assert.equal(restored.holes[0].strokes,5);assert.equal(restored.holes[0].putts,2);assert.equal(restored.pendingEvents.length,1);assert.equal(restored.pendingEvents[0].id,event.id);assert.equal(restored.serverRevision,7);assert.equal(restored.courseId,'stony-ford');assert.equal(restored.teeId,'blue');
 });
 
+test('a first-time member with no encrypted rounds initializes as an empty round list',async()=>{
+  const{readMemberPhoneRounds}=api();
+  const storage={async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:[]};}};
+  const rounds=await readMemberPhoneRounds(storage,{memberId:'member-new',currentMember:()=> 'member-new',sessionCurrent:()=>true});
+  assert.deepEqual(rounds,[]);
+});
+
 test('completed 18-hole round restores journaled putts when snapshot shares the event millisecond after restart',async()=>{
   const{newFieldRound,replaceFieldHole,mergeRoundEvents}=model(),{makePhoneRoundEvent}=programVisualSource().load('soulgolf/roundSync.ts'),{readMemberPhoneRounds}=api();
   const roundId='round-2XS4FGGP-1795550000000-puttrestore',memberId='member-a';

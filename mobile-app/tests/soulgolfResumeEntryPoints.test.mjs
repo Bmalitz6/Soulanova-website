@@ -20,7 +20,8 @@ test('Home Resume routes the ID into the same encrypted PhoneFieldScoring restor
  const overview=fs.readFileSync('soulgolf/SoulGolfRoundOverview.tsx','utf8');
  const phone=fs.readFileSync('soulgolf/PhoneFieldScoring.tsx','utf8');
  assert.match(host,/const requestSavedPhoneRoundResume=useCallback\(\(roundId:string\)=>\{[\s\S]*?setRequestedResumeRoundId\(roundId\);[\s\S]*?runtime\.nav\.open\('rounds'\)/);
- assert.match(host,/Clubhouse: props => <SoulGolfClubhouse \{\.\.\.props\} activeRound=\{summary\} onResumeRound=\{requestSavedPhoneRoundResume\}/);
+ assert.match(host,/Clubhouse: props => <SoulGolfClubhouse \{\.\.\.props\} activeRound=\{summary\} roundHistorySummary=/);
+ assert.match(host,/onResumeRound=\{requestSavedPhoneRoundResume\}/);
  assert.match(host,/RoundOverview: statistics => <SoulGolfRoundOverview[\s\S]*?requestedResumeRoundId=\{requestedResumeRoundId\}[\s\S]*?onResumeRequestHandled=\{consumeSavedPhoneRoundResume\}/);
  assert.match(overview,/phoneScoring\|\|\(!statistics&&!!requestedResumeRoundId\)/);
  assert.match(overview,/initialRoundId=\{requestedResumeRoundId\?\?selectedRoundId\?\?undefined\}/);

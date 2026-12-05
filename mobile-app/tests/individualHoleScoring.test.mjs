@@ -127,6 +127,16 @@ test('repeated save of the same score reuses journal state without duplicating i
  assert.equal(f.events().length,1);assert.equal(f.events()[0].id,first);
 });
 
+test('map scoring persists every scorecard field and corrections without duplicate journal events',async()=>{
+ const f=fixture(),input={memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection,strokes:6,putts:2,fairway:'left',penalties:1,bunkerShots:2,teeClubId:'driver'};
+ const first=await saveIndividualHoleScore(f.storage,input);
+ assert.deepEqual({strokes:first.round.holes[0].strokes,putts:first.round.holes[0].putts,fairway:first.round.holes[0].fairway,penalties:first.round.holes[0].penalties,bunkerShots:first.round.holes[0].bunkerShots,teeClubId:first.round.holes[0].teeClubId},{strokes:6,putts:2,fairway:'left',penalties:1,bunkerShots:2,teeClubId:'driver'});
+ assert.equal(f.events().length,1);assert.equal(f.events()[0].penalties,1);assert.equal(f.events()[0].bunkerShots,2);assert.equal(f.events()[0].teeClubId,'driver');
+ const retry=await saveIndividualHoleScore(f.storage,input);assert.equal(retry.round.pendingEvents.length,1);assert.equal(f.events().length,1,'same complete score submission is idempotent');
+ const corrected=await saveIndividualHoleScore(f.storage,{...input,penalties:0});assert.equal(corrected.round.holes[0].penalties,0);assert.equal(corrected.round.pendingEvents.length,2,'a real correction receives a distinct journal event');
+ const reread=await readIndividualHoleScore(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection});assert.equal(reread.penalties,0);assert.equal(reread.bunkerShots,2);assert.equal(reread.fairway,'left');assert.equal(reread.teeClubId,'driver');
+});
+
 test('9-hole round cannot save an out-of-range hole',async()=>{
  const f=fixture({holesToPlay:9});await assert.rejects(()=>saveIndividualHoleScore(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection:{...selection,hole:10},strokes:5,putts:2}),/outside the active 9-hole round/i);
 });
@@ -143,7 +153,7 @@ test('Rounds reads local encrypted rounds and labels manual data separately from
 
 test('hole screen exposes compact score inputs, verified-save action, and keeps map/GPS modes above the canvas',()=>{
  const source=fs.readFileSync(path.join(root,'soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');
- assert.match(source,/testID="hole-score-entry"/);assert.match(source,/\['Strokes','Putts'\]/);assert.match(source,/accessibilityLabel=\{label\}/);assert.match(source,/saveIndividualHoleScore\(phoneRoundsStorage/);assert.match(source,/testID="save-hole-score-next"/);
+ assert.match(source,/testID="hole-score-entry"/);assert.match(source,/\['Strokes','Putts'\]/);assert.match(source,/Penalty strokes/);assert.match(source,/Sand shots/);assert.match(source,/Fairway/);assert.match(source,/hole-score-tee-club/);assert.match(source,/accessibilityLabel=\{label\}/);assert.match(source,/saveIndividualHoleScore\(phoneRoundsStorage/);assert.match(source,/testID="save-hole-score-next"/);
  const courseStart=source.indexOf('const startCourseRound=async'),readActive=source.indexOf('readActivePhoneCourseRound(phoneRoundsStorage',courseStart),startExisting=source.indexOf('startOrResumePhoneCourseRound(phoneRoundsStorage',courseStart),confirm=source.indexOf('Start separate round',courseStart);
  assert.ok(courseStart>=0&&readActive>courseStart&&startExisting>readActive&&confirm>readActive,'an active course round must be read before a different-tee round can replace the selected Watch identity');
  const courseList=fs.readFileSync(path.join(root,'soulgolf/memberCourses/CourseSelectionView.tsx'),'utf8');assert.match(courseList,/accessibilityLabel=\{'View course map: '\+course\.name\}[\s\S]*?onPress=\{\(\)=>\{void flow\.preview\(course\);\}\}/,'opening a course is a preview action, never a round start');

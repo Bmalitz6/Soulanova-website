@@ -44,7 +44,16 @@ private final class SoulGolfPingCompletionGate: @unchecked Sendable {
 @objc(SoulWalkWatchConnectivityModule)
 final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate {
     private let syncLogger = Logger(subsystem: "com.soulanova.wellness", category: "WorkoutSync")
-    private var hasListeners = false
+    private let listenerStateLock = NSLock()
+    private var listenerState = false
+    private var hasListeners: Bool {
+        listenerStateLock.lock(); defer { listenerStateLock.unlock() }
+        return listenerState
+    }
+    private func setHasListeners(_ value: Bool) {
+        listenerStateLock.lock(); defer { listenerStateLock.unlock() }
+        listenerState = value
+    }
     private var pendingGolfRoundEnd: [String: Any]?
     // Watch revisions are local to its process and can reset after a Watch app
     // restart. Compare revisions per stable workout ID, never globally.
@@ -351,21 +360,30 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #endif
     }
     override func startObserving() {
-        hasListeners = true
-        publishStatus()
-        if !latestSnapshot.isEmpty {
-            let snapshot = latestSnapshot
-            syncLogger.info("emit cached snapshot state=\(snapshot["state"] as? String ?? "unknown", privacy: .public) revision=\(snapshot["revision"] as? Int ?? 0)")
-            sendEvent(withName: "onSoulWalkWatchWorkout", body: ["type": "snapshot", "snapshot": snapshot])
-        }
-        if #available(iOS 17.0, *) {
-            Task { @MainActor [weak self] in
-                guard let self, let snapshot = SoulWalkWorkoutMirror.shared.latest() else { return }
-                self.receive(snapshot, transport: "healthkit-mirror")
+        // React Native invokes startObserving from NativeEventEmitter.addListener,
+        // a void TurboModule call. Do not call sendEvent (which can raise an
+        // Objective-C exception if the bridge/listener registration is still
+        // being established) inside that synchronous invocation. This matters
+        // for a first-time member too: startup must not depend on any saved
+        // round or previously cached Watch snapshot.
+        setHasListeners(true)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.hasListeners else { return }
+            self.publishStatus()
+            if !self.latestSnapshot.isEmpty {
+                let snapshot = self.latestSnapshot
+                self.syncLogger.info("emit cached snapshot state=\(snapshot["state"] as? String ?? "unknown", privacy: .public) revision=\(snapshot["revision"] as? Int ?? 0)")
+                self.sendEvent(withName: "onSoulWalkWatchWorkout", body: ["type": "snapshot", "snapshot": snapshot])
+            }
+            if #available(iOS 17.0, *) {
+                Task { @MainActor [weak self] in
+                    guard let self, let snapshot = SoulWalkWorkoutMirror.shared.latest() else { return }
+                    self.receive(snapshot, transport: "healthkit-mirror")
+                }
             }
         }
     }
-    override func stopObserving() { hasListeners = false }
+    override func stopObserving() { setHasListeners(false) }
 
     @objc(sendGolfDemo:resolver:rejecter:)
     func sendGolfDemo(_ payload: [String: Any], resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {

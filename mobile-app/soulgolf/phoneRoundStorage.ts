@@ -11,7 +11,7 @@ export type PhoneFieldRoundStorage = Readonly<{
 export type IndividualHoleScoreInput=Readonly<{
   memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;
   selection:{publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;teeId:string|number;hole:number};
-  strokes:number;putts:number;sync?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;
+  strokes:number;putts:number;fairway?:FieldRound['holes'][number]['fairway'];penalties?:number;bunkerShots?:number;teeClubId?:string;sync?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;
 }>;
 
 /** Read the existing member-scoped encrypted round set for Rounds and phone scorecard restoration. */
@@ -94,19 +94,19 @@ export async function registerPhoneCourseRoundForWatch(storage:PhoneFieldRoundSt
   }catch{return{round:input.round,ready:false,attempted:true,reason:'storage-unavailable'};}
 }
 
-export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null}>{
+export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null;fairway:FieldRound['holes'][number]['fairway'];penalties:number;bunkerShots:number;teeClubId:string}>{
   if(input.currentMember()!==input.memberId||!input.sessionCurrent())throw Error('Your signed-in account changed. Reopen SoulGolf to restore this score.');
   if(!storage?.readPhoneFieldRounds)throw Error('Secure score storage is unavailable.');
   const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
   if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified.');
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
   const round=[...value.rounds].reverse().find(candidate=>!candidate.deletion&&!candidate.completedAt&&candidate.publicId===input.selection.publicId&&String(candidate.courseId)===String(input.selection.courseId)&&String(candidate.teeId)===String(input.selection.teeId)&&input.selection.hole<=fieldRoundHoleCount(candidate))??null;
-  if(!round)return{round:null,strokes:null,putts:null};
-  if(!storage.readPhoneRoundEvents)return{round,strokes:round.holes[input.selection.hole-1].strokes,putts:round.holes[input.selection.hole-1].putts};
+  if(!round)return{round:null,strokes:null,putts:null,fairway:'na',penalties:0,bunkerShots:0,teeClubId:''};
+  if(!storage.readPhoneRoundEvents){const hole=round.holes[input.selection.hole-1];return{round,strokes:hole.strokes,putts:hole.putts,fairway:hole.fairway,penalties:hole.penalties,bunkerShots:hole.bunkerShots,teeClubId:hole.teeClubId};}
   const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});
   if(journal.roundId!==round.id||input.currentMember()!==input.memberId||!input.sessionCurrent())throw Error('Encrypted score journal account binding changed.');
   const merged=mergeRoundEvents(round,journal.events),hole=merged.holes[input.selection.hole-1];
-  return{round:merged,strokes:hole.strokes,putts:hole.putts};
+  return{round:merged,strokes:hole.strokes,putts:hole.putts,fairway:hole.fairway,penalties:hole.penalties,bunkerShots:hole.bunkerShots,teeClubId:hole.teeClubId};
 }
 
 /** Save an individual map-hole score through the same encrypted round set and event journal as Phone Scorecard. */
@@ -115,6 +115,8 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf and retry.');
   if(!Number.isInteger(input.strokes)||input.strokes<1||input.strokes>30)throw Error('Enter strokes from 1 to 30.');
   if(!Number.isInteger(input.putts)||input.putts<0||input.putts>10||input.putts>input.strokes)throw Error('Enter putts from 0 to 10, no greater than strokes.');
+  const fairway=input.fairway??'na',penalties=input.penalties??0,bunkerShots=input.bunkerShots??0,teeClubId=input.teeClubId??'';
+  if(!['hit','left','right','na'].includes(fairway)||!Number.isInteger(penalties)||penalties<0||penalties>10||penalties>input.strokes||!Number.isInteger(bunkerShots)||bunkerShots<0||bunkerShots>10||bunkerShots>input.strokes||typeof teeClubId!=='string'||teeClubId.length>100)throw Error('Check the fairway, club, penalty and sand-shot details.');
   if(!Number.isInteger(input.selection.hole)||input.selection.hole<1||input.selection.hole>18)throw Error('The selected hole is invalid.');
   if(!storage?.readPhoneFieldRounds||!storage.writePhoneFieldRounds)throw Error('Secure score storage is unavailable. The hole was not advanced.');
   const read=await storage.readPhoneFieldRounds({memberScope:input.memberId});
@@ -126,14 +128,15 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   let round=found,journalEvents:import('./roundSync').PhoneRoundEvent[]=[];
   if(storage.readPhoneRoundEvents){const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});if(journal.roundId!==round.id||!current())throw Error('Encrypted score journal account binding changed. No score was saved.');journalEvents=journal.events;round=mergeRoundEvents(round,journal.events);}
   const index=input.selection.hole-1,prior=round.holes[index];
-  const sameScore=prior.strokes===input.strokes&&prior.putts===input.putts;
-  const matchingEvents=[...(round.pendingEvents??[]),...journalEvents].filter(event=>event.kind==='score'&&event.hole===input.selection.hole&&event.strokes===input.strokes&&event.putts===input.putts),hasMatchingEvent=matchingEvents.length>0;
+  const sameScore=prior.strokes===input.strokes&&prior.putts===input.putts&&prior.fairway===fairway&&prior.penalties===penalties&&prior.bunkerShots===bunkerShots&&prior.teeClubId===teeClubId;
+  const matchesInput=(event:FieldRound['pendingEvents'] extends (infer E)[]|undefined?E:never)=>event.kind==='score'&&event.hole===input.selection.hole&&event.strokes===input.strokes&&event.putts===input.putts&&event.fairway===fairway&&event.penalties===penalties&&event.bunkerShots===bunkerShots&&event.teeClubId===teeClubId;
+  const matchingEvents=[...(round.pendingEvents??[]),...journalEvents].filter(matchesInput),hasMatchingEvent=matchingEvents.length>0;
   if(sameScore&&hasMatchingEvent){
     if(round.pendingEvents?.length&&input.sync){const submitted=round.pendingEvents.map(event=>event.id),result=await input.sync(round,input.selection.hole);if(result.ok&&current()){round=result.acceptedEventIds?reconcileAcceptedPhoneEventIds(round,result.acceptedEventIds,result.revision??round.serverRevision??0,submitted):reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,submitted);round={...round,sync:round.pendingEvents?.length?'pending':'saved'};const rows=upsertFieldRound(read.rounds,round,input.memberId);await persistRoundSet(storage,input.memberId,rows,current);}}
     const pendingIds=new Set((round.pendingEvents??[]).map(event=>event.id)),matchingAlreadySynced=matchingEvents.some(event=>round.syncedEventIds?.includes(event.id)&&!pendingIds.has(event.id));
     return{round,sync:round.sync==='saved'||matchingAlreadySynced?'saved':'pending'};
   }
-  if(!sameScore)round=replaceFieldHole(round,index,{strokes:input.strokes,putts:input.putts});
+  if(!sameScore)round=replaceFieldHole(round,index,{strokes:input.strokes,putts:input.putts,fairway,penalties,bunkerShots,teeClubId});
   if(!(await persistRoundSet(storage,input.memberId,upsertFieldRound(read.rounds,round,input.memberId),current)))throw Error('Encrypted score readback failed. The hole did not advance; keep the screen open and retry.');
   const event=makePhoneRoundEvent(round,input.selection.hole,'score',Date.now(),round.nextSequence??2);
   if(!event)throw Error('The score could not be added to the round journal. The hole did not advance.');
