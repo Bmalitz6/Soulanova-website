@@ -11,7 +11,7 @@ export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications
  const [message,setMessage]=useState('');
  const watchCourseLifecycle=NativeModules.SoulWalkWatchConnectivityModule as {clearDerivedWatchCourse?:()=>Promise<boolean>}|undefined;
  async function signIn(){
-  if(!supabase){setMessage('Soulanova account service is not configured for this app session. For Development, set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY in the local Metro environment, then restart Metro. Use the existing project’s publishable key only; never put a service-role key in the app.');return;}
+  if(!supabase){setMessage('Account sign-in is temporarily unavailable. Please try again later or contact Soulanova support.');return;}
   if(!email.trim()||!password){setMessage('Enter email and password.');return;}
   setBusy(true);setMessage('');
   try{

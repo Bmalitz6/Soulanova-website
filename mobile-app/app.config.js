@@ -1,5 +1,6 @@
 /* global __dirname */
 const {readMapsSettings}=require('./config/googleMaps.cjs');
+const {assertReleaseSupabaseConfiguration}=require('./config/supabaseReleaseConfig.cjs');
 const {execFileSync}=require('node:child_process');
 
 function sourceCommit(){
@@ -14,6 +15,7 @@ function sourceCommit(){
 }
 
 module.exports=({config})=>{
+ assertReleaseSupabaseConfiguration(process.env);
  const keys=readMapsSettings(__dirname);
  const buildMetadata={
   environment:process.env.EXPO_PUBLIC_BUILD_ENVIRONMENT||process.env.EAS_BUILD_PROFILE||(process.env.SOULGOLF_NATIVE_INTEGRATION_COMMIT?'Development · owner field':process.env.NODE_ENV||null),

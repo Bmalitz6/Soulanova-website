@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import { shouldCreateSupabaseClient } from '../supabaseEnvironment.ts';
+
+const require=createRequire(import.meta.url);
+const {assertReleaseSupabaseConfiguration}=require('../config/supabaseReleaseConfig.cjs');
 
 const publicKeyFixture = 'publishable-key-fixture';
 
@@ -43,11 +47,25 @@ test('Development also fails closed if either configured Supabase client variabl
   assert.equal(shouldCreateSupabaseClient({isDevelopment:true,url:undefined,publishableKey:publicKeyFixture}),false);
 });
 
-test('Member sign-in explains missing Development Metro config without exposing credentials',()=>{
+test('release archive configuration requires the complete project-matched Supabase client config',()=>{
+ const base={NODE_ENV:'production',EXPO_PUBLIC_SUPABASE_URL:'https://rhkaerduobytsmezllpe.supabase.co',EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:publicKeyFixture,EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW:'true'};
+ assert.deepEqual(assertReleaseSupabaseConfiguration(base),{release:true,configured:true,environment:'development'});
+ assert.deepEqual(assertReleaseSupabaseConfiguration({...base,EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW:undefined,EAS_BUILD_PROFILE:'development'}),{release:true,configured:true,environment:'development'});
+ assert.throws(()=>assertReleaseSupabaseConfiguration({...base,EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:''}),/EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
+ assert.throws(()=>assertReleaseSupabaseConfiguration({...base,EXPO_PUBLIC_SUPABASE_URL:''}),/EXPO_PUBLIC_SUPABASE_URL/);
+ assert.throws(()=>assertReleaseSupabaseConfiguration({...base,EXPO_PUBLIC_SUPABASE_URL:'https://dscbavbnlubfmfhudqwy.supabase.co'}),/Development environment/);
+});
+
+test('the Xcode Release bundling phase blocks owner-field archives missing Development Supabase configuration',()=>{
+ const project=readFileSync(new URL('../ios/mobileapp.xcodeproj/project.pbxproj',import.meta.url),'utf8');
+ assert.match(project,/development-owner-field-test/);
+ assert.match(project,/EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
+ assert.match(project,/Owner-field archive is missing verified Development Supabase client configuration/);
+});
+
+test('member sign-in keeps missing configuration details out of customer messaging',()=>{
   const source=readFileSync(new URL('../MemberScreen.tsx',import.meta.url),'utf8');
-  assert.match(source,/EXPO_PUBLIC_SUPABASE_URL/);
-  assert.match(source,/EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY/);
-  assert.match(source,/restart Metro/);
-  assert.match(source,/service-role key/);
+ assert.match(source,/Account sign-in is temporarily unavailable/);
+ assert.doesNotMatch(source,/EXPO_PUBLIC_SUPABASE_URL|EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY|Metro|service-role key/);
   assert.doesNotMatch(source,/eyJ[A-Za-z0-9_-]{30,}/);
 });
