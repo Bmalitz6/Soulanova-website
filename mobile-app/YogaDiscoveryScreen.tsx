@@ -13,13 +13,13 @@ import {
   type YogaLevelId,
 } from './yogaMobileCatalog';
 
-type Props = { onBack: () => void; onOpenChairYoga?: () => void };
+type Props = { onBack: () => void; onOpenChairYoga?: () => void; isSignedIn?: boolean; onSignIn?: () => void };
 const TEAL = colors.teal;
 const DARK = colors.ink;
 const MUTED = colors.muted;
 const levelVisual={beginner:{color:colors.teal,icon:'leaf-outline'},intermediate:{color:colors.blue,icon:'layers-outline'},advanced:{color:colors.plum,icon:'sparkles-outline'}} as const;
 
-export default function YogaDiscoveryScreen({ onBack, onOpenChairYoga }: Props) {
+export default function YogaDiscoveryScreen({ onBack, onOpenChairYoga, isSignedIn = true, onSignIn }: Props) {
   const [selectedLevel, setSelectedLevel] = useState<YogaLevelId>('beginner');
   const [expandedWorkout, setExpandedWorkout] = useState<string | null>(null);
   const visual=levelVisual[selectedLevel];
@@ -33,6 +33,7 @@ export default function YogaDiscoveryScreen({ onBack, onOpenChairYoga }: Props) 
           <Text style={styles.backText}>Programs</Text>
         </TouchableOpacity>
         <YogaStudioHero title="Chair Yoga with Miriam" eyebrow="SOULANOVA · FIND YOUR EVERYDAY EASE" description="36 thoughtful workouts. Find your pace, one movement at a time."/>
+        {!isSignedIn ? <View accessibilityRole="summary" style={styles.signInPrompt}><View style={styles.signInCopy}><Text style={styles.signInTitle}>Your movement journey</Text><Text style={styles.signInBody}>Sign in to access your Soulanova member programs. Videos are not yet available in this discovery preview.</Text></View>{onSignIn?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Sign in to your Soulanova account" onPress={onSignIn} style={styles.signInButton}><Text style={styles.signInButtonText}>Sign in</Text></TouchableOpacity>:null}</View> : null}
         {onOpenChairYoga ? <TouchableOpacity accessibilityRole="button" onPress={onOpenChairYoga} style={styles.previewEntry}><Text style={styles.previewEntryText}>Open Chair Yoga preview</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity> : <StatusPill label="Videos coming soon · explore the movements"/>}
 
         <View accessibilityRole="tablist" style={styles.levelTabs}>
@@ -109,6 +110,12 @@ const styles = StyleSheet.create({
   noticeText: { flex: 1, color: DARK, fontSize: 13, lineHeight: 19, fontWeight: '600' },
   previewEntry: { minHeight: 44, paddingHorizontal: 13, borderRadius: 13, borderWidth: 1, borderColor: '#C5A568', backgroundColor: '#FFFEFA', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   previewEntryText: { color: '#123D32', fontSize: 13, fontWeight: '700' },
+  signInPrompt: { borderWidth: 1, borderColor: '#D9E7E1', borderRadius: 14, backgroundColor: '#FFFFFF', padding: 14, gap: 12, marginBottom: 8 },
+  signInCopy: { gap: 4 },
+  signInTitle: { color: '#173238', fontSize: 15, fontWeight: '700' },
+  signInBody: { color: '#607B74', fontSize: 13, lineHeight: 19 },
+  signInButton: { minHeight: 44, alignSelf: 'flex-start', backgroundColor: '#086B63', borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' },
+  signInButtonText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   levelTabs: { flexDirection: 'row', gap: 7, marginBottom: 20 },
   levelTab: { flex: 1, minHeight: 68, gap:4, paddingVertical:10, borderRadius: radii.control, borderWidth: 1, borderColor: '#DFEAE4', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
   levelTabSelected: { backgroundColor: TEAL, borderColor: TEAL },

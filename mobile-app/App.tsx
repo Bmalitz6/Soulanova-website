@@ -22,6 +22,8 @@ import { chairYogaPreviewAccess } from './chairYogaAccess';
 import { canOpenChairYogaOwnerPreview, chairYogaOwnerUserId } from './chairYogaOwnerGate';
 import { visibleYogaProgramCards } from './yogaNavigation';
 import SoulStretchScreen from './SoulStretchScreen';
+import MemberProgramAccessPrompt from './MemberProgramAccessPrompt';
+import {hasAuthenticatedMember, parseAllAccessDecision, protectedProgramForScreen} from './memberProgramAccess';
 import DashboardScreen from './DashboardScreen';
 import {PlatformBuildInfoButton, ProgramBuildInfoLayer} from './PlatformBuildInfo';
 import HomeHero from './HomeHero';
@@ -98,6 +100,7 @@ export default function App() {
   const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics'>('home');
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
+  const [memberAccess, setMemberAccess] = useState<{ memberId: string; status: 'checking' | 'active' | 'inactive' | 'unavailable' } | null>(null);
   const [golfMemberRevision, setGolfMemberRevision] = useState(0);
   const golfOpenSequence = useRef(0);
   const cancelGolfEntry = useCallback(() => { golfOpenSequence.current++; }, []);
@@ -129,7 +132,10 @@ export default function App() {
         setGolfMemberRevision(value => value + 1);
         memberId.current=nextId;
         // Keep a completed Freestyle mounted while its modal reauthenticates.
-        setScreen(current=>current==='walk'?'walk':nextId?'home':current==='account'?'account':'home');
+        // Leaving or switching the authenticated account closes every protected
+        // program, including an active SoulWalk screen. Local workout/media
+        // views must not remain mounted after the member session changes.
+        setScreen(current=>nextId?'home':current==='account'?'account':'home');
       }
       setSession(next);setAuthReady(true);
     };
@@ -137,6 +143,24 @@ export default function App() {
     void supabase.auth.getSession().then(({data})=>{if(!authEventReceived)applySession(data.session)}).catch(()=>{if(active)setAuthReady(true)});
     return () => {active=false;cancelGolfEntry();listener.subscription.unsubscribe();};
   }, [cancelGolfEntry]);
+  useEffect(() => {
+    const currentId = session?.user.id;
+    if (!authReady || !currentId || session?.user.is_anonymous === true || !supabase) {
+      return;
+    }
+    let current = true;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => { timeoutId = setTimeout(() => reject(new Error('membership_check_timeout')), 12000); });
+    void Promise.race([supabase.rpc('soulanova_get_my_all_access'), timeout]).then(({data, error}: any) => {
+      if (!current) return;
+      if (error) { setMemberAccess({ memberId: currentId, status: 'unavailable' }); return; }
+      const decision = parseAllAccessDecision(data, currentId);
+      setMemberAccess({ memberId: currentId, status: decision.status === 'active' ? 'active' : decision.status === 'inactive' ? 'inactive' : 'unavailable' });
+    }).catch(() => {
+      if (current) setMemberAccess({ memberId: currentId, status: 'unavailable' });
+    }).finally(() => { if (timeoutId) clearTimeout(timeoutId); });
+    return () => { current = false; if (timeoutId) clearTimeout(timeoutId); };
+  }, [authReady, session?.user.id, session?.user.is_anonymous]);
   useEffect(() => {
     if (!authReady) return;
     const openFromResponse = (response: Notifications.NotificationResponse | null) => {
@@ -169,6 +193,7 @@ export default function App() {
   const openProgram=(title:string)=>{
     golfOpenSequence.current++;
     if (title === 'SoulGolf') {
+      if(!hasAuthenticatedMember({clientConfigured:!!supabase,memberId:session?.user.id,anonymous:session?.user.is_anonymous===true})) {setScreen('golf');return;}
       if(!golfMemberAccess){Alert.alert('SoulGolf unavailable','Sign in to an eligible Soulanova Development account to continue.');return;}
       void requestGolfDevelopmentMemberEntry(supabase, () => ownerContextFor(memberId.current, session?.user.is_anonymous === true, golfOpenSequence.current), () => setScreen('golf')).then(opened=>{
         if(!opened)Alert.alert('SoulGolf sign-in required','Sign in to your eligible Soulanova Development account, then try again.');
@@ -195,6 +220,17 @@ export default function App() {
   ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
 
+  const protectedProgramName=protectedProgramForScreen(screen);
+  const signedInMember=hasAuthenticatedMember({clientConfigured:!!supabase,memberId:session?.user.id,anonymous:session?.user.is_anonymous===true});
+  if(protectedProgramName){
+    const gateState: 'sign-in' | 'checking' | 'membership-required' | 'unavailable' = !signedInMember
+      ? 'sign-in'
+      : !memberAccess || memberAccess.memberId !== session?.user.id || memberAccess.status === 'checking'
+        ? 'checking'
+        : memberAccess.status === 'active' ? 'checking' : memberAccess.status === 'inactive' ? 'membership-required' : 'unavailable';
+    if(memberAccess?.status!=='active' || memberAccess.memberId!==session?.user.id) return <ProgramBuildInfoLayer programName={protectedProgramName}><MemberProgramAccessPrompt programName={protectedProgramName} state={gateState} onSignIn={()=>setScreen('account')} onRetry={()=>{const id=session?.user.id;if(!id||!supabase)return;setMemberAccess({memberId:id,status:'checking'});void (async()=>{try{const {data,error}=await supabase.rpc('soulanova_get_my_all_access');const decision=error?{status:'invalid' as const}:parseAllAccessDecision(data,id);setMemberAccess({memberId:id,status:decision.status==='active'?'active':decision.status==='inactive'?'inactive':'unavailable'});}catch{setMemberAccess({memberId:id,status:'unavailable'});}})();}} onBack={()=>setScreen('programs')}/></ProgramBuildInfoLayer>;
+  }
+
   if (screen === 'golf' && golfMemberAccess && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/></ProgramBuildInfoLayer>;
   if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/></ProgramBuildInfoLayer>;
   if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity></View>);
@@ -202,10 +238,10 @@ export default function App() {
   if (screen === 'walk') return <ProgramBuildInfoLayer programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
   if (screen === 'fuel') return <ProgramBuildInfoLayer programName="SoulFuel"><SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} /></ProgramBuildInfoLayer>;
   if (screen === 'meditation') return <ProgramBuildInfoLayer programName="Meditation"><MeditationScreen key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'taichi') return <ProgramBuildInfoLayer programName="Tai Chi"><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'taichi') return <ProgramBuildInfoLayer programName="Tai Chi"><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} onSignIn={() => setScreen('account')} /></ProgramBuildInfoLayer>;
   if (screen === 'strength') return <ProgramBuildInfoLayer programName="SoulStrength"><SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
   if (screen === 'stretching') return <ProgramBuildInfoLayer programName="Stretching"><SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'yogaDiscovery' && session?.user.id) return <ProgramBuildInfoLayer programName="Yoga"><YogaDiscoveryScreen key={session.user.id} onBack={() => setScreen('programs')} onOpenChairYoga={chairYogaOwnerPreview ? () => setScreen('chairYoga') : undefined} /></ProgramBuildInfoLayer>;
+  if (screen === 'yogaDiscovery') return <ProgramBuildInfoLayer programName="Yoga"><YogaDiscoveryScreen key={session?.user.id??'signed-out'} isSignedIn={signedInMember} onSignIn={() => setScreen('account')} onBack={() => setScreen('programs')} onOpenChairYoga={chairYogaOwnerPreview ? () => setScreen('chairYoga') : undefined} /></ProgramBuildInfoLayer>;
   if (screen === 'yogaSelection') return <ProgramBuildInfoLayer programName="Yoga"><YogaProgramSelectionScreen
     showChairYoga={chairYogaOwnerPreview}
     onBack={() => setScreen('programs')}

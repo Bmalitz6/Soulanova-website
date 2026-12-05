@@ -18,6 +18,17 @@ test('SoulGolf program card stays tappable in every auth state and reports owner
  assert.match(app,/SoulGolf unavailable/);assert.match(app,/requestGolfDevelopmentMemberEntry\(supabase/);assert.match(app,/canOpenGolfOwnerPreview/);
 });
 
+test('logged-out program selection opens the shared sign-in gate and does not mount SoulFuel',async()=>{
+ const h=mountedGolfHarness({user:null});await h.app.flush();
+ const programs=nodes(h.app.tree).find(n=>n.props?.accessibilityLabel==='Programs');assert.ok(programs);programs.props.onPress();await h.app.flush();
+ const fuel=cards(h.app.tree).find(card=>card.props?.item?.title==='SoulFuel');assert.ok(fuel);
+ const fuelButton=nodes(fuel.type(fuel.props)).find(n=>n.type==='TouchableOpacity');assert.ok(fuelButton);fuelButton.props.onPress();await h.app.flush();
+ const prompt=h.app.tree.type(h.app.tree.props);assert.match(copy(prompt),/Sign in to continue/);assert.match(copy(prompt),/sign in or create an account/i);
+ assert.ok(nodes(prompt).some(n=>n.props?.accessibilityRole==='button'&&copy(n)==='Sign in or create account'));
+ assert.doesNotMatch(copy(prompt),/Lunch|Nutrition diary|Food diary/);
+ h.app.dispose();
+});
+
 test('full-width preview gives maps priority and all18 actual hole-selection handlers remain navigable',()=>{
  for(const width of [320,390,440]){
   const v=golfVisualSource(width,844);let tree=v.explorer();const map=find(tree,'map-viewport');
@@ -53,4 +64,12 @@ test('Yoga selectors remain accessible and compact, with videos unavailable',asy
  const tabs=nodes(view.tree).filter(n=>n.props?.accessibilityRole==='tab');assert.equal(tabs.length,3);
  for(const tab of tabs){assert.ok(tab.props.style[0].minHeight>=44);assert.ok(tab.props.style[0].minHeight<70);}
  assert.match(nodes(view.tree).find(n=>n.type?.name==='StatusPill').props.label,/Videos coming soon/);assert.doesNotMatch(copy(view.tree),/movement media remains under review/);view.dispose();h.app.dispose();
+});
+
+test('signed-out Yoga discovery explains member access and offers shared sign-in without unlocking Chair Yoga',async()=>{
+ const h=mountedGolfHarness();let requested=false;const view=h.renderer(h.module('YogaDiscoveryScreen.tsx').default,{onBack(){},isSignedIn:false,onSignIn(){requested=true;}});await view.flush();
+ assert.match(copy(view.tree),/Sign in to access your Soulanova member programs/);
+ const action=nodes(view.tree).find(n=>n.props?.accessibilityLabel==='Sign in to your Soulanova account');assert.ok(action);action.props.onPress();assert.equal(requested,true);
+ assert.match(copy(view.tree),/Videos are not yet available/);assert.equal(nodes(view.tree).filter(n=>n.props?.accessibilityLabel==='Open Chair Yoga preview').length,0);
+ view.dispose();h.app.dispose();
 });
