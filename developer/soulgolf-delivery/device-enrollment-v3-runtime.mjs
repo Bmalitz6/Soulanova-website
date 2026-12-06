@@ -150,9 +150,9 @@ export function entitlementAccessUntil(rows, currentTime){
  return valid.length?Math.max(...valid):null;
 }
 
-/** Authoritative member entitlement lookup used by the JWT-only transient
- * acquisition path. It shares the existing access RPC and active entitlement
- * projection, without consulting certificate/profile/enrollment state. */
+/** Central member entitlement resolver for the JWT-only transient acquisition
+ * route. It reuses the same authoritative RPC + revision/plan projection as
+ * the enrollment flow but has no certificate, profile, or device-row input. */
 export function createDevelopmentMemberEntitlementResolver({apiKey,serviceRoleJWT,fetcher=fetch,now=Date.now}={}){
  if(typeof now!=='function'||typeof fetcher!=='function')fail('DEVELOPMENT_MEMBERSHIP_RESOLVER_INVALID');
  const authenticatedFetch=createEnrollmentPostgrestFetcher({apiKey,serviceRoleJWT,fetcher,now});
