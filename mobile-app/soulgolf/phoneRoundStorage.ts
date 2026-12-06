@@ -1,4 +1,4 @@
-import {fieldRoundHoleCount,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
+import {fieldRoundHoleCount,fieldRoundIsFullyScored,fieldRoundNextHole,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
 import {isPhoneRoundServerReady,makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,reconcileAcceptedPhoneEventIds,type RoundSyncResult} from './roundSync';
 
 export type PhoneFieldRoundStorage = Readonly<{
@@ -71,7 +71,7 @@ export function queuePhoneRoundScore(round:FieldRound,holeIndex:number,occurredA
   const event=makePhoneRoundEvent(seed,hole.number,'score',occurredAt,seed.nextSequence);
   if(!event)throw Error('This hole does not contain a valid score to save.');
   const queued=queuePhoneRoundEvent(seed,event);
-  return{...queued,isActive:true,currentHole:Math.min(fieldRoundHoleCount(queued),hole.number+1),updatedAt:new Date(occurredAt).toISOString()};
+  return{...queued,isActive:true,currentHole:fieldRoundIsFullyScored(queued)?hole.number:fieldRoundNextHole(queued,hole.number),updatedAt:new Date(occurredAt).toISOString()};
 }
 
 /** Keep exactly one in-progress round active. Scores, completion history, and events are unchanged. */
@@ -228,7 +228,7 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const matchesInput=(event:FieldRound['pendingEvents'] extends (infer E)[]|undefined?E:never)=>event.kind==='score'&&event.hole===input.selection.hole&&event.strokes===input.strokes&&event.putts===input.putts&&event.fairway===fairway&&event.penalties===penalties&&event.bunkerShots===bunkerShots&&event.teeClubId===teeClubId;
   const matchingEvents=[...(round.pendingEvents??[]),...journalEvents].filter(matchesInput),hasMatchingEvent=matchingEvents.length>0;
   if(sameScore&&hasMatchingEvent){
-    const nextCurrentHole=Math.min(fieldRoundHoleCount(round),input.selection.hole+1);
+    const nextCurrentHole=fieldRoundIsFullyScored(round)?input.selection.hole:fieldRoundNextHole(round,input.selection.hole);
     if(round.currentHole!==nextCurrentHole||round.isActive!==true){
       const positionedRows=activatePhoneRoundAtHole(upsertFieldRound(read.rounds,{...round,isActive:true,currentHole:nextCurrentHole},input.memberId),round.id,nextCurrentHole);
       const verified=await persistRoundSet(storage,input.memberId,positionedRows,current);
@@ -239,7 +239,7 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
     return{round,sync:round.sync==='saved'||matchingAlreadySynced?'saved':'pending'};
   }
   if(!sameScore)round=replaceFieldHole(round,index,{strokes:input.strokes,putts:input.putts,fairway,penalties,bunkerShots,teeClubId});
-  const nextCurrentHole=Math.min(fieldRoundHoleCount(round),input.selection.hole+1),positioned={...round,isActive:true,currentHole:nextCurrentHole};
+  const nextCurrentHole=fieldRoundIsFullyScored(round)?input.selection.hole:fieldRoundNextHole(round,input.selection.hole),positioned={...round,isActive:true,currentHole:nextCurrentHole};
   const positionedRows=activatePhoneRoundAtHole(upsertFieldRound(read.rounds,positioned,input.memberId),positioned.id,nextCurrentHole);
   if(!(await persistRoundSet(storage,input.memberId,positionedRows,current)))throw Error('Encrypted score readback failed. The hole did not advance; keep the screen open and retry.');
   round=positioned;

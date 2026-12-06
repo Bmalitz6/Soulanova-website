@@ -90,6 +90,6 @@ test('Home active-round summary is not inferred from a selected course preview',
  const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');assert.match(host,/selected\/authorized course is not itself an active round/);assert.doesNotMatch(host,/deliveredRound\?\{courseName:deliveredRound/);
 });
 
-test('final-hole messaging separates saved score from round completion and server readback',()=>{
- const source=fs.readFileSync(path.resolve('soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');assert.match(source,/round is still in progress/);assert.match(source,/Server history readback is separate/);assert.doesNotMatch(source,/Final hole saved and synced/);
+test('completed scorecard offers explicit Finish Round after all score saves',()=>{
+ const source=fs.readFileSync(path.resolve('soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');assert.match(source,/All hole scores are saved\. Finish Round when you are ready to add it to completed history\./);assert.match(source,/testID="finish-course-round"[\s\S]*?Finish Round · Save to History/);assert.doesNotMatch(source,/Final hole saved and synced/);
 });
