@@ -393,12 +393,14 @@ export function verifyWatchRoundRecoveryAndContinuityArtifacts(bundlePath, watch
   const phoneMarkers = [
     'round_state_restore_started',
     'round_state_restored',
-    'readReadyStonyFordRoundForWatch',
+    'round_intent_armed',
     'phone_not_foregrounded',
     'coordinator_resume_requested',
+    'eligible_member_course_round_selected',
   ];
-  if (phoneMarkers.some(marker => !bundle.includes(Buffer.from(marker, 'utf8')))) {
-    throw new Error('Archived iPhone Hermes bundle is missing authenticated round recovery or the foreground-safe V3 trigger.');
+  const missingPhoneMarkers = phoneMarkers.filter(marker => !bundle.includes(Buffer.from(marker, 'utf8')));
+  if (missingPhoneMarkers.length) {
+    throw new Error(`Archived iPhone Hermes bundle is missing active-round recovery/resume markers: ${missingPhoneMarkers.join(', ')}.`);
   }
   const watchMarkers = [
     'com.soulanova.golf.watch.synthetic-scorecard.v1',

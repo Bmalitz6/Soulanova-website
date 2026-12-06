@@ -463,11 +463,14 @@ test('owner-field postflight requires phone round recovery and synthetic-only Wa
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'soulgolf-watch-continuity-'));
   try {
     const bundle = path.join(dir, 'main.jsbundle');
-    fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','readReadyStonyFordRoundForWatch','phone_not_foregrounded','coordinator_resume_requested'].join('\n'));
+    fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','round_intent_armed','phone_not_foregrounded','coordinator_resume_requested','eligible_member_course_round_selected'].join('\n'));
     const watch = ['com.soulanova.golf.watch.synthetic-scorecard.v1','soulgolf.synthetic-scorecard-continuity.v1','syntheticScorecardVaultID','Authorized course access expired; temporary course facts cleared.'].join(' ');
     const result = verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, watch);
-    assert.equal(result.phoneMarkers.length, 5);
+    assert.equal(result.phoneMarkers.length, 6);
+    fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','round_intent_armed','phone_not_foregrounded','coordinator_resume_requested'].join('\n'));
+    assert.throws(() => verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, watch), /eligible_member_course_round_selected/);
     assert.equal(result.watchMarkers.length, 4);
+    fs.writeFileSync(bundle, ['round_state_restore_started','round_state_restored','round_intent_armed','phone_not_foregrounded','coordinator_resume_requested','eligible_member_course_round_selected'].join('\n'));
     assert.throws(() => verifyWatchRoundRecoveryAndContinuityArtifacts(bundle, 'licensed marker only'), /synthetic-only continuity/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
