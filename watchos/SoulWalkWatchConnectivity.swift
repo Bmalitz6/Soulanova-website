@@ -6,6 +6,25 @@ import CoreFoundation
 import Security
 import CryptoKit
 
+/// Build a WatchConnectivity property-list payload. Optional workout values
+/// must be omitted when unavailable; NSNull is valid JSON but is not a valid
+/// WCSession message value and causes WCErrorDomain 7010.
+func soulWalkWatchConnectivitySnapshot(sessionID: String, revision: Int, state: String,
+                                       origin: String, startedAt: String?, seconds: Int,
+                                       steps: Int?, miles: Double?, heartRate: Double?,
+                                       activeCalories: Double?, status: String,
+                                       updatedAt: String) -> [String: Any] {
+    var value: [String: Any] = ["sessionId": sessionID, "revision": revision,
+                                "state": state, "origin": origin, "seconds": seconds,
+                                "status": status, "updatedAt": updatedAt]
+    if let startedAt { value["startedAt"] = startedAt }
+    if let steps { value["steps"] = steps }
+    if let miles { value["miles"] = miles }
+    if let heartRate { value["heartRate"] = heartRate }
+    if let activeCalories { value["activeCalories"] = activeCalories }
+    return value
+}
+
 @MainActor
 final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableObject {
     @Published private(set) var golfHole: Int?
@@ -1119,11 +1138,20 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         case .finishing: state = "finishing"
         case .completed: state = "completed"
         }
-        return ["sessionId": w.currentWorkoutID.uuidString, "revision": revision, "state": state,
-                "origin": w.workoutOrigin, "startedAt": w.workoutStartedAt?.ISO8601Format() as Any? ?? NSNull(),
-                "seconds": w.seconds, "steps": w.steps as Any? ?? NSNull(), "miles": w.miles as Any? ?? NSNull(),
-                "heartRate": w.heartRate as Any? ?? NSNull(), "activeCalories": w.activeCalories as Any? ?? NSNull(),
-                "status": w.status, "updatedAt": Date().ISO8601Format()]
+        return soulWalkWatchConnectivitySnapshot(
+            sessionID: w.currentWorkoutID.uuidString,
+            revision: revision,
+            state: state,
+            origin: w.workoutOrigin,
+            startedAt: w.workoutStartedAt?.ISO8601Format(),
+            seconds: w.seconds,
+            steps: w.steps,
+            miles: w.miles,
+            heartRate: w.heartRate,
+            activeCalories: w.activeCalories,
+            status: w.status,
+            updatedAt: Date().ISO8601Format()
+        )
     }
     private func publishSnapshot() {
         let body = snapshot()

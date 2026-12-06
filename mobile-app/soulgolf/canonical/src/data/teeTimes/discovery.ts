@@ -3,7 +3,7 @@ import type{SearchInput,SearchResult,Coordinate}from'../../domain/types.ts';
 import type{ZipProvider}from'../zip.ts';
 import{validCoordinate}from'../../domain/golf.ts';
 import{courseMiles}from'../zip.ts';
-import{validateFilters}from'../../domain/teeTimes/types.ts';
+import{validateCourseDiscoveryFilters}from'../../domain/teeTimes/types.ts';
 import type{DiscoveryResult,TeeCourseDiscoveryProvider,TeeFilters,TeeAvailabilityProvider,DiscoveryCourse}from'../../domain/teeTimes/types.ts';
 import{bookingLinks,matchedBooking}from'./bookingLinks.ts';
 type DiscoveryCourseProvider={publicDiscovery?:boolean;search(input:SearchInput & {radiusMiles?:5|10|25|50},signal?:AbortSignal):Promise<SearchResult>};
@@ -29,7 +29,7 @@ export class CourseBookingDiscovery implements TeeCourseDiscoveryProvider{
   return this.search({...filters,location:''},signal,0,origin);
  }
  async search(filters:TeeFilters,signal?:AbortSignal,offset=0,nearbyOrigin?:Coordinate):Promise<DiscoveryResult>{
-  validateFilters(nearbyOrigin?{...filters,courseName:filters.courseName||'Nearby'}:filters);const location=filters.location.trim(),name=filters.courseName.trim(),isZip=/^\d{5}$/.test(location),cityMatch=!isZip?location.match(/^(.+),\s*([a-z]{2})$/i):null;
+  validateCourseDiscoveryFilters(nearbyOrigin?{...filters,courseName:filters.courseName||'Nearby'}:filters);const location=filters.location.trim(),name=filters.courseName.trim(),isZip=/^\d{5}$/.test(location),cityMatch=!isZip?location.match(/^(.+),\s*([a-z]{2})$/i):null;
   const curated=this.directory().courses.filter(c=>(!name||c.name.toLowerCase().includes(name.toLowerCase())||c.booking!.names.some(n=>n.toLowerCase().includes(name.toLowerCase())))&&(!location||(isZip?c.zip===location:c.city.toLowerCase()===cityMatch?.[1].trim().toLowerCase()&&c.state===cityMatch?.[2].toUpperCase())));
   try{
    const origin=nearbyOrigin??(isZip?(await this.zip.lookup(location,signal)).location:undefined);

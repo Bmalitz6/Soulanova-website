@@ -68,8 +68,8 @@ import {enrollDevelopmentPairedWatch} from './watchPairingEnrollmentV1';
 import {nativeSnapshotFailureDiagnostic} from './nativeSnapshotFailureDiagnostic';
 import {OwnerWatchV3RequestDiagnostic} from './OwnerWatchV3RequestDiagnostic';
 import {OwnerCourseSnapshotDiagnostic} from './OwnerCourseSnapshotDiagnostic';
-import {readReadyStonyFordRoundForWatch,firstUnplayedWatchHole} from './watchRoundRecovery';
-import {readMemberPhoneRounds} from './phoneRoundStorage';
+import {readReadyStonyFordRoundForWatch} from './watchRoundRecovery';
+import {currentMemberPhoneRound,fieldRoundCurrentHole,readMemberPhoneRounds} from './phoneRoundStorage';
 import {isStonyFordWhiteRound} from './ownerRoundReadiness';
 import {createWatchRoundDeliveryIntent} from './watchRoundIntent';
 import type {PhoneFieldRoundStorage} from './phoneRoundStorage';
@@ -464,7 +464,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       if(!activeRuntime.auth.isCurrent()||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','authenticated_member_context_invalid');return;}
       const storage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
       const rounds=await readMemberPhoneRounds(storage,{memberId,currentMember:currentMemberId,sessionCurrent:()=>runtime?.auth.isCurrent()===true});
-      const round=(current?rounds.find(value=>value.id===current.roundId):null)??rounds.filter(value=>!value.completedAt&&!value.deletion).sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0]??null;
+      const round=currentMemberPhoneRound(rounds,current?.roundId);
       if(AppState.currentState!=='active'||currentMemberId()!==memberId||!runtime?.auth.isCurrent()){
         recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','member_context_changed_after_read');return;
       }
@@ -474,11 +474,12 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         if(current)publishPhoneRoundIdentity(current);
         return;
       }
-      const hole=firstUnplayedWatchHole(round);
+      const hole=fieldRoundCurrentHole(round);
       recordWatchV3Diagnostic(memberId,'round_state_restored','encrypted_ready_round_recovered');
       const identity={memberId,roundId:round.id,publicId:round.publicId!,courseId:round.courseId,teeId:round.teeId,
-        courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:true,serverRevision:round.serverRevision};
+        courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:isPhoneRoundServerReady(round),serverRevision:round.serverRevision};
       publishPhoneRoundIdentity(identity);
+      if((reason==='host-ready'||reason==='phone-foreground')&&['development','courses','rounds'].includes(activeRuntime.nav.getSnapshot().view))showRestoredRoundOnMap(round,hole);
       const intentChanged=watchRoundRetry.setIntent({memberId,roundId:round.id,publicId:round.publicId!,roundRevision:Number(round.serverRevision??0),courseId:String(round.courseId),teeId:String(round.teeId),holeNumber:hole});
       if(intentChanged)recordWatchV3Diagnostic(memberId,'v2_coordinator_started','restored_round_intent_started','watch_v2_delivery');
       if(reason==='phone-foreground'&&!intentChanged){
@@ -492,7 +493,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','authenticated_round_restore_failed');
     }
     finally{restoringWatchRoundRef.current=false;}
-  },[memberId,currentMemberId,publishPhoneRoundIdentity,watchRoundRetry,diagnosticOnly,runtime]);
+  },[memberId,currentMemberId,publishPhoneRoundIdentity,watchRoundRetry,diagnosticOnly,runtime,showRestoredRoundOnMap]);
   useEffect(()=>{
     if(diagnosticOnly)return;
     const subscription=subscribeWatchWorkout(event=>{
@@ -529,9 +530,10 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         await runtime.auth.verify();
         const storage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
         const rounds=await readMemberPhoneRounds(storage,{memberId,currentMember:currentMemberId,sessionCurrent:()=>runtimeRef.current?.auth.isCurrent()===true});
-        const round=rounds.find(value=>isStonyFordWhiteRound(value)&&!value.completedAt&&!value.deletion);
+        const activeRound=currentMemberPhoneRound(rounds);
+        const round=activeRound&&isStonyFordWhiteRound(activeRound)&&!activeRound.completedAt&&!activeRound.deletion?activeRound:null;
         if(!active||!round||currentMemberId()!==memberId||!runtime.auth.isCurrent())return;
-        const hole=firstUnplayedWatchHole(round);
+        const hole=fieldRoundCurrentHole(round);
         publishPhoneRoundIdentity({memberId,roundId:round.id,publicId:round.publicId!,courseId:round.courseId,teeId:round.teeId,
           courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:isPhoneRoundServerReady(round),serverRevision:round.serverRevision});
       }catch{/* The local diagnostic keeps its unavailable selection state; no sync or Watch action is attempted. */}

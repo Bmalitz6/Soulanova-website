@@ -44,6 +44,17 @@ final class SoulGolfTransientModule: NSObject {
         resolve(["configured": false])
         #endif
     }
+    @objc func setKeepScreenAwake(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock) {
+        #if canImport(UIKit)
+        guard let enabled=config["enabled"] as? Bool else{reject("GOLF_SCREEN_AWAKE_INPUT","Screen-awake preference is invalid",nil);return}
+        DispatchQueue.main.async {
+            UIApplication.shared.isIdleTimerDisabled = enabled
+            resolve(true)
+        }
+        #else
+        resolve(false)
+        #endif
+    }
     private let transport = SoulGolfTransientHTTPS()
     private let gpsTransport = SoulGolfGPSHTTPS()
     private let courseTransport = SoulGolfMemberCourses()

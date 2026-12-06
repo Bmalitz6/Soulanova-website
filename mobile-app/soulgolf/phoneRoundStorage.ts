@@ -33,7 +33,7 @@ export async function readMemberPhoneRounds(storage:PhoneFieldRoundStorage|undef
     }
   }
   if(!current())throw Error('Your signed-in account changed while reading saved rounds.');
-  return rounds.sort((a,b)=>Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+  return rounds.sort((a,b)=>Number(b.isActive===true)-Number(a.isActive===true)||Date.parse(b.startedAt)-Date.parse(a.startedAt)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
 }
 
 export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on this iPhone'|'Saved to your Soulanova account.'|'Saved on this iPhone. Account sync is pending.'{
@@ -45,21 +45,116 @@ export type PhoneCourseRoundSelection=Readonly<{
   publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;courseName:string;teeId:string|number;teeName:string;pars:readonly (number|null)[];
 }>;
 
+/** Pick one authoritative member-local round. For legacy records without an active marker,
+ * the most recently started round wins; test edits to older rounds cannot steal Resume. */
+export function currentMemberPhoneRound(rounds:readonly FieldRound[],preferredRoundId?:string|null):FieldRound|null{
+  const playable=rounds.filter(round=>!round.deletion&&!round.completedAt);
+  const marked=playable.filter(round=>round.isActive===true).sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt));
+  if(marked.length)return marked[0];
+  const preferred=preferredRoundId?playable.find(round=>round.id===preferredRoundId&&round.isActive!==false):undefined;
+  if(preferred)return preferred;
+  return playable.filter(round=>round.isActive===undefined).sort((a,b)=>Date.parse(b.startedAt)-Date.parse(a.startedAt)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0]??null;
+}
+
+export function fieldRoundCurrentHole(round:FieldRound):number{
+  const count=fieldRoundHoleCount(round);
+  if(Number.isInteger(round.currentHole)&&round.currentHole!>=1&&round.currentHole!<=count)return round.currentHole!;
+  const first=round.holes.slice(0,count).findIndex(hole=>hole.strokes===null);
+  return first<0?count:first+1;
+}
+
+/** Atomically queue a score with its resume position before the UI changes holes. */
+export function queuePhoneRoundScore(round:FieldRound,holeIndex:number,occurredAt:number):FieldRound{
+  const hole=round.holes[holeIndex];
+  if(!hole||hole.strokes===null||!Number.isSafeInteger(occurredAt)||occurredAt<1)throw Error('A valid saved hole score is required.');
+  const seed={...round,nextSequence:round.nextSequence??2};
+  const event=makePhoneRoundEvent(seed,hole.number,'score',occurredAt,seed.nextSequence);
+  if(!event)throw Error('This hole does not contain a valid score to save.');
+  const queued=queuePhoneRoundEvent(seed,event);
+  return{...queued,isActive:true,currentHole:Math.min(fieldRoundHoleCount(queued),hole.number+1),updatedAt:new Date(occurredAt).toISOString()};
+}
+
+/** Keep exactly one in-progress round active. Scores, completion history, and events are unchanged. */
+export function activatePhoneRoundAtHole(rounds:readonly FieldRound[],roundId:string,hole:number):FieldRound[]{
+  const target=rounds.find(round=>round.id===roundId);
+  if(!target||target.completedAt||target.deletion||!Number.isInteger(hole)||hole<1||hole>fieldRoundHoleCount(target))throw Error('The active round position is invalid.');
+  return rounds.map(round=>{
+    if(round.id===roundId)return{...round,isActive:true,currentHole:hole};
+    if(!round.completedAt&&!round.deletion&&round.isActive===true)return{...round,isActive:false};
+    return round;
+  });
+}
+
+/** Persist a round edit without allowing stale active markers to redirect Resume.
+ * Finishing/deleting the current round clears every in-progress marker; normal
+ * edits atomically make the edited round the sole active round. */
+export function phoneRoundSetAfterWrite(rounds:readonly FieldRound[],round:FieldRound,memberId:string):FieldRound[]{
+  const rows=upsertFieldRound(rounds,round,memberId);
+  if(round.completedAt)return rows.map(value=>value.isActive===false?value:{...value,isActive:false});
+  if(round.deletion)return rows.map(value=>value.id===round.id?{...value,isActive:false}:value);
+  return activatePhoneRoundAtHole(rows,round.id,fieldRoundCurrentHole(round));
+}
+
 /** Start or resume only a verified course/tee round. Manual rounds remain separate and untouched. */
-export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;selection:PhoneCourseRoundSelection;now?:string;randomSuffix?:string}):Promise<{round:FieldRound;resumed:boolean}>{
+export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;selection:PhoneCourseRoundSelection;currentHole?:number;now?:string;randomSuffix?:string}):Promise<{round:FieldRound;resumed:boolean}>{
   const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
   if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf to start this round.');
   const selection=input.selection;
   if(!['2XS4FGGP','2FYFPX7Z'].includes(selection.publicId)||!selection.courseName.trim()||!selection.teeName.trim()||selection.pars.length!==18||selection.pars.some(par=>par!==null&&(!Number.isInteger(par)||par<3||par>6)))throw Error('The selected course and tee could not be verified. No round was started.');
   const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
-  const existing=[...rounds].reverse().find(round=>!round.deletion&&!round.completedAt&&round.publicId===selection.publicId&&String(round.courseId)===String(selection.courseId)&&String(round.teeId)===String(selection.teeId));
-  if(existing)return{round:existing,resumed:true};
+  const active=currentMemberPhoneRound(rounds),existing=active&&active.publicId===selection.publicId&&String(active.courseId)===String(selection.courseId)&&String(active.teeId)===String(selection.teeId)?active:null;
+  if(existing){const hole=input.currentHole??fieldRoundCurrentHole(existing),activated=activatePhoneRoundAtHole(rounds,existing.id,hole),selected=activated.find(round=>round.id===existing.id)!;if(JSON.stringify(activated)!==JSON.stringify(rounds)){const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,activated,current);return{round:verified.find(round=>round.id===existing.id)!,resumed:true};}return{round:selected,resumed:true};}
   const now=input.now??new Date().toISOString(),suffix=input.randomSuffix??Math.random().toString(36).slice(2,10);
-  const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,teeId:selection.teeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18},now);
-  const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,upsertFieldRound(rounds,round,input.memberId),current);
+  const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,teeId:selection.teeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18,currentHole:input.currentHole??1},now);
+  const rows=activatePhoneRoundAtHole(upsertFieldRound(rounds,round,input.memberId),round.id,input.currentHole??1);
+  const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,rows,current);
   const saved=verified.find(value=>value.id===round.id);
   if(!saved)throw Error('The new course round was not present in encrypted readback. No score entry was enabled.');
   return{round:saved,resumed:false};
+}
+
+/** Complete an explicitly finished course round exactly once, preserving its encrypted scores and sync queue. */
+export async function completePhoneCourseRound(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;roundId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;selection:Pick<PhoneCourseRoundSelection,'publicId'|'courseId'|'teeId'>;sync?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;now?:string}):Promise<{round:FieldRound;synced:boolean}>{
+ const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
+ if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf and retry.');
+ const rows=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
+ let round=rows.find(value=>value.id===input.roundId)??null;
+ if(!round||round.memberId!==input.memberId||round.publicId!==input.selection.publicId||String(round.courseId)!==String(input.selection.courseId)||String(round.teeId)!==String(input.selection.teeId))throw Error('The active course round changed. Your saved scores remain unchanged.');
+ const roundId=round.id;
+ if(round.completedAt)return{round,synced:round.sync==='saved'&&!(round.pendingEvents?.length)};
+ if(currentMemberPhoneRound(rows)?.id!==roundId)throw Error('The active course round changed. Your saved scores remain unchanged.');
+ const count=fieldRoundHoleCount(round);
+ if(round.holes.slice(0,count).some(hole=>hole.strokes===null))throw Error(`Save a score for all ${count} holes before finishing this round.`);
+ const now=input.now??new Date().toISOString(),occurredAt=Date.parse(now),sequence=round.nextSequence??2;
+ if(!Number.isSafeInteger(occurredAt)||occurredAt<1)throw Error('Round completion time is invalid.');
+ const event=makePhoneRoundEvent(round,count,'endRound',occurredAt,sequence);
+ if(!event)throw Error('Round completion could not be prepared. Your scores remain unchanged.');
+ round={...queuePhoneRoundEvent(round,event),completedAt:now,currentHole:count,isActive:false,updatedAt:now};
+ let verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,phoneRoundSetAfterWrite(rows,round,input.memberId),current);
+ round=verified.find(value=>value.id===roundId)!;
+ if(storage?.appendPhoneRoundEvent){try{const appended=await storage.appendPhoneRoundEvent({memberScope:input.memberId,event});if(appended.saved&&appended.memberScope===input.memberId&&appended.roundId===roundId&&current()){const merged=mergeRoundEvents(round,appended.events);verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,phoneRoundSetAfterWrite(verified,merged,input.memberId),current);round=verified.find(value=>value.id===roundId)!;}}catch{/* The readback-verified encrypted round still contains the completion event. */}}
+ let synced=false;
+ if(input.sync&&round.pendingEvents?.length&&current())try{const submitted=round.pendingEvents.map(value=>value.id),result=await input.sync(round,count);if(result.ok&&current()){round=result.acceptedEventIds?reconcileAcceptedPhoneEventIds(round,result.acceptedEventIds,result.revision??round.serverRevision??0,submitted):reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,submitted);round={...round,sync:round.pendingEvents?.length?'pending':'saved'};verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,phoneRoundSetAfterWrite(verified,round,input.memberId),current);round=verified.find(value=>value.id===roundId)!;synced=round.sync==='saved'&&!(round.pendingEvents?.length);}}catch{/* Completed history stays durable locally; pending account sync can recover later. */}
+ return{round,synced};
+}
+
+/** Persist a golfer's selected hole immediately through the existing encrypted phone-round vault. */
+export async function persistPhoneRoundPosition(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;roundId:string;currentHole:number;currentMember:()=>string|null;sessionCurrent:()=>boolean}):Promise<FieldRound|null>{
+  const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
+  const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
+  const round=rounds.find(value=>value.id===input.roundId&&!value.completedAt&&!value.deletion);
+  if(!round)return null;
+  const rows=activatePhoneRoundAtHole(rounds,round.id,input.currentHole);
+  const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,rows,current);
+  return verified.find(value=>value.id===round.id)??null;
+}
+
+/** Move the existing active round only when the selected GPS course and tee match it. */
+export async function persistCurrentMemberPhoneRoundPosition(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;publicId:PhoneCourseRoundSelection['publicId'];courseId:string|number;teeId:string|number;currentHole:number;currentMember:()=>string|null;sessionCurrent:()=>boolean}):Promise<FieldRound|null>{
+  const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
+  const active=currentMemberPhoneRound(rounds);
+  if(!active||active.publicId!==input.publicId||String(active.courseId)!==String(input.courseId)||String(active.teeId)!==String(input.teeId))return null;
+  return persistPhoneRoundPosition(storage,{memberId:input.memberId,roundId:active.id,currentHole:input.currentHole,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
 }
 
 /** Read the existing in-progress round for this course regardless of tee. This is
@@ -67,7 +162,8 @@ export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStora
  * different tee; browsing course details never calls a round writer. */
 export async function readActivePhoneCourseRound(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;selection:Pick<PhoneCourseRoundSelection,'publicId'|'courseId'>}):Promise<FieldRound|null>{
   const rounds=await readMemberPhoneRounds(storage,input);
-  return rounds.find(round=>!round.deletion&&!round.completedAt&&round.publicId===input.selection.publicId&&String(round.courseId)===String(input.selection.courseId))??null;
+  const active=currentMemberPhoneRound(rounds);
+  return active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)?active:null;
 }
 
 /** Register a selected course round through the existing authenticated sync contract before marking it Watch-ready. */
@@ -100,7 +196,7 @@ export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
   if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified.');
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
-  const round=[...value.rounds].reverse().find(candidate=>!candidate.deletion&&!candidate.completedAt&&candidate.publicId===input.selection.publicId&&String(candidate.courseId)===String(input.selection.courseId)&&String(candidate.teeId)===String(input.selection.teeId)&&input.selection.hole<=fieldRoundHoleCount(candidate))??null;
+  const active=currentMemberPhoneRound(value.rounds),round=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)&&input.selection.hole<=fieldRoundHoleCount(active)?active:null;
   if(!round)return{round:null,strokes:null,putts:null,fairway:'na',penalties:0,bunkerShots:0,teeClubId:''};
   if(!storage.readPhoneRoundEvents){const hole=round.holes[input.selection.hole-1];return{round,strokes:hole.strokes,putts:hole.putts,fairway:hole.fairway,penalties:hole.penalties,bunkerShots:hole.bunkerShots,teeClubId:hole.teeClubId};}
   const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});
@@ -122,7 +218,7 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const read=await storage.readPhoneFieldRounds({memberScope:input.memberId});
   if(read.schemaVersion!=='soulanova.phone-field-rounds.v1'||read.memberScope!==input.memberId||!Array.isArray(read.rounds)||read.rounds.length>100||read.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified. No score was saved.');
   read.rounds.forEach(round=>validateFieldRound(round,input.memberId));
-  const found=[...read.rounds].reverse().find(round=>!round.deletion&&!round.completedAt&&round.publicId===input.selection.publicId&&String(round.courseId)===String(input.selection.courseId)&&String(round.teeId)===String(input.selection.teeId));
+  const active=currentMemberPhoneRound(read.rounds),found=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)?active:undefined;
   if(!found)throw Error('Start or resume a phone round for this course and tee before scoring this hole.');
   if(input.selection.hole>fieldRoundHoleCount(found))throw Error('This hole is outside the active 9-hole round.');
   let round=found,journalEvents:import('./roundSync').PhoneRoundEvent[]=[];
@@ -132,16 +228,25 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const matchesInput=(event:FieldRound['pendingEvents'] extends (infer E)[]|undefined?E:never)=>event.kind==='score'&&event.hole===input.selection.hole&&event.strokes===input.strokes&&event.putts===input.putts&&event.fairway===fairway&&event.penalties===penalties&&event.bunkerShots===bunkerShots&&event.teeClubId===teeClubId;
   const matchingEvents=[...(round.pendingEvents??[]),...journalEvents].filter(matchesInput),hasMatchingEvent=matchingEvents.length>0;
   if(sameScore&&hasMatchingEvent){
+    const nextCurrentHole=Math.min(fieldRoundHoleCount(round),input.selection.hole+1);
+    if(round.currentHole!==nextCurrentHole||round.isActive!==true){
+      const positionedRows=activatePhoneRoundAtHole(upsertFieldRound(read.rounds,{...round,isActive:true,currentHole:nextCurrentHole},input.memberId),round.id,nextCurrentHole);
+      const verified=await persistRoundSet(storage,input.memberId,positionedRows,current);
+      round=verified.find(value=>value.id===round.id)??round;
+    }
     if(round.pendingEvents?.length&&input.sync){const submitted=round.pendingEvents.map(event=>event.id),result=await input.sync(round,input.selection.hole);if(result.ok&&current()){round=result.acceptedEventIds?reconcileAcceptedPhoneEventIds(round,result.acceptedEventIds,result.revision??round.serverRevision??0,submitted):reconcileAcceptedPhoneEvents(round,result.acceptedEvents??0,result.revision??round.serverRevision??0,submitted);round={...round,sync:round.pendingEvents?.length?'pending':'saved'};const rows=upsertFieldRound(read.rounds,round,input.memberId);await persistRoundSet(storage,input.memberId,rows,current);}}
     const pendingIds=new Set((round.pendingEvents??[]).map(event=>event.id)),matchingAlreadySynced=matchingEvents.some(event=>round.syncedEventIds?.includes(event.id)&&!pendingIds.has(event.id));
     return{round,sync:round.sync==='saved'||matchingAlreadySynced?'saved':'pending'};
   }
   if(!sameScore)round=replaceFieldHole(round,index,{strokes:input.strokes,putts:input.putts,fairway,penalties,bunkerShots,teeClubId});
-  if(!(await persistRoundSet(storage,input.memberId,upsertFieldRound(read.rounds,round,input.memberId),current)))throw Error('Encrypted score readback failed. The hole did not advance; keep the screen open and retry.');
+  const nextCurrentHole=Math.min(fieldRoundHoleCount(round),input.selection.hole+1),positioned={...round,isActive:true,currentHole:nextCurrentHole};
+  const positionedRows=activatePhoneRoundAtHole(upsertFieldRound(read.rounds,positioned,input.memberId),positioned.id,nextCurrentHole);
+  if(!(await persistRoundSet(storage,input.memberId,positionedRows,current)))throw Error('Encrypted score readback failed. The hole did not advance; keep the screen open and retry.');
+  round=positioned;
   const event=makePhoneRoundEvent(round,input.selection.hole,'score',Date.now(),round.nextSequence??2);
   if(!event)throw Error('The score could not be added to the round journal. The hole did not advance.');
   round=queuePhoneRoundEvent(round,event);
-  let rows=upsertFieldRound(read.rounds,round,input.memberId);
+  let rows=activatePhoneRoundAtHole(upsertFieldRound(read.rounds,round,input.memberId),round.id,nextCurrentHole);
   rows=await persistRoundSet(storage,input.memberId,rows,current);
   // The encrypted round set already contains the idempotent event. The separate native journal
   // is also updated when available; a failure leaves the encrypted local queue recoverable.

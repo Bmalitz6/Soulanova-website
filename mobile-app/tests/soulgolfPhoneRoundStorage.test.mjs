@@ -80,7 +80,7 @@ test('failed encrypted readback is actionable and manual Save & Next does not ad
 test('phone UI keeps GIR informational, saves before advancing and exposes the verified round writer',()=>{
   const source=fs.readFileSync(path.resolve('soulgolf/PhoneFieldScoring.tsx'),'utf8');
   assert.match(source,/saveManualHoleBeforeAdvance\(current,indexRef\.current,orderedPuttFeet,persistAndSet\)/);
-  assert.ok(source.indexOf('await saveManualHoleBeforeAdvance')<source.indexOf('selectHole(saved.nextIndex)'));
+  assert.ok(source.indexOf('await saveManualHoleBeforeAdvance')<source.indexOf('await selectHole(saved.nextIndex,saved.round)'));
   assert.match(source,/GIR not calculated because par is unverified\. You can still save the score\./);
   assert.match(source,/writeAndVerifyPhoneFieldRounds\(encryptedRounds,memberId,next/);
 });
@@ -102,7 +102,7 @@ test('Resume keeps the requested round on a restore screen instead of falling th
   assert.match(phone,/Try Resume Again/);
   assert.doesNotMatch(phone.slice(phone.indexOf('if(initialRoundId&&round?.id!==initialRoundId)'),phone.indexOf('const saveAndNext=')),/teeOptions\.length\?/,
     'the course/tee picker is not rendered while a requested saved round is unresolved');
-  assert.ok(resume.indexOf('setActiveRound(recovered)')<resume.indexOf('onResumeRound?.()'),
+  assert.ok(resume.indexOf('setActiveRound(roundRef.current??recovered)')<resume.indexOf('onResumeRound?.()'),
     'round preparation runs only after the restored identity is published');
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
   assert.match(overview,/onResumeRequested=\{onResumeRequested\}/,'the Rounds Resume action must pass its saved round through the explicit-resume callback');
@@ -131,6 +131,109 @@ test('Stony Ford phone round uses authenticated V2 cache acquisition and direct 
   assert.match(native,/paired-device-direct-volatile/);
   assert.match(native,/session\.isPaired,session\.isWatchAppInstalled,session\.isReachable/);
   assert.match(native,/soulgolf\.member-course-watch-v2-challenge/);
+});
+
+test('active round lifecycle preserves Hole 10 start, score, selected hole and current-round identity across background/relaunch reads',async()=>{
+  const {newFieldRound,replaceFieldHole,fieldRoundTotals}=model(),{
+    startOrResumePhoneCourseRound,persistCurrentMemberPhoneRoundPosition,currentMemberPhoneRound,fieldRoundCurrentHole,readMemberPhoneRounds
+  }=api(),memberId='member-a';
+  const olderTestRound={...replaceFieldHole(newFieldRound({id:'round-2XS4FGGP-1796000000000-oldtest',memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4)},'2026-12-04T09:00:00.000Z'),0,{strokes:8,putts:4}),isActive:false,currentHole:2,updatedAt:'2026-12-05T23:59:00.000Z'};
+  let vault=[olderTestRound],journals=new Map();
+  const storage={
+    async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(vault)};},
+    async writePhoneFieldRounds({memberScope,rounds}){assert.equal(memberScope,memberId);vault=structuredClone(rounds);return{saved:true,memberScope,roundCount:vault.length};},
+    async readPhoneRoundEvents({roundId}){return{roundId,events:structuredClone(journals.get(roundId)??[])};},
+    async appendPhoneRoundEvent({memberScope,event}){assert.equal(memberScope,memberId);const rows=journals.get(event.roundId)??[];if(!rows.some(value=>value.id===event.id))rows.push(structuredClone(event));journals.set(event.roundId,rows);return{saved:true,memberScope,roundId:event.roundId,events:structuredClone(rows)};},
+  };
+  const scope={memberId,currentMember:()=>memberId,sessionCurrent:()=>true};
+  const selection={publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4)};
+  const started=await startOrResumePhoneCourseRound(storage,{...scope,selection,currentHole:10,now:'2026-12-05T17:20:00.000Z',randomSuffix:'fresh10'});
+  assert.equal(started.resumed,false);assert.equal(started.round.currentHole,10);assert.equal(started.round.isActive,true);
+  assert.equal(currentMemberPhoneRound(vault).id,started.round.id,'the newly started round beats an older test round with a later score-edit timestamp');
+  await persistCurrentMemberPhoneRoundPosition(storage,{...scope,publicId:selection.publicId,courseId:3182,teeId:497961,currentHole:10});
+  const scored=await api().saveIndividualHoleScore(storage,{...scope,selection:{...selection,hole:10},strokes:5,putts:2,fairway:'hit',penalties:0,bunkerShots:0});
+  assert.equal(scored.round.currentHole,11);assert.equal(scored.round.isActive,true);
+  // Simulate app suspension/background and a fresh process opening the encrypted vault.
+  const afterRelaunch=await readMemberPhoneRounds(storage,scope),restored=currentMemberPhoneRound(afterRelaunch);
+  assert.equal(restored.id,started.round.id);assert.equal(fieldRoundCurrentHole(restored),11);
+  assert.equal(restored.holes[9].strokes,5);assert.equal(restored.holes[9].putts,2);assert.equal(fieldRoundTotals(restored).strokes,5);
+  assert.equal(afterRelaunch.find(value=>value.id===olderTestRound.id).holes[0].strokes,8,'the older test round remains intact');
+  await persistCurrentMemberPhoneRoundPosition(storage,{...scope,publicId:selection.publicId,courseId:3182,teeId:497961,currentHole:10});
+  const lockedAndReopened=await readMemberPhoneRounds(storage,scope);
+  assert.equal(fieldRoundCurrentHole(currentMemberPhoneRound(lockedAndReopened)),10,'a deliberate hole jump is durable across another reopen');
+  assert.equal(lockedAndReopened.length,2,'active and historical/test records remain preserved');
+});
+
+test('round edits leave one authoritative active identity and completion never falls back to an older round',()=>{
+  const {newFieldRound,replaceFieldHole,mergeRoundEvents}=model(),{currentMemberPhoneRound,phoneRoundSetAfterWrite}=api(),memberId='member-a';
+  const prior=newFieldRound({id:'round-2XS4FGGP-1796000000000-prior',memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497962,teeName:'White',pars:Array(18).fill(4)},'2026-12-04T09:00:00.000Z');
+  const active=newFieldRound({id:'round-2XS4FGGP-1796500000000-today',memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4),currentHole:10},'2026-12-05T12:00:00.000Z');
+  const priorEvent={schemaVersion:1,id:'11111111-1111-4111-8111-111111111111',roundId:prior.id,publicId:prior.publicId,sequence:2,kind:'score',hole:11,strokes:6,putts:3,puttFeet:[],teeClubId:'',fairway:'na',bunkerShots:0,penalties:0,occurredAt:1796472000000};
+  const activeEvent={...priorEvent,id:'22222222-2222-4222-8222-222222222222',roundId:active.id,sequence:2,hole:10,occurredAt:1796475600000};
+  const withEvents=[mergeRoundEvents(prior,[priorEvent]),mergeRoundEvents(active,[activeEvent])];
+  assert.throws(()=>mergeRoundEvents(active,[priorEvent]),/Round event binding changed/,'the recovered events cannot be reattached to a different pre-existing round ID');
+  const afterEdit=phoneRoundSetAfterWrite(withEvents,withEvents[1],memberId);
+  assert.equal(afterEdit.filter(round=>round.isActive===true).length,1);
+  assert.equal(currentMemberPhoneRound(afterEdit).id,active.id);
+  assert.equal(afterEdit.find(round=>round.id===prior.id).pendingEvents[0].id,priorEvent.id,'older server-bound event remains untouched');
+  const currentRound=afterEdit.find(round=>round.id===active.id),completed={...currentRound,holes:currentRound.holes.map(hole=>({...hole,strokes:hole.strokes??5,putts:hole.putts??2})),completedAt:'2026-12-05T22:00:00.000Z'};
+  const afterFinish=phoneRoundSetAfterWrite(afterEdit,completed,memberId);
+  assert.ok(afterFinish.every(round=>round.isActive===false),'completion clears stale active flags without deleting history');
+  assert.equal(currentMemberPhoneRound(afterFinish),null,'Resume does not silently switch to an older test round');
+  assert.equal(afterFinish.find(round=>round.id===active.id).pendingEvents[0].id,activeEvent.id,'the active round event remains attached to its original round');
+});
+
+test('map Finish Round commits one durable completion event, clears active identity and synchronizes completed history',async()=>{
+  const{newFieldRound}=model(),{completePhoneCourseRound,currentMemberPhoneRound,readMemberPhoneRounds}=api(),memberId='member-finish';
+  const id='round-2XS4FGGP-1796500000000-finish';let rounds=[newFieldRound({id,memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4)},'2026-12-05T12:00:00.000Z')],events=[];
+  rounds=[{...rounds[0],holes:rounds[0].holes.map(hole=>({...hole,strokes:5,putts:2})),currentHole:18,isActive:true}];
+  const storage={async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(rounds)};},async writePhoneFieldRounds({memberScope,rounds:value}){rounds=structuredClone(value);return{saved:true,memberScope,roundCount:rounds.length};},async readPhoneRoundEvents({roundId}){return{roundId,events:structuredClone(events)};},async appendPhoneRoundEvent({memberScope,event}){if(!events.some(row=>row.id===event.id))events.push(structuredClone(event));return{saved:true,memberScope,roundId:event.roundId,events:structuredClone(events)};}};
+  const scope={memberId,currentMember:()=>memberId,sessionCurrent:()=>true},selection={publicId:'2XS4FGGP',courseId:3182,teeId:497961};let submitted=0;
+  const complete=await completePhoneCourseRound(storage,{...scope,roundId:id,selection,now:'2026-12-06T12:00:00.000Z',sync:async(round)=>{submitted++;return{ok:true,revision:4,acceptedEventIds:round.pendingEvents.map(event=>event.id)};}});
+  assert.equal(complete.round.completedAt,'2026-12-06T12:00:00.000Z');assert.equal(complete.round.isActive,false);assert.equal(complete.round.holes[17].strokes,5);assert.equal(complete.synced,true);assert.equal(complete.round.pendingEvents.length,0);assert.equal(events.filter(event=>event.kind==='endRound').length,1);assert.equal(currentMemberPhoneRound(await readMemberPhoneRounds(storage,scope)),null);
+  const repeated=await completePhoneCourseRound(storage,{...scope,roundId:id,selection,now:'2026-12-06T12:01:00.000Z',sync:async()=>{submitted++;return{ok:true,revision:5,acceptedEvents:0};}});
+  assert.equal(repeated.round.completedAt,'2026-12-06T12:00:00.000Z');assert.equal(events.filter(event=>event.kind==='endRound').length,1);assert.equal(submitted,1);assert.equal(rounds[0].holes[0].strokes,5);
+});
+
+test('Finish Round rejects incomplete scorecards without changing saved round data',async()=>{
+  const{newFieldRound}=model(),{completePhoneCourseRound}=api(),memberId='member-incomplete';let writes=0;
+  const round=newFieldRound({id:'round-2XS4FGGP-1796500000000-incomplete',memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4)},'2026-12-05T12:00:00.000Z');
+  const storage={async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:[round]};},async writePhoneFieldRounds(){writes++;throw Error('must not write');}};
+  await assert.rejects(completePhoneCourseRound(storage,{memberId,roundId:round.id,currentMember:()=>memberId,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:3182,teeId:497961}}),/all 18 holes/);assert.equal(writes,0);assert.equal(round.completedAt,null);assert.equal(round.isActive,true);
+});
+
+test('hole field edits are durably serialized through the sole-active-round writer',()=>{
+  const phone=fs.readFileSync(path.resolve('soulgolf/PhoneFieldScoring.tsx'),'utf8');
+  assert.match(phone,/const update=\(patch:Partial<FieldHole>\)=>\{const current=roundRef\.current;if\(!current\)return;const next=replaceFieldHole\(current,indexRef\.current,patch\);setActiveRound\(next\);void persistAndSet\(next\);\}/,
+    'tee club/fairway edits remain responsive while their durable write enforces the single-active-round invariant');
+  assert.match(phone,/phoneRoundSetAfterWrite\(roundsRef\.current,next,memberId\)/,
+    'score saves, sync acknowledgments and completion share the same active-round invariant');
+});
+
+test('phone scorecard saves the score event and next-hole resume position as one durable unit',async()=>{
+  const {newFieldRound,replaceFieldHole}=model(),{queuePhoneRoundScore,writeAndVerifyPhoneFieldRounds,readMemberPhoneRounds,currentMemberPhoneRound}=api();
+  const memberId='member-a',round=newFieldRound({id:'round-2XS4FGGP-1796500000000-hole10',memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4),currentHole:10},'2026-12-05T17:20:00.000Z');
+  let vault=[round];const storage={async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(vault)};},async writePhoneFieldRounds({memberScope,rounds}){vault=structuredClone(rounds);return{saved:true,memberScope,roundCount:vault.length};},async readPhoneRoundEvents({roundId}){return{roundId,events:[]};}};
+  const scored=replaceFieldHole(round,9,{strokes:5,putts:2,fairway:'hit',penalties:1,bunkerShots:0});
+  const queued=queuePhoneRoundScore(scored,9,Date.parse('2026-12-05T17:35:00.000Z'));
+  await writeAndVerifyPhoneFieldRounds(storage,memberId,[queued],()=>true);
+  const [restored]=await readMemberPhoneRounds(storage,{memberId,currentMember:()=>memberId,sessionCurrent:()=>true});
+  assert.equal(currentMemberPhoneRound([restored]).id,round.id);assert.equal(restored.currentHole,11);assert.equal(restored.isActive,true);
+  assert.equal(restored.holes[9].strokes,5);assert.equal(restored.holes[9].putts,2);assert.equal(restored.pendingEvents.length,1);
+  assert.equal(restored.pendingEvents[0].hole,10);assert.equal(restored.pendingEvents[0].strokes,5);assert.equal(restored.pendingEvents[0].putts,2);
+  assert.equal(restored.pendingEvents[0].id,queued.pendingEvents[0].id,'relaunch retains the original event ID so sync remains idempotent');
+});
+
+test('app foreground recovery uses persisted active identity and hole instead of most recently edited round',()=>{
+  const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8'),map=fs.readFileSync(path.resolve('soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');
+  assert.match(host,/const round=currentMemberPhoneRound\(rounds,current\?\.roundId\)/);
+  assert.match(host,/const hole=fieldRoundCurrentHole\(round\)/);
+  assert.match(host,/reason==='host-ready'\|\|reason==='phone-foreground'.*showRestoredRoundOnMap\(round,hole\)/);
+  assert.doesNotMatch(host,/rounds\.filter\(value=>!value\.completedAt&&!value\.deletion\)\.sort\(\(a,b\)=>Date\.parse\(b\.updatedAt\)/);
+  assert.match(map,/persistCurrentMemberPhoneRoundPosition\(phoneRoundsStorage/,'GPS hole selection writes only the matching active round position');
+  assert.match(map,/currentHole:number/,'Start Round stores the selected hole, including Hole 10');
+  assert.match(map,/CURRENT DISTANCE TO GREEN CENTER/);
+  assert.match(map,/const panelOrigin=play\.mode==='live'\?\(play\.position\?\?touch\.point\):touch\.point\?\?play\.position/,'live front/center/back distances stay anchored to the blue GPS fix before the separate target');
 });
 
 test('Watch reports no received Stony Ford packet and identifies a disabled build gate',()=>{

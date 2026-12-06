@@ -55,4 +55,30 @@ export function compileCourseIllustration(course: Course, width = 160, height = 
   cache.set(key, model); while (cache.size > 48) cache.delete(cache.keys().next().value!);
   return model;
 }
+
+/** Render an attributed whole-course geometry response without assigning unnumbered features to Hole 1. */
+export function compileFairwayMapperCourseOverview(courseId:string,rows:readonly Feature[],width=160,height=96,sourceSHA256=''):CourseIllustration|null{
+  if(!courseId||!/^([a-f0-9]{64})$/.test(sourceSHA256)||!Number.isFinite(width)||!Number.isFinite(height)||width<40||height<40||!Array.isArray(rows)||rows.length<1||rows.length>80)return null;
+  const features:Feature[]=[];
+  for(const row of rows){
+    if(!row||row.type!=='Feature'||row.properties?.source!=='FairwayMapper / OpenStreetMap'||row.properties.license!=='ODbL-1.0'||
+      (row.properties.hole!==undefined&&(!Number.isInteger(row.properties.hole)||row.properties.hole<1||row.properties.hole>36))||!validMapFeature(row as Parameters<typeof validMapFeature>[0]))return null;
+    features.push(row);
+  }
+  const signature=JSON.stringify(['fairwaymapper-course-overview-v2',courseId,sourceSHA256,width,height,features.map(f=>[f.properties.hole??null,f.properties.sourceId??'',f.properties.kind,f.geometry]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)))]);
+  const key=`${courseId}:overview:${digest(signature)}`,cached=cache.get(key);if(cached?.signature===signature)return cached;
+  const points=features.flatMap(f=>geometryPoints(f.geometry));if(!points.length||points.length>MAX_OVERVIEW_POINTS)return null;
+  const camera=fitCamera(points,width,height,8);if(!camera)return null;
+  const elements=features.map(feature=>{
+    const geometry=feature.geometry,style=premiumIllustrationPaint(feature.properties.kind);
+    if(geometry.type==='Point'){const point=project(camera,{longitude:geometry.coordinates[0],latitude:geometry.coordinates[1]});return `<circle cx="${point.x.toFixed(2)}" cy="${point.y.toFixed(2)}" r="2.2" fill="${style.fill}" stroke="${style.stroke}" stroke-width=".8"/>`;}
+    const d=pathFor(geometry,camera);
+    return `<path d="${d}" fill="${geometry.type==='LineString'?'none':style.fill}" stroke="${geometry.type==='LineString'?'#C2A46A':style.stroke}" stroke-width="${geometry.type==='LineString'?'1.4':'.8'}"${geometry.type==='LineString'?' stroke-dasharray="3 2"':''} stroke-linecap="round" stroke-linejoin="round" fill-rule="evenodd"/>`;
+  }).join('');
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#F5F2E9"/>${elements}</svg>`;
+  const attribution='© OpenStreetMap contributors · ODbL-1.0';
+  const model:CourseIllustration={key,courseId,signature,camera,svg,attribution,holeCount:new Set(features.map(f=>f.properties.hole).filter((n):n is number=>Number.isInteger(n))).size};
+  cache.set(key,model);while(cache.size>48)cache.delete(cache.keys().next().value!);return model;
+}
+const MAX_OVERVIEW_POINTS=6000;
 export function courseIllustrationCacheStats() { return { entries: cache.size }; }

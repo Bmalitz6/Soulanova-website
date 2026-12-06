@@ -16,7 +16,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 111;
+export const OWNER_FIELD_BUILD_NUMBER = 112;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -90,6 +90,11 @@ export function ownerFieldArchiveBuildSettings(command, args, pinText, ownerUUID
     `SOULGOLF_DEVELOPMENT_PROJECT_REF=${DEV_PROJECT_REF}`,
     `SOULGOLF_FIELD_OWNER_UUID=${ownerUUID}`,
     `SOULGOLF_NATIVE_INTEGRATION_COMMIT=${nativeCommit}`,
+    // Xcode's Release bundling phase sources ios/.xcode.env when present, but
+    // this checkout intentionally has no machine-specific copy. Pass the
+    // Node binary already running this wrapper so Expo's entry/CLI resolution
+    // does not execute an empty command in the Xcode script phase.
+    `NODE_BINARY=${process.execPath}`,
     // Local validation only reads the signed encrypted cache on the phone;
     // it is deliberately independent of Watch delivery and acquisition.
     'SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED=YES',

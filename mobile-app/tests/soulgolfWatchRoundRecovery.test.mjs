@@ -30,7 +30,7 @@ test('recovery fails closed when the account changes during encrypted journal re
 
 test('host retries restore after authenticated runtime becomes ready, explicitly arms an existing intent, and blocks background network preparation',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
- assert.match(host,/\},\[watchRoundRetry,memberId,restoreWatchRoundIntent,runtime,diagnosticOnly\]\);/);
+ assert.match(host,/\},\[memberId,currentMemberId,publishPhoneRoundIdentity,watchRoundRetry,diagnosticOnly,runtime,showRestoredRoundOnMap\]\);/);
  assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id/);
  assert.match(host,/AppState\.currentState!==\s*'active'\).*phone_not_foregrounded/s);
  const appStateHandler=host.match(/const appState=AppState\.addEventListener\('change',state=>\{[^\n]+/);
@@ -44,7 +44,9 @@ test('host retries restore after authenticated runtime becomes ready, explicitly
   'same-intent foreground retry follows authoritative encrypted-round restoration');
  assert.ok(host.includes("recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');"));
  assert.match(host,/const rounds=await readMemberPhoneRounds\(storage,\{memberId,currentMember:currentMemberId,sessionCurrent:/,'V2 recovery restores the authenticated member-scoped encrypted phone round');
- assert.match(host,/current\?rounds\.find\(value=>value\.id===current\.roundId\):null/,'an existing active round identity is preserved when selecting the recovered round');
+ assert.match(host,/const round=currentMemberPhoneRound\(rounds,current\?\.roundId\)/,'recovery uses the authoritative active round rather than most recently edited test data');
+ assert.match(host,/const hole=fieldRoundCurrentHole\(round\)/,'recovery restores the golfer-selected current hole');
+ assert.match(host,/reason==='host-ready'\|\|reason==='phone-foreground'.*showRestoredRoundOnMap\(round,hole\)/,'host initialization and foreground relaunch restore the active map');
  assert.doesNotMatch(host,/restoreWatchRoundIntent[\s\S]{0,1800}\.start\(round/);
  const native=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
  const watch=fs.readFileSync(new URL('../../watchos/SoulGolfWatchInstallation.swift',import.meta.url),'utf8');
@@ -63,7 +65,7 @@ test('explicit Phone Scorecard Resume invokes the coordinator only after encrypt
  assert.match(host,/onResumeRound=\{resumeWatchRoundDelivery\}/);
  const phone=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');
  const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
- assert.match(resume,/setActiveRound\(recovered\)[\s\S]*?onResumeRound\?\.\(\)/,'resume must publish the authoritative restored identity before requesting coordinator resume');
+ assert.match(resume,/setActiveRound\(roundRef\.current\?\?recovered\)[\s\S]*?onResumeRound\?\.\(\)/,'resume must publish the authoritative restored identity before requesting coordinator resume');
  assert.match(phone,/onResumeRound\?:\(\)=>void/);
  // Course preview and read-only history do not call the explicit resume API.
  const preview=host.slice(host.indexOf('const presentDelivered='),host.indexOf('const prepareDirectV3Round='));

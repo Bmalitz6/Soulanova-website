@@ -19,3 +19,9 @@ export function validateFilters(f:TeeFilters,now=new Date()){
  const place=f.location.trim();if(!place&&!f.courseName.trim())throw Error('Enter a ZIP, City, ST, or course name. You can also browse the verified local links.');
  if(place&&!/^\d{5}$/.test(place)&&!/^.+,\s*[a-z]{2}$/i.test(place))throw Error('Enter a five-digit US ZIP or City, ST (for example Poughkeepsie, NY).');
 }
+/** Nearby/course discovery is independent of a tee-booking date. Use the current
+ * local date only for the legacy shared validator; preserve the member's date
+ * preference for any later availability lookup. */
+export function validateCourseDiscoveryFilters(f:TeeFilters,now=new Date()){
+ validateFilters({...f,date:localDate(now)},now);
+}
