@@ -109,7 +109,7 @@ test('stable adapter composes trusted renewal, signed session, and existing V3 s
   challengeId:signed.challengeId,challengeNonceSHA256:hash(Buffer.from(signed.nonceBase64,'base64')),challengePayloadSHA256:hash(Buffer.from(result.signedChallenge.payloadBase64,'base64')),
   memberScope:MEMBER,phoneInstallationScope:INSTALL,phoneCertificateSHA256:f.context.phoneCertificateSHA256,watchInstallationScope:WATCH,pairingBindingSHA256:f.context.pairingBindingSHA256,
   pairGeneration:1,pairRevision:2,roundId:'round-18-unique',roundRevision:7,sequence:signed.sequence,courseId:'2XS4FGGP',teeId:'blue-tee',holeCount:18,
-  holesSnapshotSHA256:'9'.repeat(64),sourcePermissionSHA256:f.source.sourcePermissionSHA256,sourceAcquisitionSHA256:f.source.sourceAcquisitionSHA256,
+  providerPublicId:'2XS4FGGP',holesSnapshotSHA256:'9'.repeat(64),sourcePermissionSHA256:f.source.sourcePermissionSHA256,sourceAcquisitionSHA256:f.source.sourceAcquisitionSHA256,
   sourceNormalizedSHA256:f.source.sourceNormalizedSHA256,sourceFetchedAt:f.source.sourceFetchedAt,sourceExpiresAt:f.source.sourceExpiresAt,
   sourceAccessValidUntil:f.source.sourceAccessValidUntil,sourceAccessSchemaVersion:f.source.sourceAccessSchemaVersion,sourceAccessSHA256:f.source.sourceAccessSHA256,
   sourceAccessSignerKeyId:f.source.sourceAccessSignerKeyId,providerId:f.source.providerId,entitlementRevision:4,providerUpdateRevision:3,

@@ -15,7 +15,11 @@ export const DEVELOPMENT_V3_TELEMETRY_MAX_EVENTS = 1000;
 export const DEVELOPMENT_V3_TELEMETRY_DIRECTORY = '/var/lib/soulgolf-dev/runtime/watch-v3-telemetry';
 
 const ROUTES = new Set(['profile_renewal', 'profile_endpoint_migration', 'device_enrollment', 'watch_authorization',
-  'course_authorization', 'course_policy', 'course_status', 'course_acquisition', 'cache_access', 'watch_rebinding', 'tls_listener']);
+  'course_authorization', 'course_policy', 'course_status', 'course_acquisition', 'cache_access', 'watch_rebinding', 'tls_listener',
+  // These are Development member-golf V2 request boundaries. They share the
+  // privacy-safe event sink, but retain distinct route identifiers so
+  // discovery and acquisition can be distinguished in operational evidence.
+  'member_course_discovery_v2', 'member_course_acquisition_v2']);
 const STAGES = new Set([
   'none', 'request_arrival', 'tls_ingress', 'transport', 'bearer_authentication', 'authentication', 'trusted_context', 'source_validation',
   'entitlement', 'challenge', 'phone_proof', 'certificate_issuance', 'course_authorization', 'course_acquisition', 'course_status', 'cache_access', 'watch_rebinding', 'authorization', 'expiry', 'server',
@@ -128,9 +132,13 @@ function responseClassification(route, status, bodyText) {
 
   if(route==='course_authorization')return {outcome:status>=200&&status<300?'course_authorization_succeeded':'course_authorization_failed',
     failureStage:'course_authorization',...(SAFE_CODES.has(errorCode)?{failureCode:errorCode}:{})};
+  if(route==='member_course_discovery_v2')return {outcome:status>=200&&status<300?'course_authorization_succeeded':'course_authorization_failed',
+    failureStage:'course_authorization',...(SAFE_CODES.has(errorCode)?{failureCode:errorCode}:{})};
   if(route==='course_policy'||route==='course_status')return {outcome:status>=200&&status<300?'authorization_succeeded':'request_denied',
     failureStage:'course_authorization'};
   if(route==='course_acquisition')return {outcome:status>=200&&status<300?'course_acquisition_succeeded':'course_acquisition_failed',
+    failureStage:'course_acquisition',...(SAFE_CODES.has(errorCode)?{failureCode:errorCode}:{})};
+  if(route==='member_course_acquisition_v2')return {outcome:status>=200&&status<300?'course_acquisition_succeeded':'course_acquisition_failed',
     failureStage:'course_acquisition',...(SAFE_CODES.has(errorCode)?{failureCode:errorCode}:{})};
   if(route==='cache_access')return {outcome:status>=200&&status<300?'cache_access_succeeded':'cache_access_failed',
     failureStage:'cache_access',...(SAFE_CODES.has(errorCode)?{failureCode:errorCode}:{})};

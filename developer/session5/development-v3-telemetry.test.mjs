@@ -245,6 +245,31 @@ test('records acquisition and cache route status without bodies and does not mak
   for(const forbidden of ['PRIVATE_TOKEN','PRIVATE_MEMBER','LICENSED_DATA'])assert.equal(serialized.includes(forbidden),false);
 });
 
+test('accepts the exact V2 discovery and acquisition route identifiers used by the mounted gateway',async t=>{
+  const f=await fixture(t);
+  const invoke=async(route,status,url)=>{
+    const handler=f.telemetry.wrapNode(route,async(_req,res)=>{
+      res.writeHead(status,{'content-type':'application/json'});
+      res.end(JSON.stringify({ok:status===200,memberId:'DO_NOT_LOG_MEMBER',courseRows:'DO_NOT_LOG_COURSE_ROWS'}));
+    },{blockOnTelemetryError:false,inspectResponseBody:false});
+    const res=new EventEmitter();res.headersSent=false;res.status=200;
+    res.writeHead=function(value){this.status=value;this.headersSent=true;return this;};
+    res.end=function(){this.writableEnded=true;setImmediate(()=>this.emit('finish'));return this;};
+    const finished=new Promise(resolve=>res.once('finish',resolve));
+    await handler({method:'POST',url,headers:{authorization:'Bearer DO_NOT_LOG_TOKEN'},socket:{}},res);
+    await finished;await f.telemetry.flush();return res.status;
+  };
+  assert.equal(await invoke('member_course_discovery_v2',200,'/v2/course-discovery'),200);
+  assert.equal(await invoke('member_course_acquisition_v2',403,'/v2/course-once'),403);
+  const events=await records(f.filePath),completed=events.filter(event=>event.phase==='completed');
+  assert.deepEqual(completed.map(event=>[event.route,event.outcome,event.failureStage,event.httpStatus]),[
+    ['member_course_discovery_v2','course_authorization_succeeded','course_authorization',200],
+    ['member_course_acquisition_v2','course_acquisition_failed','course_acquisition',403],
+  ]);
+  const serialized=JSON.stringify(events);
+  for(const forbidden of ['DO_NOT_LOG_MEMBER','DO_NOT_LOG_COURSE_ROWS','DO_NOT_LOG_TOKEN'])assert.equal(serialized.includes(forbidden),false);
+});
+
 test('expires records older than 24 hours on the next write', async t => {
   const f=await fixture(t);
   await f.telemetry.writeEvent({schemaVersion:DEVELOPMENT_V3_TELEMETRY_SCHEMA,correlationId:'old-record-12345',
