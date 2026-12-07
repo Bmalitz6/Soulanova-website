@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {execFileSync} from 'node:child_process';
 import {createDevelopmentGateway,prepareDevelopmentMemberGolfStartup} from './development-gateway.mjs';
+import {createDevelopmentTLSMetadataTrust,prepareOptionalWatchV3Handlers} from './development-gateway.mjs';
+import {verifySignedMetadata} from '../session5/development-enrollment-v2.mjs';
 import {DEVICE_PROFILE_RENEWAL_V3_PATH} from '../session5/device-profile-renewal-v3.mjs';
 import {WATCH_DIRECT_V3_HOSTED_PATH} from '../session5/scorecard-watch-direct-v3-hosted.mjs';
 import {MEMBER_COURSE_PATHS} from './member-course-routes.mjs';
@@ -29,6 +34,37 @@ test('stable startup keeps routes mounted when handler configuration is absent',
  assert.equal(result.runtime.schemaVersion,'soulgolf.development-member-golf-service.v3');
  assert.equal(result.runtime.serviceAvailable,true);
  for(const name of ['courseOnceHandler','courseStatusHandler','cacheAccessHandler','scorecardWatchV3Handler'])assert.equal(typeof result.handlers[name],'function');
+});
+
+test('disabled or malformed Watch V3 config never initializes V3 telemetry as a V2 startup dependency',async()=>{
+ let prepareCalls=0;
+ for(const value of [
+  {schemaVersion:'soulgolf.stable-watch-v3-runtime.v1',environment:'development',enabled:false,ownerApproved:false},
+  {schemaVersion:'soulgolf.stable-watch-v3-runtime.v1',environment:'development',enabled:true,ownerApproved:false},
+  {schemaVersion:'wrong',environment:'development',enabled:true,ownerApproved:true},
+ ]){
+  const result=await prepareOptionalWatchV3Handlers('/runtime/watch-v3.json',{readConfig:async()=>JSON.stringify(value),prepare:async()=>{prepareCalls++;throw Error('V3 telemetry must not initialize');}});
+  assert.deepEqual(result,{});
+ }
+ assert.equal(await prepareOptionalWatchV3Handlers(undefined,{readConfig:async()=>{throw Error('no descriptor');}}).then(x=>Object.keys(x).length),0);
+ assert.equal(prepareCalls,0);
+ const active={schemaVersion:'soulgolf.stable-watch-v3-runtime.v1',environment:'development',enabled:true,ownerApproved:true};
+ const handler=()=>{};
+ assert.deepEqual(await prepareOptionalWatchV3Handlers('/runtime/watch-v3.json',{readConfig:async()=>JSON.stringify(active),prepare:async config=>{prepareCalls++;assert.deepEqual(config,active);return{scorecardWatchV3Handler:handler};}}),{scorecardWatchV3Handler:handler});
+ assert.equal(prepareCalls,1);
+});
+
+test('V2 receipt signing is bound to the current matching Development TLS leaf key',async t=>{
+ const dir=await mkdtemp(join(tmpdir(),'soulgolf-development-tls-trust-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+ execFileSync('/usr/bin/openssl',['ecparam','-name','prime256v1','-genkey','-noout','-out','tls.key'],{cwd:dir,stdio:'ignore'});
+ execFileSync('/usr/bin/openssl',['req','-new','-x509','-key','tls.key','-out','tls.crt','-days','1','-sha256','-subj','/CN=golf-dev.soulanova.com','-addext','subjectAltName=DNS:golf-dev.soulanova.com'],{cwd:dir,stdio:'ignore'});
+ const cert=await readFile(join(dir,'tls.crt')),key=await readFile(join(dir,'tls.key'));
+ const trust=createDevelopmentTLSMetadataTrust(cert,key);
+ const payload={schemaVersion:'soulgolf.member-course-discovery.v2',environment:'development',memberId:'123e4567-e89b-42d3-a456-426614174000',publicId:'PROVIDER:COURSE-204',expiresAt:Date.now()+60_000};
+ const signed=trust.signMetadata(payload);
+ assert.deepEqual(verifySignedMetadata(signed,trust.certificateDER),payload);
+ execFileSync('/usr/bin/openssl',['ecparam','-name','prime256v1','-genkey','-noout','-out','other.key'],{cwd:dir,stdio:'ignore'});
+ await assert.rejects(async()=>createDevelopmentTLSMetadataTrust(cert,await readFile(join(dir,'other.key'))),/DEVELOPMENT_TLS_METADATA_TRUST_INVALID/);
 });
 
 test('enrollment endpoint migration prepares independently when course-acquisition runtime is absent',async()=>{
@@ -262,8 +298,6 @@ test('stable member route map dispatches only the explicitly approved exact endp
  assert.deepEqual(calls,[MEMBER_COURSE_PATHS.courseOnce,MEMBER_COURSE_PATHS.memberCourseDiscoveryV2,MEMBER_COURSE_PATHS.memberCourseOnceV2,MEMBER_COURSE_PATHS.coursePolicy,MEMBER_COURSE_PATHS.courseStatus,MEMBER_COURSE_PATHS.cacheAccess,MEMBER_COURSE_PATHS.directWatchV3]);
  assert.deepEqual(wrapped,[
   {route:'course_acquisition',options:{blockOnTelemetryError:false,inspectResponseBody:false}},
-  {route:'member_course_discovery_v2',options:{blockOnTelemetryError:false,inspectResponseBody:false}},
-  {route:'member_course_acquisition_v2',options:{blockOnTelemetryError:false,inspectResponseBody:false}},
   {route:'course_policy',options:{blockOnTelemetryError:false,inspectResponseBody:false}},
   {route:'course_status',options:{blockOnTelemetryError:false,inspectResponseBody:false}},
   {route:'cache_access',options:{blockOnTelemetryError:false,inspectResponseBody:false}},

@@ -1,5 +1,5 @@
 // Dedicated Development gateway. Fixture route never has a provider adapter; live route is default-closed.
-import {createHash,randomBytes,X509Certificate} from 'node:crypto';
+import {createHash,createPrivateKey,createPublicKey,randomBytes,X509Certificate} from 'node:crypto';
 import {createServer} from 'node:https';import {readFile,mkdir,open,lstat,rename,access} from 'node:fs/promises';import {join} from 'node:path';import {pathToFileURL} from 'node:url';
 import {createSyntheticConnectionHandler} from './synthetic-connection.mjs';
 import {createPersistentEnrollment} from './persistent-enrollment.mjs';
@@ -13,6 +13,7 @@ import {readOwnerOnly} from './prepare-development-config.mjs';
 import {DEVICE_PROFILE_RENEWAL_V3_PATH} from '../session5/device-profile-renewal-v3.mjs';
 import {WATCH_DIRECT_V3_HOSTED_PATH} from '../session5/scorecard-watch-direct-v3-hosted.mjs';
 import {prepareStableDevelopmentWatchV3Handlers} from '../session5/stable-development-watch-v3-adapters.mjs';
+import {signedMetadata} from '../session5/development-enrollment-v2.mjs';
 import {createMemberCourseRouteMap, MEMBER_COURSE_PATHS, DEFAULT_MEMBER_COURSE_SERVICE, stableMemberClientTLSOptions} from './member-course-routes.mjs';
 import {prepareOwnerCompleteCourseHandlers} from '../session5/serve-complete-course.mjs';
 import {prepareCandidateServiceCacheAccess} from '../session5/candidate-service-cache-access.mjs';
@@ -26,7 +27,25 @@ import {prepareActiveEnrollmentRequestResolver} from './active-enrollment-reques
 import {FAIRWAYMAPPER_HOLE_ONE_PATH} from './fairwaymapper-hole-one.mjs';
 import {prepareFairwayMapperCourseGeometryRuntime,FAIRWAYMAPPER_COURSE_GEOMETRY_PATH,FAIRWAYMAPPER_OPEN_DATA_PATH} from './fairwaymapper-course-geometry.mjs';
 export function schemaFixture(raw){const v=structuredClone(raw);v.publicId='SCHEMA-connection-course';v.name='Generated schema connection test';v.holes=v.holes.map(h=>({holeId:h.DEMOHoleId,holeNumber:h.DEMOHoleNumber}));for(const g of v.gpsItems)if(g.gpsType==='TeeBoxTrace')g.gpsType='TeeboxTrace';return v;}
+export function createDevelopmentTLSMetadataTrust(certificateDER,privateKeyBytes,{hostname='golf-dev.soulanova.com',now=Date.now()}={}){
+ if(!Buffer.isBuffer(certificateDER)||!Buffer.isBuffer(privateKeyBytes)||typeof hostname!=='string'||!Number.isSafeInteger(now))throw Error('DEVELOPMENT_TLS_METADATA_TRUST_REQUIRED');
+ const certificate=new X509Certificate(certificateDER),privateKey=createPrivateKey(privateKeyBytes),certificateKey=certificate.publicKey;
+ const publicBytes=key=>(key.type==='public'?key:createPublicKey(key)).export({format:'der',type:'spki'});
+ if(certificate.publicKey.asymmetricKeyType!=='ec'||certificate.publicKey.asymmetricKeyDetails?.namedCurve!=='prime256v1'||
+  !certificate.checkHost(hostname)||Date.parse(certificate.validFrom)>now||Date.parse(certificate.validTo)<=now||
+  !publicBytes(privateKey).equals(publicBytes(certificateKey)))throw Error('DEVELOPMENT_TLS_METADATA_TRUST_INVALID');
+ return Object.freeze({certificateDER:certificate.raw,signMetadata:value=>signedMetadata(value,privateKey)});
+}
 async function metadataSeal(root,name,fields){const d=join(root,'schema-dispatch');await mkdir(d,{mode:0o700,recursive:true});const s=await lstat(d);if(!s.isDirectory()||s.isSymbolicLink()||(s.mode&0o077))throw Error('Private state required');const f=await open(join(d,name+'.json'),'wx',0o600);try{await f.writeFile(JSON.stringify(fields));await f.sync();}finally{await f.close();}}
+export async function prepareOptionalWatchV3Handlers(configPath,{readConfig=readOwnerOnly,prepare=prepareStableDevelopmentWatchV3Handlers}={}){
+ if(typeof configPath!=='string'||!configPath.startsWith('/'))return{};
+ try{
+  const config=JSON.parse(await readConfig(configPath));
+  if(config?.schemaVersion!=='soulgolf.stable-watch-v3-runtime.v1'||config.environment!=='development'||
+     config.enabled!==true||config.ownerApproved!==true)return{};
+  return await prepare(config);
+ }catch{/* A disabled/invalid V3 descriptor cannot take down independent V2 service. */return{};}
+}
 export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,now=Date.now,telemetry=null,profileRenewalHandler=null,profileEndpointMigrationHandler=null,deviceEnrollmentV3Handler=null,scorecardWatchV3Handler=null,fairwayMapperHoleOneHandler=null,fairwayMapperCourseGeometryHandler=null,courseOnceHandler=null,memberCourseDiscoveryV2Handler=null,memberCourseOnceV2Handler=null,coursePolicyHandler=null,courseStatusHandler=null,cacheAccessHandler=null,memberCourseReadiness=null}={}){
  const legacy=createSyntheticConnectionHandler({...c,mode:'synthetic-connection-only',liveProviderDeliveryEnabled:false,fixture,verifyMember,now});
  const sample=schemaFixture(fixture);
@@ -84,10 +103,11 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
  const memberCourseRoutes=createMemberCourseRouteMap({config:c.developmentMemberGolfRuntime??DEFAULT_MEMBER_COURSE_SERVICE,
   courseOnceHandler:typeof courseOnceHandler==='function'&&telemetry?.wrapNode?
    telemetry.wrapNode('course_acquisition',courseOnceHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):courseOnceHandler,
-  memberCourseDiscoveryV2Handler:typeof memberCourseDiscoveryV2Handler==='function'&&telemetry?.wrapNode?
-   telemetry.wrapNode('member_course_discovery_v2',memberCourseDiscoveryV2Handler,{blockOnTelemetryError:false,inspectResponseBody:false}):memberCourseDiscoveryV2Handler,
-  memberCourseOnceV2Handler:typeof memberCourseOnceV2Handler==='function'&&telemetry?.wrapNode?
-   telemetry.wrapNode('member_course_acquisition_v2',memberCourseOnceV2Handler,{blockOnTelemetryError:false,inspectResponseBody:false}):memberCourseOnceV2Handler,
+  // V2 member discovery/acquisition are independent of the legacy V3 route
+  // telemetry schema. Do not pass V2 route labels into the V3-only wrapper:
+  // a missing V3 runtime must never prevent V2 customer routes from mounting.
+  memberCourseDiscoveryV2Handler,
+  memberCourseOnceV2Handler,
   coursePolicyHandler:typeof coursePolicyHandler==='function'&&telemetry?.wrapNode?
    telemetry.wrapNode('course_policy',coursePolicyHandler,{blockOnTelemetryError:false,inspectResponseBody:false}):coursePolicyHandler,
   courseStatusHandler:typeof courseStatusHandler==='function'&&telemetry?.wrapNode?
@@ -141,6 +161,8 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  let profileEndpointMigrationHandler=null,profileEndpointMigrationClientCA=null,deviceEnrollmentV3Handler=null,
   deviceEnrollmentRuntime=null,resolveActiveEnrollment=typeof providedEnrollmentResolver==='function'?providedEnrollmentResolver:null;
  const unavailable=(code)=>async(_req,res)=>{if(res.headersSent||res.writableEnded)return;res.writeHead(503,{'Content-Type':'application/json','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify({available:false,error:code,providerRequests:0,paidRequestsAuthorized:0}));};
+ let discoveryTrust=null;
+ try{discoveryTrust=createDevelopmentTLSMetadataTrust(tlsLeafCertificateDER,tlsLeafPrivateKey,{now:now()});}catch{/* V2 source receipts remain unavailable until the TLS leaf signer verifies. */}
  try{
   if(prepareIndependentProfileMigration!==null){
    if(typeof prepareIndependentProfileMigration!=='function')throw Error('PROFILE_ENDPOINT_MIGRATION_PREPARER_INVALID');
@@ -227,8 +249,8 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
    }
    if(typeof resolveEntitlement!=='function')throw Error('MEMBER_COURSE_V2_AUTHORITY_UNAVAILABLE');
    authoritativeEntitlementResolver=resolveEntitlement;
-   const acquisitionCA=typeof deviceEnrollmentRuntime?.clientCA==='string'
-    ? new X509Certificate(Buffer.from(deviceEnrollmentRuntime.clientCA,'utf8')).raw:null;
+   const acquisitionCA=discoveryTrust?.certificateDER??(typeof deviceEnrollmentRuntime?.clientCA==='string'
+    ? new X509Certificate(Buffer.from(deviceEnrollmentRuntime.clientCA,'utf8')).raw:null);
    const prepared=await prepareMemberCourseAcquisitionV2(c,{verifyMember,resolveEntitlement,
     tlsLeafCertificateDER,tlsLeafPrivateKey,discoveryCA:acquisitionCA,telemetry,readConfig});
    if(typeof prepared?.handler!=='function'||prepared.ready!==true)throw Error('MEMBER_COURSE_V2_PREPARATION_FAILED');
@@ -241,12 +263,12 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
   }catch{handlers={...handlers,memberCourseOnceV2Handler:unavailable('MEMBER_COURSE_ACQUISITION_V2_NOT_READY')};}
  }
  let discoveryPreparer=prepareMemberCourseDiscoveryV2;
- if(discoveryPreparer===null&&typeof deviceEnrollmentRuntime?.signMetadata==='function'&&
-    typeof deviceEnrollmentRuntime?.clientCA==='string'){
-  discoveryPreparer=(config,context)=>prepareMemberCourseDiscoveryV2Runtime(config,{...context,
-   signMetadata:value=>deviceEnrollmentRuntime.signMetadata(value),
-   pinnedCA:new X509Certificate(Buffer.from(deviceEnrollmentRuntime.clientCA,'utf8')).raw,
-   telemetry});
+ if(discoveryPreparer===null&&discoveryTrust&&typeof c?.directory==='string'&&typeof c?.providerDirectory==='string'){
+  // Sign discovery receipts with the verified Development HTTPS leaf. V2
+  // discovery/acquisition must not require the separate V3 enrollment CA.
+  discoveryPreparer=(_config,context)=>prepareMemberCourseDiscoveryV2Runtime({
+   developmentProjectRef:c.developmentProjectRef,directory:c.directory,providerDirectory:c.providerDirectory,
+  },{...context,signMetadata:discoveryTrust.signMetadata,pinnedCA:discoveryTrust.certificateDER,telemetry:null});
  }
  if(typeof discoveryPreparer==='function'){
   try{
@@ -355,10 +377,9 @@ export async function startDevelopmentGateway(configPath,{prepareIndependentProf
  const verifyMember=developmentMemberVerifier({publishableKey:c.developmentPublishableKey});
  let fairwayMapperHoleOneHandler=null,fairwayMapperCourseGeometryHandler=null;
  let v3Handlers={};
- if(typeof c.watchV3RuntimeConfigFile==='string'){
-  const watchConfig=JSON.parse(await readOwnerOnly(c.watchV3RuntimeConfigFile));
-  v3Handlers=await prepareStableDevelopmentWatchV3Handlers(watchConfig);
- }
+ // V3 is optional. Its disabled or invalid configuration can only omit V3
+ // handlers; it cannot prevent the authenticated V2 service from starting.
+ v3Handlers=await prepareOptionalWatchV3Handlers(c.watchV3RuntimeConfigFile);
  const prepareProfileMigration=prepareIndependentProfileMigration??(config=>prepareIndependentEndpointProfileMigration(config,{
   verifyMember,tlsLeafCertificateDER:Buffer.from(tlsCertificate,'utf8')}));
  const memberGolf=await prepareDevelopmentMemberGolfStartup(c,{telemetry:v3Handlers.telemetry,
@@ -384,7 +405,7 @@ export async function startDevelopmentGateway(configPath,{prepareIndependentProf
  // route remains available when that independent signing trust is absent.
  try{
   if(typeof c.fairwayMapperApiKeyFile==='string'){
-   let pinnedCA=null;try{if(typeof clientCA==='string')pinnedCA=new X509Certificate(clientCA).raw;}catch{}
+   const pinnedCA=discoveryTrust?.certificateDER??null;
    fairwayMapperCourseGeometryHandler=(await prepareFairwayMapperCourseGeometryRuntime({
     apiKeyFile:c.fairwayMapperApiKeyFile,verifyMember,directoryFile:c.fairwayMapperCourseDirectoryFile,
     cacheDirectory:c.fairwayMapperGeometryCacheDir,readPrivate:readOwnerOnly,pinnedCA})).handler;
