@@ -32,7 +32,7 @@
   "associationPolicy": {
     "nativeIntegrationCommit": "57440782cef89de59636d01ec67f6d57430caaf2",
     "associationSource": "soulgolf/completeCourse/session.ts",
-    "associationSourceSHA256": "e72dcbc4b5cf4ddc2a793cb71788cdfe8f2019b4c1f1280898b5ef5cd22d49a6",
+    "associationSourceSHA256": "ab4aa7f436fddaa5e97c45b85725167848998628d50d80d656d1209ecdf67a34",
     "membershipRule": "reviewed-course-root-partial-scorecards-v3",
     "referenceCoordinatesAreNotTargets": true,
     "holeImagesRequireExplicitAssociation": true,

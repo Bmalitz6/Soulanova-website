@@ -151,7 +151,7 @@
         },
         {
           "path": "mobile-app/soulgolf/courseExplorer/SOURCE_MANIFEST.json",
-          "sha256": "a738dd0da11b4372b06b5360ad9b08afaf64e569f7ad253e509ae2474d87f5dd"
+          "sha256": "297df7fdd5cb2e3db78ce6d54b6eeec3636a0f1b8042f5b6340e71673e2fb472"
         },
         {
           "path": "mobile-app/native/SoulGolfCompleteCoursePolicy.swift",
