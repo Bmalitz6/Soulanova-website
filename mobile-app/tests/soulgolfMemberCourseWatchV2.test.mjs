@@ -12,19 +12,22 @@ function loadProjection(){
  const module={exports:{}};new Function('module','exports',js)(module,module.exports);return module.exports;
 }
 
-test('V2 hole projection emits native reference keys and preserves the verified selected-hole facts',()=>{
+test('V2 hole projection emits native reference-role keys and preserves verified selected-hole facts',()=>{
  const {buildMemberCourseV2HoleProjection}=loadProjection();
  const tee={latitude:41.501,longitude:-74.225},approach={latitude:41.502,longitude:-74.226},green={latitude:41.503,longitude:-74.227};
  const view={courseName:'Stony Ford Golf Course',holeId:817,holeNumber:1,par:4,allocation:7,cardDistance:412,
   tee,approach,green,chains:[{key:'line-1',kind:'FairwayTrace',points:[tee,green]},{key:'excluded',kind:'Unknown',points:[]}]};
  const projection=buildMemberCourseV2HoleProjection(view,'White');
  assert.deepEqual(Object.keys(projection).sort(),['chains','courseName','handicap','holeId','holeNumber','par','publishedDistance','publishedUnit','references','teeName'].sort());
- assert.deepEqual(projection.references,{tee,approach,green});
- assert.deepEqual(Object.keys(projection.references).sort(),['approach','green','tee']);
+ assert.deepEqual(projection.references,{'tee-reference':tee,'approach-reference':approach,'green-reference':green});
+ assert.deepEqual(Object.keys(projection.references).sort(),['approach-reference','green-reference','tee-reference']);
  assert.equal(projection.teeName,'White');assert.equal(projection.holeNumber,1);assert.equal(projection.handicap,7);
  assert.equal(projection.publishedDistance,412);assert.equal(projection.chains.length,1);
- const sender=between(read('../ios/mobileapp/SoulGolfTransientModule.swift'),'@objc func memberCourseV2SendWatch','@objc func completeCourseRecordEvent');
- assert.ok(sender.includes('Set(refs.keys).isSubset(of:["tee","approach","green"])'));
+ const native=read('../ios/mobileapp/SoulGolfTransientModule.swift');
+ const sender=between(native,'@objc func memberCourseV2SendWatch','@objc func completeCourseRecordEvent');
+ assert.ok(sender.includes('Set(refs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"])'));
+ const validator=between(native,'private func memberCourseV2ProjectionMatchesSource','/// Sends one selected hole directly');
+ assert.ok(validator.includes('Set(actualRefs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"])'));
 });
 
 test('same-round restoration waits briefly for its matching cache-map projection and then prepares the exact hole',async()=>{

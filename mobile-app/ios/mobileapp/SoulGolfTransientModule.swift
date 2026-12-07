@@ -856,7 +856,7 @@ final class SoulGolfTransientModule: NSObject {
               let hole=config["hole"] as? [String:Any],
               Set(hole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]),
               hole["holeNumber"] as? Int==holeNumber,
-              let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee","approach","green"]),
+              let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"]),
               let chains=hole["chains"] as? [[String:Any]],chains.count<=256,
               let serializedHole=try? JSONSerialization.data(withJSONObject:hole,options:[.sortedKeys]),serializedHole.count<=48_000 else{
             if let traceMember { SoulGolfMemberCourseV2Trace.shared.record(member:traceMember,stage:"v2_native_send_returned",code:"invalid_hole_payload") }

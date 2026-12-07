@@ -85,9 +85,12 @@ export function buildMemberCourseV2HoleProjection(
   teeName: string,
 ): Record<string, unknown> {
   const references: Record<string, ProjectablePoint> = {};
-  if (view.tee) references.tee = view.tee;
-  if (view.approach) references.approach = view.approach;
-  if (view.green) references.green = view.green;
+  // Native validates these role names against the signed source record.
+  // Keep the wire contract explicit instead of leaking the shorter in-memory
+  // CompleteCourseSession field names.
+  if (view.tee) references['tee-reference'] = view.tee;
+  if (view.approach) references['approach-reference'] = view.approach;
+  if (view.green) references['green-reference'] = view.green;
 
   return {
     courseName: view.courseName,
