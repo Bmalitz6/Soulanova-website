@@ -47,9 +47,11 @@ test('native snapshot failure diagnostics map only explicitly allowlisted native
 
 test('snapshot bridge preserves failure classification without exposing native descriptions',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
+ const validation=fs.readFileSync(new URL('../soulgolf/ownerCourseSnapshotValidation.ts',import.meta.url),'utf8');
  const bridge=fs.readFileSync(new URL('../ios/mobileapp/SoulGolfTransientModule.swift',import.meta.url),'utf8');
  const native=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
- assert.match(host,/nativeSnapshotFailureDiagnostic\(error\)/);
+ assert.match(validation,/nativeSnapshotFailureDiagnostic\(error\)/);
+ assert.doesNotMatch(validation,/failureStage:\^GOLF_WATCH_V3_/,'bridge failures are mapped to the finite allowlist instead of exposing raw native error codes');
  assert.doesNotMatch(host,/recordWatchV3Diagnostic\([^\n]*localizedDescription/);
  assert.match(bridge,/catch let failure as SoulGolfDeviceCacheAccess\.DirectWatchSnapshotFailure/);
  assert.match(bridge,/failure\.diagnosticCode,"The existing Stony Ford course access could not be verified\."/);

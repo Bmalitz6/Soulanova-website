@@ -1,5 +1,6 @@
 import {NativeModules,Platform} from 'react-native';
 import {ownerFieldTestEnabled} from './ownerFieldTest';
+import {nativeSnapshotFailureDiagnostic} from './nativeSnapshotFailureDiagnostic';
 
 export type OwnerHoleAssociation=Readonly<{
   canonicalHoleNumber:number;
@@ -117,7 +118,8 @@ export async function validateOwnerCourseSnapshot(
       selectedTeeIds:teeIds,selectedTeeNames:teeNames,holeCount:result.holeCount,geometryHoleCount:result.geometryHoleCount,
       geometryAvailability:result.geometryAvailability as 'available-in-cache'|'not-present-in-cache'};
   }catch(error){
-    const code=error&&typeof error==='object'&&'code'in error?String((error as {code?:unknown}).code??''):'';
-    return{validated:false,failureStage:/^GOLF_WATCH_V3_[A-Z0-9_]{1,72}$/.test(code)?code:'native-snapshot-validation-failed'};
+    // Keep native errors useful to owner support while exposing only the
+    // finite, privacy-safe categories. Never pass native descriptions through.
+    return{validated:false,failureStage:nativeSnapshotFailureDiagnostic(error)};
   }
 }
