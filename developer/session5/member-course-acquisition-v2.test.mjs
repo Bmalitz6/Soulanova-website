@@ -77,3 +77,20 @@ test('signed discovery receipt binds a newly discovered course through policy is
  const res=response();await s.handler(request({publicId,requestId,discoveryReceipt:receipt}),res);
  assert.equal(res.status,200,JSON.stringify({body:String(res.body),stages:s.stages}));assert.equal(s.dispatches,1);assert.equal(received.memberId,member);assert.equal(received.selectedPublicId,publicId);
 });
+
+test('same receipt-bound acquisition contract accepts unrelated provider IDs without course allowlists',async t=>{
+ const f=await fixture(t);
+ for(const [index,publicId] of ['UNRELATED-PROVIDER-A','UNRELATED-PROVIDER-B'].entries()){
+  const policy={...f.policy,publicId,policyId:`SYNTHETIC-POLICY-${index}`},source={...f.source,publicId};
+  const query={name:`Synthetic Course ${index}`,city:`City ${index}`,regionCode:'NY',countryCode:'US'};
+  const receipt=signedMetadata({schemaVersion:MEMBER_COURSE_DISCOVERY_V2_SCHEMA,environment:'development',projectRef:'rhkaerduobytsmezllpe',memberId:member,
+   query,querySHA256:createHash('sha256').update(JSON.stringify(query)).digest('hex'),providerResponseSHA256:String(index).repeat(64),
+   candidates:[{publicId,name:query.name,city:query.city,regionCode:query.regionCode,countryCode:query.countryCode}],suggestedPublicId:publicId,
+   issuedAt:f.now-1,expiresAt:f.now+120000},f.signingKey);
+  let dispatches=0;const s=makeHandler(f,{testPolicy:policy,testSource:source,resolveSignedPolicy:async id=>id===publicId?signedMetadata(policy,f.signingKey):null,
+   dispatchAuthorizedCourse:async input=>{dispatches++;return{status:200,body:Buffer.from(JSON.stringify({source:'SYNTHETIC',publicId:input.publicId})),signedEnvelope:'SYNTHETIC-DELIVERY-ENVELOPE',
+    signedRequestPermission:'SYNTHETIC-REQUEST-PERMISSION',fetchedAt:f.now,displayUntil:f.now+300000};}});
+  const res=response();await s.handler(request({publicId,requestId:`123e4567-e89b-42d3-a456-42661417400${index+2}`,discoveryReceipt:receipt}),res);
+  assert.equal(res.status,200,`provider identity ${publicId}: ${String(res.body)}`);assert.equal(dispatches,1);
+ }
+});

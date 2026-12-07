@@ -351,8 +351,6 @@ export async function startDevelopmentGateway(configPath,{prepareIndependentProf
  const tlsKey=await readOwnerOnly(c.tlsKeyFile),tlsCertificate=await readOwnerOnly(c.tlsCertificateFile);
  const verifyMember=developmentMemberVerifier({publishableKey:c.developmentPublishableKey});
  let fairwayMapperHoleOneHandler=null,fairwayMapperCourseGeometryHandler=null;
- try{if(typeof c.fairwayMapperApiKeyFile==='string')fairwayMapperCourseGeometryHandler=(await prepareFairwayMapperCourseGeometryRuntime({
-  apiKeyFile:c.fairwayMapperApiKeyFile,verifyMember,cacheDirectory:c.fairwayMapperGeometryCacheDir,readPrivate:readOwnerOnly})).handler;fairwayMapperHoleOneHandler=fairwayMapperCourseGeometryHandler;}catch{/* Directory, key or private cache failures close both geometry routes. */}
  let v3Handlers={};
  if(typeof c.watchV3RuntimeConfigFile==='string'){
   const watchConfig=JSON.parse(await readOwnerOnly(c.watchV3RuntimeConfigFile));
@@ -376,6 +374,20 @@ export async function startDevelopmentGateway(configPath,{prepareIndependentProf
  const alwaysAvailableService=c.developmentMemberGolfRuntime?.schemaVersion===DEFAULT_MEMBER_COURSE_SERVICE.schemaVersion&&
   c.developmentMemberGolfRuntime.environment==='development'&&c.developmentMemberGolfRuntime.serviceAvailable===true;
  if(clientAuth&&!alwaysAvailableService&&(typeof clientCA!=='string'||clientCA.length===0))throw Error('DEVELOPMENT_MEMBER_GOLF_CLIENT_CA_REQUIRED');
+ // Dynamic FairwayMapper identity resolution verifies the same member-bound
+ // signed discovery receipt used by course acquisition. Mount after the
+ // enrollment authority has supplied its CA so new course requests cannot
+ // substitute a client-asserted name or OSM identity. The legacy directory
+ // route remains available when that independent signing trust is absent.
+ try{
+  if(typeof c.fairwayMapperApiKeyFile==='string'){
+   let pinnedCA=null;try{if(typeof clientCA==='string')pinnedCA=new X509Certificate(clientCA).raw;}catch{}
+   fairwayMapperCourseGeometryHandler=(await prepareFairwayMapperCourseGeometryRuntime({
+    apiKeyFile:c.fairwayMapperApiKeyFile,verifyMember,directoryFile:c.fairwayMapperCourseDirectoryFile,
+    cacheDirectory:c.fairwayMapperGeometryCacheDir,readPrivate:readOwnerOnly,pinnedCA})).handler;
+   fairwayMapperHoleOneHandler=fairwayMapperCourseGeometryHandler;
+  }
+ }catch{/* Missing FairwayMapper credentials/cache/trust closes only geometry routes. */}
  // Member-golf startup supplies only its explicitly prepared routes. Keep the
  // independently configured V3 handlers when a sibling course handler is
  // unavailable; a generic 503 fallback must never shadow a ready handler.
