@@ -137,7 +137,7 @@ test('V2 hole selection uses the verified back-nine source tee while retaining s
  assert.equal(result.view,source);assert.equal(result.teeName,'White');
 });
 
-test('Build 113 Hole 10 packet preparation no longer rejects the paired back-nine tee before native send',async()=>{
+test('Build 114 Hole 10 packet preparation no longer rejects the paired back-nine tee before native send',async()=>{
  const{waitForMemberCourseV2Hole,memberCourseV2HoleFailure}=loadProjection();
  const intentSource=fs.readFileSync(new URL('../soulgolf/watchRoundIntent.ts',import.meta.url),'utf8');
  const intentJS=ts.transpileModule(intentSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
