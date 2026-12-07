@@ -92,6 +92,7 @@ test('correlates the first Development failure without emitting request or recei
   await handler(req,res);
   assert.deepEqual(events,[{attemptId,stage,httpStatus,code}]);
   assert.equal(res.status,httpStatus);
+  if(httpStatus===429)assert.equal(res.headers['Retry-After'],String(Math.ceil((60_000-now%60_000)/1000)));
   assert.equal(calls.search,search);
  }
  const req=request(query()),res=response(),events=[];

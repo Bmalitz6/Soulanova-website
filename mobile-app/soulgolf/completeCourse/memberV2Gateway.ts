@@ -4,7 +4,7 @@ import {utf8Bytes} from '../outlinesV1/nativeClient';
 import {createCourseOutlineSession} from '../outlinesV1/courseSession';
 import {createCourseBrowser} from './browser';
 import {normalizeCompleteCourse} from './associationV2/complete-course-normalize.mjs';
-import {canonicalDiscoveryQuery,discoverMemberCourse,newCourseRequestId,parseMemberCourseDiscovery,traceCourseDiscovery,type DiscoveryDiagnostic,type CourseDiscoveryResponse,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from './memberCourseDiscovery';
+import {DiscoveryFailure,canonicalDiscoveryQuery,discoverMemberCourse,newCourseRequestId,parseMemberCourseDiscovery,traceCourseDiscovery,type DiscoveryDiagnostic,type CourseDiscoveryResponse,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from './memberCourseDiscovery';
 import {createCacheViewSession} from '../courseCache/session';
 import {createNinePreferences} from '../courseCache/ninePreferences';
 import {fullTee,unifiedTeeChoices} from '../courseCache/nines';
@@ -68,14 +68,15 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  const discover=async(course:DiscoveryCourse,accessToken:string)=>{
   const key=courseKey(course),old=discoveries.get(key),now=(host.now??Date.now)();if(old&&old.expiresAt>now)return old;
   const active=inflightDiscovery.get(key);if(active)return active;
-  const promise=traceCourseDiscovery(discovery?.diagnostic,'member_course_identity_lookup',async attemptId=>{
+  const lookup=(token:string)=>traceCourseDiscovery(discovery?.diagnostic,'member_course_identity_lookup',async attemptId=>{
    const query=canonicalDiscoveryQuery({name:course.name,city:course.city,state:course.state,zip:course.zip??course.course?.postalCode,countryCode:course.countryCode??course.course?.countryCode??course.discoveryCountryCode??(course.source==='verified-directory'&&course.booking?'US':null),location:course.course?.location??null});
    const parsed=discovery?.discover
-    ?parseMemberCourseDiscovery(await discovery.discover({course,accessToken}),(host.now??Date.now)())
-    :await discoverMemberCourse({origin:discovery?.origin??process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN??'',publishableKey:discovery?.publishableKey??process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken,query,fetcher:discovery?.fetcher,now:host.now,attemptId});
+    ?parseMemberCourseDiscovery(await discovery.discover({course,accessToken:token}),(host.now??Date.now)())
+    :await discoverMemberCourse({origin:discovery?.origin??process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN??'',publishableKey:discovery?.publishableKey??process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:token,query,fetcher:discovery?.fetcher,now:host.now,attemptId});
    discoveries.set(key,parsed);
    return parsed;
-  }).catch(()=>{throw Error('Course search is temporarily unavailable.');});
+  });
+  const promise=lookup(accessToken);
   inflightDiscovery.set(key,promise);try{return await promise;}finally{if(inflightDiscovery.get(key)===promise)inflightDiscovery.delete(key);}
  };
  const resolveIdentity=async(course:DiscoveryCourse,accessToken:string)=>{
@@ -164,6 +165,11 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  return{
   customerReceive:true,
   selectionIdentity(course){const identity=chosen.get(courseKey(course))?.publicId??providerPublicId(course);return identity?`member-course:${identity}`:`member-course-directory:${courseKey(course)}`;},
+  discoveryGeometryBinding(course){
+   const binding=chosen.get(courseKey(course));
+   if(!current()||!binding||binding.expiresAt<=(host.now??Date.now)())return null;
+   return binding;
+  },
   discoveryCandidate(course){const binding=chosen.get(courseKey(course));return current()&&binding&&binding.expiresAt>(host.now??Date.now)()?binding.candidate:null;},
   async restoreCourse(selection){
    if(!/^[-A-Za-z0-9_:]{1,150}$/.test(selection.publicId)||!selection.courseName?.trim())return null;
@@ -173,7 +179,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   async readiness(course){
    await verify();const generationAtStart=generation,accessToken=await host.accessToken();if(!accessToken)return{ready:false,reason:'Sign in to continue.'};
    let identity:{publicId:string;receipt?:CourseDiscoveryReceipt}|null;
-   try{identity=await resolveIdentity(course,accessToken);}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Course search is temporarily unavailable.'};}
+   try{identity=await resolveIdentity(course,accessToken);}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Course search is temporarily unavailable.',...(error instanceof DiscoveryFailure&&error.httpStatus===429?{retryAfterSeconds:error.retryAfterSeconds??60}:{})};}
    try{await verify();}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Sign in to continue.'};}
    if(generationAtStart!==generation)return{ready:false,reason:'Your member session changed.'};
    if(!identity){const result=discoveries.get(courseKey(course));return{ready:false,reason:'Choose the matching course from the provider results.',candidates:result?.candidates};}

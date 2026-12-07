@@ -120,13 +120,13 @@ export function createMemberCourseDiscoveryV2Handler({ verifyMember, resolveEnti
     const attemptId = typeof header === 'string' &&
       /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(header) ? header : null;
     let stage = 'request';
-    const send = (status, body) => {
+    const send = (status, body, headers = {}) => {
       if (res.headersSent || res.writableEnded) return;
       if (attemptId) {
         try { onDiagnostic({ attemptId, stage, httpStatus:status, code:body.error ?? 'DISCOVERY_RESPONSE_SENT' }); }
         catch { /* Diagnostics cannot change the request outcome. */ }
       }
-      res.writeHead(status, { 'Content-Type':'application/json', ...NO_STORE });
+      res.writeHead(status, { 'Content-Type':'application/json', ...NO_STORE, ...headers });
       res.end(JSON.stringify(body));
     };
     let raw = null, rawBytes = null, searchDispatched = false;
@@ -148,7 +148,8 @@ export function createMemberCourseDiscoveryV2Handler({ verifyMember, resolveEnti
           !Number.isSafeInteger(entitlement.accessUntil) || entitlement.accessUntil <= checkedAt) return send(403,{ error:'MEMBERSHIP_REQUIRED', providerRequests:0, paidRequestsAuthorized:0 });
       const querySHA256 = hash(Buffer.from(JSON.stringify(query)));
       stage = 'rate_limit';
-      if (await reserveSearch({ memberId:member.id, querySHA256, at:checkedAt }) !== true) return send(429,{ error:'DISCOVERY_RATE_LIMITED', providerRequests:0, paidRequestsAuthorized:0 });
+      if (await reserveSearch({ memberId:member.id, querySHA256, at:checkedAt }) !== true) return send(429,{ error:'DISCOVERY_RATE_LIMITED', providerRequests:0, paidRequestsAuthorized:0 },
+        { 'Retry-After':String(Math.max(1,Math.ceil((60_000-checkedAt%60_000)/1000))) });
       const providerQuery = { keywords:query.name, rows:25, offset:0,
         countryCode:query.countryCode, ...(query.regionCode ? { regionCode:query.regionCode } : {}), includeUSGACourseIds:false,
         ...(query.gpsCoordinate ? { gpsCoordinate:query.gpsCoordinate } : {}) };

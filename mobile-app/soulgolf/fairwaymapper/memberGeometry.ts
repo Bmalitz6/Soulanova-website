@@ -1,6 +1,6 @@
 import type {Feature} from '../courseExplorer/domain/types';
 import {validMapFeature} from '../courseExplorer/domain/holeGeometry';
-import {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery,type DiscoveryDiagnostic,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from '../completeCourse/memberCourseDiscovery';
+import {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery,type DiscoveryDiagnostic,type DiscoveryGeometryBinding,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from '../completeCourse/memberCourseDiscovery';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 
 export type FairwayMapperThumbnail = Readonly<{
@@ -63,12 +63,13 @@ export function parseFairwayMapperThumbnail(value:unknown,courseId:string,expect
   return{courseId:row.courseId as string,osmRef:{type:ref!.type as OSMReference['type'],id:Number(ref!.id)},scope,holeNumber:scope==='hole-one'?1:null,holeOneMapping:mapping,features,...(courseFeatures?{courseFeatures}:{}),sourceSHA256:row.sourceSHA256 as string,fetchedAt:Number(row.fetchedAt),expiresAt:Number(row.expiresAt),attribution:row.attribution};
 }
 
-const memory=new Map<string,FairwayMapperThumbnail>(),inflight=new Map<string,Promise<FairwayMapperThumbnail|null>>();
+type GeometryLookup=FairwayMapperThumbnail|'locality-unverified'|null;
+const memory=new Map<string,FairwayMapperThumbnail>(),inflight=new Map<string,Promise<GeometryLookup>>();
 const receiptMemory=new Map<string,{receipt:CourseDiscoveryReceipt;publicId:string;expiresAt:number}>();
 /** Member-authenticated geometry request. The signed discovery receipt binds the
  * selected course identity; the server resolves FairwayMapper/OSM identity.
  * No client-supplied OSM match or course-specific identity table is trusted. */
-export async function loadFairwayMapperThumbnail(input:{origin:string;publishableKey:string;accessToken:string;course:DiscoveryCourse;memberId?:string;expectedPublicId?:string;candidate?:CourseDiscoveryCandidate|null;fetcher?:typeof fetch;now?:()=>number;discoveryDiagnostic?:DiscoveryDiagnostic}):Promise<FairwayMapperThumbnail|null>{
+export async function loadFairwayMapperThumbnail(input:{origin:string;publishableKey:string;accessToken:string;course:DiscoveryCourse;memberId?:string;expectedPublicId?:string;candidate?:CourseDiscoveryCandidate|null;fetcher?:typeof fetch;now?:()=>number;discoveryDiagnostic?:DiscoveryDiagnostic;binding?:DiscoveryGeometryBinding|null;allowDiscovery?:boolean}):Promise<FairwayMapperThumbnail|null>{
   const {origin,publishableKey,accessToken,course}=input,now=input.now??Date.now;
   let base:URL;try{base=new URL(origin);}catch{return null;}
   if(base.protocol!=='https:'||!base.hostname||base.pathname!=='/'||base.username||base.password||base.search||base.hash||!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(publishableKey)||!accessToken)return null;
@@ -83,9 +84,19 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
   // locality for this geometry request. The gateway requires an exact selected-course
   // query. Obtain that receipt, scoped to the current authenticated member.
   const queryKey=input.memberId?JSON.stringify([input.memberId,base.origin,expected,query]):null,nowValue=now();
-  let selected=queryKey?receiptMemory.get(queryKey):undefined;
-  if(!selected||selected.expiresAt<=nowValue){
-    if(queryKey)receiptMemory.delete(queryKey);
+  const loaded=queryKey?receiptMemory.get(queryKey):undefined;
+  let selected=loaded&&loaded.expiresAt>nowValue?loaded:undefined;
+  if(!selected&&queryKey)receiptMemory.delete(queryKey);
+  const existing=input.binding;
+  if(!selected&&existing&&existing.publicId===expected&&existing.expiresAt>nowValue)selected=existing;
+  if(!selected&&expected&&input.memberId){
+    const cached=memory.get(JSON.stringify([base.origin,input.memberId,expected]));
+    if(cached&&cached.expiresAt>nowValue)return cached;
+  }
+  // A visible directory card may use previously bound geometry, but never takes
+  // the shared signed-search slot away from an explicit course selection.
+  if(!selected&&input.allowDiscovery===false)return null;
+  if(!selected){
     try{const found=await traceCourseDiscovery(input.discoveryDiagnostic,'geometry_signed_course_lookup',attemptId=>discoverMemberCourse({origin:base.origin,publishableKey,accessToken,query,fetcher:input.fetcher,now,attemptId}));
       const selectedId=expected??found.suggestedPublicId,candidate=found.candidates.find(value=>value.publicId===selectedId);
       if(!candidate)return null;
@@ -93,12 +104,13 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
       if(queryKey){receiptMemory.set(queryKey,selected);while(receiptMemory.size>96)receiptMemory.delete(receiptMemory.keys().next().value!);}
     }catch{return null;}
   }
+  const receiptForGeometry=selected.receipt;
   const courseId=selected.publicId,key=input.memberId?JSON.stringify([base.origin,input.memberId,courseId]):null;
   if(key){
     const cached=memory.get(key);
     if(cached&&cached.expiresAt>now())return cached;
     memory.delete(key);
-    const pending=inflight.get(key);if(pending)return pending;
+    const pending=inflight.get(key);if(pending){const result=await pending;return result==='locality-unverified'?null:result;}
   }
   const operation=(async()=>{
     const controller=new AbortController();
@@ -107,13 +119,20 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
       const response=await(input.fetcher??fetch)(`${base.origin}/session5/fairwaymapper/course-geometry`,{
         method:'POST',cache:'no-store',redirect:'error',signal:controller.signal,
         headers:{apikey:publishableKey,authorization:`Bearer ${accessToken}`,accept:'application/json','content-type':'application/json'},
-        body:JSON.stringify({courseId,discoveryReceipt:selected.receipt}),
+        body:JSON.stringify({courseId,discoveryReceipt:receiptForGeometry}),
       });
+      if(response.status===403&&existing===selected&&input.allowDiscovery!==false){
+        let failure:unknown;
+        try{failure=await response.json();}catch{return null;}
+        if(failure&&typeof failure==='object'&&'error' in failure&&failure.error==='COURSE_DISCOVERY_LOCALITY_UNVERIFIED')
+          return 'locality-unverified' as const;
+      }
       if(!response.ok)return null;
       const length=Number(response.headers.get('content-length'));if(Number.isFinite(length)&&length>256*1024)return null;
       const result=parseFairwayMapperThumbnail(await response.json(),courseId,undefined,now());if(result&&key){memory.set(key,result);while(memory.size>64)memory.delete(memory.keys().next().value!);}return result;
     }catch{return null;}finally{clearTimeout(timeout);}
-  })();if(key)inflight.set(key,operation);try{return await operation;}finally{if(key&&inflight.get(key)===operation)inflight.delete(key);}
+  })();if(key)inflight.set(key,operation);try{const result=await operation;if(result!=='locality-unverified')return result;}finally{if(key&&inflight.get(key)===operation)inflight.delete(key);}
+  return loadFairwayMapperThumbnail({...input,binding:null});
 }
 
 export function clearFairwayMapperThumbnailMemoryForTests(){memory.clear();inflight.clear();receiptMemory.clear();}

@@ -90,3 +90,17 @@ test('full course geometry survives a hole-one thumbnail response and matches th
  assert.equal(fairwayMapperMemberGeometryLayout(course,parsed,now,'OTHER-PROVIDER-ID'),null);
  assert.equal(parseFairwayMapperThumbnail({...payload,features:[{...lines[0],properties:{...lines[0].properties,license:'UNKNOWN'}}]},courseId,payload.osmRef,now),null);
 });
+
+test('passive thumbnails do not spend a signed discovery slot and selected geometry reuses its receipt',async()=>{
+ const s=programVisualSource(390,844,undefined,{timers:{setTimeout}});
+ const {loadFairwayMapperThumbnail}=s.load('soulgolf/fairwaymapper/memberGeometry.ts');
+ const now=Date.now(),publicId='SYNTHETIC-GEOMETRY-ID';
+ const course={key:'directory-fixture',name:'Synthetic course',countryCode:'US',source:'verified-directory'};
+ const calls=[],receipt={algorithm:'ECDSA-SHA256',payloadBase64:'cGF5bG9hZA==',signatureBase64:'c2lnbmF0dXJl'};
+ const request={course,memberId:'test-member',origin:'https://gateway.example.test',publishableKey:'sb_publishable_abcdefghij',accessToken:'fixture',now:()=>now,
+   fetcher:async(url,init)=>{calls.push([String(url),JSON.parse(init.body)]);return new Response('{}',{status:404});}};
+ assert.equal(await loadFairwayMapperThumbnail({...request,allowDiscovery:false}),null);
+ assert.deepEqual(calls,[]);
+ await loadFairwayMapperThumbnail({...request,expectedPublicId:publicId,binding:{publicId,receipt,expiresAt:now+60_000},allowDiscovery:true});
+ assert.deepEqual(calls,[['https://gateway.example.test/session5/fairwaymapper/course-geometry',{courseId:publicId,discoveryReceipt:receipt}]]);
+});

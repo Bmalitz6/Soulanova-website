@@ -29,13 +29,13 @@ export function createInitialNearbyDiscoveryGate(){
 export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targetMemberScope,currentMember,targetReadFix,targetClubs,memberSessionCurrent,onPhoneRoundSaved,onStartRoundWatchDelivery,onFairwayMapperGeometry,watchRoundIdentity,syncPhoneRound,startPhoneRound,resumeRoundRequest,resumeNotice,onRetryResumeRoundRequest,onResumeRoundRequestHandled}:{targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;onFairwayMapperGeometry?:(geometry:FairwayMapperThumbnail|null)=>void;watchRoundIdentity?:Readonly<{memberId:string;roundId:string;hole:number;publicId?:string;courseId?:string|number;teeId?:string|number;backTeeId?:string|number}>|null;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;resumeRoundRequest?:Readonly<{requestId:string;selection:ResumeCourseSelection}>|null;resumeNotice?:string|null;onRetryResumeRoundRequest?:()=>void;onResumeRoundRequestHandled?:(requestId:string,opened:boolean)=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];ownerLayoutsAllowed?:boolean;flow:ReturnType<typeof createMemberCourseFlow>;onBack?:()=>void}){
  const lastResumeRequest=useRef<string|null>(null);
  const initialNearbyDiscovery=useRef(createInitialNearbyDiscoveryGate());
- const loadGeometry=React.useCallback(async(course:DiscoveryCourse,expectedPublicId?:string)=>{
+ const loadGeometry=React.useCallback(async(course:DiscoveryCourse,expectedPublicId?:string,allowDiscovery=false)=>{
   const client=supabase,gatewayOrigin=process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN;
   if(!client||!supabaseProjectUrl||!gatewayOrigin||!currentMember||currentMember()!==targetMemberScope)return null;
   try{
    const result=await client.auth.getSession(),session=result.data.session;
    if(result.error||!session||session.user.is_anonymous||session.user.id!==targetMemberScope||currentMember()!==targetMemberScope)return null;
-   const geometry=await loadFairwayMapperThumbnail({origin:gatewayOrigin,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,course,memberId:session.user.id,expectedPublicId,candidate:flow.discoveryCandidate(course),discoveryDiagnostic:ownerFieldTestEnabled&&session.user.id===process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID?(stage,code,attempt)=>recordWatchV3Diagnostic(session.user.id,stage,code,'course_acquisition',undefined,attempt):undefined});
+   const geometry=await loadFairwayMapperThumbnail({origin:gatewayOrigin,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,course,memberId:session.user.id,expectedPublicId,candidate:flow.discoveryCandidate(course),binding:flow.discoveryGeometryBinding?.(course),allowDiscovery,discoveryDiagnostic:ownerFieldTestEnabled&&session.user.id===process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID?(stage,code,attempt)=>recordWatchV3Diagnostic(session.user.id,stage,code,'course_acquisition',undefined,attempt):undefined});
    const latest=await client.auth.getSession();
    return !latest.error&&latest.data.session?.user.id===targetMemberScope&&currentMember()===targetMemberScope?geometry:null;
   }catch{return null;}
@@ -63,13 +63,13 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  const selectedMemberGeometry=retainedGeometry&&(!selectedPublicId||retainedGeometry.courseId===selectedPublicId)?retainedGeometry:null;
  useEffect(()=>{
   const course=state.selected;
-  if(!course||state.hidden||(state.busy&&!selectedPublicId))return;
+  if(!course||state.hidden||state.busy||!selectedPublicId)return;
   if(selectedMemberGeometry){
    const expiry=setTimeout(()=>setSelectedGeometry(current=>current?.value===selectedMemberGeometry?null:current),Math.max(1,selectedMemberGeometry.expiresAt-Date.now()));
    return()=>clearTimeout(expiry);
   }
   let active=true;
-  void loadGeometry(course,selectedPublicId??undefined).then(value=>{
+  void loadGeometry(course,selectedPublicId,true).then(value=>{
    if(active&&value&&(!selectedPublicId||value.courseId===selectedPublicId))setSelectedGeometry({course,member:targetMemberScope,value});
   });
   return()=>{active=false;};

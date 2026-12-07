@@ -1,6 +1,5 @@
 import type {DiscoveryCourse,DiscoveryResult,TeeCourseDiscoveryProvider,TeeFilters} from '../canonical/src/domain/teeTimes/types';
-import type {CourseDiscoveryResponse} from '../completeCourse/memberCourseDiscovery';
-import {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery,type DiscoveryDiagnostic} from '../completeCourse/memberCourseDiscovery';
+import {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery,type CourseDiscoveryResponse,type DiscoveryDiagnostic} from '../completeCourse/memberCourseDiscovery';
 
 type MemberSearchContext=Readonly<{
  memberId:string;currentMember:()=>string|null;verifyMember:()=>Promise<unknown>;accessToken:()=>Promise<string|null>;foreground:()=>boolean;

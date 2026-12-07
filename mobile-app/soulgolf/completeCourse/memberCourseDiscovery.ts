@@ -41,11 +41,13 @@ type DiscoveryFailureCode = 'discovery_local_validation' | 'discovery_transport_
  'discovery_http_rate_limited' | 'discovery_http_error' | 'discovery_response_rejected' |
  'discovery_receipt_rejected' | 'discovery_no_candidates';
 
+export type DiscoveryGeometryBinding=Readonly<{publicId:string;receipt:CourseDiscoveryReceipt;expiresAt:number}>;
+
 export type DiscoveryDiagnostic = (stage:'course_discovery_started'|'course_discovery_failed'|'course_discovery_returned',
  code:string, attempt?:Readonly<{attemptId:string;httpStatus?:number}>)=>void;
 
-class DiscoveryFailure extends Error {
- constructor(readonly code:DiscoveryFailureCode,message:string,readonly httpStatus?:number){
+export class DiscoveryFailure extends Error {
+ constructor(readonly code:DiscoveryFailureCode,message:string,readonly httpStatus?:number,readonly retryAfterSeconds?:number){
   super(message);
  }
 }
@@ -96,8 +98,12 @@ export async function discoverMemberCourse(input:{origin:string;publishableKey:s
      ...(input.attemptId?{'x-soulgolf-discovery-attempt':input.attemptId}:{})},body:JSON.stringify(input.query)});
   }catch{throw new DiscoveryFailure('discovery_transport_failed','Course search is temporarily unavailable.');}
   const status=response.status;
-  if(!response.ok)throw new DiscoveryFailure(status===429?'discovery_http_rate_limited':'discovery_http_error',
-   status===401||status===403?'Sign in again to find this course.':'Course search is temporarily unavailable.',status);
+  if(!response.ok){
+   const retry=Number(response.headers.get('retry-after'));
+   const retryAfterSeconds=status===429&&Number.isInteger(retry)&&retry>=1&&retry<=60?retry:undefined;
+   throw new DiscoveryFailure(status===429?'discovery_http_rate_limited':'discovery_http_error',
+    status===429?'Course search is rate limited. Try again in a minute.':status===401||status===403?'Sign in again to find this course.':'Course search is temporarily unavailable.',status,retryAfterSeconds);
+  }
   const size=Number(response.headers.get('content-length'));
   if(!response.headers.get('cache-control')?.toLowerCase().includes('no-store')||(Number.isFinite(size)&&size>128*1024))
    throw new DiscoveryFailure('discovery_response_rejected',unverified,status);
