@@ -3,7 +3,7 @@
   "environment": "development",
   "host": "https://golf-dev.soulanova.com",
   "deploymentMode": "hash-pinned-module-replacement",
-  "sourceBaseCommit": "917aead0ac9f324ed7dea21094011700de194f20",
+  "sourceBaseCommit": "2c814b3bc2ec32160ff4563eb5180ad35df0f2e2",
   "files": [
     {
       "path": "developer/session5/member-course-acquisition-v2-generic.mjs",
@@ -23,7 +23,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
-      "sha256": "b26d6e5b59736662cb8a04190a473efb6687237b55e4b5602499999bd29be530"
+      "sha256": "7797200f6bf4719481ef71612fea93c85dd9ef78608182e0f7902886f1286b22"
     },
     {
       "path": "developer/soulgolf-delivery/fairwaymapper-course-geometry.mjs",
