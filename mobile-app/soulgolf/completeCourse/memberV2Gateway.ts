@@ -69,9 +69,8 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  const discover=async(course:DiscoveryCourse,accessToken:string)=>{
   const key=courseKey(course),old=discoveries.get(key),now=(host.now??Date.now)();if(old&&old.expiresAt>now)return old;
   const active=inflightDiscovery.get(key);if(active)return active;
-  const promise=(async()=>{const query=canonicalDiscoveryQuery({name:course.name,city:course.city,state:course.state,zip:course.zip??course.course?.postalCode,countryCode:course.countryCode??course.course?.countryCode??null,location:course.course?.location??null});
-   diagnostic('course_discovery_started','member_course_identity_lookup');
-   try{const result=discovery?.discover?await discovery.discover({course,accessToken}):await discoverMemberCourse({origin:discovery?.origin??process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN??'',publishableKey:discovery?.publishableKey??process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken,query,fetcher:discovery?.fetcher,now:host.now});
+  const promise=(async()=>{diagnostic('course_discovery_started','member_course_identity_lookup');
+   try{const query=canonicalDiscoveryQuery({name:course.name,city:course.city,state:course.state,zip:course.zip??course.course?.postalCode,countryCode:course.countryCode??course.course?.countryCode??(course.source==='verified-directory'&&course.booking?'US':null),location:course.course?.location??null});const result=discovery?.discover?await discovery.discover({course,accessToken}):await discoverMemberCourse({origin:discovery?.origin??process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN??'',publishableKey:discovery?.publishableKey??process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken,query,fetcher:discovery?.fetcher,now:host.now});
     const parsed=parseMemberCourseDiscovery(result,(host.now??Date.now)());discoveries.set(key,parsed);diagnostic('course_discovery_returned','signed_course_candidates_received');return parsed;
    }catch{diagnostic('course_discovery_failed','discovery_request_or_receipt_rejected');throw Error('Course search is temporarily unavailable.');}})();inflightDiscovery.set(key,promise);try{return await promise;}finally{if(inflightDiscovery.get(key)===promise)inflightDiscovery.delete(key);}
  };
@@ -82,8 +81,8 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   const attached=(course.course as (DiscoveryCourse['course']&{memberCourseDiscovery?:unknown})|undefined)?.memberCourseDiscovery;
   if(providerId&&attached){
    try{const response=parseMemberCourseDiscovery(attached,now),candidate=response.candidates.find(value=>value.publicId===providerId);
-   if(candidate){const selection={publicId:providerId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate};chosen.set(key,selection);discoveries.set(key,response);return{publicId:providerId,receipt:response.discoveryReceipt};}
-   }catch{/* An expired search result can still identify a cache lookup. */}
+    if(candidate){const selection={publicId:providerId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate};chosen.set(key,selection);discoveries.set(key,response);return{publicId:providerId,receipt:response.discoveryReceipt};}
+   }catch{/* An expired or malformed search receipt cannot block a verified local cache. On a cache miss load() obtains a fresh signed receipt before acquisition. */}
   }
   if(providerId)return{publicId:providerId,receipt:undefined as CourseDiscoveryReceipt|undefined};
   const result=await discover(course,accessToken),candidate=result.suggestedPublicId?result.candidates.find(value=>value.publicId===result.suggestedPublicId):null;
@@ -161,7 +160,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  return{
   customerReceive:true,
   selectionIdentity(course){const identity=chosen.get(courseKey(course))?.publicId??providerPublicId(course);return identity?`member-course:${identity}`:`member-course-directory:${courseKey(course)}`;},
-  discoveryBinding(course){const binding=chosen.get(courseKey(course));return current()&&binding&&binding.expiresAt>(host.now??Date.now)()?binding:null;},
+  discoveryCandidate(course){const binding=chosen.get(courseKey(course));return current()&&binding&&binding.expiresAt>(host.now??Date.now)()?binding.candidate:null;},
   async restoreCourse(selection){
    if(!/^[-A-Za-z0-9_:]{1,150}$/.test(selection.publicId)||!selection.courseName?.trim())return null;
    return{key:`saved-course:${selection.publicId}`,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,zip:selection.postalCode,source:'course-api',course:{id:selection.publicId,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,postalCode:selection.postalCode,source:'STRACKA-free-discovery',demo:false,holes:[],tees:[]}} as DiscoveryCourse;

@@ -52,7 +52,7 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
    assert.equal(options[0].publicId,candidate.publicId);
    assert.equal(options[0].courseName,candidate.name);
    assert.ok(options[0].teeId>0);
-   assert.deepEqual(flow.discoveryBinding(course).receipt,search.discoveryReceipt);
+   assert.equal(flow.discoveryCandidate(course).publicId,candidate.publicId);
    assert.equal(await flow.preview(course),true);
    assert.equal(flow.getSnapshot().map,map,'returning to the same course preserves the verified map');
   }
@@ -82,8 +82,45 @@ test('FairwayMapper request uses each selected course receipt and server-resolve
   const candidate=candidates[index],course=candidateCourse(candidate,search),sourceId=`way/${700001+index}`;
   const feature={type:'Feature',geometry:{type:'LineString',coordinates:[[-63.57+index,44.65],[-63.569+index,44.651],[-63.568+index,44.652]]},properties:{kind:'hole',hole:1,sourceId,source:'FairwayMapper / OpenStreetMap',license:'ODbL-1.0'}};
   const payload={schemaVersion:'soulgolf.fairwaymapper-course-geometry.v2',courseId:candidate.publicId,osmRef:{type:'way',id:700001+index},sourceSHA256:(index?'b':'a').repeat(64),sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:'© OpenStreetMap contributors · ODbL-1.0',license:'ODbL-1.0',fetchedAt:now-1000,expiresAt:now+60_000,thumbnail:{scope:'hole-one',holeNumber:1,holeOneMapping:'unique',features:[feature]}};
-  const result=await loadFairwayMapperThumbnail({origin:'https://gateway.example.test',publishableKey:'sb_publishable_fixture123456',accessToken:'fixture-jwt',course,now:()=>now,fetcher:async(url,init)=>{calls.push({url,body:JSON.parse(init.body)});return new Response(JSON.stringify(payload),{status:200,headers:{'content-type':'application/json'}});}});
+  const result=await loadFairwayMapperThumbnail({origin:'https://gateway.example.test',publishableKey:'sb_publishable_fixture123456',accessToken:'fixture-jwt',course,now:()=>now,fetcher:async(url,init)=>{if(String(url).endsWith('/v2/course-discovery')){assert.equal(JSON.parse(init.body).name,candidate.name);return new Response(JSON.stringify(search),{status:200,headers:{'cache-control':'private, no-store','content-type':'application/json'}});}calls.push({url,body:JSON.parse(init.body)});return new Response(JSON.stringify(payload),{status:200,headers:{'content-type':'application/json'}});}});
   assert.equal(result.scope,'hole-one');assert.equal(result.features[0].properties.sourceId,sourceId);assert.equal(calls[index].body.courseId,candidate.publicId);assert.deepEqual(calls[index].body.discoveryReceipt,search.discoveryReceipt);assert.equal('osmRef'in calls[index].body,false,'client does not choose or assert the OSM identity');
  }
  assert.equal(calls.length,2);assert.notEqual(calls[0].body.courseId,calls[1].body.courseId);
+});
+
+
+// These tests drive the actual UI course-flow controller, not just its gateway.
+function directorySelectionFixture(ambiguous=false){
+ const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
+ const row={key:'directory:fixture',name:'Fixture Golf',city:'Kingston',state:'NY',countryCode:'US',source:'verified-directory'};
+ let chosen=null,receives=0,disposed=0,readinessCalls=0,clears=0;
+ const map={classification:'LOCAL_TEST_FIXTURE',courseName:row.name,complete:{read:()=>({publicId:'SYNTHETIC-PROVIDER-01'})},holes:()=>[1,2],selectHole:()=>true,dispose:()=>{disposed++;}};
+ const provider={id:'course-discovery-official-links',directory:()=>({courses:[row],note:''}),search:async()=>({courses:[row],note:''})};
+ const geometry={customerReceive:true,selectionIdentity:()=>chosen?'member-course:'+chosen:'directory:'+row.key,
+  readiness:async()=>{readinessCalls++;if(ambiguous&&!chosen)return{ready:false,reason:'Choose',candidates:[{publicId:'SYNTHETIC-PROVIDER-01',name:row.name}]};chosen='SYNTHETIC-PROVIDER-01';return{ready:true,ticket:'fixture-'+readinessCalls,reason:''};},
+  selectCandidate:(_row,publicId)=>{chosen=publicId;return true;},receive:async()=>{receives++;return map;},clear:()=>{clears++;chosen=null;},dispose:()=>{}};
+ const flow=createMemberCourseFlow({member:'fixture',currentMember:()=> 'fixture',verify:async()=>{},foreground:()=>true,nearby:async()=>({latitude:0,longitude:0}),provider,geometry});
+ return{flow,row,map,counts:()=>({receives,disposed,readinessCalls,clears})};
+}
+test('reselecting a directory course keeps the resolved provider identity and verified map',async()=>{
+ const {flow,row,map,counts}=directorySelectionFixture();
+ assert.equal(await flow.preview(row),true);assert.equal(flow.getSnapshot().map,map);
+ flow.back();assert.equal(await flow.preview(row),true);assert.equal(flow.getSnapshot().map,map);
+ assert.deepEqual(counts(),{receives:1,disposed:0,readinessCalls:1,clears:0});
+ flow.back();assert.equal(await flow.open(row),true);assert.equal(flow.getSnapshot().map,map);
+ assert.deepEqual(counts(),{receives:1,disposed:0,readinessCalls:1,clears:0});
+ flow.dispose();
+});
+test('explicit provider choice survives opening when there is no attached map',async()=>{
+ const {flow,row,map,counts}=directorySelectionFixture(true);
+ assert.equal(await flow.preview(row),true);assert.equal(flow.getSnapshot().candidateSelection.candidates.length,1);
+ assert.equal(await flow.chooseCourseCandidate(row,'SYNTHETIC-PROVIDER-01'),true);
+ assert.equal(flow.getSnapshot().map,map);assert.equal(counts().receives,1);assert.equal(counts().clears,0);
+ flow.dispose();
+});
+test('expired attached discovery receipt does not block an independently verified encrypted cache',async()=>{
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),member='123e4567-e89b-42d3-a456-426614174000',publicId='EXPIRED-SEARCH-RECEIPT-FIXTURE',candidate={publicId,name:'Fixture Course',city:'Kingston',regionCode:'ON',countryCode:'CA'},search={...receipt([candidate]),expiresAt:now-1};
+ const bridge={memberCourseV2Open:async()=>({status:'hit',memberId:member,publicId,installationScope:'install-1',rawBody:JSON.stringify(body(publicId,candidate.name,81000)),requestId:'cached-fixture',acquiredAt:now,expiresAt:now+365*86400000,encrypted:true}),memberCourseV2Acquire:async()=>{throw Error('must not acquire');},memberCourseV2Store:async()=>{throw Error('must not store');}};
+ const gateway=createCompleteGateway(bridge,{memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now},undefined,{memberDiscovery:{discover:async()=>{throw Error('must not rediscover a valid cache');}}});
+ try{const course=candidateCourse(candidate,search),ready=await gateway.readiness(course);assert.equal(ready.ready,true,ready.reason);const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);}finally{gateway.dispose();}
 });
