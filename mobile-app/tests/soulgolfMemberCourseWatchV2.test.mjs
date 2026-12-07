@@ -58,8 +58,8 @@ test('V2 Watch scoring uses three swipe pages and an authenticated round-bound n
  const memberCourses=read('../soulgolf/memberCourses/MemberCoursesScreen.tsx'),screenPhone=read('../soulgolf/satellite/SatelliteCourseScreen.tsx');
  assert.match(memberCourses,/addListener\('onSoulGolfRoundNextHole'/);assert.match(memberCourses,/completeGolfNextHoleRequest\(requestId,accepted\)/);
  const bridge=read('../ios/mobileapp/SoulWalkWatchConnectivityBridge.m');assert.match(bridge,/RCT_EXTERN_METHOD\(completeGolfNextHoleRequest:\(NSString \*\)requestId accepted:\(BOOL\)accepted resolver:/,'the JS acknowledgment is exported through the React Native Objective-C bridge');
- assert.match(screenPhone,/selectHole\(request\.nextHole,accepted=>onWatchNextHoleApplied/);
- assert.match(screenPhone,/persistCurrentMemberPhoneRoundPosition[\s\S]*?onApplied\?\.\(true\)/,'success is acknowledged only after the phone round position is persisted');
+ assert.match(screenPhone,/expectedRoundId:request\.roundId/);
+ assert.match(screenPhone,/void persistCurrentMemberPhoneRoundPosition[\s\S]*?map\.selectHole\(request\.nextHole\)[\s\S]*?onWatchNextHoleApplied\?\.\(request\.requestId,true\)/,'success is acknowledged only after the phone round position is persisted');
 });
 
 test('round score binding is provider-neutral and V2 sender refreshes selected-hole binding before Watch delivery',()=>{

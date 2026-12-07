@@ -45,11 +45,11 @@ export function fairwayMapperLayout(course:DiscoveryCourse,_ownerAllowed?:boolea
  * layout. This keeps public FairwayMapper geometry attached as a separate
  * source when the licensed STRACKA cache arrives; it never supplies scorecard
  * facts, targets, or yardage authority. */
-export function fairwayMapperMemberGeometryLayout(course:DiscoveryCourse,geometry:FairwayMapperThumbnail|null|undefined,now=Date.now()):OwnerExportLayout|null{
- const courseId=String(course.course?.id??'');
+export function fairwayMapperMemberGeometryLayout(course:DiscoveryCourse,geometry:FairwayMapperThumbnail|null|undefined,now=Date.now(),verifiedPublicId?:string):OwnerExportLayout|null{
+ const courseId=verifiedPublicId??String(course.course?.id??'');
  if(!geometry||!courseId||geometry.courseId!==courseId||geometry.expiresAt<=now||!/^[a-f0-9]{64}$/.test(geometry.sourceSHA256))return null;
  const candidates=new Map<number,readonly MapPoint[]>(),lineCounts=new Map<number,number>(),contexts=new Map<number,readonly LayoutContext[]>();
- for(const feature of geometry.features){
+ for(const feature of geometry.courseFeatures??geometry.features){
   const props=feature.properties as Record<string,unknown>,hole=props.hole;
   if(props.source!=='FairwayMapper / OpenStreetMap'||props.license!=='ODbL-1.0'||!Number.isInteger(hole)||Number(hole)<1||Number(hole)>36)continue;
   const n=Number(hole),existing=[...(contexts.get(n)??[])];

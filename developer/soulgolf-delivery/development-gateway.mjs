@@ -219,7 +219,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
   scorecardWatchV3Handler:unavailable('WATCH_AUTHORIZATION_HANDLER_UNAVAILABLE'),
   ...independentHandlers};
  const configPath=c.developmentMemberGolfRuntimeConfigFile;
- if(typeof configPath!=='string')return {runtime:DEFAULT_MEMBER_COURSE_SERVICE,handlers:emptyServiceHandlers,clientCA:profileEndpointMigrationClientCA};
+ if(typeof configPath!=='string')return {runtime:DEFAULT_MEMBER_COURSE_SERVICE,handlers:emptyServiceHandlers,clientCA:profileEndpointMigrationClientCA,discoveryTrust};
  let rawRuntime=null;
  try{if(configPath.startsWith('/'))rawRuntime=JSON.parse(await readConfig(configPath));}catch{}
  const legacyV2=rawRuntime?.schemaVersion==='soulgolf.development-member-golf-runtime.v2'&&rawRuntime.environment==='development'&&
@@ -285,7 +285,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
    handlers={...handlers,memberCourseDiscoveryV2Handler:prepared.handler};handlerReadiness.memberCourseDiscoveryV2=true;
   }catch{handlers={...handlers,memberCourseDiscoveryV2Handler:unavailable('MEMBER_COURSE_DISCOVERY_V2_NOT_READY')};}
  }
- if(!legacyV2&&!v3Service)return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
+ if(!legacyV2&&!v3Service)return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment,discoveryTrust};
  const prepareCandidateCacheHandler=async()=>{
   if(typeof c.candidateServiceCacheAccessConfigFile!=='string'||typeof resolveActiveEnrollment!=='function')return false;
   const candidateConfig=JSON.parse(await readConfig(c.candidateServiceCacheAccessConfigFile));
@@ -304,7 +304,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  };
  if(typeof c.completeCourseRuntimeConfigFile!=='string'||!c.completeCourseRuntimeConfigFile.startsWith('/')){
   try{handlerReadiness.cacheAccess=await prepareCandidateCacheHandler();}catch{/* Cache route remains fail-closed if its candidate trust inputs do not verify. */}
-  return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
+  return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment,discoveryTrust};
  }
  try{
   const courseConfig=JSON.parse(await readConfig(c.completeCourseRuntimeConfigFile));
@@ -366,8 +366,19 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
     !completeCourseCacheHandlerPrepared&&typeof resolveActiveEnrollment==='function'){
   try{handlerReadiness.cacheAccess=await prepareCandidateCacheHandler();}catch{/* Candidate cache configuration fails closed at this route only. */}
  }
- return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
+ return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment,discoveryTrust};
 }
+
+/** Prepare the optional geometry runtime with the verified V2 discovery signer.
+ * The geometry route accepts dynamic course identities only from receipts
+ * signed by this same member-course discovery authority. */
+export async function prepareDevelopmentFairwayMapperGeometry(c,{verifyMember,discoveryTrust,
+ prepare=prepareFairwayMapperCourseGeometryRuntime,readPrivate=readOwnerOnly}={}){
+ if(typeof c?.fairwayMapperApiKeyFile!=='string')return null;
+ return prepare({apiKeyFile:c.fairwayMapperApiKeyFile,verifyMember,directoryFile:c.fairwayMapperCourseDirectoryFile,
+  cacheDirectory:c.fairwayMapperGeometryCacheDir,readPrivate,pinnedCA:discoveryTrust?.certificateDER??null});
+}
+
 export async function startDevelopmentGateway(configPath,{prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3Runtime=prepareTrustedDeviceEnrollmentV3Runtime,
  prepareMemberCourseAcquisitionV2=prepareTrustedMemberCourseAcquisitionV2,prepareMemberCourseDiscoveryV2=null}={}){
  const c=JSON.parse(await readOwnerOnly(configPath));if(c.mode!=='synthetic-connection-only'||c.developmentProjectRef!=='rhkaerduobytsmezllpe'||!c.ownerId||!c.developmentPublishableKey||c.port!==443||!c.listenHost)throw Error('Development-only configuration required');
@@ -393,6 +404,7 @@ export async function startDevelopmentGateway(configPath,{prepareIndependentProf
   prepareMemberCourseAcquisitionV2,
   prepareMemberCourseDiscoveryV2,
   ...(typeof prepareDeviceEnrollmentV3Runtime==='function'?{prepareDeviceEnrollmentV3:(config,context)=>prepareDeviceEnrollmentV3Runtime(config,context)}:{})});
+ const discoveryTrust=memberGolf.discoveryTrust??null;
  if(memberGolf.runtime)c.developmentMemberGolfRuntime=memberGolf.runtime;
  let clientCA=memberGolf.clientCA;
  const clientAuth=c.developmentMemberGolfRuntime?.enabled===true||typeof memberGolf.handlers.profileEndpointMigrationHandler==='function';
@@ -406,10 +418,7 @@ export async function startDevelopmentGateway(configPath,{prepareIndependentProf
  // route remains available when that independent signing trust is absent.
  try{
   if(typeof c.fairwayMapperApiKeyFile==='string'){
-   const pinnedCA=discoveryTrust?.certificateDER??null;
-   fairwayMapperCourseGeometryHandler=(await prepareFairwayMapperCourseGeometryRuntime({
-    apiKeyFile:c.fairwayMapperApiKeyFile,verifyMember,directoryFile:c.fairwayMapperCourseDirectoryFile,
-    cacheDirectory:c.fairwayMapperGeometryCacheDir,readPrivate:readOwnerOnly,pinnedCA})).handler;
+   fairwayMapperCourseGeometryHandler=(await prepareDevelopmentFairwayMapperGeometry(c,{verifyMember,discoveryTrust})).handler;
    fairwayMapperHoleOneHandler=fairwayMapperCourseGeometryHandler;
   }
  }catch{/* Missing FairwayMapper credentials/cache/trust closes only geometry routes. */}

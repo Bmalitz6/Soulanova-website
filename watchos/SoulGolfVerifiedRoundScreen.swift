@@ -196,11 +196,14 @@ struct SoulGolfVerifiedRoundScreen: View {
     private func save(_ score:SoulGolfHoleScore) async throws {
         let validated=try score.validated();let store=try journal(),existing=try store.read(roundId:hole.roundId),sequence=((existing.filter{$0.sequence % 2 == 1}.map(\.sequence).max() ?? -1)+2)
         let event=SoulGolfRoundEvent(schemaVersion:1,id:UUID().uuidString,roundId:hole.roundId,publicId:hole.publicId,sequence:sequence,kind:.score,hole:hole.holeNumber,strokes:validated.strokes,putts:validated.putts,puttFeet:validated.puttFeet,teeClubId:validated.teeClubId,fairway:validated.fairway,bunkerShots:validated.bunkerShots,penalties:validated.penalties,occurredAt:Int64(Date().timeIntervalSince1970*1000))
-        let events=try store.append(event);scoreEvents=events;sendToPhone(event)
+        let events=try store.append(event);scoreEvents=events
+        let phoneSaved = await withCheckedContinuation { continuation in
+            sendToPhone(event, completion: { continuation.resume(returning: $0) })
+        }
         if hole.holeNumber < 18 {
-            let advanced=await requestNextHole()
+            let advanced = phoneSaved ? await requestNextHole() : false
             scoreNotice=advanced ? "Score saved · Hole \(hole.holeNumber+1) opened on iPhone" : "Score saved on Watch · the next hole was not confirmed."
-        } else { scoreNotice="Hole 18 score saved securely on Watch · iPhone sync queued" }
+        } else { scoreNotice=phoneSaved ? "Hole 18 score saved on iPhone" : "Hole 18 score saved securely on Watch · iPhone sync queued" }
     }
     private func requestNextHole() async -> Bool {
         let session=WCSession.default
@@ -212,22 +215,25 @@ struct SoulGolfVerifiedRoundScreen: View {
             session.sendMessage(request,replyHandler:{reply in continuation.resume(returning:reply["accepted"] as? Bool == true)},errorHandler:{_ in continuation.resume(returning:false)})
         }
     }
-    private func sendToPhone(_ event:SoulGolfRoundEvent){
+    private func sendToPhone(_ event:SoulGolfRoundEvent, completion: (@Sendable (Bool) -> Void)? = nil){
         let session=WCSession.default
         guard session.activationState == .activated,queuedScoreIDs.insert(event.id).inserted,
-              let data=try? JSONEncoder().encode(event),let value=try? JSONSerialization.jsonObject(with:data) else{return}
+              let data=try? JSONEncoder().encode(event),let value=try? JSONSerialization.jsonObject(with:data) else{completion?(false);return}
         let payload:[String:Any] = ["type":"soulgolf-round-event-v1","event":value]
         if session.isReachable {
             session.sendMessage(payload, replyHandler: { reply in
-                if reply["accepted"] as? Bool != true { session.transferUserInfo(payload) }
+                let saved = reply["accepted"] as? Bool == true
+                if !saved { session.transferUserInfo(payload) }
+                completion?(saved)
             }, errorHandler: { error in
                 Task { @MainActor in
                     SoulWalkWatchConnectivity.shared.recordNativeError(error, context: "Golf round event sendMessage")
                 }
                 session.transferUserInfo(payload)
+                completion?(false)
             })
         }
-        else { session.transferUserInfo(payload) }
+        else { session.transferUserInfo(payload); completion?(false) }
     }
 }
 

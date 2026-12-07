@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { X509Certificate } from 'node:crypto';
-import { prepareDevelopmentMemberGolfStartup } from './development-gateway.mjs';
+import { prepareDevelopmentFairwayMapperGeometry, prepareDevelopmentMemberGolfStartup } from './development-gateway.mjs';
 
 const service = { schemaVersion: 'soulgolf.development-member-golf-service.v3', environment: 'development', serviceAvailable: true };
 const credentialsDescriptor = { credentialsFile: '/synthetic/credentials.json' };
@@ -49,6 +49,17 @@ test('V2 discovery readiness uses verified stable TLS signer without optional de
   assert.equal(typeof result.handlers.memberCourseDiscoveryV2Handler, 'function');
   assert.equal(result.handlerReadiness.memberCourseAcquisitionV2, false);
   assert.equal(result.handlerReadiness.directWatchV3, false);
+  assert.deepEqual(result.discoveryTrust?.certificateDER, tls.certificate);
+  const geometryHandler = () => {};
+  const geometry = await prepareDevelopmentFairwayMapperGeometry({ fairwayMapperApiKeyFile: '/synthetic/fairwaymapper.key' }, {
+    discoveryTrust: result.discoveryTrust,
+    verifyMember: async () => null,
+    prepare: async config => {
+      assert.deepEqual(config.pinnedCA, tls.certificate);
+      return { handler: geometryHandler };
+    },
+  });
+  assert.equal(geometry.handler, geometryHandler);
 });
 
 test('discovery readiness stays closed when the stable TLS signer does not match its key', async t => {
@@ -68,6 +79,7 @@ test('discovery readiness stays closed when the stable TLS signer does not match
     prepareDeviceEnrollmentV3: null, prepareMemberCourseAcquisitionV2: null,
   });
   assert.equal(result.handlerReadiness.memberCourseDiscoveryV2, false);
+  assert.equal(result.discoveryTrust, null);
   assert.equal(result.handlers.memberCourseDiscoveryV2Handler instanceof Function, true);
   const response = result.handlers.memberCourseDiscoveryV2Handler;
   let statusCode;

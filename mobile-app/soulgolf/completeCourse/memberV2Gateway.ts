@@ -44,9 +44,9 @@ function normalize(body:string,publicId:string):NormalizedCompleteCourse{
   const sourceGPS=decoded.representation==='compressed-data'?decoded.items:decoded.root.gpsItems;
   const value=normalizeCompleteCourse(decoded.root,Array.isArray(sourceGPS)?sourceGPS:null,{expectedPublicId:publicId,bounds:worldBounds});
   const holes=value.holes.filter(h=>h.holeNumber!==null).map(h=>h.holeNumber);
-  if(value.publicId!==publicId||value.coverage.rootIdentities!==18||holes.length!==18||new Set(holes).size!==18||!Array.from({length:18},(_,i)=>i+1).every(n=>holes.includes(n)))throw Error('course hole identity validation failed');
+  if(value.publicId!==publicId||!holes.length||new Set(holes).size!==holes.length)throw Error('course hole identity validation failed');
   const selectedNumbers=new Set(value.teeCards.flatMap(card=>card.holes.flatMap(row=>row.canonicalHoleNumber===null?[]:[row.canonicalHoleNumber])));
-  if(!Array.from({length:18},(_,i)=>i+1).every(n=>selectedNumbers.has(n))||!value.teeCards.length)throw Error('tee associations are incomplete');
+  if(!selectedNumbers.size)throw Error('tee associations are incomplete');
   return value;
  }finally{bytes.fill(0);}
 }
@@ -81,8 +81,9 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   const providerId=providerPublicId(course);
   const attached=(course.course as (DiscoveryCourse['course']&{memberCourseDiscovery?:unknown})|undefined)?.memberCourseDiscovery;
   if(providerId&&attached){
-   const response=parseMemberCourseDiscovery(attached,now),candidate=response.candidates.find(value=>value.publicId===providerId);
+   try{const response=parseMemberCourseDiscovery(attached,now),candidate=response.candidates.find(value=>value.publicId===providerId);
    if(candidate){const selection={publicId:providerId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate};chosen.set(key,selection);discoveries.set(key,response);return{publicId:providerId,receipt:response.discoveryReceipt};}
+   }catch{/* An expired search result can still identify a cache lookup. */}
   }
   if(providerId)return{publicId:providerId,receipt:undefined as CourseDiscoveryReceipt|undefined};
   const result=await discover(course,accessToken),candidate=result.suggestedPublicId?result.candidates.find(value=>value.publicId===result.suggestedPublicId):null;
@@ -160,6 +161,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  return{
   customerReceive:true,
   selectionIdentity(course){const identity=chosen.get(courseKey(course))?.publicId??providerPublicId(course);return identity?`member-course:${identity}`:`member-course-directory:${courseKey(course)}`;},
+  discoveryBinding(course){const binding=chosen.get(courseKey(course));return current()&&binding&&binding.expiresAt>(host.now??Date.now)()?binding:null;},
   async restoreCourse(selection){
    if(!/^[-A-Za-z0-9_:]{1,150}$/.test(selection.publicId)||!selection.courseName?.trim())return null;
    return{key:`saved-course:${selection.publicId}`,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,zip:selection.postalCode,source:'course-api',course:{id:selection.publicId,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,postalCode:selection.postalCode,source:'STRACKA-free-discovery',demo:false,holes:[],tees:[]}} as DiscoveryCourse;

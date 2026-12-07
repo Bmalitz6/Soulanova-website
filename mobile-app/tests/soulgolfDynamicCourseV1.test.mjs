@@ -29,9 +29,39 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
  const host={memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now},stages=[];
  const gateway=createCompleteGateway(bridge,host,undefined,{memberDiscovery:{origin:'https://gateway.example.test',publishableKey:'sb_publishable_fixture123456',discover:async()=>search,diagnostic:(stage,code)=>stages.push([stage,code])}});
  try{
-  for(const candidate of candidates){const course=candidateCourse(candidate,search);delete course.course.memberCourseDiscovery;const ready=await gateway.readiness(course);assert.equal(ready.ready,true,ready.reason);const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);const options=map.fieldRoundOptions();assert.equal(options.length,1);assert.equal(options[0].publicId,candidate.publicId);assert.equal(options[0].courseName,candidate.name);assert.ok(options[0].teeId>0);map.dispose();}
+  const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
+  const rows=candidates.map((candidate,index)=>({
+    ...candidateCourse(candidate,search),key:`directory-${index}`,source:'verified-directory',
+    course:{id:`directory-${index}`,source:'OpenGolfAPI'},
+  }));
+  const flow=createMemberCourseFlow({
+    member,currentMember:()=>member,verify:async()=>{},foreground:()=>true,geometry:gateway,
+    provider:{id:'fixture',directory:()=>({courses:rows,note:''})},nearby:async()=>({latitude:0,longitude:0}),
+  });
+  flow.browseVerifiedDirectory();
+  for(const [index,candidate] of candidates.entries()){
+   const course=rows[index];
+   assert.equal(await flow.open(course),false);
+   assert.equal(flow.getSnapshot().candidateSelection.candidates.length,2);
+   assert.equal(await flow.chooseCourseCandidate(course,candidate.publicId),true);
+   const map=flow.getSnapshot().map;
+   assert.equal(map.complete.read().publicId,candidate.publicId);
+   assert.equal(map.holes().length,18);
+   const options=map.fieldRoundOptions();
+   assert.equal(options.length,1);
+   assert.equal(options[0].publicId,candidate.publicId);
+   assert.equal(options[0].courseName,candidate.name);
+   assert.ok(options[0].teeId>0);
+   assert.deepEqual(flow.discoveryBinding(course).receipt,search.discoveryReceipt);
+   assert.equal(await flow.preview(course),true);
+   assert.equal(flow.getSnapshot().map,map,'returning to the same course preserves the verified map');
+  }
+  flow.dispose();
   assert.equal(acquired.length,2);assert.deepEqual(acquired.map(value=>value.publicId),candidates.map(value=>value.publicId));assert.deepEqual(acquired.map(value=>value.discoveryReceipt),candidates.map(()=>search.discoveryReceipt),'the signed discovery receipt is bound into each selected acquisition');assert.equal(cached.size,2);
-  for(const id of candidates.map(value=>value.publicId)){const trace=stages.slice(stages.findIndex(([stage])=>stage==='course_cache_read_started'));assert.deepEqual(trace.slice(0,6).map(([stage])=>stage),['course_cache_read_started','course_cache_miss','course_discovery_started','course_discovery_returned','course_acquisition_started','course_acquisition_returned']);stages.splice(0,stages.length,...stages.slice(6));}
+  assert.deepEqual(stages.map(([stage])=>stage),candidates.flatMap(()=>[
+   'course_discovery_started','course_discovery_returned','course_cache_read_started',
+   'course_cache_miss','course_acquisition_started','course_acquisition_returned',
+  ]));
  }finally{gateway.dispose();}
 });
 

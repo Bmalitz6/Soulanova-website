@@ -190,7 +190,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   },[memberId,currentMemberId,runtime]);
   const consumeSavedPhoneRoundResume=useCallback((roundId:string)=>setRequestedResumeRoundId(current=>current===roundId?null:current),[]);
   const showRestoredRoundOnMap=useCallback((round:FieldRound,hole:number)=>{
-    if(!runtimeRef.current?.auth.isCurrent()||currentMemberId()!==memberId||round.memberId!==memberId||!round.publicId||!/^[A-Za-z0-9_-]{1,150}$/.test(round.publicId))return;
+    if(!runtimeRef.current?.auth.isCurrent()||currentMemberId()!==memberId||round.memberId!==memberId||!round.publicId||!/^[-A-Za-z0-9_:]{1,150}$/.test(round.publicId))return;
     consumeSavedPhoneRoundResume(round.id);
     setCourseResumeNotice(null);
     setCourseRoundResumeRequest({requestId:`${round.id}:${Date.now()}`,selection:{publicId:round.publicId as ResumeCourseSelection['publicId'],courseId:round.courseId,teeId:round.teeId,backTeeId:round.backTeeId,hole,courseName:round.courseName,countryCode:round.countryCode}});

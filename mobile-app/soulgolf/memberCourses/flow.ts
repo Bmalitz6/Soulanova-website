@@ -3,6 +3,7 @@ import {initialFilters} from '../canonical/src/domain/teeTimes/types';
 import type {CompleteCourseSession} from '../completeCourse/session';
 import type {OutlineSession} from '../outlinesV1/session';
 import {courseMiles,coursesWithinRadius} from '../canonical/src/data/zip';
+import type {FairwayMapperDiscoveryBinding} from '../fairwaymapper/memberGeometry';
 import type {CourseDiscoveryCandidate} from '../completeCourse/memberCourseDiscovery';
 export type CourseEvent={stage:'receive-start'|'received'|'accepted'|'attached'|'display'|'render-ready'|'render-layout'|'render-failed'|'hole-selected'|'inactive'|'resumed'|'clear';reason:'none'|'course-change'|'background'|'logout'|'host-exit'|'end-round'|'expiry'|'status-expired'|'status-unavailable'|'host-changed'|'clock'|'source-rejected'|'disposed'|'hole-camera-unavailable'|'native-background'|'native-clear'};
 function memberCourseRecoveryMessage(reason:unknown):string{
@@ -18,10 +19,10 @@ export function fieldRoundOptionForHole(options:readonly FieldRoundTeeOption[],c
 export type ResumeCourseSelection=Readonly<{publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;hole:number;courseName?:string;city?:string;regionCode?:string;countryCode?:string;postalCode?:string}>;
 export type CourseMapSession={recordEvent?:(event:CourseEvent)=>void;session:OutlineSession;complete?:CompleteCourseSession&{readHole?:(n:number)=>import('../completeCourse/session').CompleteHoleView|null};readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;fieldRoundOptions?:()=>FieldRoundTeeOption[];holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean;candidates?:readonly CourseDiscoveryCandidate[]}>;
-export interface CourseGeometryGateway{selectionIdentity?:(course:DiscoveryCourse)=>string|null;customerReceive?:boolean;prepareForCourseSelection?:()=>Promise<boolean|void>;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;selectCandidate?:(course:DiscoveryCourse,publicId:string)=>boolean;restoreCourse?:(selection:ResumeCourseSelection)=>Promise<DiscoveryCourse|null>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
+export interface CourseGeometryGateway{selectionIdentity?:(course:DiscoveryCourse)=>string|null;discoveryBinding?:(course:DiscoveryCourse)=>FairwayMapperDiscoveryBinding|null;customerReceive?:boolean;prepareForCourseSelection?:()=>Promise<boolean|void>;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;selectCandidate?:(course:DiscoveryCourse,publicId:string)=>boolean;restoreCourse?:(selection:ResumeCourseSelection)=>Promise<DiscoveryCourse|null>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
 export type DiscoveryPerformance={requestNumber:number;startedAt:number;locationMs:number|null;positionMs:number|null;permissionMs:number|null;providerMs:number|null;publishMs:number|null;listCommitMs:number|null;fixAgeMs:number|null;lastKnownUsed:number|null;originCacheHit:boolean;resultsCacheHit:boolean;resultCount:number;outcome:'pending'|'success'|'fallback'|'error'|'cancelled'};
 export type LocationTiming=(stage:'positionMs'|'permissionMs'|'fixAgeMs'|'lastKnownUsed',value:number)=>void;
-export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searching?:boolean;discoveryFallback?:boolean;searched:boolean;message:string;searchError:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;candidateSelection?:Readonly<{courseKey:string;candidates:readonly CourseDiscoveryCandidate[]}>|null;resultRevision?:number;courseOutcomes:Readonly<Record<string,string>>}>;
+export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searching?:boolean;discoveryFallback?:boolean;searched:boolean;message:string;searchError:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;candidateSelection?:Readonly<{courseKey:string;candidates:readonly CourseDiscoveryCandidate[]}>|null;resultRevision?:number;resumedSelection?:ResumeCourseSelection|null;courseOutcomes:Readonly<Record<string,string>>}>;
 // UI owns no course IDs, provider credentials or grants. Native must bind discovery -> protected policy.
 export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal,timing?:LocationTiming)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway;nearbyPermitted?:()=>Promise<boolean>;now?:()=>number;discoveryCacheMs?:number;onPerformance?:(timing:DiscoveryPerformance)=>void;onDiagnostic?:(stage:'course_selection_started'|'course_selection_completed',code:string)=>void}){
  const clock=options.now??Date.now;const cacheTTL=options.provider.id==='course-discovery-official-links'?Math.min(120000,Math.max(0,options.discoveryCacheMs??0)):0;
@@ -67,7 +68,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
  };
  const search=(nearby:boolean,replace=false)=>{const radius=state.filters.radiusMiles;if(nearby&&activeNearby?.radius===radius&&state.busy)return activeNearby.promise;const promise=searchWork(nearby,replace);if(nearby){const active={radius,promise};activeNearby=active;void promise.finally(()=>{if(activeNearby===active)activeNearby=null;});}return promise;};
  const locked:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:[],busy:false,searched:false,message:'Sign in to continue.',searchError:'',selected:null,map:null,courseOutcomes:{}});
- return {performance:()=>lastPerformance?{...lastPerformance}:null,resultsCommitted(revision:number){if(lastPerformance?.requestNumber!==revision||!['success','fallback'].includes(lastPerformance.outcome)||lastPerformance.listCommitMs!==null)return;lastPerformance.listCommitMs=Math.max(0,clock()-lastPerformance.startedAt);options.onPerformance?.({...lastPerformance});},getSnapshot:()=>!disposed&&options.currentMember()===options.member?state:locked,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
+ return {discoveryBinding(course:DiscoveryCourse){return current()?options.geometry.discoveryBinding?.(course)??null:null;},performance:()=>lastPerformance?{...lastPerformance}:null,resultsCommitted(revision:number){if(lastPerformance?.requestNumber!==revision||!['success','fallback'].includes(lastPerformance.outcome)||lastPerformance.listCommitMs!==null)return;lastPerformance.listCommitMs=Math.max(0,clock()-lastPerformance.startedAt);options.onPerformance?.({...lastPerformance});},getSnapshot:()=>!disposed&&options.currentMember()===options.member?state:locked,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
   edit(patch:Partial<Pick<TeeFilters,'location'|'courseName'|'radiusMiles'>>){if(state.busy)return;update({filters:{...state.filters,...patch}});},browseVerifiedDirectory(){if(!current()||(state.busy&&!state.searching))return;generation++;request?.abort();request=null;const result=options.provider.directory();update({results:result.courses,view:'results',busy:false,searching:false,discoveryFallback:true,searched:true,searchError:'',message:result.note});},async searchNearbyIfPermitted(){if(automaticNearbyPending||state.busy||!current()||!options.foreground()||!options.nearbyPermitted)return false;automaticNearbyPending=true;try{if(!await options.nearbyPermitted()||!current()||!options.foreground()||state.busy)return false;update({filters:{...state.filters,courseName:'',location:''}});return await search(true);}catch{return false;}finally{automaticNearbyPending=false;}},
   refreshNearby(radiusMiles?:5|10|25|50){if(!current()||!options.foreground())return Promise.resolve(false);update({filters:{...state.filters,courseName:'',location:'',...(radiusMiles?{radiusMiles}:{})}});return search(true,true);},searchNearby:()=>search(true),searchPlace:()=>search(false),
    async preview(course:DiscoveryCourse){
@@ -84,36 +85,43 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
     // existing signed, unexpired cache before its acquisition fallback performs
     // enrollment/profile preparation. A renewal outage must not hide usable
     // member-authorized cached course facts.
-    update({view:'satellite',selected:course,map:reusable,hidden:false,message:'',busy:false});
+    update({view:'satellite',selected:course,map:reusable,hidden:false,message:'',busy:false,resumedSelection:null});
     if(!reusable&&options.geometry.customerReceive){
      update({busy:true});let receivedCandidate:CourseMapSession|null=null;try{const ready=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;
-      if(ready.ready&&ready.ticket&&!used.has(ready.ticket)){used.add(ready.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Loading authorized course details…'}});const received=await options.geometry.receive(course,ready.ticket);receivedCandidate=received;await verify();if(revision!==generation){received.dispose();return false;}received.recordEvent?.({stage:'attached',reason:'none'});update({map:received,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course details are ready.'}});receivedCandidate=null;openedMap=true;}
+      if(ready.ready&&ready.ticket&&!used.has(ready.ticket)){used.add(ready.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Loading authorized course details…'}});const received=await options.geometry.receive(course,ready.ticket);receivedCandidate=received;await verify();if(revision!==generation){received.dispose();return false;}received.recordEvent?.({stage:'attached',reason:'none'});selectedIdentity=identity(course);update({map:received,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course details are ready.'}});receivedCandidate=null;openedMap=true;}
       else if(ready.candidates?.length){update({view:'results',map:null,selected:null,candidateSelection:{courseKey:course.key,candidates:ready.candidates},message:'Choose the matching course to continue.',busy:false});}
       else update({candidateSelection:null,message:ready.ready?memberCourseRecoveryMessage('authorization already used'):memberCourseRecoveryMessage(ready.reason),...(ready.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:memberCourseRecoveryMessage(ready.reason)}}:{})});
      }catch(error){receivedCandidate?.dispose();if(current()&&revision===generation)update({message:memberCourseRecoveryMessage(error)});}finally{if(current()&&revision===generation)update({busy:false});}
     }options.onDiagnostic?.('course_selection_completed',openedMap?'verified_course_map_opened':'course_selection_finished_without_map');return true;
    }catch{options.onDiagnostic?.('course_selection_completed','course_selection_rejected');return false;}
   },
-  async open(course:DiscoveryCourse){
+  async open(course:DiscoveryCourse,confirmedPublicId?:string){
    if(state.busy||!current()||!state.results.includes(course))return false;
    options.onDiagnostic?.('course_selection_started',options.geometry.selectionIdentity?.(course)?'reviewed_course_selected':'directory_course_selected');
-   const revision=++generation;update({busy:true});
+   const revision=++generation;update({busy:true,resumedSelection:null});
    try{await verify();if(revision!==generation)return false;}catch{if(current()&&revision===generation)update({busy:false});options.onDiagnostic?.('course_selection_completed','course_open_failed');return false;}
    if(selectedIdentity===identity(course)&&state.map&&(state.map.complete?state.map.complete.read():state.map.session.read())){state.map.holes().includes(1)&&state.map.selectHole(1);update({selected:course,view:'map',busy:false});options.onDiagnostic?.('course_selection_completed','existing_verified_map_reused');return true;}
-   clearMap();selectedIdentity=identity(course);update({busy:true,map:null,selected:course,message:''});
+   // The candidate prompt opens only after an unsuccessful map open. Its
+   // confirmation must retain the gateway's discovery response and selection.
+   if(confirmedPublicId===undefined)clearMap();
+   else if(state.map||options.geometry.selectionIdentity?.(course)!==`member-course:${confirmedPublicId}`){update({busy:false});return false;}
+   selectedIdentity=identity(course);update({busy:true,map:null,selected:course,message:'',candidateSelection:null});
    let candidate:CourseMapSession|null=null;try{await verify();const readiness=await options.geometry.readiness(course);await verify();if(revision!==generation)return false;if(!readiness.ready||!readiness.ticket){if(readiness.candidates?.length){update({view:'results',selected:null,candidateSelection:{courseKey:course.key,candidates:readiness.candidates},message:'Choose the matching course to continue.'});options.onDiagnostic?.('course_selection_completed','course_identity_choice_required');return false;}const message=memberCourseRecoveryMessage(readiness.reason||'Course details are not available.');update({candidateSelection:null,message,...(readiness.requestUsed?{courseOutcomes:{...state.courseOutcomes,[course.key]:message}}:{})});options.onDiagnostic?.('course_selection_completed','course_readiness_not_ready');return false;}
     if(used.has(readiness.ticket)){update({message:memberCourseRecoveryMessage('Course access is temporarily unavailable.')});return false;}
-    used.add(readiness.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Loading authorized course details…'}});const map=await options.geometry.receive(course,readiness.ticket);candidate=map;await verify();if(revision!==generation){map.dispose();return false;}if(!map.complete&&map.holes().length!==18){map.dispose();throw Error('Course detail validation failed.');}map.recordEvent?.({stage:'attached',reason:'none'});update({view:'map',hidden:false,map,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course details are ready.'}});candidate=null;options.onDiagnostic?.('course_selection_completed','verified_hole_map_opened');return true;
+    used.add(readiness.ticket);update({courseOutcomes:{...state.courseOutcomes,[course.key]:'Loading authorized course details…'}});const map=await options.geometry.receive(course,readiness.ticket);candidate=map;await verify();if(revision!==generation){map.dispose();return false;}if(!map.complete&&map.holes().length!==18){map.dispose();throw Error('Course detail validation failed.');}map.recordEvent?.({stage:'attached',reason:'none'});selectedIdentity=identity(course);update({view:'map',hidden:false,map,message:'',courseOutcomes:{...state.courseOutcomes,[course.key]:'Course details are ready.'}});candidate=null;options.onDiagnostic?.('course_selection_completed','verified_hole_map_opened');return true;
    }catch(e){candidate?.dispose();if(current()&&revision===generation){const message=memberCourseRecoveryMessage(e);update({message,courseOutcomes:{...state.courseOutcomes,...(Object.hasOwn(state.courseOutcomes,course.key)?{[course.key]:message}:{})}});}options.onDiagnostic?.('course_selection_completed','course_open_failed');return false;}finally{if(current()&&revision===generation)update({busy:false});}
   },
   async chooseCourseCandidate(course:DiscoveryCourse,publicId:string){
-   if(!current()||!state.results.includes(course)||state.candidateSelection?.courseKey!==course.key||!options.geometry.selectCandidate?.(course,publicId))return false;
-   update({candidateSelection:null,message:'',selected:course});return this.open(course);
+   if(state.busy||!current()||!state.results.includes(course)||state.candidateSelection?.courseKey!==course.key||!options.geometry.selectCandidate?.(course,publicId))return false;
+   return this.open(course,publicId);
   },
   async resumeRound(selection:ResumeCourseSelection){
    if(!current()||!Number.isInteger(selection.hole)||selection.hole<1||selection.hole>18)return false;
-   const expected=`member-course:${selection.publicId}`;
-   let course=state.results.find(value=>options.geometry.selectionIdentity?.(value)===expected||String(value.course?.id??'')===selection.publicId)??options.provider.directory().courses.find(value=>options.geometry.selectionIdentity?.(value)===expected||String(value.course?.id??'')===selection.publicId);
+   const matchesSavedCourse=(course:DiscoveryCourse)=>{
+    const identity=options.geometry.selectionIdentity?.(course);
+    return identity===`member-course:${selection.publicId}`||identity===`reviewed-directory:${selection.publicId}`;
+   };
+   let course=state.results.find(matchesSavedCourse)??options.provider.directory().courses.find(matchesSavedCourse);
    if(!course&&options.geometry.restoreCourse){try{await verify();course=await options.geometry.restoreCourse(selection)??undefined;await verify();}catch{course=undefined;}}
    if(!course){update({message:'Course details for this saved round are unavailable. Your round and scores are unchanged.'});return false;}
    // Resume supersedes an unfinished directory search/selection. Reusing
@@ -125,23 +133,26 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    const opened=await this.open(course);
    if(!opened||!current())return false;
    const active=state.map,complete=active?.complete;
-   if(!active||!complete){update({message:'Verified hole details are unavailable. Your round and scores are unchanged.'});return false;}
+   if(!active||!complete||complete.read()?.publicId!==selection.publicId){update({message:'Verified hole details are unavailable. Your round and scores are unchanged.'});return false;}
    let facts=complete.read();
    const sameId=(left:string|number|null|undefined,right:string|number)=>left!==null&&left!==undefined&&String(left)===String(right);
    if(!sameId(facts?.courseId,selection.courseId)){
     if(!complete.selectCourse(selection.courseId)){update({message:'The saved course no longer matches verified course details. Your round and scores are unchanged.'});return false;}
     facts=complete.read();
    }
-   if(!sameId(facts?.teeId,selection.teeId)){
-    if(!complete.selectTee(selection.teeId)){update({message:'The saved tee no longer matches verified course details. Your round and scores are unchanged.'});return false;}
-    facts=complete.read();
-   }
-   if(!sameId(facts?.courseId,selection.courseId)||!sameId(facts?.teeId,selection.teeId)||!facts?.holeNumbers.includes(selection.hole)||!active.selectHole(selection.hole)){
+   const roundOption=active.fieldRoundOptions?.().find(option=>sameId(option.courseId,selection.courseId)&&sameId(option.teeId,selection.teeId)&&String(option.backTeeId??'')===String(selection.backTeeId??''));
+   const frontTee=roundOption?.teeId??selection.teeId,backTee=roundOption?.backTeeId;
+   if((selection.backTeeId!==undefined&&backTee===undefined)||
+      ((backTee!==undefined||!sameId(facts?.teeId,frontTee))&&!complete.selectTee(frontTee))||
+      (backTee!==undefined&&!complete.selectTee(backTee))||
+      !active.selectHole(selection.hole)){
     update({message:'The saved course or tee no longer matches verified course details. Your round and scores are unchanged.'});return false;
    }
-   update({view:'satellite',selected:course,map:active,hidden:false,message:''});return true;
+   facts=complete.read();
+   if(facts?.publicId!==selection.publicId||!sameId(facts.courseId,selection.courseId)||!sameId(facts.teeId,selection.hole>=10?backTee??frontTee:frontTee))return false;
+   update({view:'satellite',selected:course,map:active,hidden:false,message:'',resumedSelection:selection});return true;
   },
-  back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false});},
+  back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false,resumedSelection:null});},
   async visibility(next:'active'|'inactive'){if(next==='inactive'){update({hidden:true});return options.geometry.visibility?.(next)??true;}const ok=await(options.geometry.visibility?.(next)??Promise.resolve(true));if(current())update({hidden:!ok,message:ok?state.message: 'Course authorization is unavailable. Return to nearby results.'});return ok;},
   leave(){generation++;request?.abort();clearMap('host-exit');update({view:'results',hidden:false,map:null,busy:false,message:'Course session ended. Nearby results are retained.'});},
   background(){clearDiscovery();generation++;request?.abort();clearMap('background');update({hidden:false,map:null,busy:false,message:'Course session cleared when the app entered the background.'});},

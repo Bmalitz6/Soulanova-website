@@ -33,7 +33,7 @@ test('Home Resume routes the ID into the same encrypted PhoneFieldScoring restor
  const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
  assert.ok(resume.indexOf('onResumeRequested?.(r)')<resume.indexOf('recovered=await readJournal(r)'), 'profile renewal starts before encrypted score journal restoration');
  assert.ok(resume.indexOf('setActiveRound(recovered)')<resume.indexOf('onResumeRound?.()'), 'Watch preparation follows restored round publication');
- assert.match(phone,/firstUnplayed=recovered\.holes\.slice\(0,count\)\.findIndex/);
+ assert.match(resume,/fieldRoundCurrentHole\(recovered\)/,'Resume uses the saved position before the unplayed-hole fallback');
 });
 
 test('Home resume without a saved phone round does not advertise a course-selection detour as Resume',()=>{
