@@ -26,6 +26,11 @@ test('blocks Development while its source reconciliation remains incomplete', ()
   assert.ok(evaluateSourceAuthority({ ...valid, policy: blockedPolicy }).includes('SOURCE_RECONCILIATION_INCOMPLETE'));
 });
 
+test('keeps source provenance independent from pending runtime acceptance', () => {
+  const runtimePendingPolicy = { ...policy, channels: { ...policy.channels, development: { ...policy.channels.development, runtimeAcceptanceStatus: 'blocked', runtimeBlockedReason: 'runtime receipt pending' } } };
+  assert.deepEqual(evaluateSourceAuthority({ ...valid, policy: runtimePendingPolicy }), []);
+});
+
 test('rejects stale or unpushed source commit', () => {
   assert.ok(evaluateSourceAuthority({ ...valid, head: 'old-head' }).includes('SOURCE_COMMIT_STALE_OR_UNPUSHED'));
 });

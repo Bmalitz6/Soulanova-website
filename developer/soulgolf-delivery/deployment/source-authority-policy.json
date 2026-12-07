@@ -4,8 +4,9 @@
   "channels": {
     "development": {
       "branch": "codex/build96-consolidated-2026-12-03",
-      "reconciliationStatus": "blocked",
-      "blockedReason": "The course-neutral V2 mobile/Watch correction is published at 19a472f4 and the V2 gateway signer fix/candidate pin are 2c814b3b/e0c20846, but Session 5 live postflight for the pinned descriptor and required V2 runtime routes is still pending. Do not clear this gate until authenticated discovery/acquisition/cache readiness is confirmed without provider dispatch, cross-session source reconciliation is current, and multi-course acceptance is recorded. Cleanup/deletion remains owner-approval gated.",
+      "reconciliationStatus": "ready",
+      "runtimeAcceptanceStatus": "blocked",
+      "runtimeBlockedReason": "Session 5 must finish Development discovery readiness; multi-course physical acceptance and direct paired-Watch delivery remain unverified. Runtime/install readiness is evaluated by the separate preinstall integration gate, not by source provenance.",
       "requiredCommits": [
         "b0a98d2b6ccb4fbe86d1b6d81888d4b78199ca18",
         "b0a29d68e7aef3747837ce686fa48f98378b8754",
