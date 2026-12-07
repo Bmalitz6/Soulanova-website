@@ -25,7 +25,9 @@
         "2c814b3bc2ec32160ff4563eb5180ad35df0f2e2",
         "e0c20846d261ee4fca883d610e58abe4d8fbc5c5",
         "19a472f4b5b6890e043984b8ef22dd01bbcea788",
-        "91cda9c90aa6bc7041f5482fbd1cb9227c80c2cb"
+        "91cda9c90aa6bc7041f5482fbd1cb9227c80c2cb",
+        "410a5340",
+        "3e9b32da"
       ],
       "requiredFiles": [
         {
@@ -139,6 +141,10 @@
         {
           "path": "watchos/SoulWalkWatchView.swift",
           "sha256": "c1a900d800fbb4f34e8df621770fbeb918134bceb7f3ef8cac50bcfd859017f2"
+        },
+        {
+          "path": "mobile-app/soulgolf/ownerCourseSnapshotValidation.ts",
+          "sha256": "a1f749deb92c39d027b76a516d74aa86d877ecf744bfda5d19635e2c96c40a3e"
         }
       ]
     },
