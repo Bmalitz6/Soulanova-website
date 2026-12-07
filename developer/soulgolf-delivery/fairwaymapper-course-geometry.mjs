@@ -182,7 +182,18 @@ export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,di
    throw error;
   }
   if(Buffer.byteLength(JSON.stringify(geometry))>MAX_RESPONSE-2048)throw Object.assign(Error('GEOMETRY_RESPONSE_BOUND'),{status:502});
-  try{await store.write(course.osmRef,geometry);}catch{stage('cache','write_failed');}
+  // A 200 response used to be returned even when the durable cache write
+  // failed. That made a map appear to work for one request while every later
+  // selection refetched provider geometry and the open-data route stayed
+  // empty. Do not report success as populated unless the protected disk write
+  // completed; retain the bounded in-memory cache only after durable commit.
+  try{
+   const stored=await store.write(course.osmRef,geometry);
+   if(stored===false)throw Error('GEOMETRY_CACHE_WRITE_FAILED');
+  }catch{
+   stage('cache','write_failed');
+   throw Object.assign(Error('GEOMETRY_CACHE_WRITE_FAILED'),{status:503});
+  }
   const key=`${course.osmRef.type}:${course.osmRef.id}`;negative.delete(key);memory.set(key,geometry);while(memory.size>MAX_CACHE_ENTRIES)memory.delete(memory.keys().next().value);
   stage('geometry','validated');return geometry;
  }
@@ -253,7 +264,7 @@ export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,di
    const status=error?.status===429?429:error?.status===502?502:error?.status===503?503:
     ['REQUEST_BOUND','REQUEST_INVALID'].includes(error?.message)?400:error?.message==='COURSE_GEOMETRY_NOT_MAPPED'||error?.message==='COURSE_AREA_NOT_MAPPED'?404:
     error?.message==='COURSE_AREA_AMBIGUOUS'?409:upstreamFailure.has(error?.message)?502:503;
-   const codes=new Set(['FAIRWAYMAPPER_RATE_LIMITED','LOCAL_RATE_LIMITED','MONTHLY_PLAN_LIMIT_REACHED','FAIRWAYMAPPER_NETWORK_FAILURE','FAIRWAYMAPPER_UPSTREAM_UNAVAILABLE','FAIRWAYMAPPER_REQUEST_REJECTED','FAIRWAYMAPPER_RESPONSE_INVALID','UPSTREAM_BODY_TOO_LARGE','UPSTREAM_SCHEMA_INVALID','GEOMETRY_POINT_BOUND','GEOMETRY_RESPONSE_BOUND','GEOMETRY_CACHE_ENTRY_TOO_LARGE','COURSE_IDENTITY_NOT_RETURNED','COURSE_AREA_NOT_MAPPED','COURSE_AREA_AMBIGUOUS','COURSE_GEOMETRY_NOT_MAPPED','REQUEST_BOUND','REQUEST_INVALID']);
+   const codes=new Set(['FAIRWAYMAPPER_RATE_LIMITED','LOCAL_RATE_LIMITED','MONTHLY_PLAN_LIMIT_REACHED','FAIRWAYMAPPER_NETWORK_FAILURE','FAIRWAYMAPPER_UPSTREAM_UNAVAILABLE','FAIRWAYMAPPER_REQUEST_REJECTED','FAIRWAYMAPPER_RESPONSE_INVALID','UPSTREAM_BODY_TOO_LARGE','UPSTREAM_SCHEMA_INVALID','GEOMETRY_POINT_BOUND','GEOMETRY_RESPONSE_BOUND','GEOMETRY_CACHE_ENTRY_TOO_LARGE','GEOMETRY_CACHE_WRITE_FAILED','COURSE_IDENTITY_NOT_RETURNED','COURSE_AREA_NOT_MAPPED','COURSE_AREA_AMBIGUOUS','COURSE_GEOMETRY_NOT_MAPPED','REQUEST_BOUND','REQUEST_INVALID']);
    const code=codes.has(error?.message)?error.message:'FAIRWAYMAPPER_UNAVAILABLE';stage('response',code);
    const headers=error?.status===429?{'Retry-After':String(Math.max(1,Math.ceil((error.retryAfter??60_000)/1000)))}:{};
    reply(res,status,{available:false,error:code},headers);
