@@ -151,7 +151,8 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
   prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3=prepareTrustedDeviceEnrollmentV3Runtime,verifyMember=null,telemetry=null,
   prepareMemberCourseAcquisitionV2=prepareTrustedMemberCourseAcquisitionV2,prepareMemberCourseDiscoveryV2=null,
   resolveActiveEnrollment:providedEnrollmentResolver=null,tlsLeafCertificateDER,tlsLeafPrivateKey,
-  prepareCandidateCache=prepareCandidateServiceCacheAccess,verifyCachePostflight=verifySession4CacheBindingV18DeploymentReceipt}={}){
+  prepareCandidateCache=prepareCandidateServiceCacheAccess,verifyCachePostflight=verifySession4CacheBindingV18DeploymentReceipt,
+  now=Date.now}={}){
  // Profile endpoint migration is a device-enrollment operation, not a course
  // acquisition operation. Prepare its handler before inspecting the
  // course-delivery descriptor so a missing/expired provider permission can
