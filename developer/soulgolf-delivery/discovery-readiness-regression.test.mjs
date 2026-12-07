@@ -28,7 +28,9 @@ test('V2 discovery readiness uses verified stable TLS signer without optional de
   const tls = await tlsFixture(t);
   const config = {
     developmentProjectRef: 'rhkaerduobytsmezllpe', directory: tls.directory,
-    providerDirectory: join(tls.directory, 'provider'), developmentMemberGolfRuntimeConfigFile: '/synthetic/member-runtime.json',
+    // providerDirectory is optional in the trusted runtime adapter; it
+    // defaults to <directory>/provider and must not gate route readiness.
+    developmentMemberGolfRuntimeConfigFile: '/synthetic/member-runtime.json',
     deviceEnrollmentV3RuntimeConfigFile: '/synthetic/enrollment-runtime.json',
   };
   const readConfig = async path => {

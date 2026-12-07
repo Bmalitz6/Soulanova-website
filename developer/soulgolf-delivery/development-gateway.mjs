@@ -264,7 +264,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
   }catch{handlers={...handlers,memberCourseOnceV2Handler:unavailable('MEMBER_COURSE_ACQUISITION_V2_NOT_READY')};}
  }
  let discoveryPreparer=prepareMemberCourseDiscoveryV2;
- if(discoveryPreparer===null&&discoveryTrust&&typeof c?.directory==='string'&&typeof c?.providerDirectory==='string'){
+ if(discoveryPreparer===null&&discoveryTrust&&typeof c?.directory==='string'){
   // Sign discovery receipts with the verified Development HTTPS leaf. V2
   // discovery/acquisition must not require the separate V3 enrollment CA.
   discoveryPreparer=(_config,context)=>prepareMemberCourseDiscoveryV2Runtime({
