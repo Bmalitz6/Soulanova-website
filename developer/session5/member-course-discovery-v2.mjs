@@ -49,9 +49,14 @@ function providerCandidates(raw) {
     const name = value.name ?? value.courseName ?? value.courseGroupName ?? value.Name;
     if (typeof publicId === 'string' && ID.test(publicId) && text(name, 160) && !seen.has(publicId)) {
       const row = { publicId, name: name.trim() };
-      const aliases = { city: ['city','City'], regionCode: ['state','regionCode','State','RegionCode'], countryCode: ['countryCode','country','CountryCode'], postalCode: ['postalCode','zipCode','PostalCode'] };
+      // Golf Intelligence's search response places locality in
+      // `facility.address`; older fixtures and some provider records expose
+      // these fields at the course-group root. Normalize both without
+      // forwarding address text beyond the approved locality fields.
+      const address = value.facility?.address ?? value.address ?? value;
+      const aliases = { city: ['city','City'], regionCode: ['region','state','regionCode','State','Region','RegionCode'], countryCode: ['countryCode','country','CountryCode'], postalCode: ['postalCode','zipCode','PostalCode'] };
       for (const [target, keys] of Object.entries(aliases)) {
-        const candidate = keys.map(k => value[k]).find(v => typeof v === 'string');
+        const candidate = keys.map(k => address?.[k] ?? value[k]).find(v => typeof v === 'string');
         if (candidate && text(candidate, target === 'postalCode' ? 20 : 100)) row[target] = target === 'countryCode' ? candidate.toUpperCase() : candidate.trim();
       }
       // Do not forward provider coordinates or any hole/scorecard/geometry

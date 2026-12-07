@@ -20,6 +20,7 @@ import {verifySession4CacheBindingV18DeploymentReceipt} from '../session5/serve-
 import {prepareIndependentEndpointProfileMigration} from './profile-endpoint-migration-runtime.mjs';
 import {prepareDeviceEnrollmentV3Runtime as prepareTrustedDeviceEnrollmentV3Runtime,
  createDevelopmentMemberEntitlementResolver} from './device-enrollment-v3-runtime.mjs';
+import {prepareMemberCourseDiscoveryV2Runtime} from '../session5/member-course-discovery-runtime.mjs';
 import {prepareActiveEnrollmentRequestResolver} from './active-enrollment-request-resolver.mjs';
 import {FAIRWAYMAPPER_HOLE_ONE_PATH} from './fairwaymapper-hole-one.mjs';
 import {prepareFairwayMapperCourseGeometryRuntime,FAIRWAYMAPPER_COURSE_GEOMETRY_PATH,FAIRWAYMAPPER_OPEN_DATA_PATH} from './fairwaymapper-course-geometry.mjs';
@@ -236,7 +237,15 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
    }
   }catch{handlers={...handlers,memberCourseOnceV2Handler:unavailable('MEMBER_COURSE_ACQUISITION_V2_NOT_READY')};}
  }
- if(typeof prepareMemberCourseDiscoveryV2==='function'){
+ let discoveryPreparer=prepareMemberCourseDiscoveryV2;
+ if(discoveryPreparer===null&&typeof deviceEnrollmentRuntime?.signMetadata==='function'&&
+    typeof deviceEnrollmentRuntime?.clientCA==='string'){
+  discoveryPreparer=(config,context)=>prepareMemberCourseDiscoveryV2Runtime(config,{...context,
+   signMetadata:value=>deviceEnrollmentRuntime.signMetadata(value),
+   pinnedCA:new X509Certificate(Buffer.from(deviceEnrollmentRuntime.clientCA,'utf8')).raw,
+   telemetry});
+ }
+ if(typeof discoveryPreparer==='function'){
   try{
    if(typeof verifyMember!=='function')throw Error('MEMBER_COURSE_DISCOVERY_AUTHORITY_UNAVAILABLE');
    if(typeof authoritativeEntitlementResolver!=='function'&&typeof c.deviceEnrollmentV3RuntimeConfigFile==='string'){
@@ -245,7 +254,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
     authoritativeEntitlementResolver=createDevelopmentMemberEntitlementResolver({apiKey:credential.secretKey,serviceRoleJWT:credential.serviceRoleJWT});
    }
    if(typeof authoritativeEntitlementResolver!=='function')throw Error('MEMBER_COURSE_DISCOVERY_AUTHORITY_UNAVAILABLE');
-   const prepared=await prepareMemberCourseDiscoveryV2(c,{verifyMember,resolveEntitlement:authoritativeEntitlementResolver});
+   const prepared=await discoveryPreparer(c,{verifyMember,resolveEntitlement:authoritativeEntitlementResolver});
    if(typeof prepared?.handler!=='function'||prepared.ready!==true)throw Error('MEMBER_COURSE_DISCOVERY_PREPARATION_FAILED');
    handlers={...handlers,memberCourseDiscoveryV2Handler:prepared.handler};handlerReadiness.memberCourseDiscoveryV2=true;
   }catch{handlers={...handlers,memberCourseDiscoveryV2Handler:unavailable('MEMBER_COURSE_DISCOVERY_V2_NOT_READY')};}

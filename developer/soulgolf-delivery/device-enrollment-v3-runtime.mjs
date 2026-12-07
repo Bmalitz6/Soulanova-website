@@ -341,6 +341,10 @@ export async function prepareDeviceEnrollmentV3Runtime(c,{verifyMember,tlsLeafCe
  const nodeRoute=createDeviceEnrollmentV3NodeRoute(handler);
  return Object.freeze({handler:telemetry?.wrapNode?telemetry.wrapNode('device_enrollment',nodeRoute):nodeRoute,clientCA:ca.toString(),
   resolveMemberEntitlement:authority.loadEntitlement,
+  // Reuse the already-pinned Development enrollment CA for short-lived
+  // member-bound metadata receipts. The private key remains captured by this
+  // closure and is never returned, serialized, or logged.
+  signMetadata:value=>signEnvelope(Buffer.from(JSON.stringify(value),'utf8'),caKey),
   // Share the existing proof-bound artifact reader with Session 4's active
   // enrollment resolver. It exposes only public signed profile/certificate
   // artifacts and is never a source of request identity.
