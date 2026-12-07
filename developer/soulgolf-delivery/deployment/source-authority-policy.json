@@ -34,7 +34,8 @@
         "916b013f57d21d0e09d6751c88772a832bbf48ac",
         "9bfcb539adf5b6c418f6e7667fd672a8d59390ee",
         "9f19d912cf4e687a8c6f1a01bad433176fe1c18c",
-        "d823a90e76517142d5e94ac61a687e19e7001538"
+        "d823a90e76517142d5e94ac61a687e19e7001538",
+        "07393a35"
       ],
       "requiredFiles": [
         {
@@ -179,7 +180,7 @@
         },
         {
           "path": "mobile-app/tests/soulgolfMemberCourseWatchV2.test.mjs",
-          "sha256": "dc642ab41a02ef6825ebef4f529ff6f795adeed7e724ec83539127a4614fce3c"
+          "sha256": "9411103faeaab1d18b7745d6f64931210bd7b604ec40acb200640da3ad8cbc66"
         },
         {
           "path": "mobile-app/tests/soulgolfCacheIntegration.test.mjs",
@@ -187,7 +188,7 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-          "sha256": "c4ae3dbffdb6e6c70893013f8fd1785e2f0bc0d97a835e2464db71fe71b541b3"
+          "sha256": "0ba3710ea7f8b8d1f5d7f436a793b68f6fccb20025f0100ff50d5f349fa0e611"
         },
         {
           "path": "mobile-app/native/SoulGolfRoundBindingStore.swift",
@@ -203,15 +204,15 @@
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
-          "sha256": "91c5d4d2c153b4025685c6299f3c1bf8f03605bd0f64a738ff54b802cd01cabc"
+          "sha256": "9aa91508a60f43cdb7646eb88981dec92ca9016121492c1bf3adfec1c5ccc7f4"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "595eeb1f9cd2a3a4b588a0a1c9f03c3fa3a65246e4eae1e0660549c03dc4e12d"
+          "sha256": "d0e34d88767bbc3de960ace84bd81a3ce7c576de80198eeb8f2e9bd2ee7d3846"
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-          "sha256": "a2b9477d056bd3fbcb4a6c36419a08af59acce573aa0c6d64f533a5bc969aeac"
+          "sha256": "43c37a96945b6d0599c4364b43f11a68ab92cfb40bd16ba1e813b4f7dd0d7e63"
         },
         {
           "path": "mobile-app/tests/native-read-only-round-storage/main.swift",
@@ -231,7 +232,7 @@
         },
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
-          "sha256": "95a57ee9c59c02e2bdea63059994a6d1584fe7501c63f1716c5e51e119a88c92"
+          "sha256": "63077f952b0c42a21ebdb8ee343576461aca933574811e3c4f0941f7c639b9c3"
         }
       ]
     },
