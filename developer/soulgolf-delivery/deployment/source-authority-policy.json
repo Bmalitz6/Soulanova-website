@@ -35,7 +35,8 @@
         "9bfcb539adf5b6c418f6e7667fd672a8d59390ee",
         "9f19d912cf4e687a8c6f1a01bad433176fe1c18c",
         "d823a90e76517142d5e94ac61a687e19e7001538",
-        "07393a35"
+        "07393a35",
+        "b7b2aa12"
       ],
       "requiredFiles": [
         {
@@ -180,7 +181,7 @@
         },
         {
           "path": "mobile-app/tests/soulgolfMemberCourseWatchV2.test.mjs",
-          "sha256": "9411103faeaab1d18b7745d6f64931210bd7b604ec40acb200640da3ad8cbc66"
+          "sha256": "e969f484209a911c9d195b0d533430319499df3761e934399865571ea7a8419d"
         },
         {
           "path": "mobile-app/tests/soulgolfCacheIntegration.test.mjs",
@@ -233,6 +234,10 @@
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
           "sha256": "63077f952b0c42a21ebdb8ee343576461aca933574811e3c4f0941f7c639b9c3"
+        },
+        {
+          "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",
+          "sha256": "042e09ccba6396892eaf8a7799c7889bd8f52f6fc8005b43e347d8a72d7aca51"
         }
       ]
     },
