@@ -23,7 +23,7 @@
     },
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
-      "sha256": "b937090a0409caa25c09c142d8291e90430ec75c056274412423afc7c3092a1b"
+      "sha256": "b26d6e5b59736662cb8a04190a473efb6687237b55e4b5602499999bd29be530"
     },
     {
       "path": "developer/soulgolf-delivery/fairwaymapper-course-geometry.mjs",
