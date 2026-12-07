@@ -4,6 +4,7 @@ import type {CompleteCourseSession} from '../completeCourse/session';
 import type {OutlineSession} from '../outlinesV1/session';
 import {courseMiles,coursesWithinRadius} from '../canonical/src/data/zip';
 import type {CourseDiscoveryCandidate} from '../completeCourse/memberCourseDiscovery';
+import {readNines} from '../courseCache/nines';
 export type CourseEvent={stage:'receive-start'|'received'|'accepted'|'attached'|'display'|'render-ready'|'render-layout'|'render-failed'|'hole-selected'|'inactive'|'resumed'|'clear';reason:'none'|'course-change'|'background'|'logout'|'host-exit'|'end-round'|'expiry'|'status-expired'|'status-unavailable'|'host-changed'|'clock'|'source-rejected'|'disposed'|'hole-camera-unavailable'|'native-background'|'native-clear'};
 function memberCourseRecoveryMessage(reason:unknown):string{
  const value=typeof reason==='string'?reason:reason instanceof Error?reason.message:'';
@@ -139,16 +140,31 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
     if(!complete.selectCourse(selection.courseId)){update({message:'The saved course no longer matches verified course details. Your round and scores are unchanged.'});return false;}
     facts=complete.read();
    }
-   const roundOption=active.fieldRoundOptions?.().find(option=>sameId(option.courseId,selection.courseId)&&sameId(option.teeId,selection.teeId)&&String(option.backTeeId??'')===String(selection.backTeeId??''));
-   const frontTee=roundOption?.teeId??selection.teeId,backTee=roundOption?.backTeeId;
-   if((selection.backTeeId!==undefined&&backTee===undefined)||
-      ((backTee!==undefined||!sameId(facts?.teeId,frontTee))&&!complete.selectTee(frontTee))||
-      (backTee!==undefined&&!complete.selectTee(backTee))||
-      !active.selectHole(selection.hole)){
-    update({message:'The saved course or tee no longer matches verified course details. Your round and scores are unchanged.'});return false;
-   }
+   const mismatch=()=>{update({message:'The saved course or tee no longer matches verified course details. Your round and scores are unchanged.'});return false;};
+   if(!active.selectHole(1))return mismatch();
    facts=complete.read();
-   if(facts?.publicId!==selection.publicId||!sameId(facts.courseId,selection.courseId)||!sameId(facts.teeId,selection.hole>=10?backTee??frontTee:frontTee))return false;
+   if(facts?.publicId!==selection.publicId)return mismatch();
+   if(!sameId(facts?.teeId,selection.teeId)){
+    const teeId=facts.teeChoices?.find(value=>sameId(value.id,selection.teeId))?.id??selection.teeId;
+    if(!complete.selectTee(teeId))return mismatch();
+    facts=complete.read();
+   }
+   // A paired 18-hole round retains both verified cards, not merely the front tee.
+   if(selection.backTeeId!==undefined){
+    let nines=readNines(facts);
+    if(!nines||nines.fullTeeId!==undefined||!sameId(nines.selected.frontTeeId,selection.teeId))return mismatch();
+    if(!sameId(nines.selected.backTeeId,selection.backTeeId)){
+     const savedBack=selection.backTeeId;
+     const card=nines.back.find(value=>sameId(value.id,savedBack));
+     if(!card||!complete.selectTee(card.id))return mismatch();
+     facts=complete.read();nines=readNines(facts);
+    }
+    if(!nines?.complete||!sameId(nines.selected.frontTeeId,selection.teeId)||!sameId(nines.selected.backTeeId,selection.backTeeId))return mismatch();
+   }
+   if(!sameId(facts?.courseId,selection.courseId)||!facts?.holeNumbers.includes(selection.hole)||!active.selectHole(selection.hole))return mismatch();
+   facts=complete.read();
+   const expectedTee=selection.hole>=10?selection.backTeeId??selection.teeId:selection.teeId;
+   if(facts?.publicId!==selection.publicId||!sameId(facts?.courseId,selection.courseId)||!sameId(facts?.teeId,expectedTee)||facts?.holeNumber!==selection.hole)return mismatch();
    update({view:'satellite',selected:course,map:active,hidden:false,message:'',resumedSelection:selection});return true;
   },
   back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false,resumedSelection:null});},

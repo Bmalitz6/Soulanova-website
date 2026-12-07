@@ -9,7 +9,7 @@ const selection={publicId:'2XS4FGGP',courseId:3182,teeId:497961,hole:4};
 
 test('Resume restores saved course, tee and current hole through normal map opening path',async()=>{
  let selectedHole=1,selectedCourse=3182,selectedTee=497961,receives=0;
- const complete={read:()=>({publicId:selection.publicId,courseId:selectedCourse,teeId:selectedTee,holeNumbers:Array.from({length:18},(_,i)=>i+1)}),selectCourse:id=>(selectedCourse=id,true),selectTee:id=>(selectedTee=id,true),readHole:n=>({holeNumber:n}),subscribe:()=>()=>{}};
+ const complete={read:()=>({publicId:selection.publicId,holeNumber:selectedHole,courseId:selectedCourse,teeId:selectedTee,holeNumbers:Array.from({length:18},(_,i)=>i+1)}),selectCourse:id=>(selectedCourse=id,true),selectTee:id=>(selectedTee=id,true),readHole:n=>({holeNumber:n}),subscribe:()=>()=>{}};
  const map={complete,session:{read:()=>null},holes:()=>Array.from({length:18},(_,i)=>i+1),selectHole:n=>(selectedHole=n,n>=1&&n<=18),clear(){},dispose(){},classification:'STRACKA_INTERNAL',courseName:course.name};
  const flow=createMemberCourseFlow({member:'member-1',currentMember:()=> 'member-1',verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[course],note:''}),search:async()=>({courses:[course],note:''})},nearby:async()=>({latitude:0,longitude:0}),geometry:{selectionIdentity:()=>`reviewed-directory:${selection.publicId}`,readiness:async()=>({ready:true,ticket:'local-ticket',reason:''}),receive:async()=>{receives++;return map;},clear(){},dispose(){}}});
  try{
@@ -32,7 +32,7 @@ test('course resume does not silently fall back while its asynchronous map is op
 test('clearing a successful Resume request cannot launch nearby search over the active map',async()=>{
  const {createInitialNearbyDiscoveryGate}=source.load('soulgolf/memberCourses/MemberCoursesScreen.tsx');
  const shouldSearch=createInitialNearbyDiscoveryGate();let nearbySearches=0,receives=0,selectedHole=1;
- const complete={read:()=>({publicId:selection.publicId,courseId:3182,teeId:497961,holeNumbers:Array.from({length:18},(_,i)=>i+1)}),selectCourse:()=>true,selectTee:()=>true,readHole:n=>({holeNumber:n}),subscribe:()=>()=>{}};
+ const complete={read:()=>({publicId:selection.publicId,holeNumber:selectedHole,courseId:3182,teeId:497961,holeNumbers:Array.from({length:18},(_,i)=>i+1)}),selectCourse:()=>true,selectTee:()=>true,readHole:n=>({holeNumber:n}),subscribe:()=>()=>{}};
  const map={complete,session:{read:()=>null},holes:()=>Array.from({length:18},(_,i)=>i+1),selectHole:n=>(selectedHole=n,n>=1&&n<=18),clear(){},dispose(){},classification:'STRACKA_INTERNAL',courseName:course.name};
  const flow=createMemberCourseFlow({member:'member-1',currentMember:()=> 'member-1',verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[course],note:''}),search:async()=>{nearbySearches++;return{courses:[course],note:''};}},nearby:async()=>({latitude:0,longitude:0}),geometry:{selectionIdentity:()=>`reviewed-directory:${selection.publicId}`,readiness:async()=>({ready:true,ticket:'local-ticket',reason:''}),receive:async()=>{receives++;return map;},clear(){},dispose(){}}});
  // Reproduce the physical flow lifecycle: Resume mounts the course screen,
@@ -58,7 +58,7 @@ test('Home Resume Round button restores its saved identity and navigates to the 
  const tree=source.expand({type:clubhouse,props:{enabled:true,onChoose(){},activeRound:{roundId:'round-stony-1',courseName:course.name,hole:4,par:4,source:'account'},onResumeRound:id=>{requested=id;}}});
  const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[];
  const resume=nodes(tree).find(n=>n.props?.testID==='resume-round');assert.ok(resume);resume.props.onPress();assert.equal(requested,'round-stony-1');
- const complete={read:()=>({publicId:selection.publicId,courseId:3182,teeId:497961,holeNumbers:Array.from({length:18},(_,i)=>i+1)}),selectCourse:()=>true,selectTee:()=>true,readHole:n=>({holeNumber:n}),subscribe:()=>()=>{}};
+ const complete={read:()=>({publicId:selection.publicId,holeNumber:selectedHole,courseId:3182,teeId:497961,holeNumbers:Array.from({length:18},(_,i)=>i+1)}),selectCourse:()=>true,selectTee:()=>true,readHole:n=>({holeNumber:n}),subscribe:()=>()=>{}};
  const map={complete,session:{read:()=>null},holes:()=>Array.from({length:18},(_,i)=>i+1),selectHole:n=>(selectedHole=n,n>=1&&n<=18),clear(){},dispose(){},classification:'STRACKA_INTERNAL',courseName:course.name};
  const flow=createMemberCourseFlow({member:'member-1',currentMember:()=> 'member-1',verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[course],note:''}),search:async()=>({courses:[course],note:''})},nearby:async()=>({latitude:0,longitude:0}),geometry:{selectionIdentity:()=>`reviewed-directory:${selection.publicId}`,readiness:async()=>({ready:true,ticket:'local-ticket',reason:''}),receive:async()=>{receives++;return map;},clear(){},dispose(){}}});
  try{assert.equal(await flow.resumeRound(selection),true);assert.equal(receives,1);assert.equal(flow.getSnapshot().view,'satellite');assert.equal(flow.getSnapshot().selected,course);assert.equal(selectedHole,4);}finally{flow.dispose();}
@@ -71,4 +71,13 @@ test('a failed Resume stays in round recovery instead of presenting the course d
  const nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[];
  assert.ok(nodes(tree).some(n=>n.props?.testID==='resume-round-error'));
  assert.ok(!nodes(tree).some(n=>n.props?.testID==='member-course-flow'));
+});
+
+test('Resume restores and verifies the saved back-nine card before publishing the active hole',async()=>{
+ let hole=1,back=999;
+ const saved={...selection,backTeeId:'497962',hole:12};
+ const complete={read:()=>({publicId:saved.publicId,courseId:3182,teeId:hole<10?497961:back,holeNumber:hole,holeNumbers:Array.from({length:18},(_,i)=>i+1),roundNines:{schemaVersion:'soulgolf.round-nines.v1',complete:true,selected:{frontTeeId:497961,backTeeId:back},back:[{id:497962},{id:999}]} }),selectTee:id=>{back=id;return true;},selectCourse:()=>true};
+ const map={complete,session:{read:()=>null},holes:()=>Array.from({length:18},(_,i)=>i+1),selectHole:n=>(hole=n,true),clear(){},dispose(){},classification:'STRACKA_INTERNAL',courseName:course.name};
+ const flow=createMemberCourseFlow({member:'member-1',currentMember:()=> 'member-1',verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[course],note:''}),search:async()=>({courses:[course],note:''})},nearby:async()=>({latitude:0,longitude:0}),geometry:{selectionIdentity:()=>`member-course:${saved.publicId}`,readiness:async()=>({ready:true,ticket:'local-pair',reason:''}),receive:async()=>map,clear(){},dispose(){}}});
+ try{assert.equal(await flow.resumeRound(saved),true);assert.equal(back,497962);assert.equal(hole,12);assert.equal(await flow.resumeRound({...saved,backTeeId:'unknown'}),false);}finally{flow.dispose();}
 });
