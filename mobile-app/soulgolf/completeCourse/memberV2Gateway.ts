@@ -96,7 +96,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
     for(const pair of unifiedTeeChoices(frame.normalized,courseId,frame.originalFetchedAt)){
      const rows=[...cards.find(c=>c.teeId===pair.frontTeeId)!.holes,...cards.find(c=>c.teeId===pair.backTeeId)!.holes];
      if(Array.from({length:18},(_,i)=>i+1).some(n=>rows.filter(h=>h.canonicalHoleNumber===n).length!==1))continue;
-     out.push({publicId:frame.publicId as '2XS4FGGP'|'2FYFPX7Z',courseId,courseName:frame.normalized.name??'Course',teeId:pair.frontTeeId,teeName:pair.name,pars:Array.from({length:18},(_,i)=>rows.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});
+     out.push({publicId:frame.publicId as '2XS4FGGP'|'2FYFPX7Z',courseId,courseName:frame.normalized.name??'Course',teeId:pair.frontTeeId,backTeeId:pair.backTeeId,teeName:pair.name,pars:Array.from({length:18},(_,i)=>rows.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});
     }
    }
    return out;

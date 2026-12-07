@@ -29,6 +29,29 @@ test('course resume does not silently fall back while its asynchronous map is op
  assert.match(raw,/resumeNotice\s*\?\?\s*message/);
 });
 
+test('clearing a successful Resume request cannot launch nearby search over the active map',async()=>{
+ const {createInitialNearbyDiscoveryGate}=source.load('soulgolf/memberCourses/MemberCoursesScreen.tsx');
+ const shouldSearch=createInitialNearbyDiscoveryGate();let nearbySearches=0,receives=0,selectedHole=1;
+ const complete={read:()=>({courseId:3182,teeId:497961,holeNumbers:Array.from({length:18},(_,i)=>i+1)}),selectCourse:()=>true,selectTee:()=>true,readHole:n=>({holeNumber:n}),subscribe:()=>()=>{}};
+ const map={complete,session:{read:()=>null},holes:()=>Array.from({length:18},(_,i)=>i+1),selectHole:n=>(selectedHole=n,n>=1&&n<=18),clear(){},dispose(){},classification:'STRACKA_INTERNAL',courseName:course.name};
+ const flow=createMemberCourseFlow({member:'member-1',currentMember:()=> 'member-1',verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[course],note:''}),search:async()=>{nearbySearches++;return{courses:[course],note:''};}},nearby:async()=>({latitude:0,longitude:0}),geometry:{selectionIdentity:()=>`reviewed-directory:${selection.publicId}`,readiness:async()=>({ready:true,ticket:'local-ticket',reason:''}),receive:async()=>{receives++;return map;},clear(){},dispose(){}}});
+ // Reproduce the physical flow lifecycle: Resume mounts the course screen,
+ // its first discovery effect races restoration, then the host consumes the
+ // completed request. No second directory transition may replace the map.
+ try{
+ assert.equal(shouldSearch(flow,true),false,'resume mount must suppress initial directory search');
+ assert.equal(await flow.resumeRound(selection),true);
+ assert.equal(flow.getSnapshot().view,'satellite');
+ assert.equal(shouldSearch(flow,false),false,'consuming Resume must not run discovery a second time');
+ assert.equal(nearbySearches,0);
+ assert.equal(receives,1);assert.equal(selectedHole,4);
+ assert.equal(flow.getSnapshot().view,'satellite','the opened active-hole map remains selected');
+ }finally{flow.dispose();}
+ const browsingGate=createInitialNearbyDiscoveryGate(),browsingFlow={view:'results'};
+ assert.equal(browsingGate(browsingFlow,false),true,'ordinary course browsing starts nearby discovery');
+ assert.equal(browsingGate(browsingFlow,false),false,'ordinary browsing starts only one initial search');
+});
+
 test('Home Resume Round button restores its saved identity and navigates to the active map hole',async()=>{
  const clubhouse=source.load('soulgolf/SoulGolfClubhouse.tsx').SoulGolfClubhouse;
  let requested=null,selectedHole=1,receives=0;

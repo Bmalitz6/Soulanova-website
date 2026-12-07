@@ -42,3 +42,11 @@ test('host arms the coordinator from the normalized eligibility result and recor
  assert.match(host,/nativeSnapshotFailureDiagnostic\(error\)/);
  assert.match(host,/challenge_stage_failed/);
 });
+
+
+test('paired-nine round intent retains stable front tee and verified back-tee identity',()=>{
+ const create=load().createWatchRoundDeliveryIntent;
+ const result=create(identity({teeId:497961,backTeeId:497962,hole:10}),'member-a');
+ assert.equal(result.eligible,true);assert.equal(result.intent.teeId,'497961');assert.equal(result.intent.backTeeId,'497962');assert.equal(result.intent.holeNumber,10);
+ assert.deepEqual(create(identity({teeId:497961,backTeeId:497961}),'member-a'),{eligible:false,reason:'tee_id_invalid'});
+});

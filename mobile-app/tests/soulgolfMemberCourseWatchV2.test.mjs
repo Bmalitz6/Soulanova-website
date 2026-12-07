@@ -127,3 +127,31 @@ test('Watch clears provider course facts on expiry and app background while scor
  assert.match(screen,/SoulGolfRoundJournal/);
  assert.match(screen,/private func save\(_ score/);
 });
+
+
+test('V2 hole selection uses the verified back-nine source tee while retaining stable round tee identity',async()=>{
+ const{waitForMemberCourseV2Hole}=loadProjection();
+ const source={publicId:'2XS4FGGP',courseId:3182,teeId:497962,courseName:'Stony Ford Golf Course',holeId:910,holeNumber:10,displayUntil:9000,teeChoices:[{id:497962,name:'White'}],par:4,allocation:8,cardDistance:405,tee:null,approach:null,green:null,chains:[]};
+ const result=await waitForMemberCourseV2Hole(()=>source,{publicId:'2XS4FGGP',courseId:'3182',teeId:'497962',holeNumber:10},()=>true,()=>1000,async()=>{});
+ assert.equal(result.view,source);assert.equal(result.teeName,'White');
+});
+
+test('Build 113 Hole 10 packet preparation no longer rejects the paired back-nine tee before native send',async()=>{
+ const{waitForMemberCourseV2Hole,memberCourseV2HoleFailure}=loadProjection();
+ const intentSource=fs.readFileSync(new URL('../soulgolf/watchRoundIntent.ts',import.meta.url),'utf8');
+ const intentJS=ts.transpileModule(intentSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
+ const intentModule={exports:{}};new Function('module','exports',intentJS)(intentModule,intentModule.exports);
+ const{createWatchRoundDeliveryIntent}=intentModule.exports;
+ const identity={memberId:'member-a',roundId:'round-2XS4FGGP-1795000000-ab12',publicId:'2XS4FGGP',courseId:3182,teeId:497961,backTeeId:497962,hole:10,serverRevision:4};
+ const armed=createWatchRoundDeliveryIntent(identity,'member-a');assert.equal(armed.eligible,true);
+ const intent=armed.intent,sourceTeeId=intent.holeNumber>=10?(intent.backTeeId??intent.teeId):intent.teeId;
+ const source={publicId:intent.publicId,courseId:3182,teeId:497962,courseName:'Stony Ford Golf Course',holeId:910,holeNumber:10,displayUntil:9000,teeChoices:[{id:497962,name:'White'}],par:4,allocation:8,cardDistance:405,tee:null,approach:null,green:null,chains:[]};
+ const selection={publicId:intent.publicId,courseId:intent.courseId,teeId:sourceTeeId,holeNumber:intent.holeNumber};
+ assert.equal(memberCourseV2HoleFailure(source,selection,1000),null,'source tee identity matches the selected back-nine tee');
+ const prepared=await waitForMemberCourseV2Hole(()=>source,selection,()=>true,()=>1000,async()=>{});
+ assert.equal('reason'in prepared,false,'Hole 10 progresses past local preparation');
+ assert.equal(sourceTeeId,'497962','native sender uses the same verified tee identity as the prepared projection');
+ const host=read('../soulgolf/SoulGolfHostScreen.tsx');
+ assert.match(host,/const sourceTeeId=intent\.holeNumber>=10\?\(intent\.backTeeId\?\?intent\.teeId\):intent\.teeId/);
+ assert.match(host,/teeId:intent\.holeNumber>=10\?\(intent\.backTeeId\?\?intent\.teeId\):intent\.teeId,holeNumber:intent\.holeNumber/);
+});

@@ -11,6 +11,7 @@ export type WatchRoundDeliveryIntent = Readonly<{
   roundRevision: number;
   courseId: string;
   teeId: string;
+  backTeeId?: string;
   holeNumber: number;
 }>;
 
@@ -51,7 +52,7 @@ function preparationStatus(reason?: string) {
 export function isValidWatchRoundDeliveryIntent(v: unknown): v is WatchRoundDeliveryIntent {
   if (!v || typeof v !== 'object') return false;
   const x = v as Record<string, unknown>;
-  return safe(x.memberId) && safe(x.roundId) && safe(x.publicId) && safe(x.courseId) && safe(x.teeId) &&
+  return safe(x.memberId) && safe(x.roundId) && safe(x.publicId) && safe(x.courseId) && safe(x.teeId) && (x.backTeeId === undefined || safe(x.backTeeId) && x.backTeeId !== x.teeId) &&
     Number.isSafeInteger(x.holeNumber) && Number(x.holeNumber) >= 1 && Number(x.holeNumber) <= 18 &&
     Number.isSafeInteger(x.roundRevision) && Number(x.roundRevision) >= 0;
 }

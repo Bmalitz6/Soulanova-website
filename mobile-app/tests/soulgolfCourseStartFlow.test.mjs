@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import path from 'node:path';
 import {programVisualSource} from './support/programVisualSource.mjs';
 
 test('selected verified tee can start from the course screen and opens Hole 1 map',()=>{
@@ -71,4 +72,15 @@ test('dashboard New Round enters the same course-selection flow used by course-l
  const experience=fs.readFileSync('soulgolf/satellite/CourseExperience.tsx','utf8');
  assert.match(experience,/onStartRound=\{\(\)=>\{if\(map\?\.selectHole\(1\)\)\{setStartRoundRequest/);
  assert.match(experience,/startRoundRequest=\{panel==='hole'\?startRoundRequest:0\}/);
+});
+
+
+test('active-hole score fields render directly under the map with no Enter Score mode',()=>{
+ const source=fs.readFileSync(path.resolve('soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');
+ assert.doesNotMatch(source,/scoreEntry|setScoreEntry|Enter Score/);
+ const map=source.indexOf('<View testID="hole-map-row"');const scoring=source.indexOf('<View testID="hole-score-card"');
+ assert.ok(map>=0&&scoring>map,'score controls follow the rendered map');
+ assert.ok(scoring-source.indexOf('</View></View>',map)<800,'score controls are immediately below the map row');
+ assert.equal((source.match(/testID="save-hole-score-next"/g)||[]).length,1);
+ assert.match(source,/Save & Next Hole/);
 });

@@ -1,4 +1,4 @@
-import {fieldRoundHoleCount,fieldRoundIsFullyScored,fieldRoundNextHole,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
+import {fieldRoundHoleCount,fieldRoundIsFullyScored,fieldRoundNextHole,fieldRoundTeeForHole,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
 import {isPhoneRoundServerReady,makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,reconcileAcceptedPhoneEventIds,type RoundSyncResult} from './roundSync';
 
 export type PhoneFieldRoundStorage = Readonly<{
@@ -10,7 +10,7 @@ export type PhoneFieldRoundStorage = Readonly<{
 
 export type IndividualHoleScoreInput=Readonly<{
   memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;
-  selection:{publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;teeId:string|number;hole:number};
+  selection:{publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;teeId:string|number;backTeeId?:string|number;holeTeeId?:string|number;hole:number};
   strokes:number;putts:number;fairway?:FieldRound['holes'][number]['fairway'];penalties?:number;bunkerShots?:number;teeClubId?:string;sync?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;
 }>;
 
@@ -42,7 +42,7 @@ export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on
 }
 
 export type PhoneCourseRoundSelection=Readonly<{
-  publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;courseName:string;teeId:string|number;teeName:string;pars:readonly (number|null)[];
+  publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;courseName:string;teeId:string|number;backTeeId?:string|number;teeName:string;pars:readonly (number|null)[];
 }>;
 
 /** Pick one authoritative member-local round. For legacy records without an active marker,
@@ -102,10 +102,10 @@ export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStora
   const selection=input.selection;
   if(!['2XS4FGGP','2FYFPX7Z'].includes(selection.publicId)||!selection.courseName.trim()||!selection.teeName.trim()||selection.pars.length!==18||selection.pars.some(par=>par!==null&&(!Number.isInteger(par)||par<3||par>6)))throw Error('The selected course and tee could not be verified. No round was started.');
   const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
-  const active=currentMemberPhoneRound(rounds),existing=active&&active.publicId===selection.publicId&&String(active.courseId)===String(selection.courseId)&&String(active.teeId)===String(selection.teeId)?active:null;
-  if(existing){const hole=input.currentHole??fieldRoundCurrentHole(existing),activated=activatePhoneRoundAtHole(rounds,existing.id,hole),selected=activated.find(round=>round.id===existing.id)!;if(JSON.stringify(activated)!==JSON.stringify(rounds)){const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,activated,current);return{round:verified.find(round=>round.id===existing.id)!,resumed:true};}return{round:selected,resumed:true};}
+  const active=currentMemberPhoneRound(rounds),existing=active&&active.publicId===selection.publicId&&String(active.courseId)===String(selection.courseId)&&String(active.teeId)===String(selection.teeId)&&(!active.backTeeId||!selection.backTeeId||String(active.backTeeId)===String(selection.backTeeId))?active:null;
+  if(existing){const hole=input.currentHole??fieldRoundCurrentHole(existing),updated=selection.backTeeId&&!existing.backTeeId?{...existing,backTeeId:selection.backTeeId}:existing,base=rounds.map(round=>round.id===existing.id?updated:round),activated=activatePhoneRoundAtHole(base,existing.id,hole),selected=activated.find(round=>round.id===existing.id)!;if(JSON.stringify(activated)!==JSON.stringify(rounds)){const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,activated,current);return{round:verified.find(round=>round.id===existing.id)!,resumed:true};}return{round:selected,resumed:true};}
   const now=input.now??new Date().toISOString(),suffix=input.randomSuffix??Math.random().toString(36).slice(2,10);
-  const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,teeId:selection.teeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18,currentHole:input.currentHole??1},now);
+  const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,teeId:selection.teeId,backTeeId:selection.backTeeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18,currentHole:input.currentHole??1},now);
   const rows=activatePhoneRoundAtHole(upsertFieldRound(rounds,round,input.memberId),round.id,input.currentHole??1);
   const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,rows,current);
   const saved=verified.find(value=>value.id===round.id);
@@ -196,7 +196,7 @@ export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
   if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified.');
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
-  const active=currentMemberPhoneRound(value.rounds),round=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)&&input.selection.hole<=fieldRoundHoleCount(active)?active:null;
+  const active=currentMemberPhoneRound(value.rounds),expectedHoleTee=input.selection.holeTeeId??input.selection.teeId,round=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)&&(!input.selection.backTeeId||!active.backTeeId||String(active.backTeeId)===String(input.selection.backTeeId))&&(String(fieldRoundTeeForHole(active,input.selection.hole))===String(expectedHoleTee)||(input.selection.hole>=10&&input.selection.backTeeId!==undefined&&active.backTeeId===undefined&&String(input.selection.backTeeId)===String(expectedHoleTee)))&&input.selection.hole<=fieldRoundHoleCount(active)?((active.backTeeId===undefined&&input.selection.backTeeId!==undefined)?{...active,backTeeId:input.selection.backTeeId}:active):null;
   if(!round)return{round:null,strokes:null,putts:null,fairway:'na',penalties:0,bunkerShots:0,teeClubId:''};
   if(!storage.readPhoneRoundEvents){const hole=round.holes[input.selection.hole-1];return{round,strokes:hole.strokes,putts:hole.putts,fairway:hole.fairway,penalties:hole.penalties,bunkerShots:hole.bunkerShots,teeClubId:hole.teeClubId};}
   const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});
@@ -218,10 +218,10 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   const read=await storage.readPhoneFieldRounds({memberScope:input.memberId});
   if(read.schemaVersion!=='soulanova.phone-field-rounds.v1'||read.memberScope!==input.memberId||!Array.isArray(read.rounds)||read.rounds.length>100||read.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified. No score was saved.');
   read.rounds.forEach(round=>validateFieldRound(round,input.memberId));
-  const active=currentMemberPhoneRound(read.rounds),found=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)?active:undefined;
+  const active=currentMemberPhoneRound(read.rounds),expectedHoleTee=input.selection.holeTeeId??input.selection.teeId,found=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)&&(!input.selection.backTeeId||!active.backTeeId||String(active.backTeeId)===String(input.selection.backTeeId))&&(String(fieldRoundTeeForHole(active,input.selection.hole))===String(expectedHoleTee)||(input.selection.hole>=10&&input.selection.backTeeId!==undefined&&active.backTeeId===undefined&&String(input.selection.backTeeId)===String(expectedHoleTee)))?active:undefined;
   if(!found)throw Error('Start or resume a phone round for this course and tee before scoring this hole.');
   if(input.selection.hole>fieldRoundHoleCount(found))throw Error('This hole is outside the active 9-hole round.');
-  let round=found,journalEvents:import('./roundSync').PhoneRoundEvent[]=[];
+  let round=found.backTeeId===undefined&&input.selection.backTeeId!==undefined?{...found,backTeeId:input.selection.backTeeId}:found,journalEvents:import('./roundSync').PhoneRoundEvent[]=[];
   if(storage.readPhoneRoundEvents){const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});if(journal.roundId!==round.id||!current())throw Error('Encrypted score journal account binding changed. No score was saved.');journalEvents=journal.events;round=mergeRoundEvents(round,journal.events);}
   const index=input.selection.hole-1,prior=round.holes[index];
   const sameScore=prior.strokes===input.strokes&&prior.putts===input.putts&&prior.fairway===fairway&&prior.penalties===penalties&&prior.bunkerShots===bunkerShots&&prior.teeClubId===teeClubId;

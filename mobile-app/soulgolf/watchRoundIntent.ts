@@ -6,6 +6,7 @@ export type PhoneRoundIntentIdentity = Readonly<{
   publicId: string;
   courseId: string | number;
   teeId: string | number;
+  backTeeId?: string | number;
   hole: number;
   serverReady?: boolean;
   serverRevision?: number;
@@ -37,6 +38,8 @@ export function createWatchRoundDeliveryIntent(
   if (!courseId) return {eligible: false, reason: 'course_id_invalid'};
   const teeId = canonicalSourceId(identity.teeId);
   if (!teeId) return {eligible: false, reason: 'tee_id_invalid'};
+  const backTeeId = identity.backTeeId === undefined ? undefined : canonicalSourceId(identity.backTeeId);
+  if (identity.backTeeId !== undefined && (!backTeeId || backTeeId === teeId)) return {eligible: false, reason: 'tee_id_invalid'};
   if (typeof identity.roundId !== 'string' || !/^[A-Za-z0-9:_-]{1,150}$/.test(identity.roundId)) {
     return {eligible: false, reason: 'round_revision_invalid'};
   }
@@ -50,6 +53,7 @@ export function createWatchRoundDeliveryIntent(
       roundRevision: Number.isSafeInteger(identity.serverRevision) && Number(identity.serverRevision) >= 0 ? Number(identity.serverRevision) : 0,
       courseId,
       teeId,
+      ...(backTeeId ? {backTeeId} : {}),
       holeNumber: identity.hole,
     },
   };

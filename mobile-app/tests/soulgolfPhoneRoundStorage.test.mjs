@@ -242,3 +242,27 @@ test('Watch reports no received Stony Ford packet and identifies a disabled buil
   assert.match(watch,/No Stony Ford course packet was accepted: licensed Watch V2 is disabled in this build/);
   assert.match(watch,/"licensed-watch-v2-disabled"/);
 });
+
+
+test('front/back tee cards remain one active 18-hole round across Hole 9 to Hole 10 and score save',async()=>{
+ const{newFieldRound,fieldRoundTeeForHole}=model(),{startOrResumePhoneCourseRound,saveIndividualHoleScore,readMemberPhoneRounds,currentMemberPhoneRound}=api();
+ const memberId='member-paired-nine',now='2026-12-06T16:00:00.000Z';
+ const original=newFieldRound({id:'round-2XS4FGGP-1796572800000-paired9',memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,backTeeId:497962,teeName:'White',pars:Array(18).fill(4),currentHole:9},now);
+ let vault=[original];
+ const storage={async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(vault)};},async writePhoneFieldRounds({memberScope,rounds}){vault=structuredClone(rounds);return{saved:true,memberScope,roundCount:vault.length};}};
+ const currentMember=()=>memberId,sessionCurrent=()=>true,selection={publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,backTeeId:497962,teeName:'White',pars:Array(18).fill(4)};
+ const resumed=await startOrResumePhoneCourseRound(storage,{memberId,currentMember,sessionCurrent,selection,currentHole:10,now,randomSuffix:'resume10'});
+ assert.equal(resumed.resumed,true);assert.equal(resumed.round.id,original.id);assert.equal(resumed.round.currentHole,10);assert.equal(resumed.round.teeId,497961);assert.equal(resumed.round.backTeeId,497962);
+ assert.equal(fieldRoundTeeForHole(resumed.round,9),497961);assert.equal(fieldRoundTeeForHole(resumed.round,10),497962);
+ const saved=await saveIndividualHoleScore(storage,{memberId,currentMember,sessionCurrent,selection:{publicId:'2XS4FGGP',courseId:3182,teeId:497961,backTeeId:497962,holeTeeId:497962,hole:10},strokes:5,putts:2});
+ assert.equal(saved.round.id,original.id);assert.equal(saved.round.currentHole,11);assert.equal(saved.round.holes[9].strokes,5);assert.equal(saved.round.teeId,497961);assert.equal(saved.round.backTeeId,497962);
+ const rounds=await readMemberPhoneRounds(storage,{memberId,currentMember,sessionCurrent});assert.equal(currentMemberPhoneRound(rounds).id,original.id);assert.equal(rounds.length,1);
+});
+
+test('legacy active round gains its verified back-nine tee without creating a second round',async()=>{
+ const{newFieldRound}=model(),{startOrResumePhoneCourseRound}=api();const memberId='member-legacy-pair';
+ const legacy=newFieldRound({id:'round-2XS4FGGP-1796572800000-legacy9',memberId,publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4),currentHole:9});let vault=[legacy];
+ const storage={async readPhoneFieldRounds({memberScope}){return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(vault)};},async writePhoneFieldRounds({memberScope,rounds}){vault=structuredClone(rounds);return{saved:true,memberScope,roundCount:rounds.length};}};
+ const result=await startOrResumePhoneCourseRound(storage,{memberId,currentMember:()=>memberId,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,backTeeId:497962,teeName:'White',pars:Array(18).fill(4)},currentHole:10});
+ assert.equal(result.resumed,true);assert.equal(result.round.id,legacy.id);assert.equal(result.round.backTeeId,497962);assert.equal(vault.length,1);
+});

@@ -13,8 +13,18 @@ import {ownerFieldTestEnabled} from '../ownerFieldTest';
 import {loadFairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
 import type {FieldRound} from '../fieldRound';
 import type {RoundSyncResult} from '../roundSync';
+export function createInitialNearbyDiscoveryGate(){
+ let currentFlow:unknown=null,attempted=false;
+ return(flow:unknown,resumePending:boolean)=>{
+  if(flow!==currentFlow){currentFlow=flow;attempted=false;}
+  if(attempted)return false;
+  attempted=true;
+  return !resumePending;
+ };
+}
 export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targetMemberScope,currentMember,targetReadFix,targetClubs,memberSessionCurrent,onPhoneRoundSaved,onStartRoundWatchDelivery,syncPhoneRound,startPhoneRound,resumeRoundRequest,resumeNotice,onRetryResumeRoundRequest,onResumeRoundRequestHandled}:{targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:()=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;resumeRoundRequest?:Readonly<{requestId:string;selection:ResumeCourseSelection}>|null;resumeNotice?:string|null;onRetryResumeRoundRequest?:()=>void;onResumeRoundRequestHandled?:(requestId:string,opened:boolean)=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];ownerLayoutsAllowed?:boolean;flow:ReturnType<typeof createMemberCourseFlow>;onBack?:()=>void}){
  const lastResumeRequest=useRef<string|null>(null);
+ const initialNearbyDiscovery=useRef(createInitialNearbyDiscoveryGate());
  const loadGeometry=React.useCallback(async(course:import('../canonical/src/domain/teeTimes/types').DiscoveryCourse)=>{
   const client=supabase,developmentProject='https://rhkaerduobytsmezllpe.supabase.co',developmentGateway='https://golf-dev.soulanova.com';
   if((!__DEV__&&!ownerFieldTestEnabled)||!client||supabaseProjectUrl!==developmentProject||!currentMember||currentMember()!==targetMemberScope)return null;
@@ -28,7 +38,10 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
    return !latest.error&&latest.data.session?.user.id===targetMemberScope&&currentMember()===targetMemberScope?geometry:null;
   }catch{return null;}
  },[currentMember,targetMemberScope]);
- useEffect(()=>{if(resumeRoundRequest)return;void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest]);
+ // Nearby discovery is an entry action, not a response to resume completion.
+ // Clearing resumeRoundRequest after the map opens must never launch another
+ // search that publishes view='results' over the active hole.
+ useEffect(()=>{if(initialNearbyDiscovery.current(flow,!!resumeRoundRequest))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
  useEffect(()=>{if(!resumeRoundRequest||lastResumeRequest.current===resumeRoundRequest.requestId)return;lastResumeRequest.current=resumeRoundRequest.requestId;let active=true;void flow.resumeRound(resumeRoundRequest.selection).then(opened=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,opened);}).catch(()=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,false);});return()=>{active=false;};},[flow,resumeRoundRequest,onResumeRoundRequestHandled]);
  useEffect(()=>{if(state.resultRevision!==undefined)flow.resultsCommitted?.(state.resultRevision);},[flow,state.resultRevision]);
