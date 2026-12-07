@@ -189,3 +189,68 @@ test('signed discovery diagnoses the first failure with a fresh ID and no privat
   ]);
  }
 });
+
+test('New Round entry lists Monroe without spending its signed discovery slot',async()=>{
+ const read=require('node:fs').readFileSync;
+ assert.match(read('soulgolf/SoulGolfClubhouse.tsx','utf8'),/onNewRound=\{\(\)=>choose\('courses'\)\}/);
+ assert.match(read('soulgolf/SoulGolfHostScreen.tsx','utf8'),/CourseExplorer:.*memberSearch=\{memberCourses\?<MemberCoursesScreen/);
+ assert.match(read('soulgolf/memberCourses/MemberCoursesScreen.tsx','utf8'),/initialNearbyDiscovery\.current\(flow,!!resumeRoundRequest\)\)void flow\.searchNearbyIfPermitted/);
+
+ const {createMemberDiscoveryProvider}=load('soulgolf/memberCourses/memberDiscoveryProvider.ts');
+ const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
+ const {createMemberCourseV2Gateway}=load('soulgolf/completeCourse/memberV2Gateway.ts');
+ const member='123e4567-e89b-42d3-a456-426614174000',origin={latitude:41.3,longitude:-74.2};
+ const candidate={publicId:'SYNTHETIC-MONROE-SLOT',name:'Monroe Country Club',city:'Monroe',regionCode:'NY',countryCode:'US'};
+ const directory={key:'monroe-directory-fixture',name:candidate.name,city:candidate.city,state:'NY',countryCode:'US',source:'verified-directory',course:{id:'public-directory-fixture',location:origin}};
+ const discovery={...receipt([candidate]),suggestedPublicId:candidate.publicId};
+ let clock=now,slot=null,publicLists=0;
+ const signedQueries=[],acquisitions=[];
+ const fetcher=async(url,init)=>{
+  assert.match(String(url),/\/v2\/course-discovery$/);
+  const bucket=Math.floor(clock/60_000);
+  const query=JSON.parse(init.body);
+  signedQueries.push(query);
+  if(slot===bucket)return new Response('{}',{status:429});
+  slot=bucket;
+  return new Response(JSON.stringify(discovery),{headers:{'cache-control':'no-store'}});
+ };
+ const listing={availability:'live',courses:[directory],note:''};
+ const auth={memberId:member,currentMember:()=>member,verifyMember:async()=>{},foreground:()=>true,accessToken:async()=> 'fixture-token',now:()=>clock};
+ const gatewayConfig={origin:'https://gateway.example.test',publishableKey:'sb_publishable_fixture123456',fetcher};
+ const provider=createMemberDiscoveryProvider({id:'public-fixture',directory:()=>listing,search:async()=>listing,searchNearby:async()=>{publicLists++;return listing;}},{...auth,...gatewayConfig});
+ const geometry=createMemberCourseV2Gateway({
+  memberCourseV2Open:async()=>({status:'miss'}),
+  memberCourseV2Acquire:async input=>{
+   acquisitions.push(input);
+   return {body:JSON.stringify(body(candidate.publicId,candidate.name,41000)),requestId:input.requestId,acquiredAt:clock,expiresAt:clock+365*86400000,sourceReceipt:'native-verified',peerCertificateDERBase64:'native-peer'};
+  },
+  memberCourseV2Store:async()=>({stored:true,memberId:member,publicId:candidate.publicId,installationScope:'fixture-install',acquiredAt:clock,expiresAt:clock+365*86400000,encrypted:true}),
+ },auth,undefined,gatewayConfig);
+ const flow=createMemberCourseFlow({member,currentMember:()=>member,verify:auth.verifyMember,foreground:auth.foreground,provider,geometry,nearby:async()=>origin,nearbyPermitted:async()=>true});
+ try{
+  assert.equal(await flow.searchNearbyIfPermitted(),true);
+  assert.equal(publicLists,1);
+  assert.equal(slot,null);
+  assert.deepEqual(signedQueries,[]);
+  const row=flow.getSnapshot().results[0];
+  assert.equal(row.name,'Monroe Country Club');
+  assert.equal(await flow.preview(row),true);
+  assert.deepEqual(signedQueries.map(query=>query.name),['Monroe Country Club']);
+  assert.equal(acquisitions[0].publicId,candidate.publicId);
+  assert.deepEqual(acquisitions[0].discoveryReceipt,discovery.discoveryReceipt);
+  assert.equal(flow.getSnapshot().map.complete.read().publicId,candidate.publicId);
+
+  // Explicit nearby discovery still uses the next slot. A refreshed public
+  // list can reuse that exact signed selection without another search.
+  flow.back();
+  clock+=60_000;
+  assert.equal(await flow.refreshNearby(),true);
+  assert.equal(signedQueries.length,2);
+  assert.equal(await flow.searchNearbyIfPermitted(),true);
+  const withReceipt=flow.getSnapshot().results[0];
+  assert.equal(withReceipt.course.id,candidate.publicId);
+  assert.equal(await flow.preview(withReceipt),true);
+  assert.equal(signedQueries.length,2);
+  assert.deepEqual(acquisitions.at(-1).discoveryReceipt,discovery.discoveryReceipt);
+ }finally{flow.dispose();}
+});
