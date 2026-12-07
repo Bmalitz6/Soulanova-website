@@ -1,7 +1,6 @@
 import {withDeviceCourseCache,withDeviceCacheReceive} from '../courseCache/gateway';
 import type {NativeDeviceCourseCacheBridge} from '../courseCache/nativePort';
 import {reviewedDirectoryBinding} from './reviewedDirectory';
-import reviewedCourses from './contracts/reviewed-course-identities.json';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {GPSHost} from '../outlinesV1/nativeClient';
 import {utf8Bytes} from '../outlinesV1/nativeClient';
@@ -92,10 +91,10 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
    // or acquisition envelope. Native code is responsible for verifying the
    // CA signature, mTLS identity, Secure Enclave proof, expiry and exact delta.
    if(!await ensureEnrollmentProfile(accessToken)||!identity()||start!==revision)return{ready:false,reason:'Secure device setup could not be completed. Your account and saved rounds are unchanged.'};
-   const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:binding?.sourceProvider??'OpenGolf',providerId:binding?.sourceCourseId??course.course?.id,name:course.name,city:course.city,state:binding?(reviewedCourses as Record<string,typeof reviewedCourses['2FYFPX7Z']>)[binding.publicId].identityReview.regionCode:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
+   const result=await bridge.completeCoursePrepare({memberId:host.memberId,developmentProjectRef:'rhkaerduobytsmezllpe',accessToken,course:{sourceProvider:binding?.sourceProvider??'OpenGolf',providerId:binding?.sourceCourseId??course.course?.id,name:course.name,city:course.city,state:course.state,zip:course.zip,address:course.course?.address,location:course.course?.location}});
    if(!allowed()||start!==revision)return{ready:false,reason:'Member changed.'};
-   if(!result.ready||!result.ticket||!result.publicId||(binding&&binding.publicId!==result.publicId)||!Object.hasOwn(reviewedCourses,result.publicId)||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
-   if(cachePermissionPreflight&&result.publicId==='2XS4FGGP'){
+   if(!result.ready||!result.ticket||!result.publicId||!/^[-A-Za-z0-9_:]{1,150}$/.test(result.publicId)||(binding&&binding.publicId!==result.publicId)||!result.policySHA256||!/^[a-f0-9]{64}$/.test(result.policySHA256))return{ready:false,requestUsed:result.requestUsed===true,reason:result.reason??'Course references are not available for this session.'};
+   if(cachePermissionPreflight){
     try{
      const preflight=bridge.deviceCacheReplacementPreflight;
      if(!preflight)throw Error('Signed cache permission preflight is unavailable.');

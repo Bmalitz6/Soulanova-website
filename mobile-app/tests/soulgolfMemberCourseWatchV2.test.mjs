@@ -69,6 +69,7 @@ test('Watch receiver verifies provider receipt signature, member/course identity
  const receiver=between(watch,'private func receiveMemberCourseWatchV2','private func receiveDirectCacheWatchV3');
  for(const condition of ['session === WCSession.default','session.isCompanionAppInstalled','SecKeyVerifySignature','STRACKA_GI','ryan-powell-written-2026-11-25','paired-device-direct-volatile','watchPersistence"] as? Bool==false','serverPersistence"] as? Bool==false','noAITransfer"] as? Bool==true','signed["requestId"] as? String==requestId','message["challenge"] as? String==memberCourseV2Challenge','phoneCacheReopened"] as? Bool==true','now<expires','sequence==memberCourseV2Sequence','memberCourseV2Expiry=Task']) assert.ok(receiver.includes(condition),`missing ${condition}`);
  assert.match(watch,/soulgolf\.member-course-watch-v2-challenge/);
+ assert.match(receiver,/publicId\.range\(of:"\^\[-A-Za-z0-9_:\]\{1,150\}\$"/,'the paired Watch accepts provider identities using the shared V2 syntax contract');
  assert.doesNotMatch(receiver,/UserDefaults|SoulGolfWatchVault|FileManager|transferUserInfo|updateApplicationContext/);
 });
 

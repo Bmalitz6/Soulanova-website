@@ -2,7 +2,10 @@
  * Not authorization by itself; no mutation of consumed GPS policies or current baseline.
  */
 import type {SignedMetadataV1,CourseBindingV1} from './otterkill-course-first-wire-v1';
-export type CompleteCoursePublicId='2XS4FGGP'|'2FYFPX7Z';
+/** Provider identity is selected from the authenticated, signed discovery response.
+ * This is a shape type only; every runtime use still matches signed policy/receipt/cache identity.
+ */
+export type CompleteCoursePublicId=string;
 export interface CompleteCoursePolicyV1 {
  schemaVersion:'soulgolf.complete-course-policy.v1';publicId:CompleteCoursePublicId;endpoint:'/courses/getCourseGroupDetail';sourceClass:'STRACKA_INTERNAL';
  sessionId:string;enrollmentId:string;clientCertificateSHA256:string;stableProfileSHA256:string;enrollmentExpiresAt:number;

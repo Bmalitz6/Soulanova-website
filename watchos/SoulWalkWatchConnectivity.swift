@@ -62,7 +62,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var memberCourseV2Hole: SoulGolfMemberCourseWatchHole?
     @Published private(set) var memberCourseV2MemberScope: String?
     @Published private(set) var memberCourseV2Status = "No authorized course received from iPhone."
-    @Published private(set) var licensedScorecardV2Status = "No signed Stony Ford round packet has been received from iPhone."
+    @Published private(set) var licensedScorecardV2Status = "Select a course and start a round on iPhone to see it here."
     @Published private(set) var licensedScoreOnlyIdentity: GolfLicensedScoreOnlyIdentity?
     @Published private(set) var licensedScoreOnlyAvailable = false
     var licensedScorecardV2ForDisplay: GolfLicensedScorecardV2.Snapshot? {
@@ -476,7 +476,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let member=message["memberId"] as? String,UUID(uuidString:member) != nil,
               let phone=message["phoneInstallationScope"] as? String,UUID(uuidString:phone) != nil,
               let round=message["roundId"] as? String,round.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
-              let publicId=message["publicId"] as? String,publicId.range(of:"^[A-Za-z0-9_-]{1,150}$",options:.regularExpression) != nil,
+              let publicId=message["publicId"] as? String,publicId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
               let course=message["courseId"] as? String,!course.isEmpty,course.utf8.count<=150,
               let tee=message["teeId"] as? String,!tee.isEmpty,tee.utf8.count<=150,
               let holeNumber=message["holeNumber"] as? Int,(1...18).contains(holeNumber),
@@ -612,7 +612,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             return ["accepted":false,"reason":"direct-v3-member-changed"]
         }
         if let identity = licensedScoreOnlyIdentity, identity.memberScope != value.memberScope { clearLicensedScoreOnlyIdentity() }
-        clearLicensedScorecardV2("Authorized Stony Ford scorecard · temporary on Watch · not live GPS.")
+        clearLicensedScorecardV2("Authorized course scorecard · temporary on Watch · not live GPS.")
         licensedScorecardV2=value
         retainLicensedRoundIdentity(value)
         directCacheWatchV3Sequence=value.sequence
@@ -625,7 +625,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         licensedScorecardV2Expiry=Task{@MainActor [weak self] in
             try? await Task.sleep(nanoseconds:UInt64(max(0,Double(validUntil-Int64(Date().timeIntervalSince1970*1000)))*1_000_000))
             guard !Task.isCancelled,let self,self.licensedScorecardV2?.digest==value.digest else{return}
-            self.clearLicensedScorecardV2("Authorized Stony Ford scorecard expired; temporary course facts cleared.")
+            self.clearLicensedScorecardV2("Authorized course data expired; temporary course facts cleared.")
         }
         return ["type":"soulgolf.watch.scorecard.v3.ack","authorizationId":value.digest,"sequence":value.sequence,
                 "courseId":value.courseId,"teeId":value.teeId,"holesSnapshotSHA256":holesSnapshotSHA256,
@@ -652,7 +652,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let pin = Bundle.main.object(forInfoDictionaryKey: "SoulGolfScorecardWatchV2CASHA256") as? String else {
             let reason = enabled
                 ? "Watch session, pairing challenge, or trusted signer is unavailable; no course details are displayed."
-                : "No Stony Ford course packet was accepted: licensed Watch V2 is disabled in this build."
+                : "No course packet was accepted: licensed Watch delivery is unavailable in this build."
             clearLicensedScorecardV2(reason)
             return ["accepted": false, "reason": enabled ? "watch-v2-prerequisite-unavailable" : "licensed-watch-v2-disabled"]
         }

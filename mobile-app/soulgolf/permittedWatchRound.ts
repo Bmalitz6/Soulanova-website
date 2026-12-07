@@ -36,8 +36,7 @@ export async function sendPermittedDerivedWatchHole(input:{memberId:string;acces
  const {memberId,accessToken,group,courseId,teeId,hole,isCurrent}=input;
  if(!(__DEV__||ownerFieldTestEnabled)||Platform.OS!=='ios')return{accepted:false,reason:'development-only'};
  if(group.sourceClass!=='STRACKA_INTERNAL'||!memberId||!accessToken||!Number.isSafeInteger(group.expiresAt)||group.expiresAt<=Date.now()||!Number.isInteger(hole)||hole<1||hole>18)return{accepted:false,reason:'round-expired'};
- if(group.publicId==='2XS4FGGP')return{accepted:false,reason:'watch-cloud-protocol-unavailable'};
- if(!/^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$/.test(input.roundId)||!input.roundId.startsWith(`round-${group.publicId}-`))return{accepted:false,reason:'round-not-active'};
+ if(!/^[-A-Za-z0-9_:]{1,150}$/.test(group.publicId)||!input.roundId.startsWith(`round-${group.publicId}-`)||input.roundId.length>200)return{accepted:false,reason:'round-not-active'};
  const bridge=NativeModules.SoulGolfTransientModule as DerivedWatchBridge|undefined;
  if(typeof bridge?.deviceCacheSendWatch!=='function')return{accepted:false,reason:'derived-watch-unavailable'};
  if(AppState.currentState!=='active'||!isCurrent())return{accepted:false,reason:'member-or-lifecycle-changed'};

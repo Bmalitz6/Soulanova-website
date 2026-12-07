@@ -32,7 +32,7 @@ const providerPublicId=(course:DiscoveryCourse):string|null=>{
  // A selected row from the authenticated STRACKA free-discovery adapter may
  // be used to look for an existing member cache. It is not acquisition proof;
  // a cache miss still requires a fresh signed discovery receipt below.
- return course.source==='course-api'&&course.course?.source==='STRACKA-free-discovery'&&typeof value==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(value)?value:null;
+ return course.source==='course-api'&&course.course?.source==='STRACKA-free-discovery'&&typeof value==='string'&&/^[-A-Za-z0-9_:]{1,150}$/.test(value)?value:null;
 };
 class CandidateSelectionRequired extends Error{constructor(readonly candidates:readonly CourseDiscoveryCandidate[]){super('Choose the matching course from the provider results.');}}
 
@@ -148,7 +148,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   customerReceive:true,
   selectionIdentity(course){const identity=chosen.get(courseKey(course))?.publicId??providerPublicId(course);return identity?`member-course:${identity}`:`member-course-directory:${courseKey(course)}`;},
   async restoreCourse(selection){
-   if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.publicId)||!selection.courseName?.trim())return null;
+   if(!/^[-A-Za-z0-9_:]{1,150}$/.test(selection.publicId)||!selection.courseName?.trim())return null;
    return{key:`saved-course:${selection.publicId}`,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,zip:selection.postalCode,source:'course-api',course:{id:selection.publicId,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,postalCode:selection.postalCode,source:'STRACKA-free-discovery',demo:false,holes:[],tees:[]}} as DiscoveryCourse;
   },
   async prepareForCourseSelection(){await verify();return true;},

@@ -9,22 +9,22 @@ const module={exports:{}};
 let stored=[];
 const require=id=>id==='./roundSync'?{isPhoneRoundServerReady:r=>r.serverReady===true}:id==='./phoneRoundStorage'?{readMemberPhoneRounds:async(_storage,input)=>{if(input.currentMember()!==input.memberId||!input.sessionCurrent())return[];return stored;}}:{};
 new Function('require','module','exports',output)(require,module,module.exports);
-const {readReadyStonyFordRoundForWatch,firstUnplayedWatchHole}=module.exports;
+const {readReadyMemberRoundForWatch,firstUnplayedWatchHole}=module.exports;
 const member='11111111-1111-4111-8111-111111111111';
-const round=(changes={})=>({id:'round-stony-white',memberId:member,publicId:'2XS4FGGP',courseId:'stony-ford',teeId:'white',courseName:'Stony Ford Golf Course',holesToPlay:18,holes:Array.from({length:18},(_,i)=>({strokes:i===0?5:null,par:null})),serverRevision:9,serverReady:true,...changes});
+const round=(changes={})=>({id:'round-PROV:CA-204-1733590000000-ab12',memberId:member,publicId:'PROV:CA-204',courseId:'course-204',teeId:'tee-white',courseName:'Independent Test Course',holesToPlay:18,holes:Array.from({length:18},(_,i)=>({strokes:i===0?5:null,par:null})),serverRevision:9,serverReady:true,...changes});
 
-test('foreground recovery selects only an active, incomplete member-owned READY Stony Ford round',async()=>{
+test('foreground recovery selects an active, incomplete member-owned READY round for any provider identity',async()=>{
  stored=[round({memberId:'other-member'}),round({id:'completed',completedAt:1}),round({id:'not-ready',serverReady:false}),round()];
- const result=await readReadyStonyFordRoundForWatch({}, {memberId:member,currentMember:()=>member,sessionCurrent:()=>true});
- assert.equal(result.id,'round-stony-white');
+ const result=await readReadyMemberRoundForWatch({}, {memberId:member,currentMember:()=>member,sessionCurrent:()=>true});
+ assert.equal(result.id,'round-PROV:CA-204-1733590000000-ab12');
  assert.equal(firstUnplayedWatchHole(result),2);
- const exact=await readReadyStonyFordRoundForWatch({}, {memberId:member,roundId:'completed',currentMember:()=>member,sessionCurrent:()=>true});
+ const exact=await readReadyMemberRoundForWatch({}, {memberId:member,roundId:'completed',currentMember:()=>member,sessionCurrent:()=>true});
  assert.equal(exact,null,'recovery cannot switch away from the currently selected round');
 });
 
 test('recovery fails closed when the account changes during encrypted journal readback',async()=>{
  stored=[round()];let current=member;
- const result=await readReadyStonyFordRoundForWatch({}, {memberId:member,currentMember:()=>current,sessionCurrent:()=>{current='other-member';return true;}});
+ const result=await readReadyMemberRoundForWatch({}, {memberId:member,currentMember:()=>current,sessionCurrent:()=>{current='other-member';return true;}});
  assert.equal(result,null);
 });
 
@@ -61,14 +61,14 @@ test('explicit Phone Scorecard Resume invokes the coordinator only after encrypt
  assert.match(host,/watchRoundRetry\.resume\(selected\.intent\)/);
  assert.match(host,/recordWatchV3Diagnostic\(memberId,'coordinator_resume_requested'/);
  assert.doesNotMatch(host,/Your round is synced\. Connecting to Apple Watch/,'round server readiness is not a Watch-connection acknowledgement');
- assert.match(host,/Your round is synced to your account\. Watch course delivery has not been confirmed\./);
+ assert.match(host,/Your round is synced to your account\. Direct paired-Watch delivery has not yet been confirmed\./);
  assert.match(host,/onResumeRound=\{resumeWatchRoundDelivery\}/);
  const phone=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');
  const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
  assert.match(resume,/setActiveRound\(roundRef\.current\?\?recovered\)[\s\S]*?onResumeRound\?\.\(\)/,'resume must publish the authoritative restored identity before requesting coordinator resume');
  assert.match(phone,/onResumeRound\?:\(\)=>void/);
  // Course preview and read-only history do not call the explicit resume API.
- const preview=host.slice(host.indexOf('const presentDelivered='),host.indexOf('const prepareDirectV3Round='));
+ const preview=host.slice(host.indexOf('const presentDelivered='),host.indexOf('const [watchRoundRetry]'));
  assert.doesNotMatch(preview,/resumeWatchRoundDelivery|\.resume\(/);
 });
 

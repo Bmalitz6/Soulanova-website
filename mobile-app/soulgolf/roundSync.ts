@@ -15,7 +15,7 @@ export type CloudRoundHistory=Readonly<{rounds:readonly CloudRoundResult[];stati
 type RoundSyncResponse={round?:{roundId?:unknown;selection?:unknown;revision?:unknown;currentHole?:unknown;status?:unknown;completedAt?:unknown;deleted?:unknown};acceptedEvents?:unknown;eventReceipts?:unknown};
 type FetchLike=(input:string|URL,init?:RequestInit)=>Promise<Response>;
 
-const validPublicId=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(value);
+const validPublicId=(value:unknown):value is string=>typeof value==='string'&&/^[-A-Za-z0-9_:]{1,150}$/.test(value);
 /** A Watch authorization may use only a live account round with no local score events awaiting acknowledgement. */
 export function isPhoneRoundServerReady(round:Pick<FieldRound,'sync'|'serverRevision'|'pendingEvents'|'deletion'|'completedAt'>):boolean{
  return !round.deletion&&!round.completedAt&&round.sync==='saved'&&!(round.pendingEvents?.length)&&Number.isSafeInteger(round.serverRevision)&&Number(round.serverRevision)>=0;

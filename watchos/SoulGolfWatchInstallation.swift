@@ -97,7 +97,7 @@ enum SoulGolfWatchInstallation {
         guard SecItemCopyMatching(q as CFDictionary,&value)==errSecSuccess,let data=value as? Data,data.count<=2048,let request=try? JSONDecoder().decode(Request.self,from:data),
               request.sha.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
               request.roundId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
-              ["2XS4FGGP","2FYFPX7Z"].contains(request.publicId),(1...18).contains(request.hole),
+              request.publicId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,(1...18).contains(request.hole),
               request.watchInstallation.range(of:"^watch-[a-f0-9-]{36}$",options:.regularExpression) != nil,
               request.receiverCommit.range(of:"^[a-f0-9]{40}$",options:.regularExpression) != nil,
               Int64(Date().timeIntervalSince1970*1000)>=request.issuedAt,
@@ -108,7 +108,7 @@ enum SoulGolfWatchInstallation {
     static func consume(_ sha:String)->Bool{lock.lock();defer{lock.unlock()};guard var candidate=request ?? readRequestKeychain(),candidate.sha==sha,!candidate.consumed else{return false};candidate.consumed=true;guard requestKeychain(candidate) else{return false};request=candidate;return true}
     static func clearRequest(){lock.lock();_ = requestKeychain(nil);request=nil;pending=nil;lock.unlock()}
     static func prepare(roundId:String,publicId:String,hole:Int,session:WCSession)->[String:Any]?{
-        guard session===WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,session.isReachable,(1...18).contains(hole),["2XS4FGGP","2FYFPX7Z"].contains(publicId),roundId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
+        guard session===WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,session.isReachable,(1...18).contains(hole),publicId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,roundId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
               let scope=scope(),let commit=Bundle.main.object(forInfoDictionaryKey:"SoulGolfNativeReceiverIntegrationCommit") as? String,commit.range(of:"^[a-f0-9]{40}$",options:.regularExpression) != nil else{return nil}
         var nonce=Data(count:32);guard nonce.withUnsafeMutableBytes({SecRandomCopyBytes(kSecRandomDefault,32,$0.baseAddress!)})==errSecSuccess else{return nil}
         let sha=SHA256.hash(data:nonce).map{String(format:"%02x",$0)}.joined(),now=Int64(Date().timeIntervalSince1970*1000)

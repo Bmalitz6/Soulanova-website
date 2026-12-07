@@ -330,7 +330,7 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
  func acquire(member:String,accessToken:String,publicId:String,requestId:String,discoveryReceipt:NSDictionary?=nil,finish:@escaping(Result<[String:Any],Error>)->Void){
   lock.lock();defer{lock.unlock()}
   guard completion==nil,task==nil,UUID(uuidString:member) != nil,
-        publicId.range(of:"^[A-Za-z0-9_-]{1,150}$",options:.regularExpression) != nil,
+        publicId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
         requestId.range(of:"^[A-Za-z0-9._:-]{1,160}$",options:.regularExpression) != nil,
         !accessToken.isEmpty,accessToken.utf8.count<=16384,!accessToken.contains("\r"),!accessToken.contains("\n"),
         let url=URL(string:Self.origin+Self.route) else{finish(.failure(Failure.unavailable));return}

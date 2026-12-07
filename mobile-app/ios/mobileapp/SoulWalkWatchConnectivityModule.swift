@@ -232,7 +232,6 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             guard let memberScope = config["memberScope"] as? String,
                   let raw = config["event"] as? [String: Any],
                   let roundId = raw["roundId"] as? String,
-                  roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) != nil,
                   let bytes = try? JSONSerialization.data(withJSONObject: raw),
                   let event = try? JSONDecoder().decode(SoulGolfRoundEvent.self, from: bytes),
                   try phoneRoundExists(memberScope: memberScope, roundId: roundId, publicId: event.publicId),
@@ -256,9 +255,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         do {
             guard let memberScope = config["memberScope"] as? String,
                   let roundId = config["roundId"] as? String,
-                  roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) != nil,
-                  let publicId = roundId.split(separator: "-").dropFirst().first.map(String.init),
-                  try phoneRoundExists(memberScope: memberScope, roundId: roundId, publicId: publicId) else { throw SoulGolfRoundEvent.Failure.invalid }
+                  try phoneRoundExists(memberScope: memberScope, roundId: roundId) else { throw SoulGolfRoundEvent.Failure.invalid }
             let appSupport = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
             let eventsRoot = appSupport.appendingPathComponent("SoulGolfRoundEvents", isDirectory: true)
             guard FileManager.default.fileExists(atPath: eventsRoot.path) else {

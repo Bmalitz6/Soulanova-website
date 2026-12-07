@@ -562,7 +562,7 @@ enum GolfDirectCacheWatchV3 {
                   let fetched=integer(auth["sourceFetchedAt"]),let sourceExp=integer(auth["sourceExpiresAt"]),let accessExp=integer(auth["sourceAccessValidUntil"]) else{return nil}
             return GolfLicensedScorecardV2.Snapshot(digest:sha(authBytes),memberScope:ownerMember,phoneInstallationScope:phone,
                 watchInstallationScope:watchScope,pairingBindingSHA256:pairingBinding,roundId:round,pairGeneration:generation,pairRevision:pairRevision,
-                roundRevision:roundRevision,sequence:seq,courseId:courseId,courseName:"Stony Ford Golf Course",teeId:teeId,teeName:"Selected Tee",
+                roundRevision:roundRevision,sequence:seq,courseId:courseId,courseName:"Course \(courseId)",teeId:teeId,teeName:"Tee \(teeId)",
                 holeId:first.id,distanceUnit:first.distanceUnit,holeNumber:1,par:first.par,scorecardDistance:first.scorecardDistance,
                 sourceFetchedAt:fetched,sourceExpiresAt:sourceExp,accessValidUntil:accessExp,pairValidUntil:pairUntil,
                 roundValidUntil:roundUntil,entitlementAccessUntil:entitlementUntil,issuedAt:issuedNumber,expiresAt:expiry,holes:modelHoles,

@@ -1,4 +1,13 @@
 import SwiftUI
+
+private func providerPublicId(fromRoundId roundId: String) -> String? {
+    let pattern = "^round-([-A-Za-z0-9_:]{1,150})-([0-9]{10,})-([a-z0-9]{1,12})$"
+    guard let regex = try? NSRegularExpression(pattern: pattern),
+          let match = regex.firstMatch(in: roundId, range: NSRange(roundId.startIndex..., in: roundId)),
+          let range = Range(match.range(at: 1), in: roundId) else { return nil }
+    let value = String(roundId[range])
+    return value.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil ? value : nil
+}
 import Combine
 import HealthKit
 import CoreMotion
@@ -729,8 +738,7 @@ struct GolfLicensedScorecardV2WatchCard: View {
     @State private var endedOnWatch = false
 
     private var publicId: String? {
-        guard let match = snapshot.roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) else { return nil }
-        return String(snapshot.roundId[match].split(separator: "-")[1])
+        providerPublicId(fromRoundId: snapshot.roundId)
     }
     private var scoresByHole: [Int: SoulGolfRoundEvent] {
         Dictionary(events.filter { $0.kind == .score }.compactMap { event in event.hole.map { ($0, event) } }, uniquingKeysWith: { old, new in old.sequence > new.sequence ? old : new })
@@ -1190,8 +1198,7 @@ struct GolfLicensedScoreOnlyWatchCard: View {
         return rows.reduce(0) { $0 + ($1.putts ?? 0) }
     }
     private var publicId: String? {
-        guard let match = identity.roundId.range(of: "^round-(2XS4FGGP|2FYFPX7Z)-[0-9]{10,}-[a-z0-9]{1,12}$", options: .regularExpression) else { return nil }
-        return String(identity.roundId[match].split(separator: "-")[1])
+        providerPublicId(fromRoundId: identity.roundId)
     }
 
     var body: some View {

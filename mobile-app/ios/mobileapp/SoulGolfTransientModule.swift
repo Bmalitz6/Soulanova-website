@@ -530,7 +530,6 @@ final class SoulGolfTransientModule: NSObject {
               let session=WCSession.isSupported() ? WCSession.default : nil else{
             reject("GOLF_WATCH_UNAVAILABLE","Development Watch delivery is unavailable.",nil);return
         }
-        guard publicId != "2XS4FGGP" else{reject("GOLF_WATCH_PROTOCOL_UNAVAILABLE","Stony Ford Watch authorization requires the reviewed V2 Watch contract.",nil);return}
         guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDerivedWatchEnabled") as? String == "YES",
               session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{
             reject("GOLF_WATCH_UNAVAILABLE","Paired Watch is not ready for this hole.",nil);return

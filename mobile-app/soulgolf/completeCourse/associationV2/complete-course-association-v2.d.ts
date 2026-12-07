@@ -28,7 +28,7 @@ export interface CompleteCourseAssociationCandidateV2 {
 export declare const COMPLETE_ASSOCIATION_V2_RULE:'root-holes-geometry-partial-tee-scorecards-v2';
 export declare const COMPLETE_ASSOCIATION_V3_RULE:'reviewed-course-root-partial-scorecards-v3';
 /** expectedPublicId is trusted signed acquisition identity, never derived from response. */
-export declare function associateCompleteCourseV2(root:unknown,items:readonly unknown[],expectedPublicId?:string):CompleteCourseAssociationCandidateV2;
+export declare function associateCompleteCourseV2(root:unknown,items:readonly unknown[],expectedPublicId:string):CompleteCourseAssociationCandidateV2;
 export interface CompleteCourseAssociationCandidateV3 extends Omit<CompleteCourseAssociationCandidateV2,'schemaVersion'|'membershipRule'> {
  schemaVersion:'soulgolf.complete-course-association-candidate.v3';membershipRule:'reviewed-course-root-partial-scorecards-v3';
 }

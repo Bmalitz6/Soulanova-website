@@ -1,7 +1,7 @@
 export type CourseDiscoveryCandidate=Readonly<{publicId:string;name:string;city:string|null;regionCode:string|null;countryCode:string|null;postalCode:string|null}>;
 export type CourseDiscoveryReceipt=Readonly<{algorithm:'ECDSA-SHA256';payloadBase64:string;signatureBase64:string}>;
 export type CourseDiscoveryResponse=Readonly<{schemaVersion:'soulgolf.member-course-discovery.v2';candidates:readonly CourseDiscoveryCandidate[];suggestedPublicId:string|null;discoveryReceipt:CourseDiscoveryReceipt;expiresAt:number;providerCredits:0;providerRequests:1;paidRequestsAuthorized:0}>;
-const publicId=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(value);
+const publicId=(value:unknown):value is string=>typeof value==='string'&&/^[-A-Za-z0-9_:]{1,150}$/.test(value);
 const text=(value:unknown,max:number):value is string=>typeof value==='string'&&value.trim().length>0&&value.length<=max;
 const base64=(value:unknown,max:number)=>typeof value==='string'&&value.length<=max&&/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value);
 
