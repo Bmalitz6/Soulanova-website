@@ -1,5 +1,7 @@
 import type {Feature} from '../courseExplorer/domain/types';
 import {validMapFeature} from '../courseExplorer/domain/holeGeometry';
+import {canonicalDiscoveryQuery,discoverMemberCourse,parseMemberCourseDiscovery,type CourseDiscoveryReceipt,type CourseDiscoveryResponse} from '../completeCourse/memberCourseDiscovery';
+import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 
 export type FairwayMapperThumbnail = Readonly<{
   scope:'hole-one'|'course-overview';
@@ -19,11 +21,12 @@ const SOURCE_URL='https://api.fairwaymapper.com/api/interpreter';
 const MAX_FEATURES=80,MAX_COORDINATES=6000;
 
 /** Validate the authenticated v2 route response before any geometry reaches a renderer. */
-export function parseFairwayMapperThumbnail(value:unknown,courseId:string,osmRef:OSMReference,now=Date.now()):FairwayMapperThumbnail|null{
+export function parseFairwayMapperThumbnail(value:unknown,courseId:string,expectedOSM?:OSMReference,now=Date.now()):FairwayMapperThumbnail|null{
   if(!value||typeof value!=='object'||Array.isArray(value))return null;
   const row=value as GeometryResponse,ref=row.osmRef as Record<string,unknown>|null,thumbnail=row.thumbnail as Record<string,unknown>|null;
+  const validRef=!!ref&&['node','way','relation'].includes(String(ref.type))&&Number.isSafeInteger(ref.id)&&Number(ref.id)>0;
   if(row.schemaVersion!=='soulgolf.fairwaymapper-course-geometry.v2'||row.courseId!==courseId||
-    !ref||ref.type!==osmRef.type||ref.id!==osmRef.id||row.sourceURL!==SOURCE_URL||row.license!=='ODbL-1.0'||
+    !validRef||(expectedOSM&&(ref!.type!==expectedOSM.type||ref!.id!==expectedOSM.id))||row.sourceURL!==SOURCE_URL||row.license!=='ODbL-1.0'||
     typeof row.attribution!=='string'||!row.attribution.includes('OpenStreetMap contributors')||
     typeof row.sourceSHA256!=='string'||!/^[a-f0-9]{64}$/.test(row.sourceSHA256)||
     !Number.isFinite(row.fetchedAt)||!Number.isFinite(row.expiresAt)||Number(row.fetchedAt)>now||Number(row.expiresAt)<=now||
@@ -49,12 +52,20 @@ export function parseFairwayMapperThumbnail(value:unknown,courseId:string,osmRef
 }
 
 const memory=new Map<string,FairwayMapperThumbnail>(),inflight=new Map<string,Promise<FairwayMapperThumbnail|null>>();
-/** Member-authenticated request; geometry stays in memory and is bound to the directory OSM identity. */
-export async function loadFairwayMapperThumbnail(input:{origin:string;publishableKey:string;accessToken:string;courseId:string;osmRef:OSMReference;fetcher?:typeof fetch;now?:()=>number}):Promise<FairwayMapperThumbnail|null>{
-  const {origin,publishableKey,accessToken,courseId,osmRef}=input,now=input.now??Date.now;
+const receiptMemory=new Map<string,{receipt:CourseDiscoveryReceipt;publicId:string;expiresAt:number}>();
+/** Member-authenticated geometry request. The signed discovery receipt binds the
+ * selected course identity; the server resolves FairwayMapper/OSM identity.
+ * No client-supplied OSM match or course-specific identity table is trusted. */
+export async function loadFairwayMapperThumbnail(input:{origin:string;publishableKey:string;accessToken:string;course:DiscoveryCourse;fetcher?:typeof fetch;now?:()=>number}):Promise<FairwayMapperThumbnail|null>{
+  const {origin,publishableKey,accessToken,course}=input,now=input.now??Date.now;
   let base:URL;try{base=new URL(origin);}catch{return null;}
-  if(base.protocol!=='https:'||base.origin!=='https://golf-dev.soulanova.com'||base.pathname!=='/'||!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(publishableKey)||!accessToken||!courseId||!Number.isSafeInteger(osmRef.id)||osmRef.id<=0)return null;
-  const key=`${courseId}:${osmRef.type}:${osmRef.id}`,cached=memory.get(key);
+  if(base.protocol!=='https:'||!base.hostname||base.pathname!=='/'||base.username||base.password||base.search||base.hash||!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(publishableKey)||!accessToken)return null;
+  let query:ReturnType<typeof canonicalDiscoveryQuery>;try{query=canonicalDiscoveryQuery({name:course.name,city:course.city,state:course.state,zip:course.zip??course.course?.postalCode,countryCode:course.countryCode??course.course?.countryCode??(course.source==='verified-directory'&&course.state?'US':null),location:course.course?.location??null});}catch{return null;}
+  const queryKey=JSON.stringify(query),nowValue=now();let selected=receiptMemory.get(queryKey);
+  const attached=(course.course as (DiscoveryCourse['course']&{memberCourseDiscovery?:unknown})|undefined)?.memberCourseDiscovery;
+  if(!selected&&attached){try{const found=parseMemberCourseDiscovery(attached,nowValue),providerId=typeof course.course?.id==='string'?course.course.id:null,candidate=found.candidates.find(value=>value.publicId===providerId);if(candidate&&found.expiresAt>nowValue)selected={publicId:candidate.publicId,receipt:found.discoveryReceipt,expiresAt:found.expiresAt};}catch{/* Invalid or expired response falls through to a fresh member search. */}}
+  if(!selected||selected.expiresAt<=nowValue){receiptMemory.delete(queryKey);try{const found=await discoverMemberCourse({origin:base.origin,publishableKey,accessToken,query,fetcher:input.fetcher,now});const candidate=found.suggestedPublicId?found.candidates.find(value=>value.publicId===found.suggestedPublicId):null;if(!candidate)return null;selected={publicId:candidate.publicId,receipt:found.discoveryReceipt,expiresAt:found.expiresAt};receiptMemory.set(queryKey,selected);while(receiptMemory.size>96)receiptMemory.delete(receiptMemory.keys().next().value!);}catch{return null;}}
+  const courseId=selected.publicId,key=courseId,cached=memory.get(key);
   if(cached&&cached.expiresAt>now())return cached;
   memory.delete(key);
   const pending=inflight.get(key);if(pending)return pending;
@@ -63,13 +74,13 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
       const response=await(input.fetcher??fetch)(`${base.origin}/session5/fairwaymapper/course-geometry`,{
         method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000),
         headers:{apikey:publishableKey,authorization:`Bearer ${accessToken}`,accept:'application/json','content-type':'application/json'},
-        body:JSON.stringify({courseId,osmRef}),
+        body:JSON.stringify({courseId,discoveryReceipt:selected.receipt}),
       });
       if(!response.ok)return null;
       const length=Number(response.headers.get('content-length'));if(Number.isFinite(length)&&length>256*1024)return null;
-      const result=parseFairwayMapperThumbnail(await response.json(),courseId,osmRef,now());if(result){memory.set(key,result);while(memory.size>64)memory.delete(memory.keys().next().value!);}return result;
+      const result=parseFairwayMapperThumbnail(await response.json(),courseId,undefined,now());if(result){memory.set(key,result);while(memory.size>64)memory.delete(memory.keys().next().value!);}return result;
     }catch{return null;}
   })();inflight.set(key,operation);try{return await operation;}finally{inflight.delete(key);}
 }
 
-export function clearFairwayMapperThumbnailMemoryForTests(){memory.clear();inflight.clear();}
+export function clearFairwayMapperThumbnailMemoryForTests(){memory.clear();inflight.clear();receiptMemory.clear();}

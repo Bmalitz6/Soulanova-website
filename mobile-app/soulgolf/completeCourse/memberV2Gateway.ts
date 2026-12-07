@@ -3,9 +3,8 @@ import {decodeGPSBytes} from '../outlinesV1/decode';
 import {utf8Bytes} from '../outlinesV1/nativeClient';
 import {createCourseOutlineSession} from '../outlinesV1/courseSession';
 import {createCourseBrowser} from './browser';
-import {reviewedDirectoryBinding} from './reviewedDirectory';
-import reviewedCourses from './contracts/reviewed-course-identities.json';
 import {normalizeCompleteCourse} from './associationV2/complete-course-normalize.mjs';
+import {canonicalDiscoveryQuery,discoverMemberCourse,parseMemberCourseDiscovery,type CourseDiscoveryResponse,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from './memberCourseDiscovery';
 import {createCacheViewSession} from '../courseCache/session';
 import {createNinePreferences} from '../courseCache/ninePreferences';
 import {fullTee,unifiedTeeChoices} from '../courseCache/nines';
@@ -19,22 +18,30 @@ type Acquired=Readonly<{body:string;sourceReceipt:string;peerCertificateDERBase6
 type Stored=Readonly<{stored:true;memberId:string;publicId:string;installationScope:string;acquiredAt:number;expiresAt:number;encrypted:true}>;
 type Opened=Readonly<{status:'miss'}|({status:'hit';memberId:string;publicId:string;installationScope:string;rawBody:string;requestId:string;acquiredAt:number;expiresAt:number;encrypted:true})>;
 export type MemberCourseV2Bridge={
- memberCourseV2Acquire(config:{developmentProjectRef:string;memberId:string;accessToken:string;publicId:string;requestId:string}):Promise<Acquired>;
+ memberCourseV2Acquire(config:{developmentProjectRef:string;memberId:string;accessToken:string;publicId:string;requestId:string;discoveryReceipt?:CourseDiscoveryReceipt}):Promise<Acquired>;
  memberCourseV2Store(config:{developmentProjectRef:string;memberId:string;publicId:string;requestId:string;body:string;sourceReceipt:string;peerCertificateDERBase64:string}):Promise<Stored>;
  memberCourseV2Open(config:{developmentProjectRef:string;memberId:string;publicId:string}):Promise<Opened>;
  memberCourseV2SendWatch(config:{developmentProjectRef:string;memberId:string;publicId:string;roundId:string;courseId:string;teeId:string;holeNumber:number;sequence:number;hole:Record<string,unknown>}):Promise<{accepted:boolean;reason?:string}>;
 };
 const project='rhkaerduobytsmezllpe';
 const retention=365*24*60*60*1000;
+const worldBounds=Object.freeze({west:-180,east:180,south:-90,north:90});
 const id=()=>`m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+const providerPublicId=(course:DiscoveryCourse):string|null=>{
+ const value=course.course?.id;
+ // A selected row from the authenticated STRACKA free-discovery adapter may
+ // be used to look for an existing member cache. It is not acquisition proof;
+ // a cache miss still requires a fresh signed discovery receipt below.
+ return course.source==='course-api'&&course.course?.source==='STRACKA-free-discovery'&&typeof value==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(value)?value:null;
+};
+class CandidateSelectionRequired extends Error{constructor(readonly candidates:readonly CourseDiscoveryCandidate[]){super('Choose the matching course from the provider results.');}}
 
 function normalize(body:string,publicId:string):NormalizedCompleteCourse{
  const bytes=utf8Bytes(body);
  try{
-  const decoded=decodeGPSBytes(bytes),review=(reviewedCourses as Record<string,{bounds:{west:number;east:number;south:number;north:number}}>)[publicId];
-  if(!review)throw Error('course identity is not reviewed');
+  const decoded=decodeGPSBytes(bytes);
   const sourceGPS=decoded.representation==='compressed-data'?decoded.items:decoded.root.gpsItems;
-  const value=normalizeCompleteCourse(decoded.root,Array.isArray(sourceGPS)?sourceGPS:null,{expectedPublicId:publicId,bounds:review.bounds});
+  const value=normalizeCompleteCourse(decoded.root,Array.isArray(sourceGPS)?sourceGPS:null,{expectedPublicId:publicId,bounds:worldBounds});
   const holes=value.holes.filter(h=>h.holeNumber!==null).map(h=>h.holeNumber);
   if(value.publicId!==publicId||value.coverage.rootIdentities!==18||holes.length!==18||new Set(holes).size!==18||!Array.from({length:18},(_,i)=>i+1).every(n=>holes.includes(n)))throw Error('course hole identity validation failed');
   const selectedNumbers=new Set(value.teeCards.flatMap(card=>card.holes.flatMap(row=>row.canonicalHoleNumber===null?[]:[row.canonicalHoleNumber])));
@@ -49,19 +56,41 @@ function frameFrom(value:{memberId:string;publicId:string;installationScope:stri
 }
 
 /** The member V2 route is cache-first and enrollment-profile independent. A cache miss causes one authenticated `/v2/course-once` call; source verification stays native. */
-export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPSHost,readFix?:CourseMapSession['readFix']):CourseGeometryGateway{
+export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPSHost,readFix?:CourseMapSession['readFix'],discovery?:{fetcher?:typeof fetch;origin?:string;publishableKey?:string;discover?:(input:{course:DiscoveryCourse;accessToken:string})=>Promise<CourseDiscoveryResponse>}):CourseGeometryGateway{
  const preferences=createNinePreferences(AsyncStorage,host),tickets=new Map<string,{course:DiscoveryCourse;frame:NativeCacheView}>();
+ const discoveries=new Map<string,CourseDiscoveryResponse>(),inflightDiscovery=new Map<string,Promise<CourseDiscoveryResponse>>(),chosen=new Map<string,{publicId:string;receipt:CourseDiscoveryReceipt;expiresAt:number;candidate:CourseDiscoveryCandidate}>();
  let disposed=false,generation=0,selected:NativeCacheView|null=null,map:{value:CourseMapSession;renew:(next:NativeCacheView)=>boolean}|null=null,hidden=false;
  let acquisition:{publicId:string;promise:Promise<{frame:NativeCacheView;cacheHit:boolean}>}|null=null;
  const current=()=>!disposed&&host.foreground()&&host.currentMember()===host.memberId;
  const verify=async()=>{if(!current())throw Error('Sign in to open this course.');await host.verifyMember();if(!current())throw Error('Your member session changed.');const token=await host.accessToken();if(!token)throw Error('Sign in to continue.');return token;};
- const mapped=(course:DiscoveryCourse)=>reviewedDirectoryBinding(course);
+ const courseKey=(course:DiscoveryCourse)=>JSON.stringify([course.source,course.key,typeof course.course?.id,course.course?.id??null]);
+ const discover=async(course:DiscoveryCourse,accessToken:string)=>{
+  const key=courseKey(course),old=discoveries.get(key),now=(host.now??Date.now)();if(old&&old.expiresAt>now)return old;
+  const active=inflightDiscovery.get(key);if(active)return active;
+  const promise=(async()=>{const query=canonicalDiscoveryQuery({name:course.name,city:course.city,state:course.state,zip:course.zip??course.course?.postalCode,countryCode:course.countryCode??course.course?.countryCode??null,location:course.course?.location??null});
+   const result=discovery?.discover?await discovery.discover({course,accessToken}):await discoverMemberCourse({origin:discovery?.origin??process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN??'',publishableKey:discovery?.publishableKey??process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken,query,fetcher:discovery?.fetcher,now:host.now});
+   const parsed=parseMemberCourseDiscovery(result,(host.now??Date.now)());discoveries.set(key,parsed);return parsed;})();inflightDiscovery.set(key,promise);try{return await promise;}finally{if(inflightDiscovery.get(key)===promise)inflightDiscovery.delete(key);}
+ };
+ const resolveIdentity=async(course:DiscoveryCourse,accessToken:string)=>{
+  const key=courseKey(course),prior=chosen.get(key),now=(host.now??Date.now)();
+  if(prior&&prior.expiresAt>now)return{publicId:prior.publicId,receipt:prior.receipt};
+  const providerId=providerPublicId(course);
+  const attached=(course.course as (DiscoveryCourse['course']&{memberCourseDiscovery?:unknown})|undefined)?.memberCourseDiscovery;
+  if(providerId&&attached){
+   const response=parseMemberCourseDiscovery(attached,now),candidate=response.candidates.find(value=>value.publicId===providerId);
+   if(candidate){const selection={publicId:providerId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate};chosen.set(key,selection);discoveries.set(key,response);return{publicId:providerId,receipt:response.discoveryReceipt};}
+  }
+  if(providerId)return{publicId:providerId,receipt:undefined as CourseDiscoveryReceipt|undefined};
+  const result=await discover(course,accessToken),candidate=result.suggestedPublicId?result.candidates.find(value=>value.publicId===result.suggestedPublicId):null;
+  if(candidate){const selection={publicId:candidate.publicId,receipt:result.discoveryReceipt,expiresAt:result.expiresAt,candidate};chosen.set(key,selection);return{publicId:candidate.publicId,receipt:selection.receipt};}
+  return null;
+ };
  const frameFromOpen=(opened:Extract<Opened,{status:'hit'}>)=>{
   if(opened.encrypted!==true||opened.memberId!==host.memberId||!opened.requestId)throw Error('Saved course cache binding is invalid.');
   return frameFrom({memberId:opened.memberId,publicId:opened.publicId,installationScope:opened.installationScope,body:opened.rawBody,requestId:opened.requestId,acquiredAt:opened.acquiredAt,expiresAt:opened.expiresAt},normalize(opened.rawBody,opened.publicId),(host.now??Date.now)());
  };
  const load=async(course:DiscoveryCourse,publicId:string,requestId:string):Promise<{frame:NativeCacheView;cacheHit:boolean}>=>{
-  const accessToken=await verify();
+  let accessToken=await verify();
   try{
    const saved=await bridge.memberCourseV2Open({developmentProjectRef:project,memberId:host.memberId,publicId});
    if(saved.status==='hit'){
@@ -69,7 +98,18 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
     return{frame,cacheHit:true};
    }
   }catch{/* An unreadable or expired cache is a cache miss; acquisition is separately authenticated and atomic. */}
-  const received=await bridge.memberCourseV2Acquire({developmentProjectRef:project,memberId:host.memberId,accessToken,publicId,requestId});
+  let receipt=chosen.get(courseKey(course));
+  if(!receipt||receipt.publicId!==publicId||receipt.expiresAt<=(host.now??Date.now)()){
+   const response=await discover(course,accessToken);accessToken=await verify();
+   const candidate=response.candidates.find(value=>value.publicId===publicId);
+   if(!candidate)throw new CandidateSelectionRequired(response.candidates);
+   // Exact provider identity plus signed candidate membership is enough when
+   // the source course itself supplied this ID. Otherwise only a unique
+   // server suggestion may proceed without a member choice.
+   if(!providerPublicId(course)&&response.suggestedPublicId!==publicId)throw new CandidateSelectionRequired(response.candidates);
+   receipt={publicId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate};chosen.set(courseKey(course),receipt);
+  }
+  const received=await bridge.memberCourseV2Acquire({developmentProjectRef:project,memberId:host.memberId,accessToken,publicId,requestId,discoveryReceipt:receipt.receipt});
   await verify();
   if(received.requestId!==requestId)throw Error('The course response did not match its request.');
   const normalized=normalize(received.body,publicId);
@@ -79,7 +119,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   const frame=frameFrom({memberId:stored.memberId,publicId:stored.publicId,installationScope:stored.installationScope,body:received.body,requestId:received.requestId,acquiredAt:stored.acquiredAt,expiresAt:stored.expiresAt},normalized,(host.now??Date.now)());
   return{frame,cacheHit:false};
  };
- const bind=(initial:NativeCacheView)=>{
+ const bind=(initial:NativeCacheView,sourceCourse:DiscoveryCourse)=>{
   let frame=initial;
   const raw=createCacheViewSession(frame,()=>current()?{member:host.memberId,installation:frame.installationScope}:null,host.now??Date.now,selection=>{
    // Scorecard/tee choices are member preferences only; licensed source bytes remain in encrypted native cache.
@@ -92,11 +132,11 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
    const out:FieldRoundTeeOption[]=[];
    for(const courseId of new Set(frame.normalized.teeCards.map(card=>card.courseId))){
     const cards=frame.normalized.teeCards.filter(card=>card.courseId===courseId);
-    for(const card of cards.filter(fullTee))out.push({publicId:frame.publicId as '2XS4FGGP'|'2FYFPX7Z',courseId,courseName:card.courseName??frame.normalized.name??'Course',teeId:card.teeId,teeName:card.teeName??'Tee',pars:Array.from({length:18},(_,i)=>card.holes.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});
+    for(const card of cards.filter(fullTee))out.push({publicId:frame.publicId,courseId,courseName:card.courseName??frame.normalized.name??'Course',countryCode:sourceCourse.countryCode??sourceCourse.course?.countryCode,teeId:card.teeId,teeName:card.teeName??'Tee',pars:Array.from({length:18},(_,i)=>card.holes.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});
     for(const pair of unifiedTeeChoices(frame.normalized,courseId,frame.originalFetchedAt)){
      const rows=[...cards.find(c=>c.teeId===pair.frontTeeId)!.holes,...cards.find(c=>c.teeId===pair.backTeeId)!.holes];
      if(Array.from({length:18},(_,i)=>i+1).some(n=>rows.filter(h=>h.canonicalHoleNumber===n).length!==1))continue;
-     out.push({publicId:frame.publicId as '2XS4FGGP'|'2FYFPX7Z',courseId,courseName:frame.normalized.name??'Course',teeId:pair.frontTeeId,backTeeId:pair.backTeeId,teeName:pair.name,pars:Array.from({length:18},(_,i)=>rows.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});
+     out.push({publicId:frame.publicId,courseId,courseName:frame.normalized.name??'Course',countryCode:sourceCourse.countryCode??sourceCourse.course?.countryCode,teeId:pair.frontTeeId,backTeeId:pair.backTeeId,teeName:pair.name,pars:Array.from({length:18},(_,i)=>rows.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});
     }
    }
    return out;
@@ -106,24 +146,33 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  };
  return{
   customerReceive:true,
-  selectionIdentity(course){const identity=mapped(course);return identity?`reviewed-directory:${identity.publicId}`:null;},
+  selectionIdentity(course){const identity=chosen.get(courseKey(course))?.publicId??providerPublicId(course);return identity?`member-course:${identity}`:`member-course-directory:${courseKey(course)}`;},
+  async restoreCourse(selection){
+   if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.publicId)||!selection.courseName?.trim())return null;
+   return{key:`saved-course:${selection.publicId}`,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,zip:selection.postalCode,source:'course-api',course:{id:selection.publicId,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,postalCode:selection.postalCode,source:'STRACKA-free-discovery',demo:false,holes:[],tees:[]}} as DiscoveryCourse;
+  },
   async prepareForCourseSelection(){await verify();return true;},
   async readiness(course){
-   const binding=mapped(course);if(!binding)return{ready:false,reason:'This directory entry is not linked to a verified course record.'};
-   await verify();const generationAtStart=generation;
-   if(acquisition&&acquisition.publicId!==binding.publicId)return{ready:false,reason:'Another course request is still finishing. Please wait a moment.'};
-   if(!acquisition){const promise=load(course,binding.publicId,id());const entry={publicId:binding.publicId,promise};acquisition=entry;void promise.finally(()=>{if(acquisition===entry)acquisition=null;}).catch(()=>{});}
+   await verify();const generationAtStart=generation,accessToken=await host.accessToken();if(!accessToken)return{ready:false,reason:'Sign in to continue.'};
+   let identity:{publicId:string;receipt?:CourseDiscoveryReceipt}|null;
+   try{identity=await resolveIdentity(course,accessToken);}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Course search is temporarily unavailable.'};}
+   try{await verify();}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Sign in to continue.'};}
+   if(generationAtStart!==generation)return{ready:false,reason:'Your member session changed.'};
+   if(!identity){const result=discoveries.get(courseKey(course));return{ready:false,reason:'Choose the matching course from the provider results.',candidates:result?.candidates};}
+   if(acquisition&&acquisition.publicId!==identity.publicId)return{ready:false,reason:'Another course request is still finishing. Please wait a moment.'};
+   if(!acquisition){const promise=load(course,identity.publicId,id());const entry={publicId:identity.publicId,promise};acquisition=entry;void promise.finally(()=>{if(acquisition===entry)acquisition=null;}).catch(()=>{});}
    const pending=acquisition;
    if(!pending)return{ready:false,reason:'Course details are temporarily unavailable.'};
    let result:{frame:NativeCacheView;cacheHit:boolean};
-   try{result=await pending.promise;}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Course details are temporarily unavailable.'};}
-   if(generationAtStart!==generation||!current()||result.frame.publicId!==binding.publicId||result.frame.memberScope!==host.memberId)return{ready:false,reason:'Your member session changed.'};
+   try{result=await pending.promise;}catch(error){if(error instanceof CandidateSelectionRequired)return{ready:false,reason:error.message,candidates:error.candidates};return{ready:false,reason:error instanceof Error?error.message:'Course details are temporarily unavailable.'};}
+   if(generationAtStart!==generation||!current()||result.frame.publicId!==identity.publicId||result.frame.memberScope!==host.memberId)return{ready:false,reason:'Your member session changed.'};
    const ticket=`member-v2:${result.frame.handle}:${generation}`;tickets.set(ticket,{course,frame:result.frame});
    return{ready:true,ticket,reason:result.cacheHit?'Saved course details are ready.':'Course details are ready.'};
   },
-  async receive(course,ticket){const item=tickets.get(ticket);if(!item||item.course!==course||!current())throw Error('Course access is unavailable.');tickets.delete(ticket);const prepared=await preferences.read(item.frame).catch(()=>null);const frame=prepared?{...item.frame,roundSelection:prepared}:item.frame;const restored=bind(frame);selected=frame;map?.value.dispose();map=restored;hidden=false;return restored.value;},
+  selectCandidate(course,publicId){const response=discoveries.get(courseKey(course));if(!response||response.expiresAt<=(host.now??Date.now)()||!response.candidates.some(candidate=>candidate.publicId===publicId))return false;const candidate=response.candidates.find(value=>value.publicId===publicId)!;chosen.set(courseKey(course),{publicId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate});return true;},
+  async receive(course,ticket){const item=tickets.get(ticket);if(!item||item.course!==course||!current())throw Error('Course access is unavailable.');tickets.delete(ticket);const prepared=await preferences.read(item.frame).catch(()=>null);const frame=prepared?{...item.frame,roundSelection:prepared}:item.frame;const restored=bind(frame,item.course);selected=frame;map?.value.dispose();map=restored;hidden=false;return restored.value;},
   async visibility(state){if(!selected)return true;if(state==='inactive'){hidden=true;return true;}try{await verify();const opened=await bridge.memberCourseV2Open({developmentProjectRef:project,memberId:host.memberId,publicId:selected.publicId});if(opened.status!=='hit')throw Error();const refreshed=frameFromOpen(opened);if(refreshed.memberScope!==selected.memberScope||refreshed.installationScope!==selected.installationScope||refreshed.originalFetchedAt!==selected.originalFetchedAt||refreshed.cacheExpiresAt!==selected.cacheExpiresAt||!map||!map.renew(refreshed))throw Error();selected=refreshed;hidden=false;return true;}catch{hidden=true;map?.value.complete?.clear('CACHE_READ_SUSPENDED');return false;}},
-  clear(){generation++;tickets.clear();hidden=true;map?.value.dispose();map=null;selected=null;},
-  dispose(){disposed=true;generation++;tickets.clear();hidden=true;map?.value.dispose();map=null;selected=null;},
+  clear(){generation++;tickets.clear();discoveries.clear();chosen.clear();hidden=true;map?.value.dispose();map=null;selected=null;},
+  dispose(){disposed=true;generation++;tickets.clear();discoveries.clear();chosen.clear();inflightDiscovery.clear();hidden=true;map?.value.dispose();map=null;selected=null;},
  };
 }

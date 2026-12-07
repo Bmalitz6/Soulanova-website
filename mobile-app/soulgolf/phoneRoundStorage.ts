@@ -10,7 +10,7 @@ export type PhoneFieldRoundStorage = Readonly<{
 
 export type IndividualHoleScoreInput=Readonly<{
   memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean;
-  selection:{publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;teeId:string|number;backTeeId?:string|number;holeTeeId?:string|number;hole:number};
+  selection:{publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;holeTeeId?:string|number;hole:number};
   strokes:number;putts:number;fairway?:FieldRound['holes'][number]['fairway'];penalties?:number;bunkerShots?:number;teeClubId?:string;sync?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;
 }>;
 
@@ -42,7 +42,7 @@ export function phoneRoundPersistenceLabel(round:FieldRound):'Manual · saved on
 }
 
 export type PhoneCourseRoundSelection=Readonly<{
-  publicId:'2XS4FGGP'|'2FYFPX7Z';courseId:string|number;courseName:string;teeId:string|number;backTeeId?:string|number;teeName:string;pars:readonly (number|null)[];
+  publicId:string;courseId:string|number;courseName:string;countryCode?:string;teeId:string|number;backTeeId?:string|number;teeName:string;pars:readonly (number|null)[];
 }>;
 
 /** Pick one authoritative member-local round. For legacy records without an active marker,
@@ -100,12 +100,12 @@ export async function startOrResumePhoneCourseRound(storage:PhoneFieldRoundStora
   const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
   if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf to start this round.');
   const selection=input.selection;
-  if(!['2XS4FGGP','2FYFPX7Z'].includes(selection.publicId)||!selection.courseName.trim()||!selection.teeName.trim()||selection.pars.length!==18||selection.pars.some(par=>par!==null&&(!Number.isInteger(par)||par<3||par>6)))throw Error('The selected course and tee could not be verified. No round was started.');
+  if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.publicId)||!selection.courseName.trim()||!selection.teeName.trim()||selection.pars.length!==18||selection.pars.some(par=>par!==null&&(!Number.isInteger(par)||par<3||par>6)))throw Error('The selected course and tee could not be verified. No round was started.');
   const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
   const active=currentMemberPhoneRound(rounds),existing=active&&active.publicId===selection.publicId&&String(active.courseId)===String(selection.courseId)&&String(active.teeId)===String(selection.teeId)&&(!active.backTeeId||!selection.backTeeId||String(active.backTeeId)===String(selection.backTeeId))?active:null;
   if(existing){const hole=input.currentHole??fieldRoundCurrentHole(existing),updated=selection.backTeeId&&!existing.backTeeId?{...existing,backTeeId:selection.backTeeId}:existing,base=rounds.map(round=>round.id===existing.id?updated:round),activated=activatePhoneRoundAtHole(base,existing.id,hole),selected=activated.find(round=>round.id===existing.id)!;if(JSON.stringify(activated)!==JSON.stringify(rounds)){const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,activated,current);return{round:verified.find(round=>round.id===existing.id)!,resumed:true};}return{round:selected,resumed:true};}
   const now=input.now??new Date().toISOString(),suffix=input.randomSuffix??Math.random().toString(36).slice(2,10);
-  const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,teeId:selection.teeId,backTeeId:selection.backTeeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18,currentHole:input.currentHole??1},now);
+  const round=newFieldRound({id:`round-${selection.publicId}-${Date.parse(now)}-${suffix}`,memberId:input.memberId,publicId:selection.publicId,courseId:selection.courseId,courseName:selection.courseName,countryCode:selection.countryCode,teeId:selection.teeId,backTeeId:selection.backTeeId,teeName:selection.teeName,pars:selection.pars,holesToPlay:18,currentHole:input.currentHole??1},now);
   const rows=activatePhoneRoundAtHole(upsertFieldRound(rounds,round,input.memberId),round.id,input.currentHole??1);
   const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,rows,current);
   const saved=verified.find(value=>value.id===round.id);

@@ -9,7 +9,6 @@ import {fairwayMapperLayout} from '../fairwaymapper/layout';
 import {ownerExportLayout} from '../satellite/ownerExportLayout';
 import {courseFeedback} from '../premiumMap/presentation';
 import {supabase,supabaseProjectUrl} from '../../supabase';
-import {ownerFieldTestEnabled} from '../ownerFieldTest';
 import {loadFairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
 import type {FieldRound} from '../fieldRound';
 import type {RoundSyncResult} from '../roundSync';
@@ -26,14 +25,12 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  const lastResumeRequest=useRef<string|null>(null);
  const initialNearbyDiscovery=useRef(createInitialNearbyDiscoveryGate());
  const loadGeometry=React.useCallback(async(course:import('../canonical/src/domain/teeTimes/types').DiscoveryCourse)=>{
-  const client=supabase,developmentProject='https://rhkaerduobytsmezllpe.supabase.co',developmentGateway='https://golf-dev.soulanova.com';
-  if((!__DEV__&&!ownerFieldTestEnabled)||!client||supabaseProjectUrl!==developmentProject||!currentMember||currentMember()!==targetMemberScope)return null;
+  const client=supabase,gatewayOrigin=process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN;
+  if(!client||!supabaseProjectUrl||!gatewayOrigin||!currentMember||currentMember()!==targetMemberScope)return null;
   try{
    const result=await client.auth.getSession(),session=result.data.session;
    if(result.error||!session||session.user.is_anonymous||session.user.id!==targetMemberScope||currentMember()!==targetMemberScope)return null;
-   const osmRef=course.course?.osmRef??(course as typeof course&{osmRef?:{type:'node'|'way'|'relation';id:number}}).osmRef;
-   if(!osmRef)return null;
-   const geometry=await loadFairwayMapperThumbnail({origin:developmentGateway,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,courseId:course.course?.id??course.key,osmRef});
+   const geometry=await loadFairwayMapperThumbnail({origin:gatewayOrigin,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,course});
    const latest=await client.auth.getSession();
    return !latest.error&&latest.data.session?.user.id===targetMemberScope&&currentMember()===targetMemberScope?geometry:null;
   }catch{return null;}
@@ -47,8 +44,8 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  useEffect(()=>{if(state.resultRevision!==undefined)flow.resultsCommitted?.(state.resultRevision);},[flow,state.resultRevision]);
 useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background'||s==='inactive')void flow.visibility('inactive');else if(s==='active')void flow.visibility('active');});return()=>sub.remove();},[flow]);
  if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={fairwayMapperLayout(state.selected,ownerLayoutsAllowed)??ownerExportLayout(state.selected,ownerLayoutsAllowed)} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''} initialPanel={resumeRoundRequest?'hole':'list'} initialHoleNumber={resumeRoundRequest?.selection.hole??1}/>;
- const {busy,searching,discoveryFallback,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes}=state;
+ const {busy,searching,discoveryFallback,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes,candidateSelection}=state;
  if(resumeRoundRequest&&resumeNotice)return <View testID="resume-round-error" accessibilityRole="alert" style={{flex:1,justifyContent:'center',padding:24,gap:12}}><Text accessibilityRole="header">Round not opened</Text><Text>{resumeNotice}</Text><Pressable accessibilityRole="button" onPress={onRetryResumeRoundRequest} style={{minHeight:48,justifyContent:'center',alignItems:'center',padding:10}}><Text>Try Resume Again</Text></Pressable><Pressable accessibilityRole="button" onPress={onBack} style={{minHeight:44,justifyContent:'center',alignItems:'center',padding:10}}><Text>Back to Golf</Text></Pressable></View>;
  if(resumeRoundRequest&&state.view!=='satellite'&&state.view!=='map')return <View testID="resume-round-opening" accessibilityLiveRegion="polite" style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,gap:10}}><Text accessibilityRole="header">Opening your saved round…</Text><Text>Restoring your saved hole and scores.</Text></View>;
- return <CourseSelectionView state={{busy,searching,discoveryFallback,filters,results,searched,message:resumeNotice??message,searchError,radiusAvailable,courseOutcomes}} actions={flow} onBack={onBack} ownerLayoutsAllowed={ownerLayoutsAllowed} loadGeometry={loadGeometry}/>;
+ return <CourseSelectionView state={{busy,searching,discoveryFallback,filters,results,searched,message:resumeNotice??message,searchError,radiusAvailable,courseOutcomes,candidateSelection}} actions={flow} onBack={onBack} ownerLayoutsAllowed={ownerLayoutsAllowed} loadGeometry={loadGeometry}/>;
 }

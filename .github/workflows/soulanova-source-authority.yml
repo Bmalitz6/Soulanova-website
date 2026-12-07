@@ -1,0 +1,31 @@
+name: Soulanova source authority
+
+on:
+  push:
+    branches:
+      - codex/build96-consolidated-2026-12-03
+  pull_request:
+    branches:
+      - codex/build96-consolidated-2026-12-03
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  development-source-authority:
+    name: Soulanova source authority / development
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out full source history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify authorized current source
+        env:
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          SOULANOVA_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node developer/soulgolf-delivery/deployment/verify-authoritative-source.mjs --channel=development

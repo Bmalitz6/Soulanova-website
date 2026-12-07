@@ -1,0 +1,71 @@
+{
+  "schemaVersion": "soulanova.source-authority-policy.v1",
+  "repository": "https://github.com/Bmalitz6/Soulanova-website.git",
+  "channels": {
+    "development": {
+      "branch": "codex/build96-consolidated-2026-12-03",
+      "reconciliationStatus": "blocked",
+      "blockedReason": "Sessions 4 and 5 have not yet completed source reconciliation; Sessions 1 and 2 report no missing accepted source commits.",
+      "requiredCommits": [
+        "b0a98d2b6ccb4fbe86d1b6d81888d4b78199ca18",
+        "b0a29d68e7aef3747837ce686fa48f98378b8754",
+        "b0fc248d02de0fea67d82ee2e8264640081d29c5",
+        "4e62983e6f443bf40dba2d6622997237bf190ff7",
+        "ab9b31699570a21ffd41668c6779f883a599d8bd",
+        "73781ade245b1120afa86c782a890d0a5f51a001",
+        "77c1c2728c3116f04e3b83e16321ba39d2b2dd7d",
+        "d95d85e2de0d6f84256036adfdafe08b08f416a3",
+        "80de63502325d08ee06cf41ad5926df8b838e96a",
+        "f0178affba82c8f6f2c9a9e3d7d2827b30af310a",
+        "9eabd0793973f300ef1490dab440c384c23b8107",
+        "cdd1e632d5d7cfb45663ba7a7cf840cb045ad418",
+        "50f450dd6329c8e9f0edd098289dde3e69c1b098"
+      ],
+      "requiredFiles": [
+        {
+          "path": "developer/session5/member-course-acquisition-v2-generic.mjs",
+          "sha256": "3cc47a22300bdf1cd4f771f5bea68fa9cac67ff5f174a6976ab5b35b6e10fe06"
+        },
+        {
+          "path": "developer/session5/member-course-acquisition-v2-generic.test.mjs",
+          "sha256": "d9d7aa7b9c85008795c07011a978043c67a5184641bf8f37822ebd2a408d5a95"
+        },
+        {
+          "path": "developer/soulgolf-delivery/development-gateway.mjs",
+          "sha256": "b26d6e5b59736662cb8a04190a473efb6687237b55e4b5602499999bd29be530"
+        },
+        {
+          "path": "developer/session5/member-course-discovery-v2.mjs",
+          "sha256": "cad1ef7aa98ee060b5d785a43cf4114c4ce36f4eb101bbc43c4a71ca36e3c7bb"
+        },
+        {
+          "path": "developer/session5/member-course-discovery-runtime.mjs",
+          "sha256": "1a2fad88603ada90bd4d95bf3e79ec8af119c12047e0fd6c128502fca876ddec"
+        },
+        {
+          "path": "developer/soulgolf-delivery/fairwaymapper-course-geometry.mjs",
+          "sha256": "4bd2241d0b876c96dcc5d9a91c5c33a38aad5baaef3505d3b96aec47a7ef32a0"
+        },
+        {
+          "path": "developer/soulgolf-delivery/member-course-routes.mjs",
+          "sha256": "115ab24b73ed8684b91ae8b8595bbb9c36488a42c9b29265ce7c80ea66d0e36f"
+        },
+        {
+          "path": "developer/session5/member-course-acquisition-v2.mjs",
+          "sha256": "270c80d966a69078cc69d6181df815290d6caed340068e6d6ddb3e67eec0e714"
+        },
+        {
+          "path": "developer/session5/member-course-acquisition-v2.test.mjs",
+          "sha256": "2a6cb0721277be6061416fd238620e0d90583c9bf5e63c7166d5de82490bc58b"
+        }
+      ]
+    },
+    "production": {
+      "branch": null,
+      "reconciliationStatus": "blocked",
+      "blockedReason": "The Vercel Production source branch is unverified; Production release approval remains separate.",
+      "requiredCommits": [],
+      "requiredFiles": []
+    }
+  }
+}

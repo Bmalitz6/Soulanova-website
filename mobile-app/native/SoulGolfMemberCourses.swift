@@ -327,7 +327,7 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
 
  init(now:@escaping()->Int64={Int64(Date().timeIntervalSince1970*1000)}){self.now=now;super.init()}
 
- func acquire(member:String,accessToken:String,publicId:String,requestId:String,finish:@escaping(Result<[String:Any],Error>)->Void){
+ func acquire(member:String,accessToken:String,publicId:String,requestId:String,discoveryReceipt:NSDictionary?=nil,finish:@escaping(Result<[String:Any],Error>)->Void){
   lock.lock();defer{lock.unlock()}
   guard completion==nil,task==nil,UUID(uuidString:member) != nil,
         publicId.range(of:"^[A-Za-z0-9_-]{1,150}$",options:.regularExpression) != nil,
@@ -338,8 +338,13 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
   request.httpMethod="POST";request.setValue("Bearer "+accessToken,forHTTPHeaderField:"Authorization")
   request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("application/json",forHTTPHeaderField:"Accept")
   request.setValue("no-store",forHTTPHeaderField:"Cache-Control")
-  request.httpBody=try? JSONSerialization.data(withJSONObject:["publicId":publicId,"requestId":requestId],options:[.sortedKeys])
-  guard (request.httpBody?.count ?? 4096)<=2048 else{finish(.failure(Failure.unavailable));return}
+  var body:[String:Any] = ["publicId":publicId,"requestId":requestId]
+  if let discoveryReceipt {
+   guard Set(discoveryReceipt.allKeys.compactMap{$0 as? String})==Set(["algorithm","payloadBase64","signatureBase64"]),discoveryReceipt["algorithm"] as? String=="ECDSA-SHA256",let payload=discoveryReceipt["payloadBase64"] as? String,payload.utf8.count<=32768,let signature=discoveryReceipt["signatureBase64"] as? String,signature.utf8.count<=2048 else{finish(.failure(Failure.unavailable));return}
+   body["discoveryReceipt"]=discoveryReceipt
+  }
+  request.httpBody=try? JSONSerialization.data(withJSONObject:body,options:[.sortedKeys])
+  guard (request.httpBody?.count ?? 50000)<=50000 else{finish(.failure(Failure.unavailable));return}
   let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.httpCookieStorage=nil;config.httpShouldSetCookies=false;config.urlCredentialStorage=nil
   config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData;config.timeoutIntervalForRequest=25;config.timeoutIntervalForResource=30
   responseBody.removeAll(keepingCapacity:false);responseHeaders=[:];peerCertificateDER=nil;failedHTTPStatus=nil

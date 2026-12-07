@@ -132,7 +132,7 @@ function createTransientCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost
  };
 }
 
-export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix'],receiveOptions:Parameters<typeof withDeviceCacheReceive>[2]&{preflightPermission?:boolean;recoverReplacement?:()=>Promise<unknown>;diagnostic?:(code:string)=>void;nativeDiagnostic?:NativeGatewayDiagnostic}={}):CourseGeometryGateway{
+export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,readFix?:CourseMapSession['readFix'],receiveOptions:Parameters<typeof withDeviceCacheReceive>[2]&{preflightPermission?:boolean;recoverReplacement?:()=>Promise<unknown>;diagnostic?:(code:string)=>void;nativeDiagnostic?:NativeGatewayDiagnostic;memberDiscovery?:Parameters<typeof createMemberCourseV2Gateway>[3]}={}):CourseGeometryGateway{
  // Prefer the current bearer-authenticated member route whenever it is compiled
  // into the signed app. This path has no enrollment-profile, client-certificate
  // or manually provisioned course-policy prerequisite. Older bridges remain
@@ -140,6 +140,6 @@ export function createCompleteGateway(bridge:CompleteNativeBridge,host:GPSHost,r
  if(typeof (bridge as unknown as Partial<MemberCourseV2Bridge>).memberCourseV2Acquire==='function'&&
     typeof (bridge as unknown as Partial<MemberCourseV2Bridge>).memberCourseV2Open==='function'&&
     typeof (bridge as unknown as Partial<MemberCourseV2Bridge>).memberCourseV2Store==='function')
-  return createMemberCourseV2Gateway(bridge as unknown as MemberCourseV2Bridge,host,readFix);
+  return createMemberCourseV2Gateway(bridge as unknown as MemberCourseV2Bridge,host,readFix,receiveOptions.memberDiscovery);
  return withDeviceCourseCache(bridge,host,createTransientCompleteGateway(withDeviceCacheReceive(bridge,host,receiveOptions),host,readFix,receiveOptions.preflightPermission===true,receiveOptions.nativeDiagnostic),readFix,{...(receiveOptions.recoverReplacement?{beforeOpen:receiveOptions.recoverReplacement}:{}),...(receiveOptions.diagnostic?{diagnostic:receiveOptions.diagnostic}:{})});
 }

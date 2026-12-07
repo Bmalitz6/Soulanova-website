@@ -116,19 +116,21 @@ test('v3 provenance identifies root fallback and retains exact rejection codes a
 const {CourseBookingDiscovery}=load('soulgolf/canonical/src/data/teeTimes/discovery.ts');
 const {reviewedDirectoryBinding}=load('soulgolf/completeCourse/reviewedDirectory.ts');
 function actualDirectory(){return new CourseBookingDiscovery({search:async()=>{throw Error('NETWORK FORBIDDEN');}},{lookup:async()=>{throw Error('NETWORK FORBIDDEN');}}).directory().courses;}
-test('Build 102 member V2 gateway uses central auth and encrypted native cache without legacy enrollment or policy preparation',async()=>{
- const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),course=actualDirectory().find(c=>c.booking.key==='stony-ford'),f=multiFixture('2XS4FGGP');
+test('member V2 gateway acquires any selected provider PublicId using its signed discovery receipt and encrypted member cache',async()=>{
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),directoryCourse=actualDirectory().find(c=>c.booking.key==='stony-ford'),publicId='UNSEEN-COURSE-713',f=multiFixture(publicId);
+ const search={schemaVersion:'soulgolf.member-course-discovery.v2',candidates:[{publicId,name:'Cedar Valley Golf',city:'Kingston',regionCode:'ON',countryCode:'CA'}],suggestedPublicId:publicId,discoveryReceipt:{algorithm:'ECDSA-SHA256',payloadBase64:'cGF5bG9hZA==',signatureBase64:'c2lnbmF0dXJl'},expiresAt:time+240_000,providerCredits:0,providerRequests:1,paidRequestsAuthorized:0};
+ const course={...directoryCourse,key:'stracka:'+publicId,name:'Cedar Valley Golf',city:'Kingston',state:'ON',countryCode:'CA',source:'course-api',course:{id:publicId,name:'Cedar Valley Golf',city:'Kingston',state:'ON',countryCode:'CA',holes:[],tees:[],source:'STRACKA-free-discovery',demo:false,memberCourseDiscovery:search}};
  const acquiredAt=time,expiresAt=time+31_536_000_000,receipt='SIGNED-BY-NATIVE-TRANSPORT',peer='TLS-LEAF-DER';let cache=null,acquisitions=0,stores=0,legacyCalls=0,auth=0;
  const bridge={
   deviceCacheEnsureEnrollmentProfile:async()=>{legacyCalls++;throw Error('superseded profile gate reached');},
   completeCoursePrepare:async()=>{legacyCalls++;throw Error('superseded signed-policy gate reached');},
-  memberCourseV2Open:async()=>cache?{status:'hit',memberId,publicId:'2XS4FGGP',installationScope:'phone-install',rawBody:cache.body,requestId:cache.requestId,acquiredAt,expiresAt,encrypted:true}:{status:'miss'},
-  memberCourseV2Acquire:async input=>{acquisitions++;assert.deepEqual(Object.keys(input).sort(),['accessToken','developmentProjectRef','memberId','publicId','requestId'].sort());assert.equal(input.publicId,'2XS4FGGP');return{body:JSON.stringify(f.body),sourceReceipt:receipt,peerCertificateDERBase64:peer,requestId:input.requestId,acquiredAt,expiresAt};},
-  memberCourseV2Store:async input=>{stores++;assert.equal(input.publicId,'2XS4FGGP');assert.equal(input.requestId,cache?.requestId??input.requestId);cache={body:input.body,requestId:input.requestId};return{stored:true,memberId,publicId:'2XS4FGGP',installationScope:'phone-install',acquiredAt,expiresAt,encrypted:true};},
+  memberCourseV2Open:async()=>cache?{status:'hit',memberId,publicId,installationScope:'phone-install',rawBody:cache.body,requestId:cache.requestId,acquiredAt,expiresAt,encrypted:true}:{status:'miss'},
+  memberCourseV2Acquire:async input=>{acquisitions++;assert.deepEqual(Object.keys(input).sort(),['accessToken','developmentProjectRef','discoveryReceipt','memberId','publicId','requestId'].sort());assert.equal(input.publicId,publicId);assert.deepEqual(input.discoveryReceipt,search.discoveryReceipt);return{body:JSON.stringify(f.body),sourceReceipt:receipt,peerCertificateDERBase64:peer,requestId:input.requestId,acquiredAt,expiresAt};},
+  memberCourseV2Store:async input=>{stores++;assert.equal(input.publicId,publicId);assert.equal(input.requestId,cache?.requestId??input.requestId);cache={body:input.body,requestId:input.requestId};return{stored:true,memberId,publicId,installationScope:'phone-install',acquiredAt,expiresAt,encrypted:true};},
  };
  const member='123e4567-e89b-42d3-a456-426614174000';
  const host={memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{auth++;},accessToken:async()=>'SUPABASE-JWT',now:()=>time};
- let memberId=member;const gateway=createCompleteGateway(bridge,host);try{
+ let memberId=member;const gateway=createCompleteGateway(bridge,host,undefined,{memberDiscovery:{discover:async()=>search}});try{
   assert.equal(await gateway.prepareForCourseSelection(),true);
   const ready=await gateway.readiness(course);assert.equal(ready.ready,true);assert.match(ready.ticket,/^member-v2:/);assert.equal(acquisitions,1);assert.equal(stores,1);assert.equal(legacyCalls,0);
   const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);assert.equal(map.complete.read().holeNumber,1);assert.equal(map.complete.read().teeChoices.length,1);assert.equal(map.complete.read().selectedTee?.associatedRows,18);

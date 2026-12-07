@@ -572,6 +572,8 @@ export function verifyNativeSnapshotDiagnosticArtifacts(bundlePath, nativeExecut
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const appRoot = path.resolve(here, '..');
+  const sourceGate = spawnSync(process.execPath, [path.resolve(appRoot, '../developer/soulgolf-delivery/deployment/verify-authoritative-source.mjs'), '--channel=development'], { cwd: appRoot, encoding: 'utf8' });
+  if (sourceGate.status !== 0) throw new Error('Development archive blocked by authoritative-source provenance gate. Reconcile and publish the approved source first.');
   const envPath = path.join(appRoot, '.env.development.local');
   if (!fs.existsSync(envPath)) throw new Error('Development owner configuration file is unavailable.');
   const env = prepareOwnerFieldTestEnvironment(fs.readFileSync(envPath, 'utf8'), process.env);

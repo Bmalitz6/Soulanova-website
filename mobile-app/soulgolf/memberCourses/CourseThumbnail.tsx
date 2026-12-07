@@ -16,13 +16,12 @@ export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeo
   // Normal course cards may show reviewed, attributed FairwayMapper artwork;
   // this is independent of the owner-only detailed-map/diagnostic capability.
   const layout=fairwayMapperCourseThumbnailLayout(course);
-  const osmRef=course.course?.osmRef??(course as DiscoveryCourse&{osmRef?:{type:'node'|'way'|'relation';id:number}}).osmRef;
-  const identity=`${course.key}:${osmRef?.type??''}:${osmRef?.id??''}`;
+  const identity=`${course.source}:${course.key}:${course.name}:${course.city}:${course.state}:${course.countryCode??course.course?.countryCode??''}`;
   const [remote,setRemote]=useState<{identity:string;value:FairwayMapperThumbnail}|null>(null);
-  useEffect(()=>{let current=true;if(!active||!loadGeometry||!osmRef||(layout?.kind==='fairwaymapper-osm'&&layout.paths.has(1))){return()=>{current=false;};}
+  useEffect(()=>{let current=true;if(!active||!loadGeometry||(layout?.kind==='fairwaymapper-osm'&&layout.paths.has(1))){return()=>{current=false;};}
     void loadGeometry(course).then(value=>{if(current&&value)setRemote({identity,value});}).catch(()=>{});
     return()=>{current=false;};
-  },[active,course,identity,layout,loadGeometry,osmRef?.type,osmRef?.id]);
+  },[active,course,identity,layout,loadGeometry]);
   const geometry=remote?.identity===identity?remote.value:null;
   // Use the same FairwayMapper perspective renderer as the Hole List. The old
   // course illustrator drew only OSM centerlines at directory-card size, which

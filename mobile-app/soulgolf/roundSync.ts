@@ -1,7 +1,7 @@
 import {fieldRoundHoleCount,sameFieldRoundEvent,type FieldRound} from './fieldRound';
 
 export type PhoneRoundEvent=Readonly<{
- schemaVersion:1;id:string;roundId:string;publicId:'2XS4FGGP'|'2FYFPX7Z';sequence:number;
+ schemaVersion:1;id:string;roundId:string;publicId:string;sequence:number;
  kind:'score'|'endRound';hole:number|null;strokes:number|null;putts:number|null;puttFeet:number[];
  teeClubId:string;fairway:'hit'|'left'|'right'|'na'|null;bunkerShots:number;penalties:number;occurredAt:number;
 }>;
@@ -15,17 +15,17 @@ export type CloudRoundHistory=Readonly<{rounds:readonly CloudRoundResult[];stati
 type RoundSyncResponse={round?:{roundId?:unknown;selection?:unknown;revision?:unknown;currentHole?:unknown;status?:unknown;completedAt?:unknown;deleted?:unknown};acceptedEvents?:unknown;eventReceipts?:unknown};
 type FetchLike=(input:string|URL,init?:RequestInit)=>Promise<Response>;
 
-const PUBLIC_IDS=new Set(['2XS4FGGP','2FYFPX7Z']);
+const validPublicId=(value:unknown):value is string=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,150}$/.test(value);
 /** A Watch authorization may use only a live account round with no local score events awaiting acknowledgement. */
 export function isPhoneRoundServerReady(round:Pick<FieldRound,'sync'|'serverRevision'|'pendingEvents'|'deletion'|'completedAt'>):boolean{
  return !round.deletion&&!round.completedAt&&round.sync==='saved'&&!(round.pendingEvents?.length)&&Number.isSafeInteger(round.serverRevision)&&Number(round.serverRevision)>=0;
 }
 const uuid=()=>{const bytes=Array.from({length:16},()=>Math.floor(Math.random()*256));bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;const hex=bytes.map(n=>n.toString(16).padStart(2,'0')).join('');return `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;};
 export function makePhoneRoundEvent(round:FieldRound,holeNumber:number,kind:'score'|'endRound'='score',now=Date.now(),sequence=round.nextSequence??2):PhoneRoundEvent|null{
- if(!PUBLIC_IDS.has(String(round.publicId))||!Number.isSafeInteger(now)||now<1||!Number.isInteger(holeNumber)||holeNumber<1||holeNumber>fieldRoundHoleCount(round))return null;
+ if(!validPublicId(round.publicId)||!Number.isSafeInteger(now)||now<1||!Number.isInteger(holeNumber)||holeNumber<1||holeNumber>fieldRoundHoleCount(round))return null;
  const hole=round.holes[holeNumber-1];
  if(!hole||!Number.isSafeInteger(sequence)||sequence<2||sequence%2!==0||sequence>Number.MAX_SAFE_INTEGER)return null;
- const common={schemaVersion:1 as const,id:uuid(),roundId:round.id,publicId:round.publicId as PhoneRoundEvent['publicId'],sequence,puttFeet:[] as number[],occurredAt:now};
+ const common={schemaVersion:1 as const,id:uuid(),roundId:round.id,publicId:round.publicId,sequence,puttFeet:[] as number[],occurredAt:now};
  if(kind==='endRound')return Object.freeze({...common,kind,hole:null,strokes:null,putts:null,teeClubId:'',fairway:null,bunkerShots:0,penalties:0});
  if(hole.strokes===null||!Number.isInteger(hole.strokes)||hole.strokes<1||hole.strokes>30||hole.putts!==null&&(!Number.isInteger(hole.putts)||hole.putts<0||hole.putts>hole.strokes)||hole.bunkerShots>hole.strokes||hole.penalties>hole.strokes)return null;
  const puttFeet=hole.puttFeet??[];if(!Array.isArray(puttFeet)||puttFeet.length>10||puttFeet.some(n=>!Number.isFinite(n)||n<0||n>300))return null;
@@ -96,7 +96,7 @@ function parseRoundResult(value:unknown):CloudRoundResult|null{
  const v=value as Record<string,unknown>,r=v.round as Record<string,unknown>|null,s=v.statistics as Record<string,unknown>|null;
  if(!r||typeof r!=='object'||!s||typeof s!=='object'||typeof r.roundId!=='string'||r.roundId.length>150||
    !r.selection||typeof r.selection!=='object'||Array.isArray(r.selection)||
-   !['2XS4FGGP','2FYFPX7Z'].includes(String((r.selection as Record<string,unknown>).publicId))||
+   !validPublicId((r.selection as Record<string,unknown>).publicId)||
    !/^[A-Za-z0-9_-]{1,150}$/.test(String((r.selection as Record<string,unknown>).courseId))||
    !/^[A-Za-z0-9_-]{1,150}$/.test(String((r.selection as Record<string,unknown>).teeId))||
    typeof r.startedAt!=='string'||!Number.isFinite(Date.parse(r.startedAt))||
@@ -145,7 +145,7 @@ export function createPhoneRoundSyncClient(options:{origin:string;enabled:boolea
  },async sync(round:FieldRound,currentHole:number):Promise<RoundSyncResult>{
   if(!options.enabled||!origin)return{ok:false,reason:'not-configured'};
   if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
-  if(!round.publicId||!PUBLIC_IDS.has(round.publicId)||round.memberId!==options.memberId)return{ok:false,reason:'invalid-response'};
+  if(!round.publicId||!validPublicId(round.publicId)||round.memberId!==options.memberId)return{ok:false,reason:'invalid-response'};
   const events=(round.pendingEvents??[]).slice(0,64);
   const selection={publicId:round.publicId,courseId:String(round.courseId),teeId:String(round.teeId)};
   if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.courseId)||!/^[A-Za-z0-9_-]{1,150}$/.test(selection.teeId))return{ok:false,reason:'invalid-response'};
@@ -186,7 +186,7 @@ export function createPhoneRoundSyncClient(options:{origin:string;enabled:boolea
  },async start(round:FieldRound,currentHole:number):Promise<RoundSyncResult>{
   if(!options.enabled||!origin)return{ok:false,reason:'not-configured'};
   if(options.currentMember()!==options.memberId)return{ok:false,reason:'account-changed'};
-  if(!round.publicId||!PUBLIC_IDS.has(round.publicId)||round.memberId!==options.memberId||round.completedAt)return{ok:false,reason:'invalid-response'};
+  if(!round.publicId||!validPublicId(round.publicId)||round.memberId!==options.memberId||round.completedAt)return{ok:false,reason:'invalid-response'};
   const selection={publicId:round.publicId,courseId:String(round.courseId),teeId:String(round.teeId)};
   if(!/^[A-Za-z0-9_-]{1,150}$/.test(selection.courseId)||!/^[A-Za-z0-9_-]{1,150}$/.test(selection.teeId)||!Number.isInteger(currentHole)||currentHole<1||currentHole>18)return{ok:false,reason:'invalid-response'};
   try{

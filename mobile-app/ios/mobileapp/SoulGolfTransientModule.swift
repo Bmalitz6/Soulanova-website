@@ -716,7 +716,8 @@ final class SoulGolfTransientModule: NSObject {
               let member=config["memberId"] as? String,UUID(uuidString:member) != nil,
               let token=config["accessToken"] as? String,let publicId=config["publicId"] as? String,
               let requestId=config["requestId"] as? String else{reject("GOLF_MEMBER_COURSE_CONTEXT","Sign in to load this course.",nil);return}
-        memberCourseV2.acquire(member:member,accessToken:token,publicId:publicId,requestId:requestId){result in
+        let discoveryReceipt=config["discoveryReceipt"] as? NSDictionary
+        memberCourseV2.acquire(member:member,accessToken:token,publicId:publicId,requestId:requestId,discoveryReceipt:discoveryReceipt){result in
             DispatchQueue.main.async{switch result{case .success(let value):resolve(value);case .failure(let error):
                 let status=(error as? SoulGolfMemberCourseAcquisitionV2.Failure).flatMap{if case .http(let value)=$0{return value};return nil}
                 reject(status.map{"GOLF_MEMBER_COURSE_HTTP_\($0)"} ?? "GOLF_MEMBER_COURSE_UNAVAILABLE","Course details could not be loaded. No automatic retry was made.",nil)
@@ -749,12 +750,17 @@ final class SoulGolfTransientModule: NSObject {
     private func memberCourseV2Number(_ value:Any?)->Double? {
         guard let number=value as? NSNumber,CFGetTypeID(number) != CFBooleanGetTypeID(),number.doubleValue.isFinite else{return nil};return number.doubleValue
     }
+    private func memberCourseV2Coordinate(_ latitude:Double,_ longitude:Double)->Bool {
+        // The signed source receipt binds the selected course and every source
+        // coordinate. Validate geographic ranges here; do not impose a fixed
+        // two-course regional fence on supported provider courses worldwide.
+        latitude.isFinite && longitude.isFinite && (-90...90).contains(latitude) && (-180...180).contains(longitude)
+    }
     /// Bind the JS projection back to the exact receipt-verified source body.
     /// This prevents a well-formed but caller-invented map from riding a valid receipt.
     private func memberCourseV2ProjectionMatchesSource(_ hole:[String:Any],body:String,publicId:String,courseId:String,teeId:String,holeNumber:Int)->Bool {
         guard let bodyData=body.data(using:.utf8),bodyData.count<=8*1024*1024,
               let root=try? JSONSerialization.jsonObject(with:bodyData) as? [String:Any],root["publicId"] as? String==publicId,
-              let bounds=SoulGolfCourseGeometry.regions[publicId],
               let roots=root["holes"] as? [[String:Any]],roots.count<=500,
               let holeID=(hole["holeId"] as? NSNumber).flatMap({CFGetTypeID($0) != CFBooleanGetTypeID() && $0.doubleValue.rounded()==$0.doubleValue ? $0.intValue:nil}),holeID>0,
               roots.filter({memberCourseV2SourceID($0["holeId"])==String(holeID)}).count==1,
@@ -788,7 +794,7 @@ final class SoulGolfTransientModule: NSObject {
         for (role,field) in [("tee-reference","teeGPSCoordinate"),("approach-reference","approachGPSCoordinate"),("green-reference","greenGPSCoordinate")] {
             let expected=sourceRows.compactMap{row->(Double,Double)? in
                 guard let point=row[field] as? [String:Any],let lat=memberCourseV2Number(point["latitude"]),let lon=memberCourseV2Number(point["longitude"]),
-                      (lat != 0 || lon != 0),lat>=bounds["south"]!,lat<=bounds["north"]!,lon>=bounds["west"]!,lon<=bounds["east"]! else{return nil};return(lat,lon)
+                      self.memberCourseV2Coordinate(lat,lon) else{return nil};return(lat,lon)
             }.first
             if let actual=actualRefs[role]{guard let expected,actual["latitude"]==expected.0,actual["longitude"]==expected.1 else{return false}}
             else if expected != nil{return false}
@@ -815,7 +821,7 @@ final class SoulGolfTransientModule: NSObject {
             var coords:[(Double,Double)]=[]
             for point in sourcePoints {
                 guard let lat=memberCourseV2Number(point["latitude"]),let lon=memberCourseV2Number(point["longitude"]),
-                      (lat != 0 || lon != 0),lat>=bounds["south"]!,lat<=bounds["north"]!,lon>=bounds["west"]!,lon<=bounds["east"]! else{return false}
+                      memberCourseV2Coordinate(lat,lon) else{return false}
                 coords.append((lat,lon))
             }
             guard coords.dropFirst().contains(where:{$0.0 != coords[0].0 || $0.1 != coords[0].1}) else{return false}
@@ -826,7 +832,7 @@ final class SoulGolfTransientModule: NSObject {
             guard let kind=source["gpsType"] as? String,acceptedKinds.contains(kind),let shapes=source["shapes"] as? [[Any]],shapes.count<=32 else{continue}
             for (shapeIndex,shape) in shapes.enumerated() {
                 guard let points=shape as? [[String:Any]],(2...256).contains(points.count) else{continue}
-                let valid=points.allSatisfy{p in guard let lat=memberCourseV2Number(p["latitude"]),let lon=memberCourseV2Number(p["longitude"]) else{return false};return(lat != 0 || lon != 0)&&lat>=bounds["south"]!&&lat<=bounds["north"]!&&lon>=bounds["west"]!&&lon<=bounds["east"]!}
+                let valid=points.allSatisfy{p in guard let lat=memberCourseV2Number(p["latitude"]),let lon=memberCourseV2Number(p["longitude"]) else{return false};return memberCourseV2Coordinate(lat,lon)}
                 if valid,points.dropFirst().contains(where:{p in guard let lat=memberCourseV2Number(p["latitude"]),let lon=memberCourseV2Number(p["longitude"]),let firstLat=memberCourseV2Number(points[0]["latitude"]),let firstLon=memberCourseV2Number(points[0]["longitude"]) else{return false};return lat != firstLat || lon != firstLon}){expectedKeys.insert("\(index):\(shapeIndex)")}
             }
         }

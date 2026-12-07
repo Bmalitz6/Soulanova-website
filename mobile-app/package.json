@@ -41,13 +41,17 @@
     "zod": "4.6.6"
   },
   "scripts": {
-    "preinstall:development": "node tools/preinstall-integration-gate.mjs",
-    "preinstall:development:candidate": "node tools/preinstall-integration-gate.mjs --export-candidate",
+    "source:check:development": "node ../developer/soulgolf-delivery/deployment/verify-authoritative-source.mjs --channel=development",
+    "source:check:production": "node ../developer/soulgolf-delivery/deployment/verify-authoritative-source.mjs --channel=production",
+    "preinstall:development": "npm run source:check:development && node tools/preinstall-integration-gate.mjs",
+    "preinstall:development:candidate": "npm run source:check:development && node tools/preinstall-integration-gate.mjs --export-candidate",
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint .",
+    "build:development": "npm run source:check:development && eas build --profile internal-testflight --platform ios",
+    "build:production": "npm run source:check:production && eas build --profile production --platform ios",
     "native-review:sign": "node tools/native-review/sign-review.mjs"
   },
   "private": true,
