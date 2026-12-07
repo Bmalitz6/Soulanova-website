@@ -1,7 +1,7 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import path from 'node:path';import ts from 'typescript';import {createRequire} from 'node:module';
 import {mountedGolfHarness,cards,clickCard} from './support/golfMountedHost.mjs';
 const require=createRequire(import.meta.url),base=path.resolve('soulgolf/memberCourses'),cache=new Map();
-function load(name){const file=path.resolve(base,name);if(cache.has(file))return cache.get(file);const m={exports:{}};cache.set(file,m.exports);new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(v=>v.startsWith('.')?load(path.relative(base,path.resolve(path.dirname(file),v.endsWith('.ts')?v:v+'.ts'))):require(v),m,m.exports);return m.exports;}
+function load(name){const file=path.resolve(base,name);if(cache.has(file))return cache.get(file);const m={exports:{}};cache.set(file,m.exports);new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(v=>v.startsWith('.')?load(path.relative(base,path.resolve(path.dirname(file),/\.(ts|mjs)$/.test(v)?v:v+'.ts'))):require(v),m,m.exports);return m.exports;}
 const {createMemberCourseFlow}=load('flow.ts');
 // Entirely local fixtures. Real course names exercise selection; no provider data or geometry is claimed.
 const courses=[{key:'fixture-otterkill',name:'The Country Club at Otterkill',city:'Campbell Hall',state:'NY',source:'course-api'},{key:'fixture-stony',name:'Stony Ford Golf Course',city:'Campbell Hall',state:'NY',source:'course-api'}];
