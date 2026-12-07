@@ -328,8 +328,18 @@ export function verifyOwnerFieldV2SignerPin(appInfo, approvedPin) {
 
 export function verifyOwnerFieldDirectCacheWatchBundle(bundlePath, expectedEnabled) {
   const bundle = fs.readFileSync(bundlePath);
+  const enabledMarker = 'soulgolf.direct-cache-watch-v3.owner-development-enabled';
+  // V2 delivers directly to the paired Watch from the authenticated signed
+  // cache receipt. A V2 candidate deliberately tree-shakes the legacy V3
+  // protocol; only reject it if the signed V3 gate is explicitly enabled.
+  if (!expectedEnabled) {
+    if (bundle.includes(Buffer.from(enabledMarker, 'utf8'))) {
+      throw new Error('Archived JavaScript bundle contains the V3 enabled marker while the explicit Development V3 gate is off.');
+    }
+    return true;
+  }
   const marker = expectedEnabled
-    ? 'soulgolf.direct-cache-watch-v3.owner-development-enabled'
+    ? enabledMarker
     : 'soulgolf.direct-cache-watch-v3.disabled';
   if (!bundle.includes(Buffer.from('soulgolf.scorecard-watch.authorization.v3', 'utf8')) || !bundle.includes(Buffer.from(marker, 'utf8'))) {
     throw new Error('Archived JavaScript bundle is missing the V3 protocol or does not match the explicit Development V3 gate.');

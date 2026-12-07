@@ -163,7 +163,11 @@ test('archive pin check accepts only the exact approved V2 signer and V3 bundle 
     const bundle = path.join(dir, 'main.jsbundle');
     fs.writeFileSync(bundle, 'soulgolf.scorecard-watch.authorization.v3 soulgolf.direct-cache-watch-v3.owner-development-enabled');
     assert.equal(verifyOwnerFieldDirectCacheWatchBundle(bundle, true), true);
-    assert.throws(() => verifyOwnerFieldDirectCacheWatchBundle(bundle, false), /does not match the explicit Development V3 gate/);
+    assert.throws(() => verifyOwnerFieldDirectCacheWatchBundle(bundle, false), /V3 enabled marker while the explicit Development V3 gate is off/);
+    fs.writeFileSync(bundle, 'memberCourseV2Acquire memberCourseV2SendWatch');
+    assert.equal(verifyOwnerFieldDirectCacheWatchBundle(bundle, false), true, 'V2 delivery does not require tree-shaken legacy V3 protocol markers');
+    fs.writeFileSync(bundle, 'memberCourseV2Acquire soulgolf.direct-cache-watch-v3.owner-development-enabled');
+    assert.throws(() => verifyOwnerFieldDirectCacheWatchBundle(bundle, false), /V3 enabled marker while the explicit Development V3 gate is off/);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 

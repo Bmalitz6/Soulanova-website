@@ -29,7 +29,8 @@
         "410a5340",
         "3e9b32da",
         "1e4562c8",
-        "3c7d7aa5"
+        "3c7d7aa5",
+        "bcafcfd9"
       ],
       "requiredFiles": [
         {
@@ -158,11 +159,11 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "ba1155fdb0c0d860f5b6a5fe6f6ecdc0a0ed86ccb7b69055a169668bc023c402"
+          "sha256": "a6387684ac454c60a7823376f519fc425cbc74846800592cfed61c80d5635ea9"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "4da609d8461db780856650734764a7a7fc00b4b24fa7110816a80de789eba7e4"
+          "sha256": "ea36660edb2d4721f672e41af339780d81f639b372d65107fb3b8edb1d388a17"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
