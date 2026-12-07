@@ -4,9 +4,10 @@ import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {createHash,X509Certificate} from 'node:crypto';
+import {createHash,createPrivateKey,X509Certificate} from 'node:crypto';
 import {prepareCandidateServiceCacheAccess,CANDIDATE_SERVICE_CACHE_SCHEMA,DEVELOPMENT_PROJECT_REF} from './candidate-service-cache-access.mjs';
 import {SESSION4_CACHE_BINDING_CAS,SESSION4_CACHE_BINDING_REGISTRATION} from './serve-complete-course.mjs';
+import {signDeviceCachePermission} from './course-device-cache-authority.mjs';
 
 const sha=value=>createHash('sha256').update(value).digest('hex');
 async function fixture(fn){
@@ -23,7 +24,7 @@ async function fixture(fn){
    receiptCACertificateFile:paths.receiptCert,postflightReceiptFile:paths.receipt,postflightReceiptSHA256:sha(receiptBytes),
    registrationContractSHA256:SESSION4_CACHE_BINDING_REGISTRATION.contractSHA256,
    replacementContractSHA256:SESSION4_CACHE_BINDING_CAS.contractSHA256,
-   courses:[{publicId:'2XS4FGGP',dynamicInitialPermission:true},{publicId:'2FYFPX7Z',dynamicInitialPermission:true}]};
+   courses:[]};
   const result=await fn({dir,paths,cert,receiptCa,key,receiptBytes,config});
   key.fill(0);return result;
  }finally{await rm(dir,{recursive:true,force:true});}
@@ -43,29 +44,39 @@ test('candidate cache handler prepares from service issuer and v18 receipt witho
  assert.equal(prepared.handlerPrepared,true);assert.equal(prepared.memberEnrollmentRead,false);assert.equal(prepared.coursePermissionRead,false);
  assert.equal(prepared.authorizationAttempted,false);assert.equal(prepared.providerRequests,0);assert.equal(prepared.paidRequestsAuthorized,0);
  assert.equal(handlerCalls,1);assert.equal(receiptVerified,1);assert.equal(enrollmentReads,0);
- assert.deepEqual([...prepared.runtime.slots.keys()].sort(),['2FYFPX7Z','2XS4FGGP']);
+ assert.deepEqual([...prepared.runtime.slots.keys()],[]);
  assert.equal(prepared.runtime.hostedReceipt.edgeHandlerVersion,18);
 }));
 
-test('candidate cache service may be scoped to only Stony Ford',async()=>fixture(async f=>{
- f.config.courses=[{publicId:'2XS4FGGP',dynamicInitialPermission:true}];
+test('candidate cache service accepts dynamic course permissions without a static course registry',async()=>fixture(async f=>{
  const prepared=await prepareCandidateServiceCacheAccess(f.config,{verifyHostedReceipt:async()=>({
   schemaVersion:'soulgolf.device-course-cache-binding-hosted-postflight.v3',environment:'development',projectRef:DEVELOPMENT_PROJECT_REF,
   edgeHandlerVersion:18,edgeHandlerStatus:'ACTIVE',jwtVerified:true,registrationContractSHA256:f.config.registrationContractSHA256,
   replacementContractSHA256:f.config.replacementContractSHA256,coursePayloadStored:false}),resolveActiveEnrollment:async()=>null,
-  readPrivateFile:async path=>({[f.paths.issuerCert]:f.cert,[f.paths.issuerKey]:f.key,[f.paths.receiptCert]:f.receiptCa,[f.paths.receipt]:f.receiptBytes}[path]??Buffer.alloc(0)),
+  readPrivateFile:async path=>{const value={[f.paths.issuerCert]:f.cert,[f.paths.issuerKey]:f.key,[f.paths.receiptCert]:f.receiptCa,[f.paths.receipt]:f.receiptBytes}[path];return value?Buffer.from(value):Buffer.alloc(0);},
   createHandler:async()=>async()=>{}});
- assert.equal(prepared.handlerPrepared,true);assert.deepEqual([...prepared.runtime.slots.keys()],['2XS4FGGP']);
+ assert.equal(prepared.handlerPrepared,true);assert.deepEqual([...prepared.runtime.slots.keys()],[]);
+ const now=Date.now(),issuerKey=createPrivateKey({key:f.key,format:'pem'}),permissionFor=publicId=>signDeviceCachePermission({publicId,memberScope:'member-123',installationScope:'phone-install-1',
+  issuedAt:now,requestNotBefore:now,requestNotAfter:now+60_000,acquisitionPolicySHA256:'1'.repeat(64),
+  associationSourceSHA256:'2'.repeat(64),nativeIntegrationCommit:'a'.repeat(40)},issuerKey);
+ for(const publicId of ['COURSE-ALPHA-91','COURSE-BRAVO-27']){
+  const signedPermission=permissionFor(publicId),digest=prepared.runtime.registerPermission({publicId,signedPermission,clientCertificateSHA256:'3'.repeat(64),
+   coursePolicySHA256:'1'.repeat(64),associationSourceSHA256:'2'.repeat(64),nativeIntegrationCommit:'a'.repeat(40)});
+  assert.match(digest,/^[a-f0-9]{64}$/);
+  assert.equal(prepared.runtime.resolvePermission({publicId,permissionSHA256:digest,clientCertificateSHA256:'3'.repeat(64)})?.publicId,publicId);
+ }
+ assert.equal(prepared.runtime.slots.size,2);
+ assert.equal(prepared.runtime.resolvePermission({publicId:'COURSE-UNREGISTERED-13',permissionSHA256:'f'.repeat(64),clientCertificateSHA256:'3'.repeat(64)}),null);
 }));
 
-test('candidate cache preparation rejects contract drift, bad receipt hash and unscoped course IDs',async()=>fixture(async f=>{
+test('candidate cache preparation rejects contract drift, bad receipt hash and malformed course IDs',async()=>fixture(async f=>{
  const deps={verifyHostedReceipt:async()=>({schemaVersion:'soulgolf.device-course-cache-binding-hosted-postflight.v3',environment:'development',projectRef:DEVELOPMENT_PROJECT_REF,edgeHandlerVersion:18,edgeHandlerStatus:'ACTIVE',jwtVerified:true,registrationContractSHA256:f.config.registrationContractSHA256,replacementContractSHA256:f.config.replacementContractSHA256,coursePayloadStored:false}),resolveActiveEnrollment:async()=>null,
   readPrivateFile:async path=>({[f.paths.issuerCert]:f.cert,[f.paths.issuerKey]:f.key,[f.paths.receiptCert]:f.receiptCa,[f.paths.receipt]:f.receiptBytes}[path]??Buffer.from('')),
   createHandler:async()=>async()=>{}};
  for(const config of [
   {...f.config,postflightReceiptSHA256:'0'.repeat(64)},
   {...f.config,replacementContractSHA256:'0'.repeat(64)},
-  {...f.config,courses:[{publicId:'UNAPPROVED',dynamicInitialPermission:true},{publicId:'2FYFPX7Z',dynamicInitialPermission:true}]},
+  {...f.config,courses:[{publicId:'*',dynamicInitialPermission:true}]},
  ])await assert.rejects(prepareCandidateServiceCacheAccess(config,deps));
 }));
 

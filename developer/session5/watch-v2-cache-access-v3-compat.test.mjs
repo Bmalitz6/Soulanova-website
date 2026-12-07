@@ -6,14 +6,14 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { signedMetadata } from './development-enrollment-v2.mjs';
-import { verifyStonyFordV2SourceForWatchV3 } from './watch-v2-cache-access-v3-compat.mjs';
+import { verifyV2CourseSourceForWatchV3 } from './watch-v2-cache-access-v3-compat.mjs';
 
 const sha = b => createHash('sha256').update(b).digest('hex');
 const NOW = 1795631000000;
 const MEMBER = '10000000-0000-4000-8000-000000000001';
 const INSTALL = 'synthetic-phone';
 
-async function fixture(t) {
+async function fixture(t, publicId = '2XS4FGGP') {
   const dir = await mkdtemp(join(tmpdir(), 'session5-v2-v3-cache-adapter-'));
   t.after(() => rm(dir, { recursive:true, force:true }));
   execFileSync('/usr/bin/openssl', ['ecparam','-name','prime256v1','-genkey','-noout','-out','ca.key'], { cwd:dir, stdio:'ignore' });
@@ -28,7 +28,7 @@ async function fixture(t) {
   const normalizedSHA256 = 'a'.repeat(64);
   const permission = signedMetadata({
     schemaVersion:'soulgolf.device-course-cache-permission.v1', sourceClass:'STRACKA_INTERNAL',
-    publicId:'2XS4FGGP', memberScope:MEMBER, installationScope:INSTALL,
+    publicId, memberScope:MEMBER, installationScope:INSTALL,
     acquisitionPolicySHA256:'b'.repeat(64), associationSourceSHA256:'c'.repeat(64),
     nativeIntegrationCommit:'d'.repeat(40), endpoint:'/courses/getCourseGroupDetail',
     issuedAt:fetchedAt-1000, requestNotBefore:fetchedAt-1000, requestNotAfter:fetchedAt+600_000,
@@ -40,11 +40,11 @@ async function fixture(t) {
   }, sourceKey);
   const permissionSHA256 = sha(Buffer.from(permission.payloadBase64,'base64'));
   const acquisition = signedMetadata({ schemaVersion:'soulgolf.course-device-cache-acquisition.v1',
-    publicId:'2XS4FGGP', memberScope:MEMBER, installationScope:INSTALL,
+    publicId, memberScope:MEMBER, installationScope:INSTALL,
     permissionSHA256, rawBodySHA256:'e'.repeat(64), normalizedSHA256, fetchedAt, expiresAt,
     providerUpdateSequence:7, normalizedPayloadBytes:1024 }, sourceKey);
   const context = {
-    publicId:'2XS4FGGP', memberScope:MEMBER, phoneInstallationScope:INSTALL,
+    publicId, memberScope:MEMBER, phoneInstallationScope:INSTALL,
     phoneCertificateSHA256:'f'.repeat(64), phonePublicKeyX963SHA256:'1'.repeat(64),
     sourcePermissionSHA256:permissionSHA256, sourceNormalizedSHA256:normalizedSHA256,
     sourceFetchedAt:fetchedAt, sourceExpiresAt:expiresAt, providerUpdateSequence:7,
@@ -55,7 +55,7 @@ async function fixture(t) {
   };
   const decision = {
     schemaVersion:'soulgolf.course-cache-access.v2', decision:'allow', purge:false,
-    signerKeyId:keyId, decisionSequence:23, publicId:'2XS4FGGP', memberScope:MEMBER,
+    signerKeyId:keyId, decisionSequence:23, publicId, memberScope:MEMBER,
     installationScope:INSTALL, devicePublicKeyX963SHA256:context.phonePublicKeyX963SHA256,
     clientCertificateSHA256:context.phoneCertificateSHA256, sourcePermissionSHA256:permissionSHA256,
     normalizedSHA256, providerUpdateSequence:7, checkedAt:NOW-1000,
@@ -70,7 +70,7 @@ async function fixture(t) {
     signatureBase64:sign('sha256',payload,privateKey).toString('base64') };
   const run = (permissionValue=permission, acquisitionValue=acquisition, accessValue=signedAccessV2,
     contextValue=context, pins=[{ keyId, publicKeySPKIBase64:spki.toString('base64') }]) =>
-      verifyStonyFordV2SourceForWatchV3({ signedPermission:permissionValue, signedAcquisition:acquisitionValue,
+      verifyV2CourseSourceForWatchV3({ signedPermission:permissionValue, signedAcquisition:acquisitionValue,
         signedAccessV2:accessValue, sourceCA:caDER, accessSignerPins:pins, trustedContext:contextValue, now:NOW });
   return { run, decision, context, signedAccessV2, sourceKey, privateKey, permission, acquisition, keyId, spki };
 }
@@ -85,6 +85,13 @@ test('verified V2 access migrates as explicitly V2 source evidence without attri
   assert.equal(result.sourceAcquisitionSHA256,sha(Buffer.from(f.acquisition.payloadBase64,'base64')));
   assert.equal('attributionSourceEvidenceSHA256' in result,false);
   assert.equal(result.maximumAccessValidUntil,f.decision.validUntil);
+});
+
+test('verifies a different dynamically selected course with the same signed and trusted identity', async t => {
+  const publicId = 'COURSE-UNRELATED-91';
+  const f = await fixture(t, publicId);
+  assert.equal(f.run().publicId, publicId);
+  assert.throws(() => f.run(f.permission, f.acquisition, f.signedAccessV2, { ...f.context, publicId: 'OTHER-COURSE-92' }), /CACHE_SOURCE_BINDING_MISMATCH/);
 });
 
 test('rejects a changed V2 signature and an unpinned signer', async t => {

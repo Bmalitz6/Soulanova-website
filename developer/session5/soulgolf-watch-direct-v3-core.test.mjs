@@ -5,7 +5,7 @@ import { createSoulGolfWatchDirectV3Issuer, SOULGOLF_WATCH_DIRECT_V3 } from './s
 
 function validateVerifiedWatchDirectV3Source({trustedContext:c,permission,acquisition,access,now=Date.now()}={}){
   const bad=()=>{throw Object.assign(new Error('WATCH_V3_SOURCE_SNAPSHOT_MISMATCH'),{code:'WATCH_V3_SOURCE_SNAPSHOT_MISMATCH'});};
-  if(!c||c.coursePayloadAvailable!==false||c.publicId!=='2XS4FGGP'||permission?.schemaVersion!=='soulgolf.device-course-cache-permission.v1'||
+  if(!c||c.coursePayloadAvailable!==false||permission?.schemaVersion!=='soulgolf.device-course-cache-permission.v1'||
     permission.sourceClass!=='STRACKA_INTERNAL'||permission.endpoint!=='/courses/getCourseGroupDetail'||permission.publicId!==c.publicId||
     permission.memberScope!==c.memberScope||permission.installationScope!==c.phoneInstallationScope||permission.devicePersistence!==true||
     permission.serverPersistence!==false||permission.maximumRetentionMs!==365*24*60*60*1000||
@@ -37,14 +37,14 @@ const base64 = value => Buffer.from(value).toString('base64');
 const sortedJSON = value => Buffer.from(JSON.stringify(Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))));
 const envelope = payload => ({ algorithm: 'ECDSA-SHA256', payloadBase64: base64(Buffer.from(JSON.stringify(payload))), signatureBase64: base64(Buffer.from('synthetic-envelope-signature')) });
 
-function fixture({ mutateContext = context => context, mutateSource = source => source, consumeResult = true } = {}) {
+function fixture({ publicId = '2XS4FGGP', mutateContext = context => context, mutateSource = source => source, consumeResult = true } = {}) {
   const phone = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const signer = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
   const point = pointFrom(phone.publicKey), phonePublicKeyX963Base64 = base64(point);
   const expires = NOW + 100_000;
   const fetched = NOW - 1000;
   const context = {
-    memberScope: MEMBER, phoneInstallationScope: INSTALL, publicId: '2XS4FGGP',
+    memberScope: MEMBER, phoneInstallationScope: INSTALL, publicId,
     coursePayloadAvailable: false, phoneCertificateSHA256: 'a'.repeat(64),
     phonePublicKeyX963Base64, phonePublicKeyX963SHA256: sha(point),
     phoneEnrollmentExpiresAt: new Date(expires).toISOString(), phoneCertificateExpiresAt: new Date(expires).toISOString(),
@@ -52,13 +52,13 @@ function fixture({ mutateContext = context => context, mutateSource = source => 
     pairValidUntil: expires, entitlementKey: 'soulanova_all_access', entitlementActive: true,
     entitlementRevision: 4, entitlementAccessUntil: expires, providerUpdateRevision: 3, providerActive: true,
     roundId: 'round-18-unique', roundRevision: 7, roundValidUntil: expires,
-    roundActive: true, selectedCourseId: '2XS4FGGP', selectedTeeId: 'blue-tee',
+    roundActive: true, selectedCourseId: publicId, selectedTeeId: 'blue-tee',
     sourcePermissionSHA256: 'c'.repeat(64), sourceNormalizedSHA256: 'd'.repeat(64),
     sourceFetchedAt: fetched, sourceExpiresAt: fetched + 365 * 24 * 60 * 60 * 1000,
     providerUpdateSequence: 9,
   };
   const source = {
-    cryptographicallyVerified: true, providerId: 'STRACKA_GI', publicId: '2XS4FGGP', memberScope: MEMBER,
+    cryptographicallyVerified: true, providerId: 'STRACKA_GI', publicId, memberScope: MEMBER,
     installationScope: INSTALL, sourcePermissionSHA256: 'c'.repeat(64), sourceAcquisitionSHA256: 'e'.repeat(64),
     sourceNormalizedSHA256: 'd'.repeat(64), sourceFetchedAt: fetched,
     sourceExpiresAt: fetched + 365 * 24 * 60 * 60 * 1000, sourceAccessValidUntil: expires,
@@ -123,16 +123,16 @@ function fixture({ mutateContext = context => context, mutateSource = source => 
     },
   });
   const sourceEnvelopes = {
-    signedPermission: envelope({ schemaVersion: 'soulgolf.device-course-cache-permission.v1', publicId: '2XS4FGGP' }),
-    signedAcquisition: envelope({ schemaVersion: 'soulgolf.course-device-cache-acquisition.v1', publicId: '2XS4FGGP' }),
-    signedAccess: envelope({ schemaVersion: 'soulgolf.course-cache-access.v2', publicId: '2XS4FGGP' }),
+    signedPermission: envelope({ schemaVersion: 'soulgolf.device-course-cache-permission.v1', publicId }),
+    signedAcquisition: envelope({ schemaVersion: 'soulgolf.course-device-cache-acquisition.v1', publicId }),
+    signedAccess: envelope({ schemaVersion: 'soulgolf.course-cache-access.v2', publicId }),
   };
   const base = { schemaVersion: 'soulgolf.scorecard-watch.authorization-request.v3', installationScope: INSTALL,
-    publicId: '2XS4FGGP', ...sourceEnvelopes };
+    publicId, ...sourceEnvelopes };
   const call = async body => issuer(new Request('https://example.test/session5/scorecard-watch-direct-v3', {
     method: 'POST', headers: { authorization: 'Bearer test-bearer', 'content-type': 'application/json' }, body: JSON.stringify(body),
   }));
-  const challengeRequest = { ...base, action: 'challenge', courseId: '2XS4FGGP', teeId: 'blue-tee',
+  const challengeRequest = { ...base, action: 'challenge', courseId: publicId, teeId: 'blue-tee',
     roundId: 'round-18-unique', roundRevision: 7, holesSnapshotSHA256: '9'.repeat(64) };
   const proofFor = signedChallenge => {
     const challenge = JSON.parse(Buffer.from(signedChallenge.payloadBase64, 'base64').toString('utf8'));
@@ -144,7 +144,7 @@ function fixture({ mutateContext = context => context, mutateSource = source => 
       memberScope: MEMBER, phoneInstallationScope: INSTALL, phoneCertificateSHA256: context.phoneCertificateSHA256,
       watchInstallationScope: WATCH, pairingBindingSHA256: context.pairingBindingSHA256,
       pairGeneration: 1, pairRevision: 2, roundId: context.roundId, roundRevision: 7,
-      sequence: challenge.sequence, courseId: '2XS4FGGP', teeId: 'blue-tee', holeCount: 18,
+      sequence: challenge.sequence, providerPublicId: challenge.providerPublicId, courseId: challenge.courseId, teeId: 'blue-tee', holeCount: 18,
       holesSnapshotSHA256: challenge.holesSnapshotSHA256,
       sourcePermissionSHA256: source.sourcePermissionSHA256, sourceAcquisitionSHA256: source.sourceAcquisitionSHA256,
       sourceNormalizedSHA256: source.sourceNormalizedSHA256, sourceFetchedAt: source.sourceFetchedAt,
@@ -196,6 +196,19 @@ test('V3 challenge and authorization sign metadata only and bind an enrolled pho
   assert.equal(JSON.stringify(body).includes('scorecardDistance'), false);
   assert.deepEqual(f.counts(), { reserveCalls: 1, finalizeCalls: 1, consumeCalls: 1, signCalls: 2 });
   assert.deepEqual(f.sourceAccessBindings().finalizedBinding,f.sourceAccessBindings().consumedBinding);
+});
+
+test('V3 accepts an unrelated course only when signed source, trusted round, and selected course agree', async () => {
+  const f = fixture({ publicId: 'COURSE-UNRELATED-91' });
+  const response = await f.call(f.challengeRequest);
+  assert.equal(response.status, 200, JSON.stringify(await response.clone().json()));
+  const signed = (await response.json()).signedChallenge;
+  const challenge = JSON.parse(Buffer.from(signed.payloadBase64, 'base64').toString('utf8'));
+  assert.equal(challenge.providerPublicId, 'COURSE-UNRELATED-91');
+  const mismatched = fixture({ publicId: 'COURSE-UNRELATED-91', mutateContext: value => ({ ...value, publicId: 'OTHER-COURSE-92' }) });
+  const denied = await mismatched.call(mismatched.challengeRequest);
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).error, 'WATCH_V3_TRUSTED_COURSE_MISMATCH');
 });
 
 test('V3 fails closed without verified source provenance or with expired cache', async () => {
@@ -329,4 +342,14 @@ test('V3 rejects invalid enrolled-phone signature and member/course/device misma
   const wrongWatch = await g.call({ ...g.base, action: 'authorize', signedChallenge: challenge2, phoneProof: badEnvelope });
   assert.equal(wrongWatch.status, 403);
   assert.equal(g.counts().signCalls, 1);
+  const h = fixture({ publicId: 'COURSE-UNRELATED-91' });
+  const challenge3 = (await (await h.call(h.challengeRequest)).json()).signedChallenge;
+  const { proof: genericProof } = h.proofFor(challenge3);
+  const wrongProviderCourse = { ...genericProof, providerPublicId: 'OTHER-COURSE-92' };
+  const genericBytes = sortedJSON(wrongProviderCourse);
+  const wrongProviderCourseEnvelope = { algorithm: 'ECDSA-SHA256', payloadBase64: base64(genericBytes),
+    signatureBase64: base64(sign('sha256', genericBytes, h.phone.privateKey)) };
+  const wrongSource = await h.call({ ...h.base, action: 'authorize', signedChallenge: challenge3, phoneProof: wrongProviderCourseEnvelope });
+  assert.equal(wrongSource.status, 403);
+  assert.equal(h.counts().signCalls, 1);
 });

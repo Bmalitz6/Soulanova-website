@@ -5,6 +5,7 @@ const HASH = /^[a-f0-9]{64}$/;
 const INSTALL = /^[-A-Za-z0-9_]{1,150}$/;
 const WATCH = /^watch-[a-f0-9-]{36}$/;
 const ID = /^[-A-Za-z0-9_:]{1,150}$/;
+const PUBLIC_ID = /^[-A-Za-z0-9_]{1,150}$/;
 const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
 const AUTH_SCHEMA = 'soulgolf.scorecard-watch.authorization.v3';
 const CHALLENGE_SCHEMA = 'soulgolf.scorecard-watch.authorization-challenge.v3';
@@ -16,7 +17,7 @@ const SOURCE_SCHEMAS = Object.freeze({
 });
 const AUTH_KEYS = [
   'schemaVersion','memberScope','phoneInstallationScope','phoneCertificateSHA256','watchInstallationScope',
-  'pairingBindingSHA256','pairGeneration','pairRevision','roundId','roundRevision','sequence','courseId','teeId',
+  'pairingBindingSHA256','pairGeneration','pairRevision','roundId','roundRevision','sequence','providerPublicId','courseId','teeId',
   'holeCount','holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256',
   'sourceFetchedAt','sourceExpiresAt','sourceAccessValidUntil','sourceAccessSchemaVersion','sourceAccessSHA256',
   'sourceAccessSignerKeyId','providerId',
@@ -27,7 +28,7 @@ const AUTH_KEYS = [
 const PROOF_KEYS = [
   'schemaVersion','canonicalization','purpose','challengeId','challengeNonceSHA256','challengePayloadSHA256',
   'memberScope','phoneInstallationScope','phoneCertificateSHA256','watchInstallationScope','pairingBindingSHA256',
-  'pairGeneration','pairRevision','roundId','roundRevision','sequence','courseId','teeId','holeCount',
+  'pairGeneration','pairRevision','roundId','roundRevision','sequence','providerPublicId','courseId','teeId','holeCount',
   'holesSnapshotSHA256','sourcePermissionSHA256','sourceAcquisitionSHA256','sourceNormalizedSHA256',
   'sourceFetchedAt','sourceExpiresAt','sourceAccessValidUntil','sourceAccessSchemaVersion','sourceAccessSHA256',
   'sourceAccessSignerKeyId','providerId',
@@ -76,7 +77,7 @@ function safeContext(context, memberScope, installationScope, publicId, now) {
   if (!context) throw fail('WATCH_V3_TRUSTED_IDENTITY_INVALID');
   if (context.memberScope !== memberScope) throw fail('WATCH_V3_TRUSTED_MEMBER_MISMATCH');
   if (context.phoneInstallationScope !== installationScope) throw fail('WATCH_V3_TRUSTED_DEVICE_MISMATCH');
-  if (context.publicId !== publicId || publicId !== '2XS4FGGP') throw fail('WATCH_V3_TRUSTED_COURSE_MISMATCH');
+  if (!PUBLIC_ID.test(publicId || '') || context.publicId !== publicId) throw fail('WATCH_V3_TRUSTED_COURSE_MISMATCH');
   if (context.coursePayloadAvailable !== false) throw fail('WATCH_V3_COURSE_PAYLOAD_BOUNDARY_INVALID');
   if (!UUID.test(memberScope || '') || !INSTALL.test(installationScope || '')) throw fail('WATCH_V3_TRUSTED_IDENTITY_INVALID');
   if (!HASH.test(context.phoneCertificateSHA256 || '') || !WATCH.test(context.watchInstallationScope || '') ||
@@ -88,10 +89,9 @@ function safeContext(context, memberScope, installationScope, publicId, now) {
   }
   if (!ID.test(context.roundId || '') || !Number.isSafeInteger(context.roundRevision) || context.roundRevision < 0 ||
       context.roundActive !== true) throw fail('WATCH_V3_ACTIVE_ROUND_INVALID');
-  // `publicId` is the provider/cache identity; selectedCourseId is the
-  // application course key persisted on the active round. They are distinct
-  // in the existing Stony Ford catalog and are cross-bound by the trusted
-  // cache-binding row plus the phone's signed cache proof.
+  // Provider/cache identity and application course identity may differ.
+  // Their relationship must come from trusted round/cache metadata and the
+  // enrolled phone's signed proof, never from a course-specific constant.
   if (!ID.test(context.selectedCourseId || '') || !ID.test(context.selectedTeeId || '')) throw fail('WATCH_V3_ACTIVE_SELECTION_INVALID');
   if (context.entitlementKey !== 'soulanova_all_access' || context.entitlementActive !== true || context.providerActive !== true ||
       !Number.isSafeInteger(context.entitlementRevision) || context.entitlementRevision < 1 ||
@@ -131,7 +131,7 @@ function canonicalProofPayload(value) {
       value.canonicalization !== 'sorted-keys-utf8-v1' ||
       value.purpose !== AUTH_SCHEMA || value.watchPersistence !== false ||
       value.serverCourseDataPersistence !== false || value.providerRequests !== 0 ||
-      value.paidRequestsAuthorized !== 0) throw fail('WATCH_V3_PHONE_PROOF_SCHEMA_INVALID');
+      value.paidRequestsAuthorized !== 0 || !PUBLIC_ID.test(value.providerPublicId || '')) throw fail('WATCH_V3_PHONE_PROOF_SCHEMA_INVALID');
   // The protocol uses sorted-key UTF-8 JSON to match the native signer.
   const sorted = Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
   return Buffer.from(JSON.stringify(sorted), 'utf8');
@@ -217,7 +217,7 @@ export function createSoulGolfWatchDirectV3Issuer({
         ? ['action','schemaVersion','installationScope','publicId','courseId','teeId','roundId','roundRevision','holesSnapshotSHA256','signedPermission','signedAcquisition','signedAccess']
         : ['action','schemaVersion','installationScope','publicId','signedChallenge','phoneProof','signedPermission','signedAcquisition','signedAccess'];
       if (!exact(value, keys) || value.schemaVersion !== 'soulgolf.scorecard-watch.authorization-request.v3' ||
-          !INSTALL.test(value.installationScope || '') || value.publicId !== '2XS4FGGP') throw fail('WATCH_V3_REQUEST_SCHEMA_INVALID');
+          !INSTALL.test(value.installationScope || '') || !PUBLIC_ID.test(value.publicId || '')) throw fail('WATCH_V3_REQUEST_SCHEMA_INVALID');
       if (action === 'challenge' && (!ID.test(value.courseId || '') || !ID.test(value.teeId || '') ||
           !ID.test(value.roundId || '') || !Number.isSafeInteger(value.roundRevision) || value.roundRevision < 0 ||
           !HASH.test(value.holesSnapshotSHA256 || ''))) throw fail('WATCH_V3_REQUEST_METADATA_INVALID');
@@ -259,6 +259,7 @@ export function createSoulGolfWatchDirectV3Issuer({
         pairingBindingSHA256: current.pairingBindingSHA256,
         pairGeneration: current.pairGeneration, pairRevision: current.pairRevision,
         roundId: current.roundId, roundRevision: current.roundRevision, sequence,
+        providerPublicId: current.publicId,
         courseId: current.selectedCourseId, teeId: current.selectedTeeId, holeCount: 18,
         holesSnapshotSHA256: body.holesSnapshotSHA256,
         sourcePermissionSHA256: source.sourcePermissionSHA256,
@@ -323,6 +324,7 @@ export function createSoulGolfWatchDirectV3Issuer({
         pairingBindingSHA256: current.pairingBindingSHA256,
         pairGeneration: current.pairGeneration, pairRevision: current.pairRevision,
         roundId: current.roundId, roundRevision: current.roundRevision, sequence,
+        providerPublicId: current.publicId,
         courseId: current.selectedCourseId, teeId: current.selectedTeeId,
         holesSnapshotSHA256: body.holesSnapshotSHA256,
         sourcePermissionSHA256: source.sourcePermissionSHA256,
@@ -387,6 +389,7 @@ export function createSoulGolfWatchDirectV3Issuer({
         watchInstallationScope: current.watchInstallationScope, pairingBindingSHA256: current.pairingBindingSHA256,
         pairGeneration: current.pairGeneration, pairRevision: current.pairRevision,
         roundId: current.roundId, roundRevision: current.roundRevision, sequence: challenge.sequence,
+        providerPublicId: current.publicId,
         courseId: current.selectedCourseId, teeId: current.selectedTeeId, holeCount: 18,
         holesSnapshotSHA256: challenge.holesSnapshotSHA256,
         sourcePermissionSHA256: source.sourcePermissionSHA256,

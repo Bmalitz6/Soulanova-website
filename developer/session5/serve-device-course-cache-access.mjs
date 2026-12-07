@@ -46,8 +46,8 @@ export function createCourseCacheAccessOnlyRouter(cacheAccessHandler){
 }
 export async function prepareDeviceCacheCourseSlots(config,{ca,profile,now=Date.now(),readPrivate=privateRead,dynamicEnrollment=false}={}){
  const v3Only=validateWatchDirectV3OnlyMode(config),slots=new Map();
- for(const c of config.courses){
-  if(!['2XS4FGGP','2FYFPX7Z'].includes(c.publicId)||slots.has(c.publicId)||
+ for(const c of config.courses??[]){
+  if(!/^[-A-Za-z0-9_:]{1,150}$/.test(c.publicId||'')||slots.has(c.publicId)||
      (c.permissionPath!==undefined&&!c.permissionPath?.startsWith('/'))||
      (c.permissionPath===undefined&&c.dynamicInitialPermission!==true)||
      (!dynamicEnrollment&&!v3Only&&!c.accountStatePath?.startsWith('/')))throw Error('CACHE_ACCESS_COURSE_METADATA_REQUIRED');
@@ -60,23 +60,29 @@ export async function prepareDeviceCacheCourseSlots(config,{ca,profile,now=Date.
  return slots;
 }
 export async function prepareDeviceCacheAccessRuntime(config,{now=Date.now(),readPrivate=privateRead,verifyEnrollment=deviceEnrollmentCurrent,getNetworkInterfaces=networkInterfaces,resolveActiveEnrollment=null}={}){
- if(config?.schemaVersion!=='soulgolf.device-course-cache-access-server.v1'||config.ownerCacheImplementationApproved!==true||!privateIPv4(config.listenHost)||config.listenPort!==8449||!config.enrollmentDirectory?.startsWith('/')||!Array.isArray(config.courses)||config.courses.length<1||config.courses.length>2)throw Error('CACHE_ACCESS_REVIEWED_CONFIG_REQUIRED');
+ const dynamicEnrollment=typeof resolveActiveEnrollment==='function';
+ if(config?.schemaVersion!=='soulgolf.device-course-cache-access-server.v1'||config.ownerCacheImplementationApproved!==true||!privateIPv4(config.listenHost)||config.listenPort!==8449||!config.enrollmentDirectory?.startsWith('/')||!Array.isArray(config.courses)||(!dynamicEnrollment&&config.courses.length<1))throw Error('CACHE_ACCESS_REVIEWED_CONFIG_REQUIRED');
  validateConfiguredListenHost(config.listenHost,getNetworkInterfaces());
  const d=config.enrollmentDirectory,packet=JSON.parse(await readPrivate(join(d,'device-provisioning-v2.candidate.json'))),ca=new X509Certificate(await readPrivate(join(d,'ca.crt'))),profile=verifySignedMetadata(packet.signedProfile,ca.raw,16384),server=new X509Certificate(await readPrivate(join(d,'server.crt'))),client=new X509Certificate(await readPrivate(join(d,'client.crt')));
- const dynamicEnrollment=typeof resolveActiveEnrollment==='function';
  if(JSON.stringify(profile)!==JSON.stringify(packet.profile)||sha(ca.raw)!==sha(Buffer.from(profile.caDERBase64,'base64'))||
     !server.verify(ca.publicKey)||!server.checkIP(config.listenHost)||sha(server.raw)!==profile.serverCertificateSHA256||
     Date.parse(ca.validFrom)>now||Date.parse(ca.validTo)<=now||Date.parse(server.validFrom)>now||Date.parse(server.validTo)<=now||
     (!dynamicEnrollment&&(!client.verify(ca.publicKey)||sha(client.raw)!==profile.clientCertificateSHA256||Date.parse(client.validFrom)>now||Date.parse(client.validTo)<=now||!await verifyEnrollment(DEVELOPMENT_V2_AUTHORITY_DIRECTORY,profile,now))))throw Error('CACHE_ACCESS_CURRENT_ENROLLMENT_REQUIRED');
  const slots=await prepareDeviceCacheCourseSlots(config,{ca,profile,now,readPrivate,dynamicEnrollment}),permissionsByDigest=new Map();
  const registerPermission=({publicId,signedPermission,clientCertificateSHA256=profile.clientCertificateSHA256,coursePolicySHA256,associationSourceSHA256,nativeIntegrationCommit}={})=>{
-  const slot=slots.get(publicId),p=verifyDeviceCachePermission(signedPermission,ca.raw),issuedAt=Date.now();
-  if(!slot||p.publicId!==publicId||(!dynamicEnrollment&&(p.memberScope!==profile.memberScope||p.installationScope!==profile.installationScope))||p.watchTransfer!==false||
+  const p=verifyDeviceCachePermission(signedPermission,ca.raw),issuedAt=Date.now();
+  // Dynamic enrollment has no course allowlist. A slot exists only after the
+  // trusted issuer registers a signed, request-bound permission for this ID.
+  const slot=slots.get(publicId);
+  const courseSlotAllowed=!!slot||dynamicEnrollment&&/^[-A-Za-z0-9_:]{1,150}$/.test(publicId||'');
+  if(!courseSlotAllowed||p.publicId!==publicId||(!dynamicEnrollment&&(p.memberScope!==profile.memberScope||p.installationScope!==profile.installationScope))||p.watchTransfer!==false||
      p.acquisitionPolicySHA256!==coursePolicySHA256||p.associationSourceSHA256!==associationSourceSHA256||p.nativeIntegrationCommit!==nativeIntegrationCommit||
-   (!dynamicEnrollment&&clientCertificateSHA256!==profile.clientCertificateSHA256)||issuedAt<p.requestNotBefore||issuedAt>=p.requestNotAfter)throw Error('CACHE_DYNAMIC_PERMISSION_BINDING_INVALID');
+   (!dynamicEnrollment&&clientCertificateSHA256!==profile.clientCertificateSHA256)||issuedAt<p.requestNotBefore||issuedAt>=p.requestNotAfter)
+   throw Error('CACHE_DYNAMIC_PERMISSION_BINDING_INVALID');
   const digest=sha(Buffer.from(signedPermission.payloadBase64,'base64'));
   for(const [key,value] of permissionsByDigest)if(value.expiresAt<=issuedAt)permissionsByDigest.delete(key);
   if(!permissionsByDigest.has(digest)&&permissionsByDigest.size>=32)throw Error('CACHE_DYNAMIC_PERMISSION_REGISTRY_FULL');
+  if(!slot)slots.set(publicId,{publicId,dynamicInitialPermission:true,clientCertificateSHA256:null});
   permissionsByDigest.set(digest,{publicId,signedPermission,clientCertificateSHA256,expiresAt:p.requestNotAfter});
   return digest;
  };

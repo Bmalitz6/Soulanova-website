@@ -6,6 +6,7 @@ import { verifyDeviceCachePermission } from './course-device-cache-authority.mjs
 import { verifyDeviceCacheAcquisition } from './course-device-cache-acquisition.mjs';
 
 const HASH = /^[a-f0-9]{64}$/;
+const PUBLIC_ID = /^[-A-Za-z0-9_]{1,150}$/;
 const V2_KEYS = [
   'schemaVersion','decision','purge','signerKeyId','decisionSequence','publicId','memberScope',
   'installationScope','devicePublicKeyX963SHA256','clientCertificateSHA256','sourcePermissionSHA256',
@@ -37,7 +38,7 @@ function accessKey(pin) {
  * `accessSignerPins` must come from the reviewed Development pin set already
  * trusted by the native V2 verifier, never from request data.
  */
-export function verifyStonyFordV2SourceForWatchV3({
+export function verifyV2CourseSourceForWatchV3({
   signedPermission, signedAcquisition, signedAccessV2, sourceCA,
   accessSignerPins, trustedContext, now = Date.now(),
 } = {}) {
@@ -55,9 +56,9 @@ export function verifyStonyFordV2SourceForWatchV3({
   const acquisitionHash = sha(acquisitionBytes);
   const fetchedAt = acquisition.fetchedAt;
   const expiresAt = acquisition.expiresAt;
-  if (permission.schemaVersion !== 'soulgolf.device-course-cache-permission.v1' ||
+  if (!PUBLIC_ID.test(c.publicId || '') || permission.schemaVersion !== 'soulgolf.device-course-cache-permission.v1' ||
       permission.sourceClass !== 'STRACKA_INTERNAL' || permission.endpoint !== '/courses/getCourseGroupDetail' ||
-      permission.publicId !== '2XS4FGGP' || permission.publicId !== c.publicId ||
+      permission.publicId !== c.publicId ||
       permission.memberScope !== c.memberScope || permission.installationScope !== c.phoneInstallationScope ||
       permission.devicePersistence !== true || permission.serverPersistence !== false ||
       permission.maximumRetentionMs !== 365 * 24 * 60 * 60 * 1000 || permissionHash !== c.sourcePermissionSHA256 ||

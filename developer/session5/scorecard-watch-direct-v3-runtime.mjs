@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createSoulGolfWatchDirectV3Issuer } from './soulgolf-watch-direct-v3-core.mjs';
 import { signedMetadata, verifySignedMetadata, DEVELOPMENT_V2_AUTHORITY_DIRECTORY } from './development-enrollment-v2.mjs';
-import { verifyStonyFordV2SourceForWatchV3 } from './watch-v2-cache-access-v3-compat.mjs';
+import { verifyV2CourseSourceForWatchV3 } from './watch-v2-cache-access-v3-compat.mjs';
 import { privateRead } from './issue-synthetic-device.mjs';
 import { deviceEnrollmentCurrent } from './device-revocation-v2.mjs';
 
@@ -46,7 +46,7 @@ export function createV2WatchSourceEnvelopeVerifier({sourceCA,accessSignerPins,v
   }
   return async ({trustedContext,signedPermission,signedAcquisition,signedAccess}={}) => {
     const verifiedAt=now();
-    const verifiedSource=await verifyStonyFordV2SourceForWatchV3({signedPermission,signedAcquisition,
+    const verifiedSource=await verifyV2CourseSourceForWatchV3({signedPermission,signedAcquisition,
       signedAccessV2:signedAccess,sourceCA,accessSignerPins,trustedContext,now:verifiedAt});
     return validateVerifiedSource({trustedContext,verifiedSource,now:verifiedAt});
   };

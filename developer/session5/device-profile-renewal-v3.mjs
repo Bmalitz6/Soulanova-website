@@ -86,7 +86,7 @@ export function createDeviceProfileRenewalV3Handler({enabled=false,verifyMember,
  function parse(v,action){
   const keys=action==='challenge'?['schemaVersion','action','installationScope','publicId','signedPermission','signedAcquisition','signedAccess']:
    ['schemaVersion','action','installationScope','publicId','signedChallenge','phoneProof','signedPermission','signedAcquisition','signedAccess'];
-  if(!exact(v,keys)||v.schemaVersion!=='soulgolf.device-profile.renewal-request.v3'||v.publicId!=='2XS4FGGP'||!INSTALL.test(v.installationScope||''))throw fail('PROFILE_RENEWAL_REQUEST_INVALID');
+  if(!exact(v,keys)||v.schemaVersion!=='soulgolf.device-profile.renewal-request.v3'||!ID.test(v.publicId||'')||!INSTALL.test(v.installationScope||''))throw fail('PROFILE_RENEWAL_REQUEST_INVALID');
   for(const name of ['signedPermission','signedAcquisition','signedAccess'])if(!envelope(v[name]))throw fail('PROFILE_RENEWAL_SOURCE_ENVELOPE_INVALID');
   if(action==='renew'&&(!envelope(v.signedChallenge)||!envelope(v.phoneProof)))throw fail('PROFILE_RENEWAL_PROOF_ENVELOPE_INVALID');
   return v;
