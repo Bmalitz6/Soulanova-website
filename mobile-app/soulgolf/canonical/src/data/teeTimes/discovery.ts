@@ -23,7 +23,7 @@ export class CourseBookingDiscovery implements TeeCourseDiscoveryProvider{
   return{courses:[...previous,...local],availability:'fallback',failure,note:`${failure} Showing recent public listings and limited verified Hudson Valley links. Directory courses are not radius-matched; unverified distances and tee-time availability are not supplied.`};
  }
  constructor(courses:DiscoveryCourseProvider,zip:ZipProvider,private now:()=>number=Date.now){this.courses=courses;this.zip=zip;}
- directory():DiscoveryResult{return{courses:bookingLinks.map(b=>({key:`directory:${b.key}`,name:b.name,city:b.city,state:b.state,zip:b.zip,booking:b,discoveryNote:'Local directory · distance unconfirmed',source:'verified-directory'})),note:'Limited verified Hudson Valley directory. No course coordinates, distances, availability or prices are supplied.'};}
+ directory():DiscoveryResult{return{courses:bookingLinks.map(b=>({key:`directory:${b.key}`,name:b.name,city:b.city,state:b.state,zip:b.zip,countryCode:'US',booking:b,discoveryNote:'Local directory · distance unconfirmed',source:'verified-directory'})),note:'Limited verified Hudson Valley directory. No course coordinates, distances, availability or prices are supplied.'};}
  async searchNearby(filters:TeeFilters,origin:Coordinate,signal?:AbortSignal):Promise<DiscoveryResult>{
   if(!validCoordinate(origin))throw Error('Nearby location unavailable. Use city or ZIP.');
   return this.search({...filters,location:''},signal,0,origin);

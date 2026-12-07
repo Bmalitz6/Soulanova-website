@@ -57,3 +57,40 @@ test('FairwayMapper request uses each selected course receipt and server-resolve
  }
  assert.equal(calls.length,2);assert.notEqual(calls[0].body.courseId,calls[1].body.courseId);
 });
+
+
+// These tests drive the actual UI course-flow controller, not just its gateway.
+function directorySelectionFixture(ambiguous=false){
+ const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
+ const row={key:'directory:fixture',name:'Fixture Golf',city:'Kingston',state:'NY',countryCode:'US',source:'verified-directory'};
+ let chosen=null,receives=0,disposed=0,readinessCalls=0,clears=0;
+ const map={classification:'LOCAL_TEST_FIXTURE',courseName:row.name,complete:{read:()=>({publicId:'SYNTHETIC-PROVIDER-01'})},holes:()=>[1,2],selectHole:()=>true,dispose:()=>{disposed++;}};
+ const provider={id:'course-discovery-official-links',directory:()=>({courses:[row],note:''}),search:async()=>({courses:[row],note:''})};
+ const geometry={customerReceive:true,selectionIdentity:()=>chosen?'member-course:'+chosen:'directory:'+row.key,
+  readiness:async()=>{readinessCalls++;if(ambiguous&&!chosen)return{ready:false,reason:'Choose',candidates:[{publicId:'SYNTHETIC-PROVIDER-01',name:row.name}]};chosen='SYNTHETIC-PROVIDER-01';return{ready:true,ticket:'fixture-'+readinessCalls,reason:''};},
+  selectCandidate:(_row,publicId)=>{chosen=publicId;return true;},receive:async()=>{receives++;return map;},clear:()=>{clears++;chosen=null;},dispose:()=>{}};
+ const flow=createMemberCourseFlow({member:'fixture',currentMember:()=> 'fixture',verify:async()=>{},foreground:()=>true,nearby:async()=>({latitude:0,longitude:0}),provider,geometry});
+ return{flow,row,map,counts:()=>({receives,disposed,readinessCalls,clears})};
+}
+test('reselecting a directory course keeps the resolved provider identity and verified map',async()=>{
+ const {flow,row,map,counts}=directorySelectionFixture();
+ assert.equal(await flow.preview(row),true);assert.equal(flow.getSnapshot().map,map);
+ flow.back();assert.equal(await flow.preview(row),true);assert.equal(flow.getSnapshot().map,map);
+ assert.deepEqual(counts(),{receives:1,disposed:0,readinessCalls:1,clears:0});
+ flow.back();assert.equal(await flow.open(row),true);assert.equal(flow.getSnapshot().map,map);
+ assert.deepEqual(counts(),{receives:1,disposed:0,readinessCalls:1,clears:0});
+ flow.dispose();
+});
+test('explicit provider choice survives opening when there is no attached map',async()=>{
+ const {flow,row,map,counts}=directorySelectionFixture(true);
+ assert.equal(await flow.preview(row),true);assert.equal(flow.getSnapshot().candidateSelection.candidates.length,1);
+ assert.equal(await flow.chooseCourseCandidate(row,'SYNTHETIC-PROVIDER-01'),true);
+ assert.equal(flow.getSnapshot().map,map);assert.equal(counts().receives,1);assert.equal(counts().clears,0);
+ flow.dispose();
+});
+test('expired attached discovery receipt does not block an independently verified encrypted cache',async()=>{
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),member='123e4567-e89b-42d3-a456-426614174000',publicId='EXPIRED-SEARCH-RECEIPT-FIXTURE',candidate={publicId,name:'Fixture Course',city:'Kingston',regionCode:'ON',countryCode:'CA'},search={...receipt([candidate]),expiresAt:now-1};
+ const bridge={memberCourseV2Open:async()=>({status:'hit',memberId:member,publicId,installationScope:'install-1',rawBody:JSON.stringify(body(publicId,candidate.name,81000)),requestId:'cached-fixture',acquiredAt:now,expiresAt:now+365*86400000,encrypted:true}),memberCourseV2Acquire:async()=>{throw Error('must not acquire');},memberCourseV2Store:async()=>{throw Error('must not store');}};
+ const gateway=createCompleteGateway(bridge,{memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now},undefined,{memberDiscovery:{discover:async()=>{throw Error('must not rediscover a valid cache');}}});
+ try{const course=candidateCourse(candidate,search),ready=await gateway.readiness(course);assert.equal(ready.ready,true,ready.reason);const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);}finally{gateway.dispose();}
+});
