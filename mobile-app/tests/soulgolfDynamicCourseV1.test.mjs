@@ -26,12 +26,24 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
   memberCourseV2Acquire:async input=>{acquired.push(input);return{body:JSON.stringify(bodies.get(input.publicId)),sourceReceipt:'opaque-native-verified-receipt',peerCertificateDERBase64:'opaque-peer',requestId:input.requestId,acquiredAt:now,expiresAt:now+365*86400000};},
   memberCourseV2Store:async input=>{cached.set(input.publicId,{body:input.body,requestId:input.requestId});return{stored:true,memberId:member,publicId:input.publicId,installationScope:'install-1',acquiredAt:now,expiresAt:now+365*86400000,encrypted:true};},
  };
- const host={memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now};
- const gateway=createCompleteGateway(bridge,host,undefined,{memberDiscovery:{origin:'https://gateway.example.test',publishableKey:'sb_publishable_fixture123456',discover:async()=>search}});
+ const host={memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now},stages=[];
+ const gateway=createCompleteGateway(bridge,host,undefined,{memberDiscovery:{origin:'https://gateway.example.test',publishableKey:'sb_publishable_fixture123456',discover:async()=>search,diagnostic:(stage,code)=>stages.push([stage,code])}});
  try{
-  for(const candidate of candidates){const course=candidateCourse(candidate,search);const ready=await gateway.readiness(course);assert.equal(ready.ready,true,ready.reason);const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);const options=map.fieldRoundOptions();assert.equal(options.length,1);assert.equal(options[0].publicId,candidate.publicId);assert.equal(options[0].courseName,candidate.name);assert.ok(options[0].teeId>0);map.dispose();}
+  for(const candidate of candidates){const course=candidateCourse(candidate,search);delete course.course.memberCourseDiscovery;const ready=await gateway.readiness(course);assert.equal(ready.ready,true,ready.reason);const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);const options=map.fieldRoundOptions();assert.equal(options.length,1);assert.equal(options[0].publicId,candidate.publicId);assert.equal(options[0].courseName,candidate.name);assert.ok(options[0].teeId>0);map.dispose();}
   assert.equal(acquired.length,2);assert.deepEqual(acquired.map(value=>value.publicId),candidates.map(value=>value.publicId));assert.deepEqual(acquired.map(value=>value.discoveryReceipt),candidates.map(()=>search.discoveryReceipt),'the signed discovery receipt is bound into each selected acquisition');assert.equal(cached.size,2);
+  for(const id of candidates.map(value=>value.publicId)){const trace=stages.slice(stages.findIndex(([stage])=>stage==='course_cache_read_started'));assert.deepEqual(trace.slice(0,6).map(([stage])=>stage),['course_cache_read_started','course_cache_miss','course_discovery_started','course_discovery_returned','course_acquisition_started','course_acquisition_returned']);stages.splice(0,stages.length,...stages.slice(6));}
  }finally{gateway.dispose();}
+});
+
+test('valid encrypted member cache intentionally skips discovery and provider acquisition',async()=>{
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),member='123e4567-e89b-42d3-a456-426614174000',publicId='UNSEEN-CACHED-COURSE-118',source=receipt([{publicId,name:'Harbor Ridge',city:'Kingston',regionCode:'ON',countryCode:'CA'}]),acquired=[],stages=[];
+ const cachedBody=body(publicId,'Harbor Ridge',71000),bridge={
+  memberCourseV2Open:async()=>({status:'hit',memberId:member,publicId,installationScope:'install-1',rawBody:JSON.stringify(cachedBody),requestId:'cache-request-1',acquiredAt:now,expiresAt:now+365*86400000,encrypted:true}),
+  memberCourseV2Acquire:async input=>{acquired.push(input);throw Error('valid cache must not acquire');},
+  memberCourseV2Store:async()=>{throw Error('valid cache must not be replaced');},
+ };
+ const gateway=createCompleteGateway(bridge,{memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=>'member-session',now:()=>now},undefined,{memberDiscovery:{discover:async()=>{throw Error('valid cache must not discover');},diagnostic:(stage,code)=>stages.push([stage,code])}});
+ try{const course=candidateCourse({publicId,name:'Harbor Ridge',city:'Kingston',regionCode:'ON',countryCode:'CA'},source),ready=await gateway.readiness(course);assert.equal(ready.ready,true,ready.reason);assert.deepEqual(stages.map(([stage])=>stage),['course_cache_read_started','course_cache_hit']);assert.equal(acquired.length,0);}finally{gateway.dispose();}
 });
 
 test('FairwayMapper request uses each selected course receipt and server-resolved OSM identity without a client course table',async()=>{

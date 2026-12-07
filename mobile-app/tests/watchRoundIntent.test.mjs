@@ -37,10 +37,8 @@ test('host arms the coordinator from the normalized eligibility result and recor
  assert.match(host,/recordWatchV3Diagnostic\(memberId,'round_intent_blocked',result\.reason\)/);
  assert.match(host,/watchRoundRetry\.setIntent\(result\.intent\)/);
  assert.doesNotMatch(host,/typeof identity\.courseId!==\s*'string'\|\|typeof identity\.teeId!==\s*'string'/);
- assert.match(host,/member_session_verification_failed/);
- assert.match(host,/member_session_read_failed/);
- assert.match(host,/nativeSnapshotFailureDiagnostic\(error\)/);
- assert.match(host,/challenge_stage_failed/);
+ assert.match(host,/member_auth_verification_failed/);
+ assert.match(host,/authenticated_runtime_not_current/);
 });
 
 
@@ -49,4 +47,24 @@ test('paired-nine round intent retains stable front tee and verified back-tee id
  const result=create(identity({teeId:497961,backTeeId:497962,hole:10}),'member-a');
  assert.equal(result.eligible,true);assert.equal(result.intent.teeId,'497961');assert.equal(result.intent.backTeeId,'497962');assert.equal(result.intent.holeNumber,10);
  assert.deepEqual(create(identity({teeId:497961,backTeeId:497961}),'member-a'),{eligible:false,reason:'tee_id_invalid'});
+});
+
+test('a course map can resume only the same pending active round and tee',()=>{
+ const matches=load().watchCourseMapMatchesActiveRound;
+ const context={publicId:'2XS4FGGP',teeOptions:[{courseId:12345,teeId:7,backTeeId:8}]};
+ assert.equal(matches(context,identity({hole:10,backTeeId:8})),true);
+ assert.equal(matches(context,identity({publicId:'OTHER'})),false);
+ assert.equal(matches(context,identity({teeId:9,backTeeId:8})),false);
+ assert.equal(matches(context,identity({backTeeId:9})),false);
+ assert.equal(matches(context,null),false);
+ const screen=fs.readFileSync(new URL('../soulgolf/memberCourses/MemberCoursesScreen.tsx',import.meta.url),'utf8');
+ const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
+ assert.match(screen,/state\.map,course=state\.selected/);assert.match(screen,/onStartRoundWatchDelivery\(context\)/);
+ assert.match(screen,/watchRoundIdentity\?:Readonly/);assert.match(screen,/\[state\.map,state\.selected,watchRoundIdentity,onStartRoundWatchDelivery\]/,'restored round publication retries the map-ready handoff even when the map is unchanged');
+ assert.match(host,/watchCourseMapMatchesActiveRound\(mapContext,active\)/);
+ assert.match(host,/if\(!watchRoundRetry\.inspect\(\)\.hasIntent\)/,'map readiness cannot create a new Watch delivery intent');
+ assert.match(host,/watchRoundRetry\.resume\(selected\.intent\)/);
+ const diagnostics=fs.readFileSync(new URL('../soulgolf/watchV3RequestDiagnostics.ts',import.meta.url),'utf8');
+ const native=fs.readFileSync(new URL('../native/SoulGolfDirectCacheWatchV3.swift',import.meta.url),'utf8');
+ for(const stage of ['v2_map_ready_rejected','v2_map_ready_skipped','v2_map_ready_resume','course_discovery_started','course_discovery_returned','course_discovery_failed','course_acquisition_started','course_acquisition_returned','course_acquisition_failed']){assert.match(diagnostics,new RegExp(`'${stage}'`));assert.match(native,new RegExp(`"${stage}"`));}
 });

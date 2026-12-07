@@ -13,6 +13,7 @@ import type {GPSHost} from '../outlinesV1/nativeClient';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {CourseGeometryGateway,CourseMapSession,FieldRoundTeeOption} from '../memberCourses/flow';
 import type {NormalizedCompleteCourse} from './associationV2/complete-course-normalize.mjs';
+import type {WatchV3DiagnosticStage} from '../watchV3RequestDiagnostics';
 
 type Acquired=Readonly<{body:string;sourceReceipt:string;peerCertificateDERBase64:string;requestId:string;acquiredAt:number;expiresAt:number}>;
 type Stored=Readonly<{stored:true;memberId:string;publicId:string;installationScope:string;acquiredAt:number;expiresAt:number;encrypted:true}>;
@@ -56,7 +57,8 @@ function frameFrom(value:{memberId:string;publicId:string;installationScope:stri
 }
 
 /** The member V2 route is cache-first and enrollment-profile independent. A cache miss causes one authenticated `/v2/course-once` call; source verification stays native. */
-export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPSHost,readFix?:CourseMapSession['readFix'],discovery?:{fetcher?:typeof fetch;origin?:string;publishableKey?:string;discover?:(input:{course:DiscoveryCourse;accessToken:string})=>Promise<CourseDiscoveryResponse>}):CourseGeometryGateway{
+export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPSHost,readFix?:CourseMapSession['readFix'],discovery?:{fetcher?:typeof fetch;origin?:string;publishableKey?:string;discover?:(input:{course:DiscoveryCourse;accessToken:string})=>Promise<CourseDiscoveryResponse>;diagnostic?:(stage:WatchV3DiagnosticStage,code:string)=>void}):CourseGeometryGateway{
+ const diagnostic=(stage:WatchV3DiagnosticStage,code:string)=>{try{discovery?.diagnostic?.(stage,code);}catch{}};
  const preferences=createNinePreferences(AsyncStorage,host),tickets=new Map<string,{course:DiscoveryCourse;frame:NativeCacheView}>();
  const discoveries=new Map<string,CourseDiscoveryResponse>(),inflightDiscovery=new Map<string,Promise<CourseDiscoveryResponse>>(),chosen=new Map<string,{publicId:string;receipt:CourseDiscoveryReceipt;expiresAt:number;candidate:CourseDiscoveryCandidate}>();
  let disposed=false,generation=0,selected:NativeCacheView|null=null,map:{value:CourseMapSession;renew:(next:NativeCacheView)=>boolean}|null=null,hidden=false;
@@ -68,8 +70,10 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   const key=courseKey(course),old=discoveries.get(key),now=(host.now??Date.now)();if(old&&old.expiresAt>now)return old;
   const active=inflightDiscovery.get(key);if(active)return active;
   const promise=(async()=>{const query=canonicalDiscoveryQuery({name:course.name,city:course.city,state:course.state,zip:course.zip??course.course?.postalCode,countryCode:course.countryCode??course.course?.countryCode??null,location:course.course?.location??null});
-   const result=discovery?.discover?await discovery.discover({course,accessToken}):await discoverMemberCourse({origin:discovery?.origin??process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN??'',publishableKey:discovery?.publishableKey??process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken,query,fetcher:discovery?.fetcher,now:host.now});
-   const parsed=parseMemberCourseDiscovery(result,(host.now??Date.now)());discoveries.set(key,parsed);return parsed;})();inflightDiscovery.set(key,promise);try{return await promise;}finally{if(inflightDiscovery.get(key)===promise)inflightDiscovery.delete(key);}
+   diagnostic('course_discovery_started','member_course_identity_lookup');
+   try{const result=discovery?.discover?await discovery.discover({course,accessToken}):await discoverMemberCourse({origin:discovery?.origin??process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN??'',publishableKey:discovery?.publishableKey??process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken,query,fetcher:discovery?.fetcher,now:host.now});
+    const parsed=parseMemberCourseDiscovery(result,(host.now??Date.now)());discoveries.set(key,parsed);diagnostic('course_discovery_returned','signed_course_candidates_received');return parsed;
+   }catch{diagnostic('course_discovery_failed','discovery_request_or_receipt_rejected');throw Error('Course search is temporarily unavailable.');}})();inflightDiscovery.set(key,promise);try{return await promise;}finally{if(inflightDiscovery.get(key)===promise)inflightDiscovery.delete(key);}
  };
  const resolveIdentity=async(course:DiscoveryCourse,accessToken:string)=>{
   const key=courseKey(course),prior=chosen.get(key),now=(host.now??Date.now)();
@@ -91,13 +95,18 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  };
  const load=async(course:DiscoveryCourse,publicId:string,requestId:string):Promise<{frame:NativeCacheView;cacheHit:boolean}>=>{
   let accessToken=await verify();
-  try{
-   const saved=await bridge.memberCourseV2Open({developmentProjectRef:project,memberId:host.memberId,publicId});
-   if(saved.status==='hit'){
-    const frame=frameFromOpen(saved);await verify();if(frame.memberScope!==host.memberId||frame.publicId!==publicId||frame.cacheExpiresAt<=(host.now??Date.now)())throw Error('Saved course binding changed.');
-    return{frame,cacheHit:true};
-   }
-  }catch{/* An unreadable or expired cache is a cache miss; acquisition is separately authenticated and atomic. */}
+  diagnostic('course_cache_read_started','member_encrypted_cache_open');
+  let saved:Opened;
+  try{saved=await bridge.memberCourseV2Open({developmentProjectRef:project,memberId:host.memberId,publicId});}
+  catch{diagnostic('course_cache_read_unavailable','native_cache_open_failed');saved={status:'miss'};}
+  if(saved.status==='hit'){
+   let frame:NativeCacheView|null=null;
+   try{frame=frameFromOpen(saved);if(frame.memberScope!==host.memberId||frame.publicId!==publicId||frame.cacheExpiresAt<=(host.now??Date.now)())frame=null;}
+   catch{diagnostic('course_cache_read_unavailable','cached_course_validation_failed');}
+   // Never treat authentication/session failure as an ordinary cache miss.
+   if(frame){await verify();diagnostic('course_cache_hit','member_encrypted_cache_valid');return{frame,cacheHit:true};}
+   diagnostic('course_cache_miss','invalid_or_expired_cache_requires_refresh');
+  }else diagnostic('course_cache_miss','member_encrypted_cache_empty');
   let receipt=chosen.get(courseKey(course));
   if(!receipt||receipt.publicId!==publicId||receipt.expiresAt<=(host.now??Date.now)()){
    const response=await discover(course,accessToken);accessToken=await verify();
@@ -109,7 +118,11 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
    if(!providerPublicId(course)&&response.suggestedPublicId!==publicId)throw new CandidateSelectionRequired(response.candidates);
    receipt={publicId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate};chosen.set(courseKey(course),receipt);
   }
-  const received=await bridge.memberCourseV2Acquire({developmentProjectRef:project,memberId:host.memberId,accessToken,publicId,requestId,discoveryReceipt:receipt.receipt});
+  diagnostic('course_acquisition_started','authenticated_course_once');
+  let received:Acquired;
+  try{received=await bridge.memberCourseV2Acquire({developmentProjectRef:project,memberId:host.memberId,accessToken,publicId,requestId,discoveryReceipt:receipt.receipt});}
+  catch{diagnostic('course_acquisition_failed','course_once_request_rejected');throw Error('Course details are temporarily unavailable.');}
+  diagnostic('course_acquisition_returned','verified_course_response_received');
   await verify();
   if(received.requestId!==requestId)throw Error('The course response did not match its request.');
   const normalized=normalize(received.body,publicId);

@@ -28,7 +28,10 @@ export type WatchV3DiagnosticStage =
   | 'profile_state_check_started' | 'profile_state_check_completed' | 'enrollment_initiation_started'
   | 'native_tls_challenge' | 'native_tls_verified' | 'native_http_dispatch_started'
   | 'course_cache_read_started' | 'course_cache_hit' | 'course_cache_miss' | 'course_cache_read_unavailable'
-  | 'course_cache_fallback_authorization_started';
+  | 'course_cache_fallback_authorization_started'
+  | 'v2_map_ready_rejected' | 'v2_map_ready_skipped' | 'v2_map_ready_resume'
+  | 'course_discovery_started' | 'course_discovery_returned' | 'course_discovery_failed'
+  | 'course_acquisition_started' | 'course_acquisition_returned' | 'course_acquisition_failed';
 export type WatchV3DiagnosticRoute = 'profile_renewal' | 'watch_authorization' | 'course_acquisition' | 'watch_v2_delivery' | 'none';
 export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string}>;
 export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:string;errorCode?:number;httpStatus?:number;validationCategory?:string}>;
@@ -53,7 +56,9 @@ const stages = new Set<WatchV3DiagnosticStage>([
   'profile_state_check_started','profile_state_check_completed','enrollment_initiation_started',
   'native_tls_challenge','native_tls_verified','native_http_dispatch_started',
   'course_cache_read_started','course_cache_hit','course_cache_miss','course_cache_read_unavailable',
-  'course_cache_fallback_authorization_started',
+  'course_cache_fallback_authorization_started','v2_map_ready_rejected','v2_map_ready_skipped','v2_map_ready_resume',
+  'course_discovery_started','course_discovery_returned','course_discovery_failed',
+  'course_acquisition_started','course_acquisition_returned','course_acquisition_failed',
 ]);
 const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','course_acquisition','watch_v2_delivery','none']);
 const validationCategories = new Set([

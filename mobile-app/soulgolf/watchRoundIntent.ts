@@ -12,6 +12,15 @@ export type PhoneRoundIntentIdentity = Readonly<{
   serverRevision?: number;
 }>;
 
+export type WatchCourseMapContext=Readonly<{publicId:string;teeOptions:readonly Readonly<{courseId:string|number;teeId:string|number;backTeeId?:string|number}>[]}>;
+
+/** A map becoming available may resume only an already-pending intent for the
+ * same selected member course/tee. It must never send an older active round
+ * merely because a different course preview was opened. */
+export function watchCourseMapMatchesActiveRound(context:WatchCourseMapContext,identity:PhoneRoundIntentIdentity|null|undefined):boolean{
+ return !!identity&&identity.publicId===context.publicId&&context.teeOptions.some(option=>String(option.courseId)===String(identity.courseId)&&String(option.teeId)===String(identity.teeId)&&String(option.backTeeId??'')===String(identity.backTeeId??''));
+}
+
 export type WatchRoundIntentResult =
   | Readonly<{eligible: true; intent: WatchRoundDeliveryIntent}>
   | Readonly<{eligible: false; reason: 'identity_missing' | 'member_mismatch' | 'course_not_supported' | 'course_id_invalid' | 'tee_id_invalid' | 'round_revision_invalid'}>;
