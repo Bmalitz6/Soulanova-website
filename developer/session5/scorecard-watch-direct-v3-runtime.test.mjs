@@ -41,6 +41,7 @@ async function fixture(t){
  const access=signedMetadata({schemaVersion:'soulgolf.course-cache-access.v2',decision:'allow',purge:false,signerKeyId:accessKeyId,
    decisionSequence:4,publicId:'2XS4FGGP',memberScope:MEMBER,installationScope:INSTALL,
    devicePublicKeyX963SHA256:sha(point),clientCertificateSHA256:sha(phoneDER),sourcePermissionSHA256:permissionHash,
+   sourceAcquisitionSHA256:sha(Buffer.from(acquisition.payloadBase64,'base64')),bindingRevision:5,
    normalizedSHA256:normalized,providerUpdateSequence:2,checkedAt:now-500,courseFetchedAt:fetched,courseExpiresAt:expires,
    providerStatusActive:true,providerStatusRevision:3,memberActive:true,accountActive:true,deviceActive:true,
    memberEntitlementRevision:4,validUntil:lease,renewal:'on-authenticated-foreground-or-online-refresh',providerRequests:0,

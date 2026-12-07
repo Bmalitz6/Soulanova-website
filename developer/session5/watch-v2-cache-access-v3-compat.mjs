@@ -10,7 +10,7 @@ const PUBLIC_ID = /^[-A-Za-z0-9_]{1,150}$/;
 const V2_KEYS = [
   'schemaVersion','decision','purge','signerKeyId','decisionSequence','publicId','memberScope',
   'installationScope','devicePublicKeyX963SHA256','clientCertificateSHA256','sourcePermissionSHA256',
-  'normalizedSHA256','providerUpdateSequence','checkedAt','courseFetchedAt','courseExpiresAt',
+  'sourceAcquisitionSHA256','bindingRevision','normalizedSHA256','providerUpdateSequence','checkedAt','courseFetchedAt','courseExpiresAt',
   'providerStatusActive','providerStatusRevision','memberActive','accountActive','deviceActive',
   'memberEntitlementRevision','validUntil','renewal','providerRequests','serverCoursePayloadPersistence',
 ];
@@ -93,6 +93,8 @@ export function verifyV2CourseSourceForWatchV3({
   if (decision.schemaVersion !== 'soulgolf.course-cache-access.v2' || decision.decision !== 'allow' || decision.purge !== false ||
       decision.publicId !== c.publicId || decision.memberScope !== c.memberScope ||
       decision.installationScope !== c.phoneInstallationScope || decision.sourcePermissionSHA256 !== permissionHash ||
+      decision.sourceAcquisitionSHA256 !== acquisitionHash ||
+      !Number.isSafeInteger(decision.bindingRevision) || decision.bindingRevision < 1 ||
       decision.normalizedSHA256 !== c.sourceNormalizedSHA256 || decision.devicePublicKeyX963SHA256 !== c.phonePublicKeyX963SHA256 ||
       decision.clientCertificateSHA256 !== c.phoneCertificateSHA256 || decision.providerUpdateSequence !== c.providerUpdateSequence ||
       decision.courseFetchedAt !== fetchedAt || decision.courseExpiresAt !== expiresAt ||

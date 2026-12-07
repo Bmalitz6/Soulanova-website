@@ -43,6 +43,7 @@ async function fixture(t, publicId = '2XS4FGGP') {
     publicId, memberScope:MEMBER, installationScope:INSTALL,
     permissionSHA256, rawBodySHA256:'e'.repeat(64), normalizedSHA256, fetchedAt, expiresAt,
     providerUpdateSequence:7, normalizedPayloadBytes:1024 }, sourceKey);
+  const acquisitionSHA256 = sha(Buffer.from(acquisition.payloadBase64,'base64'));
   const context = {
     publicId, memberScope:MEMBER, phoneInstallationScope:INSTALL,
     phoneCertificateSHA256:'f'.repeat(64), phonePublicKeyX963SHA256:'1'.repeat(64),
@@ -58,6 +59,7 @@ async function fixture(t, publicId = '2XS4FGGP') {
     signerKeyId:keyId, decisionSequence:23, publicId, memberScope:MEMBER,
     installationScope:INSTALL, devicePublicKeyX963SHA256:context.phonePublicKeyX963SHA256,
     clientCertificateSHA256:context.phoneCertificateSHA256, sourcePermissionSHA256:permissionSHA256,
+    sourceAcquisitionSHA256:acquisitionSHA256, bindingRevision:5,
     normalizedSHA256, providerUpdateSequence:7, checkedAt:NOW-1000,
     courseFetchedAt:fetchedAt, courseExpiresAt:expiresAt, providerStatusActive:true,
     providerStatusRevision:4, memberActive:true, accountActive:true, deviceActive:true,
@@ -122,5 +124,21 @@ test('rejects expired/inactive V2 decisions and stale entitlement/cache revision
     const bytes=Buffer.from(JSON.stringify(decision));
     const signed={algorithm:'ECDSA-SHA256',payloadBase64:bytes.toString('base64'),signatureBase64:sign('sha256',bytes,f.privateKey).toString('base64')};
     assert.throws(()=>f.run(f.permission,f.acquisition,signed),/CACHE_V2_ACCESS_BINDING_MISMATCH/);
+  }
+});
+
+test('requires the deployed v21 acquisition digest and positive cache binding revision', async t => {
+  const f=await fixture(t);
+  for (const [patch, expected] of [
+    [{ sourceAcquisitionSHA256:'0'.repeat(64) }, /CACHE_V2_ACCESS_BINDING_MISMATCH/],
+    [{ sourceAcquisitionSHA256:undefined }, /CACHE_V2_ACCESS_PAYLOAD_INVALID/],
+    [{ bindingRevision:0 }, /CACHE_V2_ACCESS_BINDING_MISMATCH/],
+    [{ bindingRevision:undefined }, /CACHE_V2_ACCESS_PAYLOAD_INVALID/],
+  ]) {
+    const decision={...f.decision,...patch};
+    const payload=Buffer.from(JSON.stringify(decision));
+    const signed={algorithm:'ECDSA-SHA256',payloadBase64:payload.toString('base64'),
+      signatureBase64:sign('sha256',payload,f.privateKey).toString('base64')};
+    assert.throws(()=>f.run(f.permission,f.acquisition,signed),expected);
   }
 });
