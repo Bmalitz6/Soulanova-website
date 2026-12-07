@@ -4,7 +4,8 @@ import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyMemberCourseV2Artifacts, verifyNativeSnapshotDiagnosticArtifacts, verifyOwnerFieldNativeCourseIdBinding, verifyOwnerFieldV3SnapshotCorrections, verifyWatchRoundRecoveryAndContinuityArtifacts, verifyDirectCacheWatchV3Gate, verifyOwnerFieldLocalSnapshotGate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionRuntimeBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
+import {createHash} from 'node:crypto';
+import { APPROVED_DEV_SIGNER_KEY_ID, DEV_PROJECT_REF, DEV_SUPABASE_URL, MEAL_RECOGNITION_BUNDLE_MARKER, OWNER_FIELD_ASSOCIATION_SOURCE_SHA256, OWNER_FIELD_BUILD_NUMBER, ownerFieldArchiveBuildSettings, parseApprovedDevelopmentSignerPin, prepareOwnerFieldTestEnvironment, renderMealRecognitionBuildConfig, verifyAutomaticWatchDeliveryArtifacts, verifyMemberCourseV2Artifacts, verifyNativeSnapshotDiagnosticArtifacts, verifyOwnerFieldNativeCourseIdBinding, verifyOwnerFieldV3SnapshotCorrections, verifyWatchRoundRecoveryAndContinuityArtifacts, verifyDirectCacheWatchV3Gate, verifyOwnerFieldLocalSnapshotGate, verifyLicensedWatchTransferDisabled, verifyOwnerFieldDirectCacheWatchBundle, verifyOwnerFieldRoundReadinessDiagnosticBundle, verifyOwnerFieldMealRecognitionRuntimeBundle, verifyOwnerFieldMealRecognitionBundle, verifyOwnerFieldMealRecognitionGate, verifyOwnerFieldSupabaseBundle, verifyOwnerFieldV2SignerPin, verifyOwnerFieldWatchReceiverCommit } from '../tools/owner-field-test-build-env.mjs';
 
 const valid = {
   EXPO_PUBLIC_SUPABASE_URL: DEV_SUPABASE_URL,
@@ -22,7 +23,13 @@ test('owner Release config forwards Development public values and enables only t
   assert.match(fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs', import.meta.url), 'utf8'),
     /route: 'POST \/v2\/course-once'/,
     'Build 109 retains the authenticated member V2 course route');
-  assert.match(fs.readFileSync(new URL('../tools/owner-field-test-build-env.mjs', import.meta.url), 'utf8'), /OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = '1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5'/);
+  const associationSource = fs.readFileSync(new URL('../soulgolf/completeCourse/session.ts', import.meta.url));
+  const associationSHA256 = createHash('sha256').update(associationSource).digest('hex');
+  assert.equal(OWNER_FIELD_ASSOCIATION_SOURCE_SHA256, associationSHA256);
+  const sourceManifest = JSON.parse(fs.readFileSync(new URL('../soulgolf/courseExplorer/SOURCE_MANIFEST.json', import.meta.url), 'utf8'));
+  assert.equal(sourceManifest.associationPolicy.associationSourceSHA256, associationSHA256);
+  const nativePolicy = fs.readFileSync(new URL('../native/SoulGolfCompleteCoursePolicy.swift', import.meta.url), 'utf8');
+  assert.ok(nativePolicy.includes(`static let associationSourceSHA256=\"${associationSHA256}\"`));
   const env = prepareOwnerFieldTestEnvironment(envText, { EXPO_PUBLIC_UNRELATED: 'must-not-forward', KEEP_EXISTING: 'yes' });
   assert.equal(env.EXPO_PUBLIC_SUPABASE_URL, DEV_SUPABASE_URL);
   assert.equal(env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY, valid.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY);

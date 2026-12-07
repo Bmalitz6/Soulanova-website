@@ -5,8 +5,8 @@
     "development": {
       "branch": "codex/build96-consolidated-2026-12-03",
       "reconciliationStatus": "ready",
-      "runtimeAcceptanceStatus": "blocked",
-      "runtimeBlockedReason": "Session 5 must finish Development discovery readiness; multi-course physical acceptance and direct paired-Watch delivery remain unverified. Runtime/install readiness is evaluated by the separate preinstall integration gate, not by source provenance.",
+      "runtimeAcceptanceStatus": "live_gateway_ready_provider_authorization_pending",
+      "runtimeBlockedReason": "Session 5 confirms V2 discovery and acquisition routes are mounted and readiness is true. Provider dispatch remains disabled; signed acquisition policy and physical customer acceptance are outstanding.",
       "requiredCommits": [
         "b0a98d2b6ccb4fbe86d1b6d81888d4b78199ca18",
         "b0a29d68e7aef3747837ce686fa48f98378b8754",
@@ -28,7 +28,8 @@
         "91cda9c90aa6bc7041f5482fbd1cb9227c80c2cb",
         "410a5340",
         "3e9b32da",
-        "1e4562c8"
+        "1e4562c8",
+        "3c7d7aa5"
       ],
       "requiredFiles": [
         {
@@ -146,6 +147,26 @@
         {
           "path": "mobile-app/soulgolf/ownerCourseSnapshotValidation.ts",
           "sha256": "a1f749deb92c39d027b76a516d74aa86d877ecf744bfda5d19635e2c96c40a3e"
+        },
+        {
+          "path": "mobile-app/soulgolf/courseExplorer/SOURCE_MANIFEST.json",
+          "sha256": "a738dd0da11b4372b06b5360ad9b08afaf64e569f7ad253e509ae2474d87f5dd"
+        },
+        {
+          "path": "mobile-app/native/SoulGolfCompleteCoursePolicy.swift",
+          "sha256": "1d984c75d733e47092caf1baa563f7683ff56bd41ed268083c2aaaff1c6e3d08"
+        },
+        {
+          "path": "mobile-app/tools/owner-field-test-build-env.mjs",
+          "sha256": "ba1155fdb0c0d860f5b6a5fe6f6ecdc0a0ed86ccb7b69055a169668bc023c402"
+        },
+        {
+          "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
+          "sha256": "4da609d8461db780856650734764a7a7fc00b4b24fa7110816a80de789eba7e4"
+        },
+        {
+          "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
+          "sha256": "6029bef8ec70cb961797dc70cdb8096d6ca49b885f7f251afeb3ee14a1a19db4"
         }
       ]
     },

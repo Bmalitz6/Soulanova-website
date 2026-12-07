@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import fs from 'node:fs';
 import {programVisualSource} from './support/programVisualSource.mjs';
 
 const origin={latitude:42.65,longitude:-73.75};
@@ -124,7 +126,8 @@ test('mobile source manifest pins Session 4 commits and keeps licensed associati
   '497109fafdabbbeb2cffdefb7f4ceef1dd310ca6'
  ]);
  assert.deepEqual(manifest.exports,['CourseThumbnail','HoleThumbnail','coursesWithinRadius','nearbyOriginChanged','validNearbyFix']);
- assert.equal(manifest.associationPolicy.associationSourceSHA256,'1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5');
+ const associationSource=fs.readFileSync('soulgolf/completeCourse/session.ts');
+ assert.equal(manifest.associationPolicy.associationSourceSHA256,createHash('sha256').update(associationSource).digest('hex'));
  assert.equal(manifest.associationPolicy.membershipRule,'reviewed-course-root-partial-scorecards-v3');
  assert.equal(manifest.associationPolicy.referenceCoordinatesAreNotTargets,true);
  assert.equal(manifest.associationPolicy.holeImagesRequireExplicitAssociation,true);
