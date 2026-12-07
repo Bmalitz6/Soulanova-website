@@ -27,7 +27,14 @@ export type MemberCourseV2Bridge={
 const project='rhkaerduobytsmezllpe';
 const retention=365*24*60*60*1000;
 const worldBounds=Object.freeze({west:-180,east:180,south:-90,north:90});
-const id=()=>`m-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}${Math.random().toString(36).slice(2)}`;
+// Request IDs are UUIDs in the server's one-use acquisition ledger.
+function acquisitionRequestId():string{
+ if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();
+ return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,character=>{
+  const random=Math.floor(Math.random()*16);
+  return (character==='x'?random:(random&3)|8).toString(16);
+ });
+}
 const providerPublicId=(course:DiscoveryCourse):string|null=>{
  const value=course.course?.id;
  // A selected row from the authenticated STRACKA free-discovery adapter may
@@ -174,7 +181,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
    if(generationAtStart!==generation)return{ready:false,reason:'Your member session changed.'};
    if(!identity){const result=discoveries.get(courseKey(course));return{ready:false,reason:'Choose the matching course from the provider results.',candidates:result?.candidates};}
    if(acquisition&&acquisition.publicId!==identity.publicId)return{ready:false,reason:'Another course request is still finishing. Please wait a moment.'};
-   if(!acquisition){const promise=load(course,identity.publicId,id());const entry={publicId:identity.publicId,promise};acquisition=entry;void promise.finally(()=>{if(acquisition===entry)acquisition=null;}).catch(()=>{});}
+   if(!acquisition){const promise=load(course,identity.publicId,acquisitionRequestId());const entry={publicId:identity.publicId,promise};acquisition=entry;void promise.finally(()=>{if(acquisition===entry)acquisition=null;}).catch(()=>{});}
    const pending=acquisition;
    if(!pending)return{ready:false,reason:'Course details are temporarily unavailable.'};
    let result:{frame:NativeCacheView;cacheHit:boolean};

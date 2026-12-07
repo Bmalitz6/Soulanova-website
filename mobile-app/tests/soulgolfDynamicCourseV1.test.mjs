@@ -23,7 +23,7 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
  const bodies=new Map([[candidates[0].publicId,body(candidates[0].publicId,candidates[0].name,51000)],[candidates[1].publicId,body(candidates[1].publicId,candidates[1].name,61000)]]);
  const bridge={
   memberCourseV2Open:async({memberId,publicId})=>{const row=cached.get(publicId);return row?{status:'hit',memberId,publicId,installationScope:'install-1',rawBody:row.body,requestId:row.requestId,acquiredAt:now,expiresAt:now+365*86400000,encrypted:true}:{status:'miss'};},
-  memberCourseV2Acquire:async input=>{acquired.push(input);return{body:JSON.stringify(bodies.get(input.publicId)),sourceReceipt:'opaque-native-verified-receipt',peerCertificateDERBase64:'opaque-peer',requestId:input.requestId,acquiredAt:now,expiresAt:now+365*86400000};},
+  memberCourseV2Acquire:async input=>{assert.match(input.requestId,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);acquired.push(input);return{body:JSON.stringify(bodies.get(input.publicId)),sourceReceipt:'opaque-native-verified-receipt',peerCertificateDERBase64:'opaque-peer',requestId:input.requestId,acquiredAt:now,expiresAt:now+365*86400000};},
   memberCourseV2Store:async input=>{cached.set(input.publicId,{body:input.body,requestId:input.requestId});return{stored:true,memberId:member,publicId:input.publicId,installationScope:'install-1',acquiredAt:now,expiresAt:now+365*86400000,encrypted:true};},
  };
  const host={memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now},stages=[];
@@ -57,7 +57,7 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
    assert.equal(flow.getSnapshot().map,map,'returning to the same course preserves the verified map');
   }
   flow.dispose();
-  assert.equal(acquired.length,2);assert.deepEqual(acquired.map(value=>value.publicId),candidates.map(value=>value.publicId));assert.deepEqual(acquired.map(value=>value.discoveryReceipt),candidates.map(()=>search.discoveryReceipt),'the signed discovery receipt is bound into each selected acquisition');assert.equal(cached.size,2);
+  assert.equal(acquired.length,2);assert.equal(new Set(acquired.map(value=>value.requestId)).size,2);assert.deepEqual(acquired.map(value=>value.publicId),candidates.map(value=>value.publicId));assert.deepEqual(acquired.map(value=>value.discoveryReceipt),candidates.map(()=>search.discoveryReceipt),'the signed discovery receipt is bound into each selected acquisition');assert.equal(cached.size,2);
   assert.deepEqual(stages.map(([stage])=>stage),candidates.flatMap(()=>[
    'course_discovery_started','course_discovery_returned','course_cache_read_started',
    'course_cache_miss','course_acquisition_started','course_acquisition_returned',
