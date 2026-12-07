@@ -27,7 +27,8 @@
         "19a472f4b5b6890e043984b8ef22dd01bbcea788",
         "91cda9c90aa6bc7041f5482fbd1cb9227c80c2cb",
         "410a5340",
-        "3e9b32da"
+        "3e9b32da",
+        "1e4562c8"
       ],
       "requiredFiles": [
         {
@@ -56,11 +57,11 @@
         },
         {
           "path": "developer/soulgolf-delivery/deployment/development-dynamic-course-acquisition-candidate.json",
-          "sha256": "b00ae7756b8931dc248e877af04617bfcb4a286a9dc43ed7be38160d410e7984"
+          "sha256": "9b6aa602f2dfbde2da4d5bca4408a8700426dd0eb3714696e8e83d4aaf2baa3f"
         },
         {
           "path": "developer/soulgolf-delivery/development-gateway.mjs",
-          "sha256": "e1972f842a1d4249677c5c84a3994fdb0429265c1965fe5b32399b5dcd1c5636"
+          "sha256": "bba74f0f4c1a4897c8ef126e89091b6c6ab492386003de1358099dcaf018596e"
         },
         {
           "path": "developer/soulgolf-delivery/fairwaymapper-course-geometry.mjs",
