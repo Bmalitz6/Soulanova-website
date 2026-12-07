@@ -21,6 +21,7 @@ import {prepareIndependentEndpointProfileMigration} from './profile-endpoint-mig
 import {prepareDeviceEnrollmentV3Runtime as prepareTrustedDeviceEnrollmentV3Runtime,
  createDevelopmentMemberEntitlementResolver} from './device-enrollment-v3-runtime.mjs';
 import {prepareMemberCourseDiscoveryV2Runtime} from '../session5/member-course-discovery-runtime.mjs';
+import {prepareDevelopmentMemberCourseAcquisitionV2 as prepareTrustedMemberCourseAcquisitionV2} from '../session5/member-course-acquisition-v2-generic.mjs';
 import {prepareActiveEnrollmentRequestResolver} from './active-enrollment-request-resolver.mjs';
 import {FAIRWAYMAPPER_HOLE_ONE_PATH} from './fairwaymapper-hole-one.mjs';
 import {prepareFairwayMapperCourseGeometryRuntime,FAIRWAYMAPPER_COURSE_GEOMETRY_PATH,FAIRWAYMAPPER_OPEN_DATA_PATH} from './fairwaymapper-course-geometry.mjs';
@@ -128,7 +129,7 @@ export function createDevelopmentGateway(c,{fixture,verifyMember,fetcher=fetch,n
 // must be prepared before the TLS listener is created.
 export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwnerOnly,prepareHandlers=prepareOwnerCompleteCourseHandlers,
   prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3=prepareTrustedDeviceEnrollmentV3Runtime,verifyMember=null,telemetry=null,
-  prepareMemberCourseAcquisitionV2=null,prepareMemberCourseDiscoveryV2=null,
+  prepareMemberCourseAcquisitionV2=prepareTrustedMemberCourseAcquisitionV2,prepareMemberCourseDiscoveryV2=null,
   resolveActiveEnrollment:providedEnrollmentResolver=null,tlsLeafCertificateDER,tlsLeafPrivateKey,
   prepareCandidateCache=prepareCandidateServiceCacheAccess,verifyCachePostflight=verifySession4CacheBindingV18DeploymentReceipt}={}){
  // Profile endpoint migration is a device-enrollment operation, not a course
@@ -208,7 +209,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  // Legacy route booleans are compatibility metadata only. They no longer
  // determine whether an endpoint is mounted or a handler is prepared.
  const runtime=DEFAULT_MEMBER_COURSE_SERVICE;
- let handlers={...emptyServiceHandlers},clientCA=profileEndpointMigrationClientCA;
+ let handlers={...emptyServiceHandlers},clientCA=profileEndpointMigrationClientCA??deviceEnrollmentRuntime?.clientCA??null;
  let completeCourseCacheHandlerPrepared=false,candidateCacheRuntime=null;
  const handlerReadiness={courseAcquisition:false,memberCourseDiscoveryV2:false,memberCourseAcquisitionV2:false,requestTimeAcquisition:false,courseStatus:false,cacheAccess:false,directWatchV3:false};
  let authoritativeEntitlementResolver=deviceEnrollmentRuntime?.resolveMemberEntitlement??null;
@@ -226,8 +227,10 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
    }
    if(typeof resolveEntitlement!=='function')throw Error('MEMBER_COURSE_V2_AUTHORITY_UNAVAILABLE');
    authoritativeEntitlementResolver=resolveEntitlement;
-   const prepared=await prepareMemberCourseAcquisitionV2(c,{verifyMember,
-    resolveEntitlement});
+   const acquisitionCA=typeof deviceEnrollmentRuntime?.clientCA==='string'
+    ? new X509Certificate(Buffer.from(deviceEnrollmentRuntime.clientCA,'utf8')).raw:null;
+   const prepared=await prepareMemberCourseAcquisitionV2(c,{verifyMember,resolveEntitlement,
+    tlsLeafCertificateDER,tlsLeafPrivateKey,discoveryCA:acquisitionCA,telemetry,readConfig});
    if(typeof prepared?.handler!=='function'||prepared.ready!==true)throw Error('MEMBER_COURSE_V2_PREPARATION_FAILED');
    handlers={...handlers,memberCourseOnceV2Handler:prepared.handler};
    handlerReadiness.memberCourseAcquisitionV2=true;
@@ -343,7 +346,7 @@ export async function prepareDevelopmentMemberGolfStartup(c,{readConfig=readOwne
  return {runtime,handlers,clientCA,handlerReadiness,resolveActiveEnrollment};
 }
 export async function startDevelopmentGateway(configPath,{prepareIndependentProfileMigration=null,prepareDeviceEnrollmentV3Runtime=prepareTrustedDeviceEnrollmentV3Runtime,
- prepareMemberCourseAcquisitionV2=null,prepareMemberCourseDiscoveryV2=null}={}){
+ prepareMemberCourseAcquisitionV2=prepareTrustedMemberCourseAcquisitionV2,prepareMemberCourseDiscoveryV2=null}={}){
  const c=JSON.parse(await readOwnerOnly(configPath));if(c.mode!=='synthetic-connection-only'||c.developmentProjectRef!=='rhkaerduobytsmezllpe'||!c.ownerId||!c.developmentPublishableKey||c.port!==443||!c.listenHost)throw Error('Development-only configuration required');
  const state=await lstat(c.directory);if(!state.isDirectory()||state.isSymbolicLink()||(state.mode&0o077)||state.uid!==process.getuid())throw Error('Private state required');
  const bytes=await readFile(new URL('./synthetic-course.json',import.meta.url)),receipt=JSON.parse(await readFile(new URL('./deployment/synthetic-fixture-source.json',import.meta.url),'utf8'));if(createHash('sha256').update(bytes).digest('hex')!==receipt.fixtureSHA256)throw Error('Fixture integrity unavailable');const fixture=JSON.parse(bytes);
