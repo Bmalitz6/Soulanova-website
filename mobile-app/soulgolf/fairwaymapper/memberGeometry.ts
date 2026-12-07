@@ -78,7 +78,7 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
   const expected=input.expectedPublicId??providerId;
   const candidateFacts=input.candidate?.publicId===expected?input.candidate:null;
   let query:ReturnType<typeof canonicalDiscoveryQuery>;
-  try{query=canonicalDiscoveryQuery({name:candidateFacts?.name??providerCourse?.name??course.name,city:candidateFacts?.city??providerCourse?.city??course.city,state:candidateFacts?.regionCode??providerCourse?.state??course.state,zip:candidateFacts?.postalCode??providerCourse?.postalCode??course.zip??course.course?.postalCode,countryCode:candidateFacts?.countryCode??providerCourse?.countryCode??course.countryCode??course.course?.countryCode??(course.source==='verified-directory'&&course.booking?'US':null),location:course.course?.location??null});}catch{return null;}
+  try{query=canonicalDiscoveryQuery({name:candidateFacts?.name??providerCourse?.name??course.name,city:candidateFacts?.city??providerCourse?.city??course.city,state:candidateFacts?.regionCode??providerCourse?.state??course.state,zip:candidateFacts?.postalCode??providerCourse?.postalCode??course.zip??course.course?.postalCode,countryCode:candidateFacts?.countryCode??providerCourse?.countryCode??course.countryCode??course.course?.countryCode??course.discoveryCountryCode??(course.source==='verified-directory'&&course.booking?'US':null),location:course.course?.location??null});}catch{return null;}
   // Nearby/Browse receipts may authorize many candidates but do not prove an exact
   // locality for this geometry request. The gateway requires an exact selected-course
   // query. Obtain that receipt, scoped to the current authenticated member.

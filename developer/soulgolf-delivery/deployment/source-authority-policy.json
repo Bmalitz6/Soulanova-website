@@ -165,11 +165,11 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "a8bb4f9d29356184e520c960ddde8cef4ff7a7530f4073fca9c303fd1660b1c3"
+          "sha256": "4f16a1951bfe66f5e90a293af7a49cbda002c9af8c10803edc9c9b5be5747364"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "b5e311b51d52f14fdbce09d17b6ca89e3dc45e5408047acc55bfef7a35480f0e"
+          "sha256": "68fcf63a85efcb77519dcd270723f775a7b3682d8781c6ee51aaf358bcf8b4ee"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",

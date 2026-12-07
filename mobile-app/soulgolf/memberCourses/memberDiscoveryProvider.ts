@@ -40,8 +40,10 @@ export function createMemberDiscoveryProvider(base:TeeCourseDiscoveryProvider,co
    return{key:`stracka:${candidate.publicId}`,name:candidate.name,city:candidate.city??'',state:candidate.regionCode??'',zip:candidate.postalCode??undefined,countryCode:candidate.countryCode??countryCode,course,source:'course-api' as const,discoveryNote:'STRACKA course identity verified · course data loads after selection'};
   });
  };
- const merge=(primary:DiscoveryCourse[],provider:DiscoveryCourse[])=>{
-  const result=[...provider];for(const course of primary){const duplicate=result.findIndex(row=>sameCourse(row,course));if(duplicate>=0){const dynamic=result[duplicate];result[duplicate]={...course,key:dynamic.key,course:{...course.course,...dynamic.course,memberCourseDiscovery:(dynamic.course as ReceiptBoundCourse|undefined)?.memberCourseDiscovery} as ReceiptBoundCourse,providerAccess:course.providerAccess??dynamic.providerAccess,distanceMiles:course.distanceMiles,booking:course.booking??dynamic.booking,source:'course-api'};}else result.push(course);}return result;
+ const merge=(primary:DiscoveryCourse[],provider:DiscoveryCourse[],countryCode?:string)=>{
+  // A country selected for search is a query hint, not a claim about a
+  // public directory listing. The signed provider response still binds selection.
+  const result=[...provider];for(const course of primary){const duplicate=result.findIndex(row=>sameCourse(row,course));if(duplicate>=0){const dynamic=result[duplicate];result[duplicate]={...course,key:dynamic.key,course:{...course.course,...dynamic.course,memberCourseDiscovery:(dynamic.course as ReceiptBoundCourse|undefined)?.memberCourseDiscovery} as ReceiptBoundCourse,providerAccess:course.providerAccess??dynamic.providerAccess,distanceMiles:course.distanceMiles,booking:course.booking??dynamic.booking,discoveryNote:dynamic.discoveryNote,source:'course-api'};}else result.push(countryCode?{...course,discoveryCountryCode:countryCode}:course);}return result;
  };
  return{
   id:'member-course-discovery-v2',directory:()=>base.directory(),fallback:(filters,origin,failure)=>base.fallback?.(filters,origin,failure)??{courses:[],availability:'fallback',failure,note:'Live course search is unavailable.'},clearRetained:()=>base.clearRetained?.(),
@@ -50,14 +52,14 @@ export function createMemberDiscoveryProvider(base:TeeCourseDiscoveryProvider,co
    if(signal?.aborted)throw Error('Course search cancelled.');
    const primary=listed.status==='fulfilled'?listed.value.courses:[],courses=dynamic.status==='fulfilled'?dynamic.value:[];
    if(listed.status==='rejected'&&dynamic.status==='rejected')throw listed.reason;
-   return{courses:merge(primary,courses),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',nextOffset:listed.status==='fulfilled'?listed.value.nextOffset:undefined,note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA-supported courses are included. Missing location coordinates are left unconfirmed.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(listed.status==='rejected'?{failure:'Public directory search is temporarily unavailable.'}:{})};
+   return{courses:merge(primary,courses,filters.countryCode),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',nextOffset:listed.status==='fulfilled'?listed.value.nextOffset:undefined,note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA-supported courses are included. Missing location coordinates are left unconfirmed.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(listed.status==='rejected'?{failure:'Public directory search is temporarily unavailable.'}:{})};
   },
   async searchNearby(filters,origin,signal){
    const empty:DiscoveryResult={courses:[],note:'Nearby directory search is unavailable.'};
    const [listed,dynamic]=await Promise.allSettled([base.searchNearby?base.searchNearby(filters,origin,signal):Promise.resolve(empty),searchSigned(filters,signal,origin)]);
    if(signal?.aborted)throw Error('Course search cancelled.');const primary=listed.status==='fulfilled'?listed.value.courses:[],courses=dynamic.status==='fulfilled'?dynamic.value:[];
    if(listed.status==='rejected'&&dynamic.status==='rejected')throw listed.reason;
-   return{courses:merge(primary,courses),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA results are shown without distances unless verified coordinates are available.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(listed.status==='rejected'?{failure:'Nearby directory search is temporarily unavailable.'}:{})};
+   return{courses:merge(primary,courses,filters.countryCode),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA results are shown without distances unless verified coordinates are available.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(listed.status==='rejected'?{failure:'Nearby directory search is temporarily unavailable.'}:{})};
   },
  };
 }

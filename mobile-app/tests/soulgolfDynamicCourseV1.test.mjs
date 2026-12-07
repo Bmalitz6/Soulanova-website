@@ -124,3 +124,30 @@ test('expired attached discovery receipt does not block an independently verifie
  const gateway=createCompleteGateway(bridge,{memberId:member,currentMember:()=>member,ownerAllowed:()=>false,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now},undefined,{memberDiscovery:{discover:async()=>{throw Error('must not rediscover a valid cache');}}});
  try{const course=candidateCourse(candidate,search),ready=await gateway.readiness(course);assert.equal(ready.ready,true,ready.reason);const map=await gateway.receive(course,ready.ticket);assert.equal(map.holes().length,18);}finally{gateway.dispose();}
 });
+
+
+test('a public listing without country metadata retains the selected discovery query scope', async()=>{
+ const {createMemberDiscoveryProvider}=load('soulgolf/memberCourses/memberDiscoveryProvider.ts');
+ const row={key:'public-one',name:'Seaside Links',city:'Dublin',state:'D',source:'course-api',
+  course:{id:'public-listing-id',source:'OpenGolfAPI'}};
+ const base={id:'public',directory:()=>({courses:[],note:''}),search:async()=>({courses:[row],note:''})};
+ const member='123e4567-e89b-42d3-a456-426614174000',context={
+  memberId:member,currentMember:()=>member,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=>'test-session',
+  origin:'https://gateway.example.test',publishableKey:'sb_publishable_fixture123456',now:()=>now,
+  fetcher:async()=>new Response(null,{status:503}),
+ };
+ const provider=createMemberDiscoveryProvider(base,context);
+ const result=await provider.search({countryCode:'IE',courseName:'Seaside Links',location:'',radiusMiles:25});
+ const [course]=result.courses;
+ assert.equal(course.countryCode,undefined,'the public listing did not supply a country');
+ assert.equal(course.discoveryCountryCode,'IE');
+ const {createMemberCourseV2Gateway}=load('soulgolf/completeCourse/memberV2Gateway.ts');
+ let query;
+ const gateway=createMemberCourseV2Gateway({},context,undefined,{...context,fetcher:async(_url,request)=>{
+  query=JSON.parse(request.body);return new Response(null,{status:503});
+ }});
+ try {
+  assert.equal((await gateway.readiness(course)).ready,false);
+  assert.deepEqual(query,{name:row.name,countryCode:'IE',city:row.city,regionCode:row.state});
+ } finally {gateway.dispose();}
+});
