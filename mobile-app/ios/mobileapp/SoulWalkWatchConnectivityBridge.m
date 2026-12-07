@@ -18,4 +18,5 @@ RCT_EXTERN_METHOD(appendPhoneRoundEvent:(NSDictionary *)config resolver:(RCTProm
 RCT_EXTERN_METHOD(readPhoneRoundEvents:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(readPhoneFieldRounds:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(writePhoneFieldRounds:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(completeGolfNextHoleRequest:(NSString *)requestId accepted:(BOOL)accepted resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 @end

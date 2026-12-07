@@ -57,6 +57,7 @@ test('V2 Watch scoring uses three swipe pages and an authenticated round-bound n
  assert.doesNotMatch(module,/replyHandler\(\["accepted": receiveSoulGolfNextHoleRequest/,'Watch success waits for the JS navigation result');
  const memberCourses=read('../soulgolf/memberCourses/MemberCoursesScreen.tsx'),screenPhone=read('../soulgolf/satellite/SatelliteCourseScreen.tsx');
  assert.match(memberCourses,/addListener\('onSoulGolfRoundNextHole'/);assert.match(memberCourses,/completeGolfNextHoleRequest\(requestId,accepted\)/);
+ const bridge=read('../ios/mobileapp/SoulWalkWatchConnectivityBridge.m');assert.match(bridge,/RCT_EXTERN_METHOD\(completeGolfNextHoleRequest:\(NSString \*\)requestId accepted:\(BOOL\)accepted resolver:/,'the JS acknowledgment is exported through the React Native Objective-C bridge');
  assert.match(screenPhone,/selectHole\(request\.nextHole,accepted=>onWatchNextHoleApplied/);
  assert.match(screenPhone,/persistCurrentMemberPhoneRoundPosition[\s\S]*?onApplied\?\.\(true\)/,'success is acknowledged only after the phone round position is persisted');
 });
