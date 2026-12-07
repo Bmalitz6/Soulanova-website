@@ -16,7 +16,8 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 ]);
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
-export const OWNER_FIELD_BUILD_NUMBER = 117;
+export const DEV_GOLF_GATEWAY_ORIGIN = 'https://golf-dev.soulanova.com';
+export const OWNER_FIELD_BUILD_NUMBER = 118;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = 'ab4aa7f436fddaa5e97c45b85725167848998628d50d80d656d1209ecdf67a34';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -163,6 +164,7 @@ export function prepareOwnerFieldTestEnvironment(envFileText, inherited = {}) {
     EXPO_PUBLIC_SOURCE_COMMIT: inherited.EXPO_PUBLIC_SOURCE_COMMIT || inherited.SOULGOLF_NATIVE_INTEGRATION_COMMIT || null,
     EXPO_PUBLIC_BUILD_DATE: new Date().toISOString(),
     EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST: 'true',
+    EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN: DEV_GOLF_GATEWAY_ORIGIN,
     SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED: 'YES',
     // Synthetic setup/provider-delivery controls are not part of the member
     // course-acquisition path and remain out of the signed Release archive.
@@ -202,6 +204,7 @@ export function verifyOwnerFieldSupabaseBundle(bundlePath, env) {
   const missing = [
     ['EXPO_PUBLIC_SUPABASE_URL', env.EXPO_PUBLIC_SUPABASE_URL],
     ['EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY', env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY],
+    ['EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN', DEV_GOLF_GATEWAY_ORIGIN],
   ].filter(([, value]) => !value || !bundle.includes(Buffer.from(value, 'utf8'))).map(([name]) => name);
   if (missing.length) {
     throw new Error(`Owner field-test archive bundle is missing required Development configuration: ${missing.join(', ')}`);

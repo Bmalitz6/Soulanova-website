@@ -101,16 +101,18 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
     const pending=inflight.get(key);if(pending)return pending;
   }
   const operation=(async()=>{
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),10000);
     try{
       const response=await(input.fetcher??fetch)(`${base.origin}/session5/fairwaymapper/course-geometry`,{
-        method:'POST',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(10000),
+        method:'POST',cache:'no-store',redirect:'error',signal:controller.signal,
         headers:{apikey:publishableKey,authorization:`Bearer ${accessToken}`,accept:'application/json','content-type':'application/json'},
         body:JSON.stringify({courseId,discoveryReceipt:selected.receipt}),
       });
       if(!response.ok)return null;
       const length=Number(response.headers.get('content-length'));if(Number.isFinite(length)&&length>256*1024)return null;
       const result=parseFairwayMapperThumbnail(await response.json(),courseId,undefined,now());if(result&&key){memory.set(key,result);while(memory.size>64)memory.delete(memory.keys().next().value!);}return result;
-    }catch{return null;}
+    }catch{return null;}finally{clearTimeout(timeout);}
   })();if(key)inflight.set(key,operation);try{return await operation;}finally{if(key&&inflight.get(key)===operation)inflight.delete(key);}
 }
 
