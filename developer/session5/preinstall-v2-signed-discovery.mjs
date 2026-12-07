@@ -21,24 +21,24 @@ const reviewedRoundSync = {
   },
 };
 
-function readFunctions() {
-  const rows = JSON.parse(execFileSync('supabase', ['functions','list',`--remote=${DEVELOPMENT_PROJECT}`,'--output','json'],
+function readFunctions(directory) {
+  const rows = JSON.parse(execFileSync('supabase', ['functions','list',`--remote=${DEVELOPMENT_PROJECT}`,'--output','json','--workdir',directory],
     { encoding: 'utf8', timeout: 25_000, stdio: ['ignore','pipe','ignore'] }));
   return Object.fromEntries(rows.filter(row => [cacheFunction,roundFunction].includes(row.slug)).map(row =>
     [row.slug,{status:row.status,verifyJWT:row.verify_jwt,version:row.version}]));
 }
 
 async function observeFunctions() {
-  const before = readFunctions();
-  if (before[roundFunction]?.version !== reviewedRoundSync.version) throw new Error('DEVELOPMENT_ROUND_SYNC_VERSION_UNREVIEWED');
   const directory = await mkdtemp(join(tmpdir(),'soulgolf-round-sync-readback-'));
   try {
+    const before = readFunctions(directory);
+    if (before[roundFunction]?.version !== reviewedRoundSync.version) throw new Error('DEVELOPMENT_ROUND_SYNC_VERSION_UNREVIEWED');
     execFileSync('supabase',['functions','download',roundFunction,'--use-api',`--remote=${DEVELOPMENT_PROJECT}`,'--workdir',directory],
       {timeout:25_000,stdio:'ignore'});
     for (const [path,digest] of Object.entries(reviewedRoundSync.files)) {
       if (sha256(await readFile(join(directory,'supabase/functions',path))) !== digest) throw new Error('DEVELOPMENT_ROUND_SYNC_SOURCE_MISMATCH');
     }
-    const after = readFunctions();
+    const after = readFunctions(directory);
     if ([cacheFunction,roundFunction].some(slug => JSON.stringify(before[slug]) !== JSON.stringify(after[slug]))) {
       throw new Error('DEVELOPMENT_FUNCTION_CHANGED_DURING_OBSERVATION');
     }
