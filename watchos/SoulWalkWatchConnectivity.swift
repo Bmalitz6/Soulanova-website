@@ -510,7 +510,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               signed["deviceRetentionMs"] as? Int64==365*24*60*60*1000,
               let membership=signed["membershipRevision"] as? Int,membership>0,
               Set(signed.keys)==Set(["schemaVersion","environment","providerId","sourceClass","licenseEvidence","publicId","memberId","requestId","sourceDataSHA256","acquiredAt","courseExpiresAt","deviceRetentionMs","membershipRevision","providerAuthorization","serverPersistence","phoneCache","watchDelivery","watchPersistence","noAITransfer"]),
-              let rawHole=message["hole"] as? [String:Any],Set(rawHole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]),
+              let rawHole=message["hole"] as? [String:Any],
+              (Set(rawHole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]) || Set(rawHole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains","fairwayMapperThumbnail"])),
               rawHole["holeNumber"] as? Int==holeNumber,let holeId=rawHole["holeId"] as? Int,holeId>0,
               let name=rawHole["courseName"] as? String,!name.isEmpty,name.utf8.count<=300,
               let teeName=rawHole["teeName"] as? String,!teeName.isEmpty,teeName.utf8.count<=200,
@@ -537,7 +538,24 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         guard Set(chains.map(\.key)).count==chains.count else{return ["accepted":false,"reason":"invalid-hole-geometry","diagnosticCode":"watch_geometry_invalid","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
         let references=refs.mapValues{SoulGolfDerivedHoleView.Point(latitude:$0["latitude"]!,longitude:$0["longitude"]!)}
         let par=(rawHole["par"] as? Int),handicap=(rawHole["handicap"] as? Int),distance=rawHole["publishedDistance"] as? Double
-        let view=SoulGolfMemberCourseWatchHole(schemaVersion:"soulgolf.member-course-watch-hole.v2",publicId:publicId,roundId:round,sourceNormalizedSHA256:projectionHash,courseName:name,teeName:teeName,holeNumber:holeNumber,holeId:holeId,sequence:sequence,originalFetchedAt:acquired,cacheExpiresAt:expires,par:par,handicap:handicap,publishedDistance:distance,publishedUnit:unit,references:references,chains:chains)
+        var fairwayMapperThumbnail:SoulGolfFairwayMapperThumbnail?
+        if let raw=rawHole["fairwayMapperThumbnail"] as? [String:Any],
+           Set(raw.keys)==Set(["courseId","sourceSHA256","sourceURL","attribution","scope","fetchedAt","expiresAt","shapes"]),
+           let data=try? JSONSerialization.data(withJSONObject:raw,options:[.sortedKeys]),
+           let parsed=try? JSONDecoder().decode(SoulGolfFairwayMapperThumbnail.self,from:data),
+           parsed.courseId==publicId,parsed.sourceURL=="https://api.fairwaymapper.com/api/interpreter",
+           parsed.sourceSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+           parsed.scope=="hole-one" || parsed.scope=="course-overview",
+           parsed.attribution.contains("OpenStreetMap contributors"),parsed.attribution.contains("ODbL"),
+           parsed.fetchedAt>0,parsed.fetchedAt<=now,parsed.expiresAt>now,
+           (1...80).contains(parsed.shapes.count),parsed.shapes.allSatisfy({ shape in
+               !shape.kind.isEmpty && shape.kind.utf8.count<=64 && (shape.closed ? (4...4096).contains(shape.points.count):(2...4096).contains(shape.points.count)) &&
+               shape.points.allSatisfy({$0.latitude.isFinite && abs($0.latitude)<=90 && $0.longitude.isFinite && abs($0.longitude)<=180}) &&
+               (!shape.closed || shape.points.first==shape.points.last)
+           }),parsed.shapes.reduce(0,{$0+$1.points.count})<=6000 {
+            fairwayMapperThumbnail=parsed
+        }
+        let view=SoulGolfMemberCourseWatchHole(schemaVersion:"soulgolf.member-course-watch-hole.v2",publicId:publicId,roundId:round,sourceNormalizedSHA256:projectionHash,courseName:name,courseId:course,teeId:tee,teeName:teeName,holeNumber:holeNumber,holeId:holeId,sequence:sequence,originalFetchedAt:acquired,cacheExpiresAt:expires,par:par,handicap:handicap,publishedDistance:distance,publishedUnit:unit,references:references,chains:chains,fairwayMapperThumbnail:fairwayMapperThumbnail)
         guard let viewBytes=try? JSONEncoder().encode(view) else{return ["accepted":false,"reason":"invalid-hole-view","diagnosticCode":"watch_view_encoding_failed","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
         let nowHash=digest(viewBytes)
         if sequence==memberCourseV2Sequence {

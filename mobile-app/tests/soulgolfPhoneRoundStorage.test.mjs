@@ -236,11 +236,12 @@ test('app foreground recovery uses persisted active identity and hole instead of
   assert.match(map,/const panelOrigin=play\.mode==='live'\?\(play\.position\?\?touch\.point\):touch\.point\?\?play\.position/,'live front/center/back distances stay anchored to the blue GPS fix before the separate target');
 });
 
-test('Watch reports no received Stony Ford packet and identifies a disabled build gate',()=>{
+test('Watch starts in a course-neutral state before any course is selected',()=>{
   const watch=fs.readFileSync(path.resolve('../watchos/SoulWalkWatchConnectivity.swift'),'utf8');
-  assert.match(watch,/No signed Stony Ford round packet has been received from iPhone/);
-  assert.match(watch,/No Stony Ford course packet was accepted: licensed Watch V2 is disabled in this build/);
-  assert.match(watch,/"licensed-watch-v2-disabled"/);
+  assert.match(watch,/No authorized course received from iPhone/);
+  assert.match(watch,/Select a course and start a round on iPhone to see it here/);
+  assert.doesNotMatch(watch,/No signed Stony Ford round packet has been received/);
+  assert.doesNotMatch(watch,/No Stony Ford course packet was accepted/);
 });
 
 

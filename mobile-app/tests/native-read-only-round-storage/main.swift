@@ -26,4 +26,9 @@ let journal = try SoulGolfRoundJournal(directory: journalDirectory, keychainServ
 guard try journal.read(roundId: "round-2XS4FGGP-1795550000000-readonly").isEmpty else { fatalError("Read-only journal lookup changed or invented events.") }
 guard try FileManager.default.contentsOfDirectory(atPath: journalDirectory.path).isEmpty else { fatalError("Read-only journal lookup wrote a file.") }
 
-print("PASS read-only round storage")
+let genericCourseEvent = SoulGolfRoundEvent(schemaVersion: 1, id: UUID().uuidString, roundId: "round-provider-course-20261207", publicId: "UNSEEN-PROVIDER-COURSE-42", sequence: 1, kind: .score, hole: 10, strokes: 5, putts: 2, puttFeet: [], teeClubId: "", fairway: nil, bunkerShots: 1, penalties: 1, occurredAt: 1_796_688_000_000)
+try genericCourseEvent.validate()
+let invalidCourseEvent = SoulGolfRoundEvent(schemaVersion: 1, id: UUID().uuidString, roundId: "round-provider-course-20261207", publicId: "course/invalid", sequence: 2, kind: .score, hole: 11, strokes: 4, putts: 2, puttFeet: [], teeClubId: "", fairway: nil, bunkerShots: 0, penalties: 0, occurredAt: 1_796_688_000_001)
+do { try invalidCourseEvent.validate(); fatalError("Malformed provider course identity unexpectedly passed score-event validation.") } catch SoulGolfRoundEvent.Failure.invalid { }
+
+print("PASS read-only round storage and provider-neutral score-event validation")

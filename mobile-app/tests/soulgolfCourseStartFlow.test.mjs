@@ -45,7 +45,7 @@ test('Start Round explicitly resumes V2 Watch delivery after publishing the acti
  const start=screen.slice(screen.indexOf('const startCourseRound='),screen.indexOf('const handledStartRoundRequest='));
  assert.ok(start.indexOf('registerPhoneCourseRoundForWatch(')<start.indexOf('onPhoneRoundSaved?.(activeRound,number)'), 'round is registered before its identity is published');
  assert.ok(start.indexOf('onPhoneRoundSaved?.(activeRound,number)')<start.indexOf('onStartRoundWatchDelivery?.()'), 'the coordinator receives the newly published identity');
- assert.match(screen,/onStartRoundWatchDelivery\?:\(\)=>void/);
+ assert.match(screen,/onStartRoundWatchDelivery\?:\(context\?:WatchCourseMapContext\)=>void/);
  assert.match(experience,/onStartRoundWatchDelivery=\{onStartRoundWatchDelivery\}/);
  assert.match(courses,/onStartRoundWatchDelivery=\{onStartRoundWatchDelivery\}/);
  assert.equal((host.match(/onStartRoundWatchDelivery=\{resumeWatchRoundDelivery\}/g)??[]).length,2,'all normal course entry points use the shared V2 resume action');

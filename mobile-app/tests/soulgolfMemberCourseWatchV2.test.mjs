@@ -30,6 +30,42 @@ test('V2 hole projection emits native reference-role keys and preserves verified
  assert.ok(validator.includes('Set(actualRefs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"])'));
 });
 
+test('Watch projection carries the same attributed FairwayMapper thumbnail geometry separately from STRACKA hole facts',()=>{
+ const {buildMemberCourseV2HoleProjection}=loadProjection(),now=Date.now();
+ const view={publicId:'UNSEEN-PROVIDER-COURSE-42',courseId:'3182',teeId:'497961',courseName:'Example Course',holeId:77,holeNumber:1,displayUntil:90_000,par:4,allocation:3,cardDistance:401,tee:null,approach:null,green:null,chains:[]};
+ const geometry={courseId:view.publicId,scope:'hole-one',sourceSHA256:'a'.repeat(64),fetchedAt:now-100,expiresAt:now+50_000,attribution:'© OpenStreetMap contributors · ODbL 1.0',features:[{type:'Feature',properties:{source:'FairwayMapper / OpenStreetMap',license:'ODbL-1.0',hole:1,kind:'fairway'},geometry:{type:'Polygon',coordinates:[[[ -74.2,41.4],[-74.19,41.4],[-74.19,41.41],[-74.2,41.4]]]}}]};
+ const projected=buildMemberCourseV2HoleProjection(view,'White',geometry);
+ assert.equal(projected.fairwayMapperThumbnail.courseId,view.publicId);assert.equal(projected.fairwayMapperThumbnail.attribution,geometry.attribution);
+ assert.equal(projected.fairwayMapperThumbnail.shapes[0].kind,'fairway');assert.equal(projected.fairwayMapperThumbnail.shapes[0].closed,true);
+ assert.equal(projected.par,4);assert.equal(projected.publishedDistance,401,'FairwayMapper does not replace the licensed scorecard fact');
+ assert.equal(buildMemberCourseV2HoleProjection(view,'White',{...geometry,courseId:'OTHER'}).fairwayMapperThumbnail,undefined);
+ assert.equal(buildMemberCourseV2HoleProjection(view,'White',{...geometry,expiresAt:now}).fairwayMapperThumbnail,undefined);
+ const native=read('../ios/mobileapp/SoulGolfTransientModule.swift'),watch=read('../../watchos/SoulWalkWatchConnectivity.swift');
+ assert.match(native,/memberCourseV2FairwayMapperThumbnailValid/);assert.match(watch,/parsed\.courseId==publicId/);assert.match(watch,/fairwayMapperThumbnail:fairwayMapperThumbnail/);
+});
+
+test('V2 Watch scoring uses three swipe pages and an authenticated round-bound next-hole request',()=>{
+ const pages=read('../../watchos/SoulGolfRoundPages.swift'),screen=read('../../watchos/SoulGolfVerifiedRoundScreen.swift');
+ assert.match(pages,/gps\.tag\(0\)/);assert.match(pages,/sheet\("Score"[\s\S]*?counter\("Total strokes"[\s\S]*?counter\("Putts"/);
+ assert.match(pages,/sheet\("Sand & Penalties"[\s\S]*?counter\("Bunker shots"[\s\S]*?counter\("Penalty strokes"/);
+ assert.match(pages,/Save & Next Hole/);assert.equal((pages.match(/\.tag\([0-9]\)/g)||[]).length,3,'hole, score and penalty/sand are distinct swipe pages');
+ assert.match(screen,/soulgolf-round-next-hole-v1/);assert.match(screen,/"currentHole":hole\.holeNumber/);assert.match(screen,/"nextHole":hole\.holeNumber\+1/);
+ const module=read('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift'),receiver=between(module,'private func receiveSoulGolfNextHoleRequest','private func receiveSoulGolfRoundEvent');
+ for(const field of ['binding.memberScope==member','binding.publicId==publicId','binding.courseId==courseId','binding.teeId==teeId','binding.holeNumber==currentHole','hasListeners'])assert.ok(receiver.includes(field),`next-hole request validates ${field}`);
+ assert.match(module,/onSoulGolfRoundNextHole/);
+ const memberCourses=read('../soulgolf/memberCourses/MemberCoursesScreen.tsx'),screenPhone=read('../soulgolf/satellite/SatelliteCourseScreen.tsx');
+ assert.match(memberCourses,/addListener\('onSoulGolfRoundNextHole'/);assert.match(screenPhone,/selectHole\(request\.nextHole\)/);
+});
+
+test('round score binding is provider-neutral and V2 sender refreshes selected-hole binding before Watch delivery',()=>{
+ const binding=read('../native/SoulGolfRoundBindingStore.swift'),native=read('../ios/mobileapp/SoulGolfTransientModule.swift');
+ assert.match(binding,/validPublicId/);assert.doesNotMatch(binding,/2XS4FGGP|2FYFPX7Z/);
+ const scoreEvent=read('../native/SoulGolfRoundEvent.swift');assert.match(scoreEvent,/publicId\.range\(of: "\^\[-A-Za-z0-9_:\]\{1,150\}\$"/);assert.doesNotMatch(scoreEvent,/2XS4FGGP|2FYFPX7Z/);
+ assert.match(binding,/schemaVersion = \(courseId != nil && teeId != nil && holeNumber != nil\) \? 2 : 1/);
+ const sender=between(native,'@objc func memberCourseV2SendWatch','@objc func completeCourseRecordEvent');
+ assert.match(sender,/SoulGolfRoundBindingStore/);assert.match(sender,/courseId:courseId,teeId:teeId,holeNumber:holeNumber/);
+});
+
 test('same-round restoration waits briefly for its matching cache-map projection and then prepares the exact hole',async()=>{
  const {waitForMemberCourseV2Hole,memberCourseV2HoleFailure}=loadProjection();
  const selection={publicId:'2XS4FGGP',courseId:'3182',teeId:'497961',holeNumber:1};

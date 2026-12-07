@@ -5,6 +5,7 @@ import CryptoKit
 /// Decoded V2 provider-authorized hole. This value exists only in Watch RAM.
 struct SoulGolfMemberCourseWatchHole: Codable {
     let schemaVersion, publicId, roundId, sourceNormalizedSHA256, courseName: String
+    let courseId, teeId: String
     let teeName: String?
     let holeNumber, holeId: Int
     let sequence, originalFetchedAt, cacheExpiresAt: Int64
@@ -13,6 +14,17 @@ struct SoulGolfMemberCourseWatchHole: Codable {
     let publishedUnit: String
     let references: [String: SoulGolfDerivedHoleView.Point]
     let chains: [SoulGolfDerivedHoleView.Chain]
+    let fairwayMapperThumbnail: SoulGolfFairwayMapperThumbnail?
+}
+
+/// Public, attributed ODbL geometry from the same FairwayMapper response used
+/// for the course-list card. This remains a separate layer from licensed facts.
+struct SoulGolfFairwayMapperThumbnail: Codable, Equatable {
+    struct Point: Codable, Equatable { let latitude: Double; let longitude: Double }
+    struct Shape: Codable, Equatable { let kind: String; let closed: Bool; let points: [Point] }
+    let courseId, sourceSHA256, sourceURL, attribution, scope: String
+    let fetchedAt, expiresAt: Int64
+    let shapes: [Shape]
 }
 
 private enum SoulGolfWatchPalette {
@@ -28,9 +40,9 @@ struct SoulGolfVerifiedMiniHole: View {
     let hole: SoulGolfMemberCourseWatchHole
     init(hole: SoulGolfDerivedHoleView.View) {
         self.hole = SoulGolfMemberCourseWatchHole(schemaVersion:hole.schemaVersion,publicId:hole.publicId,roundId:hole.roundId,
-            sourceNormalizedSHA256:hole.sourceNormalizedSHA256,courseName:hole.courseName,teeName:nil,holeNumber:hole.holeNumber,holeId:hole.holeId,
+            sourceNormalizedSHA256:hole.sourceNormalizedSHA256,courseName:hole.courseName,courseId:"",teeId:"",teeName:nil,holeNumber:hole.holeNumber,holeId:hole.holeId,
             sequence:hole.sequence,originalFetchedAt:hole.originalFetchedAt,cacheExpiresAt:hole.cacheExpiresAt,par:hole.par,handicap:hole.handicap,
-            publishedDistance:hole.publishedDistance,publishedUnit:hole.publishedUnit,references:hole.references,chains:hole.chains)
+            publishedDistance:hole.publishedDistance,publishedUnit:hole.publishedUnit,references:hole.references,chains:hole.chains,fairwayMapperThumbnail:nil)
     }
     init(hole: SoulGolfMemberCourseWatchHole) { self.hole=hole }
     var body: some View {
@@ -79,7 +91,7 @@ struct SoulGolfVerifiedRoundScreen: View {
     private let isMemberCourse: Bool
     let onSoulWalk: () -> Void
     init(hole: SoulGolfDerivedHoleView.View, memberScope: String, status: String, onSoulWalk: @escaping () -> Void) {
-        self.hole = SoulGolfMemberCourseWatchHole(schemaVersion:hole.schemaVersion,publicId:hole.publicId,roundId:hole.roundId,sourceNormalizedSHA256:hole.sourceNormalizedSHA256,courseName:hole.courseName,teeName:nil,holeNumber:hole.holeNumber,holeId:hole.holeId,sequence:hole.sequence,originalFetchedAt:hole.originalFetchedAt,cacheExpiresAt:hole.cacheExpiresAt,par:hole.par,handicap:hole.handicap,publishedDistance:hole.publishedDistance,publishedUnit:hole.publishedUnit,references:hole.references,chains:hole.chains)
+        self.hole = SoulGolfMemberCourseWatchHole(schemaVersion:hole.schemaVersion,publicId:hole.publicId,roundId:hole.roundId,sourceNormalizedSHA256:hole.sourceNormalizedSHA256,courseName:hole.courseName,courseId:"",teeId:"",teeName:nil,holeNumber:hole.holeNumber,holeId:hole.holeId,sequence:hole.sequence,originalFetchedAt:hole.originalFetchedAt,cacheExpiresAt:hole.cacheExpiresAt,par:hole.par,handicap:hole.handicap,publishedDistance:hole.publishedDistance,publishedUnit:hole.publishedUnit,references:hole.references,chains:hole.chains,fairwayMapperThumbnail:nil)
         self.memberScope=memberScope;self.status=status;self.isMemberCourse=false;self.onSoulWalk=onSoulWalk
     }
     init(memberHole: SoulGolfMemberCourseWatchHole, memberScope: String, status: String, onSoulWalk: @escaping () -> Void) {
@@ -152,6 +164,10 @@ struct SoulGolfVerifiedRoundScreen: View {
             HStack { Text("SOULGOLF").font(.system(size:11,weight:.bold)).tracking(1.3);Spacer();Text(isMemberCourse ? "COURSE" : "PREVIEW").font(.system(size:8,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold);Button(action:onSoulWalk){Label("Walk",systemImage:"figure.walk").font(.system(size:8,weight:.semibold))}.buttonStyle(.bordered).tint(SoulGolfWatchPalette.gold).accessibilityLabel("Return to SoulWalk") }
             Text(hole.courseName).font(.system(size:11,weight:.medium)).lineLimit(2).multilineTextAlignment(.center)
             if let tee=hole.teeName{Text(tee).font(.system(size:9,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold)}
+            if let thumbnail=hole.fairwayMapperThumbnail,thumbnail.expiresAt>Int64(Date().timeIntervalSince1970*1000) {
+                SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail).frame(height:55).padding(.horizontal,3)
+                Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size:6)).foregroundStyle(.secondary)
+            }
             HStack(alignment:.firstTextBaseline,spacing:8){Text(String(format:"%02d",hole.holeNumber)).font(.system(size:37,weight:.medium,design:.serif)).monospacedDigit();if let par=hole.par{Text("Par \(par)").font(.system(size:12))};if let hcp=hole.handicap{Text("HCP \(hcp)").font(.system(size:10)).foregroundStyle(.secondary)}}
             if let distance=greenPreview {
                 HStack(spacing:4) { greenMetric("BACK", distance.back, center:false); greenMetric("CENTER", distance.center, center:true); greenMetric("FRONT", distance.front, center:false) }
@@ -181,7 +197,20 @@ struct SoulGolfVerifiedRoundScreen: View {
         let validated=try score.validated();let store=try journal(),existing=try store.read(roundId:hole.roundId),sequence=((existing.filter{$0.sequence % 2 == 1}.map(\.sequence).max() ?? -1)+2)
         let event=SoulGolfRoundEvent(schemaVersion:1,id:UUID().uuidString,roundId:hole.roundId,publicId:hole.publicId,sequence:sequence,kind:.score,hole:hole.holeNumber,strokes:validated.strokes,putts:validated.putts,puttFeet:validated.puttFeet,teeClubId:validated.teeClubId,fairway:validated.fairway,bunkerShots:validated.bunkerShots,penalties:validated.penalties,occurredAt:Int64(Date().timeIntervalSince1970*1000))
         let events=try store.append(event);scoreEvents=events;sendToPhone(event)
-        scoreNotice="Saved securely on Watch · iPhone sync queued"
+        if hole.holeNumber < 18 {
+            let advanced=await requestNextHole()
+            scoreNotice=advanced ? "Score saved · opening Hole \(hole.holeNumber+1)" : "Score saved on Watch · reconnect to iPhone to advance."
+        } else { scoreNotice="Hole 18 score saved securely on Watch · iPhone sync queued" }
+    }
+    private func requestNextHole() async -> Bool {
+        let session=WCSession.default
+        guard !hole.courseId.isEmpty,!hole.teeId.isEmpty,session.activationState == .activated,session.isReachable else{return false}
+        let request:[String:Any]=["type":"soulgolf-round-next-hole-v1","requestId":UUID().uuidString.lowercased(),
+            "memberId":memberScope,"roundId":hole.roundId,"publicId":hole.publicId,"courseId":hole.courseId,"teeId":hole.teeId,
+            "currentHole":hole.holeNumber,"nextHole":hole.holeNumber+1,"occurredAt":Int64(Date().timeIntervalSince1970*1000)]
+        return await withCheckedContinuation { continuation in
+            session.sendMessage(request,replyHandler:{reply in continuation.resume(returning:reply["accepted"] as? Bool == true)},errorHandler:{_ in continuation.resume(returning:false)})
+        }
     }
     private func sendToPhone(_ event:SoulGolfRoundEvent){
         let session=WCSession.default
@@ -199,5 +228,42 @@ struct SoulGolfVerifiedRoundScreen: View {
             })
         }
         else { session.transferUserInfo(payload) }
+    }
+}
+
+private struct SoulGolfFairwayMapperThumbnailView: View {
+    let thumbnail: SoulGolfFairwayMapperThumbnail
+    private let fills:[String:Color]=["fairway":Color(red:0.43,green:0.59,blue:0.34),"green":Color(red:0.71,green:0.78,blue:0.43),"bunker":Color(red:0.78,green:0.69,blue:0.50),"water_hazard":Color(red:0.30,green:0.53,blue:0.61)]
+    var body: some View {
+        GeometryReader { box in
+            let points=thumbnail.shapes.flatMap(\.points),bounds=projectedBounds(points),scale=min((box.size.width-8)/max(0.000001,bounds.maxX-bounds.minX),(box.size.height-8)/max(0.000001,bounds.maxY-bounds.minY))
+            ZStack {
+                RoundedRectangle(cornerRadius:7).fill(Color(red:0.16,green:0.31,blue:0.23))
+                ForEach(Array(thumbnail.shapes.enumerated()),id:\.offset) { _,shape in
+                    Path { path in
+                        guard let first=shape.points.first else{return};path.move(to:point(first,bounds:bounds,scale:scale,size:box.size))
+                        for value in shape.points.dropFirst(){path.addLine(to:point(value,bounds:bounds,scale:scale,size:box.size))}
+                        if shape.closed{path.closeSubpath()}
+                    }
+                    .fill(shape.closed ? (fills[shape.kind] ?? fills["fairway"]!):.clear,style:FillStyle(eoFill:true))
+                    .overlay {
+                        Path { path in
+                            guard let first=shape.points.first else{return};path.move(to:point(first,bounds:bounds,scale:scale,size:box.size))
+                            for value in shape.points.dropFirst(){path.addLine(to:point(value,bounds:bounds,scale:scale,size:box.size))}
+                            if shape.closed{path.closeSubpath()}
+                        }.stroke((fills[shape.kind] ?? SoulGolfWatchPalette.ivory).opacity(0.9),lineWidth:0.55)
+                    }
+                }
+            }.overlay(RoundedRectangle(cornerRadius:7).stroke(SoulGolfWatchPalette.gold.opacity(0.7),lineWidth:0.6))
+        }
+        .accessibilityLabel("FairwayMapper course listing thumbnail. OpenStreetMap geometry.")
+    }
+    private func projectedBounds(_ points:[SoulGolfFairwayMapperThumbnail.Point])->(minX:Double,minY:Double,maxX:Double,maxY:Double){
+        let lat0=points.map(\.latitude).reduce(0,+)/Double(max(points.count,1)),cosine=max(0.01,cos(lat0 * .pi / 180)),xs=points.map{$0.longitude*cosine},ys=points.map(\.latitude)
+        return(xs.min() ?? 0,ys.min() ?? 0,xs.max() ?? 0,ys.max() ?? 0)
+    }
+    private func point(_ value:SoulGolfFairwayMapperThumbnail.Point,bounds:(minX:Double,minY:Double,maxX:Double,maxY:Double),scale:Double,size:CGSize)->CGPoint{
+        let cosine=max(0.01,cos(value.latitude * .pi / 180)),x=value.longitude*cosine,y=value.latitude
+        return CGPoint(x:(size.width-(bounds.maxX-bounds.minX)*scale)/2+(x-bounds.minX)*scale,y:size.height-((size.height-(bounds.maxY-bounds.minY)*scale)/2+(y-bounds.minY)*scale))
     }
 }

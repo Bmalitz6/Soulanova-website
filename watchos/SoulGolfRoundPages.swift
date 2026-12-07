@@ -41,29 +41,16 @@ struct SoulGolfRoundPages<GPS: View>: View {
                 counter("Total strokes", value: Binding(get: { draft.strokes ?? 0 }, set: { draft.strokes = $0 }))
                 counter("Putts", value: Binding(get: { draft.putts ?? 0 }, set: { draft.putts = $0 }))
                 if let relativeScore { Text(relativeScore > 0 ? "+\(relativeScore)" : "\(relativeScore)").font(.title2).monospacedDigit(); Text("Relative to par").font(.caption2) }
-                save
+                if clubs.isEmpty { TextField("Club used (optional)", text: $draft.teeClubId).font(.caption) }
+                else { Picker("Tee club", selection: $draft.teeClubId) { Text("Club (optional)").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } } }
+                if par != 3 { Picker("Fairway", selection: Binding(get: { draft.fairway ?? "" }, set: { draft.fairway = $0.isEmpty ? nil : $0 })) { Text("Fairway (optional)").tag(""); Text("Hit").tag("hit"); Text("Missed left").tag("left"); Text("Missed right").tag("right"); Text("N/A").tag("na") } }
             }.tag(1)
-            sheet("Putting", symbol: "flag.fill") {
-                Text("Optional putt distances · feet").font(.caption2).foregroundStyle(.secondary)
-                ForEach(draft.puttFeet.indices, id: \.self) { i in
-                    Stepper(value: Binding(get: { draft.puttFeet[i] }, set: { draft.puttFeet[i] = $0 }), in: 0...300, step: 1) { Text("Putt \(i + 1): \(Int(draft.puttFeet[i])) ft").font(.caption) }
-                }
-                if draft.puttFeet.count < 10 { Button { draft.puttFeet.append(0) } label: { Label("Add distance", systemImage: "plus") }.buttonStyle(.bordered) }
-                save
-            }.tag(2)
-            sheet("Tee & Fairway", symbol: "figure.golf") {
-                if clubs.isEmpty { TextField("Club used", text: $draft.teeClubId).font(.caption) }
-                else { Picker("Tee club", selection: $draft.teeClubId) { Text("Choose club").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } } }
-                if par == 3 { Text("Fairway: not applicable · par 3").font(.caption) }
-                else { Picker("Fairway", selection: Binding(get: { draft.fairway ?? "" }, set: { draft.fairway = $0.isEmpty ? nil : $0 })) { Text("Not recorded").tag(""); Text("Hit").tag("hit"); Text("Missed left").tag("left"); Text("Missed right").tag("right"); Text("Not applicable").tag("na") } }
-                save
-            }.tag(3)
             sheet("Sand & Penalties", symbol: "exclamationmark.circle") {
                 counter("Bunker shots", value: $draft.bunkerShots)
                 counter("Penalty strokes", value: $draft.penalties)
                 Text("Included in total strokes.").font(.caption2).foregroundStyle(.secondary)
                 save
-            }.tag(4)
+            }.tag(2)
         }.tabViewStyle(.page(indexDisplayMode: .always)).background(Color.black).foregroundStyle(Color(red: 248/255, green: 245/255, blue: 237/255))
             .task(id: "\(roundId ?? "none"):\(hole)") { draft = initial; notice = "" }
     }
@@ -74,6 +61,6 @@ struct SoulGolfRoundPages<GPS: View>: View {
         VStack(spacing: 3) { Text(title).font(.caption); HStack { Button { value.wrappedValue = max(0, value.wrappedValue - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }; Text("\(value.wrappedValue)").font(.system(size: 32, weight: .semibold, design: .serif)).monospacedDigit().frame(maxWidth: .infinity); Button { value.wrappedValue = min(30, value.wrappedValue + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 44) } }.buttonStyle(.plain) }
     }
     private var save: some View {
-        Button { guard !saving else { return }; saving = true; Task { do { let score = try draft.validated(); notice = ""; try await saveAndNext(score); saving = false; page = 0 } catch { saving = false; notice = "Not saved. Check score and connection." } } } label: { Label(saving ? "Saving…" : "Save Score", systemImage: "checkmark.circle.fill").font(.caption).frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Color(red: 0.12, green: 0.39, blue: 0.29)).disabled(!roundAvailable || saving)
+        Button { guard !saving else { return }; saving = true; Task { do { let score = try draft.validated(); notice = ""; try await saveAndNext(score); saving = false; page = 0 } catch { saving = false; notice = "Score was not saved. Your round remains available on this Watch." } } } label: { Label(saving ? "Saving…" : (hole == 18 ? "Save Hole 18" : "Save & Next Hole"), systemImage: "checkmark.circle.fill").font(.caption).frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Color(red: 0.12, green: 0.39, blue: 0.29)).disabled(!roundAvailable || saving)
     }
 }

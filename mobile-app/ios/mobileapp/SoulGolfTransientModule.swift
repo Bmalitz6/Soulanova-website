@@ -755,6 +755,30 @@ final class SoulGolfTransientModule: NSObject {
         // two-course regional fence on supported provider courses worldwide.
         latitude.isFinite && longitude.isFinite && (-90...90).contains(latitude) && (-180...180).contains(longitude)
     }
+    private func memberCourseV2FairwayMapperThumbnailValid(_ value:Any,publicId:String,now:Int64)->Bool {
+        guard let row=value as? [String:Any],Set(row.keys)==Set(["courseId","sourceSHA256","sourceURL","attribution","scope","fetchedAt","expiresAt","shapes"]),
+              row["courseId"] as? String==publicId,row["sourceURL"] as? String=="https://api.fairwaymapper.com/api/interpreter",
+              let hash=row["sourceSHA256"] as? String,hash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
+              let attribution=row["attribution"] as? String,attribution.contains("OpenStreetMap contributors"),attribution.contains("ODbL"),
+              let scope=row["scope"] as? String,["hole-one","course-overview"].contains(scope),
+              let fetched=row["fetchedAt"] as? Int64,fetched>0,fetched<=now,
+              let expires=row["expiresAt"] as? Int64,expires>now,
+              let shapes=row["shapes"] as? [[String:Any]],(1...80).contains(shapes.count) else{return false}
+        var total=0
+        for shape in shapes {
+            guard Set(shape.keys)==Set(["kind","closed","points"]),let kind=shape["kind"] as? String,!kind.isEmpty,kind.utf8.count<=64,
+                  let closed=shape["closed"] as? Bool,let points=shape["points"] as? [[String:Any]],
+                  (closed ? (4...4096).contains(points.count):(2...4096).contains(points.count)) else{return false}
+            var values:[(Double,Double)]=[]
+            for point in points {
+                guard Set(point.keys)==Set(["latitude","longitude"]),let lat=memberCourseV2Number(point["latitude"]),let lon=memberCourseV2Number(point["longitude"]),(-90...90).contains(lat),(-180...180).contains(lon) else{return false}
+                values.append((lat,lon))
+            }
+            if closed,let first=values.first,let last=values.last,(first.0 != last.0 || first.1 != last.1){return false}
+            total+=points.count;if total>6000{return false}
+        }
+        return true
+    }
     /// Bind the JS projection back to the exact receipt-verified source body.
     /// This prevents a well-formed but caller-invented map from riding a valid receipt.
     private func memberCourseV2ProjectionMatchesSource(_ hole:[String:Any],body:String,publicId:String,courseId:String,teeId:String,holeNumber:Int)->Bool {
@@ -854,7 +878,7 @@ final class SoulGolfTransientModule: NSObject {
               let holeNumber=config["holeNumber"] as? Int,(1...18).contains(holeNumber),
               let sequence=config["sequence"] as? Int64,sequence>0,
               let hole=config["hole"] as? [String:Any],
-              Set(hole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]),
+              (Set(hole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]) || Set(hole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains","fairwayMapperThumbnail"])),
               hole["holeNumber"] as? Int==holeNumber,
               let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"]),
               let chains=hole["chains"] as? [[String:Any]],chains.count<=256,
@@ -883,11 +907,24 @@ final class SoulGolfTransientModule: NSObject {
                 resolve(["accepted":false,"reason":"verified-course-cache-unavailable"]);return
             }
             SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_cache_reopened",code:"encrypted_cache_verified")
+            if let geometry=hole["fairwayMapperThumbnail"],!memberCourseV2FairwayMapperThumbnailValid(geometry,publicId:publicId,now:Int64(Date().timeIntervalSince1970*1000)){
+                SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"fairwaymapper_thumbnail_invalid")
+                resolve(["accepted":false,"reason":"fairwaymapper-thumbnail-invalid"]);return
+            }
             guard memberCourseV2ProjectionMatchesSource(hole,body:raw,publicId:publicId,courseId:courseId,teeId:teeId,holeNumber:holeNumber) else{
                 SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"course_projection_source_mismatch")
                 resolve(["accepted":false,"reason":"course-projection-source-mismatch"]);return
             }
             SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_preparation_ready",code:"cache_projection_verified")
+            // The paired Watch may save score-only events and request the next
+            // hole. Register only encrypted round identity metadata from this
+            // receipt-verified cache; no licensed geometry is persisted here.
+            let bindingRoot=try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true).appendingPathComponent("SoulGolfRoundBindings",isDirectory:true)
+            try FileManager.default.createDirectory(at:bindingRoot,withIntermediateDirectories:true,attributes:[.protectionKey:FileProtectionType.complete,.posixPermissions:0o700])
+            let bindingStore=try SoulGolfRoundBindingStore(directory:bindingRoot)
+            try bindingStore.register(memberScope:member,publicId:publicId,roundId:roundId,
+                sourceHash:signed["sourceDataSHA256"] as? String ?? "",validThrough:expires,
+                courseId:courseId,teeId:teeId,holeNumber:holeNumber)
             var payload:[String:Any]=["type":"soulgolf.member-course-watch.v2","schemaVersion":2,"phoneCacheReopened":true,"memberId":member,
                 "phoneInstallationScope":installation,"roundId":roundId,"publicId":publicId,"courseId":courseId,"teeId":teeId,
                 "holeNumber":holeNumber,"sequence":sequence,"issuedAt":Int64(Date().timeIntervalSince1970*1000),
