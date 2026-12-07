@@ -2,6 +2,7 @@
  * Not authorization by itself; no mutation of consumed GPS policies or current baseline.
  */
 import type {SignedMetadataV1,CourseBindingV1} from './otterkill-course-first-wire-v1';
+import type {ScorecardUnitReview} from '../associationV2/complete-course-normalize.mjs';
 /** Provider identity is selected from the authenticated, signed discovery response.
  * This is a shape type only; every runtime use still matches signed policy/receipt/cache identity.
  */
@@ -14,6 +15,7 @@ export interface CompleteCoursePolicyV1 {
  identityReview:{displayName:string;approvedNames:readonly string[];approvedLocalities:readonly string[];regionCode:string;countryCode:string;approvedAddresses:readonly string[]};
  coordinateReview:{fieldOrder:'named-latitude-longitude';crs:'provider-geographic-decimal-degrees';providerEvidenceRef:'RYAN-WRITTEN-COORDINATES-20261118';bounds:{west:number;east:number;south:number;north:number};boundsEvidenceRef:string};
  distanceReview:CompleteCourseDistanceReviewV1;
+ scorecardUnit?:ScorecardUnitReview;
  review:{nativeIntegrationCommit:string;associationSourceSHA256:string;cameraEvidenceRef:string;membershipRule:CompleteCourseMembershipRule;referenceCoordinatesAreNotTargets:true;holeImagesRequireExplicitAssociation:true;yardageUnit:'provider-unconfirmed'};
  licenseEvidenceRef:string;approvedAt:number;expiresAt:number;licenseUntil:number;hostUntil:number;displayUntil:number;
  maximumRequests:1;maximumCredits:3;ownerSpendingApproval:{approved:true;evidenceRef:string;maximumRequests:1;maximumCredits:3};

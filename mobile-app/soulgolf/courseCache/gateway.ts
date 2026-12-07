@@ -97,7 +97,7 @@ export function withDeviceCacheReceive(bridge:CompleteNativeBridge,host:GPSHost,
  return{...bridge,supportedCompleteCourseDiscoveryProviders:bridge.supportedCompleteCourseDiscoveryProviders,async completeCourseReceive(config){const value=await bridge.completeCourseReceive(config);
   if(value.deviceCacheAcquisition&&typeof value.policy?.publicId==='string'&&/^[-A-Za-z0-9_:]{1,150}$/.test(value.policy.publicId)){
    const bytes=utf8Bytes(value.body);try{const decoded=decodeGPSBytes(bytes),bounds=value.policy.coordinateReview?.bounds,sourceGPS=decoded.representation==='compressed-data'?decoded.items:decoded.root.gpsItems;
-    const normalized=normalizeCompleteCourse(decoded.root,Array.isArray(sourceGPS)?sourceGPS:null,{expectedPublicId:value.policy.publicId,bounds});
+    const normalized=normalizeCompleteCourse(decoded.root,Array.isArray(sourceGPS)?sourceGPS:null,{expectedPublicId:value.policy.publicId,bounds,scorecardUnit:value.policy.scorecardUnit});
     const normalizedJSON=JSON.stringify(normalized);
     if(options.replacement){
      const token=await host.accessToken();if(!token||host.currentMember()!==host.memberId||!host.ownerAllowed()||!host.foreground())throw Error('Member context changed before cache replacement.');
