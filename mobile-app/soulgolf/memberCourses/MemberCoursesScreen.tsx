@@ -1,4 +1,5 @@
 import type {Club} from '../canonical/src/domain/types';
+import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {GolfFixReader} from '../satellite/useHoleGPS';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {AppState,NativeEventEmitter,NativeModules,Pressable,Text,View} from 'react-native';
@@ -26,13 +27,13 @@ export function createInitialNearbyDiscoveryGate(){
 export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targetMemberScope,currentMember,targetReadFix,targetClubs,memberSessionCurrent,onPhoneRoundSaved,onStartRoundWatchDelivery,onFairwayMapperGeometry,watchRoundIdentity,syncPhoneRound,startPhoneRound,resumeRoundRequest,resumeNotice,onRetryResumeRoundRequest,onResumeRoundRequestHandled}:{targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;onFairwayMapperGeometry?:(geometry:FairwayMapperThumbnail|null)=>void;watchRoundIdentity?:Readonly<{memberId:string;roundId:string;hole:number;publicId?:string;courseId?:string|number;teeId?:string|number;backTeeId?:string|number}>|null;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;resumeRoundRequest?:Readonly<{requestId:string;selection:ResumeCourseSelection}>|null;resumeNotice?:string|null;onRetryResumeRoundRequest?:()=>void;onResumeRoundRequestHandled?:(requestId:string,opened:boolean)=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];ownerLayoutsAllowed?:boolean;flow:ReturnType<typeof createMemberCourseFlow>;onBack?:()=>void}){
  const lastResumeRequest=useRef<string|null>(null);
  const initialNearbyDiscovery=useRef(createInitialNearbyDiscoveryGate());
- const loadGeometry=React.useCallback(async(course:import('../canonical/src/domain/teeTimes/types').DiscoveryCourse)=>{
+ const loadGeometry=React.useCallback(async(course:DiscoveryCourse,expectedPublicId?:string)=>{
   const client=supabase,gatewayOrigin=process.env.EXPO_PUBLIC_SOULGOLF_GATEWAY_ORIGIN;
   if(!client||!supabaseProjectUrl||!gatewayOrigin||!currentMember||currentMember()!==targetMemberScope)return null;
   try{
    const result=await client.auth.getSession(),session=result.data.session;
    if(result.error||!session||session.user.is_anonymous||session.user.id!==targetMemberScope||currentMember()!==targetMemberScope)return null;
-   const geometry=await loadFairwayMapperThumbnail({origin:gatewayOrigin,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,course});
+   const geometry=await loadFairwayMapperThumbnail({origin:gatewayOrigin,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,course,memberId:session.user.id,expectedPublicId});
    const latest=await client.auth.getSession();
    return !latest.error&&latest.data.session?.user.id===targetMemberScope&&currentMember()===targetMemberScope?geometry:null;
   }catch{return null;}
@@ -43,7 +44,7 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  useEffect(()=>{if(initialNearbyDiscovery.current(flow,!!resumeRoundRequest))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
  const lastMapWatchRearm=useRef<string|null>(null);
- const [selectedGeometry,setSelectedGeometry]=useState<{key:string;courseId:string;value:FairwayMapperThumbnail}|null>(null);
+ const [selectedGeometry,setSelectedGeometry]=useState<{course:DiscoveryCourse;value:FairwayMapperThumbnail}|null>(null);
  const [watchNextHoleRequest,setWatchNextHoleRequest]=useState<Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null>(null);
  const completeWatchNextHoleRequest=useCallback((requestId:string,accepted:boolean)=>{
   const module=NativeModules.SoulWalkWatchConnectivityModule;
@@ -54,14 +55,16 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  // Fetch the same receipt-bound geometry for the selected course and retain it
  // above CourseSelectionView. The thumbnail row unmounts on selection; keeping
  // this source here prevents the STRACKA map attachment from dropping it.
+ const selectedProviderId=state.map?.complete?.read()?.publicId??(state.selected?.source==='course-api'&&state.selected.course?.source==='STRACKA-free-discovery'&&typeof state.selected.course.id==='string'?state.selected.course.id:null);
  useEffect(()=>{let active=true;const course=state.selected;if(!course){return()=>{active=false;};}
-  const courseId=String(course.course?.id??'');if(!courseId)return()=>{active=false;};
-  const cached=selectedGeometry?.key===course.key&&selectedGeometry.courseId===courseId?selectedGeometry.value:null;
+  // The request is bound to this exact discovery row, while the result carries
+  // the signed STRACKA PublicId (not the app's directory or OSM identifier).
+  const cached=selectedGeometry?.course===course&&(!selectedProviderId||selectedGeometry.value.courseId===selectedProviderId)?selectedGeometry.value:null;
   if(cached&&cached.expiresAt>Date.now()){const expiry=setTimeout(()=>setSelectedGeometry(current=>current?.value===cached?null:current),Math.max(1,cached.expiresAt-Date.now()));return()=>{active=false;clearTimeout(expiry);};}
-  void loadGeometry(course).then(value=>{if(active&&value&&value.courseId===courseId)setSelectedGeometry({key:course.key,courseId,value});}).catch(()=>{});
+  void loadGeometry(course,selectedProviderId??undefined).then(value=>{if(active&&value&&(!selectedProviderId||value.courseId===selectedProviderId))setSelectedGeometry({course,value});}).catch(()=>{});
   return()=>{active=false;};
- },[state.selected,loadGeometry,selectedGeometry]);
- const selectedMemberGeometry=state.selected&&selectedGeometry?.key===state.selected.key&&selectedGeometry.courseId===String(state.selected.course?.id??'')?selectedGeometry.value:null;
+ },[state.selected,selectedProviderId,loadGeometry,selectedGeometry]);
+ const selectedMemberGeometry=state.selected&&selectedGeometry?.course===state.selected&&selectedGeometry.value.expiresAt>Date.now()&&(!selectedProviderId||selectedGeometry.value.courseId===selectedProviderId)?selectedGeometry.value:null;
  useEffect(()=>{onFairwayMapperGeometry?.(selectedMemberGeometry&&selectedMemberGeometry.expiresAt>Date.now()?selectedMemberGeometry:null);},[selectedMemberGeometry,onFairwayMapperGeometry]);
  useEffect(()=>{const module=NativeModules.SoulWalkWatchConnectivityModule;if(!module||!targetMemberScope||!currentMember)return;const emitter=new NativeEventEmitter(module);
   const sub=emitter.addListener('onSoulGolfRoundNextHole',(raw:unknown)=>{
@@ -76,7 +79,13 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
    setWatchNextHoleRequest({requestId,roundId,publicId,courseId,teeId,currentHole,nextHole});
   });return()=>sub.remove();
  },[targetMemberScope,currentMember,watchRoundIdentity,flow,completeWatchNextHoleRequest]);
- const selectedLayout=useMemo(()=>state.selected?(fairwayMapperMemberGeometryLayout(state.selected,selectedMemberGeometry)??fairwayMapperLayout(state.selected,ownerLayoutsAllowed)??ownerExportLayout(state.selected,ownerLayoutsAllowed)):null,[state.selected,selectedMemberGeometry,ownerLayoutsAllowed]);
+ const selectedLayout=useMemo(()=>{
+  const course=state.selected;if(!course)return null;
+  const dynamic=fairwayMapperMemberGeometryLayout(course,selectedMemberGeometry,Date.now(),selectedProviderId??selectedMemberGeometry?.courseId);
+  const reviewed=fairwayMapperLayout(course,ownerLayoutsAllowed);
+  // A partial live response must not replace a more complete, identity-reviewed layout.
+  return dynamic&&(!reviewed||dynamic.paths.size>=reviewed.paths.size)?dynamic:reviewed??dynamic??ownerExportLayout(course,ownerLayoutsAllowed);
+ },[state.selected,selectedMemberGeometry,selectedProviderId,ownerLayoutsAllowed]);
  // An active round can be recovered before its authorized map is ready. Retry
  // only a pending Watch intent once matching signed course/tee data is attached.
  useEffect(()=>{const map=state.map,course=state.selected,round=watchRoundIdentity;if(!map||!course||!round||!onStartRoundWatchDelivery)return;const hole=map.complete?.read();if(!hole?.publicId)return;const teeOptions=(map.fieldRoundOptions?.()??[]).filter(option=>option.publicId===hole.publicId&&String(option.courseId)===String(hole.courseId)).map(option=>({courseId:option.courseId,teeId:option.teeId,...(option.backTeeId!==undefined?{backTeeId:option.backTeeId}:{})}));if(!teeOptions.length)return;const context:WatchCourseMapContext={publicId:hole.publicId,teeOptions},key=JSON.stringify([course.key,round.memberId,round.roundId,round.hole,context]);if(lastMapWatchRearm.current===key)return;lastMapWatchRearm.current=key;onStartRoundWatchDelivery(context);},[state.map,state.selected,watchRoundIdentity,onStartRoundWatchDelivery]);
