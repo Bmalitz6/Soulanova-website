@@ -4,6 +4,8 @@ import {canonicalDiscoveryQuery,discoverMemberCourse,parseMemberCourseDiscovery,
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 
 export type FairwayMapperThumbnail = Readonly<{
+  courseId:string;
+  osmRef:OSMReference;
   scope:'hole-one'|'course-overview';
   holeNumber:1|null;
   holeOneMapping:'unique'|'ambiguous'|'not-mapped';
@@ -48,7 +50,7 @@ export function parseFairwayMapperThumbnail(value:unknown,courseId:string,expect
     if(scope==='hole-one'&&feature.properties.hole!==1)return null;
     features.push(feature);
   }
-  return{scope,holeNumber:scope==='hole-one'?1:null,holeOneMapping:mapping,features,sourceSHA256:row.sourceSHA256 as string,fetchedAt:Number(row.fetchedAt),expiresAt:Number(row.expiresAt),attribution:row.attribution};
+  return{courseId:row.courseId as string,osmRef:{type:ref!.type as OSMReference['type'],id:Number(ref!.id)},scope,holeNumber:scope==='hole-one'?1:null,holeOneMapping:mapping,features,sourceSHA256:row.sourceSHA256 as string,fetchedAt:Number(row.fetchedAt),expiresAt:Number(row.expiresAt),attribution:row.attribution};
 }
 
 const memory=new Map<string,FairwayMapperThumbnail>(),inflight=new Map<string,Promise<FairwayMapperThumbnail|null>>();

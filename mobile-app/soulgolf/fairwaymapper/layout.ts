@@ -1,4 +1,5 @@
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
+import type {FairwayMapperThumbnail} from './memberGeometry';
 import {reviewedDirectoryBinding} from '../completeCourse/reviewedDirectory';
 import {validatedLayoutContext} from '../satellite/layoutContext';
 import type {LayoutContext} from '../satellite/layoutContext';
@@ -38,4 +39,32 @@ export function fairwayMapperCourseThumbnailLayout(course:DiscoveryCourse):Owner
 
 export function fairwayMapperLayout(course:DiscoveryCourse,_ownerAllowed?:boolean):OwnerExportLayout|null{
  return buildFairwayMapperLayout(course);
+}
+
+/** Convert the already validated, receipt-bound member response into a display
+ * layout. This keeps public FairwayMapper geometry attached as a separate
+ * source when the licensed STRACKA cache arrives; it never supplies scorecard
+ * facts, targets, or yardage authority. */
+export function fairwayMapperMemberGeometryLayout(course:DiscoveryCourse,geometry:FairwayMapperThumbnail|null|undefined,now=Date.now()):OwnerExportLayout|null{
+ const courseId=String(course.course?.id??'');
+ if(!geometry||!courseId||geometry.courseId!==courseId||geometry.expiresAt<=now||!/^[a-f0-9]{64}$/.test(geometry.sourceSHA256))return null;
+ const candidates=new Map<number,readonly MapPoint[]>(),lineCounts=new Map<number,number>(),contexts=new Map<number,readonly LayoutContext[]>();
+ for(const feature of geometry.features){
+  const props=feature.properties as Record<string,unknown>,hole=props.hole;
+  if(props.source!=='FairwayMapper / OpenStreetMap'||props.license!=='ODbL-1.0'||!Number.isInteger(hole)||Number(hole)<1||Number(hole)>36)continue;
+  const n=Number(hole),existing=[...(contexts.get(n)??[])];
+  if(feature.geometry.type==='LineString'&&props.kind==='hole'){
+   const points=feature.geometry.coordinates.map(([longitude,latitude])=>({longitude,latitude}));
+   if(points.length>=2){lineCounts.set(n,(lineCounts.get(n)??0)+1);candidates.set(n,points);}
+  }
+  if(feature.geometry.type==='Polygon'){
+   const rings=feature.geometry.coordinates.map(ring=>ring.map(([longitude,latitude])=>({longitude,latitude})));
+   const surface=validatedLayoutContext(String(props.sourceId??`${n}:${existing.length}`),String(props.kind),rings,{south:-85,north:85,west:-180,east:180});
+   if(surface)existing.push(surface);
+  }
+  if(existing.length)contexts.set(n,existing);
+ }
+ const paths=new Map<number,readonly MapPoint[]>();for(const [n,count]of lineCounts)if(count===1)paths.set(n,candidates.get(n)!);
+ if(!paths.size)return null;
+ return{kind:'fairwaymapper-osm',sourceHash:geometry.sourceSHA256,sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:geometry.attribution+' · ODbL 1.0 · mapped, not surveyed',fetchedAt:new Date(geometry.fetchedAt).toISOString(),directoryKey:course.key,holeNumbers:[...paths.keys()].sort((a,b)=>a-b),paths,context:contexts};
 }

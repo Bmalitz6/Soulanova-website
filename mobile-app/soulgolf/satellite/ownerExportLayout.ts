@@ -7,6 +7,14 @@ import {orientedHoleViewport} from './holeViewport';
 import {validatedLayoutContext,type LayoutContext} from './layoutContext';
 import type {MapPoint} from './model';
 export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;directoryKey?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
+export type DisplayCourseChain=Readonly<{key:string;kind:string;points:readonly MapPoint[]}>;
+/** STRACKA facts and outlines are independent. Keep any provider geometry, but
+ * use the receipt-bound FairwayMapper line when the selected hole has no
+ * provider playing path instead of allowing an empty provider array to erase it. */
+export function preserveVerifiedCourseGeometry(provider:readonly DisplayCourseChain[],outline:readonly DisplayCourseChain[],layout:OwnerExportLayout|null|undefined,hole:number):readonly DisplayCourseChain[]{
+ const base=provider.length?provider:outline,hasProviderPath=base.some(row=>['FairwayTrace','GreenTrace','TeeboxTrace'].includes(row.kind)),path=layout?.paths.get(hole);
+ return path&&path.length>=2&&!hasProviderPath?[...base,{key:`fairwaymapper-hole-${hole}`,kind:'FairwayMapper',points:path}]:base;
+}
 let contexts:ReadonlyMap<number,readonly LayoutContext[]>|null=null;
 const sourceHash='ef597bffe34a15f2b4c5d1d5cd2677dde4105433177176bf47e35ad5b53ba2b3';
 // Existing owner-approved export only; no FairwayMapper service, images or private/STRACKA data.

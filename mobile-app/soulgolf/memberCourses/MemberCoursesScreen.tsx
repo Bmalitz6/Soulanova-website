@@ -1,15 +1,16 @@
 import type {Club} from '../canonical/src/domain/types';
 import type {GolfFixReader} from '../satellite/useHoleGPS';
-import React,{useEffect,useRef,useSyncExternalStore} from 'react';
+import React,{useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {AppState,Pressable,Text,View} from 'react-native';
 import type {createMemberCourseFlow,ResumeCourseSelection} from './flow';
 import {CourseExperience} from '../satellite/CourseExperience';
 import {CourseSelectionView} from './CourseSelectionView';
-import {fairwayMapperLayout} from '../fairwaymapper/layout';
+import {fairwayMapperLayout,fairwayMapperMemberGeometryLayout} from '../fairwaymapper/layout';
 import {ownerExportLayout} from '../satellite/ownerExportLayout';
 import {courseFeedback} from '../premiumMap/presentation';
 import {supabase,supabaseProjectUrl} from '../../supabase';
 import {loadFairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
+import type {FairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
 import type {FieldRound} from '../fieldRound';
 import type {RoundSyncResult} from '../roundSync';
 export function createInitialNearbyDiscoveryGate(){
@@ -40,10 +41,23 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  // search that publishes view='results' over the active hole.
  useEffect(()=>{if(initialNearbyDiscovery.current(flow,!!resumeRoundRequest))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
+ const [selectedGeometry,setSelectedGeometry]=useState<{key:string;courseId:string;value:FairwayMapperThumbnail}|null>(null);
+ // Fetch the same receipt-bound geometry for the selected course and retain it
+ // above CourseSelectionView. The thumbnail row unmounts on selection; keeping
+ // this source here prevents the STRACKA map attachment from dropping it.
+ useEffect(()=>{let active=true;const course=state.selected;if(!course){return()=>{active=false;};}
+  const courseId=String(course.course?.id??'');if(!courseId)return()=>{active=false;};
+  const cached=selectedGeometry?.key===course.key&&selectedGeometry.courseId===courseId?selectedGeometry.value:null;
+  if(cached&&cached.expiresAt>Date.now()){const expiry=setTimeout(()=>setSelectedGeometry(current=>current?.value===cached?null:current),Math.max(1,cached.expiresAt-Date.now()));return()=>{active=false;clearTimeout(expiry);};}
+  void loadGeometry(course).then(value=>{if(active&&value&&value.courseId===courseId)setSelectedGeometry({key:course.key,courseId,value});}).catch(()=>{});
+  return()=>{active=false;};
+ },[state.selected,loadGeometry,selectedGeometry]);
+ const selectedMemberGeometry=state.selected&&selectedGeometry?.key===state.selected.key&&selectedGeometry.courseId===String(state.selected.course?.id??'')?selectedGeometry.value:null;
+ const selectedLayout=useMemo(()=>state.selected?(fairwayMapperMemberGeometryLayout(state.selected,selectedMemberGeometry)??fairwayMapperLayout(state.selected,ownerLayoutsAllowed)??ownerExportLayout(state.selected,ownerLayoutsAllowed)):null,[state.selected,selectedMemberGeometry,ownerLayoutsAllowed]);
  useEffect(()=>{if(!resumeRoundRequest||lastResumeRequest.current===resumeRoundRequest.requestId)return;lastResumeRequest.current=resumeRoundRequest.requestId;let active=true;void flow.resumeRound(resumeRoundRequest.selection).then(opened=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,opened);}).catch(()=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,false);});return()=>{active=false;};},[flow,resumeRoundRequest,onResumeRoundRequestHandled]);
  useEffect(()=>{if(state.resultRevision!==undefined)flow.resultsCommitted?.(state.resultRevision);},[flow,state.resultRevision]);
 useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background'||s==='inactive')void flow.visibility('inactive');else if(s==='active')void flow.visibility('active');});return()=>sub.remove();},[flow]);
- if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={fairwayMapperLayout(state.selected,ownerLayoutsAllowed)??ownerExportLayout(state.selected,ownerLayoutsAllowed)} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''} initialPanel={resumeRoundRequest?'hole':'list'} initialHoleNumber={resumeRoundRequest?.selection.hole??1}/>;
+ if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={selectedLayout} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''} initialPanel={resumeRoundRequest?'hole':'list'} initialHoleNumber={resumeRoundRequest?.selection.hole??1}/>;
  const {busy,searching,discoveryFallback,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes,candidateSelection}=state;
  if(resumeRoundRequest&&resumeNotice)return <View testID="resume-round-error" accessibilityRole="alert" style={{flex:1,justifyContent:'center',padding:24,gap:12}}><Text accessibilityRole="header">Round not opened</Text><Text>{resumeNotice}</Text><Pressable accessibilityRole="button" onPress={onRetryResumeRoundRequest} style={{minHeight:48,justifyContent:'center',alignItems:'center',padding:10}}><Text>Try Resume Again</Text></Pressable><Pressable accessibilityRole="button" onPress={onBack} style={{minHeight:44,justifyContent:'center',alignItems:'center',padding:10}}><Text>Back to Golf</Text></Pressable></View>;
  if(resumeRoundRequest&&state.view!=='satellite'&&state.view!=='map')return <View testID="resume-round-opening" accessibilityLiveRegion="polite" style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,gap:10}}><Text accessibilityRole="header">Opening your saved round…</Text><Text>Restoring your saved hole and scores.</Text></View>;

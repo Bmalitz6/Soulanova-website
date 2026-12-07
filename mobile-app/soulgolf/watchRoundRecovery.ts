@@ -11,7 +11,7 @@ export async function readReadyMemberRoundForWatch(
   const rounds=await readMemberPhoneRounds(storage,input);
   if(input.currentMember()!==input.memberId||!input.sessionCurrent())return null;
   return rounds.find(round=>round.memberId===input.memberId&&!round.deletion&&!round.completedAt&&
-    /^[-A-Za-z0-9_:]{1,150}$/.test(round.publicId)&&(!input.roundId||round.id===input.roundId)&&isPhoneRoundServerReady(round))??null;
+    typeof round.publicId==='string'&&/^[-A-Za-z0-9_:]{1,150}$/.test(round.publicId)&&(!input.roundId||round.id===input.roundId)&&isPhoneRoundServerReady(round))??null;
 }
 
 /** Backward-compatible symbol alias; selection is course-neutral. */
