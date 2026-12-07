@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { canonicalSourcePinSetSHA256, evaluateCandidateServiceReadiness, evaluatePreinstallIntegration, CACHE_ACCESS_FUNCTION,
   CACHE_REGISTRATION_SHA256, CACHE_REPLACEMENT_SHA256, DEVELOPMENT_ORIGIN, DEVELOPMENT_PROJECT,
-  READINESS_SCHEMA, V2_READINESS_SCHEMA, verifiedCandidateManifest } from './preinstall-integration-gate.mjs';
+  READINESS_SCHEMA, V2_READINESS_SCHEMA, V2_DISCOVERY_READINESS_SCHEMA, DISCOVERY_RUNTIME_FILES, verifiedCandidateManifest } from './preinstall-integration-gate.mjs';
 
 const sha = x => x.repeat(64);
 const candidate = () => ({
@@ -245,4 +245,38 @@ test('expired readiness evidence and old Build 97 receipt format fail closed', (
   assert.ok(evaluatePreinstallIntegration({ candidate: c, readiness: r, now: 2_100_000 }).blockers.includes('BACKEND_READINESS_STALE_OR_INVALID'));
   const old = { acquisitionReady:false, cacheAccessReady:false, watchV3Ready:false, descriptorReady:false };
   assert.ok(evaluatePreinstallIntegration({ candidate: c, readiness: old, now: 2_000_000 }).blockers.includes('BACKEND_READINESS_SCHEMA_OR_ENVIRONMENT_INVALID'));
+});
+
+
+test('signed-discovery readiness requires the three-field contract and matches live source to signed review pins', () => {
+  const c=candidate(), now=2_000_000, featureManifestSHA256=sha('8'), nativeReviewSignatureSHA256=sha('9');
+  const legacy=v2InstallationReceipt(c,now), r=structuredClone(legacy);
+  const pins=Object.fromEntries(DISCOVERY_RUNTIME_FILES.map(path=>[path,digest(path)]));
+  const evaluate=receipt=>evaluatePreinstallIntegration({candidate:c,readiness:receipt,now,featureManifestSHA256,
+    nativeReviewSignatureSHA256,discoveryRuntimePins:pins});
+  r.schemaVersion=V2_DISCOVERY_READINESS_SCHEMA;
+  r.service.deployedSourceSHA256={...pins};
+  r.service.configUnchangedSinceStart=true;
+  r.service.handlers.courseDiscoveryV2=r.service.handlers.fairwayMapperGeometry=true;
+  r.service.functions=Object.fromEntries(['soulgolf-course-cache-access','soulgolf-round-sync'].map(slug=>
+    [slug,{status:'ACTIVE',verifyJWT:true,version:20}]));
+  Object.assign(r.v2Contract,{bodyKeys:['discoveryReceipt','publicId','requestId'],discoveryReceiptRequired:true,
+    discoverySignatureVerified:true,discoveryBoundToMemberAndSelectedPublicId:true,discoveryExpiryEnforced:true,
+    entitlementRecheckedBeforeDispatch:true,maximumProviderDetailRequests:1,noAutomaticRetry:true});
+  assert.equal(evaluate(r).go,true);
+  assert.ok(evaluate(legacy).blockers.includes('V2_SIGNED_DISCOVERY_EVIDENCE_REQUIRED'));
+  for (const field of ['discoveryReceiptRequired','discoverySignatureVerified','discoveryBoundToMemberAndSelectedPublicId','discoveryExpiryEnforced']) {
+    const changed=structuredClone(r);changed.v2Contract[field]=false;
+    assert.ok(evaluate(changed).blockers.includes('V2_REQUEST_CONTRACT_MISMATCH'));
+  }
+  for (const [mutate,blocker] of [
+    [x=>x.v2Contract.bodyKeys.pop(),'V2_REQUEST_CONTRACT_MISMATCH'],
+    [x=>x.service.deployedSourceSHA256[DISCOVERY_RUNTIME_FILES[0]]=sha('0'),'V2_DISCOVERY_RUNTIME_SOURCE_MISMATCH'],
+    [x=>x.service.functions['soulgolf-round-sync'].verifyJWT=false,'V2_SIGNED_DISCOVERY_SERVICE_NOT_READY'],
+    [x=>x.candidate.archiveTreeSHA256=sha('0'),'V2_READINESS_CANDIDATE_MISMATCH'],
+    [x=>x.actions.providerRequestMade=true,'V2_READINESS_SIDE_EFFECTS_DETECTED'],
+  ]) {
+    const changed=structuredClone(r);mutate(changed);
+    assert.ok(evaluate(changed).blockers.includes(blocker));
+  }
 });

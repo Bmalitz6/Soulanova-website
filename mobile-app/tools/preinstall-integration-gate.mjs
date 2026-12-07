@@ -3,12 +3,23 @@ import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { hashReviewArchiveTreeV1 } from '../../developer/session5/produce-detached-source-review-v1.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { canonicalReviewJSON, verifyDevelopmentReview, REVIEW_SIGNER_CERT_SHA256, REVIEW_SIGNER_KEY_ID } from './native-review/contract.mjs';
 
 export const READINESS_SCHEMA = 'soulgolf.development.preinstall-readiness.v1';
 export const V2_READINESS_SCHEMA = 'soulgolf.development.v2-candidate-readiness.v1';
+export const V2_DISCOVERY_READINESS_SCHEMA = 'soulgolf.development.v2-signed-discovery-readiness.v1';
+export const DISCOVERY_RUNTIME_FILES = Object.freeze([
+  'developer/soulgolf-delivery/development-gateway.mjs',
+  'developer/soulgolf-delivery/member-course-routes.mjs',
+  'developer/soulgolf-delivery/fairwaymapper-course-geometry.mjs',
+  'developer/session5/member-course-acquisition-v2-generic.mjs',
+  'developer/session5/member-course-discovery-runtime.mjs',
+  'developer/session5/member-course-discovery-v2.mjs',
+  'developer/session5/member-course-stracka-search-adapter.mjs',
+]);
 export const DEVELOPMENT_PROJECT = 'rhkaerduobytsmezllpe';
 export const DEVELOPMENT_ORIGIN = 'https://golf-dev.soulanova.com';
 export const CACHE_ACCESS_FUNCTION = 'soulgolf-course-cache-access';
@@ -135,7 +146,7 @@ export function verifiedCandidateManifest(candidate) {
  * readiness must come from Session 5's live, read-only preinstall command.
  */
 export function evaluatePreinstallIntegration({ candidate, readiness, now = Date.now(), maxAgeMs = 10 * 60_000,
-  featureManifestSHA256, nativeReviewSignatureSHA256 } = {}) {
+  featureManifestSHA256, nativeReviewSignatureSHA256, discoveryRuntimePins } = {}) {
   const blockers = [];
   const block = code => { if (!blockers.includes(code)) blockers.push(code); };
   let candidateMatchesDescriptor = false;
@@ -166,7 +177,22 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
   // the superseded V3 descriptor/cache-access/Watch issuer. This gate checks
   // that the V2 handler contract is available for the exact signed candidate;
   // it does not authorize a member request, provider spend, or Watch transfer.
-  if (readiness?.schemaVersion === V2_READINESS_SCHEMA && readiness?.installationReadiness !== undefined) {
+  const signedDiscovery = readiness?.schemaVersion === V2_DISCOVERY_READINESS_SCHEMA;
+  if (discoveryRuntimePins && !signedDiscovery) block('V2_SIGNED_DISCOVERY_EVIDENCE_REQUIRED');
+  if (signedDiscovery || (readiness?.schemaVersion === V2_READINESS_SCHEMA && readiness?.installationReadiness !== undefined)) {
+    if (signedDiscovery) {
+      const observed = readiness.service?.deployedSourceSHA256;
+      if (!exactKeys(observed, DISCOVERY_RUNTIME_FILES) || !exactKeys(discoveryRuntimePins, DISCOVERY_RUNTIME_FILES) ||
+          DISCOVERY_RUNTIME_FILES.some(path => !HEX_64.test(observed[path] ?? '') || observed[path] !== discoveryRuntimePins[path])) {
+        block('V2_DISCOVERY_RUNTIME_SOURCE_MISMATCH');
+      }
+      if (readiness.service?.handlers?.courseDiscoveryV2 !== true || readiness.service?.handlers?.fairwayMapperGeometry !== true ||
+          readiness.service?.configUnchangedSinceStart !== true || !HEX_64.test(readiness.service?.gatewayConfigSHA256 ?? '') ||
+          !['soulgolf-course-cache-access','soulgolf-round-sync'].every(slug => {
+            const fn = readiness.service?.functions?.[slug];
+            return fn?.status === 'ACTIVE' && fn?.verifyJWT === true && Number.isSafeInteger(fn.version) && fn.version > 0;
+          })) block('V2_SIGNED_DISCOVERY_SERVICE_NOT_READY');
+    }
     // Session 5's installation-only receipt is deliberately distinct from its
     // runtime/provider authorization evidence. Accept the explicit GO envelope
     // only after binding every signed artifact and retaining the V2 runtime
@@ -228,9 +254,15 @@ export function evaluatePreinstallIntegration({ candidate, readiness, now = Date
     const contract = readiness.v2Contract;
     if (!contract || contract.method !== 'POST' || contract.path !== '/v2/course-once' ||
         contract.bearerSupabaseJWTRequired !== true || contract.memberUUIDDerivedFromJWT !== true ||
-        contract.activeEntitlementCheckedPerRequest !== true || contract.serverHeldSignedCoursePolicyRequired !== true ||
-        contract.signedSourcePermissionVerified !== true || contract.oneUseRequestLedger !== true ||
-        contract.bodyKeys?.length !== 2 || contract.bodyKeys[0] !== 'publicId' || contract.bodyKeys[1] !== 'requestId' ||
+        contract.activeEntitlementCheckedPerRequest !== true || contract.oneUseRequestLedger !== true ||
+        !Array.isArray(contract.bodyKeys) ||
+        (signedDiscovery
+          ? JSON.stringify([...contract.bodyKeys].sort()) !== JSON.stringify(['discoveryReceipt','publicId','requestId']) ||
+            contract.discoveryReceiptRequired !== true || contract.discoverySignatureVerified !== true ||
+            contract.discoveryBoundToMemberAndSelectedPublicId !== true || contract.discoveryExpiryEnforced !== true ||
+            contract.entitlementRecheckedBeforeDispatch !== true || contract.maximumProviderDetailRequests !== 1 || contract.noAutomaticRetry !== true
+          : contract.serverHeldSignedCoursePolicyRequired !== true || contract.signedSourcePermissionVerified !== true ||
+            contract.bodyKeys.length !== 2 || contract.bodyKeys[0] !== 'publicId' || contract.bodyKeys[1] !== 'requestId') ||
         contract.serverCourseBodyPersistence !== false || contract.serverClientBuildCommitCheck !== false ||
         contract.buildCommitSentByClient !== false || contract.responseIncludesSignedSourceReceipt !== true) {
       block('V2_REQUEST_CONTRACT_MISMATCH');
@@ -499,6 +531,7 @@ export async function verifySignedCandidateArtifacts({ archivePath, featureManif
   if (!canonicalReviewJSON(payload).equals(payloadBytes)) throw new Error('CANDIDATE_REVIEW_NOT_CANONICAL');
   const verified = verifyDevelopmentReview(payloadBytes, signature);
   const archive = verified.archive;
+  if (hashReviewArchiveTreeV1(archivePath).archiveTreeSHA256 !== archive.archiveTreeSHA256) throw new Error('CANDIDATE_ARCHIVE_TREE_MISMATCH');
   if (sha256(manifestBytes) !== archive.featureManifestSHA256 || manifest.sourceCommit !== verified.sourceTree.sourceCommit ||
       manifest.buildNumber !== archive.appBuild || manifest.javascriptBundle?.sha256 !== archive.hermesSHA256 ||
       manifest.nativeIntegrationCommit !== verified.sourceTree.sourceCommit ||
@@ -507,6 +540,7 @@ export async function verifySignedCandidateArtifacts({ archivePath, featureManif
       manifest.reviewedNativeMetadata?.nativeIntegrationCommit !== manifest.nativeIntegrationCommit) throw new Error('CANDIDATE_MANIFEST_REVIEW_BINDING_MISMATCH');
   const appPath = join(archivePath, 'Products/Applications/mobileapp.app');
   const watchPath = join(appPath, 'Watch/SoulwalkWatch Watch App.app');
+  if (sha256(await readFile(join(appPath, 'main.jsbundle'))) !== archive.hermesSHA256) throw new Error('CANDIDATE_HERMES_HASH_MISMATCH');
   verifyCodeSignature(appPath, archive.teamIdentifier);
   verifyCodeSignature(watchPath, archive.teamIdentifier);
   const app = plist(join(appPath, 'Info.plist'));
@@ -549,6 +583,12 @@ export async function writeVerifiedCandidateManifest({ archivePath, featureManif
     buildNumber:candidate.buildNumber, sourceCommit:candidate.sourceCommit });
 }
 
+export function reviewedDiscoveryRuntimePins(review) {
+  const files = new Map(review.reviewedFiles.map(file => [file.path, file.sha256]));
+  if (!files.has('developer/session5/member-course-acquisition-v2-generic.mjs')) return undefined;
+  return Object.fromEntries(DISCOVERY_RUNTIME_FILES.map(path => [path, files.get(path)]));
+}
+
 async function main(argv) {
   const args = argv.slice(2);
   if (args.length === 11 && args[0] === '--export-candidate' && args[1] === '--archive' && args[3] === '--feature-manifest' &&
@@ -562,12 +602,18 @@ async function main(argv) {
     throw new Error('Usage: node tools/preinstall-integration-gate.mjs --archive <candidate.xcarchive> --feature-manifest <manifest.json> --review-payload <payload.json> --review-signature <signature.json> --candidate-manifest <verified-candidate.json> --readiness <session5-readiness.json>');
   }
   const candidate = await verifySignedCandidateArtifacts({ archivePath:args[1], featureManifestPath:args[3], reviewPayloadPath:args[5], reviewSignaturePath:args[7] });
+  if (spawnSync('git', ['merge-base', '--is-ancestor', candidate.sourceCommit,
+    'refs/remotes/origin/codex/build96-consolidated-2026-12-03']).status !== 0) {
+    throw new Error('CANDIDATE_SOURCE_NOT_REACHABLE_FROM_DEVELOPMENT');
+  }
   const candidatePackage = await readFile(args[9]);
   if (!candidatePackage.equals(verifiedCandidateManifest(candidate))) throw new Error('VERIFIED_CANDIDATE_PACKAGE_MISMATCH');
   const readiness = JSON.parse(await readFile(args[11], 'utf8'));
   const featureManifestSHA256 = sha256(await readFile(args[3]));
   const nativeReviewSignatureSHA256 = sha256(await readFile(args[7]));
-  const result = evaluatePreinstallIntegration({ candidate, readiness, featureManifestSHA256, nativeReviewSignatureSHA256 });
+  const review = JSON.parse(await readFile(args[5], 'utf8'));
+  const result = evaluatePreinstallIntegration({ candidate, readiness, featureManifestSHA256, nativeReviewSignatureSHA256,
+    discoveryRuntimePins:reviewedDiscoveryRuntimePins(review) });
   process.stdout.write(`${JSON.stringify({ status: result.go ? 'GO' : 'NO-GO', candidate: { buildNumber:candidate.buildNumber, sourceCommit:candidate.sourceCommit }, blockers: result.blockers }, null, 2)}\n`);
   if (!result.go) process.exitCode = 2;
 }

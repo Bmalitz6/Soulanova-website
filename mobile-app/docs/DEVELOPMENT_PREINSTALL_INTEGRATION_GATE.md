@@ -38,6 +38,12 @@ V2 candidates use `soulgolf.development.v2-candidate-readiness.v1`. The producer
 
 The signed source receipt binds member, public course identity, request ID, body hash, expiry and permitted direct paired-device volatile display. The iOS cache uses device-only AES-GCM key material, file protection, member/course associated data, and verifies receipt/body hashes on open. V2 Watch transport is native direct paired `WCSession`; the phone reopens and verifies the cache/receipt, challenges the paired recipient, and sends only when reachable. V3 server Watch authorization is not a V2 prerequisite. Licensed course facts remain volatile on Watch. Round synchronization is member scoped and uses expected-revision compare-and-set.
 
+### Signed-discovery V2 candidates
+
+For the generic acquisition handler, run `node developer/session5/preinstall-v2-signed-discovery.mjs <archive> <feature-manifest> <review-payload> <review-signature> <verified-candidate> <readiness-output>` from the repository. It reads the live gateway over the existing pinned Development SSH connection, checks HTTPS health, and verifies the Development Supabase functions and reviewed round-sync source. Only case-specific artifacts are passed as arguments. The producer makes zero provider or member authorization requests and writes the resulting receipt locally.
+
+Use that receipt with the same artifacts and the normal `npm run preinstall:development` command. The signed-discovery contract requires `discoveryReceipt`, `publicId`, and `requestId`. The receipt signature, member, selected PublicId and expiration are checked at runtime. The gate rejects legacy readiness evidence for a signed-discovery candidate and matches the installed runtime hashes against the signed review.
+
 A V2 install GO proves only that the signed app candidate and deployed service contract are compatible. It does **not** claim a current member entitlement, cache hit/readback, provider permission for a new acquisition, Watch reachability/ACK, or end-to-end physical acceptance. These are runtime and physical acceptance checks. All read-only gate side effects must remain zero. Build107 readiness identifies provider dispatch as disabled and the request-policy metadata as Build100-bound; this does not block installation of the already signed candidate, but it does block claiming a new acquisition is available. Do not change policy or request course data as part of installation readiness.
 
 ## Client-side command and fail-closed behavior
