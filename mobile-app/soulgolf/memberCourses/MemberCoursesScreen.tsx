@@ -14,6 +14,8 @@ import {loadFairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
 import type {FairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
 import type {FieldRound} from '../fieldRound';
 import type {RoundSyncResult} from '../roundSync';
+import {ownerFieldTestEnabled} from '../ownerFieldTest';
+import {recordWatchV3Diagnostic} from '../watchV3RequestDiagnostics';
 import type {WatchCourseMapContext} from '../watchRoundIntent';
 export function createInitialNearbyDiscoveryGate(){
  let currentFlow:unknown=null,attempted=false;
@@ -33,7 +35,7 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
   try{
    const result=await client.auth.getSession(),session=result.data.session;
    if(result.error||!session||session.user.is_anonymous||session.user.id!==targetMemberScope||currentMember()!==targetMemberScope)return null;
-   const geometry=await loadFairwayMapperThumbnail({origin:gatewayOrigin,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,course,memberId:session.user.id,expectedPublicId,candidate:flow.discoveryCandidate(course)});
+   const geometry=await loadFairwayMapperThumbnail({origin:gatewayOrigin,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:session.access_token,course,memberId:session.user.id,expectedPublicId,candidate:flow.discoveryCandidate(course),discoveryDiagnostic:ownerFieldTestEnabled&&session.user.id===process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID?(stage,code,attempt)=>recordWatchV3Diagnostic(session.user.id,stage,code,'course_acquisition',undefined,attempt):undefined});
    const latest=await client.auth.getSession();
    return !latest.error&&latest.data.session?.user.id===targetMemberScope&&currentMember()===targetMemberScope?geometry:null;
   }catch{return null;}

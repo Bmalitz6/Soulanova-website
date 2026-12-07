@@ -76,3 +76,27 @@ test('tampered, expired and cross-member discovery receipts are rejected',async 
  assert.throws(()=>verifyMemberCourseDiscoveryReceiptV2(receipt,{pinnedCA:f.ca,memberId:member,publicId:'OTHER',now}),/DISCOVERY_PUBLIC_ID_UNBOUND/);
  assert.throws(()=>verifyMemberCourseDiscoveryReceiptV2(receipt,{pinnedCA:f.ca,memberId:member,publicId:'MONROE-SYNTHETIC',now:now+301_000}),/SIGNED_METADATA_INVALID|DISCOVERY_RECEIPT_INVALID/);
 });
+
+test('correlates the first Development failure without emitting request or receipt data',async t=>{
+ const f=await fixture(t),attemptId='1e9837b9-2a63-4b94-a429-90c211c64a90';
+ const cases=[
+  [{},'invalid','authentication',401,'AUTH_REQUIRED',0],
+  [{reserveSearch:async()=>false},undefined,'rate_limit',429,'DISCOVERY_RATE_LIMITED',0],
+  [{signReceipt:async()=>{throw Error('private signer details');}},undefined,'signed_receipt',503,'COURSE_DISCOVERY_UNAVAILABLE',1],
+  [{},undefined,'response',200,'DISCOVERY_RESPONSE_SENT',1],
+ ];
+ for(const [overrides,auth,stage,httpStatus,code,search] of cases){
+  const events=[],req=request(query(),{auth}),res=response();
+  req.headers['x-soulgolf-discovery-attempt']=attemptId;
+  const {handler,calls}=makeHandler(f,{overrides:{...overrides,onDiagnostic:event=>events.push(event)}});
+  await handler(req,res);
+  assert.deepEqual(events,[{attemptId,stage,httpStatus,code}]);
+  assert.equal(res.status,httpStatus);
+  assert.equal(calls.search,search);
+ }
+ const req=request(query()),res=response(),events=[];
+ req.headers['x-soulgolf-discovery-attempt']='Private course name';
+ await makeHandler(f,{overrides:{onDiagnostic:event=>events.push(event)}}).handler(req,res);
+ assert.equal(res.status,200);
+ assert.deepEqual(events,[]);
+});

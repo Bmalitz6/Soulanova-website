@@ -37,16 +37,75 @@ export function canonicalDiscoveryQuery(course:{name:string;city?:string|null;st
  return Object.freeze(query);
 }
 
-export async function discoverMemberCourse(input:{origin:string;publishableKey:string;accessToken:string;query:ReturnType<typeof canonicalDiscoveryQuery>;fetcher?:typeof fetch;now?:()=>number;signal?:AbortSignal}):Promise<CourseDiscoveryResponse>{
- const base=new URL(input.origin);
- if(base.protocol!=='https:'||!base.hostname||base.pathname!=='/'||base.username||base.password||base.search||base.hash||!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(input.publishableKey)||!input.accessToken||input.accessToken.length>8192)throw Error('Course matches are temporarily unavailable.');
+type DiscoveryFailureCode = 'discovery_local_validation' | 'discovery_transport_failed' |
+ 'discovery_http_rate_limited' | 'discovery_http_error' | 'discovery_response_rejected' |
+ 'discovery_receipt_rejected' | 'discovery_no_candidates';
+
+export type DiscoveryDiagnostic = (stage:'course_discovery_started'|'course_discovery_failed'|'course_discovery_returned',
+ code:string, attempt?:Readonly<{attemptId:string;httpStatus?:number}>)=>void;
+
+class DiscoveryFailure extends Error {
+ constructor(readonly code:DiscoveryFailureCode,message:string,readonly httpStatus?:number){
+  super(message);
+ }
+}
+
+// A new, data-independent correlation ID for each attempt. It is never used
+// for authentication, receipt binding, caching, or rate limiting.
+export function newCourseRequestId():string{
+ if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();
+ return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,character=>{
+  const random=Math.floor(Math.random()*16);
+  return (character==='x'?random:(random&3)|8).toString(16);
+ });
+}
+
+export async function traceCourseDiscovery(
+ diagnostic:DiscoveryDiagnostic|undefined, operation:string,
+ run:(attemptId?:string)=>Promise<CourseDiscoveryResponse>,
+):Promise<CourseDiscoveryResponse>{
+ const attemptId=diagnostic?newCourseRequestId():undefined;
+ const record=(stage:Parameters<DiscoveryDiagnostic>[0],code:string,httpStatus?:number)=>{
+  if(attemptId)try{diagnostic?.(stage,code,{attemptId,httpStatus});}catch{/* Diagnostics must not affect discovery. */}
+ };
+ record('course_discovery_started',operation);
+ try{
+  const result=await run(attemptId);
+  record('course_discovery_returned','signed_course_candidates_received');
+  return result;
+ }catch(error){
+  const failure=error instanceof DiscoveryFailure?error:null;
+  record('course_discovery_failed',failure?.code??'discovery_local_validation',failure?.httpStatus);
+  throw error;
+ }
+}
+
+export async function discoverMemberCourse(input:{origin:string;publishableKey:string;accessToken:string;query:ReturnType<typeof canonicalDiscoveryQuery>;fetcher?:typeof fetch;now?:()=>number;signal?:AbortSignal;attemptId?:string}):Promise<CourseDiscoveryResponse>{
+ let base:URL;
+ try{base=new URL(input.origin);}catch{throw new DiscoveryFailure('discovery_local_validation','Course matches are temporarily unavailable.');}
+ if(base.protocol!=='https:'||!base.hostname||base.pathname!=='/'||base.username||base.password||base.search||base.hash||!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(input.publishableKey)||!input.accessToken||input.accessToken.length>8192)
+  throw new DiscoveryFailure('discovery_local_validation','Course matches are temporarily unavailable.');
  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10_000),abort=()=>controller.abort();
  if(input.signal?.aborted)controller.abort();else input.signal?.addEventListener('abort',abort,{once:true});
+ const unverified='Course matches could not be verified.';
  try{
-  const response=await(input.fetcher??fetch)(new URL('/v2/course-discovery',base.origin),{method:'POST',cache:'no-store',redirect:'error',signal:controller.signal,headers:{apikey:input.publishableKey,authorization:`Bearer ${input.accessToken}`,accept:'application/json','content-type':'application/json'},body:JSON.stringify(input.query)});
-  if(!response.ok)throw Error(response.status===401||response.status===403?'Sign in again to find this course.':'Course search is temporarily unavailable.');
-  if(!response.headers.get('cache-control')?.toLowerCase().includes('no-store'))throw Error('Course matches could not be verified.');
-  const size=Number(response.headers.get('content-length'));if(Number.isFinite(size)&&size>128*1024)throw Error('Course matches could not be verified.');
-  return parseMemberCourseDiscovery(await response.json(),(input.now??Date.now)());
+  let response:Response;
+  try{
+   response=await(input.fetcher??fetch)(new URL('/v2/course-discovery',base.origin),{method:'POST',cache:'no-store',redirect:'error',signal:controller.signal,
+    headers:{apikey:input.publishableKey,authorization:`Bearer ${input.accessToken}`,accept:'application/json','content-type':'application/json',
+     ...(input.attemptId?{'x-soulgolf-discovery-attempt':input.attemptId}:{})},body:JSON.stringify(input.query)});
+  }catch{throw new DiscoveryFailure('discovery_transport_failed','Course search is temporarily unavailable.');}
+  const status=response.status;
+  if(!response.ok)throw new DiscoveryFailure(status===429?'discovery_http_rate_limited':'discovery_http_error',
+   status===401||status===403?'Sign in again to find this course.':'Course search is temporarily unavailable.',status);
+  const size=Number(response.headers.get('content-length'));
+  if(!response.headers.get('cache-control')?.toLowerCase().includes('no-store')||(Number.isFinite(size)&&size>128*1024))
+   throw new DiscoveryFailure('discovery_response_rejected',unverified,status);
+  let payload:unknown;
+  try{payload=await response.json();}catch{throw new DiscoveryFailure('discovery_response_rejected',unverified,status);}
+  if(payload&&typeof payload==='object'&&'candidates' in payload&&Array.isArray(payload.candidates)&&payload.candidates.length===0)
+   throw new DiscoveryFailure('discovery_no_candidates',unverified,status);
+  try{return parseMemberCourseDiscovery(payload,(input.now??Date.now)());}
+  catch{throw new DiscoveryFailure('discovery_receipt_rejected',unverified,status);}
  }finally{clearTimeout(timer);input.signal?.removeEventListener('abort',abort);}
 }

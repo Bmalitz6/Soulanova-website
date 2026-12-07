@@ -151,3 +151,41 @@ test('a public listing without country metadata retains the selected discovery q
   assert.deepEqual(query,{name:row.name,countryCode:'IE',city:row.city,regionCode:row.state});
  } finally {gateway.dispose();}
 });
+
+test('signed discovery diagnoses the first failure with a fresh ID and no private inputs',async()=>{
+ const {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery}=load('soulgolf/completeCourse/memberCourseDiscovery.ts');
+ const valid=receipt([{publicId:'PRIVATE-COURSE-ID',name:'Private course name'}]);
+ const json=(payload,status=200,headers={'cache-control':'private, no-store'})=>new Response(JSON.stringify(payload),{status,headers});
+ const cases=[
+  ['discovery_local_validation',undefined,undefined,null],
+  ['discovery_transport_failed',undefined,()=>{throw new Error('private transport details');}],
+  ['discovery_http_rate_limited',429,()=>json({error:'private body'},429)],
+  ['discovery_http_error',403,()=>json({error:'private body'},403)],
+  ['discovery_response_rejected',200,()=>json(valid,200,{})],
+  ['discovery_response_rejected',200,()=>new Response('{',{headers:{'cache-control':'no-store'}})],
+  ['discovery_receipt_rejected',200,()=>json({...valid,discoveryReceipt:null})],
+  ['discovery_no_candidates',200,()=>json({...valid,candidates:[]})],
+  ['signed_course_candidates_received',undefined,()=>json(valid)],
+ ];
+ const ids=new Set();
+ for(const [code,status,reply,country='US'] of cases){
+  const events=[];
+  let requestId;
+  const run=traceCourseDiscovery((...event)=>events.push(event),'member_course_identity_lookup',attemptId=>discoverMemberCourse({
+   origin:'https://private.example.test',publishableKey:'sb_publishable_fixture123456',accessToken:'private token',
+   query:canonicalDiscoveryQuery({name:'Private course name',countryCode:country}),attemptId,now:()=>now,
+   fetcher:(url,init)=>{requestId=init.headers['x-soulgolf-discovery-attempt'];return reply();},
+  }));
+  const success=code==='signed_course_candidates_received';
+  if(success)await run;else await assert.rejects(run);
+  const id=events[0][2].attemptId;
+  assert.match(id,/^[a-f0-9-]{36}$/);
+  assert.equal(ids.has(id),false);
+  ids.add(id);
+  assert.equal(requestId,reply?id:undefined);
+  assert.deepEqual(events,[
+   ['course_discovery_started','member_course_identity_lookup',{attemptId:id,httpStatus:undefined}],
+   [success?'course_discovery_returned':'course_discovery_failed',code,{attemptId:id,httpStatus:status}],
+  ]);
+ }
+});

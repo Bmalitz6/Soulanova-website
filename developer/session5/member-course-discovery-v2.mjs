@@ -113,29 +113,46 @@ export function verifyMemberCourseDiscoveryReceiptV2(envelope, { pinnedCA, membe
  * Search adapter must make one POST /courses/searchCourseGroups call and return
  * { endpoint, requests:1, credits:0, raw }. It must never invoke detail/GPS APIs here.
  */
-export function createMemberCourseDiscoveryV2Handler({ verifyMember, resolveEntitlement, searchCourseGroups, reserveSearch, signReceipt, pinnedCA, now = Date.now, onStage = () => {} } = {}) {
-  if (![verifyMember,resolveEntitlement,searchCourseGroups,reserveSearch,signReceipt,now,onStage].every(x => typeof x === 'function') || !Buffer.isBuffer(pinnedCA)) throw Error('DISCOVERY_DEPENDENCIES_REQUIRED');
+export function createMemberCourseDiscoveryV2Handler({ verifyMember, resolveEntitlement, searchCourseGroups, reserveSearch, signReceipt, pinnedCA, now = Date.now, onStage = () => {}, onDiagnostic = () => {} } = {}) {
+  if (![verifyMember,resolveEntitlement,searchCourseGroups,reserveSearch,signReceipt,now,onStage,onDiagnostic].every(x => typeof x === 'function') || !Buffer.isBuffer(pinnedCA)) throw Error('DISCOVERY_DEPENDENCIES_REQUIRED');
   return async (req,res) => {
-    const send = (status, body) => { if (!res.headersSent && !res.writableEnded) { res.writeHead(status, { 'Content-Type':'application/json', ...NO_STORE }); res.end(JSON.stringify(body)); } };
+    const header = req.headers['x-soulgolf-discovery-attempt'];
+    const attemptId = typeof header === 'string' &&
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(header) ? header : null;
+    let stage = 'request';
+    const send = (status, body) => {
+      if (res.headersSent || res.writableEnded) return;
+      if (attemptId) {
+        try { onDiagnostic({ attemptId, stage, httpStatus:status, code:body.error ?? 'DISCOVERY_RESPONSE_SENT' }); }
+        catch { /* Diagnostics cannot change the request outcome. */ }
+      }
+      res.writeHead(status, { 'Content-Type':'application/json', ...NO_STORE });
+      res.end(JSON.stringify(body));
+    };
     let raw = null, rawBytes = null, searchDispatched = false;
     try {
       if (req.method !== 'POST' || req.url !== MEMBER_COURSE_DISCOVERY_V2_ROUTE) return send(404,{ error:'NOT_FOUND', providerRequests:0, paidRequestsAuthorized:0 });
       if (req.headers.origin || req.headers['sec-fetch-mode']) return send(403,{ error:'ORIGIN_NOT_ALLOWED', providerRequests:0, paidRequestsAuthorized:0 });
+      stage = 'authentication';
       const auth = req.headers.authorization;
       if (typeof auth !== 'string' || auth.length > 16384 || !/^Bearer [A-Za-z0-9._~-]+$/.test(auth)) return send(401,{ error:'AUTH_REQUIRED', providerRequests:0, paidRequestsAuthorized:0 });
       const member = await verifyMember(auth.slice(7));
       if (!UUID.test(member?.id ?? '')) return send(401,{ error:'AUTH_REQUIRED', providerRequests:0, paidRequestsAuthorized:0 });
+      stage = 'query';
       let body = ''; for await (const chunk of req) { body += chunk.toString('utf8'); if (Buffer.byteLength(body) > 4096) return send(413,{ error:'REQUEST_BOUND', providerRequests:0, paidRequestsAuthorized:0 }); }
       let query; try { query = validateMemberCourseDiscoveryQuery(JSON.parse(body)); } catch { return send(400,{ error:'DISCOVERY_QUERY_INVALID', providerRequests:0, paidRequestsAuthorized:0 }); } finally { body = ''; }
       const checkedAt = now();
+      stage = 'entitlement';
       const entitlement = await resolveEntitlement(member.id);
       if (entitlement?.active !== true || entitlement.memberScope !== member.id || !Number.isSafeInteger(entitlement.revision) || entitlement.revision < 1 ||
           !Number.isSafeInteger(entitlement.accessUntil) || entitlement.accessUntil <= checkedAt) return send(403,{ error:'MEMBERSHIP_REQUIRED', providerRequests:0, paidRequestsAuthorized:0 });
       const querySHA256 = hash(Buffer.from(JSON.stringify(query)));
+      stage = 'rate_limit';
       if (await reserveSearch({ memberId:member.id, querySHA256, at:checkedAt }) !== true) return send(429,{ error:'DISCOVERY_RATE_LIMITED', providerRequests:0, paidRequestsAuthorized:0 });
       const providerQuery = { keywords:query.name, rows:25, offset:0,
         countryCode:query.countryCode, ...(query.regionCode ? { regionCode:query.regionCode } : {}), includeUSGACourseIds:false,
         ...(query.gpsCoordinate ? { gpsCoordinate:query.gpsCoordinate } : {}) };
+      stage = 'provider_search';
       searchDispatched = true;
       onStage({ stage:'provider_search_started', providerRequests:1, paidRequestsAuthorized:0 });
       const result = await searchCourseGroups(providerQuery);
@@ -149,6 +166,7 @@ export function createMemberCourseDiscoveryV2Handler({ verifyMember, resolveEnti
         query, querySHA256, providerResponseSHA256:hash(rawBytes), candidates,
         suggestedPublicId:matches.length === 1 ? matches[0].publicId : null, issuedAt:checkedAt, expiresAt:Math.min(checkedAt+5*60_000,entitlement.accessUntil) };
       if (payload.expiresAt <= checkedAt) return send(403,{ error:'MEMBERSHIP_REQUIRED', providerRequests:0, paidRequestsAuthorized:0 });
+      stage = 'signed_receipt';
       const receipt = await signReceipt(payload);
       // Verify the signer output against the configured signer before returning.
       // Never return an identity receipt unless it verifies under the same
@@ -157,6 +175,7 @@ export function createMemberCourseDiscoveryV2Handler({ verifyMember, resolveEnti
       const signedPayload = verifySignedMetadata(receipt,pinnedCA,32768);
       if (JSON.stringify(signedPayload) !== JSON.stringify(payload)) throw Error('DISCOVERY_SIGNER_PAYLOAD_MISMATCH');
       onStage({ stage:'provider_search_complete', candidateCount:candidates.length, providerRequests:1, paidRequestsAuthorized:0 });
+      stage = 'response';
       return send(200,{ schemaVersion:MEMBER_COURSE_DISCOVERY_V2_SCHEMA, candidates, suggestedPublicId:payload.suggestedPublicId,
         discoveryReceipt:receipt, expiresAt:payload.expiresAt, providerCredits:0, providerRequests:1, paidRequestsAuthorized:0 });
     } catch {

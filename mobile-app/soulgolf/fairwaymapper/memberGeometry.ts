@@ -1,6 +1,6 @@
 import type {Feature} from '../courseExplorer/domain/types';
 import {validMapFeature} from '../courseExplorer/domain/holeGeometry';
-import {canonicalDiscoveryQuery,discoverMemberCourse,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from '../completeCourse/memberCourseDiscovery';
+import {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery,type DiscoveryDiagnostic,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from '../completeCourse/memberCourseDiscovery';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 
 export type FairwayMapperThumbnail = Readonly<{
@@ -68,7 +68,7 @@ const receiptMemory=new Map<string,{receipt:CourseDiscoveryReceipt;publicId:stri
 /** Member-authenticated geometry request. The signed discovery receipt binds the
  * selected course identity; the server resolves FairwayMapper/OSM identity.
  * No client-supplied OSM match or course-specific identity table is trusted. */
-export async function loadFairwayMapperThumbnail(input:{origin:string;publishableKey:string;accessToken:string;course:DiscoveryCourse;memberId?:string;expectedPublicId?:string;candidate?:CourseDiscoveryCandidate|null;fetcher?:typeof fetch;now?:()=>number}):Promise<FairwayMapperThumbnail|null>{
+export async function loadFairwayMapperThumbnail(input:{origin:string;publishableKey:string;accessToken:string;course:DiscoveryCourse;memberId?:string;expectedPublicId?:string;candidate?:CourseDiscoveryCandidate|null;fetcher?:typeof fetch;now?:()=>number;discoveryDiagnostic?:DiscoveryDiagnostic}):Promise<FairwayMapperThumbnail|null>{
   const {origin,publishableKey,accessToken,course}=input,now=input.now??Date.now;
   let base:URL;try{base=new URL(origin);}catch{return null;}
   if(base.protocol!=='https:'||!base.hostname||base.pathname!=='/'||base.username||base.password||base.search||base.hash||!/^sb_publishable_[A-Za-z0-9_-]{10,}$/.test(publishableKey)||!accessToken)return null;
@@ -86,7 +86,7 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
   let selected=queryKey?receiptMemory.get(queryKey):undefined;
   if(!selected||selected.expiresAt<=nowValue){
     if(queryKey)receiptMemory.delete(queryKey);
-    try{const found=await discoverMemberCourse({origin:base.origin,publishableKey,accessToken,query,fetcher:input.fetcher,now});
+    try{const found=await traceCourseDiscovery(input.discoveryDiagnostic,'geometry_signed_course_lookup',attemptId=>discoverMemberCourse({origin:base.origin,publishableKey,accessToken,query,fetcher:input.fetcher,now,attemptId}));
       const selectedId=expected??found.suggestedPublicId,candidate=found.candidates.find(value=>value.publicId===selectedId);
       if(!candidate)return null;
       selected={publicId:candidate.publicId,receipt:found.discoveryReceipt,expiresAt:found.expiresAt};

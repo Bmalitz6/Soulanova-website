@@ -39,7 +39,7 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "profile_issued_at_invalid","profile_enrollment_ttl_exceeded","profile_certificate_ttl_exceeded",
         "profile_ca_signature_invalid"
     ]
-    static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,validationCategory:String?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
+    static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,validationCategory:String?=nil,attemptId:String?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
         guard stages.contains(stage),routes.contains(route),code.range(of:"^[a-z0-9_-]{1,64}$",options:.regularExpression) != nil else{return}
         var events=UserDefaults.standard.array(forKey:key) as? [[String:Any]] ?? []
         events.removeAll { (($0["timestamp"] as? NSNumber)?.int64Value ?? 0) < timestamp-24*60*60*1000 }
@@ -49,6 +49,10 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         if let errorDomain,errorDomain.range(of:"^[A-Za-z0-9._-]{1,96}$",options:.regularExpression) != nil{event["errorDomain"]=errorDomain}
         if let errorCode,errorCode >= Int32.min,errorCode <= Int32.max{event["errorCode"]=errorCode}
         if let validationCategory,Self.validationCategories.contains(validationCategory){event["validationCategory"]=validationCategory}
+        if let attemptId,stage.hasPrefix("course_discovery_"),
+           attemptId.range(of:"^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$",options:.regularExpression) != nil {
+            event["attemptId"]=attemptId
+        }
         events.append(event)
         if events.count>32{events.removeFirst(events.count-32)}
         UserDefaults.standard.set(events,forKey:key)

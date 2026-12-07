@@ -101,6 +101,9 @@ export async function prepareMemberCourseDiscoveryV2Runtime(config, {
     searchCourseGroups: body => adapter.searchCourseGroups(body),
     reserveSearch: input => limiter.reserveSearch(input),
     signReceipt: payload => signMetadata(payload), pinnedCA, now,
+    // The Development service journal records only bounded outcome metadata
+    // for requests carrying an opt-in correlation ID.
+    onDiagnostic: event => console.info('soulgolf_member_discovery_v2', JSON.stringify(event)),
     onStage: event => { try { telemetry?.recordStage?.('member_course_discovery_v2', event); } catch {} },
   });
   return Object.freeze({ handler, ready: true, route: '/v2/course-discovery',

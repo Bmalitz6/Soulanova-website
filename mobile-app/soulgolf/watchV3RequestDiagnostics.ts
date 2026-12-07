@@ -1,7 +1,7 @@
 import {NativeModules, Platform} from 'react-native';
 import {ownerFieldTestEnabled} from './ownerFieldTest';
 
-/** Owner-field-only, data-free request-path diagnostics. Never include IDs,
+/** Owner-field-only, data-free request-path diagnostics. Only the ephemeral discovery attempt ID may correlate requests. Never include member or course IDs,
  * tokens, signed envelopes, course facts, URLs, or exception descriptions. */
 export type WatchV3DiagnosticStage =
   | 'round_intent_armed' | 'round_intent_blocked' | 'app_foregrounded' | 'app_backgrounded'
@@ -33,8 +33,8 @@ export type WatchV3DiagnosticStage =
   | 'course_discovery_started' | 'course_discovery_returned' | 'course_discovery_failed'
   | 'course_acquisition_started' | 'course_acquisition_returned' | 'course_acquisition_failed';
 export type WatchV3DiagnosticRoute = 'profile_renewal' | 'watch_authorization' | 'course_acquisition' | 'watch_v2_delivery' | 'none';
-export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string}>;
-export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:string;errorCode?:number;httpStatus?:number;validationCategory?:string}>;
+export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string;attemptId?:string}>;
+export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:string;errorCode?:number;httpStatus?:number;validationCategory?:string;attemptId?:string}>;
 
 const stages = new Set<WatchV3DiagnosticStage>([
   'round_intent_armed','round_intent_blocked','app_foregrounded','app_backgrounded','feature_gate_rejected',
@@ -61,6 +61,8 @@ const stages = new Set<WatchV3DiagnosticStage>([
   'course_acquisition_started','course_acquisition_returned','course_acquisition_failed',
 ]);
 const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','course_acquisition','watch_v2_delivery','none']);
+const discoveryAttemptId=(stage:string,value:unknown)=>stage.startsWith('course_discovery_')&&
+ typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)?value:undefined;
 const validationCategories = new Set([
   'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',
   'profile_enrollment_id_mismatch','profile_project_mismatch','profile_member_binding_mismatch',
@@ -73,15 +75,16 @@ const validationCategories = new Set([
 
 export function recordWatchV3Diagnostic(memberId:string,stage:WatchV3DiagnosticStage,code:string,route:WatchV3DiagnosticRoute='none',httpStatus?:number,failure?:WatchV3DiagnosticFailure):void {
   if (!ownerFieldTestEnabled || Platform.OS!=='ios' || !memberId || !stages.has(stage) || !routes.has(route)) return;
-  const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3DiagnosticRecord?:(v:{memberId:string;stage:string;code:string;route:string;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string})=>Promise<unknown>}|undefined;
+  const native=NativeModules.SoulGolfTransientModule as {deviceCacheWatchV3DiagnosticRecord?:(v:{memberId:string;stage:string;code:string;route:string;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string;attemptId?:string})=>Promise<unknown>}|undefined;
   if (!native?.deviceCacheWatchV3DiagnosticRecord) return;
   const safeCode=/^[a-z0-9_-]{1,64}$/.test(code)?code:'unspecified';
   const operation=failure?.operation&&/^[a-z0-9_]{1,64}$/.test(failure.operation)?failure.operation:undefined;
   const errorDomain=failure?.errorDomain&&/^[A-Za-z0-9._-]{1,96}$/.test(failure.errorDomain)?failure.errorDomain:undefined;
   const errorCode=failure&&Number.isSafeInteger(failure.errorCode)&&Math.abs(failure.errorCode!)<=2_147_483_647?failure.errorCode:undefined;
   const validationCategory=failure?.validationCategory&&validationCategories.has(failure.validationCategory)?failure.validationCategory:undefined;
+  const attemptId=discoveryAttemptId(stage,failure?.attemptId);
   const status=failure?.httpStatus??httpStatus;
-  void native.deviceCacheWatchV3DiagnosticRecord({memberId,stage,code:safeCode,route,timestamp:Date.now(),...(Number.isInteger(status)&&status!>=100&&status!<=599?{httpStatus:status}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{}),...(validationCategory?{validationCategory}:{})}).catch(()=>{});
+  void native.deviceCacheWatchV3DiagnosticRecord({memberId,stage,code:safeCode,route,timestamp:Date.now(),...(Number.isInteger(status)&&status!>=100&&status!<=599?{httpStatus:status}:{}),...(attemptId?{attemptId}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{}),...(validationCategory?{validationCategory}:{})}).catch(()=>{});
 }
 
 export async function readWatchV3Diagnostics(memberId:string):Promise<WatchV3Diagnostic[]>{
@@ -94,11 +97,12 @@ export async function readWatchV3Diagnostics(memberId:string):Promise<WatchV3Dia
     return ((value as {events:unknown[]}).events).flatMap(item=>{
       if(!item||typeof item!=='object')return[];const x=item as Record<string,unknown>;
       if(typeof x.stage!=='string'||!stages.has(x.stage as WatchV3DiagnosticStage)||typeof x.code!=='string'||!routes.has(x.route as WatchV3DiagnosticRoute)||!Number.isSafeInteger(x.timestamp))return[];
+      const attemptId=discoveryAttemptId(x.stage,x.attemptId);
       const operation=typeof x.operation==='string'&&/^[a-z0-9_]{1,64}$/.test(x.operation)?x.operation:undefined;
       const errorDomain=typeof x.errorDomain==='string'&&/^[A-Za-z0-9._-]{1,96}$/.test(x.errorDomain)?x.errorDomain:undefined;
       const errorCode=Number.isSafeInteger(x.errorCode)&&Math.abs(x.errorCode as number)<=2_147_483_647?x.errorCode as number:undefined;
       const validationCategory=typeof x.validationCategory==='string'&&validationCategories.has(x.validationCategory)?x.validationCategory:undefined;
-      return [Object.freeze({stage:x.stage as WatchV3DiagnosticStage,code:x.code,route:x.route as WatchV3DiagnosticRoute,timestamp:x.timestamp as number,...(Number.isInteger(x.httpStatus)?{httpStatus:x.httpStatus as number}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{}),...(validationCategory?{validationCategory}:{})})];
+      return [Object.freeze({stage:x.stage as WatchV3DiagnosticStage,code:x.code,route:x.route as WatchV3DiagnosticRoute,timestamp:x.timestamp as number,...(Number.isInteger(x.httpStatus)?{httpStatus:x.httpStatus as number}:{}),...(attemptId?{attemptId}:{}),...(operation?{operation}:{}),...(errorDomain?{errorDomain}:{}),...(errorCode!==undefined?{errorCode}:{}),...(validationCategory?{validationCategory}:{})})];
     });
   }catch{return [];}
 }

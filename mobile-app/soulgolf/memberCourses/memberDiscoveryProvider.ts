@@ -1,12 +1,11 @@
 import type {DiscoveryCourse,DiscoveryResult,TeeCourseDiscoveryProvider,TeeFilters} from '../canonical/src/domain/teeTimes/types';
 import type {CourseDiscoveryResponse} from '../completeCourse/memberCourseDiscovery';
-import {canonicalDiscoveryQuery,discoverMemberCourse} from '../completeCourse/memberCourseDiscovery';
-import type {WatchV3DiagnosticStage} from '../watchV3RequestDiagnostics';
+import {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery,type DiscoveryDiagnostic} from '../completeCourse/memberCourseDiscovery';
 
 type MemberSearchContext=Readonly<{
  memberId:string;currentMember:()=>string|null;verifyMember:()=>Promise<unknown>;accessToken:()=>Promise<string|null>;foreground:()=>boolean;
  origin:string;publishableKey:string;fetcher?:typeof fetch;now?:()=>number;
- diagnostic?:(stage:WatchV3DiagnosticStage,code:string)=>void;
+ diagnostic?:DiscoveryDiagnostic;
 }>;
 type ReceiptBoundCourse=NonNullable<DiscoveryCourse['course']>&{memberCourseDiscovery?:CourseDiscoveryResponse};
 const norm=(value:string)=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
@@ -25,15 +24,13 @@ export function createMemberDiscoveryProvider(base:TeeCourseDiscoveryProvider,co
  const searchSigned=async(filters:TeeFilters,signal?:AbortSignal,coordinate?:{latitude:number;longitude:number}):Promise<DiscoveryCourse[]>=>{
   const countryCode=filters.countryCode?.trim().toUpperCase();if(!countryCode||!/^[A-Z]{2}$/.test(countryCode))return[];
   const parts=locationParts(filters.location),name=filters.courseName.trim()||parts.city||parts.postalCode||'Golf course';
-  const query=canonicalDiscoveryQuery({name,city:parts.city,state:parts.regionCode,zip:parts.postalCode,countryCode,location:coordinate??null});
   const current=()=>!signal?.aborted&&context.currentMember()===context.memberId&&context.foreground();
-  if(!current())throw Error('Course search was cancelled.');await context.verifyMember();if(!current())throw Error('Member session changed.');
-  const token=await context.accessToken();if(!token)throw Error('Sign in to search supported courses.');
-  try{context.diagnostic?.('course_discovery_started','nearby_signed_course_lookup');}catch{}
-  let response:CourseDiscoveryResponse;
-  try{response=await discoverMemberCourse({origin:context.origin,publishableKey:context.publishableKey,accessToken:token,query,fetcher:context.fetcher,now:context.now,signal});}
-  catch{try{context.diagnostic?.('course_discovery_failed','nearby_discovery_request_rejected');}catch{}throw Error('Nearby course discovery is temporarily unavailable.');}
-  try{context.diagnostic?.('course_discovery_returned','signed_course_candidates_received');}catch{}
+  const response=await traceCourseDiscovery(context.diagnostic,coordinate?'nearby_signed_course_lookup':'browse_signed_course_lookup',async attemptId=>{
+   const query=canonicalDiscoveryQuery({name,city:parts.city,state:parts.regionCode,zip:parts.postalCode,countryCode,location:coordinate??null});
+   if(!current())throw Error('Course search was cancelled.');await context.verifyMember();if(!current())throw Error('Member session changed.');
+   const token=await context.accessToken();if(!token)throw Error('Sign in to search supported courses.');
+   return discoverMemberCourse({origin:context.origin,publishableKey:context.publishableKey,accessToken:token,query,fetcher:context.fetcher,now:context.now,signal,attemptId});
+  });
   await context.verifyMember();if(!current())throw Error('Member session changed.');
   return response.candidates.map(candidate=>{
   const course={id:candidate.publicId,name:candidate.name,city:candidate.city??'',state:candidate.regionCode??'',countryCode:candidate.countryCode??countryCode,postalCode:candidate.postalCode??undefined,holes:[],tees:[],source:'STRACKA-free-discovery',demo:false,memberCourseDiscovery:response} as ReceiptBoundCourse;
