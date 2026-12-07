@@ -155,15 +155,15 @@
         },
         {
           "path": "mobile-app/native/SoulGolfCompleteCoursePolicy.swift",
-          "sha256": "1d984c75d733e47092caf1baa563f7683ff56bd41ed268083c2aaaff1c6e3d08"
+          "sha256": "303da13640a245d6267e657ce1949a5b4f8c828f25bb5ecaec579bc6aa90db70"
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "a6387684ac454c60a7823376f519fc425cbc74846800592cfed61c80d5635ea9"
+          "sha256": "6acf46747c46623b2435f0af10ca116e123393e35df1eea1e51a31eeb63a371e"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "ea36660edb2d4721f672e41af339780d81f639b372d65107fb3b8edb1d388a17"
+          "sha256": "81e026e15d6c84de82c3f5e0861851cf4d1ad0347f088aecc75c65499363d95b"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
