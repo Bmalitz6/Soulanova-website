@@ -3,7 +3,7 @@
   "environment": "development",
   "host": "https://golf-dev.soulanova.com",
   "deploymentMode": "hash-pinned-module-replacement",
-  "sourceBaseCommit": "905de368efb4c8bbcfa5075fdbe32918b0c2524d",
+  "sourceBaseCommit": "0d065d988a2b2036553078d1feb461d5ada1b147",
   "files": [
     {
       "path": "developer/soulgolf-delivery/development-gateway.mjs",
