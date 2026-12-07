@@ -5,7 +5,7 @@
     "development": {
       "branch": "codex/build96-consolidated-2026-12-03",
       "reconciliationStatus": "blocked",
-      "blockedReason": "Sessions 4 and 5 have not yet completed source reconciliation; Sessions 1 and 2 report no missing accepted source commits.",
+      "blockedReason": "Remaining active mobile/Watch course-identity assumptions are not yet reconciled; backend source is integrated locally but not yet published. The dynamic cache-access SQL is review-only and has not been applied; deployed Development source equivalence is unverified.",
       "requiredCommits": [
         "b0a98d2b6ccb4fbe86d1b6d81888d4b78199ca18",
         "b0a29d68e7aef3747837ce686fa48f98378b8754",
@@ -19,7 +19,8 @@
         "f0178affba82c8f6f2c9a9e3d7d2827b30af310a",
         "9eabd0793973f300ef1490dab440c384c23b8107",
         "cdd1e632d5d7cfb45663ba7a7cf840cb045ad418",
-        "50f450dd6329c8e9f0edd098289dde3e69c1b098"
+        "50f450dd6329c8e9f0edd098289dde3e69c1b098",
+        "c708992ea3792ac1802f16fcc7184082aa171796"
       ],
       "requiredFiles": [
         {
@@ -57,6 +58,50 @@
         {
           "path": "developer/session5/member-course-acquisition-v2.test.mjs",
           "sha256": "2a6cb0721277be6061416fd238620e0d90583c9bf5e63c7166d5de82490bc58b"
+        },
+        {
+          "path": "supabase/functions/soulgolf-course-cache-access/index.ts",
+          "sha256": "67be5b2768792598cdaacfe58821aae7c17cc1c75933f8ca0f57caeda7f13121"
+        },
+        {
+          "path": "supabase/functions/soulgolf-course-cache-access/index.test.ts",
+          "sha256": "3469432d4b887c898a0bb20374a039f4643aef1f682f584d7333ea661d74dccc"
+        },
+        {
+          "path": "supabase/functions/_shared/soulgolf-cache-binding-replacement-handler.mjs",
+          "sha256": "6febb8c14580c67301882859405dd469044c34d07ceeba49603c270264008934"
+        },
+        {
+          "path": "supabase/functions/_shared/soulgolf-cache-binding-replacement.mjs",
+          "sha256": "1d7425a17fc3a7fec323a629135b912bfc948b76aff26b13a7c314ccb7a0d4cd"
+        },
+        {
+          "path": "supabase/review/20261207_soulgolf_dynamic_provider_public_id.sql",
+          "sha256": "7d66fc4998c9d9f998e5c05235b8e8cc1063d923805639a34078821c892855b6"
+        },
+        {
+          "path": "supabase/review/20261207_soulgolf_dynamic_provider_public_id.preflight.sql",
+          "sha256": "91381469ca9d1868cd0611bae94bc918cd3aa4bf2f1fcf17cf5980b6e3a8a444"
+        },
+        {
+          "path": "supabase/review/20261207_soulgolf_dynamic_provider_public_id.postflight.sql",
+          "sha256": "c38b4f5374d0711439f2e71709ee92e17e9fae391d8b5fa677a3acacbe9c67ea"
+        },
+        {
+          "path": "supabase/review/20261207_soulgolf_dynamic_provider_public_id.rollback.sql",
+          "sha256": "f46d740424f8e25c333480787f84eacb9d7a80b065a378732247dc657174cc0c"
+        },
+        {
+          "path": "tests/soulgolf-dynamic-public-id-migration.test.mjs",
+          "sha256": "efc8517696f5ba3d11aeccb66570261357231d5dbd0da642dc91c3418f005ebb"
+        },
+        {
+          "path": "tests/soulgolf-provider-public-id.test.mjs",
+          "sha256": "3b71941a1986b261b3ede59a91d21ffe101231f88e4f5d3c26ce2addaa473424"
+        },
+        {
+          "path": "tests/support/soulgolf-cache-binding-registration-fixture.mjs",
+          "sha256": "aa7e96ab7005c2c7491c5cec27d8969c6ed1f01c52e38a9e823aace3143df5a9"
         }
       ]
     },
