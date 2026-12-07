@@ -199,7 +199,7 @@ struct SoulGolfVerifiedRoundScreen: View {
         let events=try store.append(event);scoreEvents=events;sendToPhone(event)
         if hole.holeNumber < 18 {
             let advanced=await requestNextHole()
-            scoreNotice=advanced ? "Score saved · opening Hole \(hole.holeNumber+1)" : "Score saved on Watch · reconnect to iPhone to advance."
+            scoreNotice=advanced ? "Score saved · Hole \(hole.holeNumber+1) opened on iPhone" : "Score saved on Watch · the next hole was not confirmed."
         } else { scoreNotice="Hole 18 score saved securely on Watch · iPhone sync queued" }
     }
     private func requestNextHole() async -> Bool {

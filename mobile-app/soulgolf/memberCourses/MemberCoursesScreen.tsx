@@ -1,6 +1,6 @@
 import type {Club} from '../canonical/src/domain/types';
 import type {GolfFixReader} from '../satellite/useHoleGPS';
-import React,{useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
+import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {AppState,NativeEventEmitter,NativeModules,Pressable,Text,View} from 'react-native';
 import type {createMemberCourseFlow,ResumeCourseSelection} from './flow';
 import {CourseExperience} from '../satellite/CourseExperience';
@@ -45,6 +45,11 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  const lastMapWatchRearm=useRef<string|null>(null);
  const [selectedGeometry,setSelectedGeometry]=useState<{key:string;courseId:string;value:FairwayMapperThumbnail}|null>(null);
  const [watchNextHoleRequest,setWatchNextHoleRequest]=useState<Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null>(null);
+ const completeWatchNextHoleRequest=useCallback((requestId:string,accepted:boolean)=>{
+  const module=NativeModules.SoulWalkWatchConnectivityModule;
+  if(!module||typeof module.completeGolfNextHoleRequest!=='function')return;
+  void Promise.resolve(module.completeGolfNextHoleRequest(requestId,accepted)).catch(()=>{});
+ },[]);
  const seenWatchNavigation=useRef(new Set<string>());
  // Fetch the same receipt-bound geometry for the selected course and retain it
  // above CourseSelectionView. The thumbnail row unmounts on selection; keeping
@@ -64,12 +69,13 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
    const requestId=typeof value.requestId==='string'?value.requestId:'',memberId=typeof value.memberId==='string'?value.memberId:'',roundId=typeof value.roundId==='string'?value.roundId:'',publicId=typeof value.publicId==='string'?value.publicId:'',courseId=typeof value.courseId==='string'?value.courseId:'',teeId=typeof value.teeId==='string'?value.teeId:'',currentHole=Number(value.currentHole),nextHole=Number(value.nextHole);
    const active=watchRoundIdentity,course=flow.getSnapshot().selected,map=flow.getSnapshot().map,source=map?.complete?.readHole?.(currentHole);
    const sourceTee=currentHole>=10?String(active?.backTeeId??active?.teeId??''):String(active?.teeId??'');
-   if(!requestId||seenWatchNavigation.current.has(requestId)||memberId!==targetMemberScope||currentMember()!==targetMemberScope||!active||active.memberId!==memberId||active.roundId!==roundId||active.hole!==currentHole||active.publicId!==publicId||String(active.courseId)!==courseId||sourceTee!==teeId||nextHole!==currentHole+1||nextHole>18||
-     !course||!source||source.publicId!==publicId||String(source.courseId)!==courseId||source.holeNumber!==currentHole)return;
+   if(!requestId)return;
+   if(seenWatchNavigation.current.has(requestId)||memberId!==targetMemberScope||currentMember()!==targetMemberScope||!active||active.memberId!==memberId||active.roundId!==roundId||active.hole!==currentHole||active.publicId!==publicId||String(active.courseId)!==courseId||sourceTee!==teeId||nextHole!==currentHole+1||nextHole>18||
+     !course||!source||source.publicId!==publicId||String(source.courseId)!==courseId||source.holeNumber!==currentHole){completeWatchNextHoleRequest(requestId,false);return;}
    seenWatchNavigation.current.add(requestId);if(seenWatchNavigation.current.size>64)seenWatchNavigation.current.delete(seenWatchNavigation.current.values().next().value!);
    setWatchNextHoleRequest({requestId,roundId,publicId,courseId,teeId,currentHole,nextHole});
   });return()=>sub.remove();
- },[targetMemberScope,currentMember,watchRoundIdentity,flow]);
+ },[targetMemberScope,currentMember,watchRoundIdentity,flow,completeWatchNextHoleRequest]);
  const selectedLayout=useMemo(()=>state.selected?(fairwayMapperMemberGeometryLayout(state.selected,selectedMemberGeometry)??fairwayMapperLayout(state.selected,ownerLayoutsAllowed)??ownerExportLayout(state.selected,ownerLayoutsAllowed)):null,[state.selected,selectedMemberGeometry,ownerLayoutsAllowed]);
  // An active round can be recovered before its authorized map is ready. Retry
  // only a pending Watch intent once matching signed course/tee data is attached.
@@ -77,7 +83,7 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  useEffect(()=>{if(!resumeRoundRequest||lastResumeRequest.current===resumeRoundRequest.requestId)return;lastResumeRequest.current=resumeRoundRequest.requestId;let active=true;void flow.resumeRound(resumeRoundRequest.selection).then(opened=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,opened);}).catch(()=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,false);});return()=>{active=false;};},[flow,resumeRoundRequest,onResumeRoundRequestHandled]);
  useEffect(()=>{if(state.resultRevision!==undefined)flow.resultsCommitted?.(state.resultRevision);},[flow,state.resultRevision]);
 useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background'||s==='inactive')void flow.visibility('inactive');else if(s==='active')void flow.visibility('active');});return()=>sub.remove();},[flow]);
- if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} onWatchNextHoleRequest={watchNextHoleRequest} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={selectedLayout} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''} initialPanel={resumeRoundRequest?'hole':'list'} initialHoleNumber={resumeRoundRequest?.selection.hole??1}/>;
+ if((state.view==='satellite'||state.view==='map')&&state.selected)return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} onWatchNextHoleRequest={watchNextHoleRequest} onWatchNextHoleApplied={completeWatchNextHoleRequest} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={selectedLayout} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''} initialPanel={resumeRoundRequest?'hole':'list'} initialHoleNumber={resumeRoundRequest?.selection.hole??1}/>;
  const {busy,searching,discoveryFallback,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes,candidateSelection}=state;
  if(resumeRoundRequest&&resumeNotice)return <View testID="resume-round-error" accessibilityRole="alert" style={{flex:1,justifyContent:'center',padding:24,gap:12}}><Text accessibilityRole="header">Round not opened</Text><Text>{resumeNotice}</Text><Pressable accessibilityRole="button" onPress={onRetryResumeRoundRequest} style={{minHeight:48,justifyContent:'center',alignItems:'center',padding:10}}><Text>Try Resume Again</Text></Pressable><Pressable accessibilityRole="button" onPress={onBack} style={{minHeight:44,justifyContent:'center',alignItems:'center',padding:10}}><Text>Back to Golf</Text></Pressable></View>;
  if(resumeRoundRequest&&state.view!=='satellite'&&state.view!=='map')return <View testID="resume-round-opening" accessibilityLiveRegion="polite" style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,gap:10}}><Text accessibilityRole="header">Opening your saved round…</Text><Text>Restoring your saved hole and scores.</Text></View>;

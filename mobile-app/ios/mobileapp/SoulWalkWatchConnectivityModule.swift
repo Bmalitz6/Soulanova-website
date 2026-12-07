@@ -57,6 +57,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     private var pendingGolfRoundEnd: [String: Any]?
     private let golfNextHoleLock = NSLock()
     private var acceptedGolfNextHoleRequests = Set<String>()
+    private var pendingGolfNextHoleReplies: [String: ([String: Any]) -> Void] = [:]
     // Watch revisions are local to its process and can reset after a Watch app
     // restart. Compare revisions per stable workout ID, never globally.
     private var revisionsBySession: [String: Int] = [:]
@@ -161,7 +162,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     override static func requiresMainQueueSetup() -> Bool { true }
     override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent", "onSoulGolfRoundNextHole"] }
 
-    private func receiveSoulGolfNextHoleRequest(_ message:[String:Any],session:WCSession)->Bool {
+    private func receiveSoulGolfNextHoleRequest(_ message:[String:Any],session:WCSession,replyHandler:@escaping ([String:Any])->Void)->Bool {
         guard session === WCSession.default,session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,
               hasListeners,message["type"] as? String=="soulgolf-round-next-hole-v1",
               Set(message.keys)==Set(["type","requestId","memberId","roundId","publicId","courseId","teeId","currentHole","nextHole","occurredAt"]),
@@ -185,10 +186,27 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         golfNextHoleLock.lock()
         let inserted=acceptedGolfNextHoleRequests.insert(requestId).inserted
         if acceptedGolfNextHoleRequests.count>128,let first=acceptedGolfNextHoleRequests.first{acceptedGolfNextHoleRequests.remove(first)}
+        if inserted { pendingGolfNextHoleReplies[requestId]=replyHandler }
         golfNextHoleLock.unlock()
         guard inserted else{return false}
         DispatchQueue.main.async { [weak self] in self?.sendEvent(withName:"onSoulGolfRoundNextHole",body:["requestId":requestId,"memberId":member,"roundId":round,"publicId":publicId,"courseId":courseId,"teeId":teeId,"currentHole":currentHole,"nextHole":nextHole]) }
+        DispatchQueue.main.asyncAfter(deadline:.now()+8) { [weak self] in self?.resolveGolfNextHoleRequest(requestId,accepted:false,reason:"phone_navigation_timeout") }
         return true
+    }
+
+    private func resolveGolfNextHoleRequest(_ requestId:String,accepted:Bool,reason:String?=nil) {
+        golfNextHoleLock.lock();let reply=pendingGolfNextHoleReplies.removeValue(forKey:requestId);golfNextHoleLock.unlock()
+        guard let reply else{return}
+        reply(accepted ? ["accepted":true] : ["accepted":false,"reason":reason ?? "phone_navigation_not_applied"])
+    }
+
+    @objc(completeGolfNextHoleRequest:accepted:resolver:rejecter:)
+    func completeGolfNextHoleRequest(_ requestId:String,accepted:Bool,resolve:RCTPromiseResolveBlock,reject:RCTPromiseRejectBlock) {
+        guard UUID(uuidString:requestId) != nil else { reject("invalid_request","Invalid next-hole request identity.",nil);return }
+        golfNextHoleLock.lock();let exists=pendingGolfNextHoleReplies[requestId] != nil;golfNextHoleLock.unlock()
+        guard exists else { resolve(["accepted":false,"reason":"request_expired_or_already_completed"]);return }
+        resolveGolfNextHoleRequest(requestId,accepted:accepted)
+        resolve(["accepted":true])
     }
 
     private func receiveSoulGolfRoundEvent(_ message: [String: Any], session: WCSession) -> Bool {
@@ -1030,7 +1048,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             replyHandler(["accepted": accepted]); return
         }
         if message["type"] as? String == "soulgolf-round-event-v1" { replyHandler(["accepted": receiveSoulGolfRoundEvent(message, session: session)]); return }
-        if message["type"] as? String == "soulgolf-round-next-hole-v1" { replyHandler(["accepted": receiveSoulGolfNextHoleRequest(message,session:session)]); return }
+        if message["type"] as? String == "soulgolf-round-next-hole-v1" {
+            if !receiveSoulGolfNextHoleRequest(message,session:session,replyHandler:replyHandler) { replyHandler(["accepted":false,"reason":"invalid_or_duplicate_next_hole_request"]) }
+            return
+        }
         guard message["type"] as? String == "snapshot" else { replyHandler(["accepted": false, "reason": "unsupported-message"]); return }
         Task { @MainActor in
             let accepted = self.receive(message, transport: "message")

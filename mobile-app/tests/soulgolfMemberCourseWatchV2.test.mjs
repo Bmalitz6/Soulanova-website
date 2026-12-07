@@ -53,8 +53,12 @@ test('V2 Watch scoring uses three swipe pages and an authenticated round-bound n
  const module=read('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift'),receiver=between(module,'private func receiveSoulGolfNextHoleRequest','private func receiveSoulGolfRoundEvent');
  for(const field of ['binding.memberScope==member','binding.publicId==publicId','binding.courseId==courseId','binding.teeId==teeId','binding.holeNumber==currentHole','hasListeners'])assert.ok(receiver.includes(field),`next-hole request validates ${field}`);
  assert.match(module,/onSoulGolfRoundNextHole/);
+ assert.match(module,/pendingGolfNextHoleReplies/);assert.match(module,/phone_navigation_timeout/);assert.match(module,/completeGolfNextHoleRequest/);
+ assert.doesNotMatch(module,/replyHandler\(\["accepted": receiveSoulGolfNextHoleRequest/,'Watch success waits for the JS navigation result');
  const memberCourses=read('../soulgolf/memberCourses/MemberCoursesScreen.tsx'),screenPhone=read('../soulgolf/satellite/SatelliteCourseScreen.tsx');
- assert.match(memberCourses,/addListener\('onSoulGolfRoundNextHole'/);assert.match(screenPhone,/selectHole\(request\.nextHole\)/);
+ assert.match(memberCourses,/addListener\('onSoulGolfRoundNextHole'/);assert.match(memberCourses,/completeGolfNextHoleRequest\(requestId,accepted\)/);
+ assert.match(screenPhone,/selectHole\(request\.nextHole,accepted=>onWatchNextHoleApplied/);
+ assert.match(screenPhone,/persistCurrentMemberPhoneRoundPosition[\s\S]*?onApplied\?\.\(true\)/,'success is acknowledged only after the phone round position is persisted');
 });
 
 test('round score binding is provider-neutral and V2 sender refreshes selected-hole binding before Watch delivery',()=>{
