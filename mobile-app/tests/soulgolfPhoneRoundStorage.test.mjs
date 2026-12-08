@@ -107,7 +107,7 @@ test('Resume keeps the requested round on a restore screen instead of falling th
   const overview=fs.readFileSync(path.resolve('soulgolf/SoulGolfRoundOverview.tsx'),'utf8');
   assert.match(overview,/onResumeRequested=\{onResumeRequested\}/,'the Rounds Resume action must pass its saved round through the explicit-resume callback');
   const host=fs.readFileSync(path.resolve('soulgolf/SoulGolfHostScreen.tsx'),'utf8');
-  assert.match(host,/const onPhoneRoundResumeRequested=useCallback\(\(round:FieldRound\)=>\{if\(round\.memberId!==memberId\|\|currentMemberId\(\)!==memberId\)return;/,
+  assert.match(host,/const onPhoneRoundResumeRequested=useCallback\(\(round:FieldRound\)=>\{\s*if\(round\.memberId!==memberId\|\|currentMemberId\(\)!==memberId\)return;/,
     'Resume validates the existing authenticated member binding without legacy profile migration');
   const watchResume=host.slice(host.indexOf('const resumeWatchRoundDelivery='),host.indexOf('const onPhoneRoundResumeRequested='));
   assert.match(watchResume,/createWatchRoundDeliveryIntent/,'Watch delivery starts from the restored round identity');

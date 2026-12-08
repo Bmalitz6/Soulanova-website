@@ -882,24 +882,31 @@ final class SoulGolfTransientModule: NSObject {
     @objc func memberCourseV2SendWatch(_ config:NSDictionary,resolver resolve:@escaping RCTPromiseResolveBlock,rejecter reject:@escaping RCTPromiseRejectBlock){
         let traceMember=config["memberId"] as? String
         if let traceMember { SoulGolfMemberCourseV2Trace.shared.record(member:traceMember,stage:"v2_native_send_started",code:"native_sender_entered") }
-        guard config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
-              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe",
-              let member=config["memberId"] as? String,UUID(uuidString:member) != nil,
-              let publicId=config["publicId"] as? String,
-              let roundId=config["roundId"] as? String,roundId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
-              let courseId=config["courseId"] as? String,!courseId.isEmpty,courseId.utf8.count<=150,
-              let teeId=config["teeId"] as? String,!teeId.isEmpty,teeId.utf8.count<=150,
-              let holeNumber=config["holeNumber"] as? Int,(1...18).contains(holeNumber),
-              let sequence=config["sequence"] as? Int64,sequence>0,
-              let hole=config["hole"] as? [String:Any],
-              (Set(hole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]) || Set(hole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains","fairwayMapperThumbnail"])),
-              hole["holeNumber"] as? Int==holeNumber,
-              let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"]),
-              let chains=hole["chains"] as? [[String:Any]],chains.count<=256,
-              let serializedHole=try? JSONSerialization.data(withJSONObject:hole,options:[.sortedKeys]),serializedHole.count<=48_000 else{
-            if let traceMember { SoulGolfMemberCourseV2Trace.shared.record(member:traceMember,stage:"v2_native_send_returned",code:"invalid_hole_payload") }
-            resolve(["accepted":false,"reason":"invalid-hole-payload"]);return
+        let attemptId=config["resumeAttemptId"] as? String
+        func invalid(_ code:String) {
+            if let traceMember {
+                SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:traceMember,stage:"v2_native_payload_checked",code:code,route:"watch_v2_delivery",attemptId:attemptId)
+            }
+            resolve(["accepted":false,"reason":"invalid-hole-payload"])
         }
+        guard config["developmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
+              Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String=="rhkaerduobytsmezllpe" else { invalid("watch_project_mismatch");return }
+        guard let member=config["memberId"] as? String,UUID(uuidString:member) != nil else { invalid("watch_member_id_invalid");return }
+        guard let publicId=config["publicId"] as? String else { invalid("watch_public_course_id_missing");return }
+        guard let roundId=config["roundId"] as? String,roundId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil else { invalid("watch_round_id_invalid");return }
+        guard let courseId=config["courseId"] as? String,!courseId.isEmpty,courseId.utf8.count<=150 else { invalid("watch_course_id_invalid");return }
+        guard let teeId=config["teeId"] as? String,!teeId.isEmpty,teeId.utf8.count<=150 else { invalid("watch_tee_id_invalid");return }
+        guard let holeNumber=config["holeNumber"] as? Int,(1...18).contains(holeNumber) else { invalid("watch_hole_number_invalid");return }
+        guard let sequence=config["sequence"] as? Int64,sequence>0 else { invalid("watch_sequence_invalid");return }
+        guard let hole=config["hole"] as? [String:Any] else { invalid("watch_hole_payload_missing");return }
+        let requiredHoleKeys:Set<String>=["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]
+        guard Set(hole.keys)==requiredHoleKeys || Set(hole.keys)==requiredHoleKeys.union(["fairwayMapperThumbnail"]) else { invalid("watch_hole_keys_invalid");return }
+        guard hole["holeNumber"] as? Int==holeNumber else { invalid("watch_payload_hole_mismatch");return }
+        guard let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"]) else { invalid("watch_reference_roles_invalid");return }
+        guard let chains=hole["chains"] as? [[String:Any]],chains.count<=256 else { invalid("watch_chains_invalid");return }
+        guard let serializedHole=try? JSONSerialization.data(withJSONObject:hole,options:[.sortedKeys]) else { invalid("watch_hole_serialization_failed");return }
+        guard serializedHole.count<=48_000 else { invalid("watch_hole_size_exceeded");return }
+        SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"v2_native_payload_checked",code:"watch_payload_shape_verified",route:"watch_v2_delivery",attemptId:attemptId)
         do{
             guard let cached=try memberCourseV2.open(member:member,publicId:publicId) as? [String:Any],
                   cached["status"] as? String=="hit",cached["memberId"] as? String==member,

@@ -4,6 +4,8 @@ import Security
 /// Stores only a bounded owner-field diagnostic trail. No account/device/round
 /// identifiers, URL, headers, payload, signature or error description are kept.
 enum SoulGolfDirectCacheWatchV3Diagnostics {
+    private static let resumeKey = "soulgolf.resume-decisions.v1"
+    private static let lock = NSLock()
     private static let key = "soulgolf.direct-cache-watch-v3.diagnostics.v1"
     private static let stages:Set<String> = [
         "round_intent_armed","round_intent_blocked","app_foregrounded","app_backgrounded",
@@ -27,7 +29,7 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "course_cache_read_started","course_cache_hit","course_cache_miss","course_cache_read_unavailable",
         "course_cache_fallback_authorization_started","v2_map_ready_rejected","v2_map_ready_skipped","v2_map_ready_resume",
         "course_discovery_started","course_discovery_returned","course_discovery_failed",
-        "round_score_entry_checked","course_overview_camera","course_overview_availability","course_overview_mount","course_overview_imagery",
+        "round_score_entry_checked","round_resume_checkpoint","v2_native_payload_checked","course_overview_camera","course_overview_availability","course_overview_mount","course_overview_imagery",
         "course_geometry_started","course_geometry_returned","course_geometry_failed","course_geometry_rendered",
         "course_acquisition_started","course_acquisition_returned","course_acquisition_failed"
     ]
@@ -43,6 +45,7 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
     ]
     static func record(stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,validationCategory:String?=nil,attemptId:String?=nil,timestamp:Int64=Int64(Date().timeIntervalSince1970*1000)) {
         guard stages.contains(stage),routes.contains(route),code.range(of:"^[a-z0-9_-]{1,64}$",options:.regularExpression) != nil else{return}
+        lock.lock();defer{lock.unlock()}
         var events=UserDefaults.standard.array(forKey:key) as? [[String:Any]] ?? []
         events.removeAll { (($0["timestamp"] as? NSNumber)?.int64Value ?? 0) < timestamp-24*60*60*1000 }
         var event:[String:Any] = ["stage":stage,"code":code,"route":route,"timestamp":timestamp]
@@ -51,9 +54,20 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         if let errorDomain,errorDomain.range(of:"^[A-Za-z0-9._-]{1,96}$",options:.regularExpression) != nil{event["errorDomain"]=errorDomain}
         if let errorCode,errorCode >= Int32.min,errorCode <= Int32.max{event["errorCode"]=errorCode}
         if let validationCategory,Self.validationCategories.contains(validationCategory){event["validationCategory"]=validationCategory}
-        if let attemptId,(stage.hasPrefix("course_discovery_") || stage.hasPrefix("course_geometry_") || stage.hasPrefix("course_overview_")),
+        if let attemptId,(stage.hasPrefix("course_discovery_") || stage.hasPrefix("course_geometry_") || stage.hasPrefix("course_overview_") || stage=="round_score_entry_checked" || stage=="round_resume_checkpoint" || stage=="v2_native_payload_checked"),
            attemptId.range(of:"^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$",options:.regularExpression) != nil {
             event["attemptId"]=attemptId
+        }
+        if event["attemptId"] != nil && ["round_score_entry_checked","round_resume_checkpoint","v2_native_payload_checked"].contains(stage) {
+            var decisions=UserDefaults.standard.array(forKey:resumeKey) as? [[String:Any]] ?? []
+            decisions.removeAll { (($0["timestamp"] as? NSNumber)?.int64Value ?? 0)<timestamp-24*60*60*1000 }
+            let alreadyRecorded=decisions.contains {
+                $0["attemptId"] as? String == attemptId && $0["stage"] as? String == stage &&
+                $0["operation"] as? String == operation &&
+                (stage != "round_resume_checkpoint" || $0["code"] as? String == code)
+            }
+            if !alreadyRecorded { decisions.append(event) }
+            UserDefaults.standard.set(Array(decisions.suffix(32)),forKey:resumeKey)
         }
         events.append(event)
         if events.count>32{events.removeFirst(events.count-32)}
@@ -62,12 +76,12 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
     /// Native transport diagnostics share the same bounded, data-free ring as
     /// the Development support screen. Production and non-owner members never
     /// write these records, even if a call site accidentally invokes it.
-    static func recordOwner(member:String,stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,validationCategory:String?=nil) {
+    static func recordOwner(member:String,stage:String,code:String,route:String,httpStatus:Int?=nil,operation:String?=nil,errorDomain:String?=nil,errorCode:Int?=nil,validationCategory:String?=nil,attemptId:String?=nil) {
         #if SOULGOLF_OWNER_FIELD_TEST
         guard Bundle.main.object(forInfoDictionaryKey:"SoulGolfDevelopmentProjectRef") as? String == "rhkaerduobytsmezllpe",
               let owner=Bundle.main.object(forInfoDictionaryKey:"SoulGolfFieldOwnerUUID") as? String,
               owner.caseInsensitiveCompare(member) == .orderedSame else { return }
-        record(stage:stage,code:code,route:route,httpStatus:httpStatus,operation:operation,errorDomain:errorDomain,errorCode:errorCode,validationCategory:validationCategory)
+        record(stage:stage,code:code,route:route,httpStatus:httpStatus,operation:operation,errorDomain:errorDomain,errorCode:errorCode,validationCategory:validationCategory,attemptId:attemptId)
         #else
         _ = (member,stage,code,route,httpStatus,operation,errorDomain,errorCode,validationCategory)
         #endif
