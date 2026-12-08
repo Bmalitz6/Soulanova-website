@@ -27,7 +27,7 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "course_cache_read_started","course_cache_hit","course_cache_miss","course_cache_read_unavailable",
         "course_cache_fallback_authorization_started","v2_map_ready_rejected","v2_map_ready_skipped","v2_map_ready_resume",
         "course_discovery_started","course_discovery_returned","course_discovery_failed",
-        "course_overview_camera","course_overview_availability","course_overview_mount","course_overview_imagery",
+        "round_score_entry_checked","course_overview_camera","course_overview_availability","course_overview_mount","course_overview_imagery",
         "course_geometry_started","course_geometry_returned","course_geometry_failed","course_geometry_rendered",
         "course_acquisition_started","course_acquisition_returned","course_acquisition_failed"
     ]

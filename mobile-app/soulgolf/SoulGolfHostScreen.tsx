@@ -69,7 +69,7 @@ import {enrollDevelopmentPairedWatch} from './watchPairingEnrollmentV1';
 import {OwnerWatchV3RequestDiagnostic} from './OwnerWatchV3RequestDiagnostic';
 import {OwnerCourseSnapshotDiagnostic} from './OwnerCourseSnapshotDiagnostic';
 import {currentMemberPhoneRound,fieldRoundCurrentHole,readMemberPhoneRounds} from './phoneRoundStorage';
-import {createWatchRoundDeliveryIntent,watchCourseMapMatchesActiveRound,type WatchCourseMapContext} from './watchRoundIntent';
+import {createWatchRoundDeliveryIntent,watchCourseMapMismatch,type WatchCourseMapContext} from './watchRoundIntent';
 import type {PhoneFieldRoundStorage} from './phoneRoundStorage';
 import type {GolfWatchObservation,WatchDeliveryResult} from './watchDemo';
 import type {GolfOwnerContext} from './ownerPreview';
@@ -362,7 +362,8 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       if(!active){recordWatchV3Diagnostic(memberId,'round_intent_blocked','active_round_identity_unavailable','watch_v2_delivery');return;}
       if(active.memberId!==memberId){recordWatchV3Diagnostic(memberId,'round_intent_blocked','active_round_member_mismatch','watch_v2_delivery');return;}
       if(mapContext){
-        if(!watchCourseMapMatchesActiveRound(mapContext,active)){recordWatchV3Diagnostic(memberId,'v2_map_ready_rejected','active_round_does_not_match_selected_map','watch_v2_delivery');return;}
+        const mismatch=watchCourseMapMismatch(mapContext,active);
+        if(mismatch){recordWatchV3Diagnostic(memberId,'v2_map_ready_rejected',mismatch,'watch_v2_delivery');return;}
         if(!watchRoundRetry.inspect().hasIntent){recordWatchV3Diagnostic(memberId,'v2_map_ready_skipped','no_pending_round_delivery','watch_v2_delivery');return;}
         recordWatchV3Diagnostic(memberId,'v2_map_ready_resume','matching_pending_round','watch_v2_delivery');
       }
@@ -568,7 +569,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     // not prevent a new member from enrolling or reaching signed acquisition
     // preparation. Keep cache-only behavior solely for older native bridges.
     const fieldCache=native&&ownerFieldTestEnabled&&!completeBridgeAvailable?withDeviceCourseCache(native,host,ownerFieldCacheOnlyGeometry):null;
-    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},onDiagnostic:(stage,code)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition'),nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground(),true),geometry:fieldCache??(completeBridgeAvailable&&native?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground()),{...(replacement?{replacement:input=>replacement.replace(input),recoverReplacement:()=>replacement.recover(),requirePersistence:true,preflightPermission:true}:{}),diagnostic:code=>recordWatchV3Diagnostic(memberId,code as Parameters<typeof recordWatchV3Diagnostic>[1],code,'course_acquisition'),nativeDiagnostic:recordWatchV3Diagnostic,memberDiscovery:{diagnostic:ownerFieldTestEnabled&&memberId===process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID?(stage,code,attempt)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition',undefined,attempt):undefined}}):createMemberCourseGateway(compatible,host))});
+    void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({cacheOnlyResume:ownerFieldTestEnabled,member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},onDiagnostic:(stage,code)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition'),nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground(),true),geometry:fieldCache??(completeBridgeAvailable&&native?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground()),{...(replacement?{replacement:input=>replacement.replace(input),recoverReplacement:()=>replacement.recover(),requirePersistence:true,preflightPermission:true}:{}),diagnostic:code=>recordWatchV3Diagnostic(memberId,code as Parameters<typeof recordWatchV3Diagnostic>[1],code,'course_acquisition'),nativeDiagnostic:recordWatchV3Diagnostic,memberDiscovery:{diagnostic:ownerFieldTestEnabled&&memberId===process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID?(stage,code,attempt)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition',undefined,attempt):undefined}}):createMemberCourseGateway(compatible,host))});
     memberCourseRef.current=flow;setMemberCourses(flow);}).catch(()=>{recordWatchV3Diagnostic(memberId,'course_selection_completed','course_flow_initialization_failed','course_acquisition');});return()=>{mounted=false;memberCourseRef.current=null;flow?.dispose();};
   },[outlineHost,runtime,memberId,currentMemberId,teeDiscovery,diagnosticOnly]);
   const cachedPreviewOpened=useRef(false);

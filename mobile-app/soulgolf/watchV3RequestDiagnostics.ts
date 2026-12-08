@@ -5,7 +5,7 @@ import {ownerFieldTestEnabled} from './ownerFieldTest';
  * tokens, signed envelopes, course facts, URLs, or exception descriptions. */
 export type WatchV3DiagnosticStage =
   | 'round_intent_armed' | 'round_intent_blocked' | 'app_foregrounded' | 'app_backgrounded'
-  | 'round_state_restore_started' | 'round_state_restored' | 'round_state_restore_rejected'
+  | 'round_score_entry_checked' | 'round_state_restore_started' | 'round_state_restored' | 'round_state_restore_rejected'
   | 'coordinator_resume_requested'
   | 'v2_round_resume_callback_entered' | 'v2_round_resume_rejected' | 'v2_coordinator_started'
   | 'v2_prepare_started' | 'v2_prepare_rejected' | 'v2_preparation_ready'
@@ -40,7 +40,7 @@ export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:
 
 const stages = new Set<WatchV3DiagnosticStage>([
   'round_intent_armed','round_intent_blocked','app_foregrounded','app_backgrounded','feature_gate_rejected',
-  'round_state_restore_started','round_state_restored','round_state_restore_rejected',
+  'round_score_entry_checked','round_state_restore_started','round_state_restored','round_state_restore_rejected',
   'coordinator_resume_requested',
   'v2_round_resume_callback_entered','v2_round_resume_rejected','v2_coordinator_started',
   'v2_prepare_started','v2_prepare_rejected','v2_preparation_ready','v2_delivery_started',

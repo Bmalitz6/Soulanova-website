@@ -193,17 +193,33 @@ export async function registerPhoneCourseRoundForWatch(storage:PhoneFieldRoundSt
   }catch{return{round:input.round,ready:false,attempted:true,reason:'storage-unavailable'};}
 }
 
-export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null;fairway:FieldRound['holes'][number]['fairway'];penalties:number;bunkerShots:number;teeClubId:string}>{
-  if(input.currentMember()!==input.memberId||!input.sessionCurrent())throw Error('Your signed-in account changed. Reopen SoulGolf to restore this score.');
-  if(!storage?.readPhoneFieldRounds)throw Error('Secure score storage is unavailable.');
-  const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
-  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified.');
+export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>&{onCheck?:(code:string)=>void;expectedRoundId?:string}):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null;fairway:FieldRound['holes'][number]['fairway'];penalties:number;bunkerShots:number;teeClubId:string}>{
+  if(input.currentMember()!==input.memberId||!input.sessionCurrent()){input.onCheck?.('score_member_context_mismatch');throw Error('Your signed-in account changed. Reopen SoulGolf to restore this score.');}
+  if(!storage?.readPhoneFieldRounds){input.onCheck?.('score_storage_bridge_missing');throw Error('Secure score storage is unavailable.');}
+  const value=await storage.readPhoneFieldRounds({memberScope:input.memberId}).catch(error=>{input.onCheck?.('score_round_store_read_failed');throw error;});
+  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId)){input.onCheck?.(value.memberScope!==input.memberId?'score_store_member_mismatch':'score_round_store_invalid');throw Error('Encrypted scorecards could not be verified.');}
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
-  const active=currentMemberPhoneRound(value.rounds),expectedHoleTee=input.selection.holeTeeId??input.selection.teeId,round=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)&&(!input.selection.backTeeId||!active.backTeeId||String(active.backTeeId)===String(input.selection.backTeeId))&&(String(fieldRoundTeeForHole(active,input.selection.hole))===String(expectedHoleTee)||(input.selection.hole>=10&&input.selection.backTeeId!==undefined&&active.backTeeId===undefined&&String(input.selection.backTeeId)===String(expectedHoleTee)))&&input.selection.hole<=fieldRoundHoleCount(active)?((active.backTeeId===undefined&&input.selection.backTeeId!==undefined)?{...active,backTeeId:input.selection.backTeeId}:active):null;
+  const active=currentMemberPhoneRound(value.rounds),selection=input.selection;
+  const expectedHoleTee=selection.holeTeeId??selection.teeId;
+  const legacyBackTee=selection.hole>=10&&selection.backTeeId!==undefined&&active?.backTeeId===undefined&&String(selection.backTeeId)===String(expectedHoleTee);
+  const expected=input.expectedRoundId?value.rounds.find(candidate=>candidate.id===input.expectedRoundId):undefined;
+  const missingRound=expected?.completedAt?'score_expected_round_completed':expected?.deletion?'score_expected_round_deleted':
+    expected?.isActive===false?'score_expected_round_inactive':input.expectedRoundId&&!expected?'score_expected_round_missing':'score_active_round_missing';
+  const rejection=!active?missingRound:
+    active.publicId!==selection.publicId?'score_public_course_id_mismatch':
+    String(active.courseId)!==String(selection.courseId)?'score_course_id_mismatch':
+    String(active.teeId)!==String(selection.teeId)?'score_front_tee_id_mismatch':
+    selection.backTeeId&&active.backTeeId&&String(active.backTeeId)!==String(selection.backTeeId)?'score_back_tee_id_mismatch':
+    String(fieldRoundTeeForHole(active,selection.hole))!==String(expectedHoleTee)&&!legacyBackTee?'score_effective_tee_id_mismatch':
+    selection.hole>fieldRoundHoleCount(active)?'score_hole_out_of_range':null;
+  const round=active&&!rejection?active.backTeeId===undefined&&selection.backTeeId!==undefined?{...active,backTeeId:selection.backTeeId}:active:null;
+  if(rejection)input.onCheck?.(rejection);
+  const reportReady=()=>input.onCheck?.(input.expectedRoundId&&round?.id!==input.expectedRoundId?'score_selected_round_id_mismatch':'score_active_round_verified');
   if(!round)return{round:null,strokes:null,putts:null,fairway:'na',penalties:0,bunkerShots:0,teeClubId:''};
-  if(!storage.readPhoneRoundEvents){const hole=round.holes[input.selection.hole-1];return{round,strokes:hole.strokes,putts:hole.putts,fairway:hole.fairway,penalties:hole.penalties,bunkerShots:hole.bunkerShots,teeClubId:hole.teeClubId};}
-  const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id});
-  if(journal.roundId!==round.id||input.currentMember()!==input.memberId||!input.sessionCurrent())throw Error('Encrypted score journal account binding changed.');
+  if(!storage.readPhoneRoundEvents){reportReady();const hole=round.holes[input.selection.hole-1];return{round,strokes:hole.strokes,putts:hole.putts,fairway:hole.fairway,penalties:hole.penalties,bunkerShots:hole.bunkerShots,teeClubId:hole.teeClubId};}
+  const journal=await storage.readPhoneRoundEvents({memberScope:input.memberId,roundId:round.id}).catch(error=>{input.onCheck?.('score_journal_read_failed');throw error;});
+  if(journal.roundId!==round.id||input.currentMember()!==input.memberId||!input.sessionCurrent()){input.onCheck?.(journal.roundId!==round.id?'score_journal_round_id_mismatch':'score_journal_member_mismatch');throw Error('Encrypted score journal account binding changed.');}
+  reportReady();
   const merged=mergeRoundEvents(round,journal.events),hole=merged.holes[input.selection.hole-1];
   return{round:merged,strokes:hole.strokes,putts:hole.putts,fairway:hole.fairway,penalties:hole.penalties,bunkerShots:hole.bunkerShots,teeClubId:hole.teeClubId};
 }

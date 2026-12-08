@@ -18,7 +18,19 @@ export type WatchCourseMapContext=Readonly<{publicId:string;teeOptions:readonly 
  * same selected member course/tee. It must never send an older active round
  * merely because a different course preview was opened. */
 export function watchCourseMapMatchesActiveRound(context:WatchCourseMapContext,identity:PhoneRoundIntentIdentity|null|undefined):boolean{
- return !!identity&&identity.publicId===context.publicId&&context.teeOptions.some(option=>String(option.courseId)===String(identity.courseId)&&String(option.teeId)===String(identity.teeId)&&String(option.backTeeId??'')===String(identity.backTeeId??''));
+ return watchCourseMapMismatch(context,identity)===null;
+}
+
+export function watchCourseMapMismatch(context:WatchCourseMapContext,identity:PhoneRoundIntentIdentity|null|undefined):string|null{
+ if(!identity)return 'active_round_identity_missing';
+ if(!context.publicId||!identity.publicId)return 'public_course_id_missing';
+ if(context.publicId!==identity.publicId)return 'public_course_id_mismatch';
+ if(!context.teeOptions.length)return 'map_tee_options_missing';
+ const course=context.teeOptions.filter(option=>String(option.courseId)===String(identity.courseId));
+ if(!course.length)return 'map_course_id_mismatch';
+ const tee=course.filter(option=>String(option.teeId)===String(identity.teeId));
+ if(!tee.length)return 'map_front_tee_id_mismatch';
+ return tee.some(option=>String(option.backTeeId??'')===String(identity.backTeeId??''))?null:'map_back_tee_id_mismatch';
 }
 
 export type WatchRoundIntentResult =

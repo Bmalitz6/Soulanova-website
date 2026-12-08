@@ -27,7 +27,7 @@ export type DiscoveryPerformance={requestNumber:number;startedAt:number;location
 export type LocationTiming=(stage:'positionMs'|'permissionMs'|'fixAgeMs'|'lastKnownUsed',value:number)=>void;
 export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searching?:boolean;discoveryFallback?:boolean;searched:boolean;message:string;searchError:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;candidateSelection?:Readonly<{courseKey:string;candidates:readonly CourseDiscoveryCandidate[]}>|null;resultRevision?:number;resumedSelection?:ResumeCourseSelection|null;courseOutcomes:Readonly<Record<string,string>>}>;
 // UI owns no course IDs, provider credentials or grants. Native must bind discovery -> protected policy.
-export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal,timing?:LocationTiming)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway;nearbyPermitted?:()=>Promise<boolean>;now?:()=>number;discoveryCacheMs?:number;onPerformance?:(timing:DiscoveryPerformance)=>void;onDiagnostic?:(stage:'course_selection_started'|'course_selection_completed',code:string)=>void}){
+export function createMemberCourseFlow(options:{member:string;currentMember:()=>string|null;verify:()=>Promise<unknown>;foreground:()=>boolean;provider:TeeCourseDiscoveryProvider;nearby:(signal?:AbortSignal,timing?:LocationTiming)=>Promise<{latitude:number;longitude:number}>;geometry:CourseGeometryGateway;cacheOnlyResume?:boolean;nearbyPermitted?:()=>Promise<boolean>;now?:()=>number;discoveryCacheMs?:number;onPerformance?:(timing:DiscoveryPerformance)=>void;onDiagnostic?:(stage:'course_selection_started'|'course_selection_completed',code:string)=>void}){
  const clock=options.now??Date.now;const cacheTTL=options.provider.id==='course-discovery-official-links'?Math.min(120000,Math.max(0,options.discoveryCacheMs??0)):0;
  const recentResults=new Map<string,{at:number;result:DiscoveryResult}>();let recentOrigin:{point:{latitude:number;longitude:number};at:number;until:number}|null=null,lastPerformance:DiscoveryPerformance|null=null,activeNearby:{radius:number;listingOnly:boolean;promise:Promise<boolean>}|null=null;
  const clearDiscovery=()=>{recentOrigin=null;recentResults.clear();};
@@ -144,20 +144,26 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
   },
   async resumeRound(selection:ResumeCourseSelection){
    if(!current()||!Number.isInteger(selection.hole)||selection.hole<1||selection.hole>18)return false;
-   const matchesSavedCourse=(course:DiscoveryCourse)=>{
-    const identity=options.geometry.selectionIdentity?.(course);
-    return identity===`member-course:${selection.publicId}`||identity===`reviewed-directory:${selection.publicId}`;
-   };
-   let course=state.results.find(matchesSavedCourse)??options.provider.directory().courses.find(matchesSavedCourse);
-   if(!course&&options.geometry.restoreCourse){try{await verify();course=await options.geometry.restoreCourse(selection)??undefined;await verify();}catch{course=undefined;}}
-   if(!course){update({message:'Course details for this saved round are unavailable. Your round and scores are unchanged.'});return false;}
-   // Resume supersedes an unfinished directory search/selection. Reusing
-   // preview() here used to leave the member on the results list whenever its
-   // preview-only busy guard returned false. Manual selection uses open(), so
-   // a saved round must use that same authorized map-opening path.
-   if(state.busy){generation++;request?.abort();request=null;update({busy:false,searching:false});}
-   if(!state.results.includes(course))update({results:[...state.results,course],searched:true,searching:false,busy:false,message:'',searchError:''});
-   const opened=await this.open(course);
+   let opened=false;
+   if(options.cacheOnlyResume){
+    opened=await this.previewCachedCourse(selection.publicId);
+    if(!opened)update({message:'Verified cached course details are unavailable. Your saved round remains on this iPhone.'});
+   }else{
+    const matchesSavedCourse=(course:DiscoveryCourse)=>{
+     const identity=options.geometry.selectionIdentity?.(course);
+     return identity===`member-course:${selection.publicId}`||identity===`reviewed-directory:${selection.publicId}`;
+    };
+    let course=state.results.find(matchesSavedCourse)??options.provider.directory().courses.find(matchesSavedCourse);
+    if(!course&&options.geometry.restoreCourse){try{await verify();course=await options.geometry.restoreCourse(selection)??undefined;await verify();}catch{course=undefined;}}
+    if(!course){update({message:'Course details for this saved round are unavailable. Your round and scores are unchanged.'});return false;}
+    // Resume supersedes an unfinished directory search/selection. Reusing
+    // preview() here used to leave the member on the results list whenever its
+    // preview-only busy guard returned false. Manual selection uses open(), so
+    // a saved round must use that same authorized map-opening path.
+    if(state.busy){generation++;request?.abort();request=null;update({busy:false,searching:false});}
+    if(!state.results.includes(course))update({results:[...state.results,course],searched:true,searching:false,busy:false,message:'',searchError:''});
+    opened=await this.open(course);
+   }
    if(!opened||!current())return false;
    const active=state.map,complete=active?.complete;
    if(!active||!complete||complete.read()?.publicId!==selection.publicId){update({message:'Verified hole details are unavailable. Your round and scores are unchanged.'});return false;}
@@ -192,7 +198,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    facts=complete.read();
    const expectedTee=selection.hole>=10?selection.backTeeId??selection.teeId:selection.teeId;
    if(facts?.publicId!==selection.publicId||!sameId(facts?.courseId,selection.courseId)||!sameId(facts?.teeId,expectedTee)||facts?.holeNumber!==selection.hole)return mismatch();
-   update({view:'satellite',selected:course,map:active,hidden:false,message:'',resumedSelection:selection});return true;
+   update({view:'satellite',map:active,hidden:false,message:'',resumedSelection:selection});return true;
   },
   back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false,resumedSelection:null});},
   async visibility(next:'active'|'inactive'){if(next==='inactive'){update({hidden:true});return options.geometry.visibility?.(next)??true;}const ok=await(options.geometry.visibility?.(next)??Promise.resolve(true));if(current())update({hidden:!ok,message:ok?state.message: 'Course authorization is unavailable. Return to nearby results.'});return ok;},

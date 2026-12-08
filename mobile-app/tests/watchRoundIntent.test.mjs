@@ -61,10 +61,19 @@ test('a course map can resume only the same pending active round and tee',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
  assert.match(screen,/state\.map,course=state\.selected/);assert.match(screen,/onStartRoundWatchDelivery\(context\)/);
  assert.match(screen,/watchRoundIdentity\?:Readonly/);assert.match(screen,/\[state\.map,state\.selected,watchRoundIdentity,onStartRoundWatchDelivery\]/,'restored round publication retries the map-ready handoff even when the map is unchanged');
- assert.match(host,/watchCourseMapMatchesActiveRound\(mapContext,active\)/);
+ assert.match(host,/watchCourseMapMismatch\(mapContext,active\)/);
  assert.match(host,/if\(!watchRoundRetry\.inspect\(\)\.hasIntent\)/,'map readiness cannot create a new Watch delivery intent');
  assert.match(host,/watchRoundRetry\.resume\(selected\.intent\)/);
  const diagnostics=fs.readFileSync(new URL('../soulgolf/watchV3RequestDiagnostics.ts',import.meta.url),'utf8');
  const native=fs.readFileSync(new URL('../native/SoulGolfDirectCacheWatchV3.swift',import.meta.url),'utf8');
  for(const stage of ['v2_map_ready_rejected','v2_map_ready_skipped','v2_map_ready_resume','course_discovery_started','course_discovery_returned','course_discovery_failed','course_acquisition_started','course_acquisition_returned','course_acquisition_failed']){assert.match(diagnostics,new RegExp(`'${stage}'`));assert.match(native,new RegExp(`"${stage}"`));}
+});
+
+test('map-ready diagnostics identify the first failed field without returning identity values',()=>{
+ const {watchCourseMapMismatch}=load();
+ const active={publicId:'PRIVATE',courseId:42,teeId:10,backTeeId:11};
+ assert.equal(watchCourseMapMismatch({publicId:'OTHER',teeOptions:[]},active),'public_course_id_mismatch');
+ assert.equal(watchCourseMapMismatch({publicId:'PRIVATE',teeOptions:[]},active),'map_tee_options_missing');
+ assert.equal(watchCourseMapMismatch({publicId:'PRIVATE',teeOptions:[{courseId:42,teeId:10}]},active),'map_back_tee_id_mismatch');
+ assert.equal(watchCourseMapMismatch({publicId:'PRIVATE',teeOptions:[{courseId:'42',teeId:'10',backTeeId:'11'}]},active),null);
 });
