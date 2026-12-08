@@ -165,11 +165,11 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "6e66d3b3b74f623955941f93d068da38c35077ea30e140903ecf2964ad2365f7"
+          "sha256": "703ecacdffa9c723f3a4d47d624729f998955a032f6ad5a740da764c2291249b"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "e937e86636cfbbfeb176432056b40a29d953c7e792b7a233afdef264d41dae94"
+          "sha256": "85048546403c98fee38de984dda4c54bd94d687696bcbe7229d05e396c755994"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
@@ -201,19 +201,19 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "741aa65cc9fade735c3d7de6f2cd60f88eae0021b37da3f5ab7b94af29b95539"
+          "sha256": "c8b44e9b45c95c3a76cbd217b97a8bec8ac517e9f9cdee402fd2ec9fd27f45d7"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
-          "sha256": "87d1bef0c6088b42f0cf53dcb5c3dcbf0396e71ae4429a516676f9f14b919998"
+          "sha256": "654aa9587b3e5d320905a9ccaaf945781543459ac2c0ec373e02625e210d33d4"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "a56c2478afc26230d264c47eafdc88ba9022400dfade388a00d4dbfa6f90c24f"
+          "sha256": "cc796843941e6ed4a1e05933c725b479010c7cbe4eb6db11319d84e5c7108008"
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-          "sha256": "ddb959d6cf9d3276608053108c83864178d9950d1f3406eaf9867dfd136d2f5c"
+          "sha256": "91550e40a52756c74fa5988ddc9ff7d5d286121164cfe03490dfd3651f2be91e"
         },
         {
           "path": "mobile-app/tests/native-read-only-round-storage/main.swift",
@@ -225,7 +225,7 @@
         },
         {
           "path": "mobile-app/tests/soulgolfPhoneRoundStorage.test.mjs",
-          "sha256": "3ffa3881b3eca3528d5d0b744c8872619174b5b2d2f97a916c0bf81c6dc92cba"
+          "sha256": "681321e8a54a9224dbf93ae2150f9d924ae96cf630fadb9609f634a36edb4ac6"
         },
         {
           "path": "watchos/SoulGolfRoundPages.swift",

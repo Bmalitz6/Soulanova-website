@@ -29,7 +29,7 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         "course_cache_read_started","course_cache_hit","course_cache_miss","course_cache_read_unavailable",
         "course_cache_fallback_authorization_started","v2_map_ready_rejected","v2_map_ready_skipped","v2_map_ready_resume",
         "course_discovery_started","course_discovery_returned","course_discovery_failed",
-        "round_score_entry_checked","round_resume_checkpoint","v2_native_payload_checked","course_overview_camera","course_overview_availability","course_overview_mount","course_overview_imagery",
+        "round_score_entry_checked","round_score_binding_checked","round_resume_checkpoint","v2_native_payload_checked","course_overview_camera","course_overview_availability","course_overview_mount","course_overview_imagery",
         "course_geometry_started","course_geometry_returned","course_geometry_failed","course_geometry_rendered",
         "course_acquisition_started","course_acquisition_returned","course_acquisition_failed"
     ]
@@ -54,11 +54,11 @@ enum SoulGolfDirectCacheWatchV3Diagnostics {
         if let errorDomain,errorDomain.range(of:"^[A-Za-z0-9._-]{1,96}$",options:.regularExpression) != nil{event["errorDomain"]=errorDomain}
         if let errorCode,errorCode >= Int32.min,errorCode <= Int32.max{event["errorCode"]=errorCode}
         if let validationCategory,Self.validationCategories.contains(validationCategory){event["validationCategory"]=validationCategory}
-        if let attemptId,(stage.hasPrefix("course_discovery_") || stage.hasPrefix("course_geometry_") || stage.hasPrefix("course_overview_") || stage=="round_score_entry_checked" || stage=="round_resume_checkpoint" || stage=="v2_native_payload_checked"),
+        if let attemptId,(stage.hasPrefix("course_discovery_") || stage.hasPrefix("course_geometry_") || stage.hasPrefix("course_overview_") || stage=="round_score_entry_checked" || stage=="round_score_binding_checked" || stage=="round_resume_checkpoint" || stage=="v2_native_payload_checked"),
            attemptId.range(of:"^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$",options:.regularExpression) != nil {
             event["attemptId"]=attemptId
         }
-        if event["attemptId"] != nil && ["round_score_entry_checked","round_resume_checkpoint","v2_native_payload_checked"].contains(stage) {
+        if event["attemptId"] != nil && ["round_score_entry_checked","round_score_binding_checked","round_resume_checkpoint","v2_native_payload_checked"].contains(stage) {
             var decisions=UserDefaults.standard.array(forKey:resumeKey) as? [[String:Any]] ?? []
             decisions.removeAll { (($0["timestamp"] as? NSNumber)?.int64Value ?? 0)<timestamp-24*60*60*1000 }
             let alreadyRecorded=decisions.contains {

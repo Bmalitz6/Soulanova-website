@@ -5,7 +5,7 @@ import {ownerFieldTestEnabled} from './ownerFieldTest';
  * tokens, signed envelopes, course facts, URLs, or exception descriptions. */
 export type WatchV3DiagnosticStage =
   | 'round_intent_armed' | 'round_intent_blocked' | 'app_foregrounded' | 'app_backgrounded'
-  | 'round_resume_checkpoint' | 'round_score_entry_checked' | 'round_state_restore_started' | 'round_state_restored' | 'round_state_restore_rejected'
+  | 'round_resume_checkpoint' | 'round_score_entry_checked' | 'round_score_binding_checked' | 'round_state_restore_started' | 'round_state_restored' | 'round_state_restore_rejected'
   | 'coordinator_resume_requested'
   | 'v2_round_resume_callback_entered' | 'v2_round_resume_rejected' | 'v2_coordinator_started'
   | 'v2_prepare_started' | 'v2_prepare_rejected' | 'v2_preparation_ready'
@@ -40,7 +40,7 @@ export type WatchV3DiagnosticFailure = Readonly<{operation?:string;errorDomain?:
 
 const stages = new Set<WatchV3DiagnosticStage>([
   'round_intent_armed','round_intent_blocked','app_foregrounded','app_backgrounded','feature_gate_rejected',
-  'round_resume_checkpoint','round_score_entry_checked','round_state_restore_started','round_state_restored','round_state_restore_rejected',
+  'round_resume_checkpoint','round_score_entry_checked','round_score_binding_checked','round_state_restore_started','round_state_restored','round_state_restore_rejected',
   'coordinator_resume_requested',
   'v2_round_resume_callback_entered','v2_round_resume_rejected','v2_coordinator_started',
   'v2_prepare_started','v2_prepare_rejected','v2_preparation_ready','v2_delivery_started',
@@ -65,7 +65,7 @@ const stages = new Set<WatchV3DiagnosticStage>([
   'course_acquisition_started','course_acquisition_returned','course_acquisition_failed',
 ]);
 const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','course_acquisition','watch_v2_delivery','none']);
-const discoveryAttemptId=(stage:string,value:unknown)=>(stage.startsWith('course_discovery_')||stage.startsWith('course_geometry_')||stage.startsWith('course_overview_')||stage==='round_resume_checkpoint'||stage==='round_score_entry_checked')&&
+const discoveryAttemptId=(stage:string,value:unknown)=>(stage.startsWith('course_discovery_')||stage.startsWith('course_geometry_')||stage.startsWith('course_overview_')||stage==='round_resume_checkpoint'||stage==='round_score_entry_checked'||stage==='round_score_binding_checked')&&
  typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)?value:undefined;
 const validationCategories = new Set([
   'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',

@@ -267,3 +267,19 @@ test('legacy active round gains its verified back-nine tee without creating a se
  const result=await startOrResumePhoneCourseRound(storage,{memberId,currentMember:()=>memberId,sessionCurrent:()=>true,selection:{publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,backTeeId:497962,teeName:'White',pars:Array(18).fill(4)},currentHole:10});
  assert.equal(result.resumed,true);assert.equal(result.round.id,legacy.id);assert.equal(result.round.backTeeId,497962);assert.equal(vault.length,1);
 });
+
+test('Resume scoring binding reports a different local record and canonical tee equality without exposing IDs',async()=>{
+ const {readIndividualHoleScore}=api(), {newFieldRound}=model();
+ const make=(suffix,teeId,backTeeId,startedAt)=>({...newFieldRound({id:'round-PROVIDER-'+Date.parse(startedAt)+'-'+suffix,
+  memberId:'member-a',publicId:'PROVIDER',courseId:'901234',teeId,backTeeId,courseName:'Fixture',teeName:'White',pars:Array(18).fill(4)},startedAt),isActive:true,currentHole:18});
+ const saved=make('saved',101001,101002,'2026-11-24T12:00:00.000Z');
+ const active=make('other',101003,101002,'2026-11-25T12:00:00.000Z');
+ const codes=[];
+ const result=await readIndividualHoleScore({readPhoneFieldRounds:async()=>({schemaVersion:'soulanova.phone-field-rounds.v1',memberScope:'member-a',rounds:[saved,active]})},{
+  memberId:'member-a',currentMember:()=> 'member-a',sessionCurrent:()=>true,expectedRoundId:saved.id,
+  selection:{publicId:'PROVIDER',courseId:'901234',teeId:'101001',backTeeId:'101002',holeTeeId:'101002',hole:18},
+  resumeBinding:{saved,source:'pair',report:code=>codes.push(code)},onCheck:code=>codes.push(code),
+ });
+ assert.equal(result.round,null);
+ assert.deepEqual(codes,['bind_pair_rx_me_pe_ce_fx_be_mfc_mbc_afx_abc_hc','score_front_tee_id_mismatch']);
+});

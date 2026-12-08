@@ -193,13 +193,22 @@ export async function registerPhoneCourseRoundForWatch(storage:PhoneFieldRoundSt
   }catch{return{round:input.round,ready:false,attempted:true,reason:'storage-unavailable'};}
 }
 
-export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>&{onCheck?:(code:string)=>void;expectedRoundId?:string}):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null;fairway:FieldRound['holes'][number]['fairway'];penalties:number;bunkerShots:number;teeClubId:string}>{
+/** Fixed-vocabulary equality only. The selected record and source IDs never leave memory. */
+export type ResumeScoreIdentity=Pick<FieldRound,'id'|'memberId'|'publicId'|'courseId'|'teeId'|'backTeeId'>;
+export type ScoreOptionSource='pair'|'full'|'source';
+export function resumeScoreBindingDecision(saved:ResumeScoreIdentity,active:FieldRound|null,selection:IndividualHoleScoreInput['selection'],source:ScoreOptionSource):string{
+  const equal=(left:string|number|undefined,right:string|number|undefined)=>left===undefined||right===undefined?'u':left===right?'e':String(left)===String(right)?'c':'x';
+  return `bind_${source}_r${equal(saved.id,active?.id)}_m${equal(saved.memberId,active?.memberId)}_p${equal(saved.publicId,active?.publicId)}_c${equal(saved.courseId,active?.courseId)}_f${equal(saved.teeId,active?.teeId)}_b${equal(saved.backTeeId,active?.backTeeId)}_mf${equal(saved.teeId,selection.teeId)}_mb${equal(saved.backTeeId,selection.backTeeId)}_af${equal(active?.teeId,selection.teeId)}_ab${equal(active?.backTeeId,selection.backTeeId)}_h${equal(fieldRoundTeeForHole(saved,selection.hole),selection.holeTeeId)}`;
+}
+
+export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|undefined,input:Pick<IndividualHoleScoreInput,'memberId'|'currentMember'|'sessionCurrent'|'selection'>&{onCheck?:(code:string)=>void;expectedRoundId?:string;resumeBinding?:{saved:ResumeScoreIdentity;source:ScoreOptionSource;report:(code:string)=>void}}):Promise<{round:FieldRound|null;strokes:number|null;putts:number|null;fairway:FieldRound['holes'][number]['fairway'];penalties:number;bunkerShots:number;teeClubId:string}>{
   if(input.currentMember()!==input.memberId||!input.sessionCurrent()){input.onCheck?.('score_member_context_mismatch');throw Error('Your signed-in account changed. Reopen SoulGolf to restore this score.');}
   if(!storage?.readPhoneFieldRounds){input.onCheck?.('score_storage_bridge_missing');throw Error('Secure score storage is unavailable.');}
   const value=await storage.readPhoneFieldRounds({memberScope:input.memberId}).catch(error=>{input.onCheck?.('score_round_store_read_failed');throw error;});
   if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId)){input.onCheck?.(value.memberScope!==input.memberId?'score_store_member_mismatch':'score_round_store_invalid');throw Error('Encrypted scorecards could not be verified.');}
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
   const active=currentMemberPhoneRound(value.rounds),selection=input.selection;
+  if(input.resumeBinding){const {saved,source,report}=input.resumeBinding;report(resumeScoreBindingDecision(saved,active,selection,source));}
   const expectedHoleTee=selection.holeTeeId??selection.teeId;
   const legacyBackTee=selection.hole>=10&&selection.backTeeId!==undefined&&active?.backTeeId===undefined&&String(selection.backTeeId)===String(expectedHoleTee);
   const expected=input.expectedRoundId?value.rounds.find(candidate=>candidate.id===input.expectedRoundId):undefined;

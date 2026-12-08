@@ -65,7 +65,7 @@ export function parseFairwayMapperThumbnail(value:unknown,courseId:string,expect
   return{courseId:row.courseId as string,osmRef:{type:ref!.type as OSMReference['type'],id:Number(ref!.id)},scope,holeNumber:scope==='hole-one'?1:null,holeOneMapping:mapping,features,...(courseFeatures?{courseFeatures}:{}),sourceSHA256:row.sourceSHA256 as string,fetchedAt:Number(row.fetchedAt),expiresAt:Number(row.expiresAt),attribution:row.attribution};
 }
 
-export type GeometryDiagnostic=(stage:'course_geometry_started'|'course_geometry_returned'|'course_geometry_failed'|'course_geometry_rendered'|'course_overview_camera'|'course_overview_availability'|'course_overview_mount'|'course_overview_imagery'|'round_score_entry_checked',code:string,details?:{attemptId?:string;httpStatus?:number;operation?:string})=>void;
+export type GeometryDiagnostic=(stage:'course_geometry_started'|'course_geometry_returned'|'course_geometry_failed'|'course_geometry_rendered'|'course_overview_camera'|'course_overview_availability'|'course_overview_mount'|'course_overview_imagery'|'round_score_entry_checked'|'round_score_binding_checked',code:string,details?:{attemptId?:string;httpStatus?:number;operation?:string})=>void;
 
 const memory=new Map<string,FairwayMapperThumbnail>();
 const inflight=new Map<string,Promise<FairwayMapperThumbnail|null>>();
