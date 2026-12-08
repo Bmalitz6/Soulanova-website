@@ -571,6 +571,21 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     void host.verifyMember().then(()=>{if(!mounted)return;flow=createMemberCourseFlow({member:memberId,currentMember:currentMemberId,verify:host.verifyMember,foreground:host.foreground,provider:teeDiscovery,discoveryCacheMs:120000,onPerformance:timing=>{if(__DEV__)console.info('[SoulGolf discovery timing]',timing);},onDiagnostic:(stage,code)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition'),nearbyPermitted:nearbyLocationAlreadyPermitted,nearby:createNativeNearbyLocation(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground(),true),geometry:fieldCache??(completeBridgeAvailable&&native?createCompleteGateway(native,host,createNativeCourseFix(host.verifyMember,()=>runtime?.auth.isCurrent()===true&&currentMemberId()===memberId&&host.foreground()),{...(replacement?{replacement:input=>replacement.replace(input),recoverReplacement:()=>replacement.recover(),requirePersistence:true,preflightPermission:true}:{}),diagnostic:code=>recordWatchV3Diagnostic(memberId,code as Parameters<typeof recordWatchV3Diagnostic>[1],code,'course_acquisition'),nativeDiagnostic:recordWatchV3Diagnostic,memberDiscovery:{diagnostic:ownerFieldTestEnabled&&memberId===process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID?(stage,code,attempt)=>recordWatchV3Diagnostic(memberId,stage,code,'course_acquisition',undefined,attempt):undefined}}):createMemberCourseGateway(compatible,host))});
     memberCourseRef.current=flow;setMemberCourses(flow);}).catch(()=>{recordWatchV3Diagnostic(memberId,'course_selection_completed','course_flow_initialization_failed','course_acquisition');});return()=>{mounted=false;memberCourseRef.current=null;flow?.dispose();};
   },[outlineHost,runtime,memberId,currentMemberId,teeDiscovery,diagnosticOnly]);
+  const cachedPreviewOpened=useRef(false);
+  useEffect(()=>{
+    if(!ownerFieldTestEnabled||memberId!==process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID||!runtime||!memberCourses)return;
+    let active=true;
+    const openCached=async()=>{
+      const native=NativeModules.SoulGolfTransientModule;
+      const publicId=await native?.cachedCoursePreviewLaunchId?.(memberId);
+      if(!active||cachedPreviewOpened.current||typeof publicId!=='string'||!runtime.auth.isCurrent()||currentMemberId()!==memberId)return;
+      cachedPreviewOpened.current=true;
+      await runtime.nav.open('courses');
+      if(active)await memberCourses.previewCachedCourse(publicId);
+    };
+    void openCached().catch(()=>{});
+    return()=>{active=false;};
+  },[memberCourses,runtime,currentMemberId,memberId]);
   const endDelivered=async()=>{setActiveRound(null);delivered.clear();return endSyntheticRound();};
   // A selected/authorized course is not itself an active round. Home may show Resume
   // only for an actual phone round or an explicitly active synthetic workout session.

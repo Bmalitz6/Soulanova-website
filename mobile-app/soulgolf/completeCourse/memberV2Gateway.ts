@@ -171,6 +171,21 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
    return binding;
   },
   discoveryCandidate(course){const binding=chosen.get(courseKey(course));return current()&&binding&&binding.expiresAt>(host.now??Date.now)()?binding.candidate:null;},
+  async cachedPreview(publicId){
+   if(!/^[-A-Za-z0-9_:]{1,150}$/.test(publicId))return null;
+   await verify();
+   const opened=await bridge.memberCourseV2Open({developmentProjectRef:project,memberId:host.memberId,publicId});
+   await verify();
+   if(opened.status!=='hit'||opened.publicId!==publicId)return null;
+   const frame=frameFromOpen(opened);
+   const name=frame.normalized.name??'Saved course';
+   const course:DiscoveryCourse={key:`saved-course:${publicId}`,name,city:'',state:'',source:'course-api',
+    course:{id:publicId,name,city:'',state:'',source:'STRACKA-free-discovery',demo:false,holes:[],tees:[]}};
+   const ticket=`member-v2-cache:${frame.handle}:${generation}`;
+   tickets.set(ticket,{course,frame});
+   diagnostic('course_cache_hit','member_encrypted_cache_valid');
+   return{course,ticket};
+  },
   async restoreCourse(selection){
    if(!/^[-A-Za-z0-9_:]{1,150}$/.test(selection.publicId)||!selection.courseName?.trim())return null;
    return{key:`saved-course:${selection.publicId}`,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,zip:selection.postalCode,source:'course-api',course:{id:selection.publicId,name:selection.courseName,city:selection.city??'',state:selection.regionCode??'',countryCode:selection.countryCode,postalCode:selection.postalCode,source:'STRACKA-free-discovery',demo:false,holes:[],tees:[]}} as DiscoveryCourse;

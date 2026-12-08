@@ -37,6 +37,20 @@ final class SoulGolfMemberCourseV2Trace {
 
 @objc(SoulGolfTransientModule)
 final class SoulGolfTransientModule: NSObject {
+    @objc func cachedCoursePreviewLaunchId(_ memberId:String,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock) {
+        #if SOULGOLF_OWNER_FIELD_TEST
+        let info=Bundle.main.infoDictionary
+        if info?["SoulGolfDevelopmentProjectRef"] as? String=="rhkaerduobytsmezllpe",
+           info?["SoulGolfFieldOwnerUUID"] as? String==memberId,
+           let publicId=ProcessInfo.processInfo.environment["SOULGOLF_CACHED_OVERVIEW_PUBLIC_ID"],
+           publicId.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil {
+            resolve(publicId)
+            return
+        }
+        #endif
+        resolve(nil)
+    }
+
     @objc func satelliteConfiguration(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if canImport(GoogleMaps)
         resolve(["configured": SoulGolfGoogleMapsConfiguration.configured, "legalNotices": GMSServices.openSourceLicenseInfo()])

@@ -1,3 +1,4 @@
+import {newCourseRequestId} from '../completeCourse/memberCourseDiscovery';
 import type {GeometryDiagnostic} from '../fairwaymapper/memberGeometry';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {Alert,AppState,KeyboardAvoidingView,Linking,Modal,NativeModules,Platform,Pressable,ScrollView,Switch,Text,TextInput,UIManager,View,useWindowDimensions} from 'react-native';
@@ -6,7 +7,7 @@ import Constants from 'expo-constants';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import {fieldRoundOptionForHole,type CourseMapSession} from '../memberCourses/flow';
 import {colors,minimumTouch,radii,spacing,typography} from '../../design/tokens';
-import {discoveryCamera,satelliteHole} from './model';
+import {discoveryCamera,fitSatelliteCamera,satelliteHole} from './model';
 import {touchMeasurements} from '../touchTarget/model';
 import {useTouchTarget} from '../touchTarget/useTouchTarget';
 import {greenDistanceRows,calculatedGreen} from './greenDistances';
@@ -17,7 +18,7 @@ import type {Club} from '../canonical/src/domain/types';
 import type {GolfFixReader} from './useHoleGPS';
 import {mappedHighlightSet} from './mappedHighlights';
 import {ownerLayoutCamera,preserveVerifiedCourseGeometry,type OwnerExportLayout} from './ownerExportLayout';
-import {holeCamera,holeDistances,holePointDistances,targetLabel} from './holePresentation';
+import {holeCamera,holeDistances,holePointDistances,targetLabel,verifiedCourseOverviewCamera} from './holePresentation';
 import {hazardMapLabels} from './hazardDistances';
 import {NativeSatelliteSurface} from './NativeSatelliteSurface';
 import {PremiumGeographicHole} from '../geographicHole/PremiumGeographicHole';
@@ -39,8 +40,9 @@ export function SatelliteCourseScreen({geometryDiagnostic,geometryAttemptId,cour
  const complete=useSyncExternalStore(map?.complete?.subscribe??emptySubscribe,map?.complete?.read??emptyRead,emptyRead);
  const dto=useSyncExternalStore(map?.session.subscribe??emptySubscribe,map?.session.read??emptyRead,emptyRead);
  const [availability,setAvailability]=useState<SatelliteAvailability>({ready:false,reason:'Preparing satellite map…'}),[legal,setLegal]=useState(false);
+ const [availabilityChecked,setAvailabilityChecked]=useState(false);
  useEffect(()=>{let active=true;const viewName=Platform.OS==='ios'?'AIRGoogleMap':'AIRMap';
-  void satelliteAvailability(Platform.OS,NativeModules.SoulGolfTransientModule,UIManager.hasViewManagerConfig(viewName),Constants.expoConfig?.extra?.soulGolfGoogleMaps?.androidConfigured===true).then(result=>{if(active)setAvailability(result);});return()=>{active=false;};
+  void satelliteAvailability(Platform.OS,NativeModules.SoulGolfTransientModule,UIManager.hasViewManagerConfig(viewName),Constants.expoConfig?.extra?.soulGolfGoogleMaps?.androidConfigured===true).then(result=>{if(active){setAvailability(result);setAvailabilityChecked(true);}});return()=>{active=false;};
  },[]);
  const [modeState,setModeState]=useState<{scope:CourseMapSession|null;value:'hole'|'overview'}>(()=>({scope:map,value:initialMode}));
  const mode=modeState.scope===map?modeState.value:initialMode;
@@ -59,9 +61,41 @@ export function SatelliteCourseScreen({geometryDiagnostic,geometryAttemptId,cour
  const number=complete?.holeNumber??dto?.selection.holeNumber??requestedHole;
  const hole=useMemo(()=>satelliteHole(dto,clock,mapWidth,mapHeight),[dto,clock,mapWidth,mapHeight]);
  const completeCamera=useMemo(()=>holeCamera(complete,mapWidth,mapHeight),[complete,mapWidth,mapHeight]);
- const overview=discoveryCamera(course,mapWidth,mapHeight),individualCamera=(complete?completeCamera:hole.camera)??ownerLayoutCamera(layout,number,mapWidth,mapHeight);
+ const individualCamera=(complete?completeCamera:hole.camera)??ownerLayoutCamera(layout,number,mapWidth,mapHeight);
+ const overview=useMemo(()=>{
+  if(mode==='hole'&&individualCamera)return {camera:null,source:'unavailable'};
+  const directory=discoveryCamera(course,mapWidth,mapHeight);
+  if(directory)return {camera:directory,source:'discovery_row'};
+  const cached=verifiedCourseOverviewCamera(complete,map?.complete?.readHole,mapWidth,mapHeight);
+  if(cached)return {camera:cached,source:'verified_stracka_cache'};
+  const mapped=layout?.directoryKey===course.key?fitSatelliteCamera([...layout.paths.values()].flat(),mapWidth,mapHeight):null;
+  return {camera:mapped,source:mapped?'verified_course_geometry':'unavailable'};
+ },[mode,individualCamera,complete,map,layout,course,mapWidth,mapHeight,clock]);
+ const overviewAttemptId=useMemo(()=>mode==='overview'&&geometryDiagnostic?newCourseRequestId():undefined,[mode,geometryDiagnostic]);
+ const overviewEvents=useRef<{id?:string;mount?:boolean;imagery?:boolean}>({});
+ useEffect(()=>{
+  if(overviewAttemptId)geometryDiagnostic?.('course_overview_camera',overview.source,{attemptId:overviewAttemptId});
+ },[overviewAttemptId,overview.source,geometryDiagnostic]);
+ useEffect(()=>{
+  if(overviewAttemptId)geometryDiagnostic?.('course_overview_availability',!availabilityChecked?'google_availability_pending':availability.ready?'google_available':'google_unavailable',{attemptId:overviewAttemptId});
+ },[overviewAttemptId,availability.ready,availabilityChecked,geometryDiagnostic]);
+ useEffect(()=>{
+  if(!overviewAttemptId||!overview.camera||!availability.ready)return;
+  const timeout=setTimeout(()=>{
+   if(overviewEvents.current.id!==overviewAttemptId||!overviewEvents.current.imagery)
+    geometryDiagnostic?.('course_overview_imagery','google_tiles_not_yet_loaded',{attemptId:overviewAttemptId});
+  },12_000);
+  return()=>clearTimeout(timeout);
+ },[overviewAttemptId,!!overview.camera,availability.ready,geometryDiagnostic]);
+ const reportOverviewSurface=(stage:'mount'|'imagery')=>{
+  if(!overviewAttemptId)return;
+  if(overviewEvents.current.id!==overviewAttemptId)overviewEvents.current={id:overviewAttemptId};
+  if(overviewEvents.current[stage])return;
+  overviewEvents.current[stage]=true;
+  geometryDiagnostic?.(stage==='mount'?'course_overview_mount':'course_overview_imagery',stage==='mount'?'native_map_laid_out':'google_tiles_loaded',{attemptId:overviewAttemptId});
+ };
  // Google course imagery is independent. Missing supplemental hole data must never remove a verified basemap.
- const showingHole=mode==='hole'&&!!individualCamera,camera=showingHole?individualCamera:overview;
+ const showingHole=mode==='hole'&&!!individualCamera,camera=showingHole?individualCamera:overview.camera;
  const touch=useTouchTarget(JSON.stringify([targetMemberScope,course.key,number,complete?.fetchedAt??null,complete?.displayUntil??null]),!!targetMemberScope&&!!targetReadFix&&showingHole);
  const gps=useHoleGPS(map,complete?.displayUntil,targetReadFix,!!complete||!!touch.point,!!complete),setGpsLive=gps.setLive,play=playingOrigin(complete,gps.foreground?gps.fix:null,gps.live),distance=holeDistances(complete,play.fix,play.mode!=='live');
  // In Live GPS, all green and hazard yardages are measured from the blue fix.
@@ -185,7 +219,7 @@ export function SatelliteCourseScreen({geometryDiagnostic,geometryAttemptId,cour
   {scoreRoundAvailable&&targetMemberScope&&<View testID="keep-screen-awake-setting" style={{minHeight:48,paddingHorizontal:10,flexDirection:'row',alignItems:'center',justifyContent:'space-between',borderRadius:12,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:premium.surface}}><Text style={{flex:1,paddingRight:10,fontFamily:editorialFont,fontSize:13,color:premium.forest}}>Keep Screen Awake during this round</Text><Switch accessibilityLabel="Keep Screen Awake during this round" value={keepScreenAwake} onValueChange={value=>{setKeepScreenAwake(value);void AsyncStorage.setItem(keepAwakeKey,String(value)).catch(()=>{});}}/></View>}
   <View testID="hole-map-mode-controls" style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,paddingVertical:2}}>{mode==='hole'&&geographicReady&&compactControl('Course','Show verified FairwayMapper and OpenStreetMap hole geometry',()=>setMapChoice({mode:'geographic'}),geographic)}{mode==='hole'&&availability.ready&&compactControl('Satellite','Show Google satellite imagery',()=>setMapChoice({mode:'satellite'}),!geographic)}{complete&&compactControl(play.mode==='live'?'Preview':'Live GPS',play.mode==='live'?'Use verified tee preview':'Use live GPS for touch target',()=>gps.setLive(play.mode!=='live'))}</View>
   <View testID="hole-map-row" style={{height:holeCanvasHeight,flexDirection:'row',minHeight:240,flexShrink:0}}><HoleDistancePanel rows={panelRows} width={panelWidth} mode={play.mode==='live'?'live':touch.point?'target':play.mode}/><View testID="hole-map-canvas" onLayout={event=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});const {width:w,height:h}=event.nativeEvent.layout;if(w>=100&&h>=100)setSize(old=>old.width===w&&old.height===h?old:{width:w,height:h});}} style={{flex:1,minHeight:240,overflow:'hidden',borderRadius:radii.card,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:colors.surface}}>
-   {geographic&&layout?<PremiumGeographicHole key={[course.key,number,mapWidth,mapHeight,layout.sourceHash].join(':')} layout={layout} hole={number} width={mapWidth} height={mapHeight} labels={labels} shot={shot} target={target} onTarget={targetMemberScope&&targetReadFix?chooseTarget:undefined} position={play.mode==='live'?play.fix:null}/>:availability.ready&&camera?<NativeSatelliteSurface key={[course.key,showingHole?'hole':'overview',complete?.publicId??dto?.publicId??'no-hole',number].join(':')} camera={camera} mappedHighlights={showingHole?highlights:null} labels={showingHole?labels:[]} shot={showingHole?shot:null} target={showingHole?target:null} onTarget={targetMemberScope&&targetReadFix&&showingHole?chooseTarget:undefined} position={showingHole&&play.mode==='live'?play.fix:null} onReady={()=>map?.recordEvent?.({stage:'render-ready',reason:'none'})} onMapLayout={()=>map?.recordEvent?.({stage:'render-layout',reason:'none'})} chains={showingHole?displayChains:[]} width={mapWidth} height={mapHeight}/>:<View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>
+   {geographic&&layout?<PremiumGeographicHole key={[course.key,number,mapWidth,mapHeight,layout.sourceHash].join(':')} layout={layout} hole={number} width={mapWidth} height={mapHeight} labels={labels} shot={shot} target={target} onTarget={targetMemberScope&&targetReadFix?chooseTarget:undefined} position={play.mode==='live'?play.fix:null}/>:availability.ready&&camera?<NativeSatelliteSurface key={[course.key,showingHole?'hole':'overview',complete?.publicId??dto?.publicId??'no-hole',number].join(':')} camera={camera} mappedHighlights={showingHole?highlights:null} labels={showingHole?labels:[]} shot={showingHole?shot:null} target={showingHole?target:null} onTarget={targetMemberScope&&targetReadFix&&showingHole?chooseTarget:undefined} position={showingHole&&play.mode==='live'?play.fix:null} onReady={()=>map?.recordEvent?.({stage:'render-ready',reason:'none'})} onMapLayout={()=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});reportOverviewSurface('mount');}} onImageryReady={()=>reportOverviewSurface('imagery')} chains={showingHole?displayChains:[]} width={mapWidth} height={mapHeight}/>:<View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>
     <Text accessibilityRole="header" style={typography.section}>{showingHole?'Hole '+String(number).padStart(2,'0'):'Course overview'}</Text>
     <Text accessibilityLiveRegion="polite" style={{...typography.body,color:colors.muted,textAlign:'center'}}>{loading?'Preparing Hole 1…':message||(mode==='hole'?'Verified course geometry is unavailable for this hole. Satellite imagery is unavailable until restricted key configuration is verified.':!availability.ready?availability.reason:'A verified course location is not available.')}</Text>
     {mode==='hole'&&button('Course overview',()=>setMode('overview'))}
@@ -194,7 +228,7 @@ export function SatelliteCourseScreen({geometryDiagnostic,geometryAttemptId,cour
   </View></View>
   {showingHole&&scoreSelection&&targetMemberScope&&memberSessionCurrent&&<View testID="hole-score-card" style={{gap:8,padding:12,borderRadius:18,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:premium.surface,boxShadow:premium.shadow}}><View testID="hole-score-entry" accessibilityLabel="Score this hole" style={{gap:8}}><View style={{flexDirection:'row',alignItems:'flex-end',gap:9}}>{(['Strokes','Putts'] as const).map(label=><View key={label} style={{flex:1,minWidth:0,gap:4}}><Text style={{fontFamily:editorialFont,fontSize:12,fontWeight:'700',color:premium.forest}}>{label}</Text><TextInput testID={`hole-score-${label.toLowerCase()}`} accessibilityLabel={label} accessibilityHint="Numeric score entry; par and GPS are not required" keyboardType="number-pad" returnKeyType="done" maxLength={2} editable={scoreRoundAvailable&&!scoreBusy} value={scoreDraft.scope===scoreScope?(label==='Strokes'?scoreDraft.strokes:scoreDraft.putts):''} onChangeText={value=>{const key=label==='Strokes'?'strokes':'putts',updated={...(scoreDraft.scope===scoreScope?scoreDraft:{scope:scoreScope,strokes:'',putts:'',penalties:'0',bunkerShots:'0',fairway:'na' as const,teeClubId:''}),[key]:sanitizeScoreDraft(value)};scoreDraftCache.current.set(scoreScope,updated);setScoreDraft(updated);}} style={{minHeight:48,borderWidth:1,borderColor:premium.gold,borderRadius:12,paddingHorizontal:12,paddingVertical:6,color:premium.forest,backgroundColor:premium.ivory,fontFamily:editorialFont,fontSize:21,textAlign:'center',opacity:scoreRoundAvailable?1:0.58}}/></View>)}<Pressable testID="save-hole-score-next" accessibilityRole="button" accessibilityLabel={next?'Save score and go to next hole':'Save score for final hole'} accessibilityState={{disabled:scoreBusy||!scoreRoundAvailable}} disabled={scoreBusy||!scoreRoundAvailable} onPress={()=>void saveHoleScore()} style={{minHeight:48,justifyContent:'center',alignItems:'center',paddingHorizontal:14,borderRadius:12,backgroundColor:premium.forest,opacity:scoreBusy||!scoreRoundAvailable?0.5:1}}><Text numberOfLines={2} style={{fontFamily:editorialFont,fontSize:13,fontWeight:'700',textAlign:'center',color:premium.surface}}>{scoreBusy?'Saving…':'Save & Next Hole'}</Text></Pressable></View><View style={{flexDirection:'row',gap:8}}>{(['penalties','bunkerShots'] as const).map((key)=><View key={key} style={{flex:1,gap:4}}><Text style={{fontFamily:editorialFont,fontSize:11,fontWeight:'700',color:premium.forest}}>{key==='penalties'?'Penalty strokes':'Sand shots'}</Text><TextInput testID={`hole-score-${key}`} accessibilityLabel={key==='penalties'?'Penalty strokes':'Sand shots'} keyboardType="number-pad" maxLength={2} editable={scoreRoundAvailable&&!scoreBusy} value={scoreDraft.scope===scoreScope?scoreDraft[key]:'0'} onChangeText={value=>{const updated={...(scoreDraft.scope===scoreScope?scoreDraft:{scope:scoreScope,strokes:'',putts:'',penalties:'0',bunkerShots:'0',fairway:'na' as const,teeClubId:''}),[key]:sanitizeScoreDraft(value)};scoreDraftCache.current.set(scoreScope,updated);setScoreDraft(updated);}} style={{minHeight:44,borderWidth:1,borderColor:premium.gold,borderRadius:10,paddingHorizontal:10,color:premium.forest,backgroundColor:premium.ivory,textAlign:'center',fontSize:18}}/></View>)}</View><View style={{gap:4}}><Text style={{fontFamily:editorialFont,fontSize:11,fontWeight:'700',color:premium.forest}}>Fairway</Text><View style={{flexDirection:'row',gap:5}}>{([['hit','Hit'],['left','Left'],['right','Right'],['na','N/A']] as const).map(([value,label])=><Pressable key={value} testID={`hole-fairway-${value}`} accessibilityRole="button" accessibilityState={{selected:scoreDraft.scope===scoreScope&&scoreDraft.fairway===value}} accessibilityLabel={`Fairway ${label}`} onPress={()=>{const updated={...(scoreDraft.scope===scoreScope?scoreDraft:{scope:scoreScope,strokes:'',putts:'',penalties:'0',bunkerShots:'0',fairway:'na' as const,teeClubId:''}),fairway:value};scoreDraftCache.current.set(scoreScope,updated);setScoreDraft(updated);}} style={{flex:1,minHeight:42,alignItems:'center',justifyContent:'center',borderRadius:10,borderWidth:1,borderColor:premium.gold,backgroundColor:scoreDraft.scope===scoreScope&&scoreDraft.fairway===value?premium.forest:premium.ivory}}><Text style={{color:scoreDraft.scope===scoreScope&&scoreDraft.fairway===value?premium.surface:premium.forest,fontWeight:'700',fontSize:12}}>{label}</Text></Pressable>)}</View></View><TextInput testID="hole-score-tee-club" accessibilityLabel="Tee club" placeholder="Tee club (optional)" maxLength={100} editable={scoreRoundAvailable&&!scoreBusy} value={scoreDraft.scope===scoreScope?scoreDraft.teeClubId:''} onChangeText={value=>{const updated={...(scoreDraft.scope===scoreScope?scoreDraft:{scope:scoreScope,strokes:'',putts:'',penalties:'0',bunkerShots:'0',fairway:'na' as const,teeClubId:''}),teeClubId:value.slice(0,100)};scoreDraftCache.current.set(scoreScope,updated);setScoreDraft(updated);}} style={{minHeight:44,borderWidth:1,borderColor:premium.gold,borderRadius:10,paddingHorizontal:10,color:premium.forest,backgroundColor:premium.ivory}}/></View>{scoreMessage!==''&&<Text testID="hole-score-status" accessibilityLiveRegion="polite" accessibilityRole={/(failed|unavailable|could not|changed|start or resume|invalid)/i.test(scoreMessage)?'alert':'text'} style={{fontSize:12,lineHeight:17,color:/(failed|unavailable|could not|changed|start or resume|invalid)/i.test(scoreMessage)?colors.error:premium.forest}}>{scoreMessage}</Text>}</View>}
 
-  {!showingHole&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>{loading?'Adding available hole information…':message||(complete?'Hole '+String(number).padStart(2,'0')+' selected · individual-hole coordinates unavailable. Showing course overview.':'Course-level satellite imagery. Verified individual-hole information is unavailable in this session.')}</Text>}
+  {!showingHole&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>{loading?'Adding available hole information…':message||(mode==='overview'?(camera&&availability.ready?'Course-level satellite view.':''):complete?'Hole '+String(number).padStart(2,'0')+' selected · individual-hole coordinates unavailable. Showing course overview.':'Course-level satellite imagery. Verified individual-hole information is unavailable in this session.')}</Text>}
 
   <View testID="hole-view-toggle" style={{flexDirection:'row',alignItems:'center',justifyContent:'flex-end',gap:3}}>
    {compactControl('ⓘ','Map attribution and information',()=>setLegal(true))}

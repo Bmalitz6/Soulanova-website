@@ -8,6 +8,27 @@ export function holeCamera(hole:CompleteHoleView|null,width:number,height:number
  if(!hole)return null;const core=hole.chains.filter(c=>['FairwayTrace','GreenTrace','TeeboxTrace'].includes(c.kind)),points=[...(core.length?core:hole.chains).flatMap(c=>[...c.points]),...(hole.tee?[hole.tee]:[]),...(hole.green?[hole.green]:[])];
  return hole.tee&&hole.green?fitTeeToGreenCamera(points,hole.tee,hole.green,width,height):points.length>=2?fitSatelliteCamera(points,width,height):null;
 }
+/** Fit the verified projection for this course without using it as a target. */
+export function verifiedCourseOverviewCamera(
+ selected:CompleteHoleView|null,readHole:((n:number)=>CompleteHoleView|null)|undefined,width:number,height:number,now=Date.now(),
+){
+ if(!selected||selected.courseId===null||selected.displayUntil<=now)return null;
+ const holes=readHole?selected.holeNumbers.map(readHole):[selected];
+ let count=0,west=Infinity,east=-Infinity,south=Infinity,north=-Infinity;
+ const add=(point:MapPoint)=>{
+  if(!Number.isFinite(point.latitude)||!Number.isFinite(point.longitude)||Math.abs(point.latitude)>85||Math.abs(point.longitude)>180)return;
+  count++;
+  west=Math.min(west,point.longitude);east=Math.max(east,point.longitude);
+  south=Math.min(south,point.latitude);north=Math.max(north,point.latitude);
+ };
+ for(const hole of holes){
+  if(!hole||hole.publicId!==selected.publicId||hole.courseId!==selected.courseId||hole.displayUntil<=now)continue;
+  for(const chain of hole.chains)for(const point of chain.points)add(point);
+  if(hole.tee)add(hole.tee);
+  if(hole.green)add(hole.green);
+ }
+ return count>=2?fitSatelliteCamera([{longitude:west,latitude:south},{longitude:east,latitude:north}],width,height):null;
+}
 // Shared local measurement engine: origin is explicit and must retain its UI provenance.
 export function holePointDistances(hole:CompleteHoleView|null,position:MapPoint|null,now=Date.now()){
  if(!hole||hole.displayUntil<=now||!position||!Number.isFinite(position.latitude)||!Number.isFinite(position.longitude)||!hole.targets.length)return[];

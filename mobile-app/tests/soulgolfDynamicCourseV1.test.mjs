@@ -254,3 +254,22 @@ test('New Round entry lists Monroe without spending its signed discovery slot',a
   assert.deepEqual(acquisitions.at(-1).discoveryReceipt,discovery.discoveryReceipt);
  }finally{flow.dispose();}
 });
+
+test('owner cache preview opens a previously verified course without signed search or acquisition',async()=>{
+ const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
+ const {createMemberCourseV2Gateway}=load('soulgolf/completeCourse/memberV2Gateway.ts');
+ const member='123e4567-e89b-42d3-a456-426614174000',publicId='SYNTHETIC-CACHED-OVERVIEW',calls=[];
+ const auth={memberId:member,currentMember:()=>member,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'fixture',now:()=>now};
+ const gateway=createMemberCourseV2Gateway({
+  memberCourseV2Open:async input=>{calls.push(input.publicId);return input.publicId===publicId?{status:'hit',memberId:member,publicId,encrypted:true,installationScope:'fixture',rawBody:JSON.stringify(body(publicId,'Cached fixture',41000)),requestId:'cached-fixture',acquiredAt:now,expiresAt:now+365*86400000}:{status:'miss'};},
+  memberCourseV2Acquire:async()=>assert.fail('cache preview must never acquire'),
+ },auth,undefined,{discover:async()=>assert.fail('cache preview must never discover')});
+ const flow=createMemberCourseFlow({member,currentMember:auth.currentMember,foreground:auth.foreground,verify:auth.verifyMember,geometry:gateway,provider:{id:'fixture'},nearby:async()=>({latitude:0,longitude:0})});
+ try{
+  assert.equal(await flow.previewCachedCourse('MISSING'),false);
+  assert.equal(await flow.previewCachedCourse(publicId),true);
+  assert.deepEqual(calls,['MISSING',publicId]);
+  assert.equal(flow.getSnapshot().selected.course.location,undefined);
+  assert.equal(flow.getSnapshot().map.complete.read().publicId,publicId);
+ }finally{flow.dispose();}
+});

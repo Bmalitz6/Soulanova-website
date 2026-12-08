@@ -22,7 +22,7 @@ export function fieldRoundOptionForHole(options:readonly FieldRoundTeeOption[],c
 export type ResumeCourseSelection=Readonly<{publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;hole:number;courseName?:string;city?:string;regionCode?:string;countryCode?:string;postalCode?:string}>;
 export type CourseMapSession={recordEvent?:(event:CourseEvent)=>void;session:OutlineSession;complete?:CompleteCourseSession&{readHole?:(n:number)=>import('../completeCourse/session').CompleteHoleView|null};readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;fieldRoundOptions?:()=>FieldRoundTeeOption[];holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean;retryAfterSeconds?:number;candidates?:readonly CourseDiscoveryCandidate[]}>;
-export interface CourseGeometryGateway{discoveryGeometryBinding?:(course:DiscoveryCourse)=>DiscoveryGeometryBinding|null;selectionIdentity?:(course:DiscoveryCourse)=>string|null;discoveryCandidate?:(course:DiscoveryCourse)=>CourseDiscoveryCandidate|null;customerReceive?:boolean;prepareForCourseSelection?:()=>Promise<boolean|void>;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;selectCandidate?:(course:DiscoveryCourse,publicId:string)=>boolean;restoreCourse?:(selection:ResumeCourseSelection)=>Promise<DiscoveryCourse|null>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
+export interface CourseGeometryGateway{cachedPreview?:(publicId:string)=>Promise<{course:DiscoveryCourse;ticket:string}|null>;discoveryGeometryBinding?:(course:DiscoveryCourse)=>DiscoveryGeometryBinding|null;selectionIdentity?:(course:DiscoveryCourse)=>string|null;discoveryCandidate?:(course:DiscoveryCourse)=>CourseDiscoveryCandidate|null;customerReceive?:boolean;prepareForCourseSelection?:()=>Promise<boolean|void>;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;selectCandidate?:(course:DiscoveryCourse,publicId:string)=>boolean;restoreCourse?:(selection:ResumeCourseSelection)=>Promise<DiscoveryCourse|null>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}
 export type DiscoveryPerformance={requestNumber:number;startedAt:number;locationMs:number|null;positionMs:number|null;permissionMs:number|null;providerMs:number|null;publishMs:number|null;listCommitMs:number|null;fixAgeMs:number|null;lastKnownUsed:number|null;originCacheHit:boolean;resultsCacheHit:boolean;resultCount:number;outcome:'pending'|'success'|'fallback'|'error'|'cancelled'};
 export type LocationTiming=(stage:'positionMs'|'permissionMs'|'fixAgeMs'|'lastKnownUsed',value:number)=>void;
 export type CourseFlowSnapshot=Readonly<{view:'results'|'map'|'satellite';hidden:boolean;radiusAvailable:boolean;filters:TeeFilters;results:readonly DiscoveryCourse[];busy:boolean;searching?:boolean;discoveryFallback?:boolean;searched:boolean;message:string;searchError:string;selected:DiscoveryCourse|null;map:CourseMapSession|null;candidateSelection?:Readonly<{courseKey:string;candidates:readonly CourseDiscoveryCandidate[]}>|null;resultRevision?:number;resumedSelection?:ResumeCourseSelection|null;courseOutcomes:Readonly<Record<string,string>>}>;
@@ -76,6 +76,27 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
  return {discoveryGeometryBinding(course:DiscoveryCourse){return current()?options.geometry.discoveryGeometryBinding?.(course)??null:null;},discoveryCandidate(course:DiscoveryCourse){return current()?options.geometry.discoveryCandidate?.(course)??null:null;},performance:()=>lastPerformance?{...lastPerformance}:null,resultsCommitted(revision:number){if(lastPerformance?.requestNumber!==revision||!['success','fallback'].includes(lastPerformance.outcome)||lastPerformance.listCommitMs!==null)return;lastPerformance.listCommitMs=Math.max(0,clock()-lastPerformance.startedAt);options.onPerformance?.({...lastPerformance});},getSnapshot:()=>!disposed&&options.currentMember()===options.member?state:locked,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
   edit(patch:Partial<Pick<TeeFilters,'location'|'courseName'|'radiusMiles'>>){if(state.busy)return;update({filters:{...state.filters,...patch}});},browseVerifiedDirectory(){if(!current()||(state.busy&&!state.searching))return;generation++;request?.abort();request=null;const result=options.provider.directory();update({results:result.courses,view:'results',busy:false,searching:false,discoveryFallback:true,searched:true,searchError:'',message:result.note});},async searchNearbyIfPermitted(){if(automaticNearbyPending||state.busy||!current()||!options.foreground()||!options.nearbyPermitted)return false;automaticNearbyPending=true;try{if(!await options.nearbyPermitted()||!current()||!options.foreground()||state.busy)return false;update({filters:{...state.filters,courseName:'',location:''}});return await search(true,false,true);}catch{return false;}finally{automaticNearbyPending=false;}},
   refreshNearby(radiusMiles?:5|10|25|50){if(!current()||!options.foreground())return Promise.resolve(false);update({filters:{...state.filters,courseName:'',location:'',...(radiusMiles?{radiusMiles}:{})}});return search(true,true);},searchNearby:()=>search(true),searchPlace:()=>search(false),
+   async previewCachedCourse(publicId:string){
+    if(!current()||!options.geometry.cachedPreview)return false;
+    const revision=++generation;request?.abort();request=null;
+    update({busy:true,searching:false,message:'',searchError:''});
+    let opened:CourseMapSession|null=null;
+    try{
+     await verify();
+     const cached=await options.geometry.cachedPreview(publicId);
+     if(!cached||revision!==generation)return false;
+     opened=await options.geometry.receive(cached.course,cached.ticket);
+     await verify();
+     if(revision!==generation)return false;
+     state.map?.dispose();
+     selectedIdentity=identity(cached.course);
+     update({view:'map',selected:cached.course,map:opened,hidden:false,resumedSelection:null});
+     opened=null;
+     options.onDiagnostic?.('course_selection_completed','verified_cached_course_preview');
+     return true;
+    }catch{return false;}
+    finally{opened?.dispose();if(current()&&revision===generation)update({busy:false});}
+   },
    async preview(course:DiscoveryCourse){
    if((state.busy&&!state.searching)||!current()||!state.results.includes(course))return false;
    options.onDiagnostic?.('course_selection_started',options.geometry.selectionIdentity?.(course)?'reviewed_course_selected':'directory_course_selected');

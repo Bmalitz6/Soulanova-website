@@ -190,3 +190,34 @@ test('independent enrollment migration is exported through the native bridge wit
 });
 test('authorized hole thumbnails reuse the full-size native map renderer while source facts are current',()=>{const f=fixture(),s=createCompleteCourseSession(()=>f.authority,()=>time);assert.ok(s.accept(bytes(f.body)));const browser=createCourseBrowser(s,()=>true),visual=programVisualSource(390,844,undefined,{initialStates:{CourseHoleList:{2:true,3:[1]}}}),component=visual.load('soulgolf/satellite/CourseHoleList.tsx').CourseHoleList,map={complete:browser,session:{read:()=>null,subscribe:()=>()=>{}},holes:()=>browser.read()?.holeNumbers??[],selectHole:n=>browser.selectHole(n)};try{const tree=visual.expand({type:component,props:{course:{key:'stony',name:'Stony Ford Golf Course',source:'STRACKA_INTERNAL',course:{id:3182}},map,onBack(){},onOverview(){},onHole(){}}}),nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[];assert.ok(nodes(tree).some(n=>n.type==='NativeGoogleMap'),'the thumbnail uses the same satellite renderer as the expanded map');assert.ok(browser.readHole(1).displayUntil>time);}finally{browser.dispose();}});
 test('resuming a saved hole opens the GPS hole screen directly instead of the course directory',()=>{const f=fixture(),session=createCompleteCourseSession(()=>f.authority,()=>time);assert.ok(session.accept(bytes(f.body)));session.selectTee(44);session.selectHole(4);const map={complete:session,session:{read:()=>null,subscribe:()=>()=>{}},holes:()=>session.read()?.holeNumbers??[],selectHole:n=>session.selectHole(n)},visual=programVisualSource(390,844),CourseExperience=visual.load('soulgolf/satellite/CourseExperience.tsx').CourseExperience;try{const tree=visual.expand({type:CourseExperience,props:{course:{key:'stony',name:'Stony Ford Golf Course',source:'STRACKA_INTERNAL',course:{id:3182}},map,onBack(){},initialPanel:'hole',initialHoleNumber:4}}),nodes=n=>Array.isArray(n)?n.flatMap(nodes):n&&typeof n==='object'?[n,...nodes(n.props?.children)]:[],flat=nodes(tree);assert.ok(flat.some(n=>n.props?.testID==='soulgolf-satellite-course'));assert.ok(!flat.some(n=>n.props?.testID==='course-hole-list'));assert.equal(flat.find(n=>n.props?.accessibilityLabel==='Hole counter').props.children.join(''),'04 of 18');}finally{session.dispose();}});
+
+test('course overview fits verified holes even when the directory provides no center',()=>{
+ const {verifiedCourseOverviewCamera}=load('soulgolf/satellite/holePresentation.ts');
+ const first={publicId:'FIXTURE',courseId:7,holeNumbers:[1,2,3],displayUntil:time+1000,chains:[],tee:point(1),green:point(2)};
+ const second={...first,tee:{latitude:first.tee.latitude+.005,longitude:first.tee.longitude},green:{latitude:first.green.latitude+.005,longitude:first.green.longitude}};
+ const unrelated={...second,courseId:8,tee:{latitude:65,longitude:70}};
+ assert.equal(verifiedCourseOverviewCamera(null,undefined,390,500,time),null);
+ const view=verifiedCourseOverviewCamera(first,n=>[first,second,unrelated][n-1],390,500,time);
+ assert.ok(view);
+ assert.equal(view.heading,0);
+ assert.ok(view.zoom<verifiedCourseOverviewCamera(first,undefined,390,500,time).zoom);
+ assert.equal(verifiedCourseOverviewCamera(first,undefined,390,500,time+1000),null);
+});
+
+test('Overview renders native Google satellite from cached holes without directory coordinates or FairwayMapper',()=>{
+ const source=programVisualSource(390,844,undefined,{initialStates:{SatelliteCourseScreen:{0:{ready:true,reason:''}}}});
+ const {SatelliteCourseScreen}=source.load('soulgolf/satellite/SatelliteCourseScreen.tsx');
+ const f=fixture(),s=createCompleteCourseSession(()=>f.authority,()=>time);
+ assert.ok(s.accept(bytes(f.body)));
+ try{
+  const complete=createCourseBrowser(s,()=>true);
+  const map={complete,session:{read:()=>null},holes:()=>complete.read().holeNumbers,selectHole:n=>complete.selectHole(n)};
+  const props={course:{key:'cache-only-test',name:'Cached fixture'},map,onBack(){},initialMode:'overview',layout:null};
+  const collect=n=>Array.isArray(n)?n.flatMap(collect):!n||typeof n!=='object'?[]:[n,...collect(n.props?.children)];
+  const native=collect(source.expand({type:SatelliteCourseScreen,props})).find(n=>n.type==='NativeGoogleMap');
+  assert.ok(native);
+  assert.equal(native.props.mapType,'satellite');
+  assert.equal(native.props.initialCamera.heading,0);
+  assert.equal(typeof native.props.onMapLoaded,'function');
+ }finally{s.dispose();}
+});
