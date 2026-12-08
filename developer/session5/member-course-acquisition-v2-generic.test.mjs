@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer,request as httpRequest} from 'node:http';
+import {setTimeout as delay} from 'node:timers/promises';
 import {once} from 'node:events';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {createHash,createPrivateKey,createPublicKey,verify} from 'node:crypto';
+import {createHash,createPrivateKey,createPublicKey,verify,X509Certificate} from 'node:crypto';
 import {signedMetadata} from './development-enrollment-v2.mjs';
 import {createMemberCourseAcquisitionV2Handler,createSTRACKACourseDispatcher} from './member-course-acquisition-v2-generic.mjs';
 
@@ -44,7 +45,7 @@ test('signed discovery for an arbitrary PublicId authorizes one detail request a
  assert.equal(res.status,200,String(res.body));assert.equal(h.dispatches,1);
  assert.equal(res.headers['X-SoulGolf-Provider'],'STRACKA_GI');assert.equal(res.headers['X-SoulGolf-Device-Persistence'],'encrypted-phone-only');
  const source=JSON.parse(Buffer.from(res.headers['X-SoulGolf-Course-Source'],'base64').toString());
- const payload=Buffer.from(source.payloadBase64,'base64'),{X509Certificate}=await import('node:crypto');
+ const payload=Buffer.from(source.payloadBase64,'base64');
  assert.equal(verify('sha256',payload,new X509Certificate(f.certDer).publicKey,Buffer.from(source.signatureBase64,'base64')),true);
  const receipt=JSON.parse(payload.toString());assert.equal(receipt.publicId,f.publicId);assert.equal(receipt.normalizedCourseIdentity.publicId,f.publicId);
  assert.equal(receipt.normalizedCourseIdentity.displayName,f.candidate.name);assert.equal(receipt.normalizedCourseIdentity.normalizedName,'north ridge golf club');
@@ -78,7 +79,19 @@ function cryptoRequest(){return `synthetic-${Math.random().toString(16).slice(2)
 test('course response bytes remain intact until the HTTP socket flushes them',async t=>{
  const f=await fixture(t),bytes=Buffer.alloc(7*1024*1024,65),expected=sha(bytes);
  const h=handler(f,{dispatchCourse:async()=>({status:200,providerId:'STRACKA_GI',fetchedAt:Date.now(),body:bytes})});
- const server=createServer(h.handler);
+ let flushFinished=false;
+ const server=createServer((req,res)=>{
+  // Hold the real HTTP write so the handler returns before it starts flushing.
+  const end=res.end.bind(res);
+  res.end=(body,callback)=>{
+   setTimeout(()=>{
+    assert.equal(sha(body),expected,'signed bytes survive the delayed write');
+    end(body,()=>{callback();flushFinished=true;});
+   },25);
+   return res;
+  };
+  return h.handler(req,res);
+ });
  t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));});
  server.listen(0,'127.0.0.1');await once(server,'listening');
  const response=await new Promise((resolve,reject)=>{
@@ -89,7 +102,24 @@ test('course response bytes remain intact until the HTTP socket flushes them',as
   req.end(JSON.stringify({publicId:f.publicId,requestId:'synthetic-response-flush',discoveryReceipt:f.discoveryReceipt}));
  });
  assert.equal(response.statusCode,200);
+ const envelope=JSON.parse(Buffer.from(response.headers['x-soulgolf-course-source'],'base64').toString());
+ const signedPayload=Buffer.from(envelope.payloadBase64,'base64');
+ const key=new X509Certificate(f.certDer).publicKey;
+ const signature=Buffer.from(envelope.signatureBase64,'base64');
+ assert.equal(verify('sha256',signedPayload,key,signature),true);
+ const receipt=JSON.parse(signedPayload.toString());
+ assert.equal(receipt.discoveryReceiptSHA256,sha(Buffer.from(`${f.discoveryReceipt.payloadBase64}.${f.discoveryReceipt.signatureBase64}`)));
+ assert.equal(receipt.discoveryQuerySHA256,sha(Buffer.from(JSON.stringify(f.query))));
+ assert.equal(receipt.normalizedCourseIdentity.publicId,f.publicId);
+ await delay(25);
  const chunks=[];for await(const chunk of response)chunks.push(chunk);
- assert.equal(sha(Buffer.concat(chunks)),expected);
+ const received=Buffer.concat(chunks);
+ assert.equal(sha(received),receipt.sourceDataSHA256);
+ assert.equal(sha(received),expected);
+ received[0]^=1;
+ assert.notEqual(sha(received),receipt.sourceDataSHA256);
+ const tampered=Buffer.from(signedPayload);tampered[tampered.length-2]^=1;
+ assert.equal(verify('sha256',tampered,key,signature),false);
+ assert.equal(flushFinished,true);
  assert.equal(bytes.every(value=>value===0),true,'source buffer is cleared after delivery');
 });
