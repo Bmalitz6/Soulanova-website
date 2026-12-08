@@ -321,6 +321,7 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
  private var expectedMember:String?
  private var expectedPublicId:String?
  private var expectedRequestId:String?
+ private var expectedDiscoverySHA256:String?
  private let now:()->Int64
  private let keychainService="com.soulanova.golf.member-course-v2"
  private let directoryName="SoulGolfMemberCourseV2"
@@ -339,16 +340,18 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
   request.setValue("application/json",forHTTPHeaderField:"Content-Type");request.setValue("application/json",forHTTPHeaderField:"Accept")
   request.setValue("no-store",forHTTPHeaderField:"Cache-Control")
   var body:[String:Any] = ["publicId":publicId,"requestId":requestId]
+  var discoverySHA256:String?
   if let discoveryReceipt {
    guard Set(discoveryReceipt.allKeys.compactMap{$0 as? String})==Set(["algorithm","payloadBase64","signatureBase64"]),discoveryReceipt["algorithm"] as? String=="ECDSA-SHA256",let payload=discoveryReceipt["payloadBase64"] as? String,payload.utf8.count<=32768,let signature=discoveryReceipt["signatureBase64"] as? String,signature.utf8.count<=2048 else{finish(.failure(Failure.unavailable));return}
    body["discoveryReceipt"]=discoveryReceipt
+   discoverySHA256=Self.sha256(Data((payload+"."+signature).utf8))
   }
   request.httpBody=try? JSONSerialization.data(withJSONObject:body,options:[.sortedKeys])
   guard (request.httpBody?.count ?? 50000)<=50000 else{finish(.failure(Failure.unavailable));return}
   let config=URLSessionConfiguration.ephemeral;config.urlCache=nil;config.httpCookieStorage=nil;config.httpShouldSetCookies=false;config.urlCredentialStorage=nil
   config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData;config.timeoutIntervalForRequest=25;config.timeoutIntervalForResource=30
   responseBody.removeAll(keepingCapacity:false);responseHeaders=[:];peerCertificateDER=nil;failedHTTPStatus=nil
-  expectedMember=member;expectedPublicId=publicId;expectedRequestId=requestId;completion=finish
+  expectedMember=member;expectedPublicId=publicId;expectedRequestId=requestId;expectedDiscoverySHA256=discoverySHA256;completion=finish
   let queue=OperationQueue();queue.maxConcurrentOperationCount=1
   session=URLSession(configuration:config,delegate:self,delegateQueue:queue);task=session!.dataTask(with:request);task!.resume()
  }
@@ -397,7 +400,7 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
  }
 
  private struct VerifiedReceipt { let acquiredAt:Int64;let expiresAt:Int64 }
- private static func verifyReceipt(_ encoded:String,peerDER:Data,body:Data,member:String,publicId:String,requestId:String?,now:Int64)throws->VerifiedReceipt{
+ private static func verifyReceipt(_ encoded:String,peerDER:Data,body:Data,member:String,publicId:String,requestId:String?,now:Int64,submittedDiscoverySHA256:String?=nil)throws->VerifiedReceipt{
   guard encoded.utf8.count<=8192,let envelopeBytes=Data(base64Encoded:encoded),envelopeBytes.base64EncodedString()==encoded,
         let envelope=try JSONSerialization.jsonObject(with:envelopeBytes) as? [String:Any],Set(envelope.keys)==Set(["algorithm","payloadBase64","signatureBase64","signerCertificateDERBase64"]),
         envelope["algorithm"] as? String=="ECDSA-SHA256",let payloadText=envelope["payloadBase64"] as? String,
@@ -422,7 +425,7 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
         payload["watchDelivery"] as? String=="paired-device-direct-volatile",payload["watchPersistence"] as? Bool==false,
         payload["serverPersistence"] as? Bool==false,payload["noAITransfer"] as? Bool==true,
         payload["providerAuthorization"] as? String=="active-api-token-accepted-at-acquisition",
-        Set(payload.keys)==Set(["schemaVersion","environment","providerId","sourceClass","licenseEvidence","publicId","memberId","requestId","sourceDataSHA256","acquiredAt","courseExpiresAt","deviceRetentionMs","membershipRevision","providerAuthorization","serverPersistence","phoneCache","watchDelivery","watchPersistence","noAITransfer"]),
+        SoulGolfCourseSourceReceiptFields.accepts(payload,publicId:publicId,submittedDiscoverySHA256:submittedDiscoverySHA256),
         acquired.int64Value>0,acquired.int64Value<=now,expires.int64Value==acquired.int64Value+Self.retention,expires.int64Value>now else{throw Failure.sourceReceipt}
   return VerifiedReceipt(acquiredAt:acquired.int64Value,expiresAt:expires.int64Value)
  }
@@ -496,9 +499,9 @@ final class SoulGolfMemberCourseAcquisitionV2:NSObject, URLSessionDataDelegate, 
   let result:Result<[String:Any],Error>
   if let status=failedHTTPStatus{result = .failure(Failure.http(status))}
   else if error==nil,let peer=peerCertificateDER,let source=responseHeaders["x-soulgolf-course-source"],let fetched=Int64(responseHeaders["x-soulgolf-fetched-at"] ?? ""),let expires=Int64(responseHeaders["x-soulgolf-course-expires-at"] ?? ""),let body=String(data:responseBody,encoding:.utf8),let bytes=body.data(using:.utf8),let member=expectedMember,let publicId=expectedPublicId,let requestId=expectedRequestId{
-   do{let verified=try Self.verifyReceipt(source,peerDER:peer,body:bytes,member:member,publicId:publicId,requestId:requestId,now:now());guard verified.acquiredAt==fetched,verified.expiresAt==expires else{throw Failure.sourceReceipt};result = .success(["body":body,"sourceReceipt":source,"peerCertificateDERBase64":peer.base64EncodedString(),"requestId":requestId,"acquiredAt":fetched,"expiresAt":expires])}
+   do{let verified=try Self.verifyReceipt(source,peerDER:peer,body:bytes,member:member,publicId:publicId,requestId:requestId,now:now(),submittedDiscoverySHA256:expectedDiscoverySHA256);guard verified.acquiredAt==fetched,verified.expiresAt==expires else{throw Failure.sourceReceipt};result = .success(["body":body,"sourceReceipt":source,"peerCertificateDERBase64":peer.base64EncodedString(),"requestId":requestId,"acquiredAt":fetched,"expiresAt":expires])}
    catch{result = .failure(Failure.sourceReceipt)}
   }else{result = .failure(Failure.unavailable)}
-  task=nil;session.invalidateAndCancel();self.session=nil;responseBody.removeAll(keepingCapacity:false);responseHeaders=[:];peerCertificateDER=nil;failedHTTPStatus=nil;expectedMember=nil;expectedPublicId=nil;expectedRequestId=nil;callback?(result)
+  task=nil;session.invalidateAndCancel();self.session=nil;responseBody.removeAll(keepingCapacity:false);responseHeaders=[:];peerCertificateDER=nil;failedHTTPStatus=nil;expectedMember=nil;expectedPublicId=nil;expectedRequestId=nil;expectedDiscoverySHA256=nil;callback?(result)
  }
 }

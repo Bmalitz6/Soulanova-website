@@ -5,6 +5,7 @@ import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 
 export type FairwayMapperThumbnail = Readonly<{
   courseId:string;
+  directoryBound?:true;
   osmRef:OSMReference;
   scope:'hole-one'|'course-overview';
   holeNumber:1|null;
@@ -77,6 +78,37 @@ export async function loadFairwayMapperThumbnail(input:{origin:string;publishabl
   const providerId=typeof providerCourse?.id==='string'?providerCourse.id:null;
   if(input.expectedPublicId&&providerId&&input.expectedPublicId!==providerId)return null;
   const expected=input.expectedPublicId??providerId;
+  const osmRef=course.course?.osmRef;
+  const directoryId=course.course?.id;
+  if(!input.expectedPublicId&&osmRef&&typeof directoryId==='string'&&['node','way','relation'].includes(osmRef.type)&&Number.isSafeInteger(osmRef.id)&&osmRef.id>0){
+    const key=input.memberId?JSON.stringify([base.origin,input.memberId,directoryId,osmRef.type,osmRef.id]):null;
+    const cached=key?memory.get(key):undefined;
+    if(cached&&cached.expiresAt>now())return cached;
+    const pending=key?inflight.get(key):undefined;
+    if(pending){const result=await pending;return result==='locality-unverified'?null:result;}
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),10000);
+    const operation=(async()=>{
+      try{
+        const response=await(input.fetcher??fetch)(`${base.origin}/session5/fairwaymapper/course-geometry`,{
+          method:'POST',cache:'no-store',redirect:'error',signal:controller.signal,
+          headers:{apikey:publishableKey,authorization:`Bearer ${accessToken}`,accept:'application/json','content-type':'application/json'},
+          body:JSON.stringify({courseId:directoryId,osmRef}),
+        });
+        if(!response.ok||Number(response.headers.get('content-length'))>256*1024)return null;
+        const geometry=parseFairwayMapperThumbnail(await response.json(),directoryId,osmRef,now());
+        if(!geometry)return null;
+        const bound:FairwayMapperThumbnail={...geometry,directoryBound:true};
+        if(key){memory.set(key,bound);while(memory.size>64)memory.delete(memory.keys().next().value!);}
+        return bound;
+      }catch{return null;}
+    })();
+    if(key)inflight.set(key,operation);
+    try{const result=await operation;if(result)return result;}
+    finally{clearTimeout(timeout);if(key&&inflight.get(key)===operation)inflight.delete(key);}
+    // A selected course can still use its signed provider identity if this
+    // independently validated directory reference isn't covered by the gateway.
+  }
   const candidateFacts=input.candidate?.publicId===expected?input.candidate:null;
   let query:ReturnType<typeof canonicalDiscoveryQuery>;
   try{query=canonicalDiscoveryQuery({name:candidateFacts?.name??providerCourse?.name??course.name,city:candidateFacts?.city??providerCourse?.city??course.city,state:candidateFacts?.regionCode??providerCourse?.state??course.state,zip:candidateFacts?.postalCode??providerCourse?.postalCode??course.zip??course.course?.postalCode,countryCode:candidateFacts?.countryCode??providerCourse?.countryCode??course.countryCode??course.course?.countryCode??course.discoveryCountryCode??(course.source==='verified-directory'&&course.booking?'US':null),location:course.course?.location??null});}catch{return null;}

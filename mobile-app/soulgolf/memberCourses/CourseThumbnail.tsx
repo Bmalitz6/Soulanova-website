@@ -1,7 +1,7 @@
 import React,{useEffect,useState} from 'react';
 import {useWindowDimensions} from 'react-native';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
-import {fairwayMapperCourseThumbnailLayout} from '../fairwaymapper/layout';
+import {fairwayMapperCourseThumbnailLayout,fairwayMapperMemberGeometryLayout} from '../fairwaymapper/layout';
 import type {FairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
 import {CourseThumbnail as GeometryCourseThumbnail} from '../courseExplorer/courseExplorer';
 import {directoryCourseGeometry} from '../courseExplorer/adapters';
@@ -30,6 +30,8 @@ export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeo
   if(layout?.kind==='fairwaymapper-osm'&&layout.paths.has(1))return <PremiumCourseThumbnail layout={layout} hole={1} width={width} height={height}/>;
   if(geometry?.scope==='course-overview')return <FairwayMapperCourseOverviewThumbnail courseId={course.course?.id??course.key} features={geometry.features} sourceSHA256={geometry.sourceSHA256} width={width} height={height}/>;
   if(geometry?.scope==='hole-one'){
+    const remoteLayout=fairwayMapperMemberGeometryLayout(course,geometry,undefined,geometry.courseId);
+    if(remoteLayout?.paths.has(1))return <PremiumCourseThumbnail layout={remoteLayout} hole={1} width={width} height={height}/>;
     const candidate=directoryCourseGeometry(course,layout)??{id:course.course?.id??course.key,name:course.name,city:course.city,state:course.state,holes:[],tees:[],source:course.source,demo:false};
     return <GeometryCourseThumbnail course={{...candidate,holes:[{number:1,features:[...geometry.features]}]}} width={width} height={height} holeNumber={1}/>;
   }

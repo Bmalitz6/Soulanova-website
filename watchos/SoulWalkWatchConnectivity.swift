@@ -509,7 +509,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               cache["allowed"] as? Bool==true,cache["encrypted"] as? Bool==true,(cache["expiresAt"] as? Int64)==expires,
               signed["deviceRetentionMs"] as? Int64==365*24*60*60*1000,
               let membership=signed["membershipRevision"] as? Int,membership>0,
-              Set(signed.keys)==Set(["schemaVersion","environment","providerId","sourceClass","licenseEvidence","publicId","memberId","requestId","sourceDataSHA256","acquiredAt","courseExpiresAt","deviceRetentionMs","membershipRevision","providerAuthorization","serverPersistence","phoneCache","watchDelivery","watchPersistence","noAITransfer"]),
+              SoulGolfCourseSourceReceiptFields.accepts(signed,publicId:publicId),
               let rawHole=message["hole"] as? [String:Any],
               (Set(rawHole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]) || Set(rawHole.keys)==Set(["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains","fairwayMapperThumbnail"])),
               rawHole["holeNumber"] as? Int==holeNumber,let holeId=rawHole["holeId"] as? Int,holeId>0,

@@ -54,7 +54,9 @@
 		F3C000000000000000000001 /* SoulGolfWatchVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C000000000000000000002 /* SoulGolfWatchVault.swift */; };
 		F3C000000000000000000003 /* SoulGolfWatchVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C000000000000000000002 /* SoulGolfWatchVault.swift */; };
 		F3D000000000000000000001 /* SoulGolfRoundEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000002 /* SoulGolfRoundEvent.swift */; };
+		F3D000000000000000000011 /* SoulGolfCourseSourceReceiptFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000012 /* SoulGolfCourseSourceReceiptFields.swift */; };
 		F3D000000000000000000003 /* SoulGolfRoundEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000002 /* SoulGolfRoundEvent.swift */; };
+		F3D000000000000000000013 /* SoulGolfCourseSourceReceiptFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000012 /* SoulGolfCourseSourceReceiptFields.swift */; };
 		F3E000000000000000000001 /* SoulGolfRoundJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E000000000000000000002 /* SoulGolfRoundJournal.swift */; };
 		F3E000000000000000000003 /* SoulGolfRoundJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E000000000000000000002 /* SoulGolfRoundJournal.swift */; };
 		F3F000000000000000000001 /* SoulGolfRoundBindingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F000000000000000000002 /* SoulGolfRoundBindingStore.swift */; };
@@ -137,6 +139,7 @@
 		F3B000000000000000000002 /* SoulGolfWatchIssuerTransport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfWatchIssuerTransport.swift; sourceTree = SOURCE_ROOT; };
 		F3C000000000000000000002 /* SoulGolfWatchVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfWatchVault.swift; sourceTree = SOURCE_ROOT; };
 		F3D000000000000000000002 /* SoulGolfRoundEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfRoundEvent.swift; sourceTree = SOURCE_ROOT; };
+		F3D000000000000000000012 /* SoulGolfCourseSourceReceiptFields.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfCourseSourceReceiptFields.swift; sourceTree = SOURCE_ROOT; };
 		F3E000000000000000000002 /* SoulGolfRoundJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfRoundJournal.swift; sourceTree = SOURCE_ROOT; };
 		F3F000000000000000000002 /* SoulGolfRoundBindingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfRoundBindingStore.swift; sourceTree = SOURCE_ROOT; };
 		F40200000000000000000002 /* SoulGolfDerivedWatchReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulGolfDerivedWatchReceiver.swift; sourceTree = SOURCE_ROOT; };
@@ -251,6 +254,7 @@
 				F3B000000000000000000002 /* SoulGolfWatchIssuerTransport.swift */,
 				F3C000000000000000000002 /* SoulGolfWatchVault.swift */,
 				F3D000000000000000000002 /* SoulGolfRoundEvent.swift */,
+				F3D000000000000000000012 /* SoulGolfCourseSourceReceiptFields.swift */,
 				F3E000000000000000000002 /* SoulGolfRoundJournal.swift */,
 				F3F000000000000000000002 /* SoulGolfRoundBindingStore.swift */,
 				F40200000000000000000002 /* SoulGolfDerivedWatchReceiver.swift */,
@@ -595,6 +599,7 @@
 				F3B000000000000000000001 /* SoulGolfWatchIssuerTransport.swift in Sources */,
 				F3C000000000000000000001 /* SoulGolfWatchVault.swift in Sources */,
 				F3D000000000000000000001 /* SoulGolfRoundEvent.swift in Sources */,
+				F3D000000000000000000011 /* SoulGolfCourseSourceReceiptFields.swift in Sources */,
 				F3E000000000000000000001 /* SoulGolfRoundJournal.swift in Sources */,
 				F3F000000000000000000001 /* SoulGolfRoundBindingStore.swift in Sources */,
 				F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */,
@@ -633,6 +638,7 @@
 				F3A000000000000000000003 /* SoulGolfDerivedHoleView.swift in Sources */,
 				F3C000000000000000000003 /* SoulGolfWatchVault.swift in Sources */,
 				F3D000000000000000000003 /* SoulGolfRoundEvent.swift in Sources */,
+				F3D000000000000000000013 /* SoulGolfCourseSourceReceiptFields.swift in Sources */,
 				F3E000000000000000000003 /* SoulGolfRoundJournal.swift in Sources */,
 				F40200000000000000000001 /* SoulGolfDerivedWatchReceiver.swift in Sources */,
 				F40300000000000000000001 /* SoulGolfVerifiedRoundScreen.swift in Sources */,

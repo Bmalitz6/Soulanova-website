@@ -104,3 +104,21 @@ test('passive thumbnails do not spend a signed discovery slot and selected geome
  await loadFairwayMapperThumbnail({...request,expectedPublicId:publicId,binding:{publicId,receipt,expiresAt:now+60_000},allowDiscovery:true});
  assert.deepEqual(calls,[['https://gateway.example.test/session5/fairwaymapper/course-geometry',{courseId:publicId,discoveryReceipt:receipt}]]);
 });
+
+test('mapped public cards fetch exact Hole 1 geometry without signed discovery',async()=>{
+ const s=programVisualSource(390,844,undefined,{timers:{setTimeout}});
+ const {loadFairwayMapperThumbnail}=s.load('soulgolf/fairwaymapper/memberGeometry.ts');
+ const now=Date.now();
+ for(const [index,type] of ['way','relation'].entries()){
+  const osmRef={type,id:990034+index},courseId='directory-fixture-'+index;
+  const course={key:courseId,name:'Mapped fixture '+index,countryCode:'US',source:'course-api',course:{id:courseId,osmRef}};
+  const features=[{type:'Feature',geometry:{type:'LineString',coordinates:[[-74,41],[-74.001,41.001]]},properties:{kind:'hole',hole:1,source:'FairwayMapper / OpenStreetMap',license:'ODbL-1.0'}}];
+  const payload={schemaVersion:'soulgolf.fairwaymapper-course-geometry.v2',courseId,osmRef,sourceSHA256:'a'.repeat(64),sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:'© OpenStreetMap contributors',license:'ODbL-1.0',fetchedAt:now-1000,expiresAt:now+60_000,thumbnail:{scope:'hole-one',holeNumber:1,holeOneMapping:'unique',features}};
+  let calls=0;
+  const outcome=await loadFairwayMapperThumbnail({course,origin:'https://gateway.example.test',publishableKey:'sb_publishable_abcdefghij',accessToken:'fixture',allowDiscovery:false,
+   now:()=>now,fetcher:async(url,init)=>{calls++;assert.match(String(url),/\/fairwaymapper\/course-geometry$/);assert.deepEqual(JSON.parse(init.body),{courseId,osmRef});return new Response(JSON.stringify(payload));}});
+  assert.equal(calls,1);
+  assert.equal(outcome.directoryBound,true);
+  assert.equal(outcome.holeNumber,1);
+ }
+});

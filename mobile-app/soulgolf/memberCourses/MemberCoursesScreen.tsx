@@ -60,21 +60,22 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  // this source here prevents the STRACKA map attachment from dropping it.
  const selectedPublicId=state.map?.complete?.read()?.publicId??(state.selected?flow.discoveryCandidate(state.selected)?.publicId:undefined);
  const retainedGeometry=selectedGeometry?.course===state.selected&&selectedGeometry?.member===targetMemberScope?selectedGeometry?.value:null;
- const selectedMemberGeometry=retainedGeometry&&(!selectedPublicId||retainedGeometry.courseId===selectedPublicId)?retainedGeometry:null;
+ const selectedMemberGeometry=retainedGeometry&&(retainedGeometry.directoryBound||!selectedPublicId||retainedGeometry.courseId===selectedPublicId)?retainedGeometry:null;
  useEffect(()=>{
   const course=state.selected;
-  if(!course||state.hidden||state.busy||!selectedPublicId)return;
+  if(!course||state.hidden||state.busy||(!selectedPublicId&&!course.course?.osmRef))return;
   if(selectedMemberGeometry){
    const expiry=setTimeout(()=>setSelectedGeometry(current=>current?.value===selectedMemberGeometry?null:current),Math.max(1,selectedMemberGeometry.expiresAt-Date.now()));
    return()=>clearTimeout(expiry);
   }
   let active=true;
-  void loadGeometry(course,selectedPublicId,true).then(value=>{
-   if(active&&value&&(!selectedPublicId||value.courseId===selectedPublicId))setSelectedGeometry({course,member:targetMemberScope,value});
+  void loadGeometry(course,selectedPublicId,!!selectedPublicId).then(async value=>{
+   if(!value&&active&&selectedPublicId&&course.course?.osmRef)value=await loadGeometry(course);
+   if(active&&value&&(value.directoryBound||!selectedPublicId||value.courseId===selectedPublicId))setSelectedGeometry({course,member:targetMemberScope,value});
   });
   return()=>{active=false;};
  },[state.selected,state.hidden,state.busy,selectedPublicId,loadGeometry,selectedMemberGeometry,targetMemberScope]);
- useEffect(()=>{onFairwayMapperGeometry?.(!state.hidden&&selectedMemberGeometry&&selectedMemberGeometry.expiresAt>Date.now()&&selectedMemberGeometry.courseId===selectedPublicId?selectedMemberGeometry:null);return()=>onFairwayMapperGeometry?.(null);},[state.hidden,selectedPublicId,selectedMemberGeometry,onFairwayMapperGeometry]);
+ useEffect(()=>{onFairwayMapperGeometry?.(!state.hidden&&selectedMemberGeometry&&!selectedMemberGeometry.directoryBound&&selectedMemberGeometry.expiresAt>Date.now()&&selectedMemberGeometry.courseId===selectedPublicId?selectedMemberGeometry:null);return()=>onFairwayMapperGeometry?.(null);},[state.hidden,selectedPublicId,selectedMemberGeometry,onFairwayMapperGeometry]);
  useEffect(()=>{const module=NativeModules.SoulWalkWatchConnectivityModule;if(!module||!targetMemberScope||!currentMember)return;const emitter=new NativeEventEmitter(module);
   const sub=emitter.addListener('onSoulGolfRoundNextHole',(raw:unknown)=>{
    if(!raw||typeof raw!=='object')return;const value=raw as Record<string,unknown>;
@@ -90,7 +91,7 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  },[targetMemberScope,currentMember,watchRoundIdentity,flow,completeWatchNextHoleRequest]);
  const selectedLayout=useMemo(()=>{
   const course=state.selected;if(!course)return null;
-  const dynamic=fairwayMapperMemberGeometryLayout(course,selectedMemberGeometry,undefined,selectedPublicId??selectedMemberGeometry?.courseId);
+  const dynamic=fairwayMapperMemberGeometryLayout(course,selectedMemberGeometry,undefined,selectedMemberGeometry?.directoryBound?undefined:selectedPublicId??selectedMemberGeometry?.courseId);
   const reviewed=fairwayMapperLayout(course,ownerLayoutsAllowed);
   return dynamic&&(!reviewed||dynamic.paths.size>=reviewed.paths.size)?dynamic:reviewed??ownerExportLayout(course,ownerLayoutsAllowed);
  },[state.selected,selectedMemberGeometry,selectedPublicId,ownerLayoutsAllowed]);
