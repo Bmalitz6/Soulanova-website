@@ -1,4 +1,4 @@
-import type {WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
+import {isValidWatchRoundDeliveryIntent,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
 
 export type PhoneRoundIntentIdentity = Readonly<{
   memberId: string;
@@ -35,7 +35,7 @@ export function watchCourseMapMismatch(context:WatchCourseMapContext,identity:Ph
 
 export type WatchRoundIntentResult =
   | Readonly<{eligible: true; intent: WatchRoundDeliveryIntent}>
-  | Readonly<{eligible: false; reason: 'identity_missing' | 'member_mismatch' | 'course_not_supported' | 'course_id_invalid' | 'tee_id_invalid' | 'round_revision_invalid'}>;
+  | Readonly<{eligible: false; reason: 'identity_missing' | 'member_mismatch' | 'course_not_supported' | 'course_id_invalid' | 'tee_id_invalid' | 'round_revision_invalid' | 'delivery_intent_invalid'}>;
 
 // FieldRound preserves provider IDs as string | number. The native V3 bridge
 // intentionally accepts only canonical strings, so normalize safe integer IDs
@@ -54,7 +54,7 @@ export function createWatchRoundDeliveryIntent(
 ): WatchRoundIntentResult {
   if (!identity) return {eligible: false, reason: 'identity_missing'};
   if (!memberId || identity.memberId !== memberId) return {eligible: false, reason: 'member_mismatch'};
-  if (!/^[A-Za-z0-9_-]{1,150}$/.test(identity.publicId)) return {eligible: false, reason: 'course_not_supported'};
+  if (typeof identity.publicId !== 'string' || !/^[A-Za-z0-9_-]{1,150}$/.test(identity.publicId)) return {eligible: false, reason: 'course_not_supported'};
   const courseId = canonicalSourceId(identity.courseId);
   if (!courseId) return {eligible: false, reason: 'course_id_invalid'};
   const teeId = canonicalSourceId(identity.teeId);
@@ -65,17 +65,17 @@ export function createWatchRoundDeliveryIntent(
     return {eligible: false, reason: 'round_revision_invalid'};
   }
   if (!Number.isInteger(identity.hole) || identity.hole < 1 || identity.hole > 18) return {eligible: false, reason: 'round_revision_invalid'};
-  return {
-    eligible: true,
-    intent: {
-      memberId,
-      roundId: identity.roundId,
-      publicId: identity.publicId,
-      roundRevision: Number.isSafeInteger(identity.serverRevision) && Number(identity.serverRevision) >= 0 ? Number(identity.serverRevision) : 0,
-      courseId,
-      teeId,
-      ...(backTeeId ? {backTeeId} : {}),
-      holeNumber: identity.hole,
-    },
+  const intent={
+    memberId,
+    roundId: identity.roundId,
+    publicId: identity.publicId,
+    roundRevision: Number.isSafeInteger(identity.serverRevision) && Number(identity.serverRevision) >= 0 ? Number(identity.serverRevision) : 0,
+    courseId,
+    teeId,
+    ...(backTeeId ? {backTeeId} : {}),
+    holeNumber: identity.hole,
   };
+  return isValidWatchRoundDeliveryIntent(intent)
+    ? {eligible:true,intent}
+    : {eligible:false,reason:'delivery_intent_invalid'};
 }

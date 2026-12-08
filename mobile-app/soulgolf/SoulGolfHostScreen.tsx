@@ -435,7 +435,13 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:isPhoneRoundServerReady(round),serverRevision:round.serverRevision};
       publishPhoneRoundIdentity(identity);
       if((reason==='host-ready'||reason==='phone-foreground')&&['development','courses','rounds'].includes(activeRuntime.nav.getSnapshot().view))showRestoredRoundOnMap(round,hole);
-      const intentChanged=watchRoundRetry.setIntent({memberId,roundId:round.id,publicId:round.publicId!,roundRevision:Number(round.serverRevision??0),courseId:String(round.courseId),teeId:String(round.teeId),...(round.backTeeId!==undefined?{backTeeId:String(round.backTeeId)}:{}),holeNumber:hole});
+      const selected=createWatchRoundDeliveryIntent(identity,memberId);
+      if(!selected.eligible){
+        watchRoundRetry.setIntent(null);
+        recordWatchV3Diagnostic(memberId,'round_intent_blocked',selected.reason);
+        return;
+      }
+      const intentChanged=watchRoundRetry.setIntent(selected.intent);
       if(intentChanged)recordWatchV3Diagnostic(memberId,'v2_coordinator_started','restored_round_intent_started','watch_v2_delivery');
       if(reason==='phone-foreground'&&!intentChanged){
         recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');

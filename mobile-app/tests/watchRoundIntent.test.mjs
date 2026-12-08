@@ -31,6 +31,13 @@ test('member/cache identity and malformed selections fail closed without a backe
  assert.equal(create(identity({serverRevision:-1}),'member-a').intent.roundRevision,0,'local course delivery does not depend on a backend round revision');
 });
 
+test('legacy phone rounds without a string public course ID cannot arm Watch delivery',()=>{
+ const create=load().createWatchRoundDeliveryIntent;
+ for(const publicId of [undefined,null,12345]){
+  assert.deepEqual(create(identity({publicId}),'member-a'),{eligible:false,reason:'course_not_supported'});
+ }
+});
+
 test('host arms the coordinator from the normalized eligibility result and records only the safe reason',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
  assert.match(host,/createWatchRoundDeliveryIntent\(identity,memberId\)/);
