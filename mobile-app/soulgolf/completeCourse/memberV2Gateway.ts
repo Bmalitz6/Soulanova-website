@@ -34,6 +34,20 @@ const providerPublicId=(course:DiscoveryCourse):string|null=>{
  // a cache miss still requires a fresh signed discovery receipt below.
  return course.source==='course-api'&&course.course?.source==='STRACKA-free-discovery'&&typeof value==='string'&&/^[-A-Za-z0-9_:]{1,150}$/.test(value)?value:null;
 };
+function exactSignedCandidate(course:DiscoveryCourse,response:CourseDiscoveryResponse):CourseDiscoveryCandidate|null{
+ const normalized=(value:string|null|undefined)=>value?.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
+  .toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
+ const country=normalized(course.countryCode??course.course?.countryCode??course.discoveryCountryCode);
+ const name=normalized(course.name),city=normalized(course.city),region=normalized(course.state);
+ if(!name||!city||!region||!country)return null;
+ const postalCode=(value:string|null|undefined)=>value&&country==='us'&&/^\d{5}(?:-\d{4})?$/.test(value)
+  ?value.slice(0,5):normalized(value);
+ const postal=postalCode(course.zip??course.course?.postalCode);
+ const matching=response.candidates.filter(candidate=>normalized(candidate.name)===name&&
+  normalized(candidate.city)===city&&normalized(candidate.regionCode)===region&&
+  normalized(candidate.countryCode)===country&&(!postal||postalCode(candidate.postalCode)===postal));
+ return matching.length===1?matching[0]:null;
+}
 class CandidateSelectionRequired extends Error{constructor(readonly candidates:readonly CourseDiscoveryCandidate[]){super('Choose the matching course from the provider results.');}}
 
 function normalize(body:string,publicId:string):NormalizedCompleteCourse{
@@ -90,7 +104,8 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
    }catch{/* An expired or malformed search receipt cannot block a verified local cache. On a cache miss load() obtains a fresh signed receipt before acquisition. */}
   }
   if(providerId)return{publicId:providerId,receipt:undefined as CourseDiscoveryReceipt|undefined};
-  const result=await discover(course,accessToken),candidate=result.suggestedPublicId?result.candidates.find(value=>value.publicId===result.suggestedPublicId):null;
+  const result=await discover(course,accessToken);
+  const candidate=result.candidates.find(value=>value.publicId===result.suggestedPublicId)??exactSignedCandidate(course,result);
   if(candidate){const selection={publicId:candidate.publicId,receipt:result.discoveryReceipt,expiresAt:result.expiresAt,candidate};chosen.set(key,selection);return{publicId:candidate.publicId,receipt:selection.receipt};}
   return null;
  };
@@ -201,7 +216,10 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
    try{identity=await resolveIdentity(course,accessToken);}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Course search is temporarily unavailable.',...(error instanceof DiscoveryFailure&&error.httpStatus===429?{retryAfterSeconds:error.retryAfterSeconds??60}:{})};}
    try{await verify();}catch(error){return{ready:false,reason:error instanceof Error?error.message:'Sign in to continue.'};}
    if(generationAtStart!==generation)return{ready:false,reason:'Your member session changed.'};
-   if(!identity){const result=discoveries.get(courseKey(course));return{ready:false,reason:'Choose the matching course from the provider results.',candidates:result?.candidates};}
+   if(!identity){
+    const candidates=discoveries.get(courseKey(course))?.candidates;
+    return{ready:false,reason:candidates?.length?'Choose the matching course from the provider results.':'STRACKA did not return a verified course match.',candidates};
+   }
    if(acquisition&&acquisition.publicId!==identity.publicId)return{ready:false,reason:'Another course request is still finishing. Please wait a moment.'};
    if(!acquisition){const promise=load(course,identity.publicId,newCourseRequestId());const entry={publicId:identity.publicId,promise};acquisition=entry;void promise.finally(()=>{if(acquisition===entry)acquisition=null;}).catch(()=>{});}
    const pending=acquisition;

@@ -150,6 +150,9 @@ test('active round lifecycle preserves Hole 10 start, score, selected hole and c
   const started=await startOrResumePhoneCourseRound(storage,{...scope,selection,currentHole:10,now:'2026-12-05T17:20:00.000Z',randomSuffix:'fresh10'});
   assert.equal(started.resumed,false);assert.equal(started.round.currentHole,10);assert.equal(started.round.isActive,true);
   assert.equal(currentMemberPhoneRound(vault).id,started.round.id,'the newly started round beats an older test round with a later score-edit timestamp');
+  const wrongBackTee=await persistCurrentMemberPhoneRoundPosition(storage,{...scope,publicId:selection.publicId,courseId:3182,teeId:497961,backTeeId:999,currentHole:11,expectedRoundId:started.round.id});
+  assert.equal(wrongBackTee,null,'list selection must not advance a round with a different back tee');
+  assert.equal(fieldRoundCurrentHole(currentMemberPhoneRound(vault)),10);
   await persistCurrentMemberPhoneRoundPosition(storage,{...scope,publicId:selection.publicId,courseId:3182,teeId:497961,currentHole:10});
   const scored=await api().saveIndividualHoleScore(storage,{...scope,selection:{...selection,hole:10},strokes:5,putts:2,fairway:'hit',penalties:0,bunkerShots:0});
   assert.equal(scored.round.currentHole,11);assert.equal(scored.round.isActive,true);

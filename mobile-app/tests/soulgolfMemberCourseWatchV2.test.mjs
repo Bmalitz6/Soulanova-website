@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import {programVisualSource} from './support/programVisualSource.mjs';
 const read=path=>fs.readFileSync(new URL(path,import.meta.url),'utf8');
 const between=(source,start,end)=>{const a=source.indexOf(start),b=source.indexOf(end,a+start.length);assert.ok(a>=0&&b>a);return source.slice(a,b);};
 
@@ -183,10 +184,7 @@ test('V2 hole selection uses the verified back-nine source tee while retaining s
 
 test('Build 114 Hole 10 packet preparation no longer rejects the paired back-nine tee before native send',async()=>{
  const{waitForMemberCourseV2Hole,memberCourseV2HoleFailure}=loadProjection();
- const intentSource=fs.readFileSync(new URL('../soulgolf/watchRoundIntent.ts',import.meta.url),'utf8');
- const intentJS=ts.transpileModule(intentSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const intentModule={exports:{}};new Function('module','exports',intentJS)(intentModule,intentModule.exports);
- const{createWatchRoundDeliveryIntent}=intentModule.exports;
+ const {createWatchRoundDeliveryIntent}=programVisualSource(390,844).load('soulgolf/watchRoundIntent.ts');
  const identity={memberId:'member-a',roundId:'round-2XS4FGGP-1795000000-ab12',publicId:'2XS4FGGP',courseId:3182,teeId:497961,backTeeId:497962,hole:10,serverRevision:4};
  const armed=createWatchRoundDeliveryIntent(identity,'member-a');assert.equal(armed.eligible,true);
  const intent=armed.intent,sourceTeeId=intent.holeNumber>=10?(intent.backTeeId??intent.teeId):intent.teeId;

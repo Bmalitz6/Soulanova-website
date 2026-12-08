@@ -12,7 +12,8 @@ import {FairwayMapperCourseOverviewThumbnail} from '../satellite/FairwayMapperCo
 // hole paths. It shows its labeled MAP UNAVAILABLE fallback when none exist.
 export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeometry}:{course:DiscoveryCourse;active:boolean;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>}){
   const {width:screenWidth}=useWindowDimensions();
-  const width=Math.max(84,Math.min(112,screenWidth*.27)),height=82;
+  const width=Math.max(68,Math.min(90,Math.round(screenWidth*.22)));
+  const height=Math.round(width*1.3);
   // Normal course cards may show reviewed, attributed FairwayMapper artwork;
   // this is independent of the owner-only detailed-map/diagnostic capability.
   const layout=fairwayMapperCourseThumbnailLayout(course);

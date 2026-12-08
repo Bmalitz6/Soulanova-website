@@ -41,9 +41,8 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
   flow.browseVerifiedDirectory();
   for(const [index,candidate] of candidates.entries()){
    const course=rows[index];
-   assert.equal(await flow.open(course),false);
-   assert.equal(flow.getSnapshot().candidateSelection.candidates.length,2);
-   assert.equal(await flow.chooseCourseCandidate(course,candidate.publicId),true);
+   assert.equal(await flow.preview(course),true);
+   assert.ok(!flow.getSnapshot().candidateSelection,'a unique exact signed match opens directly from New Round');
    const map=flow.getSnapshot().map;
    assert.equal(map.complete.read().publicId,candidate.publicId);
    assert.equal(map.holes().length,18);
@@ -63,6 +62,28 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
    'course_cache_miss','course_acquisition_started','course_acquisition_returned',
   ]));
  }finally{gateway.dispose();}
+});
+
+test('conflicting or missing signed course matches never open an unrelated scorecard',async()=>{
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts');
+ const member='123e4567-e89b-42d3-a456-426614174000';
+ const candidate={publicId:'UNSEEN-AMBIGUOUS-11',name:'Riverside Golf',city:'Ottawa',regionCode:'ON',countryCode:'CA',postalCode:'K1A 0B1'};
+ const rows=[[],[candidate,{...candidate,publicId:'UNSEEN-AMBIGUOUS-22'}],[{...candidate,postalCode:'K1A 0B2'}]];
+ const course={key:'directory-fixture',source:'verified-directory',name:candidate.name,city:candidate.city,state:candidate.regionCode,countryCode:candidate.countryCode,zip:candidate.postalCode};
+ for(const candidates of rows){
+  const bridge={
+   memberCourseV2Open:async()=>assert.fail('Unverified identity must not open a course cache'),
+   memberCourseV2Acquire:async()=>assert.fail('Unverified identity must not acquire a scorecard'),
+   memberCourseV2Store:async()=>assert.fail('Unverified identity must not write a scorecard'),
+  };
+  const host={memberId:member,currentMember:()=>member,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now};
+  const gateway=createCompleteGateway(bridge,host,undefined,{memberDiscovery:{discover:async()=>receipt(candidates)}});
+  try{
+   const result=await gateway.readiness(course);
+   assert.equal(result.ready,false);
+   assert.equal(result.candidates?.length??0,candidates.length);
+  }finally{gateway.dispose();}
+ }
 });
 
 test('valid encrypted member cache intentionally skips discovery and provider acquisition',async()=>{

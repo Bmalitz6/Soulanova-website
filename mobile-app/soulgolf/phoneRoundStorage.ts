@@ -150,10 +150,11 @@ export async function persistPhoneRoundPosition(storage:PhoneFieldRoundStorage|u
 }
 
 /** Move the existing active round only when the selected GPS course and tee match it. */
-export async function persistCurrentMemberPhoneRoundPosition(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;publicId:PhoneCourseRoundSelection['publicId'];courseId:string|number;teeId:string|number;currentHole:number;expectedRoundId?:string;currentMember:()=>string|null;sessionCurrent:()=>boolean}):Promise<FieldRound|null>{
+export async function persistCurrentMemberPhoneRoundPosition(storage:PhoneFieldRoundStorage|undefined,input:{memberId:string;publicId:PhoneCourseRoundSelection['publicId'];courseId:string|number;teeId:string|number;backTeeId?:string|number;currentHole:number;expectedRoundId?:string;currentMember:()=>string|null;sessionCurrent:()=>boolean}):Promise<FieldRound|null>{
   const rounds=await readMemberPhoneRounds(storage,{memberId:input.memberId,currentMember:input.currentMember,sessionCurrent:input.sessionCurrent});
   const active=currentMemberPhoneRound(rounds);
-  if(!active||(input.expectedRoundId!==undefined&&(active.id!==input.expectedRoundId||input.currentHole>fieldRoundHoleCount(active)))||active.publicId!==input.publicId||String(active.courseId)!==String(input.courseId)||String(active.teeId)!==String(input.teeId))return null;
+  if(!active||(input.expectedRoundId!==undefined&&(active.id!==input.expectedRoundId||input.currentHole>fieldRoundHoleCount(active)))||active.publicId!==input.publicId||String(active.courseId)!==String(input.courseId)||String(active.teeId)!==String(input.teeId)||
+    ('backTeeId' in input&&String(active.backTeeId??'')!==String(input.backTeeId??'')))return null;
   const current=()=>input.currentMember()===input.memberId&&input.sessionCurrent();
   const rows=activatePhoneRoundAtHole(rounds,active.id,input.currentHole);
   const verified=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,rows,current);
