@@ -247,6 +247,15 @@ private struct SoulGolfFairwayMapperThumbnailView: View {
     let tee: SoulGolfDerivedHoleView.Point?
     let green: SoulGolfDerivedHoleView.Point?
     private let fills:[String:Color]=["fairway":Color(red:0.43,green:0.59,blue:0.34),"green":Color(red:0.71,green:0.78,blue:0.43),"bunker":Color(red:0.78,green:0.69,blue:0.50),"water_hazard":Color(red:0.30,green:0.53,blue:0.61)]
+    private func mapPath(_ points: [CGPoint], closed: Bool) -> Path {
+        Path { path in
+            guard let first = points.first else { return }
+            path.move(to: first)
+            for point in points.dropFirst() { path.addLine(to: point) }
+            if closed { path.closeSubpath() }
+        }
+    }
+
     var body: some View {
         GeometryReader { box in
             let rotation=WatchHoleMapProjection(tee:tee,green:green,oriented:thumbnail.scope=="active-hole")
@@ -261,21 +270,20 @@ private struct SoulGolfFairwayMapperThumbnailView: View {
                 return CGPoint(x:box.size.width/2+(projected.x-bounds.midX)*scale,
                                y:box.size.height/2-(projected.y-bounds.midY)*scale)
             }
+            let route = mapPath(selectedPath.map(point), closed: false)
             ZStack {
                 RoundedRectangle(cornerRadius:7).fill(Color(red:0.16,green:0.31,blue:0.23))
                 ForEach(Array(thumbnail.shapes.enumerated()),id:\.offset) { _,shape in
-                    Path { path in
-                        guard let first=shape.points.first else{return};path.move(to:point(first))
-                        for value in shape.points.dropFirst(){path.addLine(to:point(value))}
-                        if shape.closed{path.closeSubpath()}
-                    }
-                    .fill(shape.closed ? (fills[shape.kind] ?? fills["fairway"]!):.clear,style:FillStyle(eoFill:true))
-                    .overlay {
-                        Path { path in
-                            guard let first=shape.points.first else{return};path.move(to:point(first))
-                            for value in shape.points.dropFirst(){path.addLine(to:point(value))}
-                            if shape.closed{path.closeSubpath()}
-                        }.stroke((fills[shape.kind] ?? SoulGolfWatchPalette.ivory).opacity(0.9),lineWidth:0.55)
+                    let path = mapPath(shape.points.map(point), closed: shape.closed)
+                    // Nearby fairways are context. On the active-hole card, show only
+                    // fairway polygons crossed by the mapped route.
+                    if shape.kind != "fairway" || thumbnail.scope != "active-hole" ||
+                       !route.cgPath.lineIntersection(path.cgPath, using: .evenOdd).isEmpty {
+                        let fill = fills[shape.kind] ?? fills["fairway"]!
+                        path.fill(shape.closed ? fill : .clear, style: FillStyle(eoFill:true))
+                            .overlay {
+                                path.stroke((fills[shape.kind] ?? SoulGolfWatchPalette.ivory).opacity(0.9),lineWidth:0.55)
+                            }
                     }
                 }
                 ForEach(Array(rotation.anchors.enumerated()),id:\.offset) { index,anchor in
