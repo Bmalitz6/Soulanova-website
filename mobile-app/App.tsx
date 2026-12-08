@@ -34,7 +34,7 @@ import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ImageBackground, StatusBar,
-  SafeAreaView, Alert
+  SafeAreaView, Alert, Linking
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -57,6 +57,7 @@ const GOLF_CARD = { title: 'SoulGolf', subtitle: 'Otterkill OSM preview · priva
 type ProgramCardItem = typeof APPROVED_PROGRAMS[number] | typeof GOLF_CARD;
 const programs = prepareSoulGolfProgramOrder<ProgramCardItem>(visibleYogaProgramCards(APPROVED_PROGRAMS), GOLF_CARD, item => item.title);
 const golfPreviewEnabled = ((typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled) && process.env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW === 'true';
+const MEMBER_MANAGEMENT_URL = 'https://soulanova-website-feuerhi7r-soulanova.vercel.app/membership-development/';
 const golfOwnerId = process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID ?? null;
 const golfDevelopmentProjectRef = process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF ?? null;
 
@@ -233,7 +234,23 @@ export default function App() {
 
   if (screen === 'golf' && golfMemberAccess && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/></ProgramBuildInfoLayer>;
   if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/></ProgramBuildInfoLayer>;
-  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity></View>);
+  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
+    {ownerFieldTestEnabled && ownerGolfPreview && <TouchableOpacity
+      accessibilityRole="link"
+      accessibilityHint="Opens the Development member management website"
+      onPress={() => {
+        if (!golfOwnerId || memberId.current !== golfOwnerId) return;
+        void Linking.openURL(MEMBER_MANAGEMENT_URL).catch(() => {
+          Alert.alert('Member Management', 'The website could not open. Please try again.');
+        });
+      }}
+      style={styles.accountLink}
+    >
+      <Ionicons name="people-outline" size={19} color={TEAL} />
+      <Text style={styles.navigationSelected}>Member Management</Text>
+      <Ionicons name="open-outline" size={18} color={TEAL} />
+    </TouchableOpacity>}
+  </View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
   if (screen === 'walk') return <ProgramBuildInfoLayer programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
   if (screen === 'fuel') return <ProgramBuildInfoLayer programName="SoulFuel"><SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} /></ProgramBuildInfoLayer>;
