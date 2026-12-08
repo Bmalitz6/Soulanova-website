@@ -142,3 +142,17 @@ test('geometry records the same attempt ID and never retries discovery on a loca
  ]);
  assert.equal(events[0][2].attemptId,events[1][2].attemptId);
 });
+
+test('verified cached Resume restores Stony Ford Hole 18 FairwayMapper geometry without a booking on the saved row',()=>{
+ const {fairwayMapperLayout,fairwayMapperResumedLayout}=source().load('soulgolf/fairwaymapper/layout.ts');
+ const publicId='2XS4FGGP';
+ const course={key:'saved-course:'+publicId,source:'course-api',name:'Stony Ford Golf Course',city:'',state:'',
+  course:{id:publicId,name:'Stony Ford Golf Course',city:'',state:'',holes:[],tees:[],source:'STRACKA-free-discovery',demo:false}};
+ assert.equal(fairwayMapperLayout(course),null);
+ const layout=fairwayMapperResumedLayout(course,publicId);
+ assert.equal(layout.directoryKey,course.key);
+ assert.equal(layout.kind,'fairwaymapper-osm');
+ assert.equal(layout.paths.get(18).length,3);
+ assert.equal(fairwayMapperResumedLayout(course,'2FYFPX7Z'),null);
+ assert.equal(fairwayMapperResumedLayout({...course,key:'unverified-row'},publicId),null);
+});

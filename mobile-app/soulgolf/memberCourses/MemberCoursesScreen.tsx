@@ -6,7 +6,7 @@ import {AppState,NativeEventEmitter,NativeModules,Pressable,Text,View} from 'rea
 import type {createMemberCourseFlow,ResumeCourseSelection} from './flow';
 import {CourseExperience} from '../satellite/CourseExperience';
 import {CourseSelectionView} from './CourseSelectionView';
-import {fairwayMapperLayout,fairwayMapperMemberGeometryLayout} from '../fairwaymapper/layout';
+import {fairwayMapperLayout,fairwayMapperMemberGeometryLayout,fairwayMapperResumedLayout} from '../fairwaymapper/layout';
 import {ownerExportLayout} from '../satellite/ownerExportLayout';
 import {courseFeedback} from '../premiumMap/presentation';
 import {supabase,supabaseProjectUrl} from '../../supabase';
@@ -95,9 +95,10 @@ export function MemberCoursesScreen({flow,onBack,ownerLayoutsAllowed=false,targe
  const selectedLayout=useMemo(()=>{
   const course=state.selected;if(!course)return null;
   const dynamic=fairwayMapperMemberGeometryLayout(course,selectedMemberGeometry,undefined,selectedMemberGeometry?.directoryBound?undefined:selectedPublicId??selectedMemberGeometry?.courseId);
-  const reviewed=fairwayMapperLayout(course,ownerLayoutsAllowed);
+  const resumedPublicId=state.resumedSelection?.publicId;
+  const reviewed=fairwayMapperLayout(course,ownerLayoutsAllowed)??(resumedPublicId&&selectedPublicId===resumedPublicId?fairwayMapperResumedLayout(course,resumedPublicId):null);
   return dynamic&&(!reviewed||dynamic.paths.size>=reviewed.paths.size)?dynamic:reviewed??ownerExportLayout(course,ownerLayoutsAllowed);
- },[state.selected,selectedMemberGeometry,selectedPublicId,ownerLayoutsAllowed]);
+ },[state.selected,state.resumedSelection?.publicId,selectedMemberGeometry,selectedPublicId,ownerLayoutsAllowed]);
  // An active round can be recovered before its authorized map is ready. Retry
  // only a pending Watch intent once matching signed course/tee data is attached.
  useEffect(()=>{const map=state.map,course=state.selected,round=watchRoundIdentity;if(!map||!course||!round||!onStartRoundWatchDelivery)return;const hole=map.complete?.read();if(!hole?.publicId)return;const teeOptions=(map.fieldRoundOptions?.()??[]).filter(option=>option.publicId===hole.publicId&&String(option.courseId)===String(hole.courseId)).map(option=>({courseId:option.courseId,teeId:option.teeId,...(option.backTeeId!==undefined?{backTeeId:option.backTeeId}:{})}));if(!teeOptions.length)return;const context:WatchCourseMapContext={publicId:hole.publicId,teeOptions},key=JSON.stringify([course.key,round.memberId,round.roundId,round.hole,context]);if(lastMapWatchRearm.current===key)return;lastMapWatchRearm.current=key;onStartRoundWatchDelivery(context);},[state.map,state.selected,watchRoundIdentity,onStartRoundWatchDelivery]);

@@ -1,6 +1,7 @@
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {FairwayMapperThumbnail} from './memberGeometry';
 import {reviewedDirectoryBinding} from '../completeCourse/reviewedDirectory';
+import {directoryDiscovery} from '../canonical/src/data/teeTimes/directory';
 import {validatedLayoutContext} from '../satellite/layoutContext';
 import type {LayoutContext} from '../satellite/layoutContext';
 import type {OwnerExportLayout} from '../satellite/ownerExportLayout';
@@ -39,6 +40,16 @@ export function fairwayMapperCourseThumbnailLayout(course:DiscoveryCourse):Owner
 
 export function fairwayMapperLayout(course:DiscoveryCourse,_ownerAllowed?:boolean):OwnerExportLayout|null{
  return buildFairwayMapperLayout(course);
+}
+
+/** A cache-backed Resume row has no booking metadata. Join the reviewed
+ * public layout by the PublicId from the verified course session. */
+export function fairwayMapperResumedLayout(course:DiscoveryCourse,verifiedPublicId:string):OwnerExportLayout|null{
+ if(course.source!=='course-api'||course.key!==`saved-course:${verifiedPublicId}`||course.course?.id!==verifiedPublicId||course.course.demo)return null;
+ const matches=directoryDiscovery.directory().courses.filter(row=>reviewedDirectoryBinding(row)?.publicId===verifiedPublicId);
+ if(matches.length!==1)return null;
+ const layout=buildFairwayMapperLayout(matches[0]);
+ return layout?{...layout,directoryKey:course.key}:null;
 }
 
 /** Convert the already validated, receipt-bound member response into a display
