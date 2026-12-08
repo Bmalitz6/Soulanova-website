@@ -1,3 +1,5 @@
+import {utf8Bytes} from './outlinesV1/nativeClient';
+
 type ProjectablePoint = Readonly<Record<string, unknown>>;
 type ProjectableChain = Readonly<{
   key: string;
@@ -152,5 +154,20 @@ export function buildMemberCourseV2HoleProjection(
   };
   const fairwayMapper=fairwayMapperWatchThumbnail(thumbnail,view.publicId??'');
   if(fairwayMapper)result.fairwayMapperThumbnail=fairwayMapper;
+  // Leave headroom for Foundation's JSON encoding. Both native endpoints
+  // still enforce the exact 48,000-byte limit.
+  const fits=()=>utf8Bytes(JSON.stringify(result)).length<=44_000;
+  if(!fits()){
+    const optionalThumbnail=result.fairwayMapperThumbnail;
+    delete result.fairwayMapperThumbnail;
+    if(!fits()){
+      result.chains=[];
+      result.chainDetail='omitted-size';
+      if(optionalThumbnail){
+        result.fairwayMapperThumbnail=optionalThumbnail;
+        if(!fits())delete result.fairwayMapperThumbnail;
+      }
+    }
+  }
   return result;
 }

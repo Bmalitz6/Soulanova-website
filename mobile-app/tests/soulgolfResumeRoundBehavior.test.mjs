@@ -75,9 +75,22 @@ test('a failed Resume stays in round recovery instead of presenting the course d
 
 test('Resume restores and verifies the saved back-nine card before publishing the active hole',async()=>{
  let hole=1,back=999;
- const saved={...selection,backTeeId:'497962',hole:12};
+ const saved={...selection,backTeeId:'497962',hole:18};
  const complete={read:()=>({publicId:saved.publicId,courseId:3182,teeId:hole<10?497961:back,holeNumber:hole,holeNumbers:Array.from({length:18},(_,i)=>i+1),roundNines:{schemaVersion:'soulgolf.round-nines.v1',complete:true,selected:{frontTeeId:497961,backTeeId:back},back:[{id:497962},{id:999}]} }),selectTee:id=>{back=id;return true;},selectCourse:()=>true};
  const map={complete,session:{read:()=>null},holes:()=>Array.from({length:18},(_,i)=>i+1),selectHole:n=>(hole=n,true),clear(){},dispose(){},classification:'STRACKA_INTERNAL',courseName:course.name};
  const flow=createMemberCourseFlow({member:'member-1',currentMember:()=> 'member-1',verify:async()=>{},foreground:()=>true,provider:{id:'LOCAL',directory:()=>({courses:[course],note:''}),search:async()=>({courses:[course],note:''})},nearby:async()=>({latitude:0,longitude:0}),geometry:{selectionIdentity:()=>`member-course:${saved.publicId}`,readiness:async()=>({ready:true,ticket:'local-pair',reason:''}),receive:async()=>map,clear(){},dispose(){}}});
- try{assert.equal(await flow.resumeRound(saved),true);assert.equal(back,497962);assert.equal(hole,12);assert.equal(await flow.resumeRound({...saved,backTeeId:'unknown'}),false);}finally{flow.dispose();}
+ try{assert.equal(await flow.resumeRound(saved),true);assert.equal(back,497962);assert.equal(hole,18);assert.equal(await flow.resumeRound({...saved,hole:9}),true);assert.equal(hole,9);assert.equal(await flow.resumeRound({...saved,backTeeId:'unknown'}),false);}finally{flow.dispose();}
+});
+
+test('score option for a saved verified pair retains its front ID on both nines when another pair shares its back card',()=>{
+ const {fieldRoundOptionForHole}=source.load('soulgolf/memberCourses/flow.ts');
+ const saved={courseId:3182,teeId:'497961',backTeeId:'497962'};
+ const options=[{...saved,teeId:839}, {...saved,teeId:497961,backTeeId:497962}];
+ for(const holeNumber of [1,9,10,18]){
+  const teeId=holeNumber<10?saved.teeId:saved.backTeeId;
+  const view={holeNumber,roundNines:{schemaVersion:'soulgolf.round-nines.v1',complete:true,
+   selected:{frontTeeId:saved.teeId,backTeeId:saved.backTeeId}}};
+  assert.equal(fieldRoundOptionForHole(options,saved.courseId,teeId,view),options[1]);
+  assert.equal(fieldRoundOptionForHole([options[0]],saved.courseId,teeId,view),null);
+ }
 });

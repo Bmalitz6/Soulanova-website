@@ -141,7 +141,7 @@ export function SatelliteCourseScreen({resumeAttemptId,resumeRecoveryRevision=0,
  const completeChains=complete?.chains.filter(c=>!['HoleBoundry','CartpathTrace','WaterPath'].includes(c.kind))??[];
  const displayChains=preserveVerifiedCourseGeometry(completeChains,hole.chains,layout,number);
  const previous=holes[holes.indexOf(number)-1],next=holes[holes.indexOf(number)+1];
- const roundTeeOption=useMemo(()=>complete&&complete.courseId!==null&&complete.teeId!==null?fieldRoundOptionForHole(map?.fieldRoundOptions?.()??[],complete.courseId,complete.teeId):null,[complete,map]);
+ const roundTeeOption=useMemo(()=>complete&&complete.courseId!==null&&complete.teeId!==null?fieldRoundOptionForHole(map?.fieldRoundOptions?.()??[],complete.courseId,complete.teeId,complete):null,[complete,map]);
  const scoreScope=complete&&complete.publicId&&complete.courseId!==null&&roundTeeOption&&mode==='hole'?`${complete.publicId}:${complete.courseId}:${roundTeeOption.teeId}:${roundTeeOption.backTeeId??''}:${number}`:'';
  const scoreSelection=useMemo(()=>complete&&roundTeeOption&&typeof complete.publicId==='string'&&complete.publicId.length>0&&complete.courseId!==null&&complete.teeId!==null?{publicId:complete.publicId,courseId:complete.courseId,teeId:roundTeeOption.teeId,backTeeId:roundTeeOption.backTeeId,holeTeeId:complete.teeId,hole:number}:null,[complete,roundTeeOption,number]);
  const handledWatchNextHole=useRef(new Set<string>());

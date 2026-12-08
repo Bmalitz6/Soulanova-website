@@ -836,6 +836,11 @@ final class SoulGolfTransientModule: NSObject {
             if let actual=actualRefs[role]{guard let expected,actual["latitude"]==expected.0,actual["longitude"]==expected.1 else{return false}}
             else if expected != nil{return false}
         }
+        // Optional outlines can be omitted as a whole to fit the transport.
+        // Required facts and every reference above still match the signed source.
+        if let detail=hole["chainDetail"]{
+            return detail as? String=="omitted-size" && (hole["chains"] as? [[String:Any]])?.isEmpty==true
+        }
         var gps=root["gpsItems"] as? [[String:Any]] ?? []
         if let encoded=root["data"] as? String,!encoded.isEmpty {
             guard encoded.utf8.count<=8*1024*1024,let packed=Data(base64Encoded:encoded+String(repeating:"=",count:(4-encoded.count%4)%4)),
@@ -900,10 +905,11 @@ final class SoulGolfTransientModule: NSObject {
         guard let sequence=config["sequence"] as? Int64,sequence>0 else { invalid("watch_sequence_invalid");return }
         guard let hole=config["hole"] as? [String:Any] else { invalid("watch_hole_payload_missing");return }
         let requiredHoleKeys:Set<String>=["courseName","teeName","holeId","holeNumber","par","handicap","publishedDistance","publishedUnit","references","chains"]
-        guard Set(hole.keys)==requiredHoleKeys || Set(hole.keys)==requiredHoleKeys.union(["fairwayMapperThumbnail"]) else { invalid("watch_hole_keys_invalid");return }
+        guard requiredHoleKeys.isSubset(of:Set(hole.keys)),Set(hole.keys).isSubset(of:requiredHoleKeys.union(["fairwayMapperThumbnail","chainDetail"])) else { invalid("watch_hole_keys_invalid");return }
         guard hole["holeNumber"] as? Int==holeNumber else { invalid("watch_payload_hole_mismatch");return }
         guard let refs=hole["references"] as? [String:Any],Set(refs.keys).isSubset(of:["tee-reference","approach-reference","green-reference"]) else { invalid("watch_reference_roles_invalid");return }
         guard let chains=hole["chains"] as? [[String:Any]],chains.count<=256 else { invalid("watch_chains_invalid");return }
+        if let detail=hole["chainDetail"],detail as? String != "omitted-size" || !chains.isEmpty { invalid("watch_chain_detail_invalid");return }
         guard let serializedHole=try? JSONSerialization.data(withJSONObject:hole,options:[.sortedKeys]) else { invalid("watch_hole_serialization_failed");return }
         guard serializedHole.count<=48_000 else { invalid("watch_hole_size_exceeded");return }
         SoulGolfDirectCacheWatchV3Diagnostics.recordOwner(member:member,stage:"v2_native_payload_checked",code:"watch_payload_shape_verified",route:"watch_v2_delivery",attemptId:attemptId)

@@ -9,7 +9,7 @@ function loadProjection(){
  const file=new URL('../soulgolf/memberCourseV2HoleProjection.ts',import.meta.url);
  const source=fs.readFileSync(file,'utf8');
  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const module={exports:{}};new Function('module','exports',js)(module,module.exports);return module.exports;
+ const module={exports:{}};new Function('module','exports','require',js)(module,module.exports,name=>{assert.equal(name,'./outlinesV1/nativeClient');return{utf8Bytes:value=>new TextEncoder().encode(value)};});return module.exports;
 }
 
 test('V2 hole projection emits native reference-role keys and preserves verified selected-hole facts',()=>{
@@ -199,4 +199,26 @@ test('Build 114 Hole 10 packet preparation no longer rejects the paired back-nin
  const host=read('../soulgolf/SoulGolfHostScreen.tsx');
  assert.match(host,/const sourceTeeId=intent\.holeNumber>=10\?\(intent\.backTeeId\?\?intent\.teeId\):intent\.teeId/);
  assert.match(host,/teeId:intent\.holeNumber>=10\?\(intent\.backTeeId\?\?intent\.teeId\):intent\.teeId,holeNumber:intent\.holeNumber/);
+});
+
+test('size-heavy Hole 18 omits optional outlines while retaining signed facts and reference roles',()=>{
+ const {buildMemberCourseV2HoleProjection}=loadProjection();
+ const tee={latitude:41.46,longitude:-74.27},green={latitude:41.4612,longitude:-74.2714};
+ const chains=Array.from({length:10},(_,i)=>({key:i+':0',kind:'FairwayTrace',
+  points:Array.from({length:128},(_,j)=>({latitude:41.46+j*0.00000127,longitude:-74.27+i*0.00000193+j*0.00000141}))}));
+ const source={courseName:'Stony Ford Golf Course',holeId:9018,holeNumber:18,par:4,allocation:16,cardDistance:293,tee,green,approach:null,chains};
+ const small=buildMemberCourseV2HoleProjection(source,'White');
+ assert.equal(small.chainDetail,'omitted-size');
+ assert.deepEqual(small.chains,[]);
+ assert.deepEqual(small.references,{'tee-reference':tee,'green-reference':green});
+ assert.deepEqual([small.holeId,small.holeNumber,small.par,small.handicap,small.publishedDistance],[9018,18,4,16,293]);
+ const expanded={...small,chains};delete expanded.chainDetail;
+ const bytes=value=>Buffer.byteLength(JSON.stringify(value));
+ assert.ok(bytes(expanded)>48_000);
+ assert.ok(bytes(small)<48_000);
+ console.log('Representative Hole 18 field bytes',JSON.stringify(Object.fromEntries(Object.entries(expanded).map(([key,value])=>[key,bytes(value)]))), 'total',bytes(expanded),'bounded',bytes(small));
+ const native=read('../ios/mobileapp/SoulGolfTransientModule.swift');
+ const watch=read('../../watchos/SoulWalkWatchConnectivity.swift');
+ assert.match(native,/return detail as\? String=="omitted-size" && \(hole\["chains"\] as\? \[\[String:Any\]\]\)\?\.isEmpty==true/);
+ assert.match(watch,/rawHole\["chainDetail"\] as\? String=="omitted-size" && rawChains.isEmpty/);
 });

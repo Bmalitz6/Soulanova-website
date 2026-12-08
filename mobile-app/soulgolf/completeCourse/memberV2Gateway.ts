@@ -7,7 +7,7 @@ import {normalizeCompleteCourse} from './associationV2/complete-course-normalize
 import {DiscoveryFailure,canonicalDiscoveryQuery,discoverMemberCourse,newCourseRequestId,parseMemberCourseDiscovery,traceCourseDiscovery,type DiscoveryDiagnostic,type CourseDiscoveryResponse,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from './memberCourseDiscovery';
 import {createCacheViewSession} from '../courseCache/session';
 import {createNinePreferences} from '../courseCache/ninePreferences';
-import {fullTee,unifiedTeeChoices} from '../courseCache/nines';
+import {fullTee,readNines,unifiedTeeChoices} from '../courseCache/nines';
 import type {NativeCacheView} from '../courseCache/view';
 import type {GPSHost} from '../outlinesV1/nativeClient';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
@@ -148,10 +148,14 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   const fieldRoundOptions=():FieldRoundTeeOption[]=>{
    if(hidden||!current()||frame.memberScope!==host.memberId||frame.normalized.publicId!==frame.publicId||(host.now??Date.now)()>=Math.min(frame.cacheExpiresAt,frame.accessValidUntil))return[];
    const out:FieldRoundTeeOption[]=[];
+   const displayed=complete.read();
+   const displayedNines=readNines(displayed);
    for(const courseId of new Set(frame.normalized.teeCards.map(card=>card.courseId))){
     const cards=frame.normalized.teeCards.filter(card=>card.courseId===courseId);
     for(const card of cards.filter(fullTee))out.push({publicId:frame.publicId,courseId,courseName:card.courseName??frame.normalized.name??'Course',countryCode:sourceCourse.countryCode??sourceCourse.course?.countryCode,teeId:card.teeId,teeName:card.teeName??'Tee',pars:Array.from({length:18},(_,i)=>card.holes.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});
-    for(const pair of unifiedTeeChoices(frame.normalized,courseId,frame.originalFetchedAt)){
+    const pairs=displayed?.courseId===courseId&&displayedNines?.pairs
+     ?displayedNines.pairs:unifiedTeeChoices(frame.normalized,courseId,frame.originalFetchedAt);
+    for(const pair of pairs){
      const rows=[...cards.find(c=>c.teeId===pair.frontTeeId)!.holes,...cards.find(c=>c.teeId===pair.backTeeId)!.holes];
      if(Array.from({length:18},(_,i)=>i+1).some(n=>rows.filter(h=>h.canonicalHoleNumber===n).length!==1))continue;
      out.push({publicId:frame.publicId,courseId,courseName:frame.normalized.name??'Course',countryCode:sourceCourse.countryCode??sourceCourse.course?.countryCode,teeId:pair.frontTeeId,backTeeId:pair.backTeeId,teeName:pair.name,pars:Array.from({length:18},(_,i)=>rows.find(h=>h.canonicalHoleNumber===i+1)?.facts.par?.value??null)});

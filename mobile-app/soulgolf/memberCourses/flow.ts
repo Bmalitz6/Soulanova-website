@@ -18,7 +18,17 @@ function memberCourseRecoveryMessage(reason:unknown):string{
  return 'We couldn’t open course details. Your round and saved scores are unchanged. Try again later.';
 }
 export type FieldRoundTeeOption={publicId?:string;courseId:string|number;courseName:string;countryCode?:string;teeId:string|number;backTeeId?:string|number;teeName:string;pars:(number|null)[]};
-export function fieldRoundOptionForHole(options:readonly FieldRoundTeeOption[],courseId:string|number,sourceTeeId:string|number):FieldRoundTeeOption|null{return options.find(option=>String(option.courseId)===String(courseId)&&(String(option.teeId)===String(sourceTeeId)||String(option.backTeeId??'')===String(sourceTeeId)))??null;}
+export function fieldRoundOptionForHole(options:readonly FieldRoundTeeOption[],courseId:string|number,sourceTeeId:string|number,view?:import('../completeCourse/session').CompleteHoleView):FieldRoundTeeOption|null{
+ const candidates=options.filter(option=>String(option.courseId)===String(courseId));
+ const nines=readNines(view);
+ if(view&&nines?.complete&&nines.fullTeeId===undefined){
+  const {frontTeeId,backTeeId}=nines.selected;
+  const applicable=view.holeNumber>=10?backTeeId:frontTeeId;
+  if(String(applicable)!==String(sourceTeeId))return null;
+  return candidates.find(option=>String(option.teeId)===String(frontTeeId)&&String(option.backTeeId)===String(backTeeId))??null;
+ }
+ return candidates.find(option=>String(option.teeId)===String(sourceTeeId)||String(option.backTeeId??'')===String(sourceTeeId))??null;
+}
 export type ResumeCourseSelection=Readonly<{publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;hole:number;courseName?:string;city?:string;regionCode?:string;countryCode?:string;postalCode?:string}>;
 export type CourseMapSession={recordEvent?:(event:CourseEvent)=>void;session:OutlineSession;complete?:CompleteCourseSession&{readHole?:(n:number)=>import('../completeCourse/session').CompleteHoleView|null};readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;fieldRoundOptions?:()=>FieldRoundTeeOption[];holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean;retryAfterSeconds?:number;candidates?:readonly CourseDiscoveryCandidate[]}>;
