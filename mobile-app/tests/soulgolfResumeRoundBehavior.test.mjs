@@ -94,3 +94,36 @@ test('score option for a saved verified pair retains its front ID on both nines 
   assert.equal(fieldRoundOptionForHole([options[0]],saved.courseId,teeId,view),null);
  }
 });
+
+test('legacy White Resume on Hole 18 keeps the saved single-tee score key instead of the display pair front ID',async()=>{
+ const {verifiedResumeScoreTee,fieldRoundOptionForHole}=source.load('soulgolf/memberCourses/flow.ts');
+ const saved={...selection,teeId:497962,hole:18};
+ let hole=1,front=497962;
+ const complete={read:()=>({publicId:saved.publicId,courseId:saved.courseId,teeId:497962,holeNumber:hole,
+  holeNumbers:Array.from({length:18},(_,i)=>i+1),
+  roundNines:{schemaVersion:'soulgolf.round-nines.v1',complete:true,selected:{frontTeeId:front,backTeeId:497962}}}),
+  selectTee:id=>(front=id,true),selectCourse:()=>true};
+ const map={complete,session:{read:()=>null},holes:()=>Array.from({length:18},(_,i)=>i+1),selectHole:n=>(hole=n,true),clear(){},dispose(){},classification:'STRACKA_INTERNAL',courseName:course.name};
+ const flow=createMemberCourseFlow({cacheOnlyResume:true,member:'member-1',currentMember:()=> 'member-1',verify:async()=>{},foreground:()=>true,
+   provider:{id:'LOCAL',directory:()=>({courses:[],note:''}),search:async()=>{throw Error('discovery forbidden');}},nearby:async()=>({latitude:0,longitude:0}),
+   geometry:{cachedPreview:async()=>({course,ticket:'legacy'}),readiness:async()=>{throw Error('acquisition forbidden');},receive:async()=>map,clear(){},dispose(){}}});
+ try{
+  assert.equal(await flow.resumeRound(saved),true);
+  front=497961; // display pairing can differ from the already verified round key
+  const view=complete.read(),pair={courseId:saved.courseId,teeId:front,backTeeId:497962};
+  assert.equal(fieldRoundOptionForHole([pair],saved.courseId,view.teeId,view).teeId,497961);
+  assert.deepEqual(verifiedResumeScoreTee(flow.getSnapshot().resumedSelection,view),{teeId:497962,backTeeId:undefined});
+  assert.equal(verifiedResumeScoreTee(saved,{...view,teeId:497961}),null);
+  const {newFieldRound}=source.load('soulgolf/fieldRound.ts');
+  const {readIndividualHoleScore}=source.load('soulgolf/phoneRoundStorage.ts');
+  const restored={...newFieldRound({...saved,id:'round-2XS4FGGP-1790000000000-legacy',memberId:'member-1',courseName:course.name,teeName:'White',pars:Array(18).fill(4)},'2026-12-07T20:00:00Z'),isActive:true,currentHole:18};
+  const store={readPhoneFieldRounds:async()=>({schemaVersion:'soulanova.phone-field-rounds.v1',memberScope:'member-1',rounds:[restored]})};
+  const scope={memberId:'member-1',currentMember:()=> 'member-1',sessionCurrent:()=>true};
+  const score={...saved,holeTeeId:view.teeId};
+  assert.equal((await readIndividualHoleScore(store,{...scope,selection:{...score,...pair}})).round,null);
+  const accepted=await readIndividualHoleScore(store,{...scope,selection:{...score,...verifiedResumeScoreTee(saved,view)}});
+  assert.equal(accepted.round?.id,restored.id);
+  assert.equal(accepted.round?.backTeeId,undefined);
+
+ }finally{flow.dispose();}
+});

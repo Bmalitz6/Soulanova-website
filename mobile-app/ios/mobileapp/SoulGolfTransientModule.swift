@@ -769,12 +769,15 @@ final class SoulGolfTransientModule: NSObject {
         // two-course regional fence on supported provider courses worldwide.
         latitude.isFinite && longitude.isFinite && (-90...90).contains(latitude) && (-180...180).contains(longitude)
     }
-    private func memberCourseV2FairwayMapperThumbnailValid(_ value:Any,publicId:String,now:Int64)->Bool {
-        guard let row=value as? [String:Any],Set(row.keys)==Set(["courseId","sourceSHA256","sourceURL","attribution","scope","fetchedAt","expiresAt","shapes"]),
+    private func memberCourseV2FairwayMapperThumbnailValid(_ value:Any,publicId:String,holeNumber:Int,now:Int64)->Bool {
+        let baseKeys:Set<String>=["courseId","sourceSHA256","sourceURL","attribution","scope","fetchedAt","expiresAt","shapes"]
+        guard let row=value as? [String:Any],
               row["courseId"] as? String==publicId,row["sourceURL"] as? String=="https://api.fairwaymapper.com/api/interpreter",
               let hash=row["sourceSHA256"] as? String,hash.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
               let attribution=row["attribution"] as? String,attribution.contains("OpenStreetMap contributors"),attribution.contains("ODbL"),
-              let scope=row["scope"] as? String,["hole-one","course-overview"].contains(scope),
+              let scope=row["scope"] as? String,
+              (scope=="active-hole" ? Set(row.keys)==baseKeys.union(["holeNumber"]) && row["holeNumber"] as? Int==holeNumber :
+                ["hole-one","course-overview"].contains(scope) && Set(row.keys)==baseKeys),
               let fetched=row["fetchedAt"] as? Int64,fetched>0,fetched<=now,
               let expires=row["expiresAt"] as? Int64,expires>now,
               let shapes=row["shapes"] as? [[String:Any]],(1...80).contains(shapes.count) else{return false}
@@ -934,7 +937,7 @@ final class SoulGolfTransientModule: NSObject {
                 resolve(["accepted":false,"reason":"verified-course-cache-unavailable"]);return
             }
             SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_cache_reopened",code:"encrypted_cache_verified")
-            if let geometry=hole["fairwayMapperThumbnail"],!memberCourseV2FairwayMapperThumbnailValid(geometry,publicId:publicId,now:Int64(Date().timeIntervalSince1970*1000)){
+            if let geometry=hole["fairwayMapperThumbnail"],!memberCourseV2FairwayMapperThumbnailValid(geometry,publicId:publicId,holeNumber:holeNumber,now:Int64(Date().timeIntervalSince1970*1000)){
                 SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"fairwaymapper_thumbnail_invalid")
                 resolve(["accepted":false,"reason":"fairwaymapper-thumbnail-invalid"]);return
             }

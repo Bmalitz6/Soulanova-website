@@ -30,6 +30,14 @@ export function fieldRoundOptionForHole(options:readonly FieldRoundTeeOption[],c
  return candidates.find(option=>String(option.teeId)===String(sourceTeeId)||String(option.backTeeId??'')===String(sourceTeeId))??null;
 }
 export type ResumeCourseSelection=Readonly<{publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;hole:number;courseName?:string;city?:string;regionCode?:string;countryCode?:string;postalCode?:string}>;
+/** Keep a legacy round's saved scorecard key when Resume has already verified
+ * that it is the selected hole's exact source tee. A presentation pair must
+ * not replace that key with the other nine's tee. */
+export function verifiedResumeScoreTee(resume:ResumeCourseSelection|undefined,view:import('../completeCourse/session').CompleteHoleView):Pick<ResumeCourseSelection,'teeId'|'backTeeId'>|null{
+ if(!resume||resume.publicId!==view.publicId||String(resume.courseId)!==String(view.courseId)||resume.hole!==view.holeNumber||view.teeId===null)return null;
+ const applicable=resume.hole>=10?resume.backTeeId??resume.teeId:resume.teeId;
+ return String(applicable)===String(view.teeId)?{teeId:resume.teeId,backTeeId:resume.backTeeId}:null;
+}
 export type CourseMapSession={recordEvent?:(event:CourseEvent)=>void;session:OutlineSession;complete?:CompleteCourseSession&{readHole?:(n:number)=>import('../completeCourse/session').CompleteHoleView|null};readFix?:(signal?:AbortSignal)=>Promise<import('../canonical/src/domain/types').Fix>;fieldRoundOptions?:()=>FieldRoundTeeOption[];holes:()=>number[];selectHole:(hole:number)=>boolean;clear:()=>void;dispose:()=>void;classification:'STRACKA_INTERNAL'|'LOCAL_TEST_FIXTURE';courseName:string;coverage?:readonly {holeNumber:number;sourceChainCount:number}[]};
 export type GeometryReadiness=Readonly<{ready:boolean;reason:string;ticket?:string;requestUsed?:boolean;retryAfterSeconds?:number;candidates?:readonly CourseDiscoveryCandidate[]}>;
 export interface CourseGeometryGateway{cachedPreview?:(publicId:string)=>Promise<{course:DiscoveryCourse;ticket:string}|null>;discoveryGeometryBinding?:(course:DiscoveryCourse)=>DiscoveryGeometryBinding|null;selectionIdentity?:(course:DiscoveryCourse)=>string|null;discoveryCandidate?:(course:DiscoveryCourse)=>CourseDiscoveryCandidate|null;customerReceive?:boolean;prepareForCourseSelection?:()=>Promise<boolean|void>;readiness(course:DiscoveryCourse):Promise<GeometryReadiness>;selectCandidate?:(course:DiscoveryCourse,publicId:string)=>boolean;restoreCourse?:(selection:ResumeCourseSelection)=>Promise<DiscoveryCourse|null>;receive(course:DiscoveryCourse,ticket:string):Promise<CourseMapSession>;clear():void;dispose():void;visibility?(state:'active'|'inactive'):Promise<boolean>;}

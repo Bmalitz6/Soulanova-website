@@ -541,13 +541,14 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         let references=refs.mapValues{SoulGolfDerivedHoleView.Point(latitude:$0["latitude"]!,longitude:$0["longitude"]!)}
         let par=(rawHole["par"] as? Int),handicap=(rawHole["handicap"] as? Int),distance=rawHole["publishedDistance"] as? Double
         var fairwayMapperThumbnail:SoulGolfFairwayMapperThumbnail?
+        let thumbnailKeys:Set<String>=["courseId","sourceSHA256","sourceURL","attribution","scope","fetchedAt","expiresAt","shapes"]
         if let raw=rawHole["fairwayMapperThumbnail"] as? [String:Any],
-           Set(raw.keys)==Set(["courseId","sourceSHA256","sourceURL","attribution","scope","fetchedAt","expiresAt","shapes"]),
+           (raw["scope"] as? String=="active-hole" ? Set(raw.keys)==thumbnailKeys.union(["holeNumber"]) && raw["holeNumber"] as? Int==holeNumber : Set(raw.keys)==thumbnailKeys),
            let data=try? JSONSerialization.data(withJSONObject:raw,options:[.sortedKeys]),
            let parsed=try? JSONDecoder().decode(SoulGolfFairwayMapperThumbnail.self,from:data),
            parsed.courseId==publicId,parsed.sourceURL=="https://api.fairwaymapper.com/api/interpreter",
            parsed.sourceSHA256.range(of:"^[a-f0-9]{64}$",options:.regularExpression) != nil,
-           parsed.scope=="hole-one" || parsed.scope=="course-overview",
+           ["hole-one","course-overview","active-hole"].contains(parsed.scope),
            parsed.attribution.contains("OpenStreetMap contributors"),parsed.attribution.contains("ODbL"),
            parsed.fetchedAt>0,parsed.fetchedAt<=now,parsed.expiresAt>now,
            (1...80).contains(parsed.shapes.count),parsed.shapes.allSatisfy({ shape in

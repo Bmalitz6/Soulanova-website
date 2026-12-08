@@ -7,7 +7,7 @@ type ProjectableChain = Readonly<{
   points: readonly Readonly<{latitude: number; longitude: number}>[];
 }>;
 type MapperThumbnail = Readonly<{
-  courseId: string; scope: 'hole-one'|'course-overview'; sourceSHA256: string;
+  courseId: string; scope: 'hole-one'|'course-overview'|'active-hole'; holeNumber?: number|null; sourceSHA256: string;
   fetchedAt: number; expiresAt: number; attribution: string;
   features: readonly Readonly<{type:string;properties:Readonly<Record<string,unknown>>;geometry:Readonly<{type:string;coordinates:unknown}>}>[];
 }>;
@@ -15,15 +15,16 @@ type MapperThumbnail = Readonly<{
 /** Compact, attributed FairwayMapper geometry for the course-list thumbnail.
  * This is a separate public OSM layer; it is never used as STRACKA scorecard
  * data, a GPS target, or a substitute for the signed licensed hole source. */
-function fairwayMapperWatchThumbnail(value: MapperThumbnail|undefined, courseId: string, now=Date.now()): Record<string,unknown>|undefined {
-  if(!value||value.courseId!==courseId||!['hole-one','course-overview'].includes(value.scope)||
+function fairwayMapperWatchThumbnail(value: MapperThumbnail|undefined, courseId: string, holeNumber:number, now=Date.now()): Record<string,unknown>|undefined {
+  if(!value||value.courseId!==courseId||!['hole-one','course-overview','active-hole'].includes(value.scope)||
+    (value.scope==='active-hole'&&value.holeNumber!==holeNumber)||
     !/^[a-f0-9]{64}$/.test(value.sourceSHA256)||!Number.isFinite(value.fetchedAt)||value.fetchedAt>now||
     !Number.isFinite(value.expiresAt)||value.expiresAt<=now||!value.attribution.includes('OpenStreetMap contributors')||
     !value.attribution.includes('ODbL'))return undefined;
   const shapes:{kind:string;closed:boolean;points:{latitude:number;longitude:number}[]}[]=[];
   let total=0;
   const candidates=value.features.filter(feature=>feature.type==='Feature'&&feature.properties.source==='FairwayMapper / OpenStreetMap'&&feature.properties.license==='ODbL-1.0'&&
-    (value.scope!=='hole-one'||feature.properties.hole===1)).slice().sort((a,b)=>{
+    (value.scope!=='hole-one'||feature.properties.hole===1)&&(value.scope!=='active-hole'||feature.properties.hole===holeNumber)).slice().sort((a,b)=>{
       const rank=(feature:typeof a)=>({hole:0,fairway:1,green:2,bunker:3,water_hazard:4,water:5,tee:6}[String(feature.properties.kind)]??20);
       return rank(a)-rank(b);
     });
@@ -45,7 +46,7 @@ function fairwayMapperWatchThumbnail(value: MapperThumbnail|undefined, courseId:
   }
   if(!shapes.length||total>320)return undefined;
   return{courseId,sourceSHA256:value.sourceSHA256,sourceURL:'https://api.fairwaymapper.com/api/interpreter',
-    attribution:value.attribution,scope:value.scope,fetchedAt:value.fetchedAt,expiresAt:value.expiresAt,shapes};
+    attribution:value.attribution,scope:value.scope,...(value.scope==='active-hole'?{holeNumber}:{}),fetchedAt:value.fetchedAt,expiresAt:value.expiresAt,shapes};
 }
 
 export type MemberCourseV2HoleSource = Readonly<{
@@ -152,7 +153,7 @@ export function buildMemberCourseV2HoleProjection(
       points: chain.points.map(point => ({latitude: point.latitude, longitude: point.longitude})),
     })),
   };
-  const fairwayMapper=fairwayMapperWatchThumbnail(thumbnail,view.publicId??'');
+  const fairwayMapper=fairwayMapperWatchThumbnail(thumbnail,view.publicId??'',view.holeNumber);
   if(fairwayMapper)result.fairwayMapperThumbnail=fairwayMapper;
   // Leave headroom for Foundation's JSON encoding. Both native endpoints
   // still enforce the exact 48,000-byte limit.

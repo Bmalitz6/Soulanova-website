@@ -83,3 +83,18 @@ export function fairwayMapperMemberGeometryLayout(course:DiscoveryCourse,geometr
 
  return{kind:'fairwaymapper-osm',sourceHash:geometry.sourceSHA256,sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:geometry.attribution+' · ODbL 1.0 · mapped, not surveyed',fetchedAt:new Date(geometry.fetchedAt).toISOString(),directoryKey:course.key,holeNumbers:[...paths.keys()].sort((a,b)=>a-b),paths,context:contexts};
 }
+
+/** Build the active-hole thumbnail from an already verified FairwayMapper
+ * layout. Nearby polygons are drawing context, not surveyed GPS targets. */
+export function fairwayMapperActiveHoleThumbnail(layout:OwnerExportLayout|null,courseId:string,holeNumber:number,expiresAt?:number){
+ const points=layout?.paths.get(holeNumber);
+ if(!layout||layout.kind!=='fairwaymapper-osm'||!points||points.length<2)return undefined;
+ const fetchedAt=Date.parse(layout.fetchedAt??'');
+ const deadline=expiresAt??fetchedAt+30*24*60*60*1000;
+ if(!Number.isFinite(fetchedAt)||deadline<=Date.now())return undefined;
+ const coords=(path:readonly MapPoint[])=>path.map(point=>[point.longitude,point.latitude]);
+ const props={hole:holeNumber,source:'FairwayMapper / OpenStreetMap',license:'ODbL-1.0'};
+ return{courseId,scope:'active-hole' as const,holeNumber,sourceSHA256:layout.sourceHash,fetchedAt,expiresAt:deadline,attribution:layout.attribution,
+  features:[{type:'Feature',properties:{...props,kind:'hole'},geometry:{type:'LineString',coordinates:coords(points)}},
+   ...(layout.context?.get(holeNumber)??[]).map(shape=>({type:'Feature',properties:{...props,kind:shape.kind},geometry:{type:'Polygon',coordinates:shape.rings.map(coords)}}))]};
+}

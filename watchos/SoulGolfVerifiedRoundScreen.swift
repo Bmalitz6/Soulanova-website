@@ -165,7 +165,7 @@ struct SoulGolfVerifiedRoundScreen: View {
             Text(hole.courseName).font(.system(size:11,weight:.medium)).lineLimit(2).multilineTextAlignment(.center)
             if let tee=hole.teeName{Text(tee).font(.system(size:9,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold)}
             if let thumbnail=hole.fairwayMapperThumbnail,thumbnail.expiresAt>Int64(Date().timeIntervalSince1970*1000) {
-                SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail).frame(height:55).padding(.horizontal,3)
+                SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail).frame(height:96).padding(.horizontal,3)
                 Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size:6)).foregroundStyle(.secondary)
             }
             HStack(alignment:.firstTextBaseline,spacing:8){Text(String(format:"%02d",hole.holeNumber)).font(.system(size:37,weight:.medium,design:.serif)).monospacedDigit();if let par=hole.par{Text("Par \(par)").font(.system(size:12))};if let hcp=hole.handicap{Text("HCP \(hcp)").font(.system(size:10)).foregroundStyle(.secondary)}}
@@ -174,7 +174,7 @@ struct SoulGolfVerifiedRoundScreen: View {
                 Text("Calculated preview · tee to mapped green boundary").font(.system(size:7)).foregroundStyle(.secondary)
             } else if hole.publishedUnit=="yards-owner-reviewed",let distance=hole.publishedDistance{metric(distance)}
             else{Text("Verified green distances unavailable").font(.system(size:9)).foregroundStyle(.secondary)}
-            SoulGolfVerifiedMiniHole(hole:hole).frame(width:72,height:108)
+            if (hole.fairwayMapperThumbnail?.expiresAt ?? 0) <= Int64(Date().timeIntervalSince1970*1000) { SoulGolfVerifiedMiniHole(hole:hole).frame(width:72,height:108) }
             Text(status).font(.system(size:8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("Verified source outlines · no aerial imagery").font(.system(size:7)).foregroundStyle(.secondary)
             if !scoreNotice.isEmpty{Text(scoreNotice).font(.system(size:8)).foregroundStyle(SoulGolfWatchPalette.gold)}

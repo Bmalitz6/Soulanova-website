@@ -81,7 +81,7 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift",
-          "sha256": "8537375c983082eaa2163583fa5cda6a35c5f02483da2202de82853036585e89"
+          "sha256": "506882b3e91f055d13ccaa75269f38e965f01c6a7a4c6e1aa5ade4d8bd1e2b82"
         },
         {
           "path": "mobile-app/soulgolf/courseCache/gateway.ts",
@@ -145,7 +145,7 @@
         },
         {
           "path": "watchos/SoulWalkWatchConnectivity.swift",
-          "sha256": "04efb73a42f4502096288592549187bfa0b01772fa9ee5d3613747b46a779672"
+          "sha256": "feb10469b54271847260b9994239e3f2758439a4877520752f26c02fe90d916a"
         },
         {
           "path": "watchos/SoulWalkWatchView.swift",
@@ -165,11 +165,11 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "703ecacdffa9c723f3a4d47d624729f998955a032f6ad5a740da764c2291249b"
+          "sha256": "0518e3bf27175751231d2e6ce4840274dfb925376b841db02a2fddc4d22a6ee8"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "85048546403c98fee38de984dda4c54bd94d687696bcbe7229d05e396c755994"
+          "sha256": "8382d19515e67d5f27da25a8e1c4c2b1f472a0dd198ba3b0691463270bdef3d9"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
@@ -177,7 +177,7 @@
         },
         {
           "path": "mobile-app/soulgolf/memberCourseV2HoleProjection.ts",
-          "sha256": "3010b07620f06c5e9e02e4fe3b073e21e07a0f516a97a8c67e57788cf23abdfd"
+          "sha256": "3ef14cf356e2ff4990d7baec6880dfa296b1fb9ede2f46b252ef5bc90235c313"
         },
         {
           "path": "mobile-app/tests/soulgolfMemberCourseWatchV2.test.mjs",
@@ -201,19 +201,19 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "c8b44e9b45c95c3a76cbd217b97a8bec8ac517e9f9cdee402fd2ec9fd27f45d7"
+          "sha256": "28cc6b2990eded43f550c9bdb75632557cd076520e58745086f1f5f6527fb57f"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
-          "sha256": "654aa9587b3e5d320905a9ccaaf945781543459ac2c0ec373e02625e210d33d4"
+          "sha256": "1187bc3091afbcff16f1c55c3d311c27118b2f9b5f7588695f32fd5c1a84b55f"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "cc796843941e6ed4a1e05933c725b479010c7cbe4eb6db11319d84e5c7108008"
+          "sha256": "4fc3ba48d9b1890558ac852ce44584025a9b6db9e1036bd02d0e1060c0ead6ff"
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-          "sha256": "91550e40a52756c74fa5988ddc9ff7d5d286121164cfe03490dfd3651f2be91e"
+          "sha256": "5c68cffbbe09a87dde8b8ec3c8823aa4bfb56f3d1901cc8c0a188a95e787946e"
         },
         {
           "path": "mobile-app/tests/native-read-only-round-storage/main.swift",
@@ -233,7 +233,7 @@
         },
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
-          "sha256": "40bd71faa5ce75844990527e389d79805d1eed7922f5f1620bc4633943a4d0a3"
+          "sha256": "d0c08ba1111bea831cf26069352ed2e16b5d5e8cd73570972348a892b2636ade"
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",

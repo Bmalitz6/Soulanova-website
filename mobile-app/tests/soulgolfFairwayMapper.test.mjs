@@ -156,3 +156,20 @@ test('verified cached Resume restores Stony Ford Hole 18 FairwayMapper geometry 
  assert.equal(fairwayMapperResumedLayout(course,'2FYFPX7Z'),null);
  assert.equal(fairwayMapperResumedLayout({...course,key:'unverified-row'},publicId),null);
 });
+
+test('Watch thumbnail uses the verified active hole path and context within the payload budget',()=>{
+ const s=source();
+ const {fairwayMapperResumedLayout,fairwayMapperActiveHoleThumbnail}=s.load('soulgolf/fairwaymapper/layout.ts');
+ const {buildMemberCourseV2HoleProjection}=s.load('soulgolf/memberCourseV2HoleProjection.ts');
+ const publicId='2XS4FGGP',course={key:'saved-course:'+publicId,source:'course-api',name:'Stony Ford Golf Course',city:'',state:'',course:{id:publicId,demo:false}};
+ const layout=fairwayMapperResumedLayout(course,publicId);
+ const thumbnail=fairwayMapperActiveHoleThumbnail(layout,publicId,18,Date.now()+10000);
+ assert.equal(thumbnail.features[0].geometry.type,'LineString');
+ assert.ok(thumbnail.features.every(f=>f.properties.hole===18));
+ const view={publicId,holeNumber:18,holeId:9018,courseName:course.name,par:4,allocation:16,cardDistance:293,tee:null,approach:null,green:null,chains:[]};
+ const projection=buildMemberCourseV2HoleProjection(view,'White',thumbnail);
+ assert.equal(projection.fairwayMapperThumbnail.holeNumber,18);
+ assert.ok(projection.fairwayMapperThumbnail.shapes.length>1);
+ assert.ok(Buffer.byteLength(JSON.stringify(projection))<48000);
+ assert.equal(buildMemberCourseV2HoleProjection({...view,holeNumber:17},'White',thumbnail).fairwayMapperThumbnail,undefined);
+});

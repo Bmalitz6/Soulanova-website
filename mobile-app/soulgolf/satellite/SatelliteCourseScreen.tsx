@@ -7,7 +7,7 @@ import {Alert,AppState,KeyboardAvoidingView,Linking,Modal,NativeModules,Platform
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
-import {fieldRoundOptionForHole,type CourseMapSession} from '../memberCourses/flow';
+import {fieldRoundOptionForHole,verifiedResumeScoreTee,type ResumeCourseSelection,type CourseMapSession} from '../memberCourses/flow';
 import {colors,minimumTouch,radii,spacing,typography} from '../../design/tokens';
 import {discoveryCamera,fitSatelliteCamera,satelliteHole} from './model';
 import {touchMeasurements} from '../touchTarget/model';
@@ -37,7 +37,7 @@ import {parseScoreDraft,sanitizeScoreDraft} from '../scoreInput';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const emptyRead=()=>null,emptySubscribe=()=>()=>{};
 const phoneRoundsStorage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
-export function SatelliteCourseScreen({resumeScoreIdentity,resumeAttemptId,resumeRecoveryRevision=0,expectedScoreRoundId,geometryDiagnostic,geometryAttemptId,course,map,onBack,loading=false,message='',backLabel='Back to Courses',initialMode='hole',initialHoleNumber=1,startRoundRequest=0,onStartRoundRequestHandled,onPhoneRoundSaved,onStartRoundWatchDelivery,watchNextHoleRequest,onWatchNextHoleApplied,layout=null,targetMemberScope,currentMember,targetReadFix,targetClubs=[],memberSessionCurrent,syncPhoneRound,startPhoneRound}:{resumeScoreIdentity?:ResumeScoreIdentity;resumeAttemptId?:string;resumeRecoveryRevision?:number;expectedScoreRoundId?:string;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;watchNextHoleRequest?:Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null;onWatchNextHoleApplied?:(requestId:string,accepted:boolean)=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRoundRequest?:number;onStartRoundRequestHandled?:()=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;initialHoleNumber?:number;backLabel?:string;initialMode?:'hole'|'overview';course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
+export function SatelliteCourseScreen({resumedSelection,resumeScoreIdentity,resumeAttemptId,resumeRecoveryRevision=0,expectedScoreRoundId,geometryDiagnostic,geometryAttemptId,course,map,onBack,loading=false,message='',backLabel='Back to Courses',initialMode='hole',initialHoleNumber=1,startRoundRequest=0,onStartRoundRequestHandled,onPhoneRoundSaved,onStartRoundWatchDelivery,watchNextHoleRequest,onWatchNextHoleApplied,layout=null,targetMemberScope,currentMember,targetReadFix,targetClubs=[],memberSessionCurrent,syncPhoneRound,startPhoneRound}:{resumedSelection?:ResumeCourseSelection;resumeScoreIdentity?:ResumeScoreIdentity;resumeAttemptId?:string;resumeRecoveryRevision?:number;expectedScoreRoundId?:string;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;watchNextHoleRequest?:Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null;onWatchNextHoleApplied?:(requestId:string,accepted:boolean)=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRoundRequest?:number;onStartRoundRequestHandled?:()=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;initialHoleNumber?:number;backLabel?:string;initialMode?:'hole'|'overview';course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
  const {width,height}=useWindowDimensions();
  const complete=useSyncExternalStore(map?.complete?.subscribe??emptySubscribe,map?.complete?.read??emptyRead,emptyRead);
  const dto=useSyncExternalStore(map?.session.subscribe??emptySubscribe,map?.session.read??emptyRead,emptyRead);
@@ -146,8 +146,12 @@ export function SatelliteCourseScreen({resumeScoreIdentity,resumeAttemptId,resum
  const scoreNines=readNines(complete);
  const scoreOptionSource=scoreNines?.complete&&scoreNines.fullTeeId===undefined?'pair':scoreNines?.fullTeeId!==undefined?'full':'source';
  const roundTeeOption=useMemo(()=>complete&&complete.courseId!==null&&complete.teeId!==null?fieldRoundOptionForHole(map?.fieldRoundOptions?.()??[],complete.courseId,complete.teeId,complete):null,[complete,map]);
- const scoreScope=complete&&complete.publicId&&complete.courseId!==null&&roundTeeOption&&mode==='hole'?`${complete.publicId}:${complete.courseId}:${roundTeeOption.teeId}:${roundTeeOption.backTeeId??''}:${number}`:'';
- const scoreSelection=useMemo(()=>complete&&roundTeeOption&&typeof complete.publicId==='string'&&complete.publicId.length>0&&complete.courseId!==null&&complete.teeId!==null?{publicId:complete.publicId,courseId:complete.courseId,teeId:roundTeeOption.teeId,backTeeId:roundTeeOption.backTeeId,holeTeeId:complete.teeId,hole:number}:null,[complete,roundTeeOption,number]);
+ const scoreSelection=useMemo(()=>{
+  if(!complete||!roundTeeOption||!complete.publicId||complete.courseId===null||complete.teeId===null)return null;
+  const roundTee=verifiedResumeScoreTee(resumedSelection,complete)??roundTeeOption;
+  return{publicId:complete.publicId,courseId:complete.courseId,teeId:roundTee.teeId,backTeeId:roundTee.backTeeId,holeTeeId:complete.teeId,hole:number};
+ },[complete,roundTeeOption,resumedSelection,number]);
+ const scoreScope=scoreSelection&&mode==='hole'?JSON.stringify([scoreSelection.publicId,scoreSelection.courseId,scoreSelection.teeId,scoreSelection.backTeeId??null,number]):'';
  const handledWatchNextHole=useRef(new Set<string>());
  useEffect(()=>{
   const request=watchNextHoleRequest;if(!request||handledWatchNextHole.current.has(request.requestId))return;
