@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createServer,request as httpRequest} from 'node:http';
+import {once} from 'node:events';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -72,3 +74,22 @@ test('generic provider dispatcher makes one auth exchange and one identity-bound
 });
 
 function cryptoRequest(){return `synthetic-${Math.random().toString(16).slice(2)}`;}
+
+test('course response bytes remain intact until the HTTP socket flushes them',async t=>{
+ const f=await fixture(t),bytes=Buffer.alloc(7*1024*1024,65),expected=sha(bytes);
+ const h=handler(f,{dispatchCourse:async()=>({status:200,providerId:'STRACKA_GI',fetchedAt:Date.now(),body:bytes})});
+ const server=createServer(h.handler);
+ t.after(()=>{server.closeAllConnections();return new Promise(resolve=>server.close(resolve));});
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ const response=await new Promise((resolve,reject)=>{
+  const req=httpRequest(`http://127.0.0.1:${server.address().port}/v2/course-once`,{
+   method:'POST',headers:{authorization:'Bearer synthetic-member-token','content-type':'application/json'},
+  },resolve);
+  req.on('error',reject);
+  req.end(JSON.stringify({publicId:f.publicId,requestId:'synthetic-response-flush',discoveryReceipt:f.discoveryReceipt}));
+ });
+ assert.equal(response.statusCode,200);
+ const chunks=[];for await(const chunk of response)chunks.push(chunk);
+ assert.equal(sha(Buffer.concat(chunks)),expected);
+ assert.equal(bytes.every(value=>value===0),true,'source buffer is cleared after delivery');
+});

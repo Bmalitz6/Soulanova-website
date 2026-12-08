@@ -41,11 +41,11 @@
       "requiredFiles": [
         {
           "path": "developer/session5/member-course-acquisition-v2-generic.mjs",
-          "sha256": "3cc47a22300bdf1cd4f771f5bea68fa9cac67ff5f174a6976ab5b35b6e10fe06"
+          "sha256": "7fbb67a6cce22092af915693db2b3d9639a9be1662a9ca15660fe457e6c26118"
         },
         {
           "path": "developer/session5/member-course-acquisition-v2-generic.test.mjs",
-          "sha256": "d9d7aa7b9c85008795c07011a978043c67a5184641bf8f37822ebd2a408d5a95"
+          "sha256": "db824bbd416043b3c0dff5e5d149e5e0c66f87bdada14760c746d749c85ea3be"
         },
         {
           "path": "developer/session5/member-course-acquisition-v2.mjs",

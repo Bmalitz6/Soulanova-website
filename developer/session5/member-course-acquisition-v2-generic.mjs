@@ -230,7 +230,13 @@ export function createMemberCourseAcquisitionV2Handler({
      'X-SoulGolf-Provider':'STRACKA_GI','X-SoulGolf-Fetched-At':String(dispatchResult.fetchedAt),
      'X-SoulGolf-Course-Expires-At':String(courseExpiresAt),'X-SoulGolf-Device-Persistence':'encrypted-phone-only',
      'X-SoulGolf-Watch-Delivery':'paired-device-direct-volatile'});
-    res.end(dispatchResult.body);dispatchResult.body.fill(0);stage('provider','response_delivered');
+    // Node can retain the caller's Buffer until the socket drains.
+    const responseBody=dispatchResult.body;
+    const clearResponse=()=>responseBody.fill(0);
+    res.once?.('close',clearResponse);
+    res.end(responseBody,clearResponse);
+    dispatchResult=null;
+    stage('provider','response_delivered');
    }finally{try{await courseLock.close();}catch{}try{await (await import('node:fs/promises')).unlink(coursePath+'.lock');}catch{}}
   }catch(error){
    const code=DIAGNOSTIC_CODES.has(error?.message)?error.message:'COURSE_SERVICE_UNAVAILABLE';
