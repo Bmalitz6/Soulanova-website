@@ -965,7 +965,14 @@ final class SoulGolfTransientModule: NSObject {
             let session=WCSession.default
             guard WCSession.isSupported(),session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,session.isReachable else{SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_prepare_rejected",code:"paired_watch_unreachable");resolve(["accepted":false,"reason":"paired-watch-unreachable"]);return}
             SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_sent",code:"challenge_request_sent")
-            session.sendMessage(["type":"soulgolf.member-course-watch-v2-challenge","schemaVersion":1],replyHandler:{reply in
+            SoulGolfReachableWatchTransport.send(["type":"soulgolf.member-course-watch-v2-challenge","schemaVersion":1],on:session,timeout:8){result in
+                guard case .success(let reply)=result else {
+                    let code:String
+                    if case .failure(.replyTimedOut)=result { code="challenge_reply_timed_out" }
+                    else { code="challenge_transport_failed" }
+                    SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_returned",code:code)
+                    resolve(["accepted":false,"reason":"watch-challenge-unavailable"]);return
+                }
                 guard reply["accepted"] as? Bool==true,let challenge=reply["challenge"] as? String,UUID(uuidString:challenge) != nil else{SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_returned",code:"challenge_rejected");resolve(["accepted":false,"reason":"watch-challenge-unavailable"]);return}
                 SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_returned",code:"challenge_accepted")
                 payload["challenge"]=challenge
@@ -990,7 +997,7 @@ final class SoulGolfTransientModule: NSObject {
                         resolve(["accepted":false,"reason":"paired-watch-unreachable"])
                     }
                 }
-            },errorHandler:{_ in SoulGolfMemberCourseV2Trace.shared.record(member:member,stage:"v2_watch_challenge_returned",code:"challenge_transport_failed");resolve(["accepted":false,"reason":"watch-challenge-unavailable"])})
+            }
         }catch{if let traceMember {SoulGolfMemberCourseV2Trace.shared.record(member:traceMember,stage:"v2_prepare_rejected",code:"encrypted_cache_read_failed")};resolve(["accepted":false,"reason":"verified-course-cache-unavailable"])}
     }
     @objc func completeCourseRecordEvent(_ config:NSDictionary,resolver resolve:RCTPromiseResolveBlock,rejecter reject:RCTPromiseRejectBlock){

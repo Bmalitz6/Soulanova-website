@@ -13,18 +13,24 @@ import CoreFoundation
 /// provides only the proven reachable `sendMessage` channel and never queues
 /// course facts or updates application context.
 enum SoulGolfReachableWatchTransport {
-    enum Failure: Error { case unavailable }
+    enum Failure: Error { case unavailable, replyTimedOut }
 
-    static func send(_ payload: [String: Any], on session: WCSession,
+    static func send(_ payload: [String: Any], on session: WCSession, timeout: TimeInterval? = nil,
                      completion: @escaping (Result<[String: Any], Failure>) -> Void) {
         guard WCSession.isSupported(), session.activationState == .activated,
               session.isPaired, session.isWatchAppInstalled, session.isReachable else {
             completion(.failure(.unavailable)); return
         }
+        let gate = SoulGolfPingCompletionGate()
+        if let timeout {
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeout) {
+                if gate.claim() { completion(.failure(.replyTimedOut)) }
+            }
+        }
         session.sendMessage(payload, replyHandler: { reply in
-            completion(.success(reply))
+            if gate.claim() { completion(.success(reply)) }
         }, errorHandler: { _ in
-            completion(.failure(.unavailable))
+            if gate.claim() { completion(.failure(.unavailable)) }
         })
     }
 }
