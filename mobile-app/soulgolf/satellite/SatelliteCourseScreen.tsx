@@ -70,7 +70,8 @@ export function SatelliteCourseScreen({geometryDiagnostic,geometryAttemptId,cour
   if(cached)return {camera:cached,source:'verified_stracka_cache'};
   const mapped=layout?.directoryKey===course.key?fitSatelliteCamera([...layout.paths.values()].flat(),mapWidth,mapHeight):null;
   return {camera:mapped,source:mapped?'verified_course_geometry':'unavailable'};
- },[mode,individualCamera,complete,map,layout,course,mapWidth,mapHeight,clock]);
+ },[mode,individualCamera,complete,map,layout,course,mapWidth,mapHeight]);
+ const overviewCameraValid=overview.camera!==null;
  const overviewAttemptId=useMemo(()=>mode==='overview'&&geometryDiagnostic?newCourseRequestId():undefined,[mode,geometryDiagnostic]);
  const overviewEvents=useRef<{id?:string;mount?:boolean;imagery?:boolean}>({});
  useEffect(()=>{
@@ -80,13 +81,13 @@ export function SatelliteCourseScreen({geometryDiagnostic,geometryAttemptId,cour
   if(overviewAttemptId)geometryDiagnostic?.('course_overview_availability',!availabilityChecked?'google_availability_pending':availability.ready?'google_available':'google_unavailable',{attemptId:overviewAttemptId});
  },[overviewAttemptId,availability.ready,availabilityChecked,geometryDiagnostic]);
  useEffect(()=>{
-  if(!overviewAttemptId||!overview.camera||!availability.ready)return;
+  if(!overviewAttemptId||!overviewCameraValid||!availability.ready)return;
   const timeout=setTimeout(()=>{
    if(overviewEvents.current.id!==overviewAttemptId||!overviewEvents.current.imagery)
     geometryDiagnostic?.('course_overview_imagery','google_tiles_not_yet_loaded',{attemptId:overviewAttemptId});
   },12_000);
   return()=>clearTimeout(timeout);
- },[overviewAttemptId,!!overview.camera,availability.ready,geometryDiagnostic]);
+ },[overviewAttemptId,overviewCameraValid,availability.ready,geometryDiagnostic]);
  const reportOverviewSurface=(stage:'mount'|'imagery')=>{
   if(!overviewAttemptId)return;
   if(overviewEvents.current.id!==overviewAttemptId)overviewEvents.current={id:overviewAttemptId};
