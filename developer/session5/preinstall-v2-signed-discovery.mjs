@@ -13,7 +13,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const roundFunction = 'soulgolf-round-sync';
 const cacheFunction = 'soulgolf-course-cache-access';
 const reviewedRoundSync = {
-  version: 20,
+  version: 21,
   files: {
     'soulgolf-round-sync/index.ts': '43ec32e7df51f7b0734432ef223c35a0e88a4ea0749e140f8a4b553b8b5ac458',
     '_shared/soulgolf-round-sync.mjs': '97ac159739ef6cd41eea43a9acbce6e92ebd03bf5f3849e2470394cddaffde5e',
