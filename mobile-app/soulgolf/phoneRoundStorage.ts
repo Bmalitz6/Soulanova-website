@@ -324,6 +324,15 @@ export async function writeAndVerifyPhoneFieldRounds(storage:PhoneFieldRoundStor
 }
 
 /** Manual scores do not need course/par/yardage/Watch data; navigation follows verified encrypted readback only. */
+export function applyManualWatchScore(round:FieldRound,score:{hole:number;strokes:number;putts:number;penalties:number}):FieldRound|null{
+  const {hole,strokes,putts,penalties}=score;
+  if(round.publicId||round.deletion||round.completedAt||!round.isActive||hole!==fieldRoundCurrentHole(round)||
+     !Number.isInteger(strokes)||strokes<1||strokes>30||
+     !Number.isInteger(putts)||putts<0||putts>Math.min(10,strokes)||
+     !Number.isInteger(penalties)||penalties<0||penalties>Math.min(10,strokes))return null;
+  return {...replaceFieldHole(round,hole-1,{strokes,putts,penalties}),currentHole:Math.min(hole+1,fieldRoundHoleCount(round))};
+}
+
 export async function saveManualHoleBeforeAdvance(round:FieldRound,index:number,puttFeet:readonly number[],persist:(round:FieldRound)=>Promise<boolean>):Promise<{round:FieldRound;nextIndex:number;completed:boolean}> {
   if(round.publicId)throw Error('This helper is for manual rounds only.');
   const current=round.holes[index];

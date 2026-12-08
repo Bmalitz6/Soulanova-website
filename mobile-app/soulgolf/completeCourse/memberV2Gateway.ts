@@ -3,6 +3,7 @@ import {decodeGPSBytes} from '../outlinesV1/decode';
 import {utf8Bytes} from '../outlinesV1/nativeClient';
 import {createCourseOutlineSession} from '../outlinesV1/courseSession';
 import {createCourseBrowser} from './browser';
+import {reviewedDirectoryBinding} from './reviewedDirectory';
 import {normalizeCompleteCourse} from './associationV2/complete-course-normalize.mjs';
 import {DiscoveryFailure,canonicalDiscoveryQuery,discoverMemberCourse,newCourseRequestId,parseMemberCourseDiscovery,traceCourseDiscovery,type DiscoveryDiagnostic,type CourseDiscoveryResponse,type CourseDiscoveryCandidate,type CourseDiscoveryReceipt} from './memberCourseDiscovery';
 import {createCacheViewSession} from '../courseCache/session';
@@ -36,7 +37,7 @@ const providerPublicId=(course:DiscoveryCourse):string|null=>{
 };
 function exactSignedCandidate(course:DiscoveryCourse,response:CourseDiscoveryResponse):CourseDiscoveryCandidate|null{
  const normalized=(value:string|null|undefined)=>value?.normalize('NFKD').replace(/[\u0300-\u036f]/g,'')
-  .toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
+  .toLowerCase().replace(/['’]/g,'').replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim();
  const country=normalized(course.countryCode??course.course?.countryCode??course.discoveryCountryCode);
  const name=normalized(course.name),city=normalized(course.city),region=normalized(course.state);
  if(!name||!city||!region||!country)return null;
@@ -105,7 +106,13 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   }
   if(providerId)return{publicId:providerId,receipt:undefined as CourseDiscoveryReceipt|undefined};
   const result=await discover(course,accessToken);
-  const candidate=result.candidates.find(value=>value.publicId===result.suggestedPublicId)??exactSignedCandidate(course,result);
+  // A maintained directory binding is course identity evidence, not source
+  // authorization. The selected ID must still appear in this signed response.
+  const reviewedId=reviewedDirectoryBinding(course)?.publicId;
+  const suggested=result.candidates.find(value=>value.publicId===result.suggestedPublicId);
+  if(reviewedId&&suggested&&suggested.publicId!==reviewedId)return null;
+  const candidate=reviewedId?result.candidates.find(value=>value.publicId===reviewedId):
+   suggested??exactSignedCandidate(course,result);
   if(candidate){const selection={publicId:candidate.publicId,receipt:result.discoveryReceipt,expiresAt:result.expiresAt,candidate};chosen.set(key,selection);return{publicId:candidate.publicId,receipt:selection.receipt};}
   return null;
  };

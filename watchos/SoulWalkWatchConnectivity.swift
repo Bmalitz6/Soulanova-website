@@ -59,6 +59,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     }
     @Published private(set) var scorecardV2Status = "Awaiting recipient-bound Watch authorization."
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
+    @Published private(set) var manualGolfCard: SoulGolfManualWatchCard?
+    private var manualGolfExpiry: Task<Void, Never>?
     @Published private(set) var memberCourseV2Hole: SoulGolfMemberCourseWatchHole?
     @Published private(set) var memberCourseV2MemberScope: String?
     @Published private(set) var memberCourseV2Status = "No authorized course received from iPhone."
@@ -1344,6 +1346,23 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         return workout.state == expected
     }
+    func requestManualGolfCard() {
+        let session=WCSession.default
+        guard session.activationState == .activated, session.isReachable, session.isCompanionAppInstalled else { return }
+        session.sendMessage(["type":"soulgolf-manual-get-v1"],replyHandler:{ reply in
+            guard let card=reply["card"] as? [String:Any],let parsed=SoulGolfManualWatchCard(card) else { return }
+            Task { @MainActor in self.installManualGolfCard(parsed) }
+        },errorHandler:{ _ in })
+    }
+    private func installManualGolfCard(_ card:SoulGolfManualWatchCard) {
+        guard card.expiresAt > Date(),manualGolfCard.map({$0.expiresAt <= card.expiresAt}) ?? true else { return }
+        manualGolfCard=card
+        manualGolfExpiry?.cancel()
+        manualGolfExpiry=Task { @MainActor [weak self] in
+            do { try await Task.sleep(for:.seconds(max(0,card.expiresAt.timeIntervalSinceNow))) } catch { return }
+            if self?.manualGolfCard?.expiresAt==card.expiresAt { self?.manualGolfCard=nil }
+        }
+    }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
         if message["type"] as? String == "soulgolf.member-course-watch-v2-challenge" {
             guard session === WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,
@@ -1462,6 +1481,11 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any]) {
-        guard message["type"] as? String == "snapshot" else { return }
+        guard session === WCSession.default, session.activationState == .activated, session.isCompanionAppInstalled else { return }
+        if message["type"] as? String=="soulgolf-manual-card-v1",let card=SoulGolfManualWatchCard(message) {
+            Task { @MainActor in self.installManualGolfCard(card) }
+        } else if message["type"] as? String=="soulgolf-manual-clear-v1",let token=message["token"] as? String {
+            Task { @MainActor in if self.manualGolfCard?.token==token { self.manualGolfCard=nil } }
+        }
     }
 }

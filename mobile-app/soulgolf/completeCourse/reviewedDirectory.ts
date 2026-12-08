@@ -39,7 +39,9 @@ export function reviewedDirectoryBinding(course:DiscoveryCourse):DirectoryBindin
  // underlying provider record exactly matches our reviewed course directory.
  // Recompute only through the existing exact name/locality/postcode matcher;
  // never infer a FairwayMapper identity from a fuzzy course name.
- const booking=course.booking??(course.course?matchedBooking(course.course):undefined);if(!booking)return null;
+ const record=course.course;
+ const booking=course.booking??(record&&typeof record.name==='string'&&typeof record.state==='string'&&typeof record.city==='string'?matchedBooking(record):undefined);
+ if(!booking)return null;
  const key=course.source==='verified-directory'?course.key:'directory:'+booking.key;
  const entry=Object.values(bindings).find(v=>v.sourceCourseId===key),official=bookingLinks.find(v=>'directory:'+v.key===key);
  if(!entry||!official||booking.key!==official.key||booking.url!==official.url)return null;

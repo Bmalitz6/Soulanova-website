@@ -286,3 +286,19 @@ test('Resume scoring binding reports a different local record and canonical tee 
  assert.equal(result.round,null);
  assert.deepEqual(codes,['bind_pair_rx_me_pe_ce_fx_be_mfc_mbc_afx_abc_hc','score_front_tee_id_mismatch']);
 });
+
+test('Watch manual score changes only the selected active hole and rejects stale or licensed input',()=>{
+ const {newManualFieldRound}=model(),{applyManualWatchScore}=api();
+ const manual={...newManualFieldRound('member-a',9),isActive:true,currentHole:3};
+ const event={hole:3,strokes:5,putts:2,penalties:1};
+ const saved=applyManualWatchScore(manual,event);
+ assert.equal(saved.currentHole,4);
+ assert.equal(saved.holes[2].strokes,5);
+ assert.equal(saved.holes[2].putts,2);
+ assert.equal(saved.holes[2].penalties,1);
+ assert.deepEqual(saved.holes[1],manual.holes[1]);
+ assert.equal(manual.holes[2].strokes,null);
+ assert.equal(applyManualWatchScore(saved,event),null);
+ assert.equal(applyManualWatchScore({...manual,publicId:'LICENSED-ID'},event),null);
+ assert.equal(applyManualWatchScore(manual,{...event,strokes:0}),null);
+});

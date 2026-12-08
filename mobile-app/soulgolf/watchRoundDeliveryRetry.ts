@@ -75,6 +75,7 @@ export function createWatchRoundDeliveryRetry(options: Options) {
   let activeWork = 0;
   let foregroundRetryRequested = false;
   let reachable = false;
+  let usedReconnectRetry = false;
   // Do not overwrite a newer delegate callback with a status request that was
   // already in flight when reachability changed.
   let reachabilityRevision = 0;
@@ -88,7 +89,7 @@ export function createWatchRoundDeliveryRetry(options: Options) {
   };
   const status = (value: string) => options.onStatus(value);
   const current = (g: number) => generation === g && intent !== null;
-  const reset = () => { stopTimers(); intent = null; prepared = null; attempts = 0; cycles = 0; foregroundRetryRequested = false; };
+  const reset = () => { stopTimers(); intent = null; prepared = null; attempts = 0; cycles = 0; foregroundRetryRequested = false; usedReconnectRetry = false; };
   const finish = (mayPump: boolean) => {
     activeWork = Math.max(0, activeWork - 1);
     busy = activeWork > 0;
@@ -236,8 +237,13 @@ export function createWatchRoundDeliveryRetry(options: Options) {
     },
     reachabilityChanged(value: boolean) {
       reachabilityRevision += 1;
+      const reconnected = value && !reachable;
       reachable = value;
-      if (value && intent && prepared) void pump(generation);
+      if (reconnected && intent && prepared && attempts >= maxAttempts && !usedReconnectRetry) {
+        usedReconnectRetry = true;
+        attempts = 0;
+      }
+      if (value && intent && prepared && timer == null) void pump(generation);
       else if (value && intent && !prepared && !busy && cycles < maxCycles) void prepare(generation);
     },
     foregrounded() {

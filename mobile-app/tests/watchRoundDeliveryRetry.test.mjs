@@ -174,3 +174,19 @@ test('malformed intent is rejected; invalidation cancels delivery and authorizat
  assert.equal(m.isValidWatchRoundDeliveryIntent({...intent,roundRevision:-1}),false);
  assert.throws(()=>retry.setIntent({...intent,roundRevision:-1}));status='Sync this round to your account before connecting Apple Watch.';retry.setIntent(null);retry.foregrounded();await flush();assert.equal(prepares,0);assert.equal(sends,0);assert.equal(status,'Sync this round to your account before connecting Apple Watch.');
 });
+
+test('a real reconnect allows one additional bounded burst after challenge transport failures',async()=>{
+ const m=load();let sends=0;
+ const retry=m.createWatchRoundDeliveryRetry({isReachable:async()=>true,prepare:async()=>auth(),
+  deliver:async()=>{sends++;return{accepted:false,reason:'watch-challenge-unavailable'};},
+  maxDeliveryAttempts:1,onStatus:()=>{}});
+ retry.reachabilityChanged(true);
+ retry.setIntent(intent);await flush();
+ assert.equal(sends,1);
+ retry.reachabilityChanged(true);await flush();
+ assert.equal(sends,1,'duplicate status does not restart an exhausted transfer');
+ retry.reachabilityChanged(false);retry.reachabilityChanged(true);await flush();
+ assert.equal(sends,2);
+ retry.reachabilityChanged(false);retry.reachabilityChanged(true);await flush();
+ assert.equal(sends,2,'additional reconnects cannot trigger unlimited retries');
+});

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+<key>NSLocationWhenInUseUsageDescription</key><string>SoulGolf uses your location on the Watch to show your distance to the green while you play.</string>
 <key>WKBackgroundModes</key><array><string>workout-processing</string></array>
 <key>WKRunsIndependentlyOfCompanionApp</key><true/>
 <key>SoulGolfLicensedScorecardWatchV2Enabled</key><string>$(SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED)</string>

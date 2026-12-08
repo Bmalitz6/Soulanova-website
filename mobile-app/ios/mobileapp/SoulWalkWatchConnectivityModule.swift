@@ -54,6 +54,9 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         listenerStateLock.lock(); defer { listenerStateLock.unlock() }
         listenerState = value
     }
+    private var manualGolfCard: [String: Any]?
+    private var manualGolfMember: String?
+    private var manualGolfReplies: [String: ([String: Any]) -> Void] = [:]
     private var pendingGolfRoundEnd: [String: Any]?
     private let golfNextHoleLock = NSLock()
     private var acceptedGolfNextHoleRequests = Set<String>()
@@ -160,7 +163,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent", "onSoulGolfRoundNextHole"] }
+    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent", "onSoulGolfRoundNextHole", "onSoulGolfManualWatchScore"] }
 
     private func receiveSoulGolfNextHoleRequest(_ message:[String:Any],session:WCSession,replyHandler:@escaping ([String:Any])->Void)->Bool {
         guard session === WCSession.default,session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,
@@ -209,6 +212,74 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         resolve(["accepted":true])
     }
 
+    // Manual round data has its own local, foreground-only transport. It never
+    // carries a provider ID, a scorecard fact, a location, or a licensed payload.
+    @objc(setManualGolfCard:resolver:rejecter:)
+    func setManualGolfCard(_ input: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            let session = WCSession.default
+            if input["clear"] as? Bool == true {
+                guard input["token"] as? String == self.manualGolfCard?["token"] as? String else { resolve(false); return }
+                let token = self.manualGolfCard?["token"]
+                self.manualGolfCard = nil; self.manualGolfMember = nil
+                if session.activationState == .activated, session.isReachable, let token {
+                    session.sendMessage(["type":"soulgolf-manual-clear-v1","token":token],replyHandler:nil,errorHandler:{ _ in })
+                }
+                resolve(true); return
+            }
+            guard let member=input["memberScope"] as? String, UUID(uuidString:member) != nil,
+                  let round=input["roundId"] as? String, round.hasPrefix("phone:"),
+                  let token=input["token"] as? String, UUID(uuidString:token) != nil,
+                  let hole=input["hole"] as? Int, let count=input["count"] as? Int,
+                  [9,18].contains(count), (1...count).contains(hole),
+                  let strokes=input["strokes"] as? Int, (0...30).contains(strokes),
+                  let putts=input["putts"] as? Int, (0...10).contains(putts),
+                  let penalties=input["penalties"] as? Int, (0...10).contains(penalties),
+                  (try? self.phoneRoundExists(memberScope:member,roundId:round,manualOnly:true)) == true else {
+                reject("MANUAL_GOLF_INVALID","The manual round could not be verified.",nil); return
+            }
+            let card:[String:Any]=["type":"soulgolf-manual-card-v1","token":token,"hole":hole,"count":count,
+               "strokes":strokes,"putts":putts,"penalties":penalties,
+               "expiresAt":Int64(Date().addingTimeInterval(25).timeIntervalSince1970*1000)]
+            self.manualGolfMember=member
+            self.manualGolfCard=card
+            if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable {
+                session.sendMessage(card,replyHandler:nil,errorHandler:{ _ in })
+            }
+            resolve(true)
+        }
+    }
+
+    @objc(completeManualGolfScore:accepted:)
+    func completeManualGolfScore(_ requestId: String, accepted: Bool) {
+        DispatchQueue.main.async { self.manualGolfReplies.removeValue(forKey:requestId)?(["accepted":accepted]) }
+    }
+
+    private func receiveManualGolf(_ message:[String:Any], session:WCSession, reply:@escaping ([String:Any])->Void) {
+        DispatchQueue.main.async {
+            let now=Int64(Date().timeIntervalSince1970*1000)
+            guard session === WCSession.default, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
+                  let card=self.manualGolfCard, let member=self.manualGolfMember,
+                  let expires=card["expiresAt"] as? Int64, expires>now else { reply(["accepted":false]);return }
+            if message["type"] as? String=="soulgolf-manual-get-v1" {
+                reply(["accepted":true,"card":card]); return
+            }
+            guard self.hasListeners, self.manualGolfReplies.isEmpty,
+                  let id=message["requestId"] as? String, UUID(uuidString:id) != nil,
+                  let token=message["token"] as? String, token==card["token"] as? String,
+                  let hole=message["hole"] as? Int, hole==card["hole"] as? Int,
+                  let strokes=message["strokes"] as? Int, (1...30).contains(strokes),
+                  let putts=message["putts"] as? Int, (0...min(10,strokes)).contains(putts),
+                  let penalties=message["penalties"] as? Int, (0...min(10,strokes)).contains(penalties) else { reply(["accepted":false]);return }
+            self.manualGolfReplies[id]=reply
+            self.sendEvent(withName:"onSoulGolfManualWatchScore",body:["memberScope":member,"requestId":id,"token":token,
+                "hole":hole,"strokes":strokes,"putts":putts,"penalties":penalties])
+            DispatchQueue.main.asyncAfter(deadline:.now()+12) {
+                self.manualGolfReplies.removeValue(forKey:id)?(["accepted":false])
+            }
+        }
+    }
+
     private func receiveSoulGolfRoundEvent(_ message: [String: Any], session: WCSession) -> Bool {
         guard session === WCSession.default, session.activationState == .activated,
               session.isPaired, session.isWatchAppInstalled,
@@ -246,7 +317,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return try SoulGolfWatchVault(directory: root, service: "com.soulanova.golf.phone-rounds.\(suffix)", prepareStorage: createDirectory)
     }
 
-    private func phoneRoundExists(memberScope: String, roundId: String, publicId: String? = nil) throws -> Bool {
+    private func phoneRoundExists(memberScope: String, roundId: String, publicId: String? = nil, manualOnly: Bool = false) throws -> Bool {
         let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: false)
         let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
         guard let data = try vault.get(key), data.count <= 1_900_000,
@@ -254,7 +325,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
               value["schemaVersion"] as? String == "soulanova.phone-field-rounds.v1",
               value["memberScope"] as? String == memberScope,
               let rounds = value["rounds"] as? [[String: Any]] else { return false }
-        return rounds.contains { ($0["memberId"] as? String) == memberScope && ($0["id"] as? String) == roundId && (publicId == nil || ($0["publicId"] as? String) == publicId) }
+        return rounds.contains { ($0["memberId"] as? String) == memberScope && ($0["id"] as? String) == roundId && (publicId == nil || ($0["publicId"] as? String) == publicId) && (!manualOnly || (($0["publicId"] as? String) == nil && $0["completedAt"] as? String == nil && $0["isActive"] as? Bool == true)) }
     }
 
     private func phoneRoundJournal(memberScope: String, readOnly: Bool = false) throws -> SoulGolfRoundJournal {
@@ -1029,6 +1100,9 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return true
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if ["soulgolf-manual-get-v1","soulgolf-manual-score-v1"].contains(message["type"] as? String ?? "") {
+            receiveManualGolf(message,session:session,reply:replyHandler);return
+        }
         if message["type"] as? String == "soulgolf.member-course-watch-v2-display-ack" {
             guard session === WCSession.default,session.activationState == .activated,session.isPaired,
                   Set(message.keys)==Set(["type","schemaVersion","sequence"]),

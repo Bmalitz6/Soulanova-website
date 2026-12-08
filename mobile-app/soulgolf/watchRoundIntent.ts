@@ -12,7 +12,7 @@ export type PhoneRoundIntentIdentity = Readonly<{
   serverRevision?: number;
 }>;
 
-export type WatchCourseMapContext=Readonly<{publicId:string;teeOptions:readonly Readonly<{courseId:string|number;teeId:string|number;backTeeId?:string|number}>[]}>;
+export type WatchCourseMapContext=Readonly<{explicitRetry?:boolean;publicId:string;teeOptions:readonly Readonly<{courseId:string|number;teeId:string|number;backTeeId?:string|number}>[]}>;
 
 /** A map becoming available may resume only an already-pending intent for the
  * same selected member course/tee. It must never send an older active round

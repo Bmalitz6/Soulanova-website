@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';import path from 'node:path';import ts from 'typescript';import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url),cache=new Map(),storage=new Map();
-function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(file);const mod={exports:{}};cache.set(file,mod.exports);new Function('require','module','exports',ts.transpileModule(require('node:fs').readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>name.startsWith('.')?load(path.resolve(path.dirname(file),/\.(ts|mjs|json)$/.test(name)?name:name+'.ts')):name==='@react-native-async-storage/async-storage'?{__esModule:true,default:{getItem:async k=>storage.get(k)??null,setItem:async(k,v)=>storage.set(k,v),removeItem:async k=>storage.delete(k)}}:require(name),mod,mod.exports);return mod.exports;}
+function load(file){file=path.resolve(file);if(file.endsWith('.json'))return require(file);if(cache.has(file))return cache.get(file);const mod={exports:{}};cache.set(file,mod.exports);new Function('require','module','exports',ts.transpileModule(require('node:fs').readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(name=>name.startsWith('.')?load(path.resolve(path.dirname(file),/\.(ts|mjs|json)$/.test(name)?name:name+'.ts')):name==='@react-native-async-storage/async-storage'?{__esModule:true,default:{getItem:async k=>storage.get(k)??null,setItem:async(k,v)=>storage.set(k,v),removeItem:async k=>storage.delete(k)}}:require(name),mod,mod.exports);return mod.exports;}
 const now=1_800_000_000_000,receipt=(candidates)=>({schemaVersion:'soulgolf.member-course-discovery.v2',candidates,suggestedPublicId:null,discoveryReceipt:{algorithm:'ECDSA-SHA256',payloadBase64:'cGF5bG9hZA==',signatureBase64:'c2lnbmF0dXJl'},expiresAt:now+240_000,providerCredits:0,providerRequests:1,paidRequestsAuthorized:0});
 function body(publicId,name,offset){const holes=Array.from({length:18},(_,index)=>({holeId:offset+index+1,holeNumber:index+1,par:index%3===0?5:4,yardage:300+index*8}));return{publicId,name,holes,courses:[{courseId:offset+1000,name,tees:[{teeId:offset+2000,teeName:'Member Choice',holes:structuredClone(holes)}]}],gpsItems:[]};}
 function candidateCourse(c,search){return{key:`stracka:${c.publicId}`,name:c.name,city:c.city??'',state:c.regionCode??'',countryCode:c.countryCode??'CA',source:'course-api',course:{id:c.publicId,name:c.name,city:c.city??'',state:c.regionCode??'',countryCode:c.countryCode??'CA',postalCode:c.postalCode??undefined,holes:[],tees:[],source:'STRACKA-free-discovery',demo:false,memberCourseDiscovery:search}};}
@@ -19,7 +19,7 @@ test('ordinary Browse search merges signed STRACKA results, dedupes exact cross-
 });
 
 test('two previously uncached unrelated provider courses normalize, tee-bind, cache and retain signed receipts without static identity lists',async()=>{
- const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),member='123e4567-e89b-42d3-a456-426614174000',candidates=[{publicId:'UNSEEN-COURSE-ALPHA-917',name:'Cedar Ridge Golf',city:'Kingston',regionCode:'ON',countryCode:'CA'},{publicId:'UNSEEN-COURSE-BETA-284',name:'Pine Valley Club',city:'Ottawa',regionCode:'ON',countryCode:'CA'}],search=receipt(candidates),cached=new Map(),acquired=[];
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts'),member='123e4567-e89b-42d3-a456-426614174000',candidates=[{publicId:'UNSEEN-COURSE-ALPHA-917',name:'Cedar Ridge Golf',city:'Kingston',regionCode:'ON',countryCode:'CA'},{publicId:'UNSEEN-COURSE-BETA-284',name:"Pine Valley's Club",city:'Ottawa',regionCode:'ON',countryCode:'CA'}],search=receipt(candidates),cached=new Map(),acquired=[];
  const bodies=new Map([[candidates[0].publicId,body(candidates[0].publicId,candidates[0].name,51000)],[candidates[1].publicId,body(candidates[1].publicId,candidates[1].name,61000)]]);
  const bridge={
   memberCourseV2Open:async({memberId,publicId})=>{const row=cached.get(publicId);return row?{status:'hit',memberId,publicId,installationScope:'install-1',rawBody:row.body,requestId:row.requestId,acquiredAt:now,expiresAt:now+365*86400000,encrypted:true}:{status:'miss'};},
@@ -31,7 +31,7 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
  try{
   const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
   const rows=candidates.map((candidate,index)=>({
-    ...candidateCourse(candidate,search),key:`directory-${index}`,source:'verified-directory',
+    ...candidateCourse(candidate,search),name:candidate.name.replace("'",''),key:`directory-${index}`,source:'verified-directory',
     course:{id:`directory-${index}`,source:'OpenGolfAPI'},
   }));
   const flow=createMemberCourseFlow({
@@ -61,6 +61,36 @@ test('two previously uncached unrelated provider courses normalize, tee-bind, ca
    'course_discovery_started','course_discovery_returned','course_cache_read_started',
    'course_cache_miss','course_acquisition_started','course_acquisition_returned',
   ]));
+ }finally{gateway.dispose();}
+});
+
+test('reviewed directory identity opens an exact signed provider ID despite a different mailing locality',async()=>{
+ const {createCompleteGateway}=load('soulgolf/completeCourse/nativeGateway.ts');
+ const {CourseBookingDiscovery}=load('soulgolf/canonical/src/data/teeTimes/discovery.ts');
+ const course=new CourseBookingDiscovery({search:()=>assert.fail('Public search must not run')},{}).directory().courses.find(row=>row.booking?.key==='stony-ford');
+ assert.ok(course);
+ const member='123e4567-e89b-42d3-a456-426614174000',publicId='2XS4FGGP';
+ assert.equal(load('soulgolf/completeCourse/reviewedDirectory.ts').reviewedDirectoryBinding(course)?.publicId,publicId);
+ const signedCandidate={publicId,name:course.name,city:'Montgomery',regionCode:'NY',countryCode:'US',postalCode:'12549'};
+ let candidates=[signedCandidate],opened=0;
+ const host={memberId:member,currentMember:()=>member,foreground:()=>true,verifyMember:async()=>{},accessToken:async()=> 'member-session',now:()=>now};
+ const bridge={
+  memberCourseV2Open:async({publicId:id})=>{
+   assert.equal(id,publicId);opened++;
+   return{status:'hit',memberId:member,publicId,installationScope:'install-1',rawBody:JSON.stringify(body(publicId,course.name,51000)),requestId:'cache-fixture',acquiredAt:now,expiresAt:now+365*86400000,encrypted:true};
+  },
+  memberCourseV2Acquire:async()=>assert.fail('Cache hit must not acquire a scorecard'),
+  memberCourseV2Store:async()=>assert.fail('Cache hit must not write a scorecard'),
+ };
+ const gateway=createCompleteGateway(bridge,host,undefined,{memberDiscovery:{discover:async()=>receipt(candidates)}});
+ try{
+  const ready=await gateway.readiness(course);
+  assert.equal(ready.ready,true,ready.reason);
+  assert.equal(opened,1);
+  gateway.clear();
+  candidates=[{...signedCandidate,publicId:'DIFFERENT-PROVIDER',city:course.city,postalCode:course.zip}];
+  assert.equal((await gateway.readiness(course)).ready,false,'a different signed provider ID cannot inherit the reviewed binding');
+  assert.equal(opened,1);
  }finally{gateway.dispose();}
 });
 

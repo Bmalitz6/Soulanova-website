@@ -38,6 +38,16 @@ export function fairwayMapperCourseThumbnailLayout(course:DiscoveryCourse):Owner
  return buildFairwayMapperLayout(course);
 }
 
+let courseThumbnailSample:OwnerExportLayout|null|undefined;
+/** Display-only artwork for cards without their own verified map. */
+export function fairwayMapperSampleThumbnailLayout():OwnerExportLayout|null{
+ if(courseThumbnailSample===undefined){
+  const row=directoryDiscovery.directory().courses.find(course=>course.key===`directory:${otterkill.courseKey}`);
+  courseThumbnailSample=row?buildFairwayMapperLayout(row):null;
+ }
+ return courseThumbnailSample;
+}
+
 export function fairwayMapperLayout(course:DiscoveryCourse,_ownerAllowed?:boolean):OwnerExportLayout|null{
  return buildFairwayMapperLayout(course);
 }

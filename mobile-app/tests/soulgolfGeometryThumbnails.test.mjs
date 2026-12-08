@@ -61,3 +61,26 @@ test('ordinary member course-selection path shows FairwayMapper Hole 1 thumbnail
  assert.match(thumbnail.props.accessibilityLabel,/approximate OSM vector layout via FairwayMapper, not aerial photography/);
  assert.ok(rendered.some(node=>typeof node.type==='string'&&node.type==='Text'&&JSON.stringify(node.props?.children??'').includes('OpenStreetMap contributors')),'visible OSM/FairwayMapper attribution remains in the member screen');
 });
+
+test('unmapped course cards use one labeled portrait sample without requesting satellite imagery',()=>{
+ const s=programVisualSource();
+ const {CourseThumbnail}=s.load('soulgolf/memberCourses/CourseThumbnail.tsx');
+ const render=(course,active)=>nodes(s.expand({type:CourseThumbnail,props:{course,active}}));
+ const cards=[{key:'missing-a',name:'Riverside Golf'},{key:'missing-b',name:'Meadow Club'}];
+ const results=cards.map(card=>render({...card,city:'Ottawa',state:'ON',source:'course-api'},true));
+ for(const rows of results){
+  const sample=rows.find(node=>node.props?.testID==='sample-course-thumbnail');
+  assert.ok(sample.props.style.height>sample.props.style.width);
+  assert.match(sample.props.accessibilityLabel,/map unavailable.*sample map/i);
+  const label=rows.find(node=>node.props?.children?.includes?.('Sample map · © OSM'));
+  assert.equal(label.props.style.fontSize,8);
+  assert.ok(!rows.some(node=>node.type==='NativeGoogleMap'));
+ }
+ const artwork=rows=>rows.find(node=>node.type==='polyline').props.points;
+ assert.equal(artwork(results[0]),artwork(results[1]));
+ const {CourseBookingDiscovery}=s.load('soulgolf/canonical/src/data/teeTimes/discovery.ts');
+ const mapped=new CourseBookingDiscovery({search(){throw Error('network forbidden');}},{}).directory().courses.find(row=>row.booking?.key==='stony-ford');
+ const preferred=render(mapped,true);
+ assert.ok(preferred.some(node=>node.props?.testID==='fairwaymapper-hole-thumbnail-1'));
+ assert.ok(!preferred.some(node=>node.props?.testID==='sample-course-thumbnail'));
+});

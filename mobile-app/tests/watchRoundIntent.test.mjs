@@ -69,7 +69,7 @@ test('a course map can resume only the same pending active round and tee',()=>{
  assert.match(screen,/state\.map,course=state\.selected/);assert.match(screen,/onStartRoundWatchDelivery\(context\)/);
  assert.match(screen,/watchRoundIdentity\?:Readonly/);assert.match(screen,/\[state\.map,state\.selected,watchRoundIdentity,onStartRoundWatchDelivery\]/,'restored round publication retries the map-ready handoff even when the map is unchanged');
  assert.match(host,/watchCourseMapMismatch\(mapContext,active\)/);
- assert.match(host,/if\(!watchRoundRetry\.inspect\(\)\.hasIntent\)/,'map readiness cannot create a new Watch delivery intent');
+ assert.match(host,/if\(!mapContext\.explicitRetry&&!watchRoundRetry\.inspect\(\)\.hasIntent\)/,'map readiness cannot create a new Watch delivery intent');
  assert.match(host,/watchRoundRetry\.resume\(selected\.intent\)/);
  const diagnostics=fs.readFileSync(new URL('../soulgolf/watchV3RequestDiagnostics.ts',import.meta.url),'utf8');
  const native=fs.readFileSync(new URL('../native/SoulGolfDirectCacheWatchV3.swift',import.meta.url),'utf8');

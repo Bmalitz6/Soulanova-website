@@ -100,7 +100,7 @@ export async function loadFairwayMapperThumbnail(input:GeometryInput):Promise<Fa
   if(input.expectedPublicId&&providerId&&input.expectedPublicId!==providerId){
     record('course_geometry_failed','geometry_local_identity_mismatch');return null;
   }
-  const expected=input.expectedPublicId??providerId;
+  const expected=input.expectedPublicId??providerId??input.binding?.publicId;
   let binding=input.binding;
   if(expected&&(!binding||binding.publicId!==expected||binding.expiresAt<=now())&&listed){
     const attached=(listed as typeof listed&{memberCourseDiscovery?:unknown}).memberCourseDiscovery;
@@ -113,7 +113,7 @@ export async function loadFairwayMapperThumbnail(input:GeometryInput):Promise<Fa
   const signed=!!expected&&binding?.publicId===expected&&binding.expiresAt>now();
   const ref=listed?.osmRef;
   const osmRef=ref&&['node','way','relation'].includes(ref.type)&&Number.isSafeInteger(ref.id)&&ref.id>0?ref:undefined;
-  const directoryId=typeof listed?.id==='string'?listed.id:undefined;
+  const directoryId=typeof listed?.id==='string'||(typeof listed?.id==='number'&&Number.isSafeInteger(listed.id))?String(listed.id):undefined;
   const directoryBody=directoryId&&osmRef?{courseId:directoryId,osmRef}:null;
   if(!signed&&!directoryBody){record('course_geometry_failed','geometry_no_verified_binding');return null;}
 

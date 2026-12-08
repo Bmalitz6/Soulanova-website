@@ -29,6 +29,7 @@ struct SoulGolfRoundPages<GPS: View>: View {
     let relativeScore: Int?
     let clubs: [(id: String, name: String)]
     let initial: SoulGolfHoleScore
+    var manual = false
     let saveAndNext: (SoulGolfHoleScore) async throws -> Void
     @State private var page = 0
     @State private var draft = SoulGolfHoleScore()
@@ -41,12 +42,12 @@ struct SoulGolfRoundPages<GPS: View>: View {
                 counter("Total strokes", value: Binding(get: { draft.strokes ?? 0 }, set: { draft.strokes = $0 }))
                 counter("Putts", value: Binding(get: { draft.putts ?? 0 }, set: { draft.putts = $0 }))
                 if let relativeScore { Text(relativeScore > 0 ? "+\(relativeScore)" : "\(relativeScore)").font(.title2).monospacedDigit(); Text("Relative to par").font(.caption2) }
-                if clubs.isEmpty { TextField("Club used (optional)", text: $draft.teeClubId).font(.caption) }
-                else { Picker("Tee club", selection: $draft.teeClubId) { Text("Club (optional)").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } } }
-                if par != 3 { Picker("Fairway", selection: Binding(get: { draft.fairway ?? "" }, set: { draft.fairway = $0.isEmpty ? nil : $0 })) { Text("Fairway (optional)").tag(""); Text("Hit").tag("hit"); Text("Missed left").tag("left"); Text("Missed right").tag("right"); Text("N/A").tag("na") } }
+                if !manual && clubs.isEmpty { TextField("Club used (optional)", text: $draft.teeClubId).font(.caption) }
+                else if !manual { Picker("Tee club", selection: $draft.teeClubId) { Text("Club (optional)").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } } }
+                if !manual && par != 3 { Picker("Fairway", selection: Binding(get: { draft.fairway ?? "" }, set: { draft.fairway = $0.isEmpty ? nil : $0 })) { Text("Fairway (optional)").tag(""); Text("Hit").tag("hit"); Text("Missed left").tag("left"); Text("Missed right").tag("right"); Text("N/A").tag("na") } }
             }.tag(1)
             sheet("Sand & Penalties", symbol: "exclamationmark.circle") {
-                counter("Bunker shots", value: $draft.bunkerShots)
+                if !manual { counter("Bunker shots", value: $draft.bunkerShots) }
                 counter("Penalty strokes", value: $draft.penalties)
                 Text("Included in total strokes.").font(.caption2).foregroundStyle(.secondary)
                 save

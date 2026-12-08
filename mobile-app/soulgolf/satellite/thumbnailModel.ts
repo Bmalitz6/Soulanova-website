@@ -9,7 +9,7 @@ export function premiumThumbnailModel(layout:OwnerExportLayout,hole:number,width
  const context=layout.context?.get(hole)??[];
  // Only endpoint-containing tee/green surfaces may enlarge fit. Nearby rivers/other fairways never shrink this hole.
  const anchors=context.filter(s=>(s.kind==='green'&&inside(path[path.length-1],s.rings[0]))||(s.kind==='tee'&&inside(path[0],s.rings[0])));
- const extent=[...path,...anchors.flatMap(s=>s.rings.flatMap(r=>[...r]))],viewport=orientedHoleViewport(path,width,height,'horizontal',padding,extent);if(!viewport)return null;
+ const extent=[...path,...anchors.flatMap(s=>s.rings.flatMap(r=>[...r]))],viewport=orientedHoleViewport(path,width,height,height>width?'vertical':'horizontal',padding,extent);if(!viewport)return null;
  const shapes=context.flatMap(s=>{const p=s.rings[0].map(viewport.project),xs=p.map(v=>v.x),ys=p.map(v=>v.y);if(Math.min(...xs)>=width||Math.max(...xs)<=0||Math.min(...ys)>=height||Math.max(...ys)<=0)return[];return[{...s,d:s.rings.map(r=>r.map((p,i)=>{const v=viewport.project(p);return(i?'L':'M')+v.x.toFixed(2)+','+v.y.toFixed(2);}).join(' ')+' Z').join(' ')}];});
  return{viewport,shapes};
 }

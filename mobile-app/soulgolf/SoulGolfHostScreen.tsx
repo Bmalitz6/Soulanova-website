@@ -378,7 +378,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       if(mapContext){
         const mismatch=watchCourseMapMismatch(mapContext,active);
         if(mismatch){recordWatchV3Diagnostic(memberId,'v2_map_ready_rejected',mismatch,'watch_v2_delivery');return;}
-        if(!watchRoundRetry.inspect().hasIntent){recordWatchV3Diagnostic(memberId,'v2_map_ready_skipped','no_pending_round_delivery','watch_v2_delivery');return;}
+        if(!mapContext.explicitRetry&&!watchRoundRetry.inspect().hasIntent){recordWatchV3Diagnostic(memberId,'v2_map_ready_skipped','no_pending_round_delivery','watch_v2_delivery');return;}
         recordWatchV3Diagnostic(memberId,'v2_map_ready_resume','matching_pending_round','watch_v2_delivery');
       }
       const selected=createWatchRoundDeliveryIntent(active,memberId);

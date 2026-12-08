@@ -540,6 +540,9 @@ struct SoulWalkWatchView: View {
         .onChange(of: workout.state) { _, state in
             if restoredWalkingState && state != .ready && state != .completed { showingGolf = false }
         }
+        .onChange(of: golf.manualGolfCard?.token) { _, token in
+            if token != nil && (workout.state == .ready || workout.state == .completed) { showingGolf = true }
+        }
         .onChange(of: golf.memberCourseV2Hole?.sequence) { _, sequence in
             // A verified V2 member-course packet is the start of the round on
             // Watch. Bring the Golf surface forward so the receiver's display
@@ -581,7 +584,9 @@ struct SoulWalkWatchView: View {
 
     @ViewBuilder private var golfDashboard: some View {
         Group {
-        if let memberHole = golf.memberCourseV2Hole,
+        if let manual=golf.manualGolfCard {
+            SoulGolfManualWatchScreen(card:manual,onSoulWalk:{ showingGolf = false })
+        } else if let memberHole = golf.memberCourseV2Hole,
            let memberScope = golf.memberCourseV2MemberScope {
             SoulGolfVerifiedRoundScreen(memberHole: memberHole, memberScope: memberScope,
                 status: golf.memberCourseV2Status, onSoulWalk: { showingGolf = false })
@@ -648,7 +653,7 @@ struct SoulWalkWatchView: View {
                 }
         }
         }
-        }
+        }.onAppear { golf.requestManualGolfCard() }
     }
 
     private var walkingScreen: some View {
