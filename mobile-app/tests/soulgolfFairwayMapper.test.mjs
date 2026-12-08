@@ -184,6 +184,7 @@ test('Watch Hole 2 can use reviewed artwork after verified selection from a plai
  assert.equal(layout.directoryKey,course.key);
  const thumbnail=fairwayMapperActiveHoleThumbnail(layout,publicId,2,Date.now()+10000);
  assert.deepEqual(thumbnail.features[0].geometry.coordinates,Array.from(layout.paths.get(2),p=>[p.longitude,p.latitude]));
+ assert.deepEqual(fairwayMapperVerifiedCourseLayout(null,publicId).paths.get(2),layout.paths.get(2));
  assert.equal(fairwayMapperVerifiedCourseLayout(course,'unknown-course'),null);
 });
 

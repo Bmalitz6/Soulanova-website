@@ -60,12 +60,12 @@ export function fairwayMapperResumedLayout(course:DiscoveryCourse,verifiedPublic
 }
 
 /** Use only after the active course session has verified the provider identity. */
-export function fairwayMapperVerifiedCourseLayout(course:DiscoveryCourse,verifiedPublicId:string):OwnerExportLayout|null{
- if(course.course?.demo)return null;
+export function fairwayMapperVerifiedCourseLayout(course:DiscoveryCourse|null|undefined,verifiedPublicId:string):OwnerExportLayout|null{
+ if(course?.course?.demo)return null;
  const matches=directoryDiscovery.directory().courses.filter(row=>reviewedDirectoryBinding(row)?.publicId===verifiedPublicId);
  if(matches.length!==1)return null;
  const layout=buildFairwayMapperLayout(matches[0]);
- return layout?{...layout,directoryKey:course.key}:null;
+ return layout&&course?{...layout,directoryKey:course.key}:layout;
 }
 
 /** Convert the already validated, receipt-bound member response into a display

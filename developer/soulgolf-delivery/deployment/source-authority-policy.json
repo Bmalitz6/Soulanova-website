@@ -165,11 +165,11 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "59d2fef3538898ddf2dba97e4725f2ba9b2ba83f4d0b36e7b0d66826150ab336"
+          "sha256": "deb4019d458179deb6f6b551c05a200b08f65fd29649034f71ba738eaa93b83e"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "1b7ceaaf91eae47f01694e939320a8979a2f3b478c54d5f00275e5130078c09c"
+          "sha256": "1a833e16a335e75b400e18c1bdb13fb4642746c5997703209128ec537e839936"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
@@ -201,7 +201,7 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "ba6fa1df6de029445beaab4f30d14ae9cf0b388c0ad80eb61c52aba6cdb636cf"
+          "sha256": "15e893125e6144cf4395a379612c958172c110472f7743f9067bc7e161c727f2"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",

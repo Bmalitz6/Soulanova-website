@@ -27,17 +27,13 @@
 		A10500000000000000000001 /* SoulGolfCompleteCoursePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */; };
 		A19300000000000000000001 /* SoulGolfDeviceCourseCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */; };
 		A19300000000000000000003 /* SoulGolfDeviceCacheAccess.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */; };
-		A19400000000000000000001 /* SoulGolfLocalCourseSnapshotValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19400000000000000000002 /* SoulGolfLocalCourseSnapshotValidator.swift */; };
 		A19300000000000000000005 /* SoulGolfDirectCacheWatchV3.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19300000000000000000006 /* SoulGolfDirectCacheWatchV3.swift */; };
-		F51000000000000000000001 /* SoulGolfV3PairingReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51000000000000000000002 /* SoulGolfV3PairingReadiness.swift */; };
-		F51100000000000000000001 /* SoulGolfStonyYardReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51100000000000000000002 /* SoulGolfStonyYardReview.swift */; };
-		A60100000000000000000001 /* SoulGolfDeviceLocalScorecardProof.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60100000000000000000002 /* SoulGolfDeviceLocalScorecardProof.swift */; };
+		A19400000000000000000001 /* SoulGolfLocalCourseSnapshotValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A19400000000000000000002 /* SoulGolfLocalCourseSnapshotValidator.swift */; };
 		A50100000000000000000001 /* SoulWalkWatchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50100000000000000000002 /* SoulWalkWatchView.swift */; };
 		A50100000000000000000003 /* WorkoutTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50100000000000000000004 /* WorkoutTimeline.swift */; };
 		A553B7000000000000000001 /* SoulGolfGPSHTTPS.swift in Sources */ = {isa = PBXBuildFile; fileRef = A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */; };
 		A553B7000000000000000003 /* SoulGolfGPSProvisioning.swift in Sources */ = {isa = PBXBuildFile; fileRef = A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */; };
-		E90000000000000000000001 /* SoulGolfDeviceEnrollmentV3.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000002 /* SoulGolfDeviceEnrollmentV3.swift */; };
-		E90000000000000000000003 /* SoulGolfEnrollmentResponseEnvelope.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000004 /* SoulGolfEnrollmentResponseEnvelope.swift */; };
+		A60100000000000000000001 /* SoulGolfDeviceLocalScorecardProof.swift in Sources */ = {isa = PBXBuildFile; fileRef = A60100000000000000000002 /* SoulGolfDeviceLocalScorecardProof.swift */; };
 		BB2F792D24A3F905000567C9 /* Expo.plist in Resources */ = {isa = PBXBuildFile; fileRef = BB2F792C24A3F905000567C9 /* Expo.plist */; };
 		C4FAC95530953D6B0077AFBE /* SoulwalkWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C4FAC94B30953D6A0077AFBE /* SoulwalkWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		C7612491DCAE5C9DF71025CB /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 77E3A1919A6C365315F351D5 /* PrivacyInfo.xcprivacy */; };
@@ -45,7 +41,10 @@
 		D10000000000000000000003 /* SoulWalkWatchConnectivityBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */; };
 		D10000000000000000000005 /* SoulWalkWatchConnectivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */; };
 		D20000000000000000000001 /* SoulWalkWorkoutMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* SoulWalkWorkoutMirror.swift */; };
+		D30000000000000000000001 /* SoulGolfSourceID.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* SoulGolfSourceID.swift */; };
 		D67F8D622CD65E3F5117F146 /* SoulGolfRoundPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E4794B901A49BFEDE2658D0 /* SoulGolfRoundPages.swift */; };
+		E90000000000000000000001 /* SoulGolfDeviceEnrollmentV3.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000002 /* SoulGolfDeviceEnrollmentV3.swift */; };
+		E90000000000000000000003 /* SoulGolfEnrollmentResponseEnvelope.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90000000000000000000004 /* SoulGolfEnrollmentResponseEnvelope.swift */; };
 		F11748422D0307B40044C1D9 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748412D0307B40044C1D9 /* AppDelegate.swift */; };
 		F11748442D0307B40044C1D9 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = F11748432D0307B40044C1D9 /* SceneDelegate.swift */; };
 		F3A000000000000000000001 /* SoulGolfDerivedHoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3A000000000000000000002 /* SoulGolfDerivedHoleView.swift */; };
@@ -54,14 +53,16 @@
 		F3C000000000000000000001 /* SoulGolfWatchVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C000000000000000000002 /* SoulGolfWatchVault.swift */; };
 		F3C000000000000000000003 /* SoulGolfWatchVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C000000000000000000002 /* SoulGolfWatchVault.swift */; };
 		F3D000000000000000000001 /* SoulGolfRoundEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000002 /* SoulGolfRoundEvent.swift */; };
-		F3D000000000000000000011 /* SoulGolfCourseSourceReceiptFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000012 /* SoulGolfCourseSourceReceiptFields.swift */; };
 		F3D000000000000000000003 /* SoulGolfRoundEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000002 /* SoulGolfRoundEvent.swift */; };
+		F3D000000000000000000011 /* SoulGolfCourseSourceReceiptFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000012 /* SoulGolfCourseSourceReceiptFields.swift */; };
 		F3D000000000000000000013 /* SoulGolfCourseSourceReceiptFields.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3D000000000000000000012 /* SoulGolfCourseSourceReceiptFields.swift */; };
 		F3E000000000000000000001 /* SoulGolfRoundJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E000000000000000000002 /* SoulGolfRoundJournal.swift */; };
 		F3E000000000000000000003 /* SoulGolfRoundJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3E000000000000000000002 /* SoulGolfRoundJournal.swift */; };
 		F3F000000000000000000001 /* SoulGolfRoundBindingStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3F000000000000000000002 /* SoulGolfRoundBindingStore.swift */; };
 		F40200000000000000000001 /* SoulGolfDerivedWatchReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = F40200000000000000000002 /* SoulGolfDerivedWatchReceiver.swift */; };
 		F40300000000000000000001 /* SoulGolfVerifiedRoundScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F40300000000000000000002 /* SoulGolfVerifiedRoundScreen.swift */; };
+		F51000000000000000000001 /* SoulGolfV3PairingReadiness.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51000000000000000000002 /* SoulGolfV3PairingReadiness.swift */; };
+		F51100000000000000000001 /* SoulGolfStonyYardReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51100000000000000000002 /* SoulGolfStonyYardReview.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -108,18 +109,14 @@
 		A10500000000000000000002 /* SoulGolfCompleteCoursePolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfCompleteCoursePolicy.swift; sourceTree = SOURCE_ROOT; };
 		A19300000000000000000002 /* SoulGolfDeviceCourseCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfDeviceCourseCache.swift; sourceTree = SOURCE_ROOT; };
 		A19300000000000000000004 /* SoulGolfDeviceCacheAccess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfDeviceCacheAccess.swift; sourceTree = SOURCE_ROOT; };
-		A19400000000000000000002 /* SoulGolfLocalCourseSnapshotValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfLocalCourseSnapshotValidator.swift; sourceTree = SOURCE_ROOT; };
 		A19300000000000000000006 /* SoulGolfDirectCacheWatchV3.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfDirectCacheWatchV3.swift; sourceTree = SOURCE_ROOT; };
-		F51000000000000000000002 /* SoulGolfV3PairingReadiness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfV3PairingReadiness.swift; sourceTree = SOURCE_ROOT; };
-		F51100000000000000000002 /* SoulGolfStonyYardReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfStonyYardReview.swift; sourceTree = SOURCE_ROOT; };
-		A60100000000000000000002 /* SoulGolfDeviceLocalScorecardProof.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfDeviceLocalScorecardProof.swift; sourceTree = SOURCE_ROOT; };
+		A19400000000000000000002 /* SoulGolfLocalCourseSnapshotValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfLocalCourseSnapshotValidator.swift; sourceTree = SOURCE_ROOT; };
 		A50100000000000000000002 /* SoulWalkWatchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulWalkWatchView.swift; sourceTree = SOURCE_ROOT; };
 		A50100000000000000000004 /* WorkoutTimeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/WorkoutTimeline.swift; sourceTree = SOURCE_ROOT; };
 		A553B7000000000000000002 /* SoulGolfGPSHTTPS.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SoulGolfGPSHTTPS.swift; path = ../native/SoulGolfGPSHTTPS.swift; sourceTree = SOURCE_ROOT; };
 		A553B7000000000000000004 /* SoulGolfGPSProvisioning.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SoulGolfGPSProvisioning.swift; path = ../native/SoulGolfGPSProvisioning.swift; sourceTree = SOURCE_ROOT; };
-		E90000000000000000000002 /* SoulGolfDeviceEnrollmentV3.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SoulGolfDeviceEnrollmentV3.swift; path = ../native/SoulGolfDeviceEnrollmentV3.swift; sourceTree = SOURCE_ROOT; };
-		E90000000000000000000004 /* SoulGolfEnrollmentResponseEnvelope.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SoulGolfEnrollmentResponseEnvelope.swift; path = ../native/SoulGolfEnrollmentResponseEnvelope.swift; sourceTree = SOURCE_ROOT; };
 		A56425E8179ABF9859A3D29B /* SoulGolfPairedWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfPairedWatch.swift; sourceTree = SOURCE_ROOT; };
+		A60100000000000000000002 /* SoulGolfDeviceLocalScorecardProof.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfDeviceLocalScorecardProof.swift; sourceTree = SOURCE_ROOT; };
 		A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SoulGolfTransientModule.swift; path = mobileapp/SoulGolfTransientModule.swift; sourceTree = SOURCE_ROOT; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = mobileapp/SplashScreen.storyboard; sourceTree = "<group>"; };
 		BB2F792C24A3F905000567C9 /* Expo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; path = Expo.plist; sourceTree = "<group>"; };
@@ -128,8 +125,9 @@
 		D10000000000000000000004 /* SoulWalkWatchConnectivityBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = mobileapp/SoulWalkWatchConnectivityBridge.m; sourceTree = "<group>"; };
 		D10000000000000000000006 /* SoulWalkWatchConnectivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulWalkWatchConnectivity.swift; sourceTree = SOURCE_ROOT; };
 		D20000000000000000000002 /* SoulWalkWorkoutMirror.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = mobileapp/SoulWalkWorkoutMirror.swift; sourceTree = "<group>"; };
-		D30000000000000000000001 /* SoulGolfSourceID.swift in Sources */ = {isa = PBXBuildFile; fileRef = D30000000000000000000002 /* SoulGolfSourceID.swift */; };
 		D30000000000000000000002 /* SoulGolfSourceID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfSourceID.swift; sourceTree = SOURCE_ROOT; };
+		E90000000000000000000002 /* SoulGolfDeviceEnrollmentV3.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SoulGolfDeviceEnrollmentV3.swift; path = ../native/SoulGolfDeviceEnrollmentV3.swift; sourceTree = SOURCE_ROOT; };
+		E90000000000000000000004 /* SoulGolfEnrollmentResponseEnvelope.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = SoulGolfEnrollmentResponseEnvelope.swift; path = ../native/SoulGolfEnrollmentResponseEnvelope.swift; sourceTree = SOURCE_ROOT; };
 		ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; name = SoulGolfTransientBridge.m; path = mobileapp/SoulGolfTransientBridge.m; sourceTree = SOURCE_ROOT; };
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 		F11748412D0307B40044C1D9 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AppDelegate.swift; path = mobileapp/AppDelegate.swift; sourceTree = "<group>"; };
@@ -144,6 +142,8 @@
 		F3F000000000000000000002 /* SoulGolfRoundBindingStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfRoundBindingStore.swift; sourceTree = SOURCE_ROOT; };
 		F40200000000000000000002 /* SoulGolfDerivedWatchReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulGolfDerivedWatchReceiver.swift; sourceTree = SOURCE_ROOT; };
 		F40300000000000000000002 /* SoulGolfVerifiedRoundScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../../watchos/SoulGolfVerifiedRoundScreen.swift; sourceTree = SOURCE_ROOT; };
+		F51000000000000000000002 /* SoulGolfV3PairingReadiness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfV3PairingReadiness.swift; sourceTree = SOURCE_ROOT; };
+		F51100000000000000000002 /* SoulGolfStonyYardReview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ../native/SoulGolfStonyYardReview.swift; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */

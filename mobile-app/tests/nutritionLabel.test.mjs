@@ -8,10 +8,15 @@ const fields=['caloriesKcal','totalFatG','saturatedFatG','transFatG','cholestero
 const labelResponse=(nutrientOverrides={},labelOverrides={})=>({status:'label_transcribed',label:{productName:'Pretzels',servingSizeText:'1 oz (28 g)',servingSizeGrams:28,servingsPerContainerText:'about 8',...labelOverrides,nutrientsPerServing:{caloriesKcal:110,totalFatG:1,saturatedFatG:0,transFatG:0,cholesterolMg:0,sodiumMg:340,totalCarbohydratesG:23,dietaryFiberG:1,totalSugarsG:null,addedSugarsG:null,proteinG:{value:3,printedText:'3g',confidence:.96},...nutrientOverrides}},disclaimer:'Review values against package.'});
 
 test('nutrition label transcription preserves unreadable/missing nutrients as null',()=>{
-  const parsed=validateNutritionLabelTranscription(labelResponse());
+  const response=labelResponse();
+  delete response.label.nutrientsPerServing.addedSugarsG;
+  response.label.nutrientsPerServing.dietaryFiberG={value:null,printedText:'<1 g',confidence:.9};
+  const parsed=validateNutritionLabelTranscription(response);
   assert.ok(parsed);
   assert.equal(parsed.nutrientsPerServing.totalSugarsG.value,null);
   assert.equal(parsed.nutrientsPerServing.addedSugarsG.value,null);
+  assert.equal(parsed.nutrientsPerServing.dietaryFiberG.value,null);
+  assert.equal(parsed.nutrientsPerServing.dietaryFiberG.printedText,'<1 g');
   assert.equal(parsed.nutrientsPerServing.proteinG.value,3);
   assert.equal(parsed.nutrientsPerServing.proteinG.printedText,'3g');
   assert.equal(parsed.nutrientsPerServing.proteinG.confidence,.96);
@@ -19,6 +24,9 @@ test('nutrition label transcription preserves unreadable/missing nutrients as nu
 
 test('label transcription rejects impossible values, bad confidence and malformed label identities',()=>{
   assert.equal(validateNutritionLabelTranscription({...labelResponse(),status:'estimated'}),null);
+  const empty=labelResponse();
+  empty.label.nutrientsPerServing={};
+  assert.equal(validateNutritionLabelTranscription(empty),null);
   assert.equal(validateNutritionLabelTranscription(labelResponse({sodiumMg:-1})),null);
   assert.equal(validateNutritionLabelTranscription(labelResponse({proteinG:{value:3,printedText:'3g',confidence:4}})),null);
   assert.equal(validateNutritionLabelTranscription(labelResponse({}, {servingSizeGrams:0})),null);

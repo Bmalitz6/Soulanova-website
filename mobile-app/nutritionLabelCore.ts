@@ -15,7 +15,7 @@ export type NutritionLabelTranscription = {
 
 const isRecord = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 function parseLabelValue(value: unknown): NutritionLabelValue | null {
-  if (value === null) return { value: null, printedText: null, confidence: null };
+  if (value === null || value === undefined) return { value: null, printedText: null, confidence: null };
   const field = typeof value === 'number' ? { value, printedText: null, confidence: null } : value;
   if (!isRecord(field)) return null;
   const numeric = field.value;
@@ -38,7 +38,8 @@ export function validateNutritionLabelTranscription(value: unknown): NutritionLa
   if (productName === undefined || servingSizeText === undefined || servingsPerContainerText === undefined || servingSizeGrams === undefined || !isRecord(label.nutrientsPerServing)) return null;
   const sourceNutrients = label.nutrientsPerServing as Record<string, unknown>;
   const nutrients = Object.fromEntries(NUTRITION_LABEL_FIELD_KEYS.map(key => [key, parseLabelValue(sourceNutrients[key])])) as NutritionLabelTranscription['nutrientsPerServing'];
-  if (NUTRITION_LABEL_FIELD_KEYS.some(key => nutrients[key] === null)) return null;
+  if (NUTRITION_LABEL_FIELD_KEYS.some(key => nutrients[key] === null) ||
+      !NUTRITION_LABEL_FIELD_KEYS.some(key => nutrients[key].value !== null || nutrients[key].printedText !== null)) return null;
   const disclaimer = typeof value.disclaimer === 'string' && value.disclaimer.length <= 500 ? value.disclaimer : 'Values were transcribed from the visible package label. Review and correct them before saving.';
   const scanAllowance = validateMealScanAllowance(value.scanAllowance) || undefined;
   return { productName, servingSizeText, servingSizeGrams, servingsPerContainerText, nutrientsPerServing: nutrients, scanAllowance, disclaimer };
