@@ -233,7 +233,7 @@
         },
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
-          "sha256": "d3030e8e104db65d21d98470b6b17e10ae7fae5009f289ad8a7881540674d413"
+          "sha256": "41e0e64b590ae4d961b6d13da0b45ea3c76ef8972218325d1e0dc979ec75e55d"
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",

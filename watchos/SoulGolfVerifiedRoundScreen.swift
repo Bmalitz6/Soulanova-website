@@ -2,6 +2,7 @@ import SwiftUI
 import WatchConnectivity
 import CryptoKit
 import CoreLocation
+import Combine
 
 /// Decoded V2 provider-authorized hole. This value exists only in Watch RAM.
 struct SoulGolfMemberCourseWatchHole: Codable {
@@ -270,11 +271,12 @@ struct SoulGolfVerifiedRoundScreen: View {
             }
             .onChange(of:hole.sequence){_,_ in load(queueSync:true)}
             .onChange(of: walking.state) { _, _ in if !canMeasure { location.stop() } }
+            .onChange(of: walking.cleaningUp) { _, _ in if !canMeasure { location.stop() } }
             .onChange(of: scenePhase) { _, phase in if phase != .active { location.stop() } }
             .onDisappear { location.stop() }
     }
     private var canMeasure: Bool {
-        isMemberCourse && (walking.state == .ready || walking.state == .completed)
+        isMemberCourse && !walking.cleaningUp && (walking.state == .ready || walking.state == .completed)
     }
     private func liveDistance(at now: Date) -> (yards: Int, point: SoulGolfFairwayMapperThumbnail.Point)? {
         guard canMeasure, location.enabled, let fix = location.fix, let green = hole.references["green-reference"],
