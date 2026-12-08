@@ -195,7 +195,7 @@ function retryAfterMs(headers,now){
 /** Authenticated geometry retrieval. Existing directory references remain supported;
  * uncached courses require a member-bound signed STRACKA discovery receipt and
  * are resolved to a uniquely matching OSM identity before geometry is fetched. */
-export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,directory,pinnedCA=null,cacheStore,fetcher=fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),random=Math.random,onStage=()=>{}}={}){
+export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,directory,pinnedCA=null,cacheStore,fetcher=fetch,now=Date.now,sleep=ms=>new Promise(r=>setTimeout(r,ms)),random=Math.random,onStage=()=>{},onDiagnostic=()=>{}}={}){
  if(typeof apiKey!=='string'||!/^fm_[A-Za-z0-9_-]{12,200}$/.test(apiKey)||typeof verifyMember!=='function'||typeof fetcher!=='function'||typeof now!=='function')throw Error('FAIRWAYMAPPER_RUNTIME_DEPENDENCIES_REQUIRED');
  let trustedDiscoveryCA=null;try{if(Buffer.isBuffer(pinnedCA)){new X509Certificate(pinnedCA);trustedDiscoveryCA=pinnedCA;}}catch{}
  const courses=directory?directoryEntries(directory):new Map(),memory=new Map(),negative=new Map(),inflight=new Map(),requestTimes=[];let blockedUntil=0;
@@ -283,27 +283,40 @@ export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,di
   const isHoleOne=req.method==='POST'&&req.url===FAIRWAYMAPPER_HOLE_ONE_PATH;
   const isCourseGeometry=req.method==='POST'&&req.url===FAIRWAYMAPPER_COURSE_GEOMETRY_PATH;
   if(!isHoleOne&&!isCourseGeometry){reply(res,404,{available:false,error:'NOT_FOUND'});return;}
-  if(req.socket?.encrypted!==true||req.headers?.origin||req.headers?.['sec-fetch-mode']){stage('auth','transport_rejected');reply(res,403,{available:false,error:'SECURE_REQUEST_REQUIRED'});return;}
-  const auth=req.headers?.authorization;if(typeof auth!=='string'||auth.length>8192||!/^Bearer [A-Za-z0-9._~+/-]+=*$/.test(auth)){stage('auth','missing_or_malformed');reply(res,401,{available:false,error:'AUTH_REQUIRED'});return;}
+  const traceHeader=req.headers?.['x-soulgolf-geometry-attempt'];
+  const attemptId=typeof traceHeader==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(traceHeader)?traceHeader:null;
+  let matched=false,geometryStage='authentication';
+  const send=(httpStatus,body,headers)=>{
+   if(attemptId)try{
+    onDiagnostic({attemptId,stage:httpStatus===200?'response':geometryStage,httpStatus,code:body.error??'GEOMETRY_RESPONSE_SENT',identityMatched:matched,
+     ...(body.thumbnail?.holeOneMapping?{holeOneMapping:body.thumbnail.holeOneMapping}:{})});
+   }catch{}
+   reply(res,httpStatus,body,headers);
+  };
+  if(req.socket?.encrypted!==true||req.headers?.origin||req.headers?.['sec-fetch-mode']){stage('auth','transport_rejected');send(403,{available:false,error:'SECURE_REQUEST_REQUIRED'});return;}
+  const auth=req.headers?.authorization;if(typeof auth!=='string'||auth.length>8192||!/^Bearer [A-Za-z0-9._~+/-]+=*$/.test(auth)){stage('auth','missing_or_malformed');send(401,{available:false,error:'AUTH_REQUIRED'});return;}
   let member;try{member=await verifyMember(auth.slice(7));}catch{member=null;}
-  if(!UUID.test(member?.id??'')||!Number.isSafeInteger(member?.expiresAt)||member.expiresAt<=now()){stage('auth','rejected');reply(res,401,{available:false,error:'AUTH_REQUIRED'});return;}
+  if(!UUID.test(member?.id??'')||!Number.isSafeInteger(member?.expiresAt)||member.expiresAt<=now()){stage('auth','rejected');send(401,{available:false,error:'AUTH_REQUIRED'});return;}
+  geometryStage='query';
   let bytes=0,chunks=[];
   try{
    for await(const part of req){const b=Buffer.from(part);bytes+=b.length;if(bytes>MAX_REQUEST)throw Error('REQUEST_BOUND');chunks.push(b);}
    let body;try{body=JSON.parse(Buffer.concat(chunks,bytes).toString('utf8'));}catch{throw Error('REQUEST_INVALID');}finally{chunks=[];}
-   if(!validBody(body)){reply(res,400,{available:false,error:'INVALID_COURSE_LOOKUP'});return;}
+   if(!validBody(body)){send(400,{available:false,error:'INVALID_COURSE_LOOKUP'});return;}
    let course;
+   geometryStage='identity';
    if(Object.hasOwn(body,'discoveryReceipt')){
     try{course=providerCourseFromReceipt(body.discoveryReceipt,{pinnedCA:trustedDiscoveryCA,memberId:member.id,publicId:body.courseId,now:now()});}
-    catch(error){const code=['COURSE_DISCOVERY_TRUST_UNAVAILABLE','COURSE_DISCOVERY_LOCALITY_UNVERIFIED','DISCOVERY_PUBLIC_ID_UNBOUND'].includes(error?.message)?error.message:'COURSE_DISCOVERY_RECEIPT_INVALID';reply(res,403,{available:false,error:code});return;}
+    catch(error){const code=['COURSE_DISCOVERY_TRUST_UNAVAILABLE','COURSE_DISCOVERY_LOCALITY_UNVERIFIED','DISCOVERY_PUBLIC_ID_UNBOUND'].includes(error?.message)?error.message:'COURSE_DISCOVERY_RECEIPT_INVALID';send(403,{available:false,error:code});return;}
     course=await resolveDynamicOSM(course);
    }else{
-    course=courses.get(`${body.osmRef.type}:${body.osmRef.id}`);if(!course){reply(res,404,{available:false,error:'COURSE_NOT_IN_TRUSTED_DIRECTORY'});return;}
+    course=courses.get(`${body.osmRef.type}:${body.osmRef.id}`);if(!course){send(404,{available:false,error:'COURSE_NOT_IN_TRUSTED_DIRECTORY'});return;}
    }
+   matched=true;geometryStage='geometry';
    stage('course','trusted_identity_resolved');const geometry=await load(course);if(req.aborted||res.destroyed||res.writableEnded)return;
    if(isHoleOne){
-    const mapping=geometry.thumbnail.holeOneMapping;if(mapping==='not-mapped'){reply(res,404,{available:false,error:'HOLE_ONE_NOT_MAPPED'});return;}
-    if(mapping==='ambiguous'){reply(res,409,{available:false,error:'HOLE_ONE_AMBIGUOUS'});return;}
+    const mapping=geometry.thumbnail.holeOneMapping;if(mapping==='not-mapped'){send(404,{available:false,error:'HOLE_ONE_NOT_MAPPED'});return;}
+    if(mapping==='ambiguous'){send(409,{available:false,error:'HOLE_ONE_AMBIGUOUS'});return;}
     const primary=geometry.holes.find(h=>h.number===1&&h.unique)?.features?.[0];
     const points=primary?.geometry?.type==='LineString'?primary.geometry.coordinates:primary?.geometry?.type==='Polygon'?primary.geometry.coordinates.flat():[];
     const latitudes=points.map(p=>p[1]),longitudes=points.map(p=>p[0]);const latCenter=latitudes.reduce((a,b)=>a+b,0)/Math.max(1,latitudes.length);
@@ -314,8 +327,8 @@ export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,di
     const output={schemaVersion:'soulgolf.fairwaymapper-hole-one.v1',courseId:body.courseId,osmRef:geometry.osmRef,sourceSHA256:geometry.sourceSHA256,
      sourceURL:geometry.sourceURL,attribution:geometry.attribution,license:geometry.license,fetchedAt:geometry.fetchedAt,expiresAt:geometry.expiresAt,
      holeOne:{number:1,features:[primary]},contextFeatures};
-    if(Buffer.byteLength(JSON.stringify(output))>MAX_RESPONSE){reply(res,502,{available:false,error:'GEOMETRY_RESPONSE_BOUND'});return;}
-    stage('response','success');reply(res,200,output);return;
+    if(Buffer.byteLength(JSON.stringify(output))>MAX_RESPONSE){send(502,{available:false,error:'GEOMETRY_RESPONSE_BOUND'});return;}
+    stage('response','success');send(200,output);return;
    }
    const identityProvenance=course.dynamicIdentity?{schema:'soulgolf.dynamic-course-identity.v1',source:'STRACKA_SIGNED_DISCOVERY_RECEIPT',publicId:course.providerPublicId,
     receiptSHA256:course.discoveryReceiptSHA256,name:course.name,city:course.city,regionCode:course.regionCode,countryCode:course.countryCode}:
@@ -324,8 +337,8 @@ export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,di
     identityProvenance,
     sourceSHA256:geometry.sourceSHA256,sourceURL:geometry.sourceURL,attribution:geometry.attribution,license:geometry.license,osmTimestamp:geometry.osmTimestamp,
     fetchedAt:geometry.fetchedAt,expiresAt:geometry.expiresAt,thumbnail:geometry.thumbnail,holes:geometry.holes,features:geometry.features};
-   if(Buffer.byteLength(JSON.stringify(output))>MAX_RESPONSE){reply(res,502,{available:false,error:'GEOMETRY_RESPONSE_BOUND'});return;}
-   stage('response','success');reply(res,200,output);
+   if(Buffer.byteLength(JSON.stringify(output))>MAX_RESPONSE){send(502,{available:false,error:'GEOMETRY_RESPONSE_BOUND'});return;}
+   stage('response','success');send(200,output);
   }catch(error){
    if(res.headersSent||res.writableEnded)return;
    const upstreamFailure=new Set(['FAIRWAYMAPPER_NETWORK_FAILURE','FAIRWAYMAPPER_UPSTREAM_UNAVAILABLE','FAIRWAYMAPPER_REQUEST_REJECTED','FAIRWAYMAPPER_RESPONSE_INVALID','UPSTREAM_BODY_TOO_LARGE','UPSTREAM_SCHEMA_INVALID','GEOMETRY_POINT_BOUND','GEOMETRY_RESPONSE_BOUND','GEOMETRY_CACHE_ENTRY_TOO_LARGE','COURSE_IDENTITY_NOT_RETURNED','COURSE_ROOT_IDENTITY_MISMATCH','OSM_IDENTITY_LOOKUP_UNAVAILABLE','OSM_IDENTITY_RESPONSE_INVALID']);
@@ -336,7 +349,7 @@ export function createFairwayMapperCourseGeometryHandler({apiKey,verifyMember,di
    const codes=new Set(['FAIRWAYMAPPER_RATE_LIMITED','LOCAL_RATE_LIMITED','MONTHLY_PLAN_LIMIT_REACHED','FAIRWAYMAPPER_NETWORK_FAILURE','FAIRWAYMAPPER_UPSTREAM_UNAVAILABLE','FAIRWAYMAPPER_REQUEST_REJECTED','FAIRWAYMAPPER_RESPONSE_INVALID','UPSTREAM_BODY_TOO_LARGE','UPSTREAM_SCHEMA_INVALID','GEOMETRY_POINT_BOUND','GEOMETRY_RESPONSE_BOUND','GEOMETRY_CACHE_ENTRY_TOO_LARGE','GEOMETRY_CACHE_WRITE_FAILED','COURSE_IDENTITY_NOT_RETURNED','COURSE_ROOT_IDENTITY_MISMATCH','COURSE_AREA_NOT_MAPPED','COURSE_AREA_AMBIGUOUS','COURSE_GEOMETRY_NOT_MAPPED','OSM_IDENTITY_LOOKUP_UNAVAILABLE','OSM_IDENTITY_RESPONSE_INVALID','OSM_IDENTITY_NOT_FOUND','OSM_IDENTITY_AMBIGUOUS','REQUEST_BOUND','REQUEST_INVALID']);
    const code=codes.has(error?.message)?error.message:'FAIRWAYMAPPER_UNAVAILABLE';stage('response',code);
    const headers=error?.status===429?{'Retry-After':String(Math.max(1,Math.ceil((error.retryAfter??60_000)/1000)))}:{};
-   reply(res,status,{available:false,error:code},headers);
+   send(status,{available:false,error:code},headers);
   }finally{chunks.length=0;}
  };
 }
@@ -359,7 +372,8 @@ export async function prepareFairwayMapperCourseGeometryRuntime({apiKeyFile,veri
  const expectedCacheDirectory=join(dirname(resolve(apiKeyFile)),'fairwaymapper-cache');
  const cacheStore=await createFairwayMapperDiskCache(cacheDirectory?resolve(cacheDirectory):expectedCacheDirectory);
  if(cacheStore.directory!==resolve(expectedCacheDirectory))throw Error('FAIRWAYMAPPER_CACHE_DIRECTORY_PATH_INVALID');
- const handler=createFairwayMapperCourseGeometryHandler({apiKey:key,verifyMember,directory,cacheStore,pinnedCA});
+ const handler=createFairwayMapperCourseGeometryHandler({apiKey:key,verifyMember,directory,cacheStore,pinnedCA,
+  onDiagnostic:event=>console.info('soulgolf_fairwaymapper_geometry',JSON.stringify(event))});
  let dynamicDiscoveryEnabled=false;try{if(Buffer.isBuffer(pinnedCA)){new X509Certificate(pinnedCA);dynamicDiscoveryEnabled=true;}}catch{}
  return Object.freeze({handler,route:FAIRWAYMAPPER_COURSE_GEOMETRY_PATH,openDataRoute:FAIRWAYMAPPER_OPEN_DATA_PATH,directoryCourseCount:directory?.courses?.length??0,dynamicDiscoveryEnabled,providerRequestsOnStartup:0,cacheStore});
 }

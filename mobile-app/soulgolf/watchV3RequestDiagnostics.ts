@@ -31,6 +31,7 @@ export type WatchV3DiagnosticStage =
   | 'course_cache_fallback_authorization_started'
   | 'v2_map_ready_rejected' | 'v2_map_ready_skipped' | 'v2_map_ready_resume'
   | 'course_discovery_started' | 'course_discovery_returned' | 'course_discovery_failed'
+  | 'course_geometry_started' | 'course_geometry_returned' | 'course_geometry_failed' | 'course_geometry_rendered'
   | 'course_acquisition_started' | 'course_acquisition_returned' | 'course_acquisition_failed';
 export type WatchV3DiagnosticRoute = 'profile_renewal' | 'watch_authorization' | 'course_acquisition' | 'watch_v2_delivery' | 'none';
 export type WatchV3Diagnostic = Readonly<{stage:WatchV3DiagnosticStage;code:string;route:WatchV3DiagnosticRoute;timestamp:number;httpStatus?:number;operation?:string;errorDomain?:string;errorCode?:number;validationCategory?:string;attemptId?:string}>;
@@ -58,10 +59,11 @@ const stages = new Set<WatchV3DiagnosticStage>([
   'course_cache_read_started','course_cache_hit','course_cache_miss','course_cache_read_unavailable',
   'course_cache_fallback_authorization_started','v2_map_ready_rejected','v2_map_ready_skipped','v2_map_ready_resume',
   'course_discovery_started','course_discovery_returned','course_discovery_failed',
+  'course_geometry_started','course_geometry_returned','course_geometry_failed','course_geometry_rendered',
   'course_acquisition_started','course_acquisition_returned','course_acquisition_failed',
 ]);
 const routes = new Set<WatchV3DiagnosticRoute>(['profile_renewal','watch_authorization','course_acquisition','watch_v2_delivery','none']);
-const discoveryAttemptId=(stage:string,value:unknown)=>stage.startsWith('course_discovery_')&&
+const discoveryAttemptId=(stage:string,value:unknown)=>(stage.startsWith('course_discovery_')||stage.startsWith('course_geometry_'))&&
  typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value)?value:undefined;
 const validationCategories = new Set([
   'profile_payload_not_json','profile_key_set_invalid','profile_schema_invalid','profile_revision_invalid',

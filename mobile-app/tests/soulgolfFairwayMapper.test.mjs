@@ -52,7 +52,7 @@ test('authenticated v2 course overview renders unmapped geometry without inventi
  const parsed=parseFairwayMapperThumbnail(payload,courseId,osmRef,now);assert.equal(parsed.courseId,courseId);assert.deepEqual(parsed.osmRef,osmRef);assert.equal(parsed.scope,'course-overview');assert.equal(parsed.holeNumber,null);assert.equal(parsed.features[0].properties.hole,undefined);
  const rendered=compileFairwayMapperCourseOverview(courseId,parsed.features,220,164,parsed.sourceSHA256);assert.ok(rendered);assert.equal(rendered.holeCount,0,'untagged features remain unnumbered');assert.match(rendered.svg,/<path/);assert.match(rendered.attribution,/OpenStreetMap.*ODbL/);
  assert.equal(parseFairwayMapperThumbnail({...payload,osmRef:{type:'way',id:99}},courseId,osmRef,now),null,'a different OSM identity cannot borrow geometry');
- const discoveryReceipt={algorithm:'ECDSA-SHA256',payloadBase64:'cGF5bG9hZA==',signatureBase64:'c2lnbmF0dXJl'},discovery={schemaVersion:'soulgolf.member-course-discovery.v2',candidates:[{publicId:courseId,name:'New Valley Golf',countryCode:'US'}],suggestedPublicId:courseId,discoveryReceipt,expiresAt:now+120_000,providerCredits:0,providerRequests:1,paidRequestsAuthorized:0};const course={key:'stracka:'+courseId,name:'New Valley Golf',city:'',state:'',countryCode:'US',source:'course-api',course:{id:courseId,name:'New Valley Golf',countryCode:'US',memberCourseDiscovery:discovery}};let request;const response=await loadFairwayMapperThumbnail({origin:'https://golf-dev.soulanova.com',publishableKey:'sb_publishable_abcdefghij',accessToken:'jwt',course,now:()=>now,fetcher:async(url,init)=>{if(String(url).endsWith('/v2/course-discovery'))return new Response(JSON.stringify(discovery),{status:200,headers:{'cache-control':'private, no-store','content-type':'application/json'}});request={url,init};return new Response(JSON.stringify(payload),{status:200,headers:{'content-type':'application/json'}});}});
+ const discoveryReceipt={algorithm:'ECDSA-SHA256',payloadBase64:'cGF5bG9hZA==',signatureBase64:'c2lnbmF0dXJl'},discovery={schemaVersion:'soulgolf.member-course-discovery.v2',candidates:[{publicId:courseId,name:'New Valley Golf',countryCode:'US'}],suggestedPublicId:courseId,discoveryReceipt,expiresAt:now+120_000,providerCredits:0,providerRequests:1,paidRequestsAuthorized:0};const course={key:'stracka:'+courseId,name:'New Valley Golf',city:'',state:'',countryCode:'US',source:'course-api',course:{id:courseId,name:'New Valley Golf',countryCode:'US',memberCourseDiscovery:discovery}};let request;const response=await loadFairwayMapperThumbnail({origin:'https://golf-dev.soulanova.com',publishableKey:'sb_publishable_abcdefghij',accessToken:'jwt',course,expectedPublicId:courseId,binding:{publicId:courseId,receipt:discoveryReceipt,expiresAt:discovery.expiresAt},now:()=>now,fetcher:async(url,init)=>{assert.doesNotMatch(String(url),/\/v2\/course-discovery$/);request={url,init};return new Response(JSON.stringify(payload),{status:200,headers:{'content-type':'application/json'}});}});
  assert.equal(response.scope,'course-overview');assert.equal(request.url,'https://golf-dev.soulanova.com/session5/fairwaymapper/course-geometry');assert.equal(request.init.headers.authorization,'Bearer jwt');assert.deepEqual(JSON.parse(request.init.body),{courseId,discoveryReceipt});
 });
 test('receipt-bound FairwayMapper Hole 1 geometry remains in the selected map after STRACKA attaches scorecard facts',()=>{
@@ -99,9 +99,9 @@ test('passive thumbnails do not spend a signed discovery slot and selected geome
  const calls=[],receipt={algorithm:'ECDSA-SHA256',payloadBase64:'cGF5bG9hZA==',signatureBase64:'c2lnbmF0dXJl'};
  const request={course,memberId:'test-member',origin:'https://gateway.example.test',publishableKey:'sb_publishable_abcdefghij',accessToken:'fixture',now:()=>now,
    fetcher:async(url,init)=>{calls.push([String(url),JSON.parse(init.body)]);return new Response('{}',{status:404});}};
- assert.equal(await loadFairwayMapperThumbnail({...request,allowDiscovery:false}),null);
+ assert.equal(await loadFairwayMapperThumbnail(request),null);
  assert.deepEqual(calls,[]);
- await loadFairwayMapperThumbnail({...request,expectedPublicId:publicId,binding:{publicId,receipt,expiresAt:now+60_000},allowDiscovery:true});
+ await loadFairwayMapperThumbnail({...request,expectedPublicId:publicId,binding:{publicId,receipt,expiresAt:now+60_000}});
  assert.deepEqual(calls,[['https://gateway.example.test/session5/fairwaymapper/course-geometry',{courseId:publicId,discoveryReceipt:receipt}]]);
 });
 
@@ -115,10 +115,30 @@ test('mapped public cards fetch exact Hole 1 geometry without signed discovery',
   const features=[{type:'Feature',geometry:{type:'LineString',coordinates:[[-74,41],[-74.001,41.001]]},properties:{kind:'hole',hole:1,source:'FairwayMapper / OpenStreetMap',license:'ODbL-1.0'}}];
   const payload={schemaVersion:'soulgolf.fairwaymapper-course-geometry.v2',courseId,osmRef,sourceSHA256:'a'.repeat(64),sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:'© OpenStreetMap contributors',license:'ODbL-1.0',fetchedAt:now-1000,expiresAt:now+60_000,thumbnail:{scope:'hole-one',holeNumber:1,holeOneMapping:'unique',features}};
   let calls=0;
-  const outcome=await loadFairwayMapperThumbnail({course,origin:'https://gateway.example.test',publishableKey:'sb_publishable_abcdefghij',accessToken:'fixture',allowDiscovery:false,
+  const outcome=await loadFairwayMapperThumbnail({course,origin:'https://gateway.example.test',publishableKey:'sb_publishable_abcdefghij',accessToken:'fixture',
    now:()=>now,fetcher:async(url,init)=>{calls++;assert.match(String(url),/\/fairwaymapper\/course-geometry$/);assert.deepEqual(JSON.parse(init.body),{courseId,osmRef});return new Response(JSON.stringify(payload));}});
   assert.equal(calls,1);
   assert.equal(outcome.directoryBound,true);
   assert.equal(outcome.holeNumber,1);
  }
+});
+
+test('geometry records the same attempt ID and never retries discovery on a locality denial',async()=>{
+ const s=programVisualSource(390,844,undefined,{timers:{setTimeout}});
+ const {loadFairwayMapperThumbnail}=s.load('soulgolf/fairwaymapper/memberGeometry.ts');
+ const now=Date.now(),id='SYNTHETIC-GEOMETRY-REJECTION',events=[],requests=[];
+ const result=await loadFairwayMapperThumbnail({
+  origin:'https://gateway.example.test',publishableKey:'sb_publishable_abcdefghij',accessToken:'fixture',expectedPublicId:id,
+  course:{key:'public-fixture',name:'Synthetic course',source:'verified-directory'},
+  binding:{publicId:id,expiresAt:now+60_000,receipt:{algorithm:'ECDSA-SHA256',payloadBase64:'YQ==',signatureBase64:'Yg=='}},
+  now:()=>now,diagnostic:(...event)=>events.push(event),
+  fetcher:async(url,init)=>{requests.push([String(url),init.headers['x-soulgolf-geometry-attempt']]);return new Response(JSON.stringify({error:'COURSE_DISCOVERY_LOCALITY_UNVERIFIED'}),{status:403});},
+ });
+ assert.equal(result,null);
+ assert.deepEqual(requests,[['https://gateway.example.test/session5/fairwaymapper/course-geometry',events[0][2].attemptId]]);
+ assert.deepEqual(events.map(([stage,code,details])=>[stage,code,details.httpStatus]),[
+  ['course_geometry_started','geometry_receipt_request',undefined],
+  ['course_geometry_failed','course_discovery_locality_unverified',403],
+ ]);
+ assert.equal(events[0][2].attemptId,events[1][2].attemptId);
 });

@@ -77,14 +77,17 @@ test('two unrelated previously uncached courses resolve from signed discovery wi
  ];
  const records=new Map(),cacheStore={read:async ref=>records.get(`${ref.type}:${ref.id}`)??null,write:async(ref,value)=>records.set(`${ref.type}:${ref.id}`,value),list:async()=>[...records.values()]};
  for(const course of samples){
-  const trust=await signedDiscovery(t,course),queries=[],stages=[];
+  const trust=await signedDiscovery(t,course),queries=[],stages=[],diagnostics=[];
   const fetcher=async(_url,options)=>{const q=new URLSearchParams(options.body).get('data');queries.push(q);
    const root={type:'way',id:course.osmId,tags:{golf:'course',name:course.name,'addr:city':course.city,'addr:state':course.regionCode,'addr:country':course.countryCode,'addr:postcode':course.postalCode}};
    if(q.includes('out center tags'))return new Response(JSON.stringify({elements:[root]}),{status:200});
    return new Response(JSON.stringify({osm3s:{timestamp_osm_base:'2026-12-01T00:00:00Z'},elements:[{...root,geometry:[{lon:-74.18,lat:41.31},{lon:-74.18,lat:41.32},{lon:-74.19,lat:41.32},{lon:-74.18,lat:41.31}]},{type:'way',id:course.osmId+1,tags:{golf:'hole',ref:'1'},geometry:[{lon:-74.18,lat:41.31},{lon:-74.181,lat:41.311}]}]}),{status:200});
   };
-  const h=createFairwayMapperCourseGeometryHandler({apiKey:'fm_SYNTHETIC_KEY_12345',verifyMember:async()=>({id:member,expiresAt:now+60_000}),pinnedCA:trust.ca,directory:null,cacheStore,fetcher,now:()=>now,onStage:value=>stages.push(value)});
-  const res=response();await h(dynamicRequest(course.publicId,trust.receipt),res);
+  const h=createFairwayMapperCourseGeometryHandler({apiKey:'fm_SYNTHETIC_KEY_12345',verifyMember:async()=>({id:member,expiresAt:now+60_000}),pinnedCA:trust.ca,directory:null,cacheStore,fetcher,now:()=>now,onStage:value=>stages.push(value),onDiagnostic:value=>diagnostics.push(value)});
+  const res=response(),req=dynamicRequest(course.publicId,trust.receipt),attemptId='dbe48bbc-181a-42a9-9e24-8bdcf30d0f56';
+  req.headers['x-soulgolf-geometry-attempt']=attemptId;
+  await h(req,res);
+  assert.deepEqual(diagnostics,[{attemptId,stage:'response',httpStatus:200,code:'GEOMETRY_RESPONSE_SENT',identityMatched:true,holeOneMapping:'unique'}]);
   assert.equal(res.statusCode,200,JSON.stringify({body:res.body,stages}));assert.equal(JSON.parse(res.body).courseId,course.publicId);
   assert.equal(JSON.parse(res.body).courseName,course.name);assert.equal(JSON.parse(res.body).osmRef.id,course.osmId);
   assert.equal(queries.length,2);assert.equal(records.size,samples.indexOf(course)+1);

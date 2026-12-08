@@ -1,3 +1,4 @@
+import type {GeometryDiagnostic} from '../fairwaymapper/memberGeometry';
 import {readNines} from '../courseCache/nines';
 import {inspectTeeCoverage,teeCardLabel,type TeeCoverage} from '../presentation/teeCards';
 import {HoleThumbnail as GeometryHoleThumbnail} from '../courseExplorer/courseExplorer';
@@ -19,7 +20,7 @@ import {golfPremium} from './premiumTheme';
 import {editorialFont} from '../canonical/src/components/ui';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const none=()=>null,noop=()=>()=>{},ivory=premium.ivory;
-export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,loading=false,layout=null}:{layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean}){
+export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,loading=false,layout=null,geometryDiagnostic,geometryAttemptId}:{geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean}){
  const {width}=useWindowDimensions(),miniWidth=Math.max(100,Math.min(176,Math.round(width*.38))),miniHeight=52;
  const current=useSyncExternalStore(map?.complete?.subscribe??noop,map?.complete?.read??none,none),[selector,setSelector]=useState(false),[legal,setLegal]=useState(false),[mapsReady,setMapsReady]=useState(false),[visibleHoles,setVisibleHoles]=useState<number[]>(()=>current?.holeNumbers.slice(0,4)??[]),[now,setNow]=useState(0);
  const onViewableItemsChanged=useCallback(({viewableItems}:{viewableItems:{item:number}[]})=>{const next=viewableItems.map(v=>v.item).slice(0,4);setVisibleHoles(old=>old.join(',')===next.join(',')?old:next);},[]);
@@ -35,6 +36,10 @@ export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound
  useEffect(()=>{if(map&&displayedSource!==undefined)map.recordEvent?.({stage:'display',reason:'none'});},[map,displayedSource,displayedTee]);
  const sourceHoles=current?.holeNumbers??map?.holes()??[],holes=sourceHoles.length?sourceHoles:layout?.holeNumbers??[],selected=current?.selectedTee;
  const roundOption=map?.fieldRoundOptions?.().find(option=>String(option.courseId)===String(current?.courseId)&&String(option.teeId)===String(current?.teeId));
+ const hasFairwayMapperHoleOne=layout?.kind==='fairwaymapper-osm'&&layout.directoryKey===course.key&&layout.paths.has(1)&&holes.includes(1);
+ useEffect(()=>{
+  if(!loading&&map)geometryDiagnostic?.('course_geometry_rendered',hasFairwayMapperHoleOne?'hole_one_thumbnail_geometry_ready':'hole_one_thumbnail_fallback',{attemptId:geometryAttemptId});
+ },[loading,map,hasFairwayMapperHoleOne,geometryDiagnostic,geometryAttemptId]);
  const read=(n:number)=>map?.complete?.readHole?.(n)??(current?.holeNumber===n?current:null);
  const pars=holes.map(n=>read(n)?.par),totalPar=pars.length&&pars.every(p=>typeof p==='number'&&p>=1&&p<=10)?pars.reduce<number>((sum,p)=>sum+p!,0):null;
  const button=(text:string,onPress:()=>void,label=text)=><Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{minHeight:44,paddingHorizontal:8,justifyContent:'center',borderRadius:radii.control,backgroundColor:premium.surface,borderWidth:1,borderColor:premium.gold}}><Text maxFontSizeMultiplier={1.2} style={{fontSize:12,fontWeight:'600',color:premium.forest}}>{text}</Text></Pressable>;
