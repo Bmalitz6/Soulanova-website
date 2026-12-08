@@ -1,3 +1,4 @@
+import {preferGeographicCourseLayout} from '../geographicHole/model';
 import type {ResumeScoreIdentity} from '../phoneRoundStorage';
 import type {Club} from '../canonical/src/domain/types';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
@@ -100,9 +101,7 @@ export function MemberCoursesScreen({watchDeliveryStatus,resumeScoreIdentity,res
   const reviewed=verifiedPublicId
    ?fairwayMapperVerifiedCourseLayout(course,verifiedPublicId)
    :fairwayMapperLayout(course,ownerLayoutsAllowed);
-  return dynamic&&(!reviewed||reviewed.holeNumbers.every(hole=>dynamic.paths.has(hole)))
-   ?dynamic
-   :reviewed??ownerExportLayout(course,ownerLayoutsAllowed);
+  return preferGeographicCourseLayout(dynamic,reviewed)??ownerExportLayout(course,ownerLayoutsAllowed);
  },[state.selected,state.map,selectedMemberGeometry,selectedPublicId,ownerLayoutsAllowed]);
  // An active round can be recovered before its authorized map is ready. Retry
  // only a pending Watch intent once matching signed course/tee data is attached.

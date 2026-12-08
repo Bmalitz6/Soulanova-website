@@ -10,3 +10,16 @@ test('Stony Ford renders verified public geographic geometry for an ordinary mem
 test('geographic rendering keeps a clear geometry and satellite-key fallback when source geometry is missing',()=>{const {s,c}=setup(),Screen=s.load('soulgolf/satellite/SatelliteCourseScreen.tsx').SatelliteCourseScreen,layout={kind:'fairwaymapper-osm',sourceHash:'verified',sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:'OSM',holeNumbers:[1],paths:new Map(),context:new Map()},nodes=all(s.expand({type:Screen,props:{course:c,map:null,layout,onBack(){}}}));assert.ok(!nodes.some(n=>n.props?.testID==='premium-geographic-hole'));assert.ok(!nodes.some(n=>n.type==='NativeGoogleMap'));const fallback=nodes.filter(n=>n.type==='Text').map(n=>String(n.props.children)).join(' ');assert.match(fallback,/Verified course geometry is unavailable/);assert.match(fallback,/Satellite imagery is unavailable until restricted key configuration is verified/);});
 
 test('individual hole keeps map clear and locates the view toggle immediately before hole navigation',()=>{const {s,c,l}=setup(),Screen=s.load('soulgolf/satellite/SatelliteCourseScreen.tsx').SatelliteCourseScreen;const nodes=all(s.expand({type:Screen,props:{course:c,map:null,layout:l,onBack(){}}}));for(const label of ['Fit hole','Zoom in','Zoom out','Info'])assert.ok(!nodes.some(n=>n.props?.accessibilityLabel===label));const canvas=nodes.find(n=>n.props?.testID==='hole-map-canvas');assert.ok(!all(canvas).some(n=>n.props?.testID==='hole-view-toggle'));const toggle=nodes.find(n=>n.props?.testID==='hole-view-toggle');assert.ok(toggle);assert.ok(nodes.indexOf(toggle)>nodes.indexOf(canvas));assert.ok(nodes.indexOf(toggle)<nodes.findIndex(n=>n.props?.accessibilityLabel==='Previous hole'));assert.ok(nodes.some(n=>n.props?.accessibilityLabel==='Map attribution and information'));const raw=fs.readFileSync('soulgolf/satellite/NativeSatelliteSurface.tsx','utf8');assert.match(raw,/scrollEnabled=\{interactive&&!dragging\}/);assert.match(raw,/zoomEnabled=\{interactive&&!dragging\}/);assert.match(raw,/sync.current.apply\(camera,width,height\)/);assert.doesNotMatch(raw,/legalLabelInsets|opacity:0/);});
+
+test('Stony Ford renders the verified course map on all 18 holes', () => {
+ const {s, geographicHoleModel, preferGeographicCourseLayout} = setup(288, 373);
+ const {fairwayMapperVerifiedCourseLayout} = s.load('soulgolf/fairwaymapper/layout.ts');
+ const layout = fairwayMapperVerifiedCourseLayout(null, '2XS4FGGP');
+ const holes = Array.from({length: 18}, (_, index) => index + 1);
+ const partial = {...layout, context: new Map([...layout.context].slice(0, 2))};
+ assert.ok(geographicHoleModel(partial, 2, 288, 373));
+ assert.equal(geographicHoleModel(partial, 3, 288, 373), null);
+ const selected = preferGeographicCourseLayout(partial, layout);
+ assert.deepEqual(holes.filter(hole => !geographicHoleModel(selected, hole, 288, 373)), []);
+ assert.equal(preferGeographicCourseLayout(partial, null), partial);
+});

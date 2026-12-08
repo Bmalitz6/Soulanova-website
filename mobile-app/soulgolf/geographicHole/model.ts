@@ -31,3 +31,19 @@ export function geographicHoleModel(layout:OwnerExportLayout|null,hole:number,wi
  if(!surfaces.some(s=>s.selected&&s.kind==='fairway')||!surfaces.some(s=>s.selected&&s.kind==='green'))return null;
  return{hole,viewport,surfaces,sourceHash:layout.sourceHash,unproject:(p:{x:number;y:number},t:MapTransform=fittedTransform)=>!Number.isFinite(t.scale)||t.scale<=0?null:viewport.unproject({x:(p.x-t.x)/t.scale,y:(p.y-t.y)/t.scale}),project:(p:MapPoint,t:MapTransform=fittedTransform)=>{const q=viewport.project(p);return{x:q.x*t.scale+t.x,y:q.y*t.scale+t.y};}};
 }
+
+/** A course-wide replacement must preserve each reviewed hole's renderable map. */
+export function preferGeographicCourseLayout(
+ dynamic:OwnerExportLayout|null,
+ reviewed:OwnerExportLayout|null,
+):OwnerExportLayout|null{
+ if(!dynamic||!reviewed)return dynamic??reviewed;
+ const width=288,height=373;
+ const preservesReviewedHoles=reviewed.holeNumbers.every(hole=>
+  dynamic.paths.has(hole)&&(
+   !geographicHoleModel(reviewed,hole,width,height)||
+   !!geographicHoleModel(dynamic,hole,width,height)
+  )
+ );
+ return preservesReviewedHoles?dynamic:reviewed;
+}
