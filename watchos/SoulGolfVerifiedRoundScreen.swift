@@ -1,6 +1,7 @@
 import SwiftUI
 import WatchConnectivity
 import CryptoKit
+import CoreLocation
 
 /// Decoded V2 provider-authorized hole. This value exists only in Watch RAM.
 struct SoulGolfMemberCourseWatchHole: Codable {
@@ -106,6 +107,15 @@ struct SoulGolfVerifiedRoundScreen: View {
         guard let item=latest else{return SoulGolfHoleScore()}
         return SoulGolfHoleScore(strokes:item.strokes,putts:item.putts,puttFeet:item.puttFeet,teeClubId:item.teeClubId,fairway:item.fairway,bunkerShots:item.bunkerShots,penalties:item.penalties)
     }
+    private var teeToGreenYards: Int? {
+        guard let tee = hole.references["tee-reference"], let green = hole.references["green-reference"] else { return nil }
+        let origin = CLLocation(latitude: tee.latitude, longitude: tee.longitude)
+        let target = CLLocation(latitude: green.latitude, longitude: green.longitude)
+        let meters = origin.distance(from: target)
+        guard meters.isFinite, meters > 0 else { return nil }
+        return Int((meters / 0.9144).rounded())
+    }
+
     private var greenPreview: (back: Int, center: Int, front: Int)? {
         guard let tee = hole.references["tee-reference"] else { return nil }
         let rings = hole.chains.filter { $0.kind == "GreenTrace" && $0.points.count >= 4 && $0.points.first == $0.points.last }
@@ -169,16 +179,26 @@ struct SoulGolfVerifiedRoundScreen: View {
                 if let par=hole.par { Text("Par \(par)").font(.caption2) }
                 if let hcp=hole.handicap { Text("HCP \(hcp)").font(.caption2).foregroundStyle(.secondary) }
             }
+            if let distance=greenPreview {
+                HStack(spacing:4) { greenMetric("BACK", distance.back, center:false); greenMetric("CENTER", distance.center, center:true); greenMetric("FRONT", distance.front, center:false) }
+                Text("Calculated preview · tee to mapped green boundary").font(.system(size:7)).foregroundStyle(.secondary)
+            } else if hole.publishedUnit=="yards-owner-reviewed",let distance=hole.publishedDistance{metric(distance)}
+            else if let yards = teeToGreenYards {
+                HStack(spacing: 5) {
+                    Text("≈\(yards) yd").font(.headline).monospacedDigit()
+                    Text("Tee to green · STRACKA").font(.system(size:8)).foregroundStyle(.secondary)
+                }
+            } else if let distance = hole.publishedDistance {
+                Text("STRACKA distance \(distance, specifier: "%.0f") · unit unconfirmed")
+                    .font(.caption2)
+            } else {
+                Text("Green distance unavailable").font(.system(size:9)).foregroundStyle(.secondary)
+            }
             if let thumbnail=hole.fairwayMapperThumbnail,thumbnail.expiresAt>Int64(Date().timeIntervalSince1970*1000) {
                 SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail,tee:hole.references["tee-reference"],green:hole.references["green-reference"])
                     .frame(width:144,height:176)
                 Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size:6)).foregroundStyle(.secondary)
             }
-            if let distance=greenPreview {
-                HStack(spacing:4) { greenMetric("BACK", distance.back, center:false); greenMetric("CENTER", distance.center, center:true); greenMetric("FRONT", distance.front, center:false) }
-                Text("Calculated preview · tee to mapped green boundary").font(.system(size:7)).foregroundStyle(.secondary)
-            } else if hole.publishedUnit=="yards-owner-reviewed",let distance=hole.publishedDistance{metric(distance)}
-            else{Text("Verified green distances unavailable").font(.system(size:9)).foregroundStyle(.secondary)}
             if (hole.fairwayMapperThumbnail?.expiresAt ?? 0) <= Int64(Date().timeIntervalSince1970*1000) { SoulGolfVerifiedMiniHole(hole:hole).frame(width:72,height:108) }
             Text(status).font(.system(size:8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("Verified source outlines · no aerial imagery").font(.system(size:7)).foregroundStyle(.secondary)
