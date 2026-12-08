@@ -164,11 +164,16 @@ struct SoulGolfVerifiedRoundScreen: View {
             HStack { Text("SOULGOLF").font(.system(size:11,weight:.bold)).tracking(1.3);Spacer();Text(isMemberCourse ? "COURSE" : "PREVIEW").font(.system(size:8,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold);Button(action:onSoulWalk){Label("Walk",systemImage:"figure.walk").font(.system(size:8,weight:.semibold))}.buttonStyle(.bordered).tint(SoulGolfWatchPalette.gold).accessibilityLabel("Return to SoulWalk") }
             Text(hole.courseName).font(.system(size:11,weight:.medium)).lineLimit(2).multilineTextAlignment(.center)
             if let tee=hole.teeName{Text(tee).font(.system(size:9,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold)}
+            HStack(alignment:.firstTextBaseline,spacing:8) {
+                Text("Hole \(hole.holeNumber)").font(.headline).monospacedDigit()
+                if let par=hole.par { Text("Par \(par)").font(.caption2) }
+                if let hcp=hole.handicap { Text("HCP \(hcp)").font(.caption2).foregroundStyle(.secondary) }
+            }
             if let thumbnail=hole.fairwayMapperThumbnail,thumbnail.expiresAt>Int64(Date().timeIntervalSince1970*1000) {
-                SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail).frame(height:96).padding(.horizontal,3)
+                SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail,tee:hole.references["tee-reference"],green:hole.references["green-reference"])
+                    .frame(width:144,height:176)
                 Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size:6)).foregroundStyle(.secondary)
             }
-            HStack(alignment:.firstTextBaseline,spacing:8){Text(String(format:"%02d",hole.holeNumber)).font(.system(size:37,weight:.medium,design:.serif)).monospacedDigit();if let par=hole.par{Text("Par \(par)").font(.system(size:12))};if let hcp=hole.handicap{Text("HCP \(hcp)").font(.system(size:10)).foregroundStyle(.secondary)}}
             if let distance=greenPreview {
                 HStack(spacing:4) { greenMetric("BACK", distance.back, center:false); greenMetric("CENTER", distance.center, center:true); greenMetric("FRONT", distance.front, center:false) }
                 Text("Calculated preview · tee to mapped green boundary").font(.system(size:7)).foregroundStyle(.secondary)
@@ -239,37 +244,97 @@ struct SoulGolfVerifiedRoundScreen: View {
 
 private struct SoulGolfFairwayMapperThumbnailView: View {
     let thumbnail: SoulGolfFairwayMapperThumbnail
+    let tee: SoulGolfDerivedHoleView.Point?
+    let green: SoulGolfDerivedHoleView.Point?
     private let fills:[String:Color]=["fairway":Color(red:0.43,green:0.59,blue:0.34),"green":Color(red:0.71,green:0.78,blue:0.43),"bunker":Color(red:0.78,green:0.69,blue:0.50),"water_hazard":Color(red:0.30,green:0.53,blue:0.61)]
     var body: some View {
         GeometryReader { box in
-            let points=thumbnail.shapes.flatMap(\.points),bounds=projectedBounds(points),scale=min((box.size.width-8)/max(0.000001,bounds.maxX-bounds.minX),(box.size.height-8)/max(0.000001,bounds.maxY-bounds.minY))
+            let rotation=WatchHoleMapProjection(tee:tee,green:green,oriented:thumbnail.scope=="active-hole")
+            let selectedPath=thumbnail.shapes.first(where:{$0.kind=="hole" && !$0.closed})?.points ?? []
+            let allPoints=thumbnail.shapes.flatMap(\.points)
+            let focus=rotation.isOriented && !selectedPath.isEmpty
+                ? selectedPath+rotation.anchors : allPoints
+            let bounds=WatchHoleMapProjection.bounds(focus.map(rotation.project))
+            let scale=min(max(1,box.size.width-22)/max(0.000001,bounds.width),max(1,box.size.height-22)/max(0.000001,bounds.height))
+            let point: (SoulGolfFairwayMapperThumbnail.Point) -> CGPoint = { value in
+                let projected=rotation.project(value)
+                return CGPoint(x:box.size.width/2+(projected.x-bounds.midX)*scale,
+                               y:box.size.height/2-(projected.y-bounds.midY)*scale)
+            }
             ZStack {
                 RoundedRectangle(cornerRadius:7).fill(Color(red:0.16,green:0.31,blue:0.23))
                 ForEach(Array(thumbnail.shapes.enumerated()),id:\.offset) { _,shape in
                     Path { path in
-                        guard let first=shape.points.first else{return};path.move(to:point(first,bounds:bounds,scale:scale,size:box.size))
-                        for value in shape.points.dropFirst(){path.addLine(to:point(value,bounds:bounds,scale:scale,size:box.size))}
+                        guard let first=shape.points.first else{return};path.move(to:point(first))
+                        for value in shape.points.dropFirst(){path.addLine(to:point(value))}
                         if shape.closed{path.closeSubpath()}
                     }
                     .fill(shape.closed ? (fills[shape.kind] ?? fills["fairway"]!):.clear,style:FillStyle(eoFill:true))
                     .overlay {
                         Path { path in
-                            guard let first=shape.points.first else{return};path.move(to:point(first,bounds:bounds,scale:scale,size:box.size))
-                            for value in shape.points.dropFirst(){path.addLine(to:point(value,bounds:bounds,scale:scale,size:box.size))}
+                            guard let first=shape.points.first else{return};path.move(to:point(first))
+                            for value in shape.points.dropFirst(){path.addLine(to:point(value))}
                             if shape.closed{path.closeSubpath()}
                         }.stroke((fills[shape.kind] ?? SoulGolfWatchPalette.ivory).opacity(0.9),lineWidth:0.55)
                     }
                 }
-            }.overlay(RoundedRectangle(cornerRadius:7).stroke(SoulGolfWatchPalette.gold.opacity(0.7),lineWidth:0.6))
+                ForEach(Array(rotation.anchors.enumerated()),id:\.offset) { index,anchor in
+                    Circle().fill(index==0 ? SoulGolfWatchPalette.gold : SoulGolfWatchPalette.ivory)
+                        .frame(width:5,height:5).position(point(anchor))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius:7))
+            .overlay(RoundedRectangle(cornerRadius:7).stroke(SoulGolfWatchPalette.gold.opacity(0.7),lineWidth:0.6))
         }
-        .accessibilityLabel("FairwayMapper course listing thumbnail. OpenStreetMap geometry.")
+        .accessibilityLabel(thumbnail.scope=="active-hole" ? "FairwayMapper hole map. OpenStreetMap geometry." : "FairwayMapper course preview. OpenStreetMap geometry.")
     }
-    private func projectedBounds(_ points:[SoulGolfFairwayMapperThumbnail.Point])->(minX:Double,minY:Double,maxX:Double,maxY:Double){
-        let lat0=points.map(\.latitude).reduce(0,+)/Double(max(points.count,1)),cosine=max(0.01,cos(lat0 * .pi / 180)),xs=points.map{$0.longitude*cosine},ys=points.map(\.latitude)
-        return(xs.min() ?? 0,ys.min() ?? 0,xs.max() ?? 0,ys.max() ?? 0)
+}
+
+/// Local east/north projection. Only verified reference points determine
+/// orientation; a course preview or incomplete reference pair keeps north up.
+private struct WatchHoleMapProjection {
+    typealias Point = SoulGolfFairwayMapperThumbnail.Point
+
+    let anchors: [Point]
+    let isOriented: Bool
+    private let origin: Point
+    private let longitudeScale: Double
+    private let alongEast: Double
+    private let alongNorth: Double
+
+    init(tee:SoulGolfDerivedHoleView.Point?,green:SoulGolfDerivedHoleView.Point?,oriented:Bool) {
+        origin=Point(latitude:tee?.latitude ?? green?.latitude ?? 0,longitude:tee?.longitude ?? green?.longitude ?? 0)
+        longitudeScale=max(0.01,cos(origin.latitude * .pi / 180))
+        let east=Self.longitudeOffset(green?.longitude ?? origin.longitude,from:origin.longitude)*longitudeScale
+        let north=(green?.latitude ?? origin.latitude)-origin.latitude
+        let length=hypot(east,north)
+        if oriented,let tee,let green,length>0.000001 {
+            isOriented=true
+            alongEast=east/length
+            alongNorth=north/length
+            anchors=[Point(latitude:tee.latitude,longitude:tee.longitude),Point(latitude:green.latitude,longitude:green.longitude)]
+        } else {
+            isOriented=false
+            alongEast=0
+            alongNorth=1
+            anchors=[]
+        }
     }
-    private func point(_ value:SoulGolfFairwayMapperThumbnail.Point,bounds:(minX:Double,minY:Double,maxX:Double,maxY:Double),scale:Double,size:CGSize)->CGPoint{
-        let cosine=max(0.01,cos(value.latitude * .pi / 180)),x=value.longitude*cosine,y=value.latitude
-        return CGPoint(x:(size.width-(bounds.maxX-bounds.minX)*scale)/2+(x-bounds.minX)*scale,y:size.height-((size.height-(bounds.maxY-bounds.minY)*scale)/2+(y-bounds.minY)*scale))
+
+    func project(_ value:Point)->CGPoint {
+        let east=Self.longitudeOffset(value.longitude,from:origin.longitude)*longitudeScale
+        let north=value.latitude-origin.latitude
+        return CGPoint(x:east*alongNorth-north*alongEast,y:east*alongEast+north*alongNorth)
+    }
+
+    static func bounds(_ points:[CGPoint])->CGRect {
+        let xs=points.map(\.x),ys=points.map(\.y)
+        let minX=xs.min() ?? 0,minY=ys.min() ?? 0
+        return CGRect(x:minX,y:minY,width:(xs.max() ?? minX)-minX,height:(ys.max() ?? minY)-minY)
+    }
+
+    private static func longitudeOffset(_ longitude:Double,from origin:Double)->Double {
+        let offset=longitude-origin
+        return offset>180 ? offset-360 : offset < -180 ? offset+360 : offset
     }
 }
