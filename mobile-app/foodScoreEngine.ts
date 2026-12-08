@@ -39,7 +39,7 @@ export function calculateLabelFoodScore(servingGrams: number | null, values: {
     + trafficLightPoints(sodiumMg * scale * 0.0025, 0.3, 1.5, 15)
     + (caloriesKcal > 0 && proteinG * 400 / caloriesKcal >= 12 ? 15 : 0)
     + (fiber >= 6 ? 10 : fiber >= 3 ? 6 : 0);
-  return Math.max(1, Math.round(points * 100 / 70));
+  return Math.round(points * 100 / 70);
 }
 
 export function calculateFoodScore(input: FoodScoreInputs): FoodScoreResult {
@@ -71,7 +71,7 @@ export function calculateFoodScore(input: FoodScoreInputs): FoodScoreResult {
   const nova = input.novaGroup!;
   const ingredientsProcessing = ({ 1: 25, 2: 18, 3: 9, 4: 0 } as const)[nova as 1 | 2 | 3 | 4];
   const wholeFoodFiber = (input.fiberG100g! >= 6 ? 10 : input.fiberG100g! >= 3 ? 6 : 0) + (nova === 1 ? 5 : nova === 2 ? 2 : 0);
-  const score = Math.min(100, Math.max(1, nutritionalBalance + ingredientsProcessing + wholeFoodFiber));
+  const score = Math.min(100, Math.max(0, nutritionalBalance + ingredientsProcessing + wholeFoodFiber));
   const band = score >= 80 ? 'Excellent' : score >= 60 ? 'Good' : score >= 40 ? 'Moderate' : score >= 20 ? 'Limited' : 'Poor';
   const positive: string[] = [];
   const neutral: string[] = [];

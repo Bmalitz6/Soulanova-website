@@ -57,7 +57,7 @@ export function TodaysNutritionSummary(props: TodaysNutritionSummaryProps) {
 
 function Progress({ label, logged, target, ratio, unit, embedded=false, dark=false, compact=false }: { label: string; logged: number | null; target: number | null; ratio: number | null; unit: string; embedded?:boolean; dark?:boolean; compact?:boolean }) {
   return <View accessibilityLabel={`${label}: ${logged === null ? 'unavailable' : `${Math.round(logged)} ${unit}`}${target && target > 0 ? ` of ${Math.round(target)} ${unit}` : ' logged'}`} style={[{ marginTop: compact ? 5 : 9 },compact&&compactProgress]}>
-    <View style={row}><Text style={embedded?(dark?embeddedLabelDark:embeddedLabel):labelStyle}>{label}</Text><Text style={embedded?(dark?embeddedValueDark:embeddedValue):value}>{logged === null ? '—' : Math.round(logged).toLocaleString()} {unit}{target && target > 0 ? ` / ${Math.round(target).toLocaleString()} ${unit}` : ''}</Text></View>
+    <View style={compact ? compactMetricText : row}><Text style={embedded?(dark?embeddedLabelDark:embeddedLabel):labelStyle}>{label}</Text><Text style={embedded?(dark?embeddedValueDark:embeddedValue):value}>{logged === null ? '—' : Math.round(logged).toLocaleString()} {unit}{target && target > 0 ? ` / ${Math.round(target).toLocaleString()} ${unit}` : ''}</Text></View>
     <View style={embedded?(dark?embeddedTrackDark:embeddedTrack):track}><View style={[embedded?(dark?embeddedFillDark:embeddedFill):fill, { width: `${Math.round((ratio ?? 0) * 100)}%` }]}/></View>
     {logged === null ? <Text style={embedded?(dark?embeddedHintDark:embeddedHint):hint}>Diary totals unavailable.</Text> : ratio === null && <Text style={embedded?(dark?embeddedHintDark:embeddedHint):hint}>Set a saved goal in SoulFuel to see progress.</Text>}
   </View>;
@@ -102,6 +102,7 @@ const compactOpen = { paddingTop: 4 };
 const compactTouch = { minHeight: 32, minWidth: 44, justifyContent: 'center' as const, alignItems: 'flex-end' as const, paddingHorizontal: 4 };
 const compactProgressRow = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 };
 const compactProgress = { flexGrow: 1, flexBasis: '46%' as const, minWidth: 130 };
+const compactMetricText = { gap: 2 };
 const link = { color: '#E6CC92', fontWeight: '800' as const, fontSize: 12 };
 const embeddedLink = { color: '#086B63', fontWeight: '800' as const, fontSize: 12 };
 const darkLink = { color: '#E6CC92', fontWeight: '800' as const, fontSize: 12 };

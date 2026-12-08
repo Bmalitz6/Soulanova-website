@@ -159,15 +159,14 @@ export function buildMemberCourseV2HoleProjection(
   // still enforce the exact 48,000-byte limit.
   const fits=()=>utf8Bytes(JSON.stringify(result)).length<=44_000;
   if(!fits()){
-    const optionalThumbnail=result.fairwayMapperThumbnail;
-    delete result.fairwayMapperThumbnail;
+    // Keep the verified map of the selected hole ahead of optional provider
+    // outlines. Native validation requires the outlines to be omitted as a unit.
+    if(thumbnail?.scope!=='active-hole')delete result.fairwayMapperThumbnail;
     if(!fits()){
       result.chains=[];
       result.chainDetail='omitted-size';
-      if(optionalThumbnail){
-        result.fairwayMapperThumbnail=optionalThumbnail;
-        if(!fits())delete result.fairwayMapperThumbnail;
-      }
+      if(fairwayMapper)result.fairwayMapperThumbnail=fairwayMapper;
+      if(!fits())delete result.fairwayMapperThumbnail;
     }
   }
   return result;

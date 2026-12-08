@@ -188,6 +188,24 @@ test('Watch Hole 2 can use reviewed artwork after verified selection from a plai
  assert.equal(fairwayMapperVerifiedCourseLayout(course,'unknown-course'),null);
 });
 
+test('Stony Ford Hole 2 keeps its FairwayMapper map when provider outlines and artwork exceed the Watch budget',()=>{
+ const s=source(),{fairwayMapperVerifiedCourseLayout,fairwayMapperActiveHoleThumbnail}=s.load('soulgolf/fairwaymapper/layout.ts');
+ const {buildMemberCourseV2HoleProjection}=s.load('soulgolf/memberCourseV2HoleProjection.ts');
+ const publicId='2XS4FGGP',layout=fairwayMapperVerifiedCourseLayout(null,publicId);
+ const map=fairwayMapperActiveHoleThumbnail(layout,publicId,2,Date.now()+10000);
+ const chains=Array.from({length:6},(_,i)=>({key:i+':0',kind:'FairwayTrace',
+  points:Array.from({length:128},(_,j)=>({latitude:41.46+j*0.00000127,longitude:-74.27+i*0.00000193+j*0.00000141}))}));
+ const view={publicId,holeNumber:2,holeId:9002,courseName:'Stony Ford Golf Course',par:4,allocation:5,cardDistance:328,tee:null,approach:null,green:null,chains};
+ const outlines=buildMemberCourseV2HoleProjection(view,'White');
+ assert.equal(outlines.chains.length,chains.length);
+ const projected=buildMemberCourseV2HoleProjection(view,'White',map);
+ assert.equal(projected.fairwayMapperThumbnail.holeNumber,2);
+ assert.equal(projected.chainDetail,'omitted-size');
+ assert.equal(projected.chains.length,0);
+ assert.equal(projected.publishedDistance,328);
+ assert.ok(Buffer.byteLength(JSON.stringify(projected))<=44000);
+});
+
 test('portrait course thumbnails draw the verified tee-to-green path vertically',()=>{
  const {premiumThumbnailModel}=source().load('soulgolf/satellite/thumbnailModel.ts');
  const path=[{latitude:41.45,longitude:-74.25},{latitude:41.45,longitude:-74.248}];

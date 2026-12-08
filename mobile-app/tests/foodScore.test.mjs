@@ -35,6 +35,7 @@ test('label Food Score scales per serving and leaves unreadable inputs unscored'
   assert.equal(calculateLabelFoodScore(null,label),null);
   assert.equal(calculateLabelFoodScore(50,{...label,sodiumMg:null}),null);
   assert.equal(calculateLabelFoodScore(50,{...label,sodiumMg:800}),79);
+  assert.equal(calculateLabelFoodScore(50,{...label,totalSugarsG:22,saturatedFatG:4,sodiumMg:800,proteinG:0,dietaryFiberG:0}),0);
 });
 
 test('missing required FoodScore data never produces a score',()=>{
@@ -239,7 +240,8 @@ test('FoodScore presentation accepts only internally consistent verified score/b
  assert.equal(foodScoreBadgeFromResult({status:'scored',score:85,band:'Good'}),null);
  assert.equal(foodScoreBadgeFromResult({status:'insufficient-data',score:85,band:'Excellent'}),null);
  assert.deepEqual(foodScoreBadgeFromDiaryEntry({score:62,scoreBand:'Good'}),{score:62,band:'Good'});
- assert.equal(foodScoreBadgeFromDiaryEntry({score:0,scoreBand:'Poor'}),null);
+ assert.deepEqual(foodScoreBadgeFromDiaryEntry({score:0,scoreBand:'Poor'}),{score:0,band:'Poor'});
+ assert.equal(foodScoreBadgeFromDiaryEntry({score:-1,scoreBand:'Poor'}),null);
  assert.equal(foodScoreBadgeFromDiaryEntry({score:62,scoreBand:'Poor'}),null);
 });
 
