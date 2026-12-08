@@ -21,6 +21,26 @@ const rawProduct = (overrides={}) => ({
   ...overrides,
 });
 
+test('Open Food Facts v3.6 normalizes aggregate per-100-g values with their units',()=>{
+  const raw=rawProduct({nutriments:undefined,nutrition:{aggregated_set:{per:'100g',preparation:'as_sold',nutrients:{
+    'energy-kcal':{value:400,unit:'kcal',source:'packaging'},
+    carbohydrates:{value:80,unit:'g',source_per:'serving'},
+    proteins:{value:7,unit:'g'},
+    fat:{value:8,unit:'g'},
+    sodium:{value:.3,unit:'g'},
+    sugars:{value:5,unit:'g',source:'estimate'},
+    fiber:{value:1,unit:'g',modifier:'<'},
+    'saturated-fat':{value:2,unit:'mg'},
+  }}}});
+  const product=normalizeOffFoodProduct(raw,normalizeBarcode('077975094877'));
+  assert.ok(product);
+  assert.deepEqual(product.per100g,{caloriesKcal:400,proteinG:7,carbohydratesG:80,sugarsG:null,fiberG:null,fatG:8,saturatedFatG:null,sodiumMg:300});
+  assert.equal(product.perServing.caloriesKcal,null);
+  assert.equal(product.imageUrl,null);
+  raw.nutrition.aggregated_set.per='100ml';
+  assert.equal(normalizeOffFoodProduct(raw).per100g.caloriesKcal,null);
+});
+
 test('FoodScore keeps the existing thresholds, component weights and bands',()=>{
   const result=calculateFoodScore(full());
   assert.equal(result.status,'scored'); assert.equal(result.score,100); assert.equal(result.band,'Excellent');
@@ -135,6 +155,8 @@ test('food lookup distinguishes unavailable, network, rate-limit, authentication
   assert.equal(categorizeFoodFunctionFailure(502,null,'FunctionsFetchError'),'network_error');
   assert.equal(categorizeFoodFunctionFailure(429,'rate_limited'),'rate_limited');
   assert.equal(categorizeFoodFunctionFailure(401,'unauthenticated'),'unauthenticated');
+  assert.equal(categorizeFoodFunctionFailure(403,'entitlement_required'),'entitlement_required');
+  assert.equal(validateBarcodeLookupResponse('044000073527',{status:'entitlement_required'}).status,'entitlement_required');
   assert.equal(categorizeFoodFunctionFailure(503,'provider_error'),'provider_error');
 });
 

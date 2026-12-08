@@ -168,7 +168,21 @@ export function normalizeOffFoodProduct(raw: NumericRecord, expectedBarcode?: No
   const returnedCode = textOrNull(raw.code);
   if (expectedBarcode && (!returnedCode || !barcodeExactlyMatches(expectedBarcode, returnedCode))) return null;
   const rawNutrients = raw.nutriments && typeof raw.nutriments === 'object' ? raw.nutriments as NumericRecord : {};
-  const nutrient = (name: string, period: '_100g' | '_serving') => numberOrNull(rawNutrients[`${name}${period}`]);
+  const nutrition = raw.nutrition as { aggregated_set?: {
+    per?: unknown;
+    preparation?: unknown;
+    nutrients?: Record<string, { value?: unknown; unit?: unknown; source?: unknown; modifier?: unknown }>;
+  } } | undefined;
+  const aggregate = nutrition?.aggregated_set;
+  const nutrient = (name: string, period: '_100g' | '_serving') => {
+    const legacy = numberOrNull(rawNutrients[`${name}${period}`]);
+    if (legacy !== null) return legacy;
+    if (aggregate?.per !== period.slice(1) || aggregate.preparation !== 'as_sold') return null;
+    const item = aggregate.nutrients?.[name];
+    const unit = name === 'energy-kcal' ? 'kcal' : name === 'energy' ? 'kJ' : 'g';
+    if (!item || item.unit !== unit || item.source === 'estimate' || item.modifier === '<' || item.modifier === '>') return null;
+    return numberOrNull(item.value);
+  };
   const energy = (period: '_100g' | '_serving') => {
     const kcal = nutrient('energy-kcal', period);
     const kj = nutrient('energy', period);

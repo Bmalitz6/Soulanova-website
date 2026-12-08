@@ -1,6 +1,6 @@
 import type { FoodDataProduct } from './foodDataCore.ts';
 
-export type FoodDataFailureCategory = 'not_configured' | 'unauthenticated' | 'rate_limited' | 'network_error' | 'provider_error';
+export type FoodDataFailureCategory = 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'rate_limited' | 'network_error' | 'provider_error';
 
 export type FoodProviderSearchStatus = 'ok' | 'not_found' | FoodDataFailureCategory;
 export type FoodProviderSearchStatuses = { openFoodFacts?: FoodProviderSearchStatus; usdaFoodDataCentral?: FoodProviderSearchStatus };
@@ -54,6 +54,7 @@ export function formatNutrientValue(value: number | null, unit: string): string 
 }
 
 export function categorizeFoodFunctionFailure(status: number, bodyStatus: unknown, errorName = ''): FoodDataFailureCategory {
+  if (bodyStatus === 'entitlement_required') return 'entitlement_required';
   if (bodyStatus === 'not_configured') return 'not_configured';
   if (bodyStatus === 'network_error' || /fetch|network/i.test(errorName)) return 'network_error';
   if (status === 401 || status === 403 || bodyStatus === 'unauthenticated') return 'unauthenticated';

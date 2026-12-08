@@ -6,6 +6,7 @@ import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodDataSource
 export class FoodDataServiceError extends Error {
   constructor(readonly category: FoodDataFailureCategory) {
     super(category === 'not_configured' ? 'Food database service is not configured.'
+      : category === 'entitlement_required' ? 'Food database lookup is unavailable for this account. You can still enter nutrition manually.'
       : category === 'unauthenticated' ? 'Sign in again to search food databases.'
       : category === 'rate_limited' ? 'Food lookup limit reached. Wait a moment and try again.'
       : category === 'network_error' ? 'Food databases could not be reached. Check your connection and try again.'
@@ -44,7 +45,7 @@ export async function searchFoodDatabase(query: string): Promise<{ products: Foo
   const clean = query.trim();
   if (clean.length < 2 || clean.length > 80) throw new Error('Enter 2–80 characters to search.');
   const data = await invoke('search', { query: clean });
-  if (data.status === 'provider_error' || data.status === 'network_error' || data.status === 'not_configured' || data.status === 'rate_limited' || data.status === 'unauthenticated') {
+  if (data.status === 'provider_error' || data.status === 'network_error' || data.status === 'not_configured' || data.status === 'rate_limited' || data.status === 'entitlement_required' || data.status === 'unauthenticated') {
     throw new FoodDataServiceError(data.status as FoodDataServiceError['category']);
   }
   const readProviderStatuses = (): FoodProviderSearchStatuses | undefined => {

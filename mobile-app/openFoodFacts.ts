@@ -12,7 +12,7 @@ export function normalizeOpenFoodFactsProduct(barcode: string, raw: Record<strin
   return product;
 }
 
-export type FoodLookupFailure = 'not_found' | 'network_error' | 'provider_error' | 'not_configured' | 'unauthenticated' | 'rate_limited';
+export type FoodLookupFailure = 'not_found' | 'network_error' | 'provider_error' | 'not_configured' | 'unauthenticated' | 'entitlement_required' | 'rate_limited';
 export type FoodLookupResult = { status: 'found'; product: FoodProduct } | { status: FoodLookupFailure; message: string };
 
 /** Providers accepted by the mobile barcode result validator. OFF results remain source-attributed and exact-GTIN-bound. */
@@ -38,6 +38,7 @@ export function validateBarcodeLookupResponse(
     const status = payload.status;
     if (status === 'network_error') return { status, message: 'Food databases could not be reached. Check your connection and try again.' };
     if (status === 'not_configured') return { status, message: 'Food database lookup is not configured for this environment yet.' };
+    if (status === 'entitlement_required') return { status, message: 'Food database lookup is unavailable for this account. You can still enter nutrition manually.' };
     if (status === 'unauthenticated') return { status, message: 'Sign in again before looking up food.' };
     if (status === 'rate_limited') return { status, message: 'Food lookup limit reached. Wait a moment and try again.' };
     return { status: 'provider_error', message: 'A food data provider returned an error. Your diary has not changed.' };

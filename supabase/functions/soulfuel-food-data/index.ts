@@ -1,7 +1,8 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { barcodeExactlyMatches, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct, type BarcodeKind, type FoodDataProduct } from '../../../mobile-app/foodDataCore.ts';
 
-const OFF_FIELDS = 'code,product_name,product_name_en,brands,serving_size,nutriments,ingredients_text,ingredients_text_en,nutriscore_grade,nova_group,image_front_url,image_url';
+const OFF_FIELDS = 'code,product_name,product_name_en,brands,serving_size,nutriments,ingredients_text,ingredients_text_en,nutriscore_grade,nova_group';
+const OFF_PRODUCT_FIELDS = `${OFF_FIELDS},nutrition`;
 const OFF_UA = 'Soulanova-FoodScore/2.0 (support@soulanova.com)';
 const RATE_LUA = `local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('PEXPIRE',KEYS[1],ARGV[1]) end; return {n,redis.call('PTTL',KEYS[1])}`;
 
@@ -73,7 +74,7 @@ async function callOffBarcode(config: Config, code: string, barcode: NonNullable
   if (limit === 'limited') return { kind: 'rate_limited' };
   if (limit === 'unavailable') return { kind: 'not_configured' };
   try {
-    const url = `${config.offBase}/api/v3.6/product/${encodeURIComponent(code)}.json?fields=${encodeURIComponent(OFF_FIELDS)}`;
+    const url = `${config.offBase}/api/v3.6/product/${encodeURIComponent(code)}.json?fields=${encodeURIComponent(OFF_PRODUCT_FIELDS)}`;
     const result = await fetch(url, { headers: offHeaders(config), signal: AbortSignal.timeout(9000) });
     if (!result.ok) return result.status === 404 ? { kind: 'not_found' } : result.status === 429 ? { kind: 'rate_limited' } : { kind: 'provider_error' };
     const payload = await result.json();
