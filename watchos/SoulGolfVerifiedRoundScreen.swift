@@ -302,10 +302,20 @@ struct SoulGolfVerifiedRoundScreen: View {
                 if let hcp=hole.handicap { Text("HCP \(hcp)").font(.caption2).foregroundStyle(.secondary) }
             }
             if isMemberCourse {
-                Button(location.enabled ? "Stop Live GPS" : "Live GPS") {
+                Button {
                     if location.enabled { location.stop() } else if canMeasure { location.start() }
+                } label: {
+                    Text(location.enabled ? "Stop Live GPS" : "Live GPS")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 4)
+                        .background(.quaternary, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
-                .font(.caption2).disabled(!canMeasure)
+                .buttonStyle(.plain)
+                .disabled(!canMeasure)
+                .opacity(canMeasure ? 1 : 0.5)
             }
             if let live {
                 Text("≈\(live.yards) yd").font(.headline).monospacedDigit()
@@ -360,8 +370,12 @@ struct SoulGolfVerifiedRoundScreen: View {
             sendToPhone(event, completion: { continuation.resume(returning: $0) })
         }
         if hole.holeNumber < 18 {
-            let advanced = phoneSaved ? await requestNextHole() : false
-            scoreNotice=advanced ? "Score saved · Hole \(hole.holeNumber+1) opened on iPhone" : "Score saved on Watch · the next hole was not confirmed."
+            if phoneSaved {
+                let advanced = await requestNextHole()
+                scoreNotice = advanced ? "Score saved · Hole \(hole.holeNumber+1) opened on iPhone" : "Score saved on iPhone · next hole could not open."
+            } else {
+                scoreNotice = "Score saved on Watch · waiting for iPhone sync."
+            }
         } else { scoreNotice=phoneSaved ? "Hole 18 score saved on iPhone" : "Hole 18 score saved securely on Watch · iPhone sync queued" }
     }
     private func requestNextHole() async -> Bool {

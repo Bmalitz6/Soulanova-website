@@ -165,11 +165,11 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "84063b8817bd4223a549cd91f0c76dfc7609587953b386a7499225b12ad0d333"
+          "sha256": "59d2fef3538898ddf2dba97e4725f2ba9b2ba83f4d0b36e7b0d66826150ab336"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "b3ca227ff07ef908c6933edff0ae82063bcc909cd25ad4bcf1d9fab4936c2c11"
+          "sha256": "1b7ceaaf91eae47f01694e939320a8979a2f3b478c54d5f00275e5130078c09c"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
@@ -201,11 +201,11 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "abbcfc53797eb47edcf3eea910dc2c7adbdc090f6adf0aa6eba837752c9c9e07"
+          "sha256": "ba6fa1df6de029445beaab4f30d14ae9cf0b388c0ad80eb61c52aba6cdb636cf"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
-          "sha256": "cc65c7eaa24cdea694b00ec270eb2e6ad7bd189804fdbcf58b3795b42cd07dc8"
+          "sha256": "be56017022ffd8ce68a930164abb5c0443f237eb31a12b282feb899021c32a6b"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
@@ -213,7 +213,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-          "sha256": "f0fee888d6330eb29b7eb9a541e1250f79b9eb31bc83d261e7b1f490a3d85652"
+          "sha256": "5a372f0bea35953e3111e65a46cf2014d68193a77efaee31d3d21f8b3e982100"
         },
         {
           "path": "mobile-app/tests/native-read-only-round-storage/main.swift",
@@ -233,7 +233,7 @@
         },
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
-          "sha256": "41e0e64b590ae4d961b6d13da0b45ea3c76ef8972218325d1e0dc979ec75e55d"
+          "sha256": "c4a702cd53c8a98ae861bb061a281f9b95536580e02a46e616f6d99f9c389f85"
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",

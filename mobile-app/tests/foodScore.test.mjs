@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { calculateFoodScore, FOOD_SCORE_METHOD } from '../foodScoreEngine.ts';
+import { calculateFoodScore, calculateLabelFoodScore, FOOD_SCORE_METHOD } from '../foodScoreEngine.ts';
 import { barcodeMatches, DEFAULT_FOOD_BARCODE_PROVIDERS, validateBarcodeLookupResponse } from '../openFoodFacts.ts';
 import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct, withVerifiedFoodScore } from '../foodDataCore.ts';
 import { makeScannedFoodEntry, makeScannedFoodEntryForAmount, makeScannedFoodEntryForPortion, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
@@ -27,6 +27,14 @@ test('FoodScore keeps the existing thresholds, component weights and bands',()=>
   assert.deepEqual(result.components,{nutritionalBalance:60,ingredientsProcessing:25,wholeFoodFiber:15});
   assert.match(FOOD_SCORE_METHOD,/Not official Nutri-Score/);
   assert.match(FOOD_SCORE_METHOD,/Not.*clinically validated/);
+});
+
+test('label Food Score scales per serving and leaves unreadable inputs unscored',()=>{
+  const label={caloriesKcal:100,proteinG:3,totalSugarsG:2.5,dietaryFiberG:3,saturatedFatG:.75,sodiumMg:60};
+  assert.equal(calculateLabelFoodScore(50,label),100);
+  assert.equal(calculateLabelFoodScore(null,label),null);
+  assert.equal(calculateLabelFoodScore(50,{...label,sodiumMg:null}),null);
+  assert.equal(calculateLabelFoodScore(50,{...label,sodiumMg:800}),79);
 });
 
 test('missing required FoodScore data never produces a score',()=>{

@@ -48,7 +48,7 @@ export function MemberCoursesScreen({watchDeliveryStatus,resumeScoreIdentity,res
  // Nearby discovery is an entry action, not a response to resume completion.
  // Clearing resumeRoundRequest after the map opens must never launch another
  // search that publishes view='results' over the active hole.
- useEffect(()=>{if(initialNearbyDiscovery.current(flow,!!resumeRoundRequest))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest]);
+ useEffect(()=>{const view=flow.getSnapshot().view;if(initialNearbyDiscovery.current(flow,!!resumeRoundRequest||view==='map'||view==='satellite'))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
  const lastMapWatchRearm=useRef<string|null>(null);
  const [selectedGeometry,setSelectedGeometry]=useState<{course:NonNullable<typeof state.selected>;member:string|undefined;value:FairwayMapperThumbnail}|null>(null);

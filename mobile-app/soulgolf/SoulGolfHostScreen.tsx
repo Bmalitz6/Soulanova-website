@@ -1,4 +1,4 @@
-import {fairwayMapperActiveHoleThumbnail,fairwayMapperLayout,fairwayMapperMemberGeometryLayout,fairwayMapperResumedLayout} from './fairwaymapper/layout';
+import {fairwayMapperActiveHoleThumbnail,fairwayMapperLayout,fairwayMapperMemberGeometryLayout,fairwayMapperVerifiedCourseLayout} from './fairwaymapper/layout';
 import {reviewedDirectoryBinding} from './completeCourse/reviewedDirectory';
 import {newCourseRequestId} from './completeCourse/memberCourseDiscovery';
 import {createMemberBagCloud} from './touchTarget/memberBagCloud';
@@ -331,7 +331,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     const course=memberCourseRef.current?.getSnapshot().selected;
     const boundGeometry=candidateGeometry?.courseId===intent.publicId?candidateGeometry:null;
     const dynamic=course&&boundGeometry?fairwayMapperMemberGeometryLayout(course,boundGeometry,undefined,intent.publicId):null;
-    const reviewed=course?(reviewedDirectoryBinding(course)?.publicId===intent.publicId?fairwayMapperLayout(course):fairwayMapperResumedLayout(course,intent.publicId)):null;
+    const reviewed=course?(reviewedDirectoryBinding(course)?.publicId===intent.publicId?fairwayMapperLayout(course):fairwayMapperVerifiedCourseLayout(course,intent.publicId)):null;
     const thumbnail=fairwayMapperActiveHoleThumbnail(dynamic,intent.publicId,intent.holeNumber,boundGeometry?.expiresAt)
       ??fairwayMapperActiveHoleThumbnail(reviewed,intent.publicId,intent.holeNumber)
       ??(intent.holeNumber===1?boundGeometry??undefined:undefined);

@@ -56,6 +56,12 @@ export function fairwayMapperLayout(course:DiscoveryCourse,_ownerAllowed?:boolea
  * public layout by the PublicId from the verified course session. */
 export function fairwayMapperResumedLayout(course:DiscoveryCourse,verifiedPublicId:string):OwnerExportLayout|null{
  if(course.source!=='course-api'||course.key!==`saved-course:${verifiedPublicId}`||course.course?.id!==verifiedPublicId||course.course.demo)return null;
+ return fairwayMapperVerifiedCourseLayout(course,verifiedPublicId);
+}
+
+/** Use only after the active course session has verified the provider identity. */
+export function fairwayMapperVerifiedCourseLayout(course:DiscoveryCourse,verifiedPublicId:string):OwnerExportLayout|null{
+ if(course.course?.demo)return null;
  const matches=directoryDiscovery.directory().courses.filter(row=>reviewedDirectoryBinding(row)?.publicId===verifiedPublicId);
  if(matches.length!==1)return null;
  const layout=buildFairwayMapperLayout(matches[0]);

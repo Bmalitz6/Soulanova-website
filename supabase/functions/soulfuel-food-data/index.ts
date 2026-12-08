@@ -68,7 +68,7 @@ function offHeaders(config: Config): HeadersInit {
   return headers;
 }
 
-async function callOffBarcode(config: Config, code: string) : Promise<ProviderResult<FoodDataProduct>> {
+async function callOffBarcode(config: Config, code: string, barcode: NonNullable<ReturnType<typeof normalizeBarcode>>) : Promise<ProviderResult<FoodDataProduct>> {
   const limit = await rateLimit(config, 'off-product', 12, 60_000);
   if (limit === 'limited') return { kind: 'rate_limited' };
   if (limit === 'unavailable') return { kind: 'not_configured' };
@@ -79,7 +79,7 @@ async function callOffBarcode(config: Config, code: string) : Promise<ProviderRe
     const payload = await result.json();
     // V3.6 can return success_with_warnings while still providing a valid product.
     if (!payload?.product || !isOffProductSuccessStatus(payload.status)) return payload?.status === 'product_not_found' || payload?.status === 0 || payload?.status === '0' ? { kind: 'not_found' } : { kind: 'provider_error' };
-    const product = normalizeOffFoodProduct(payload.product, normalizeBarcode(code)!);
+    const product = normalizeOffFoodProduct(payload.product, barcode);
     return product ? { kind: 'ok', value: product } : { kind: 'not_found' };
   } catch (error) { return isNetworkError(error) ? { kind: 'network_error' } : { kind: 'provider_error' }; }
 }
@@ -163,7 +163,16 @@ Deno.serve(async request => {
     const barcode = typeof body.barcode === 'string' ? normalizeBarcode(body.barcode, kind) : null;
     if (!barcode) return respond(400, { status: 'invalid_barcode' });
     const query = barcode.kind === 'upc_e' ? barcode.providerCandidates.find(value => value.length === 12) || barcode.entered : barcode.entered;
-    const [off, fdc] = await Promise.all([callOffBarcode(config, query), callFdc(config, query, barcode)]);
+    let [off, fdc] = await Promise.all([callOffBarcode(config, query, barcode), callFdc(config, query, barcode)]);
+    // iOS can report a UPC-A as zero-prefixed EAN-13. Databases may index
+    // the same GTIN under either spelling. Retry one equivalent spelling.
+    const alternate = barcode.providerCandidates.find(code => code !== query && (code.length === 12 || code.length === 13));
+    if (alternate && off.kind !== 'ok' && fdc.kind !== 'ok') {
+      [off, fdc] = await Promise.all([
+        off.kind === 'not_found' ? callOffBarcode(config, alternate, barcode) : off,
+        fdc.kind === 'not_found' ? callFdc(config, alternate, barcode) : fdc,
+      ]);
+    }
     const exactProducts: FoodDataProduct[] = [];
     if (off.kind === 'ok') exactProducts.push(off.value);
     if (fdc.kind === 'ok') exactProducts.push(...fdc.value);

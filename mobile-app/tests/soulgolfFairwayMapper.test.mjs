@@ -175,6 +175,18 @@ test('Watch thumbnail uses the verified active hole path and context within the 
  assert.equal(buildMemberCourseV2HoleProjection({...view,holeNumber:17},'White',thumbnail).fairwayMapperThumbnail,undefined);
 });
 
+test('Watch Hole 2 can use reviewed artwork after verified selection from a plain search row',()=>{
+ const {fairwayMapperLayout,fairwayMapperVerifiedCourseLayout,fairwayMapperActiveHoleThumbnail}=source().load('soulgolf/fairwaymapper/layout.ts');
+ const publicId='2XS4FGGP';
+ const course={key:'search-result',source:'course-api',name:'Stony Ford Golf Course',city:'',state:'',course:{id:publicId,demo:false}};
+ assert.equal(fairwayMapperLayout(course),null);
+ const layout=fairwayMapperVerifiedCourseLayout(course,publicId);
+ assert.equal(layout.directoryKey,course.key);
+ const thumbnail=fairwayMapperActiveHoleThumbnail(layout,publicId,2,Date.now()+10000);
+ assert.deepEqual(thumbnail.features[0].geometry.coordinates,Array.from(layout.paths.get(2),p=>[p.longitude,p.latitude]));
+ assert.equal(fairwayMapperVerifiedCourseLayout(course,'unknown-course'),null);
+});
+
 test('portrait course thumbnails draw the verified tee-to-green path vertically',()=>{
  const {premiumThumbnailModel}=source().load('soulgolf/satellite/thumbnailModel.ts');
  const path=[{latitude:41.45,longitude:-74.25},{latitude:41.45,longitude:-74.248}];

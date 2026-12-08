@@ -24,6 +24,24 @@ function trafficLightPoints(value: number, low: number, high: number, max: numbe
   return 0;
 }
 
+export function calculateLabelFoodScore(servingGrams: number | null, values: {
+  caloriesKcal: number | null; proteinG: number | null; totalSugarsG: number | null;
+  dietaryFiberG: number | null; saturatedFatG: number | null; sodiumMg: number | null;
+}): number | null {
+  const {caloriesKcal, proteinG, totalSugarsG, dietaryFiberG, saturatedFatG, sodiumMg} = values;
+  if (servingGrams === null || !Number.isFinite(servingGrams) || servingGrams <= 0 ||
+      caloriesKcal === null || proteinG === null || totalSugarsG === null || dietaryFiberG === null ||
+      saturatedFatG === null || sodiumMg === null || !Object.values(values).every(validNonnegative)) return null;
+  const scale = 100 / servingGrams;
+  const fiber = dietaryFiberG * scale;
+  const points = trafficLightPoints(totalSugarsG * scale, 5, 22.5, 15)
+    + trafficLightPoints(saturatedFatG * scale, 1.5, 5, 15)
+    + trafficLightPoints(sodiumMg * scale * 0.0025, 0.3, 1.5, 15)
+    + (caloriesKcal > 0 && proteinG * 400 / caloriesKcal >= 12 ? 15 : 0)
+    + (fiber >= 6 ? 10 : fiber >= 3 ? 6 : 0);
+  return Math.max(1, Math.round(points * 100 / 70));
+}
+
 export function calculateFoodScore(input: FoodScoreInputs): FoodScoreResult {
   const foundationEvidence = input.processingEvidence === 'usda-foundation-basic-food';
   const required: [keyof FoodScoreInputs, string][] = [
