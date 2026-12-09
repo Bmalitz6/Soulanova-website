@@ -1,3 +1,4 @@
+import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import type { LocalCourseCard } from '../fieldRound';
 import { ownerFieldTestEnabled } from '../ownerFieldTest';
 
@@ -13,6 +14,13 @@ export function riverbendGolfbertCard(memberId: string | undefined): LocalCourse
     teeName: 'White',
     holes: sample().holes,
   };
+}
+
+export function isRiverbendSandboxCourse(course: Pick<DiscoveryCourse,'name'|'city'|'state'>): boolean {
+  const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return normalize(course.city) === 'kent' &&
+    ['wa', 'washington'].includes(normalize(course.state)) &&
+    ['riverbend 18 hole golf course', 'eighteen hole at riverbend golf complex'].includes(normalize(course.name));
 }
 
 export function riverbendGolfbertAerial(courseId: string | number, hole: number) {
