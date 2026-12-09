@@ -6,3 +6,13 @@ test('single explicitly closed source ring supplies exact forward near/far mappe
 test('open trace, inside-origin and tangency never establish carry; crossing and source topology are not invented',()=>{const open=ring();open.points=open.points.slice(0,-1);assert.ok(hazardMapLabels(hole([open]),origin,aim,1000).every(l=>l.rows.length===1));const inside=p(0,110);assert.ok(hazardMapLabels(hole([ring()]),inside,aim,1000).every(l=>!l.rows.some(r=>r.label==='Carry')));const tangentAim=p(10,100);assert.ok(hazardMapLabels(hole([ring()]),origin,tangentAim,1000).every(l=>l.rows.length===1));const bow=ring();bow.points=[p(-10,100),p(10,130),p(-10,130),p(10,100),p(-10,100)];assert.deepEqual(hazardMapLabels(hole([bow]),origin,aim,1000),[]);});
 test('unrelated/behind/expired/missing/remote features withheld and sources never combined across hazards',()=>{for(const input of [hole([{...ring(),kind:'WaterPath'}]),hole([ring('WaterTrace','off',500)]),{...hole([ring()]),displayUntil:999}])assert.deepEqual(hazardMapLabels(input,origin,aim,1000),[]);assert.deepEqual(hazardMapLabels(hole([ring()]),p(10000,0),aim,1000),[]);assert.deepEqual(hazardMapLabels(null,origin,aim,1000),[]);const second=ring('WaterTrace','second');second.points=second.points.map(q=>({...q,latitude:q.latitude+100/111195}));const out=hazardMapLabels(hole([ring(),second]),origin,aim,1000);assert.equal(out.length,2);assert.ok(out[0].rows[1].yards<out[1].rows[0].yards);});
 test('remote actual GPS remains distinct from tee preview and cannot produce a misleading personal club estimate',()=>{const {touchMeasurements}=v.load('soulgolf/touchTarget/model.ts'),reference={tee:origin,green:aim,expiresAt:2000},clubs=[{id:'7',name:'7 Iron',carryYards:150}],fix={...p(10000,0),accuracy:5,timestamp:1000};const live=touchMeasurements({point:p(0,120),live:true,fix,reference,clubs,now:1000});assert.equal(live.origin,'live');assert.ok(live.toTargetYards>10000);assert.equal(live.club,null);assert.match(live.issue,/Remote GPS/);const preview=touchMeasurements({point:p(0,120),live:false,fix,reference,clubs,now:1000});assert.equal(preview.origin,'tee-preview');assert.ok(preview.club);});
+
+test('nearest bunker edge projects onto the closing segment of an open polygon',()=>{
+  const {nearestMappedEdge}=v.load('soulgolf/satellite/hazardDistances.ts');
+  const points=[p(-10,100),p(-10,130),p(10,130),p(10,100)];
+  const edge=nearestMappedEdge(origin,points);
+  assert.ok(Math.abs(edge.yards-100/.9144)<.2);
+  assert.ok(Math.abs(edge.point.longitude-origin.longitude)<1e-9);
+  assert.deepEqual(nearestMappedEdge(origin,[...points,points[0]]),edge);
+  assert.equal(nearestMappedEdge(origin,points.slice(0,2)),null);
+});

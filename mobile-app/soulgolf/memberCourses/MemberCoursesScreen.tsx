@@ -130,7 +130,7 @@ useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='backgrou
     style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
     <Text style={{...typography.action,color:colors.forest}}>‹ Back to Courses</Text>
    </Pressable>
-   <PhoneFieldScoring manualOnly localCourseCard={riverbendCard} memberId={targetMemberScope}
+   <PhoneFieldScoring manualOnly localCourseCard={riverbendCard} readFix={targetReadFix} memberId={targetMemberScope}
     currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null}
     onExit={()=>setRiverbendOpen(false)}/>
   </View>;

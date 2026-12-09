@@ -9,10 +9,13 @@ import { fitSatelliteCamera, fitTeeToGreenCamera, type MapPoint } from './model'
 import { riverbendGolfbertAerial } from './riverbendGolfbertSandbox';
 import { reviewedRoundAerial } from './reviewedRoundAerials';
 import { golfPremium as premium } from './premiumTheme';
+import { distanceMeters } from '../canonical/src/domain/golf';
+import { nearestMappedEdge } from './hazardDistances';
+import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards }: {
-  courseId: string | number; hole: number; par: number | null; yards: number;
+export function ScorecardHoleAerial({ courseId, hole, par, yards, readFix }: {
+  courseId: string | number; hole: number; par: number | null; yards: number; readFix?: GolfFixReader;
 }) {
   const golfbert = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
   const aerial = golfbert ?? reviewedRoundAerial(courseId, hole);
@@ -26,6 +29,19 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards }: {
     { key: 'tee', label: 'White tee', point: golfbert.tee },
     { key: 'green', label: 'Green reference', point: golfbert.green },
   ] : undefined, [golfbert]);
+  const gps=useHoleGPS(null,undefined,readFix,ready&&!!golfbert);
+  const fix=golfbert&&gps.live?gps.fix:null;
+  const nearHole=!!(fix&&golfbert&&Math.min(distanceMeters(fix,golfbert.tee),distanceMeters(fix,golfbert.green))<=500);
+  const distanceLabels=useMemo(()=>{
+    if(!nearHole||!fix||!golfbert)return undefined;
+    const bunkers=golfbert.polygons.flatMap(p=>{
+      if(!p.key.startsWith('Sand'))return [];
+      const edge=nearestMappedEdge(fix,p.points);
+      return edge?[{key:p.key,point:edge.point,label:'Bunker',rows:[{label:'Edge',yards:edge.yards}]}]:[];
+    });
+    return [{key:'green-distance',point:golfbert.green,label:'Green ref.',
+      rows:[{label:'To',yards:distanceMeters(fix,golfbert.green)/.9144}]},...bunkers];
+  },[fix,golfbert,nearHole]);
   const camera = useMemo(() => {
     if (!aerial) return null;
     const fit = (bounds: readonly MapPoint[]) =>
@@ -61,7 +77,8 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards }: {
     </View>
     <View onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width)} style={{ overflow: 'hidden' }}>
       <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
-        height={height} polygons={golfbert?.polygons} landmarks={landmarks} onControls={setControls}/>
+        height={height} polygons={golfbert?.polygons} landmarks={distanceLabels?landmarks?.filter(mark=>mark.key==='tee'):landmarks}
+        labels={distanceLabels} position={nearHole?fix:null} onControls={setControls}/>
     </View>
     <View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, gap: spacing.xs }}>
       <View style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'center' }}>
@@ -76,6 +93,13 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards }: {
           <Text style={{ ...typography.action, color: premium.forest }}>{button.text}</Text>
         </Pressable>)}
       </View>
+      {!!golfbert&&!!readFix&&<Pressable accessibilityRole="button" accessibilityState={{selected:gps.live}}
+        onPress={()=>gps.setLive(!gps.live)} style={{minHeight:44,justifyContent:'center',alignItems:'center'}}>
+        <Text style={{...typography.action,color:premium.forest}}>{gps.live?'Turn off live GPS':'Enable live GPS'}</Text>
+      </Pressable>}
+      {!!golfbert&&gps.live&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:premium.forest,textAlign:'center'}}>
+        {nearHole?'Live GPS · Green reference and nearest bunker edges':fix?'Live yardages are available near this hole.':gps.message||'Waiting for a fresh GPS fix…'}
+      </Text>}
       <Text style={{ ...typography.caption, color: premium.forest, textAlign: 'center' }}>
         {golfbert ? 'Course overlays · Golfbert Sandbox' : 'Hole framing · © OpenStreetMap contributors'}
       </Text>

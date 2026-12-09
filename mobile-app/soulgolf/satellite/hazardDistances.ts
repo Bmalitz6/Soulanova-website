@@ -42,3 +42,22 @@ export function hazardMapLabels(hole:CompleteHoleView|null,origin:MapPoint|null,
  for(const r of result){if(selected.filter(v=>v.kind===r.kind).length>=4||selected.some(v=>v.kind===r.kind&&distanceMeters(v.label.point,r.label.point)<3))continue;selected.push(r);}
  return selected.map(r=>r.label);
 }
+
+/** Straight-line distance to the closest point on a closed, mapped bunker boundary. */
+export function nearestMappedEdge(origin:MapPoint,ring:readonly MapPoint[]) {
+ if(!validTouchPoint(origin)||ring.length<3||ring.length>1024||!ring.every(validTouchPoint))return null;
+ const sx=111195*Math.cos(origin.latitude*Math.PI/180),sy=111195;
+ const points=ring.map(point=>({x:(point.longitude-origin.longitude)*sx,y:(point.latitude-origin.latitude)*sy}));
+ let nearest:P|null=null;
+ let best=Infinity;
+ for(let index=0;index<points.length;index++){
+  const start=points[index],edge=sub(points[(index+1)%points.length],start),length=dot(edge,edge);
+  if(length<1e-6)continue;
+  const t=Math.max(0,Math.min(1,-dot(start,edge)/length));
+  const point={x:start.x+t*edge.x,y:start.y+t*edge.y},distance=dot(point,point);
+  if(distance<best){nearest=point;best=distance;}
+ }
+ if(!nearest)return null;
+ const point={latitude:origin.latitude+nearest.y/sy,longitude:origin.longitude+nearest.x/sx};
+ return {point,yards:distanceMeters(origin,point)/.9144};
+}
