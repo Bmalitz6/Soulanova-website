@@ -17,7 +17,10 @@ export function FallbackScorecard({ course, memberId, unavailable }: { course: D
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState(0);
   useEffect(() => {
-    const countryCode = course.countryCode ?? course.course?.countryCode;
+    // Directory results may carry only a country search hint. The server
+    // verifies the returned club, layout, city, state and country before use.
+    const countryCode = (course.countryCode ?? course.course?.countryCode ??
+      course.discoveryCountryCode)?.trim().toUpperCase();
     const city = course.city;
     const region = course.state;
     if (supabaseProjectUrl !== 'https://rhkaerduobytsmezllpe.supabase.co' ||
