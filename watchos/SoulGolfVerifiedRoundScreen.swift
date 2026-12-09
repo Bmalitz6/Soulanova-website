@@ -87,14 +87,24 @@ private struct SoulGolfRiverbendWatchMap: View {
                     path.addLines(shape.points.map(plot))
                     path.closeSubpath()
                 }
-                context.stroke(polygon, with: .color(shape.sand ? .yellow : .green), lineWidth: 1)
+                let color = shape.sand ? SoulGolfWatchPalette.gold : SoulGolfWatchPalette.sage
+                context.fill(polygon, with: .color(color.opacity(shape.sand ? 0.88 : 0.52)))
+                context.stroke(polygon, with: .color(color), lineWidth: 1)
             }
-            for point in [preview.tee, preview.green].map(plot) {
-                context.fill(Path(ellipseIn: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4)),
-                             with: .color(.white))
+            let tee = plot(preview.tee), green = plot(preview.green)
+            let guide = Path { path in
+                path.move(to: tee)
+                path.addLine(to: green)
+            }
+            context.stroke(guide, with: .color(SoulGolfWatchPalette.ivory.opacity(0.68)),
+                           style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            for (point, color) in [(tee, SoulGolfWatchPalette.ivory), (green, SoulGolfWatchPalette.gold)] {
+                context.fill(Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6)),
+                             with: .color(color))
             }
         }
-        .frame(height: 77)
+        .frame(height: 116)
+        .background(SoulGolfWatchPalette.green, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityLabel("Golfbert outline from tee to green")
     }
 }
@@ -128,15 +138,25 @@ struct SoulGolfManualWatchScreen: View {
         SoulGolfRoundPages(gps:VStack(spacing:7){
             if let preview = card.riverbend {
                 Text("Riverbend · Hole \(card.hole)").font(.headline)
-                SoulGolfRiverbendWatchMap(preview: preview)
-                Text("\(preview.yards) yd from tee · Golfbert").font(.caption2)
+                HStack(spacing: 8) {
+                    SoulGolfRiverbendWatchMap(preview: preview)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(preview.yards) yd").font(.system(.title3, design: .rounded).bold()).monospacedDigit()
+                        Text("From tee").font(.caption2).foregroundStyle(.secondary)
+                        if let par = preview.par {
+                            Text("Par \(par)").font(.caption2)
+                        }
+                        Text("Golfbert").font(.caption2).foregroundStyle(.secondary)
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                }
             } else {
                 Text("Manual round").font(.headline)
                 Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
                 Text("Swipe for scoring. Keep the iPhone scorecard open.").font(.caption2).multilineTextAlignment(.center)
             }
-            Button("SoulWalk",action:onSoulWalk).font(.caption2)
-        }.padding(),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
+            Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
+        }.padding(.horizontal, 7),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
            par:card.riverbend?.par,relativeScore:nil,clubs:[],
            initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
            manual:true,saveAndNext:save)
