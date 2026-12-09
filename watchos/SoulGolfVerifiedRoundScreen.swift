@@ -29,11 +29,82 @@ struct SoulGolfFairwayMapperThumbnail: Codable, Equatable {
     let shapes: [Shape]
 }
 
-/// Ephemeral phone-owned manual card. It contains no course facts or coordinates.
+/// Ephemeral preview of the currently selected Riverbend hole.
+struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
+    struct Point: Decodable, Sendable {
+        let latitude, longitude: Double
+        var valid: Bool {
+            latitude.isFinite && longitude.isFinite &&
+            (47.35...47.42).contains(latitude) && (-122.30 ... -122.23).contains(longitude)
+        }
+    }
+    struct Shape: Decodable, Sendable {
+        let sand: Bool
+        let points: [Point]
+    }
+    let yards: Int
+    let par: Int?
+    let tee, green: Point
+    let shapes: [Shape]
+
+    init?(_ json: String) {
+        guard json.utf8.count <= 32_768,
+              let preview = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)),
+              (50...800).contains(preview.yards), preview.par.map({ (3...6).contains($0) }) ?? true,
+              preview.tee.valid, preview.green.valid, preview.shapes.count <= 16,
+              preview.shapes.allSatisfy({ (3...24).contains($0.points.count) && $0.points.allSatisfy(\.valid) })
+        else { return nil }
+        self = preview
+    }
+}
+
+private struct SoulGolfRiverbendWatchMap: View {
+    let preview: SoulGolfRiverbendWatchPreview
+    var body: some View {
+        Canvas { context, size in
+            let cosLat = cos(preview.tee.latitude * .pi / 180)
+            let east = (preview.green.longitude - preview.tee.longitude) * cosLat
+            let north = preview.green.latitude - preview.tee.latitude
+            let heading = atan2(east, north)
+            func rotate(_ point: SoulGolfRiverbendWatchPreview.Point) -> CGPoint {
+                let x = (point.longitude - preview.tee.longitude) * cosLat
+                let y = point.latitude - preview.tee.latitude
+                return CGPoint(x: x * cos(heading) - y * sin(heading), y: -x * sin(heading) - y * cos(heading))
+            }
+            let points = ([preview.tee, preview.green] + preview.shapes.flatMap(\.points)).map(rotate)
+            guard let left = points.map(\.x).min(), let right = points.map(\.x).max(),
+                  let top = points.map(\.y).min(), let bottom = points.map(\.y).max() else { return }
+            let scale = min((size.width - 12) / max(right - left, 0.000001),
+                            (size.height - 12) / max(bottom - top, 0.000001))
+            guard scale > 0 else { return }
+            func plot(_ point: SoulGolfRiverbendWatchPreview.Point) -> CGPoint {
+                let p = rotate(point)
+                return CGPoint(x: size.width / 2 + (p.x - (left + right) / 2) * scale,
+                               y: size.height / 2 + (p.y - (top + bottom) / 2) * scale)
+            }
+            for shape in preview.shapes {
+                let polygon = Path { path in
+                    path.addLines(shape.points.map(plot))
+                    path.closeSubpath()
+                }
+                context.stroke(polygon, with: .color(shape.sand ? .yellow : .green), lineWidth: 1)
+            }
+            for point in [preview.tee, preview.green].map(plot) {
+                context.fill(Path(ellipseIn: CGRect(x: point.x - 2, y: point.y - 2, width: 4, height: 4)),
+                             with: .color(.white))
+            }
+        }
+        .frame(height: 77)
+        .accessibilityLabel("Golfbert outline from tee to green")
+    }
+}
+
+/// Ephemeral phone-owned manual card.
 struct SoulGolfManualWatchCard: Sendable {
     let token: String
     let hole, count, strokes, putts, penalties: Int
     let expiresAt: Date
+    let riverbend: SoulGolfRiverbendWatchPreview?
     init?(_ input:[String:Any]) {
         guard input["type"] as? String=="soulgolf-manual-card-v1",
               let token=input["token"] as? String, UUID(uuidString:token) != nil,
@@ -45,6 +116,7 @@ struct SoulGolfManualWatchCard: Sendable {
               let time=input["expiresAt"] as? Int64 else { return nil }
         let expiry=Date(timeIntervalSince1970:Double(time)/1000)
         guard (0...30).contains(expiry.timeIntervalSinceNow) else { return nil }
+        riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
         self.token=token;self.hole=hole;self.count=count;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.expiresAt=expiry
     }
 }
@@ -54,12 +126,18 @@ struct SoulGolfManualWatchScreen: View {
     let onSoulWalk:()->Void
     var body: some View {
         SoulGolfRoundPages(gps:VStack(spacing:7){
-            Text("Manual round").font(.headline)
-            Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
-            Text("Swipe for scoring. Keep the iPhone scorecard open.").font(.caption2).multilineTextAlignment(.center)
+            if let preview = card.riverbend {
+                Text("Riverbend · Hole \(card.hole)").font(.headline)
+                SoulGolfRiverbendWatchMap(preview: preview)
+                Text("\(preview.yards) yd from tee · Golfbert").font(.caption2)
+            } else {
+                Text("Manual round").font(.headline)
+                Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
+                Text("Swipe for scoring. Keep the iPhone scorecard open.").font(.caption2).multilineTextAlignment(.center)
+            }
             Button("SoulWalk",action:onSoulWalk).font(.caption2)
         }.padding(),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
-           par:nil,relativeScore:nil,clubs:[],
+           par:card.riverbend?.par,relativeScore:nil,clubs:[],
            initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
            manual:true,saveAndNext:save)
     }

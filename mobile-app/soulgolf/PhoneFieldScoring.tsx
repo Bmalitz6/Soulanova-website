@@ -1,6 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,AppState,NativeEventEmitter,NativeModules,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
-import {riverbendGolfbertCourseId} from './satellite/riverbendGolfbertSandbox';
+import {riverbendGolfbertAerial,riverbendGolfbertCourseId} from './satellite/riverbendGolfbertSandbox';
 import type {GolfFixReader} from './satellite/useHoleGPS';
 import {ScorecardHoleAerial} from './satellite/ScorecardHoleAerial';
 import type {DeliveredGroup} from './realCourseOutline';
@@ -98,7 +98,15 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
    const current=roundRef.current,hole=current?.holes[indexRef.current];
    if(!current||!hole||hole.number!==currentIndex+1||current.publicId||current.completedAt||current.deletion||current.id!==manualWatchRoundId||
       AppState.currentState!=='active'||currentMember()!==memberId||!memberSessionCurrent())return;
-   void bridge.setManualGolfCard?.({memberScope:memberId,roundId:current.id,token,hole:hole.number,count:fieldRoundHoleCount(current),
+   const aerial=riverbendGolfbertAerial(current.courseId,hole.number);
+   const riverbend=aerial&&hole.yards!==undefined ? JSON.stringify({
+     yards:hole.yards,par:hole.par,tee:aerial.tee,green:aerial.green,
+     shapes:aerial.polygons.slice(0,16).map(polygon=>({
+       sand:polygon.key.startsWith('Sand'),
+       points:polygon.points.filter((_, index)=>index%Math.ceil(polygon.points.length/24)===0),
+     })).filter(polygon=>polygon.points.length>=3),
+   }) : undefined;
+   void bridge.setManualGolfCard?.({...(riverbend?{riverbend}:{}),memberScope:memberId,roundId:current.id,token,hole:hole.number,count:fieldRoundHoleCount(current),
     strokes:hole.strokes??0,putts:hole.putts??0,penalties:hole.penalties??0}).catch(()=>{});
   };
   const emitter=new NativeEventEmitter(NativeModules.SoulWalkWatchConnectivityModule);

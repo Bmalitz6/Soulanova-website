@@ -244,9 +244,12 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                   (try? self.phoneRoundExists(memberScope:member,roundId:round,manualOnly:true)) == true else {
                 reject("MANUAL_GOLF_INVALID","The manual round could not be verified.",nil); return
             }
-            let card:[String:Any]=["type":"soulgolf-manual-card-v1","token":token,"hole":hole,"count":count,
+            var card:[String:Any]=["type":"soulgolf-manual-card-v1","token":token,"hole":hole,"count":count,
                "strokes":strokes,"putts":putts,"penalties":penalties,
                "expiresAt":Int64(Date().addingTimeInterval(25).timeIntervalSince1970*1000)]
+            if let preview=input["riverbend"] as? String, preview.utf8.count <= 32_768 {
+                card["riverbend"]=preview
+            }
             self.manualGolfMember=member
             self.manualGolfCard=card
             if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable {
