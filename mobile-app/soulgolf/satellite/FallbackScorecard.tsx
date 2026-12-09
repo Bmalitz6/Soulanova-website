@@ -1,0 +1,63 @@
+import React, { useEffect, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { supabase, supabaseProjectUrl } from '../../supabase';
+import { colors, spacing, typography } from '../../design/tokens';
+import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
+
+type Tee = {
+  group: string;
+  name: string;
+  courseRating: number | null;
+  slopeRating: number | null;
+  holes: { number: number; par: number; yards: number }[];
+};
+type Scorecard = { tees: Tee[] };
+
+export function FallbackScorecard({ course, memberId, unavailable }: { course: DiscoveryCourse; memberId?: string; unavailable: string }) {
+  const [scorecard, setScorecard] = useState<Scorecard | null>(null);
+  const [selected, setSelected] = useState(0);
+  useEffect(() => {
+    const countryCode = course.countryCode ?? course.course?.countryCode;
+    const city = course.city;
+    const region = course.state;
+    if (supabaseProjectUrl !== 'https://rhkaerduobytsmezllpe.supabase.co' ||
+        !supabase || !memberId || !city || !region || countryCode !== 'US') return;
+    const parenthesized = /^(.+?)\s*\(([^()]+)\)$/.exec(course.name);
+    const alternate = /^(.+?)\s+at\s+(.+)$/i.exec(course.name);
+    const clubName = parenthesized?.[1] ?? alternate?.[2] ?? course.name;
+    const layout = parenthesized?.[2] ?? alternate?.[1].trim().split(/\s+/).join('/') ?? course.name;
+    let current = true;
+    const client = supabase;
+    void (async () => {
+      const session = await client.auth.getSession();
+      if (!current || session.data.session?.user.id !== memberId) return;
+      const result = await client.functions.invoke<{ scorecard: Scorecard | null }>('soulgolf-scorecard', {
+        body: { clubName, layout, city, region, country: countryCode },
+      });
+      const latest = await client.auth.getSession();
+      if (current && latest.data.session?.user.id === memberId && !result.error &&
+          result.data?.scorecard?.tees.length) setScorecard(result.data.scorecard);
+    })().catch(() => {});
+    return () => { current = false; };
+  }, [course, memberId]);
+
+  const tee = scorecard?.tees[selected];
+  if (!scorecard || !tee) return <Text style={{ ...typography.body, color: colors.muted }}>{unavailable}</Text>;
+  return <View style={{ gap: spacing.sm, paddingVertical: spacing.md }}>
+    <Text style={typography.section}>Scorecard</Text>
+    <Text style={typography.caption}>GolfCourseAPI</Text>
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+      {scorecard.tees.map((card, index) =>
+        <Pressable key={index} accessibilityRole="button" accessibilityState={{ selected: index === selected }}
+          accessibilityLabel={card.name + ' ' + card.group} onPress={() => setSelected(index)}
+          style={{ padding: spacing.sm, borderWidth: 1, borderRadius: 8, borderColor: colors.forest,
+            backgroundColor: index === selected ? colors.forest : colors.surface }}>
+          <Text style={{ color: index === selected ? colors.surface : colors.forest }}>{card.name} · {card.group}</Text>
+        </Pressable>)}
+    </View>
+    <Text style={typography.caption}>Rating {tee.courseRating ?? '—'} · Slope {tee.slopeRating ?? '—'}</Text>
+    {tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
+      Hole {hole.number} · Par {hole.par} · {hole.yards} yd
+    </Text>)}
+  </View>;
+}

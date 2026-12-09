@@ -3,9 +3,14 @@ const origin = 'https://api.golfcourseapi.com';
 const normalize = value => typeof value === 'string'
   ? value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/')
   : '';
+const layoutName = value => normalize(value).replace(/\bwoodlands\b/g, 'woodland');
+const countryName = value => normalize(value).replace(/^(united states(?: of america)?|usa)$/, 'us');
+const identity = (club, layout, city, region, country) =>
+  [normalize(club), layoutName(layout), normalize(city), normalize(region), countryName(country)];
 const providerId = /^[a-z0-9]{8}$/i;
 
-export function createGolfCourseScorecardLookup({ apiKey, fetcher = fetch } = {}) {
+/** @param {{ apiKey: string, fetcher?: typeof fetch }} options */
+export function createGolfCourseScorecardLookup({ apiKey, fetcher = fetch }) {
   if (typeof apiKey !== 'string' || !apiKey.trim() || /\s/.test(apiKey.trim())) {
     throw Error('GOLFCOURSEAPI_CREDENTIALS_INVALID');
   }
@@ -21,12 +26,12 @@ export function createGolfCourseScorecardLookup({ apiKey, fetcher = fetch } = {}
   }
 
   return async function lookup({ clubName, layout, city, region, country }, signal = AbortSignal.timeout(10000)) {
-    const expected = [clubName, layout, city, region, country].map(normalize);
+    const expected = identity(clubName, layout, city, region, country);
     if (expected.some(value => !value)) return null;
     const matches = row => {
       const location = row?.location;
-      return [row?.club_name, row?.course_name, location?.city, location?.state, location?.country]
-        .map(normalize).every((value, index) => value === expected[index]);
+      return identity(row?.club_name, row?.course_name, location?.city, location?.state, location?.country)
+        .every((value, index) => value === expected[index]);
     };
     const search = await get('/v1/search?' + new URLSearchParams({ search_query: clubName }), signal);
     const candidates = Array.isArray(search?.courses) ? search.courses.filter(matches) : [];
