@@ -1,3 +1,4 @@
+import type {LocalCourseCard} from '../fieldRound';
 import {FallbackScorecard} from './FallbackScorecard';
 import type {GeometryDiagnostic} from '../fairwaymapper/memberGeometry';
 import {readNines} from '../courseCache/nines';
@@ -22,7 +23,7 @@ import {golfPremium} from './premiumTheme';
 import {editorialFont} from '../canonical/src/components/ui';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const none=()=>null,noop=()=>()=>{},ivory=premium.ivory;
-export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId}:{memberId?:string;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
+export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId}:{memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
  const {width}=useWindowDimensions();
  const miniWidth=Math.max(56,Math.min(76,Math.round(width*.19)));
  const miniHeight=Math.round(miniWidth*1.3);
@@ -53,7 +54,7 @@ export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound
  return <View testID="course-hole-list" style={{flex:1,backgroundColor:ivory,padding:10,gap:5}}>
   <PremiumGolfHeader scenic compact courseName={course.name} navigation={<View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>{button('‹ Back to Courses',onBack,'Back to Courses')}{button('Overview',onOverview,'View full-course overview')}</View>}/>
   <FlatList style={{flex:1}} ListHeaderComponent={<View style={{gap:7,paddingBottom:7}}>
-   <View style={{backgroundColor:premium.surface,borderRadius:18,padding:8,gap:6,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.goldBorder}}>
+   {current||holes.length ? <View style={{backgroundColor:premium.surface,borderRadius:18,padding:8,gap:6,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.goldBorder}}>
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><Text style={{fontFamily:editorialFont,fontSize:16,fontWeight:'700',color:premium.forest}}>Select Tee</Text>{(current?.courseChoices.length??0)>1&&button('Layout',()=>setSelector(true),'Choose course layout')}</View>
     {nines&&<ScrollView testID="unified-tee-selector" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>
      {nines.full.map(t=>teeButton({...t,cardDistance:t.distance},t.id===nines.fullTeeId,'18 holes'))}
@@ -70,11 +71,11 @@ export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound
     {nines?.pairs?.filter(t=>nines.fullTeeId===undefined&&t.frontTeeId===nines.selected.frontTeeId&&t.backTeeId===nines.selected.backTeeId&&t.distance!==null).map(t=><Text key={String(t.id)} style={{fontSize:12,color:premium.forest}}>Calculated 18-hole total · {t.distance?.toLocaleString('en-US')} {t.unit}</Text>)}
     <Text testID="selected-tee-facts" style={{fontSize:11,lineHeight:15,color:premium.forest}}>{totalPar!==null?'Par '+totalPar+' · ':''}{selectedPair?'Rating (9) F '+(frontFacts?.rating??'—')+' / B '+(backFacts?.rating??'—')+' · Slope (9) F '+(frontFacts?.slope??'—')+' / B '+(backFacts?.slope??'—'):selected?.associatedRows===18?'Rating '+(selected.rating??'—')+' · Slope '+(selected.slope??'—'):selected?.declaredRows===9?'Rating (9) '+(selected.rating??'—')+' · Slope (9) '+(selected.slope??'—'):'Rating / slope unavailable'}</Text>
     {!!selected&&selectedPair?.unit!=='yards'&&selectedPair?.unit!=='meters'&&<Text style={{fontSize:10,lineHeight:13,color:colors.muted}}>Published distance units unconfirmed</Text>}
-   </View>
+   </View> : !loading&&onManualScoring&&button('Manual Scoring',onManualScoring)}
 
    <Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>
   </View>} data={holes} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} onViewableItemsChanged={onViewableItemsChanged} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
-   ListEmptyComponent={<View style={{padding:spacing.lg}}>{loading ? <Text style={typography.body}>Loading hole information…</Text> : <FallbackScorecard key={course.key+":"+memberId} course={course} memberId={memberId} unavailable={message||"Hole information is unavailable in this session. You can still view the course overview."}/>}</View>}
+   ListEmptyComponent={<View style={{padding:spacing.lg}}>{loading ? <Text style={typography.body}>Loading hole information…</Text> : <FallbackScorecard onPlay={onPlayFallback} key={course.key+":"+memberId} course={course} memberId={memberId} unavailable={message||"Hole information is unavailable in this session. You can still view the course overview."}/>}</View>}
    renderItem={({item:n})=>{const row=read(n),mapped=layout?.facts?.get(n),camera=holeThumbnailCamera(row,miniWidth,miniHeight)??ownerLayoutCamera(layout,n,miniWidth,miniHeight,true),thumbnailMapping=thumbnailCourse?directoryHoleMap(thumbnailCourse.id,layout,n,thumbnailCourse,course.key)??undefined:undefined,hasIllustration=!!thumbnailCourse&&!!thumbnailMapping&&canRenderPremiumHoleThumbnail(thumbnailMapping);return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={'Open Hole '+n} onPress={()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>
     <View style={{width:36,height:36,borderRadius:18,backgroundColor:premium.forest,borderColor:premium.gold,borderWidth:2,alignItems:'center',justifyContent:'center'}}><Text maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1} style={{fontFamily:editorialFont,fontSize:23,color:premium.surface}}>{n}</Text></View>
     <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text><View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {row?.par??(!map?mapped?.par:undefined)??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{row?.cardDistance??'—'}{row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {row?.allocation??(!map?mapped?.allocation:undefined)??'—'}</Text></View></View>

@@ -11,7 +11,7 @@ import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {CourseMapSession} from '../memberCourses/flow';
 import {CourseHoleList} from './CourseHoleList';
 import type {OwnerExportLayout} from './ownerExportLayout';
-import type {FieldRound} from '../fieldRound';
+import type {FieldRound,LocalCourseCard} from '../fieldRound';
 import type {RoundSyncResult} from '../roundSync';
 import type {PhoneRoundIntentIdentity,WatchCourseMapContext} from '../watchRoundIntent';
 import {SatelliteCourseScreen} from './SatelliteCourseScreen';
@@ -20,10 +20,11 @@ export function CourseExperience({watchDeliveryStatus,activeWatchRound,resumedSe
  const [startRoundRequest,setStartRoundRequest]=useState(0);
  const selectedPanel=choice.key===course.key&&choice.scope===map?choice.panel:'list',panel=onWatchNextHoleRequest?'hole':selectedPanel,choose=(value:typeof panel,hole?:number,selectedFromList=false)=>setChoice({key:course.key,scope:map,panel:value,hole,selectedFromList});
  const [manualCourseKey,setManualCourseKey]=useState<string|null>(null);
+ const [localCourseCard,setLocalCourseCard]=useState<LocalCourseCard>();
  const openManualScorecard=!loading&&targetMemberScope&&currentMember&&memberSessionCurrent
-  ?()=>setManualCourseKey(course.key):undefined;
+  ?()=>{setLocalCourseCard(undefined);setManualCourseKey(course.key);}:undefined;
  const screen=panel==='list'?
-  <CourseHoleList memberId={targetMemberScope} onManualScoring={openManualScorecard} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} layout={layout} course={course} map={map} loading={loading} message={message} onBack={onBack} onOverview={()=>choose('overview')} onHole={n=>{if(map?.selectHole(n)||layout?.paths.has(n))choose('hole',n,true);}} onStartRound={()=>{if(map?.selectHole(1)){setStartRoundRequest(value=>value+1);choose('hole',1);}}}/>:
+  <CourseHoleList onPlayFallback={openManualScorecard?card=>{setLocalCourseCard(card);setManualCourseKey(course.key);}:undefined} memberId={targetMemberScope} onManualScoring={openManualScorecard} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} layout={layout} course={course} map={map} loading={loading} message={message} onBack={onBack} onOverview={()=>choose('overview')} onHole={n=>{if(map?.selectHole(n)||layout?.paths.has(n))choose('hole',n,true);}} onStartRound={()=>{if(map?.selectHole(1)){setStartRoundRequest(value=>value+1);choose('hole',1);}}}/>:
   <SatelliteCourseScreen watchDeliveryStatus={watchDeliveryStatus} onManualScoring={openManualScorecard} listSelectedWatchRound={choice.selectedFromList&&choice.scope===map&&choice.key===course.key?activeWatchRound:undefined} resumedSelection={resumedSelection} resumeScoreIdentity={resumeScoreIdentity} resumeAttemptId={resumeAttemptId} resumeRecoveryRevision={resumeRecoveryRevision} expectedScoreRoundId={expectedScoreRoundId} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} watchNextHoleRequest={onWatchNextHoleRequest} onWatchNextHoleApplied={(requestId,accepted)=>{if(accepted)choose('hole',onWatchNextHoleRequest?.nextHole);onWatchNextHoleApplied?.(requestId,accepted);}} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={layout} initialHoleNumber={choice.hole??1} key={panel} course={course} map={map} loading={loading} message={message} initialMode={panel==='overview'?'overview':'hole'} startRoundRequest={panel==='hole'?startRoundRequest:0} onStartRoundRequestHandled={()=>setStartRoundRequest(0)} onBack={()=>choose('list')} backLabel="All 18 Holes"/>;
  return <View style={{flex:1}}>{screen}{manualCourseKey===course.key&&targetMemberScope&&currentMember&&memberSessionCurrent&&currentMember()===targetMemberScope&&memberSessionCurrent()&&
   <Modal visible animationType="slide" onRequestClose={()=>setManualCourseKey(null)}>
@@ -31,7 +32,7 @@ export function CourseExperience({watchDeliveryStatus,activeWatchRound,resumedSe
     <Pressable accessibilityRole="button" onPress={()=>setManualCourseKey(null)} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
      <Text style={{...typography.action,color:colors.forest}}>Back to Course</Text>
     </Pressable>
-    <PhoneFieldScoring manualOnly memberId={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null} onExit={()=>setManualCourseKey(null)}/>
+    <PhoneFieldScoring manualOnly localCourseCard={localCourseCard} memberId={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null} onExit={()=>setManualCourseKey(null)}/>
    </SafeAreaView>
   </Modal>}</View>;
 }

@@ -14,3 +14,29 @@ test('manual round facts remain unverified and cannot enter the STRACKA cloud ev
 
 test('manual phone scorecard UI offers explicit 9/18 hole entry and states its local-only verification limits',()=>{const source=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');assert.match(source,/Start Manual 9-Hole Round/);assert.match(source,/Start Manual 18-Hole Round/);assert.match(source,/manual rounds are not sent to the course-scoring service/);assert.match(source,/completeLocalFieldRound/);});
 test('iPhone manual score persistence does not depend on a paired or reachable Watch',()=>{const source=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8'),read=source.slice(source.indexOf('func readPhoneFieldRounds'),source.indexOf('func writePhoneFieldRounds')),write=source.slice(source.indexOf('func writePhoneFieldRounds'),source.indexOf('func readGolfRoundEvents'));assert.match(read,/phoneRoundVault\(memberScope: memberScope/);assert.match(write,/phoneRoundVault\(memberScope: memberScope/);assert.doesNotMatch(read+write,/WCSession|isReachable|isPaired|WatchConnectivity/);});
+
+test('a provider scorecard round keeps par and tee yardage through local saves and scoring',()=>{
+ const {newLocalCourseRound,replaceFieldHole,validateFieldRound,fieldRoundTotals}=model();
+ const card={courseId:'blue-hill',courseName:'Blue Hill Lakeside/Pines',teeName:'White',
+  holes:Array.from({length:18},(_,index)=>({number:index+1,par:index===0?3:4,yards:index===0?161:350}))};
+ const round=newLocalCourseRound('member-a',card,18);
+ const edited=replaceFieldHole(round,0,{strokes:4,putts:2});
+ const saved=validateFieldRound(JSON.parse(JSON.stringify(edited)),'member-a');
+ assert.equal(saved.holes[0].yards,161);
+ assert.equal(saved.holes[0].par,3);
+ assert.equal(fieldRoundTotals(saved).relativeToPar,1);
+ assert.equal(saved.publicId,undefined);
+ assert.throws(()=>newLocalCourseRound('member-a',{...card,holes:card.holes.slice(0,9)},18),/complete scorecard/);
+});
+
+test('Blue Hill Lakeside/Pines maps round holes 1 and 10 to distinct reviewed tee areas',()=>{
+ const {scorecardRoundCourseId,reviewedRoundAerial}=programVisualSource().load('soulgolf/satellite/reviewedRoundAerials.ts');
+ const course={key:'directory-result',name:'Lakeside Pines At Blue Hill Golf Course',city:'Pearl River',state:'NY'};
+ const id=scorecardRoundCourseId(course);
+ assert.equal(reviewedRoundAerial(id,1).label,'Lakeside 1');
+ assert.equal(reviewedRoundAerial(id,10).label,'Pines 1');
+ assert.notDeepEqual(reviewedRoundAerial(id,1).camera.center,reviewedRoundAerial(id,10).camera.center);
+ assert.equal(reviewedRoundAerial(id,9),null);
+ assert.equal(reviewedRoundAerial(scorecardRoundCourseId({...course,city:'Canton',state:'MA'}),1),null);
+ assert.equal(reviewedRoundAerial(scorecardRoundCourseId({...course,name:'Woodland Lakeside At Blue Hill Golf Course'}),10),null);
+});

@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
 import { colors, spacing, typography } from '../../design/tokens';
+import {scorecardRoundCourseId} from './reviewedRoundAerials';
+import type { LocalCourseCard } from '../fieldRound';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 
 type Tee = {
@@ -13,7 +15,7 @@ type Tee = {
 };
 type Scorecard = { tees: Tee[] };
 
-export function FallbackScorecard({ course, memberId, unavailable }: { course: DiscoveryCourse; memberId?: string; unavailable: string }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay }: { course: DiscoveryCourse; memberId?: string; unavailable: string; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState(0);
   useEffect(() => {
@@ -59,6 +61,11 @@ export function FallbackScorecard({ course, memberId, unavailable }: { course: D
         </Pressable>)}
     </View>
     <Text style={typography.caption}>Rating {tee.courseRating ?? '—'} · Slope {tee.slopeRating ?? '—'}</Text>
+    {onPlay && <Pressable accessibilityRole="button"
+      onPress={() => onPlay({courseId:scorecardRoundCourseId(course),courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes})}
+      style={{minHeight:48,padding:spacing.md,borderRadius:8,backgroundColor:colors.forest}}>
+      <Text style={{...typography.action,color:colors.surface}}>Play this tee</Text>
+    </Pressable>}
     {tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
       Hole {hole.number} · Par {hole.par} · {hole.yards} yd
     </Text>)}
