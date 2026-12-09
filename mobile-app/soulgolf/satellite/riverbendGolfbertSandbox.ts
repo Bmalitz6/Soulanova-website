@@ -30,18 +30,16 @@ export function riverbendGolfbertAerial(courseId: string | number, hole: number)
     label: 'Riverbend · Hole ' + hole,
     tee,
     green,
-    polygons: surfaces.map(({ kind, points }, index) => ({
+    polygons: surfaces.flatMap(({ kind, points }, index) => surfaceFill[kind] ? [{
       key: kind + index,
       points: points.map(([latitude, longitude]) => ({ latitude, longitude })),
-      fill: surfaceFill[kind] ?? '#DCE4D559',
-    })),
+      fill: surfaceFill[kind],
+    }] : []),
   };
 }
 
-const surfaceFill: Readonly<Record<string, string>> = {
+const surfaceFill: Readonly<Partial<Record<string, string>>> = {
   Green: '#64C85077',
   Fairway: '#A2D67B55',
   Sand: '#F5D389A0',
-  Woods: '#41764A69',
-  Stone: '#D4D0CA88',
 };

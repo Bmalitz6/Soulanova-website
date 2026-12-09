@@ -21,10 +21,10 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, readFix }: {
   const aerial = golfbert ?? reviewedRoundAerial(courseId, hole);
   const [ready, setReady] = useState(false);
   const [controls, setControls] = useState<SatelliteControls | null>(null);
-  const { width } = useWindowDimensions();
+  const { width, height: windowHeight } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const mapWidth = measuredWidth || width - 2 * spacing.md;
-  const height = 320;
+  const height = golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320;
   const landmarks = useMemo(() => golfbert ? [
     { key: 'tee', label: 'White tee', point: golfbert.tee },
     { key: 'green', label: 'Green reference', point: golfbert.green },
@@ -47,13 +47,13 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, readFix }: {
     const fit = (bounds: readonly MapPoint[]) =>
       fitTeeToGreenCamera(bounds, aerial.tee, aerial.green, mapWidth, height) ??
       fitSatelliteCamera(bounds, mapWidth, height);
-    if (golfbert) return fit(golfbert.polygons.filter(p => !p.key.startsWith('Woods')).flatMap(p => p.points));
+    if (golfbert) return fit(golfbert.polygons.flatMap(p => p.points));
     if (!('bounds' in aerial)) return null;
     const [sw, ne] = aerial.bounds;
     const bounds = [sw, ne, { latitude: sw.latitude, longitude: ne.longitude },
       { latitude: ne.latitude, longitude: sw.longitude }];
     return fit(bounds);
-  }, [aerial, golfbert, mapWidth]);
+  }, [aerial, golfbert, mapWidth, height]);
   useEffect(() => {
     if (!aerial) return;
     let active = true;

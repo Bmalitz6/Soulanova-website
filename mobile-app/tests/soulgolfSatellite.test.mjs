@@ -30,3 +30,22 @@ test('hole UI renders accepted source coordinates, navigates the available holes
  for(let n=1;n<=18;n++){if(n>1)nodes.find(v=>v.props?.accessibilityLabel==='Next hole').props.onPress();nodes=all(source.expand({type:component,props}));assert.equal(value.selection.holeNumber,n);assert.equal(nodes.filter(v=>v.type==='NativeGoogleMap').length,1);}
  assert.equal(calls,17);value=null;nodes=all(source.expand({type:component,props}));assert.equal(nodes.filter(v=>v.type==='NativeGoogleMap').length,1);assert.ok(nodes.some(n=>n.type==='Text'&&[n.props.children].flat(Infinity).join('')==='Course overview'));
 });
+
+test('Riverbend portrait framing uses only the selected hole playing surfaces and tee', () => {
+  const v = programVisualSource(390, 844, undefined, {env:{EXPO_PUBLIC_SOULGOLF_OWNER_FIELD_TEST:'true'}});
+  const {riverbendGolfbertAerial, riverbendGolfbertCourseId} = v.load('soulgolf/satellite/riverbendGolfbertSandbox.ts');
+  const {fitTeeToGreenCamera} = v.load('soulgolf/satellite/model.ts');
+  for (const [hole, bunkerCount] of [[1, 2], [10, 3]]) {
+    const {tee, green, polygons} = riverbendGolfbertAerial(riverbendGolfbertCourseId, hole);
+    assert.equal(polygons.length, bunkerCount + 2);
+    assert.equal(polygons.filter(p=>p.key.startsWith('Sand')).length, bunkerCount);
+    assert.ok(polygons.some(p=>p.key.startsWith('Fairway')));
+    assert.ok(polygons.some(p=>p.key.startsWith('Green')));
+    const points = polygons.flatMap(p=>p.points);
+    const portrait = fitTeeToGreenCamera(points, tee, green, 390, 498);
+    const landscape = fitTeeToGreenCamera(points, tee, green, 390, 320);
+    assert.ok(portrait.zoom > landscape.zoom);
+    assert.equal(portrait.heading, landscape.heading);
+  }
+  assert.equal(riverbendGolfbertAerial(riverbendGolfbertCourseId, 2), null);
+});
