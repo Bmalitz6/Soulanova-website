@@ -3,7 +3,7 @@ const golfbertOrigin = 'https://api.golfbert.com';
 const courses = new Map([
   [13491, {name:'Blue Hill · Pines/Woodland', tee:'White', count:18}],
   [13422, {name:'Stony Ford Golf Course', tee:'White', count:18}],
-  [14267, {name:"Scott's Corners Golf Course", tee:'Blue', count:9}],
+  [14267, {name:"Scott's Corners Golf Course", tee:'Blue', alternateTee:'Black', count:9}],
 ]);
 
 const respond = (status: number, body: unknown) =>
@@ -66,23 +66,26 @@ Deno.serve(async request=>{
     const course=courses.get(id);
     if(!course||(number!==undefined&&(!Number.isInteger(number)||number<1||number>course.count)))
       return respond(400,{error:'INVALID_COURSE_OR_HOLE'});
+    const teeName=body.teeName===undefined?course.tee:body.teeName;
+    if(teeName!==course.tee&&(!('alternateTee' in course)||teeName!==course.alternateTee))
+      return respond(400,{error:'INVALID_TEE'});
     const keys={api,access,secret};
     if(number===undefined) {
       const result=await golfbert(`/v1/courses/${id}/scorecard/`,keys);
       const holes=(result.holeteeboxes??[])
-        .filter((row:{color:string})=>row.color===course.tee)
+        .filter((row:{color:string})=>row.color===teeName)
         .map((row:{holenumber:number;par:number;length:number;handicap:number})=>
           ({number:row.holenumber,par:row.par,yards:row.length,strokeIndex:row.handicap}))
         .sort((a:{number:number},b:{number:number})=>a.number-b.number);
       if(result.courseid!==id||holes.length!==course.count||holes.some((h:{number:number;par:number;yards:number},i:number)=>
         h.number!==i+1||!Number.isInteger(h.par)||h.par<3||h.par>6||!Number.isInteger(h.yards)||h.yards<1||h.yards>1500))
         return respond(502,{error:'INCOMPLETE_SCORECARD'});
-      return respond(200,{courseId:`golfbert-preview-${id}`,courseName:course.name,teeName:course.tee,holes});
+      return respond(200,{courseId:`golfbert-preview-${id}`,courseName:course.name,teeName,holes});
     }
     const result=await golfbert(`/v1/courses/${id}/holes/`,keys);
     const hole=(result.resources??[]).find((h:{number:number;courseid:number})=>h.number===number&&h.courseid===id);
     if(!hole||!Number.isSafeInteger(hole.id)||hole.id<=0)return respond(404,{error:'HOLE_UNAVAILABLE'});
-    const tee=point(hole.vectors?.find((v:{type:string})=>v.type===course.tee));
+    const tee=point(hole.vectors?.find((v:{type:string})=>v.type===teeName));
     const green=point(hole.flagcoords);
     if(!tee||!green)return respond(502,{error:'INCOMPLETE_HOLE'});
     const geometry=await golfbert(`/v1/holes/${hole.id}/polygons/`,keys);
@@ -94,7 +97,7 @@ Deno.serve(async request=>{
         ? [{kind:row.surfacetype,points}] : [];
     });
     if(!surfaces.some((s:{kind:string})=>s.kind==='Green'))return respond(502,{error:'INCOMPLETE_HOLE'});
-    return respond(200,{courseId:`golfbert-preview-${id}`,hole:number,tee,green,surfaces});
+    return respond(200,{courseId:`golfbert-preview-${id}`,hole:number,teeName,tee,green,surfaces});
   } catch {
     return respond(503,{error:'PREVIEW_UNAVAILABLE'});
   }

@@ -88,23 +88,24 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
  const manualWatchRoundId=round&&!round.publicId&&!round.completedAt&&!round.deletion?round.id:null;
  const previewRoundId=round&&!round.publicId&&!round.deletion?round.id:null;
  const previewCourseId = round?.courseId;
+ const previewTeeName = round?.teeName;
  const previewHoleNumber = round?.holes[currentIndex]?.number;
  const [paidHoleMap,setPaidHoleMap]=useState<{
-  roundId:string; hole:number; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
+  roundId:string; hole:number; teeName:string; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
  }>();
  useEffect(()=>{
-  if(!previewRoundId||previewCourseId===undefined||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
+  if(!previewRoundId||previewCourseId===undefined||!previewTeeName||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
    currentMember()!==memberId||!memberSessionCurrent())return;
   let active=true;
   const update=(data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>)=>{
    if(active&&currentMember()===memberId&&memberSessionCurrent()){
-    setPaidHoleMap({roundId:previewRoundId,hole:previewHoleNumber,data});
+    setPaidHoleMap({roundId:previewRoundId,hole:previewHoleNumber,teeName:previewTeeName,data});
    }
   };
-  void readGolfbertPreviewHole(previewCourseId,previewHoleNumber).then(update,()=>update());
+  void readGolfbertPreviewHole(previewCourseId,previewHoleNumber,previewTeeName).then(update,()=>update());
   return ()=>{active=false;};
- },[previewRoundId,previewCourseId,previewHoleNumber,memberId,currentMember,memberSessionCurrent]);
- const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.hole===previewHoleNumber?paidHoleMap:undefined;
+ },[previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,memberId,currentMember,memberSessionCurrent]);
+ const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.hole===previewHoleNumber&&paidHoleMap?.teeName===previewTeeName?paidHoleMap:undefined;
  const manualWatchToken=useRef<{roundId:string;hole:number;token:string}|null>(null);
  useEffect(()=>{
   if(!manualWatchRoundId)return;
@@ -136,6 +137,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
      });
      riverbend=JSON.stringify({
       courseName:golfbertPreviewCourse(current.courseId)?.label,
+      teeName:golfbertPreviewCourse(current.courseId)?.label ? current.teeName : undefined,
       yards:hole.yards,par:hole.par,tee:aerial.tee,green:aerial.green,
       front:front===undefined?undefined:Math.round(front),
       reference:Math.round(distanceMeters(aerial.tee,aerial.green)/.9144),

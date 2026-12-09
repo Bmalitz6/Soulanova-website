@@ -43,6 +43,7 @@ struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
         let points: [Point]
     }
     let courseName: String?
+    let teeName: String?
     let yards: Int
     let par: Int?
     let front, reference, back, bunker: Int?
@@ -54,6 +55,7 @@ struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
               let preview = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)),
               (50...800).contains(preview.yards), preview.par.map({ (3...6).contains($0) }) ?? true,
               preview.courseName.map({ !$0.isEmpty && $0.count <= 60 }) ?? true,
+              preview.teeName.map({ !$0.isEmpty && $0.count <= 24 }) ?? true,
               preview.tee.valid, preview.green.valid, preview.isNearTee(preview.green),
               preview.shapes.count <= 16,
               [preview.front, preview.reference, preview.back, preview.bunker].compactMap({ $0 }).allSatisfy({ (0...800).contains($0) }),
@@ -168,7 +170,7 @@ struct SoulGolfManualWatchScreen: View {
                     .fixedSize(horizontal: true, vertical: false)
                     SoulGolfRiverbendWatchMap(preview: preview)
                 }
-                Text("From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
+                Text(preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text("Manual round").font(.headline)
                 Text("Hole \(card.hole) of \(card.count)").monospacedDigit()

@@ -31,11 +31,11 @@ export function SoulGolfRoundOverview({statistics=false,readFix,onMapFocus,activ
  const riverbendCard=riverbendGolfbertCard(memberId);
  const [paidPreview,setPaidPreview]=useState<{memberId:string;card:Awaited<ReturnType<typeof readGolfbertPreviewCard>>}|null>(null);
  const [previewBusy,setPreviewBusy]=useState(false);
- const openPaidPreview=async(id:number)=>{
+ const openPaidPreview=async(id:number,teeName?:string)=>{
   if(previewBusy||!memberId)return;
   setPreviewBusy(true);
   try {
-   const card=await readGolfbertPreviewCard(id);
+   const card=await readGolfbertPreviewCard(id,teeName);
    if(currentMember?.()===memberId&&memberSessionCurrent?.())setPaidPreview({memberId,card});
   } catch {
    if(currentMember?.()===memberId&&memberSessionCurrent?.())Alert.alert('Course preview unavailable','Check your connection or tester access and try again.');
@@ -81,7 +81,14 @@ export function SoulGolfRoundOverview({statistics=false,readFix,onMapFocus,activ
   {!statistics&&<View style={{gap:8}}>{activeRound&&!activeLocal?<PremiumCard><Eyebrow>Active course</Eyebrow><Text style={{...typography.section,color:colors.forest}}>{activeRound.courseName}</Text><Text style={{color:colors.muted}}>Hole {activeRound.hole} · {activeRound.source}</Text>{activeRound.roundId?<SmallAction title="Resume Course Round" onPress={()=>restoreRound(activeRound.roundId!)}/>:<Text style={{color:colors.muted}}>Practice preview. Start a saved round to resume your scorecard here.</Text>}</PremiumCard>:null}{activeLocal?<PremiumCard><Eyebrow>Continue on this iPhone</Eyebrow><Text style={{...typography.section,color:colors.forest}}>{activeLocal.courseName}</Text><Text style={{color:colors.muted}}>{roundScorecardFacts(activeLocal).totals.played}/{roundScorecardFacts(activeLocal).count} holes entered · {phoneRoundPersistenceLabel(activeLocal)}</Text><SmallAction title="Resume Phone Scorecard" onPress={()=>restoreRound(activeLocal.id)}/></PremiumCard>:null}{memberId&&signedIn?<SmallAction title="Start Phone Scorecard" quiet onPress={()=>{setSelectedRoundId(null);setPhoneScoring(true);}}/>:null}</View>}
   {!statistics&&signedIn&&riverbendCard&&<PremiumCard><Eyebrow>Golfbert course test</Eyebrow>
     {previewBusy?<Text accessibilityLiveRegion="polite">Loading scorecard…</Text>:golfbertPreviewCourses.map(course=>
-     <SmallAction key={course.id} title={course.label} onPress={()=>void openPaidPreview(course.id)}/>)}
+     <SmallAction key={course.id} title={course.label} onPress={()=>{
+      if('tees' in course){
+       Alert.alert(course.label,'Select your tee for this round.',[
+        ...course.tees.map(tee=>({text:`${tee} tee`,onPress:()=>void openPaidPreview(course.id,tee)})),
+        {text:'Cancel',style:'cancel'},
+       ]);
+      }else void openPaidPreview(course.id);
+     }}/>)}
   </PremiumCard>}
   {!statistics&&signedIn&&riverbendCard&&<SmallAction title="Riverbend · Golfbert Sandbox" onPress={()=>setRiverbendOpen(true)}/>}
   {statistics&&<><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{chip('All rounds',filter==='all',()=>setFilter('all'))}{orderedRounds.filter(round=>round.completedAt).map(round=>chip(`${round.courseName} · ${dateLabel(round.completedAt!)}`,filter==='round'&&statsRoundId===round.id,()=>{setStatsRoundId(round.id);setFilter('round');}))}</View><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Metric label="Rounds completed" value={String(filteredStats.roundsCompleted)} detail="Only completed rounds"/><Metric label="Avg. 18-hole score" value={filteredStats.average18Strokes===null?'—':String(filteredStats.average18Strokes)} detail="Full 18-hole rounds"/><Metric label="Avg. 9-hole score" value={filteredStats.average9Strokes===null?'—':String(filteredStats.average9Strokes)} detail="9-hole rounds, separate"/><Metric label="Avg. putts · 18 holes" value={filteredStats.average18Putts===null?'—':String(filteredStats.average18Putts)} detail="Complete 18-hole rounds"/><Metric label="Avg. putts · 9 holes" value={filteredStats.average9Putts===null?'—':String(filteredStats.average9Putts)} detail="Complete 9-hole rounds"/><Metric label="Fairway accuracy" value={filteredStats.fairwayAccuracy===null?'—':`${filteredStats.fairwayAccuracy}%`} detail={filteredStats.fairwayOpportunities?`${filteredStats.fairwayOpportunities} recorded par 4/5 chances`:'No fairway entries'}/><Metric label="Greens in regulation" value={filteredStats.girRate===null?'—':`${filteredStats.girRate}%`} detail={filteredStats.girOpportunities?`${filteredStats.girOpportunities} holes calculable`:'Missing par, strokes or putts'}/></View><PremiumCard><Eyebrow>Score trend</Eyebrow>{filteredStats.trends.length?filteredStats.trends.map((item,index)=><View key={item.id} style={{flexDirection:'row',alignItems:'center',gap:9,paddingVertical:4}}><Text style={{width:86,fontSize:12,color:colors.muted}}>{dateLabel(item.date)}</Text><View style={{height:10,flex:1,backgroundColor:'#E5ECE7',borderRadius:5,overflow:'hidden'}}><View style={{height:'100%',width:`${Math.min(100,item.strokes/(item.holes===18?140:75)*100)}%`,backgroundColor:index===filteredStats.trends.length-1?colors.gold:colors.teal,borderRadius:5}}/></View><Text style={{width:44,textAlign:'right',fontWeight:'700',color:colors.forest}}>{item.strokes}</Text></View>):<Text style={{color:colors.muted}}>Trend appears after a round is completed and verified from saved hole scores.</Text>}</PremiumCard></>}
