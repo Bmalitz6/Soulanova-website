@@ -44,6 +44,7 @@ struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
     }
     let yards: Int
     let par: Int?
+    let front, reference, back, bunker: Int?
     let tee, green: Point
     let shapes: [Shape]
 
@@ -52,6 +53,7 @@ struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
               let preview = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)),
               (50...800).contains(preview.yards), preview.par.map({ (3...6).contains($0) }) ?? true,
               preview.tee.valid, preview.green.valid, preview.shapes.count <= 16,
+              [preview.front, preview.reference, preview.back, preview.bunker].compactMap({ $0 }).allSatisfy({ (0...800).contains($0) }),
               preview.shapes.allSatisfy({ (3...24).contains($0.points.count) && $0.points.allSatisfy(\.valid) })
         else { return nil }
         self = preview
@@ -77,9 +79,11 @@ private struct SoulGolfRiverbendWatchMap: View {
             let scale = min((size.width - 12) / max(right - left, 0.000001),
                             (size.height - 12) / max(bottom - top, 0.000001))
             guard scale > 0 else { return }
+            // A schematic can exaggerate the lateral detail without changing its measured yardages.
+            let across = min(scale * 2.8, (size.width - 12) / max(right - left, 0.000001))
             func plot(_ point: SoulGolfRiverbendWatchPreview.Point) -> CGPoint {
                 let p = rotate(point)
-                return CGPoint(x: size.width / 2 + (p.x - (left + right) / 2) * scale,
+                return CGPoint(x: size.width / 2 + (p.x - (left + right) / 2) * across,
                                y: size.height / 2 + (p.y - (top + bottom) / 2) * scale)
             }
             for shape in preview.shapes {
@@ -103,7 +107,7 @@ private struct SoulGolfRiverbendWatchMap: View {
                              with: .color(color))
             }
         }
-        .frame(height: 116)
+        .frame(height: 122)
         .background(SoulGolfWatchPalette.green, in: RoundedRectangle(cornerRadius: 12))
         .accessibilityLabel("Golfbert outline from tee to green")
     }
@@ -139,17 +143,23 @@ struct SoulGolfManualWatchScreen: View {
             if let preview = card.riverbend {
                 Text("Riverbend · Hole \(card.hole)").font(.headline)
                 HStack(spacing: 8) {
-                    SoulGolfRiverbendWatchMap(preview: preview)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(preview.yards) yd").font(.system(.title3, design: .rounded).bold()).monospacedDigit()
-                        Text("From tee").font(.caption2).foregroundStyle(.secondary)
-                        if let par = preview.par {
-                            Text("Par \(par)").font(.caption2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let back = preview.back {
+                            yardage("Back", back)
                         }
-                        Text("Golfbert").font(.caption2).foregroundStyle(.secondary)
+                        yardage(preview.reference == nil ? "Published" : "Green ref.",
+                                preview.reference ?? preview.yards, color: SoulGolfWatchPalette.sage)
+                        if let front = preview.front {
+                            yardage("Front", front)
+                        }
+                        if let bunker = preview.bunker {
+                            yardage("Near bunker", bunker, color: SoulGolfWatchPalette.gold)
+                        }
                     }
                     .fixedSize(horizontal: true, vertical: false)
+                    SoulGolfRiverbendWatchMap(preview: preview)
                 }
+                Text("From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text("Manual round").font(.headline)
                 Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
@@ -161,6 +171,16 @@ struct SoulGolfManualWatchScreen: View {
            initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
            manual:true,saveAndNext:save)
     }
+    private func yardage(_ label: String, _ value: Int, color: Color = .white) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("\(value)").font(.system(size: 22, weight: .bold, design: .rounded))
+                .monospacedDigit().foregroundStyle(color)
+            Text(label).font(.system(size: 9)).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(label), \(value) yards from tee")
+    }
+
     private func save(_ score:SoulGolfHoleScore) async throws {
         let session=WCSession.default
         guard card.expiresAt>Date(),session.activationState == .activated,session.isReachable,session.isCompanionAppInstalled,

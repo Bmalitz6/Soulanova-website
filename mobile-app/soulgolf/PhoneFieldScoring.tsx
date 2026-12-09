@@ -2,6 +2,8 @@ import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,AppState,NativeEventEmitter,NativeModules,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {riverbendGolfbertAerial,riverbendGolfbertCourseId} from './satellite/riverbendGolfbertSandbox';
 import type {GolfFixReader} from './satellite/useHoleGPS';
+import {distanceMeters} from './canonical/src/domain/golf';
+import {nearestMappedEdge} from './satellite/hazardDistances';
 import {ScorecardHoleAerial} from './satellite/ScorecardHoleAerial';
 import type {DeliveredGroup} from './realCourseOutline';
 import type {FieldRoundTeeOption} from './memberCourses/flow';
@@ -94,18 +96,37 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
   if(manualWatchToken.current?.roundId!==manualWatchRoundId||manualWatchToken.current.hole!==currentIndex+1)
    manualWatchToken.current={roundId:manualWatchRoundId,hole:currentIndex+1,token:newCourseRequestId()};
   const {token}=manualWatchToken.current;
+  let previewPrepared=false;
+  let riverbend:string|undefined;
   const publish=()=>{
    const current=roundRef.current,hole=current?.holes[indexRef.current];
    if(!current||!hole||hole.number!==currentIndex+1||current.publicId||current.completedAt||current.deletion||current.id!==manualWatchRoundId||
       AppState.currentState!=='active'||currentMember()!==memberId||!memberSessionCurrent())return;
-   const aerial=riverbendGolfbertAerial(current.courseId,hole.number);
-   const riverbend=aerial&&hole.yards!==undefined ? JSON.stringify({
-     yards:hole.yards,par:hole.par,tee:aerial.tee,green:aerial.green,
-     shapes:aerial.polygons.slice(0,16).map(polygon=>({
+   if (!previewPrepared) {
+    previewPrepared=true;
+    const aerial=riverbendGolfbertAerial(current.courseId,hole.number);
+    if (aerial&&hole.yards!==undefined) {
+     const edge=(points:typeof aerial.polygons[number]['points'])=>nearestMappedEdge(aerial.tee,points)?.yards;
+     const green=aerial.polygons.find(polygon=>polygon.key.startsWith('Green'));
+     const front=green&&edge(green.points);
+     const back=green&&Math.max(...green.points.map(point=>distanceMeters(aerial.tee,point)/.9144));
+     const bunkerEdges=aerial.polygons.filter(polygon=>polygon.key.startsWith('Sand')).flatMap(polygon=>{
+      const yards=edge(polygon.points);
+      return yards===undefined?[]:[yards];
+     });
+     riverbend=JSON.stringify({
+      yards:hole.yards,par:hole.par,tee:aerial.tee,green:aerial.green,
+      front:front===undefined?undefined:Math.round(front),
+      reference:Math.round(distanceMeters(aerial.tee,aerial.green)/.9144),
+      back:back===undefined?undefined:Math.round(back),
+      bunker:bunkerEdges.length?Math.round(Math.min(...bunkerEdges)):undefined,
+      shapes:aerial.polygons.slice(0,16).map(polygon=>({
        sand:polygon.key.startsWith('Sand'),
        points:polygon.points.filter((_, index)=>index%Math.ceil(polygon.points.length/24)===0),
-     })).filter(polygon=>polygon.points.length>=3),
-   }) : undefined;
+      })).filter(polygon=>polygon.points.length>=3),
+     });
+    }
+   }
    void bridge.setManualGolfCard?.({...(riverbend?{riverbend}:{}),memberScope:memberId,roundId:current.id,token,hole:hole.number,count:fieldRoundHoleCount(current),
     strokes:hole.strokes??0,putts:hole.putts??0,penalties:hole.penalties??0}).catch(()=>{});
   };
