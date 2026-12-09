@@ -302,3 +302,56 @@ test('Watch manual score changes only the selected active hole and rejects stale
  assert.equal(applyManualWatchScore({...manual,publicId:'LICENSED-ID'},event),null);
  assert.equal(applyManualWatchScore(manual,{...event,strokes:0}),null);
 });
+
+test('Riverbend, Blue Hill and a named unmapped course start, score and resume on the iPhone',async()=>{
+ const {newLocalCourseRound,newUnmappedCourseRound,replaceFieldHole}=model();
+ const {activatePhoneRoundAtHole,fieldRoundCurrentHole,phoneRoundSetAfterWrite,readMemberPhoneRounds,
+  saveManualHoleBeforeAdvance,writeAndVerifyPhoneFieldRounds}=api();
+ const memberId='member-a';
+ const currentMember=()=>memberId, sessionCurrent=()=>true;
+ const riverbend=JSON.parse(fs.readFileSync(new URL('../soulgolf/satellite/riverbendGolfbertSandbox.json',import.meta.url)));
+ const blueHillYards=[161,510,330,323,162,416,317,346,449,451,463,284,354,156,449,255,149,400];
+ const blueHillPars=[3,5,4,4,3,4,4,4,5,4,5,4,4,3,5,4,3,4];
+ const cases=[
+  newLocalCourseRound(memberId,{courseId:'golfbert-sandbox-4803',courseName:'Riverbend Golf Complex',
+   teeName:'White',holes:riverbend.holes},18),
+  newLocalCourseRound(memberId,{courseId:'blue-hill-lakeside-pines-pearl-river',courseName:'Blue Hill Lakeside/Pines',
+   teeName:'White',holes:blueHillYards.map((yards,index)=>({number:index+1,yards,par:blueHillPars[index]}))},18),
+  newUnmappedCourseRound(memberId,9,'  Local Course Without Provider Data  '),
+ ];
+ assert.equal(cases[2].courseName,'Local Course Without Provider Data');
+ let vault=[];
+ const store={
+  async writePhoneFieldRounds({memberScope,rounds}){
+   vault=structuredClone(rounds);
+   return {saved:true,memberScope,roundCount:rounds.length};
+  },
+  async readPhoneFieldRounds({memberScope}){
+   return {schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(vault)};
+  },
+ };
+ const write=rows=>writeAndVerifyPhoneFieldRounds(store,memberId,rows,sessionCurrent);
+ const reopen=()=>readMemberPhoneRounds(store,{memberId,currentMember,sessionCurrent});
+ for(const round of cases){
+  assert.equal(round.publicId,undefined);
+  const hole=round.holesToPlay===18?10:1;
+  await write(activatePhoneRoundAtHole([...vault,round],round.id,hole));
+  const [started]=await reopen();
+  assert.equal(started.id,round.id);
+  assert.equal(fieldRoundCurrentHole(started),hole);
+  const scored=replaceFieldHole(started,hole-1,{strokes:5,putts:2});
+  await saveManualHoleBeforeAdvance({...scored,currentHole:hole+1},hole-1,[],async updated=>{
+   await write(phoneRoundSetAfterWrite(vault,updated,memberId));
+   return true;
+  });
+  const [restored]=await reopen();
+  assert.equal(restored.id,round.id);
+  assert.equal(fieldRoundCurrentHole(restored),hole+1);
+  assert.equal(restored.holes[hole-1].strokes,5);
+  assert.equal(restored.holes[hole-1].putts,2);
+  assert.equal(restored.holes[hole-1].par,round.holes[hole-1].par);
+  assert.equal(restored.holes[hole-1].yards,round.holes[hole-1].yards);
+ }
+ assert.equal(vault.length,3);
+ assert.equal(vault.filter(round=>round.isActive).length,1);
+});

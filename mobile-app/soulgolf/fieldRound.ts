@@ -21,6 +21,12 @@ export function newManualFieldRound(memberId:string,holesToPlay:9|18,now=new Dat
  if(!memberId||!Number.isSafeInteger(timestamp)||timestamp<1||! /^[a-z0-9]{1,12}$/.test(suffix))throw Error('Manual round identity is invalid.');
  return newFieldRound({id:`phone:${timestamp}:${suffix}`,memberId,courseId:'manual-entry',courseName:'Manual round · course unverified',teeId:'not-selected',teeName:'Tee unverified',pars:Array(18).fill(null),holesToPlay},now);
 }
+export function newUnmappedCourseRound(memberId:string,holesToPlay:9|18,courseName:string):FieldRound {
+ const round=newManualFieldRound(memberId,holesToPlay);
+ const name=courseName.trim();
+ if(name.length>160)throw Error('Use a course name of 160 characters or fewer.');
+ return name?{...round,courseName:name}:round;
+}
 export type LocalCourseCard = {
  courseId: string;
  courseName: string;
