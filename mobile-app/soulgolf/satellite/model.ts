@@ -35,7 +35,7 @@ export function satelliteHole(dto:HoleOutlinesV1|null,now:number,width:number,he
 
 // Geometry math only: callers must establish actual endpoint roles, source binding and datum first.
 // No trace centroid/first/last fallback. This function grants no native target or GPS authority.
-export function fitTeeToGreenCamera(points:readonly MapPoint[],tee:MapPoint,green:MapPoint,width:number,height:number):SatelliteCamera|null{
+export function fitTeeToGreenCamera(points:readonly MapPoint[],tee:MapPoint,green:MapPoint,width:number,height:number,padding={horizontal:48,vertical:64}):SatelliteCamera|null{
  if(!valid(tee)||!valid(green)||tee.latitude===green.latitude&&tee.longitude===green.longitude)return null;
  const all=[...points,tee,green],north=fitSatelliteCamera(all,width,height);if(!north)return null;
  const rad=Math.PI/180,merc=(lat:number)=>Math.log(Math.tan(Math.PI/4+lat*rad/2))/(2*Math.PI);
@@ -46,6 +46,6 @@ export function fitTeeToGreenCamera(points:readonly MapPoint[],tee:MapPoint,gree
  let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity;
  for(const p of all){const x=p.longitude/360-originX,y=merc(p.latitude)-originY,rx=x*cos-y*sin,ry=x*sin+y*cos;left=Math.min(left,rx);right=Math.max(right,rx);bottom=Math.min(bottom,ry);top=Math.max(top,ry);}
  const rx=(left+right)/2,ry=(bottom+top)/2;
- const zoom=Math.max(3,Math.min(20,Math.log2(Math.min((width-48)/(256*Math.max(right-left,1e-7)),(height-64)/(256*Math.max(top-bottom,1e-7))))));
+ const zoom=Math.max(3,Math.min(20,Math.log2(Math.min((width-padding.horizontal)/(256*Math.max(right-left,1e-7)),(height-padding.vertical)/(256*Math.max(top-bottom,1e-7))))));
  return{center:{longitude:(originX+rx*cos+ry*sin)*360,latitude:(2*Math.atan(Math.exp((originY-rx*sin+ry*cos)*2*Math.PI))-Math.PI/2)/rad},zoom,heading,pitch:0,altitude:1000};
 }
