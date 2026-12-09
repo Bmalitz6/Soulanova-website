@@ -46,7 +46,6 @@ test('host retries restore after authenticated runtime becomes ready, explicitly
  assert.match(host,/const rounds=await readMemberPhoneRounds\(storage,\{memberId,currentMember:currentMemberId,sessionCurrent:/,'V2 recovery restores the authenticated member-scoped encrypted phone round');
  assert.match(host,/const round=currentMemberPhoneRound\(rounds,current\?\.roundId\)/,'recovery uses the authoritative active round rather than most recently edited test data');
  assert.match(host,/const hole=fieldRoundCurrentHole\(round\)/,'recovery restores the golfer-selected current hole');
- assert.match(host,/reason==='host-ready'\|\|reason==='phone-foreground'.*showRestoredRoundOnMap\(round,hole\)/,'host initialization and foreground relaunch restore the active map');
  assert.doesNotMatch(host,/restoreWatchRoundIntent[\s\S]{0,1800}\.start\(round/);
  const native=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
  const watch=fs.readFileSync(new URL('../../watchos/SoulGolfWatchInstallation.swift',import.meta.url),'utf8');
@@ -82,4 +81,9 @@ test('V2 course access is independent of legacy enrollment and Watch transfer re
  assert.match(sender,/soulgolf\.member-course-watch-v2-challenge/,'receiver must prove live paired-session possession before packet delivery');
  assert.match(sender,/signed\["watchDelivery"\] as\? String=="paired-device-direct-volatile"/,'the source receipt must expressly permit volatile paired-Watch display');
  assert.match(sender,/signed\["watchPersistence"\] as\? Bool==false/,'licensed course facts remain nonpersistent on Watch');
+});
+
+test('background round recovery leaves course browsing in place',()=>{
+ const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
+ assert.match(host,/reason==='host-ready'\|\|reason==='phone-foreground'.*\['development','rounds'\].*showRestoredRoundOnMap\(round,hole\)/,'background round recovery leaves course browsing in place');
 });

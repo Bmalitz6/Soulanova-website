@@ -433,7 +433,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       const identity={memberId,roundId:round.id,publicId:round.publicId!,courseId:round.courseId,teeId:round.teeId,backTeeId:round.backTeeId,
         courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:isPhoneRoundServerReady(round),serverRevision:round.serverRevision};
       publishPhoneRoundIdentity(identity);
-      if((reason==='host-ready'||reason==='phone-foreground')&&['development','courses','rounds'].includes(activeRuntime.nav.getSnapshot().view))showRestoredRoundOnMap(round,hole);
+      if((reason==='host-ready'||reason==='phone-foreground')&&['development','rounds'].includes(activeRuntime.nav.getSnapshot().view))showRestoredRoundOnMap(round,hole);
       const selected=createWatchRoundDeliveryIntent(identity,memberId);
       if(!selected.eligible){
         watchRoundRetry.setIntent(null);

@@ -1,5 +1,5 @@
 import type {DiscoveryCourse,DiscoveryResult,TeeCourseDiscoveryProvider,TeeFilters} from '../canonical/src/domain/teeTimes/types';
-import {canonicalDiscoveryQuery,discoverMemberCourse,traceCourseDiscovery,type CourseDiscoveryResponse,type DiscoveryDiagnostic} from '../completeCourse/memberCourseDiscovery';
+import {canonicalDiscoveryQuery,discoverMemberCourse,DiscoveryFailure,traceCourseDiscovery,type CourseDiscoveryResponse,type DiscoveryDiagnostic} from '../completeCourse/memberCourseDiscovery';
 
 type MemberSearchContext=Readonly<{
  memberId:string;currentMember:()=>string|null;verifyMember:()=>Promise<unknown>;accessToken:()=>Promise<string|null>;foreground:()=>boolean;
@@ -9,6 +9,13 @@ type MemberSearchContext=Readonly<{
 type ReceiptBoundCourse=NonNullable<DiscoveryCourse['course']>&{memberCourseDiscovery?:CourseDiscoveryResponse};
 const norm=(value:string)=>value.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/&/g,' and ').replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ');
 function locationParts(value:string){const place=value.trim();if(/^\d{5}(?:-\d{4})?$/.test(place))return{postalCode:place.slice(0,5)};const pair=place.match(/^(.+?),\s*([^,]+)$/);return pair?{city:pair[1].trim(),regionCode:pair[2].trim()}:place?{city:place}:{};}
+function signedSearchFailure(reason:unknown):string{
+ if(reason instanceof DiscoveryFailure&&reason.retryAfterSeconds){
+  const seconds=reason.retryAfterSeconds;
+  return `Live course search is rate limited. Retry in ${seconds} second${seconds===1?'':'s'}.`;
+ }
+ return 'Live course details could not be verified. Directory listings may still be available.';
+}
 function sameCourse(a:DiscoveryCourse,b:DiscoveryCourse){
  const aid=a.course?.id,bid=b.course?.id;if(aid&&bid&&String(aid)===String(bid))return true;
  if(norm(a.name)!==norm(b.name))return false;
@@ -86,14 +93,14 @@ export function createMemberDiscoveryProvider(base:TeeCourseDiscoveryProvider,co
    if(signal?.aborted)throw Error('Course search cancelled.');
    const primary=listed.status==='fulfilled'?listed.value.courses:[],courses=dynamic.status==='fulfilled'?dynamic.value:[];
    if(listed.status==='rejected'&&dynamic.status==='rejected')throw listed.reason;
-   return{courses:merge(primary,courses,filters.countryCode),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',nextOffset:listed.status==='fulfilled'?listed.value.nextOffset:undefined,note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA-supported courses are included. Missing location coordinates are left unconfirmed.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(listed.status==='rejected'?{failure:'Public directory search is temporarily unavailable.'}:{})};
+   return{courses:merge(primary,courses,filters.countryCode),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',nextOffset:listed.status==='fulfilled'?listed.value.nextOffset:undefined,note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA-supported courses are included. Missing location coordinates are left unconfirmed.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(dynamic.status==='rejected'?{failure:signedSearchFailure(dynamic.reason)}:(listed.status==='rejected'?{failure:'Public directory search is temporarily unavailable.'}:{}))};
   },
   async searchNearby(filters,origin,signal){
    const empty:DiscoveryResult={courses:[],note:'Nearby directory search is unavailable.'};
    const [listed,dynamic]=await Promise.allSettled([base.searchNearby?base.searchNearby(filters,origin,signal):Promise.resolve(empty),searchSigned(filters,signal,origin)]);
    if(signal?.aborted)throw Error('Course search cancelled.');const primary=listed.status==='fulfilled'?listed.value.courses:[],courses=dynamic.status==='fulfilled'?dynamic.value:[];
    if(listed.status==='rejected'&&dynamic.status==='rejected')throw listed.reason;
-   return{courses:merge(primary,courses,filters.countryCode),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA results are shown without distances unless verified coordinates are available.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(listed.status==='rejected'?{failure:'Nearby directory search is temporarily unavailable.'}:{})};
+   return{courses:merge(primary,courses,filters.countryCode),availability:listed.status==='fulfilled'&&listed.value.availability==='live'||dynamic.status==='fulfilled'?'live':'fallback',note:[listed.status==='fulfilled'?listed.value.note:'',dynamic.status==='fulfilled'?'STRACKA results are shown without distances unless verified coordinates are available.':'Signed provider search is temporarily unavailable.'].filter(Boolean).join(' '),...(dynamic.status==='rejected'?{failure:signedSearchFailure(dynamic.reason)}:(listed.status==='rejected'?{failure:'Nearby directory search is temporarily unavailable.'}:{}))};
   },
  };
 }
