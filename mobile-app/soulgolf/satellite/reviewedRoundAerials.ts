@@ -1,21 +1,31 @@
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
-import type { SatelliteCamera } from './model';
+import type { MapPoint } from './model';
 
 const blueHillLakesidePines = 'blue-hill-lakeside-pines-pearl-river';
 
-// Routing: https://www.bluehillgolfcourse.com/scorecard and /course-tour.
-// Ariad's named Lakeside 1 and Pines 1 starts align with the OSM tee areas
-// below. The camera centers frame imagery only and are not distance targets.
-const holeAerials: Readonly<Record<number, { label: string; camera: SatelliteCamera }>> = {
+// Club routing was cross-checked against GolfTraxx's hole-specific map and
+// OpenStreetMap tee and green surfaces. These approximate centers and bounds
+// frame the aerial, and carry no target or distance authority.
+const holeAerials: Readonly<Record<number, { label: string; tee: MapPoint; green: MapPoint; bounds: readonly MapPoint[] }>> = {
   1: {
     label: 'Lakeside 1',
-    // https://www.openstreetmap.org/way/730838113
-    camera: { center: { latitude: 41.046608, longitude: -73.989187 }, zoom: 16, heading: 0, pitch: 0, altitude: 1000 },
+    // OpenStreetMap ways 730838113 (tee) and 730838118 (green).
+    tee: { latitude: 41.046608, longitude: -73.989187 },
+    green: { latitude: 41.045556, longitude: -73.990496 },
+    bounds: [
+      { latitude: 41.04530, longitude: -73.99078 },
+      { latitude: 41.04680, longitude: -73.98894 },
+    ],
   },
   10: {
     label: 'Pines 1',
-    // https://www.openstreetmap.org/way/729646590
-    camera: { center: { latitude: 41.047266, longitude: -73.989329 }, zoom: 15, heading: 0, pitch: 0, altitude: 1000 },
+    // OpenStreetMap ways 729646590 (tee) and 729646593 (green).
+    tee: { latitude: 41.047266, longitude: -73.989329 },
+    green: { latitude: 41.047240, longitude: -73.994227 },
+    bounds: [
+      { latitude: 41.04695, longitude: -73.99455 },
+      { latitude: 41.04753, longitude: -73.98897 },
+    ],
   },
 };
 

@@ -1,15 +1,26 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { NativeModules, Platform, Text, UIManager, View, useWindowDimensions } from 'react-native';
 import Constants from 'expo-constants';
 import { colors, spacing, typography } from '../../design/tokens';
 import { satelliteAvailability } from './availability';
 import { NativeSatelliteSurface } from './NativeSatelliteSurface';
+import { fitSatelliteCamera, fitTeeToGreenCamera } from './model';
 import { reviewedRoundAerial } from './reviewedRoundAerials';
 
 export function ScorecardHoleAerial({ courseId, hole }: { courseId: string | number; hole: number }) {
   const aerial = reviewedRoundAerial(courseId, hole);
   const [ready, setReady] = useState(false);
   const { width } = useWindowDimensions();
+  const mapWidth = width - 2 * spacing.md;
+  const height = 250;
+  const camera = useMemo(() => {
+    if (!aerial) return null;
+    const [sw, ne] = aerial.bounds;
+    const bounds = [sw, ne, { latitude: sw.latitude, longitude: ne.longitude },
+      { latitude: ne.latitude, longitude: sw.longitude }];
+    return fitTeeToGreenCamera(bounds, aerial.tee, aerial.green, mapWidth, height) ??
+      fitSatelliteCamera(bounds, mapWidth, height);
+  }, [aerial, mapWidth]);
   useEffect(() => {
     if (!aerial) return;
     let active = true;
@@ -20,14 +31,14 @@ export function ScorecardHoleAerial({ courseId, hole }: { courseId: string | num
     return () => { active = false; };
   }, [aerial]);
 
-  if (!aerial || !ready) return null;
+  if (!aerial || !ready || !camera) return null;
   return <View style={{ gap: spacing.xs }}>
     <Text style={{ ...typography.caption, color: colors.muted }}>
-      {aerial.label} · Satellite preview · Tee area © OpenStreetMap contributors
+      {aerial.label} · Tee to green · © OpenStreetMap contributors
     </Text>
     <View style={{ borderRadius: 12, overflow: 'hidden' }}>
-      <NativeSatelliteSurface key={hole} camera={aerial.camera} width={width - 2 * spacing.md}
-        height={190} interactive={false}/>
+      <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
+        height={height} interactive={false}/>
     </View>
   </View>;
 }

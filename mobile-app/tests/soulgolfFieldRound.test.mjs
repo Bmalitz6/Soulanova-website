@@ -35,7 +35,14 @@ test('Blue Hill Lakeside/Pines maps round holes 1 and 10 to distinct reviewed te
  const id=scorecardRoundCourseId(course);
  assert.equal(reviewedRoundAerial(id,1).label,'Lakeside 1');
  assert.equal(reviewedRoundAerial(id,10).label,'Pines 1');
- assert.notDeepEqual(reviewedRoundAerial(id,1).camera.center,reviewedRoundAerial(id,10).camera.center);
+ assert.notDeepEqual(reviewedRoundAerial(id,1).tee,reviewedRoundAerial(id,10).tee);
+ for(const hole of [1,10]){
+  const {tee,green,bounds:[sw,ne]}=reviewedRoundAerial(id,hole);
+  for(const point of [tee,green]){
+   assert.ok(point.latitude>sw.latitude&&point.latitude<ne.latitude);
+   assert.ok(point.longitude>sw.longitude&&point.longitude<ne.longitude);
+  }
+ }
  assert.equal(reviewedRoundAerial(id,9),null);
  assert.equal(reviewedRoundAerial(scorecardRoundCourseId({...course,city:'Canton',state:'MA'}),1),null);
  assert.equal(reviewedRoundAerial(scorecardRoundCourseId({...course,name:'Woodland Lakeside At Blue Hill Golf Course'}),10),null);
