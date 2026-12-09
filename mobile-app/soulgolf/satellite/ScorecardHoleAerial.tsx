@@ -7,7 +7,7 @@ import { NativeSatelliteSurface } from './NativeSatelliteSurface';
 import type { SatelliteControls } from './mapControls';
 import { fitSatelliteCamera, fitTeeToGreenCamera, type MapPoint } from './model';
 import { riverbendGolfbertAerial } from './riverbendGolfbertSandbox';
-import { golfbertPreviewCourse, readGolfbertPreviewHole } from './golfbertPreview';
+import { golfbertPreviewCourse, type readGolfbertPreviewHole } from './golfbertPreview';
 import { reviewedRoundAerial } from './reviewedRoundAerials';
 import { golfPremium as premium } from './premiumTheme';
 import { distanceMeters } from '../canonical/src/domain/golf';
@@ -16,23 +16,14 @@ import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix, fitAvailableHeight, holeActions }: {
+export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix, fitAvailableHeight, holeActions, paidPreview }: {
   courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
+  paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> };
   holeActions?: readonly {label:string; glyph:string; disabled?:boolean; selected?:boolean; onPress:()=>void}[];
 }) {
   const previewCourse = golfbertPreviewCourse(courseId);
-  const [preview, setPreview] = useState<{ courseId: string | number; hole: number; data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> }>();
-  useEffect(() => {
-    if (!previewCourse) return;
-    let active = true;
-    void readGolfbertPreviewHole(courseId, hole)
-      .then(data => { if (active) setPreview({ courseId, hole, data }); })
-      .catch(() => { if (active) setPreview({ courseId, hole }); });
-    return () => { active = false; };
-  }, [courseId, hole, previewCourse]);
   const sandboxAerial = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
-  const currentPreview = preview?.courseId === courseId && preview.hole === hole ? preview : undefined;
-  const golfbert = sandboxAerial ?? currentPreview?.data;
+  const golfbert = sandboxAerial ?? paidPreview?.data;
   const aerial = golfbert ?? reviewedRoundAerial(courseId, hole);
   const [targetSelection, setTargetSelection] = useState<{hole: number; courseId: string | number; point: MapPoint}>();
   const target = golfbert ? targetSelection?.hole === hole && targetSelection.courseId === courseId
@@ -93,7 +84,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
 
   if (!aerial && previewCourse) return <View style={{flex:1,padding:spacing.md,gap:spacing.sm}}>
     <Text style={{...typography.title,color:premium.forest}}>{previewCourse.label} · Hole {hole}</Text>
-    <Text accessibilityLiveRegion="polite">{currentPreview ? 'Hole imagery is unavailable. Reopen the round to retry.' : 'Loading hole imagery…'}</Text>
+    <Text accessibilityLiveRegion="polite">{paidPreview ? 'Hole imagery is unavailable. Reopen the round to retry.' : 'Loading hole imagery…'}</Text>
     {holeActions?.map(action => <Pressable key={action.label} accessibilityRole="button" disabled={action.disabled} onPress={action.onPress}>
       <Text style={{color:premium.forest,paddingVertical:8}}>{action.label}</Text>
     </Pressable>)}

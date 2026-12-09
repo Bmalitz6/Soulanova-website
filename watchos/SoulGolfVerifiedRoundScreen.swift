@@ -29,19 +29,20 @@ struct SoulGolfFairwayMapperThumbnail: Codable, Equatable {
     let shapes: [Shape]
 }
 
-/// Ephemeral preview of the currently selected Riverbend hole.
+/// Ephemeral preview of the currently selected Golfbert hole.
 struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
     struct Point: Decodable, Sendable {
         let latitude, longitude: Double
         var valid: Bool {
             latitude.isFinite && longitude.isFinite &&
-            (47.35...47.42).contains(latitude) && (-122.30 ... -122.23).contains(longitude)
+            (-85...85).contains(latitude) && (-180...180).contains(longitude)
         }
     }
     struct Shape: Decodable, Sendable {
         let sand: Bool
         let points: [Point]
     }
+    let courseName: String?
     let yards: Int
     let par: Int?
     let front, reference, back, bunker: Int?
@@ -52,11 +53,18 @@ struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
         guard json.utf8.count <= 32_768,
               let preview = try? JSONDecoder().decode(Self.self, from: Data(json.utf8)),
               (50...800).contains(preview.yards), preview.par.map({ (3...6).contains($0) }) ?? true,
-              preview.tee.valid, preview.green.valid, preview.shapes.count <= 16,
+              preview.courseName.map({ !$0.isEmpty && $0.count <= 60 }) ?? true,
+              preview.tee.valid, preview.green.valid, preview.isNearTee(preview.green),
+              preview.shapes.count <= 16,
               [preview.front, preview.reference, preview.back, preview.bunker].compactMap({ $0 }).allSatisfy({ (0...800).contains($0) }),
-              preview.shapes.allSatisfy({ (3...24).contains($0.points.count) && $0.points.allSatisfy(\.valid) })
+              preview.shapes.allSatisfy({ (3...24).contains($0.points.count) && $0.points.allSatisfy(preview.isNearTee) })
         else { return nil }
         self = preview
+    }
+
+    private func isNearTee(_ point: Point) -> Bool {
+        point.valid && abs(point.latitude - tee.latitude) < 0.03 &&
+        abs(point.longitude - tee.longitude) < 0.03
     }
 }
 
@@ -141,7 +149,8 @@ struct SoulGolfManualWatchScreen: View {
     var body: some View {
         SoulGolfRoundPages(gps:VStack(spacing:7){
             if let preview = card.riverbend {
-                Text("Riverbend · Hole \(card.hole)").font(.headline)
+                Text("\(preview.courseName ?? "Riverbend") · Hole \(card.hole)")
+                    .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         if let back = preview.back {

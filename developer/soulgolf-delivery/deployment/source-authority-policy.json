@@ -165,11 +165,11 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "6e3d907973ebd876f7acea5ef67de1a8d9c12377eee71671451ae4dc21e496d5"
+          "sha256": "a77f95cf236861d38bb8b310f642fffeb65efe9669eca80d431da89a0c6b1b7c"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "e7fb5a3dc358aacf3c558fa4f6b0a2ebe67267b6e9754a3d4ea261b1a7eaf5f4"
+          "sha256": "71787101965cb4cb459c4fd6bf975a9c42633c63ee371791e5b0fc4bf78e42b3"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
@@ -233,7 +233,7 @@
         },
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
-          "sha256": "0aeb43c193f0b87d2f7bdc6c4170edb62adc1378b4a7afe0d40add2d8ae9bd2b"
+          "sha256": "c875438be7ee6f6684662418c6ab77d11cd442b18ba4f51134d786a4e55006ee"
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",

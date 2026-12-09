@@ -1,4 +1,4 @@
-import { golfbertPreviewCourse } from './satellite/golfbertPreview';
+import { golfbertPreviewCourse, readGolfbertPreviewHole } from './satellite/golfbertPreview';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,AppState,NativeEventEmitter,NativeModules,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {riverbendGolfbertAerial,riverbendGolfbertCourseId} from './satellite/riverbendGolfbertSandbox';
@@ -86,6 +86,25 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
  const manualPhoneDraft=useRef(false);
  useEffect(()=>{manualPhoneDraft.current=busy||!!scoreDraft.scope||!!puttFeetDraft;},[busy,scoreDraft.scope,puttFeetDraft]);
  const manualWatchRoundId=round&&!round.publicId&&!round.completedAt&&!round.deletion?round.id:null;
+ const previewRoundId=round&&!round.publicId&&!round.deletion?round.id:null;
+ const previewCourseId = round?.courseId;
+ const previewHoleNumber = round?.holes[currentIndex]?.number;
+ const [paidHoleMap,setPaidHoleMap]=useState<{
+  roundId:string; hole:number; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
+ }>();
+ useEffect(()=>{
+  if(!previewRoundId||previewCourseId===undefined||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
+   currentMember()!==memberId||!memberSessionCurrent())return;
+  let active=true;
+  const update=(data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>)=>{
+   if(active&&currentMember()===memberId&&memberSessionCurrent()){
+    setPaidHoleMap({roundId:previewRoundId,hole:previewHoleNumber,data});
+   }
+  };
+  void readGolfbertPreviewHole(previewCourseId,previewHoleNumber).then(update,()=>update());
+  return ()=>{active=false;};
+ },[previewRoundId,previewCourseId,previewHoleNumber,memberId,currentMember,memberSessionCurrent]);
+ const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.hole===previewHoleNumber?paidHoleMap:undefined;
  const manualWatchToken=useRef<{roundId:string;hole:number;token:string}|null>(null);
  useEffect(()=>{
   if(!manualWatchRoundId)return;
@@ -105,7 +124,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
       AppState.currentState!=='active'||currentMember()!==memberId||!memberSessionCurrent())return;
    if (!previewPrepared) {
     previewPrepared=true;
-    const aerial=riverbendGolfbertAerial(current.courseId,hole.number);
+    const aerial=riverbendGolfbertAerial(current.courseId,hole.number)??paidPreview?.data;
     if (aerial&&hole.yards!==undefined) {
      const edge=(points:typeof aerial.polygons[number]['points'])=>nearestMappedEdge(aerial.tee,points)?.yards;
      const green=aerial.polygons.find(polygon=>polygon.key.startsWith('Green'));
@@ -116,6 +135,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
       return yards===undefined?[]:[yards];
      });
      riverbend=JSON.stringify({
+      courseName:golfbertPreviewCourse(current.courseId)?.label,
       yards:hole.yards,par:hole.par,tee:aerial.tee,green:aerial.green,
       front:front===undefined?undefined:Math.round(front),
       reference:Math.round(distanceMeters(aerial.tee,aerial.green)/.9144),
@@ -157,7 +177,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
    else void bridge.setManualGolfCard?.({clear:true,token}).catch(()=>{});
   });
   return()=>{clearInterval(timer);visibility.remove();subscription.remove();void bridge.setManualGolfCard?.({clear:true,token}).catch(()=>{});};
- },[manualWatchRoundId,currentIndex,memberId,currentMember,memberSessionCurrent,persistAndSet]);
+ },[manualWatchRoundId,currentIndex,memberId,currentMember,memberSessionCurrent,persistAndSet,paidPreview]);
  const saveAndNext=async()=>{if(manualWatchSaving.current)return;let current=roundRef.current;if(!current)return;if(current.deletion){setError('This round is deleted locally and cannot be edited.');return;}const holeCount=fieldRoundHoleCount(current),orderedPuttFeet=parsePuttFeet(puttFeetDraft);if(orderedPuttFeet===null){setError('Enter up to 10 putt distances in order, separated by commas.');return;}const input=scoreDraft.scope===`${current.id}:${current.holes[indexRef.current]?.number}`?scoreDraft:{scope:`${current.id}:${current.holes[indexRef.current]?.number}`,strokes:current.holes[indexRef.current]?.strokes===null?'':String(current.holes[indexRef.current]?.strokes),putts:current.holes[indexRef.current]?.putts===null?'':String(current.holes[indexRef.current]?.putts),penalties:String(current.holes[indexRef.current]?.penalties??0),bunkerShots:String(current.holes[indexRef.current]?.bunkerShots??0)},parsed=parseHoleScoreDraft(input);if(!parsed.ok){setError(parsed.field==='strokes'?'Enter strokes from 1 to 30.':parsed.field==='putts'?'Enter putts from 0 to 10, no greater than strokes.':parsed.field==='penalties'?'Enter penalty strokes from 0 to 10.':'Enter sand shots from 0 to 10.');return;}const activeHole=current.holes[indexRef.current],nextHole=activeHole.number===holeCount?1:activeHole.number+1;try{current=replaceFieldHole(current,indexRef.current,{strokes:parsed.strokes,putts:parsed.putts,penalties:parsed.penalties,bunkerShots:parsed.bunkerShots,...(JSON.stringify(activeHole.puttFeet??[])!==JSON.stringify(orderedPuttFeet)?{puttFeet:orderedPuttFeet}:{})});current={...current,isActive:true,currentHole:nextHole,updatedAt:nowISO()};if(!current.publicId){const saved=await saveManualHoleBeforeAdvance(current,indexRef.current,orderedPuttFeet,persistAndSet);if(saved.completed){const finished=await recordEndEvent(saved.round);void syncPending(finished,holeCount);return;}if(!(await selectHole(saved.nextIndex,saved.round)))return;if(saved.round.courseId===riverbendGolfbertCourseId||golfbertPreviewCourse(saved.round.courseId))setShowRiverbendScore(false);setActiveRound(roundRef.current??saved.round);setScoreDraft({scope:'',strokes:'',putts:'',penalties:'',bunkerShots:''});setSyncStatus(localSaved);return;}let next=await recordScoreEvent(current,indexRef.current+1);if(fieldRoundIsFullyScored(next)){setActiveRound(next);setScoreDraft({scope:'',strokes:'',putts:'',penalties:'',bunkerShots:''});void syncPending(next,holeCount);return;}const nextIndex=nextHole-1;if(!(await selectHole(nextIndex,next)))return;next=roundRef.current??next;setActiveRound(next);setScoreDraft({scope:'',strokes:'',putts:'',penalties:'',bunkerShots:''});void syncPending(next,nextHole);}catch(e){setError(e instanceof Error?e.message:'Score could not be saved. The hole did not advance; keep the screen open and retry.');}}; const finish=async()=>{const current=roundRef.current;if(!current)return;const holeCount=fieldRoundHoleCount(current);if(current.holes.slice(0,holeCount).some(h=>h.strokes===null)){setError(`Enter strokes for all ${holeCount} holes before completing the round.`);return;}if(current.completedAt){setActiveRound(current);return;}try{let next=current;if(current.publicId){for(const savedHole of next.holes.slice(0,holeCount)){next=await recordScoreEvent(next,savedHole.number);}next=roundRef.current?.id===next.id?roundRef.current:next;}next=await recordEndEvent(next);setError('');void syncPending(next,holeCount);}catch(e){setError(e instanceof Error?e.message:'Round completion could not be saved.');}};
  const activeRoundId=round?.id;useEffect(()=>{if(!activeRoundId||!encryptedRounds?.readPhoneRoundEvents)return;let live=true;const ingest=async()=>{try{const latest=roundRef.current;if(!latest||latest.id!==activeRoundId||currentMember()!==memberId||!memberSessionCurrent())return;const merged=await readJournal(latest);if(!live)return;let syncValue=merged;if(JSON.stringify(merged.pendingEvents)!==JSON.stringify(latest.pendingEvents)){if(await persistAndSet(merged)){setSyncStatus(accountSyncPending);syncValue=merged;}}void syncPending(syncValue);}catch{if(live)setSyncStatus(localSaved);}};const module=NativeModules.SoulWalkWatchConnectivityModule,emitter=new NativeEventEmitter(module),sub=emitter.addListener('onSoulGolfRoundEvent',(event:{roundId?:string})=>{if(event?.roundId===activeRoundId)void ingest();});const app=AppState.addEventListener('change',state=>{if(state==='active')void ingest();});void ingest();return()=>{live=false;sub.remove();app.remove();};},[activeRoundId,memberId,currentMember,memberSessionCurrent,readJournal,persistAndSet,syncPending]);
  const [showRiverbendScore, setShowRiverbendScore] = useState(false);
@@ -185,7 +205,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,readFix,onMa
  if(!ready)return <Text style={{padding:16,color:colors.muted}}>Verifying your scorecards…</Text>;
  if(initialRoundId&&round?.id!==initialRoundId){return <View style={{flex:1,padding:spacing.md,justifyContent:'center',gap:10}}><Text style={{...typography.title,color:colors.forest}}>{initialResumeState==='failed'?'Round not restored':'Resuming your saved round'}</Text><Text accessibilityLiveRegion="polite" accessibilityRole={initialResumeState==='failed'?'alert':'text'} style={{color:initialResumeState==='failed'?colors.error:colors.muted}}>{initialResumeState==='failed'?(error||'Your existing scores are unchanged. Return to Rounds or try again.'): 'Restoring the saved course, tee, hole and scores…'}</Text>{initialResumeState==='failed'?<><Action title="Try Resume Again" onPress={()=>{initialResumeStarted.current=null;setInitialResumeState('loading');setError('');setInitialResumeAttempt(value=>value+1);}}/><Action title="Back to Rounds" onPress={onExit}/></>:<Action title="Back to Rounds" onPress={onExit}/>}</View>;}
  const holeMap = round && !round.publicId && hole?.yards !== undefined
-  ? <ScorecardHoleAerial readFix={readFix} courseId={round.courseId} hole={hole.number}
+  ? <ScorecardHoleAerial paidPreview={paidPreview} readFix={readFix} courseId={round.courseId} hole={hole.number}
       par={hole.par} yards={hole.yards} teeName={round.teeName}
       fitAvailableHeight={riverbendRound} holeActions={riverbendRound ? [
         {label:'Previous hole', glyph:'‹', disabled:index===0||busy, onPress:()=>void selectHole(index-1)},
