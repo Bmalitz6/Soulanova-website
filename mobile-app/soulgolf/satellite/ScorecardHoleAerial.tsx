@@ -15,8 +15,8 @@ import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix }: {
-  courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; readFix?: GolfFixReader;
+export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix, mapHeight }: {
+  courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; readFix?: GolfFixReader; mapHeight?: number;
 }) {
   const golfbert = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
   const aerial = golfbert ?? reviewedRoundAerial(courseId, hole);
@@ -33,7 +33,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
   const yardageWidth = golfbert ? Math.round(Math.min(122, Math.max(98, width * 0.28))) : 0;
   const mapFrameInset = golfbert ? spacing.sm : 0;
   const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - 2 * mapFrameInset;
-  const height = golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320;
+  const height = mapHeight ?? (golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320);
   const landmarks = useMemo(() => golfbert ? [
     { key: 'tee', label: 'White tee', point: golfbert.tee },
     { key: 'green', label: 'Green', point: golfbert.green },
@@ -51,7 +51,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
     }).sort((a, b) => a.yards - b.yards);
     return [
       {key: 'green', label: 'Green ref.', yards: distanceMeters(distanceOrigin, golfbert.green) / .9144},
-      ...bunkers.map((bunker, index) => ({...bunker, label: `Bunker ${index + 1}`})),
+      ...bunkers.map((bunker, index) => ({...bunker, label: `Bunker ${index + 1} edge`})),
     ];
   }, [distanceOrigin, golfbert]);
   const camera = useMemo(() => {
@@ -95,15 +95,15 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
     <View style={{ flexDirection: 'row', padding: mapFrameInset,
       backgroundColor: golfbert ? premium.ivory : premium.surface }}>
       {golfbert && <View style={{ width: yardageWidth, paddingVertical: spacing.sm,
-        paddingRight: spacing.sm, gap: spacing.sm }}>
+        paddingRight: spacing.sm, gap: 3 }}>
         <Text style={{ ...typography.caption, color: premium.forest }}>{nearHole ? 'Live · yd' : 'From tee · yd'}</Text>
         {yardages.map(item => <View key={item.key} accessibilityLabel={`${item.label}, ${Math.round(item.yards)} yards`}
-          style={{ borderTopWidth: 1, borderColor: premium.line, paddingTop: spacing.sm }}>
+          style={{ borderTopWidth: 1, borderColor: premium.line, paddingTop: 3 }}>
           <Text style={{ ...typography.caption, color: premium.forest }}>{item.label}</Text>
-          <Text style={{ fontFamily: editorialFont, fontSize: 28, color: item.key === 'green' ? premium.forest : premium.goldText }}>
+          <Text style={{ fontFamily: editorialFont, fontSize: 21, color: item.key === 'green' ? premium.forest : premium.goldText }}>
             {Math.round(item.yards)}
           </Text>
-          {item.key !== 'green' && <Text style={{ ...typography.caption, color: premium.goldText }}>Near edge</Text>}
+
         </View>)}
       </View>}
       <View onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width - (golfbert ? 2 : 0))} style={{
