@@ -27,7 +27,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
   const focusRings = useMemo(() => {
     if (!golfbert?.polygons.length) return undefined;
     const points = golfbert.polygons.flatMap(polygon => polygon.points);
-    return [24, 20, 16, 12, 8].map(padding => holeFocusOutline(points, golfbert.tee, golfbert.green, padding));
+    return Array.from({length:9}, (_, step) => holeFocusOutline(points, golfbert.tee, golfbert.green, 24 - step * .625));
   }, [golfbert]);
   const focusOutline = focusRings?.[0];
   const [ready, setReady] = useState(false);
