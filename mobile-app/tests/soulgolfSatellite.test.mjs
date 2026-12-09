@@ -47,5 +47,16 @@ test('Riverbend portrait framing uses only the selected hole playing surfaces an
     assert.ok(portrait.zoom > landscape.zoom);
     assert.equal(portrait.heading, landscape.heading);
   }
-  assert.equal(riverbendGolfbertAerial(riverbendGolfbertCourseId, 2), null);
+  const {holeFocusOutline, holeTarget} = v.load('soulgolf/satellite/holeFocus.ts');
+  for (let hole = 1; hole <= 18; hole++) {
+    const {tee, green, polygons} = riverbendGolfbertAerial(riverbendGolfbertCourseId, hole);
+    assert.ok(polygons.some(p=>p.key.startsWith('Green')), `hole ${hole}`);
+    const outline = holeFocusOutline(polygons.flatMap(p=>p.points), tee, green);
+    assert.ok(outline.length >= 8);
+    assert.ok(fitTeeToGreenCamera(outline, tee, green, 245, 498));
+    const target = holeTarget(tee, green, tee);
+    assert.ok(Math.abs(target.latitude - (tee.latitude + (green.latitude - tee.latitude) * .07)) < 1e-10);
+    assert.ok(Math.abs(target.longitude - (tee.longitude + (green.longitude - tee.longitude) * .07)) < 1e-10);
+  }
+  assert.equal(riverbendGolfbertAerial(riverbendGolfbertCourseId, 19), null);
 });

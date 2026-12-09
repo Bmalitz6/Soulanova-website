@@ -24,10 +24,16 @@ export function isRiverbendSandboxCourse(course: Pick<DiscoveryCourse,'name'|'ci
 }
 
 export function riverbendGolfbertAerial(courseId: string | number, hole: number) {
-  if (!ownerFieldTestEnabled || courseId !== riverbendGolfbertCourseId || (hole !== 1 && hole !== 10)) return null;
-  const { tee, green, surfaces } = sample().maps[hole];
+  if (!ownerFieldTestEnabled || courseId !== riverbendGolfbertCourseId) return null;
+  const map = sample().maps[String(hole) as keyof ReturnType<typeof sample>['maps']];
+  if (!map) return null;
+  const { tee, green, surfaces } = map;
   return {
     label: 'Riverbend · Hole ' + hole,
+    strokeIndex: sample().holes.find(card => card.number === hole)?.strokeIndex,
+    // Published men's slope for the 6,328-yard White layout used by the sandbox.
+    // https://greenskeeper.org/washington/Seattle_Tacoma_Bremerton/riverbend_golf_complex_18_washington/scorecard.cfm
+    slope: 120,
     tee,
     green,
     polygons: surfaces.flatMap(({ kind, points }, index) => surfaceFill[kind] ? [{

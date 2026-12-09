@@ -16,7 +16,7 @@ export type ShotGeometry={start:MapPoint;target:MapPoint;green:MapPoint|null;toT
 export type MapLabel={side?:'Left'|'Right';calculated?:boolean;variant?:'position';key:string;point:MapPoint;label:string;yards?:number;rows?:readonly {label:string;yards?:number}[]};
 type AnchoredCallout=ReturnType<typeof placeCallouts>[number]&{coordinate:MapPoint};
 const noLabels:MapLabel[]=[];
-export function NativeSatelliteSurface({camera,chains=[],polygons=[],landmarks=[],mappedHighlights=null,height,width,onReady=()=>{},onMapLayout=()=>{},onImageryReady,interactive=true,labels=noLabels,position=null,target=null,onTarget,onControls,shot=null}:{shot?:ShotGeometry|null;camera:SatelliteCamera;landmarks?:readonly {key:string;point:MapPoint;label:string}[];polygons?:readonly {key:string;points:readonly MapPoint[];fill:string}[];mappedHighlights?:MappedHighlightSet|null;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;onImageryReady?:()=>void;interactive?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:SatelliteControls|null)=>void}){
+export function NativeSatelliteSurface({camera,focusOutline,chains=[],polygons=[],landmarks=[],mappedHighlights=null,height,width,onReady=()=>{},onMapLayout=()=>{},onImageryReady,interactive=true,labels=noLabels,position=null,target=null,onTarget,onControls,shot=null}:{shot?:ShotGeometry|null;camera:SatelliteCamera;focusOutline?:readonly MapPoint[];landmarks?:readonly {key:string;point:MapPoint;label:string}[];polygons?:readonly {key:string;points:readonly MapPoint[];fill:string}[];mappedHighlights?:MappedHighlightSet|null;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;onImageryReady?:()=>void;interactive?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:SatelliteControls|null)=>void}){
  // Official installed SDK imagery only. No snapshots, downloaded tiles or custom imagery cache.
  // eslint-disable-next-line @typescript-eslint/no-require-imports
  const sdk=useMemo(()=>require('react-native-maps') as typeof import('react-native-maps'),[]),MapView=sdk.default,Polyline=sdk.Polyline,Polygon=sdk.Polygon,Marker=sdk.Marker;
@@ -44,6 +44,12 @@ export function NativeSatelliteSurface({camera,chains=[],polygons=[],landmarks=[
  return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onPress={event=>{if(interactive&&event.nativeEvent.action!=='marker-press'&&validTouchPoint(event.nativeEvent.coordinate))onTarget?.(event.nativeEvent.coordinate);}} onMapReady={()=>{setMapReady(true);onReady();void updateCallouts();}} onLayout={onMapLayout} onMapLoaded={onImageryReady} onPanDrag={beginMotion} onRegionChange={beginMotion} onRegionChangeComplete={()=>{targetCameraMoving.current=false;projection.settle();void updateCallouts();void projectTarget();}}
   showsUserLocation={false} showsMyLocationButton={false} showsCompass={interactive} showsScale={interactive} toolbarEnabled={false}
   pitchEnabled={false} rotateEnabled={interactive&&!dragging} scrollEnabled={interactive&&!dragging} zoomEnabled={interactive&&!dragging} mapPadding={{top:12,left:12,right:12,bottom:12}}>
+  {focusOutline&&<Polygon coordinates={[
+    {latitude:camera.center.latitude-.03,longitude:camera.center.longitude-.03},
+    {latitude:camera.center.latitude-.03,longitude:camera.center.longitude+.03},
+    {latitude:camera.center.latitude+.03,longitude:camera.center.longitude+.03},
+    {latitude:camera.center.latitude+.03,longitude:camera.center.longitude-.03},
+  ]} holes={[[...focusOutline].reverse()]} fillColor="#FBF8F0F5" strokeWidth={0}/>}
   {mappedHighlights&&<MappedSurfaceHighlight source={mappedHighlights}/>}
   {polygons.map(p=><Polygon key={p.key} coordinates={[...p.points]} strokeWidth={1} strokeColor="#F9F5DFB0" fillColor={p.fill}/>)}
   {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={1} strokeColor={c.kind==='WaterTrace'?'#9AD8FF70':c.kind==='BunkerTrace'?'#FFF0B070':'#EDFAEC60'}/>)}
