@@ -7,6 +7,7 @@ import { NativeSatelliteSurface } from './NativeSatelliteSurface';
 import type { SatelliteControls } from './mapControls';
 import { fitSatelliteCamera, fitTeeToGreenCamera, type MapPoint } from './model';
 import { riverbendGolfbertAerial } from './riverbendGolfbertSandbox';
+import { golfbertPreviewCourse, readGolfbertPreviewHole } from './golfbertPreview';
 import { reviewedRoundAerial } from './reviewedRoundAerials';
 import { golfPremium as premium } from './premiumTheme';
 import { distanceMeters } from '../canonical/src/domain/golf';
@@ -17,9 +18,21 @@ import { editorialFont } from '../canonical/src/components/ui';
 
 export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix, fitAvailableHeight, holeActions }: {
   courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
-  holeActions?: readonly {label:string; glyph:string; disabled?:boolean; onPress:()=>void}[];
+  holeActions?: readonly {label:string; glyph:string; disabled?:boolean; selected?:boolean; onPress:()=>void}[];
 }) {
-  const golfbert = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
+  const previewCourse = golfbertPreviewCourse(courseId);
+  const [preview, setPreview] = useState<{ courseId: string | number; hole: number; data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> }>();
+  useEffect(() => {
+    if (!previewCourse) return;
+    let active = true;
+    void readGolfbertPreviewHole(courseId, hole)
+      .then(data => { if (active) setPreview({ courseId, hole, data }); })
+      .catch(() => { if (active) setPreview({ courseId, hole }); });
+    return () => { active = false; };
+  }, [courseId, hole, previewCourse]);
+  const sandboxAerial = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
+  const currentPreview = preview?.courseId === courseId && preview.hole === hole ? preview : undefined;
+  const golfbert = sandboxAerial ?? currentPreview?.data;
   const aerial = golfbert ?? reviewedRoundAerial(courseId, hole);
   const [targetSelection, setTargetSelection] = useState<{hole: number; courseId: string | number; point: MapPoint}>();
   const target = golfbert ? targetSelection?.hole === hole && targetSelection.courseId === courseId
@@ -78,6 +91,13 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
     return () => { active = false; };
   }, [aerial]);
 
+  if (!aerial && previewCourse) return <View style={{flex:1,padding:spacing.md,gap:spacing.sm}}>
+    <Text style={{...typography.title,color:premium.forest}}>{previewCourse.label} · Hole {hole}</Text>
+    <Text accessibilityLiveRegion="polite">{currentPreview ? 'Hole imagery is unavailable. Reopen the round to retry.' : 'Loading hole imagery…'}</Text>
+    {holeActions?.map(action => <Pressable key={action.label} accessibilityRole="button" disabled={action.disabled} onPress={action.onPress}>
+      <Text style={{color:premium.forest,paddingVertical:8}}>{action.label}</Text>
+    </Pressable>)}
+  </View>;
   if (!aerial) return null;
   const header = <View style={{ backgroundColor: premium.forest, paddingHorizontal: spacing.md, paddingVertical: golfbert ? spacing.sm : spacing.md, gap: spacing.xs }}>
     <Text accessibilityRole="header" style={{ fontFamily: editorialFont, fontSize: 22, color: premium.surface }}>
@@ -129,15 +149,15 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
       </View>
       {golfbert&&holeActions&&<View style={{width:rightRailWidth,alignItems:'center',justifyContent:'center',gap:6}}>
         {[...holeActions,...(readFix ? [{label:gps.live?'Turn off live GPS':'Enable live GPS',glyph:'GPS',
-          onPress:()=>gps.setLive(!gps.live),selected:gps.live}] : [])].map(action=>
+          onPress:()=>gps.setLive(!gps.live),selected:gps.live,disabled:false}] : [])].map(action=>
           <Pressable key={action.glyph} accessibilityRole="button" accessibilityLabel={action.label}
-            accessibilityState={{disabled:'disabled' in action&&action.disabled,selected:'selected' in action&&action.selected}}
-            disabled={'disabled' in action&&action.disabled} onPress={action.onPress}
+            accessibilityState={{disabled:action.disabled,selected:action.selected}}
+            disabled={action.disabled} onPress={action.onPress}
             style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
             <View style={{width:36,height:36,borderRadius:18,backgroundColor:
-              ('disabled' in action&&action.disabled)?premium.line:premium.forest,alignItems:'center',justifyContent:'center'}}>
-              <Text style={{color:('disabled' in action&&action.disabled)?premium.forest:premium.surface,
-                fontSize:action.glyph==='GPS'?10:23,fontWeight:'700'}} numberOfLines={1}>{action.glyph==='Score'?'✎':action.glyph}</Text>
+              action.disabled?premium.line:action.selected?premium.goldLight:premium.forest,alignItems:'center',justifyContent:'center'}}>
+              <Text style={{color:action.disabled||action.selected?premium.forest:premium.surface,
+                fontSize:action.glyph.length===1||action.glyph==='Score'?23:10,fontWeight:'700'}} numberOfLines={1}>{action.glyph==='Score'?'✎':action.glyph}</Text>
             </View>
           </Pressable>)}
       </View>}

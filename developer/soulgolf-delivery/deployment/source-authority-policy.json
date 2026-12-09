@@ -165,7 +165,7 @@
         },
         {
           "path": "mobile-app/tools/owner-field-test-build-env.mjs",
-          "sha256": "9fe0f4c1bfd605aeac51899e9a3bde8f017faa4e96d8ebb5e3384ca20c672608"
+          "sha256": "6e3d907973ebd876f7acea5ef67de1a8d9c12377eee71671451ae4dc21e496d5"
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
