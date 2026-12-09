@@ -41,7 +41,7 @@ test('radius refresh waits for cancelled one-shot GPS lease release before obtai
 test('public discovery caches a recent fix/results only in member RAM with bounded expiry and sanitized stage timings',async()=>{let now=100000,positions=0,queries=0;const timings=[];const flow=createMemberCourseFlow({member:'LOCAL-A',currentMember:()=> 'LOCAL-A',verify:async()=>{},foreground:()=>true,now:()=>now,discoveryCacheMs:120000,onPerformance:v=>timings.push(v),nearby:async(_signal,timing)=>{positions++;now+=10;timing('fixAgeMs',1000);timing('positionMs',10);return{latitude:1,longitude:2};},provider:{id:'course-discovery-official-links',directory:()=>({courses:[],note:''}),search:async()=>({courses:[],note:''}),searchNearby:async()=>{queries++;now+=20;return{courses,note:''};}},geometry:{clear(){},dispose(){},readiness:async()=>assert.fail('No course calls'),receive:async()=>assert.fail('No course calls')}});try{await Promise.all([flow.refreshNearby(),flow.refreshNearby()]);assert.equal(positions,1);assert.equal(queries,1);flow.resultsCommitted(flow.getSnapshot().resultRevision);assert.equal(timings[0].providerMs,20);assert.equal(timings[0].positionMs,10);assert.equal(timings[0].listCommitMs,30);assert.doesNotMatch(JSON.stringify(timings),/latitude|longitude|LOCAL-A|Otterkill|token/);await flow.refreshNearby();assert.equal(positions,1);assert.equal(queries,1);assert.equal(flow.performance().resultsCacheHit,true);await flow.refreshNearby(50);assert.equal(positions,1);assert.equal(queries,2);now+=120001;await flow.refreshNearby(50);assert.equal(positions,2);assert.equal(queries,3);flow.background();await flow.refreshNearby(50);assert.equal(positions,3);assert.equal(queries,4);}finally{flow.dispose();}});
 test('licensed provider discovery never reuses cached course results or origin across searches',async()=>{let queries=0,positions=0;const flow=createMemberCourseFlow({member:'A',currentMember:()=> 'A',verify:async()=>{},foreground:()=>true,discoveryCacheMs:120000,nearby:async(_s,t)=>{positions++;t('fixAgeMs',1);return{latitude:1,longitude:2};},provider:{id:'STRACKA-free-discovery',directory:()=>({courses:[],note:''}),search:async()=>({courses:[],note:''}),searchNearby:async()=>{queries++;return{courses:[],note:''};}},geometry:{clear(){},dispose(){}}});try{await flow.refreshNearby();await flow.refreshNearby();assert.equal(queries,2);assert.equal(positions,2);}finally{flow.dispose();}});
 
-test('an occupied signed discovery slot keeps the course results and reports the cooldown',async()=>{
+test('a directory preview stays open during signed discovery cooldown',async()=>{
  const f=setup();
  f.gateway.customerReceive=true;
  f.gateway.readiness=async()=>({ready:false,reason:'Course search is rate limited.',retryAfterSeconds:12});
@@ -49,10 +49,12 @@ test('an occupied signed discovery slot keeps the course results and reports the
   await f.flow.searchNearby();
   await f.flow.preview(courses[0]);
   const state=f.flow.getSnapshot();
-  assert.equal(state.view,'results');
-  assert.equal(state.selected,null);
+  assert.equal(state.view,'satellite');
+  assert.equal(state.selected,courses[0]);
+  assert.equal(state.busy,false);
   assert.equal(state.results.length,courses.length);
-  assert.equal(state.searchError,'Course search is rate limited. Try again in 12 seconds.');
+  assert.equal(state.searchError,'');
+  assert.equal(state.message,'Course search is rate limited. Try again in 12 seconds.');
   assert.equal(f.counts().receives,0);
  }finally{f.flow.dispose();}
 });
