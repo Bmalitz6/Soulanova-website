@@ -20,7 +20,7 @@ export const REQUIRED_OWNER_FIELD_KEYS = Object.freeze([
 export const APPROVED_DEV_SIGNER_KEY_ID = '1e9be7bb2fe0ab8175f904948b2b59dc8c73301c29101bace303dc53dcbe8109';
 // Owner-field archive build number; Production versioning is managed separately.
 export const DEV_GOLF_GATEWAY_ORIGIN = 'https://golf-dev.soulanova.com';
-export const OWNER_FIELD_BUILD_NUMBER = 146;
+export const OWNER_FIELD_BUILD_NUMBER = 147;
 export const OWNER_FIELD_ASSOCIATION_SOURCE_SHA256 = 'ab4aa7f436fddaa5e97c45b85725167848998628d50d80d656d1209ecdf67a34';
 export const OWNER_FIELD_ASSOCIATION_MEMBERSHIP_RULE = 'reviewed-course-root-partial-scorecards-v3';
 export const ENROLLMENT_CA_SHA256 = '82fa8b1d49949f0c07898f8bef6096232b4bf0cc67a4e94b74b116390f3d768b';
@@ -769,7 +769,7 @@ async function main() {
           soulFuelOpenFoodFactsAttribution: '4b097a24',
           soulFuelNutritionLabelOCRAndSteakChoices: 'b1a94bc6',
           soulFuelBarcodeAndNutrition: ['b7b4d6dc', '97223125', 'b1a94bc6', '0e649357', 'f54c464d'],
-          soulFuelPhotoValidationAndServerAllowance: ['ccd015749f31620c8b2bb1b7553146046277e5a6','585ff89bb7886d9516fecba7d652b29a3f736043','294f202fabd8c7c06e8eba785ab80a2c2a2b885f'],
+          soulFuelPhotoValidationAndServerAllowance: ['ccd015749f31620c8b2bb1b7553147046277e5a6','585ff89bb7886d9516fecba7d652b29a3f736043','294f202fabd8c7c06e8eba785ab80a2c2a2b885f'],
           soulGolfV2AcquisitionAndAtomicCache: 'ca9fd896c1866fbfc4febd45537b9aa77ef6c126',
           soulGolfV2DirectPairedWatch: sourceCommit,
           soulGolfCourseDeduplicationAndFairwayMapper: ['e6fce8bb87df5d8ec71b22907be106c246c2b2e4','91fc8a21'],
@@ -797,7 +797,7 @@ async function main() {
         integratedBuild81Commits: {
           courseSelectionCorrection: '1653a1acdddb074974674242673933be5e7bb18e',
           verifiedEnrollmentTrustExport: '821f718a32b08fe669a0221914ebb9810409f609',
-          soulFuelMealReview: 'fcbe47c1d038a4a146aa4f7ef76e3e6f9848f99f',
+          soulFuelMealReview: 'fcbe47c1d038a4a147aa4f7ef76e3e6f9848f99f',
           soulFuelPhotoReview: '762db8681b803a8a4d6a4fbb5f3eab0fd34f0bf0',
           build81Metadata: '04894ad68586eee64317b6c27cdc5e427c0041d9',
         },

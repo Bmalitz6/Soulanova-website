@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,AppState,NativeEventEmitter,NativeModules,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
+import {riverbendGolfbertCourseId} from './satellite/riverbendGolfbertSandbox';
 import {ScorecardHoleAerial} from './satellite/ScorecardHoleAerial';
 import type {DeliveredGroup} from './realCourseOutline';
 import type {FieldRoundTeeOption} from './memberCourses/flow';
@@ -132,7 +133,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,memberId,cur
  {!round?<>
  {localCourseCard? <>
   <Text style={{...typography.section,color:colors.ink}}>{localCourseCard.courseName} · {localCourseCard.teeName}</Text>
-  <Text style={{color:colors.muted}}>Published tee yardage · GolfCourseAPI. Scores are saved on this iPhone.</Text>
+  <Text style={{color:colors.muted}}>Published tee yardage · {localCourseCard.courseId===riverbendGolfbertCourseId?'Golfbert':'GolfCourseAPI'}. Scores are saved on this iPhone.</Text>
   {manualActive?.courseId===localCourseCard.courseId&&manualActive.teeName===localCourseCard.teeName?
    <Action title="Resume Round" disabled={busy} onPress={()=>void resume(manualActive)}/>:null}
   {localCourseCard.holes.length===18&&<Action title="Start 18-Hole Round" disabled={busy} onPress={()=>void startManual(18)}/>}
