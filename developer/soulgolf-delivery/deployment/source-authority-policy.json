@@ -169,7 +169,7 @@
         },
         {
           "path": "mobile-app/tests/ownerFieldTestBuildEnv.test.mjs",
-          "sha256": "4c5db580dc921648df3800f402ff37bfa8c12f43014e6581cee0004d598447e9"
+          "sha256": "e7fb5a3dc358aacf3c558fa4f6b0a2ebe67267b6e9754a3d4ea261b1a7eaf5f4"
         },
         {
           "path": "mobile-app/tests/soulgolfNationwideCourseDirectory.test.mjs",
