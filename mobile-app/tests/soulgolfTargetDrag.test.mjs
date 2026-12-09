@@ -19,3 +19,19 @@ test('continuous drag advances when another native projection is already pending
   assert.deepEqual(chosen,[41.1,41.2]);
   drag.end();
 });
+
+test('locked Riverbend track responds to successive touches and clamps them to its axis', () => {
+  const v=programVisualSource();
+  const {LockedTargetTrack}=v.load('soulgolf/satellite/LockedTargetTrack.tsx');
+  const chosen=[];
+  const {props}=v.expand({type:LockedTargetTrack,props:{
+    axis:{tee:{x:100,y:400},green:{x:100,y:100}},
+    tee:{latitude:40,longitude:-70},green:{latitude:41,longitude:-70},
+    target:{latitude:40.5,longitude:-70},onTarget:p=>chosen.push(p),
+  }});
+  props.onResponderGrant({nativeEvent:{locationX:94,locationY:250}});
+  props.onResponderMove({nativeEvent:{locationX:175,locationY:175}});
+  props.onResponderMove({nativeEvent:{locationX:175,locationY:0}});
+  assert.deepEqual(chosen,[{latitude:40.5,longitude:-70},{latitude:40.75,longitude:-70},{latitude:40.93,longitude:-70}]);
+  assert.equal(props.onResponderTerminationRequest(),false);
+});

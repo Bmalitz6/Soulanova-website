@@ -15,8 +15,8 @@ import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix, mapHeight }: {
-  courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; readFix?: GolfFixReader; mapHeight?: number;
+export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix, fitAvailableHeight }: {
+  courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
 }) {
   const golfbert = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
   const aerial = golfbert ?? reviewedRoundAerial(courseId, hole);
@@ -30,10 +30,11 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
   const [controls, setControls] = useState<SatelliteControls | null>(null);
   const { width, height: windowHeight } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
+  const [measuredHeight, setMeasuredHeight] = useState(0);
   const yardageWidth = golfbert ? Math.round(Math.min(122, Math.max(98, width * 0.28))) : 0;
   const mapFrameInset = golfbert ? spacing.sm : 0;
   const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - 2 * mapFrameInset;
-  const height = mapHeight ?? (golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320);
+  const height = fitAvailableHeight ? Math.max(1, measuredHeight) : (golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320);
   const landmarks = useMemo(() => golfbert ? [
     { key: 'tee', label: 'White tee', point: golfbert.tee },
     { key: 'green', label: 'Green', point: golfbert.green },
@@ -88,11 +89,12 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
       ].filter(Boolean).join(' · ') : `${par ? `Par ${par} · ` : ''}${yards} yd · Published tee yardage`}
     </Text>
   </View>;
-  if (!ready || !camera) return golfbert ? header : null;
-  return <View style={{ borderRadius: 18, overflow: 'hidden', backgroundColor: premium.surface,
+  if (!ready) return golfbert ? header : null;
+  if (!fitAvailableHeight && !camera) return null;
+  return <View style={{ flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, borderRadius: 18, overflow: 'hidden', backgroundColor: premium.surface,
     borderColor: premium.goldBorder, borderWidth: 1 }}>
     {header}
-    <View style={{ flexDirection: 'row', padding: mapFrameInset,
+    <View style={{ flexDirection: 'row', flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, padding: mapFrameInset,
       backgroundColor: golfbert ? premium.ivory : premium.surface }}>
       {golfbert && <View style={{ width: yardageWidth, paddingVertical: spacing.sm,
         paddingRight: spacing.sm, gap: 3 }}>
@@ -106,19 +108,23 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
 
         </View>)}
       </View>}
-      <View onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width - (golfbert ? 2 : 0))} style={{
-          flex: 1, alignSelf: 'flex-start', overflow: 'hidden', borderRadius: golfbert ? 12 : 0,
+      <View onLayout={event => {
+        const {width, height} = event.nativeEvent.layout;
+        setMeasuredWidth(width - (golfbert ? 2 : 0));
+        if (fitAvailableHeight) setMeasuredHeight(height - 2);
+      }} style={{
+          flex: 1, alignSelf: fitAvailableHeight ? 'stretch' : 'flex-start', overflow: 'hidden', borderRadius: golfbert ? 12 : 0,
           borderWidth: golfbert ? 1 : 0, borderColor: premium.goldBorder,
         }}>
-          <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
+          {camera && <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
             height={height} polygons={golfbert?.polygons} focusOutline={focusOutline} landmarks={landmarks}
-            interactive={!golfbert}
+            interactive={!golfbert} lockedTargetAxis={!!golfbert}
             target={target} onTarget={golfbert ? point => setTargetSelection({hole, courseId,
               point: holeTarget(golfbert.tee, golfbert.green, point)}) : undefined}
             shot={golfbert && target ? {start: golfbert.tee, target, green: golfbert.green,
               toTargetYards: distanceMeters(golfbert.tee, target) / .9144,
               toGreenYards: distanceMeters(target, golfbert.green) / .9144} : null}
-            position={nearHole ? fix : null} onControls={setControls}/>
+            position={nearHole ? fix : null} onControls={setControls}/>}
       </View>
     </View>
     <View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, gap: spacing.xs }}>
