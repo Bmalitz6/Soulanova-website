@@ -24,9 +24,12 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
   const [targetSelection, setTargetSelection] = useState<{hole: number; courseId: string | number; point: MapPoint}>();
   const target = golfbert ? targetSelection?.hole === hole && targetSelection.courseId === courseId
     ? targetSelection.point : holeTarget(golfbert.tee, golfbert.green) : undefined;
-  const focusOutline = useMemo(() => golfbert?.polygons.length
-    ? holeFocusOutline(golfbert.polygons.flatMap(p => p.points), golfbert.tee, golfbert.green)
-    : undefined, [golfbert]);
+  const focusRings = useMemo(() => {
+    if (!golfbert?.polygons.length) return undefined;
+    const points = golfbert.polygons.flatMap(polygon => polygon.points);
+    return [24, 20, 16, 12, 8].map(padding => holeFocusOutline(points, golfbert.tee, golfbert.green, padding));
+  }, [golfbert]);
+  const focusOutline = focusRings?.[0];
   const [ready, setReady] = useState(false);
   const [controls, setControls] = useState<SatelliteControls | null>(null);
   const { width, height: windowHeight } = useWindowDimensions();
@@ -115,10 +118,10 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
           borderWidth: golfbert ? 1 : 0, borderColor: premium.goldBorder,
         }}>
           {camera && <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
-            height={height} polygons={golfbert?.polygons} focusOutline={focusOutline}
+            height={height} polygons={golfbert?.polygons} focusRings={focusRings}
             interactive={!golfbert} lockedTargetAxis={!!golfbert}
             target={target} onTarget={golfbert ? point => setTargetSelection({hole, courseId,
-              point: holeTarget(golfbert.tee, golfbert.green, point)}) : undefined}
+              point}) : undefined}
             shot={golfbert && target ? {start: golfbert.tee, target, green: golfbert.green,
               toTargetYards: distanceMeters(golfbert.tee, target) / .9144,
               toGreenYards: distanceMeters(target, golfbert.green) / .9144} : null}
@@ -134,7 +137,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
             <View style={{width:36,height:36,borderRadius:18,backgroundColor:
               ('disabled' in action&&action.disabled)?premium.line:premium.forest,alignItems:'center',justifyContent:'center'}}>
               <Text style={{color:('disabled' in action&&action.disabled)?premium.forest:premium.surface,
-                fontSize:action.glyph.length===1?23:10,fontWeight:'700'}}>{action.glyph}</Text>
+                fontSize:action.glyph==='GPS'?10:23,fontWeight:'700'}} numberOfLines={1}>{action.glyph==='Score'?'✎':action.glyph}</Text>
             </View>
           </Pressable>)}
       </View>}

@@ -20,18 +20,25 @@ test('continuous drag advances when another native projection is already pending
   drag.end();
 });
 
-test('locked Riverbend track responds to successive touches and clamps them to its axis', () => {
+test('locked Riverbend track responds to horizontal and vertical movement within the fixed map', () => {
   const v=programVisualSource();
   const {LockedTargetTrack}=v.load('soulgolf/satellite/LockedTargetTrack.tsx');
   const chosen=[];
   const {props}=v.expand({type:LockedTargetTrack,props:{
-    axis:{tee:{x:100,y:400},green:{x:100,y:100}},
+    width:300,height:500,axis:{tee:{x:100,y:400},green:{x:100,y:100}},
     tee:{latitude:40,longitude:-70},green:{latitude:41,longitude:-70},
     target:{latitude:40.5,longitude:-70},onTarget:p=>chosen.push(p),
   }});
   props.onResponderGrant({nativeEvent:{locationX:94,locationY:250}});
   props.onResponderMove({nativeEvent:{locationX:175,locationY:175}});
   props.onResponderMove({nativeEvent:{locationX:175,locationY:0}});
-  assert.deepEqual(chosen,[{latitude:40.5,longitude:-70},{latitude:40.75,longitude:-70},{latitude:40.93,longitude:-70}]);
+  assert.equal(chosen.length,3);
+  assert.ok(chosen[0].longitude < -70);
+  assert.ok(chosen[1].longitude > -70);
+  assert.ok(chosen[1].latitude > chosen[0].latitude);
+  assert.ok(chosen[2].latitude > chosen[1].latitude);
+  props.onResponderMove({nativeEvent:{locationX:900,locationY:0}});
+  props.onResponderMove({nativeEvent:{locationX:300,locationY:0}});
+  assert.deepEqual(chosen[3],chosen[4]);
   assert.equal(props.onResponderTerminationRequest(),false);
 });

@@ -13,12 +13,12 @@ export function holeTarget(tee: MapPoint, green: MapPoint, point?: MapPoint): Ma
 }
 
 // A padded display envelope around the mapped playing surfaces, not a course boundary.
-export function holeFocusOutline(points: readonly MapPoint[], tee: MapPoint, green: MapPoint) {
-  const latitudePadding = 18 / 111195;
+export function holeFocusOutline(points: readonly MapPoint[], tee: MapPoint, green: MapPoint, paddingMeters = 18) {
+  const latitudePadding = paddingMeters / 111195;
   const longitudePadding = latitudePadding / Math.cos(tee.latitude * Math.PI / 180);
-  const padded = [...points, tee, green].flatMap(point => Array.from({ length: 8 }, (_, i) => ({
-    latitude: point.latitude + latitudePadding * Math.sin(i * Math.PI / 4),
-    longitude: point.longitude + longitudePadding * Math.cos(i * Math.PI / 4),
+  const padded = [...points, tee, green].flatMap(point => Array.from({ length: 16 }, (_, i) => ({
+    latitude: point.latitude + latitudePadding * Math.sin(i * Math.PI / 8),
+    longitude: point.longitude + longitudePadding * Math.cos(i * Math.PI / 8),
   }))).sort((a, b) => a.longitude - b.longitude || a.latitude - b.latitude);
   const half = (ordered: MapPoint[]) => {
     const hull: MapPoint[] = [];
