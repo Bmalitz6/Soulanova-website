@@ -23,25 +23,30 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, readFix }: {
   const [controls, setControls] = useState<SatelliteControls | null>(null);
   const { width, height: windowHeight } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
-  const mapWidth = measuredWidth || width - 2 * spacing.md;
+  const yardageWidth = golfbert ? Math.round(Math.min(122, Math.max(98, width * 0.28))) : 0;
+  const mapFrameInset = golfbert ? spacing.sm : 0;
+  const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - 2 * mapFrameInset;
   const height = golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320;
   const landmarks = useMemo(() => golfbert ? [
     { key: 'tee', label: 'White tee', point: golfbert.tee },
-    { key: 'green', label: 'Green reference', point: golfbert.green },
+    { key: 'green', label: 'Green', point: golfbert.green },
   ] : undefined, [golfbert]);
   const gps=useHoleGPS(null,undefined,readFix,ready&&!!golfbert);
   const fix=golfbert&&gps.live?gps.fix:null;
   const nearHole=!!(fix&&golfbert&&Math.min(distanceMeters(fix,golfbert.tee),distanceMeters(fix,golfbert.green))<=500);
-  const distanceLabels=useMemo(()=>{
-    if(!nearHole||!fix||!golfbert)return undefined;
-    const bunkers=golfbert.polygons.flatMap(p=>{
-      if(!p.key.startsWith('Sand'))return [];
-      const edge=nearestMappedEdge(fix,p.points);
-      return edge?[{key:p.key,point:edge.point,label:'Bunker',rows:[{label:'Edge',yards:edge.yards}]}]:[];
-    });
-    return [{key:'green-distance',point:golfbert.green,label:'Green ref.',
-      rows:[{label:'To',yards:distanceMeters(fix,golfbert.green)/.9144}]},...bunkers];
-  },[fix,golfbert,nearHole]);
+  const distanceOrigin = nearHole ? fix : golfbert?.tee;
+  const yardages = useMemo(() => {
+    if (!distanceOrigin || !golfbert) return [];
+    const bunkers = golfbert.polygons.flatMap(polygon => {
+      if (!polygon.key.startsWith('Sand')) return [];
+      const edge = nearestMappedEdge(distanceOrigin, polygon.points);
+      return edge ? [{key: polygon.key, yards: edge.yards}] : [];
+    }).sort((a, b) => a.yards - b.yards);
+    return [
+      {key: 'green', label: 'Green ref.', yards: distanceMeters(distanceOrigin, golfbert.green) / .9144},
+      ...bunkers.map((bunker, index) => ({...bunker, label: `Bunker ${index + 1}`})),
+    ];
+  }, [distanceOrigin, golfbert]);
   const camera = useMemo(() => {
     if (!aerial) return null;
     const fit = (bounds: readonly MapPoint[]) =>
@@ -75,10 +80,30 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, readFix }: {
         {par ? `Par ${par} · ` : ''}{yards} yd · Published tee yardage
       </Text>
     </View>
-    <View onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width)} style={{ overflow: 'hidden' }}>
-      <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
-        height={height} polygons={golfbert?.polygons} landmarks={distanceLabels?landmarks?.filter(mark=>mark.key==='tee'):landmarks}
-        labels={distanceLabels} position={nearHole?fix:null} onControls={setControls}/>
+    <View style={{ flexDirection: 'row', padding: mapFrameInset,
+      backgroundColor: golfbert ? premium.ivory : premium.surface }}>
+      {golfbert && <View style={{ width: yardageWidth, paddingVertical: spacing.sm,
+        paddingRight: spacing.sm, gap: spacing.sm }}>
+        <Text style={{ ...typography.caption, color: premium.forest }}>{nearHole ? 'Live · yd' : 'From tee · yd'}</Text>
+        {yardages.map(item => <View key={item.key} accessibilityLabel={`${item.label}, ${Math.round(item.yards)} yards`}
+          style={{ borderTopWidth: 1, borderColor: premium.line, paddingTop: spacing.sm }}>
+          <Text style={{ ...typography.caption, color: premium.forest }}>{item.label}</Text>
+          <Text style={{ fontFamily: editorialFont, fontSize: 28, color: item.key === 'green' ? premium.forest : premium.goldText }}>
+            {Math.round(item.yards)}
+          </Text>
+          {item.key !== 'green' && <Text style={{ ...typography.caption, color: premium.goldText }}>Near edge</Text>}
+        </View>)}
+      </View>}
+      <View onLayout={event => setMeasuredWidth(event.nativeEvent.layout.width - (golfbert ? 2 : 0))} style={{
+          flex: 1, alignSelf: 'flex-start', overflow: 'hidden', borderRadius: golfbert ? 12 : 0,
+          borderWidth: golfbert ? 1 : 0, borderColor: premium.goldBorder,
+        }}>
+          <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
+            height={height} polygons={golfbert?.polygons} landmarks={landmarks}
+            shot={golfbert && distanceOrigin ? {start: distanceOrigin, target: golfbert.green,
+              green: null, toTargetYards: null, toGreenYards: null} : null}
+            position={nearHole ? fix : null} onControls={setControls}/>
+      </View>
     </View>
     <View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, gap: spacing.xs }}>
       <View style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'center' }}>
