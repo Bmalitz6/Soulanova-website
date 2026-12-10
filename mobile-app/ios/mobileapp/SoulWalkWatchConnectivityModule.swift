@@ -262,11 +262,23 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             if let par=input["par"] as? Int, (3...6).contains(par) { card["par"]=par }
             self.manualGolfMember=member
             self.manualGolfCard=card
-            if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable {
-                session.sendMessage(card,replyHandler:nil,errorHandler:{ _ in })
+            if WCSession.isSupported() {
+                if session.delegate !== self { session.delegate = self }
+                if session.activationState != .activated { session.activate() }
+                self.publishManualGolfCard(to: session)
             }
-            resolve(true)
+            resolve(session.activationState == .activated && session.isPaired && session.isWatchAppInstalled && session.isReachable)
         }
+    }
+
+    private func publishManualGolfCard(to session: WCSession) {
+        guard UIApplication.shared.applicationState == .active,
+              session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable,
+              let card = manualGolfCard, let expires = card["expiresAt"] as? Int64,
+              expires > Int64(Date().timeIntervalSince1970 * 1000) else { return }
+        session.sendMessage(card, replyHandler: nil, errorHandler: { [weak self] error in
+            self?.syncLogger.error("Manual Golf card delivery failed, code=\((error as NSError).code)")
+        })
     }
 
     @objc(completeManualGolfScore:accepted:)
@@ -367,7 +379,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
 
     @objc(appendPhoneRoundEvent:resolver:rejecter:)
     func appendPhoneRoundEvent(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
-        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
             guard let memberScope = config["memberScope"] as? String,
                   let raw = config["event"] as? [String: Any],
@@ -391,7 +403,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
 
     @objc(readPhoneRoundEvents:resolver:rejecter:)
     func readPhoneRoundEvents(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
-        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
             guard let memberScope = config["memberScope"] as? String,
                   let roundId = config["roundId"] as? String,
@@ -412,7 +424,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
 
     @objc(readPhoneFieldRounds:resolver:rejecter:)
     func readPhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
-        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
             guard let memberScope = config["memberScope"] as? String else { throw SoulGolfRoundEvent.Failure.invalid }
             let appSupport = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
@@ -436,13 +448,13 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             resolve(value)
         } catch { reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "This member's encrypted phone scorecards are unavailable.", nil) }
         #else
-        reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "Owner field-test scorecard storage is unavailable.", nil)
+        reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "Encrypted phone scorecard storage is unavailable.", nil)
         #endif
     }
 
     @objc(writePhoneFieldRounds:resolver:rejecter:)
     func writePhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
-        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
             guard let memberScope = config["memberScope"] as? String,
                   let rounds = config["rounds"] as? [[String: Any]], rounds.count <= 100,
@@ -456,13 +468,13 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             resolve(["saved": true, "memberScope": memberScope, "roundCount": rounds.count])
         } catch { reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Encrypted phone scorecards could not be saved.", nil) }
         #else
-        reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Owner field-test scorecard storage is unavailable.", nil)
+        reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Encrypted phone scorecard storage is unavailable.", nil)
         #endif
     }
 
     @objc(readGolfRoundEvents:resolver:rejecter:)
     func readGolfRoundEvents(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
-        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
             guard let memberScope = config["memberScope"] as? String,
                   memberScope.range(of: "^[-A-Za-z0-9_:]{1,200}$", options: .regularExpression) != nil,
@@ -1161,7 +1173,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     func sessionReachabilityDidChange(_ session: WCSession) {
         recordReachabilityCallback(session.isReachable)
         syncLogger.info("reachability changed activation=\(self.activationName(session.activationState), privacy: .public) paired=\(session.isPaired) installed=\(session.isWatchAppInstalled) reachable=\(session.isReachable)")
-        DispatchQueue.main.async { self.publishStatus() }
+        DispatchQueue.main.async {
+            self.publishStatus()
+            self.publishManualGolfCard(to: session)
+        }
     }
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         recordActivationCallback(activationState, errorCode: (error as NSError?)?.code)
@@ -1173,7 +1188,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         } else {
             syncLogger.info("activation complete state=\(self.activationName(activationState), privacy: .public) paired=\(session.isPaired) installed=\(session.isWatchAppInstalled) reachable=\(session.isReachable)")
         }
-        DispatchQueue.main.async { self.publishStatus() }
+        DispatchQueue.main.async {
+            self.publishStatus()
+            self.publishManualGolfCard(to: session)
+        }
     }
     func sessionDidBecomeInactive(_ session: WCSession) { SoulGolfPairedWatch.clear(); syncLogger.info("session became inactive") }
     func sessionDidDeactivate(_ session: WCSession) { SoulGolfPairedWatch.clear(); syncLogger.info("session deactivated; reactivating"); session.activate() }

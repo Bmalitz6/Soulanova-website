@@ -1,8 +1,11 @@
+import {readChairYogaMemberMedia} from './chairYogaMemberMedia';
+import {ProgramHeader} from './PlatformBuildInfo';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Image, SafeAreaView, ScrollView, StatusBar, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import {PlaybackProgress, ProgramPlaybackControls} from './ProgramPlaybackControls';
 import VideoOutputControls from './VideoOutputControls';
 import { usePauseWorkoutOnAppExit } from './workoutAppLifecycle';
 import { chairYogaMediaHeaders, chairYogaPreviewAccess } from './chairYogaAccess';
@@ -21,10 +24,10 @@ const INK = '#173238';
 const MUTED = '#71827B';
 const BG = '#F7F8F5';
 type Phase = 'levels' | 'workouts' | 'playing' | 'transition' | 'complete';
-type Props = { onBack: () => void };
+type Props = { initialWorkoutId?: string; memberId?: string; onBack: () => void };
 type AudioRequest = { key: string; uri: string | null; status: string; script: string | null };
 
-export default function ChairYogaScreen({ onBack }: Props) {
+export default function ChairYogaScreen({ onBack, memberId, initialWorkoutId }: Props) {
   const [phase, setPhase] = useState<Phase>('levels');
   const phaseRef = useRef<Phase>('levels');
   const [level, setLevel] = useState<ChairYogaLevel | null>(null);
@@ -50,12 +53,14 @@ export default function ChairYogaScreen({ onBack }: Props) {
   const [muted, setMuted] = useState(false);
   const videoView = useRef<VideoView>(null);
   const requestSequence = useRef(0);
+  const videoRequest = useRef(0);
+  useEffect(()=>{const request=videoRequest;return()=>{request.current++;};},[]);
   const audioKeyRef = useRef('');
   const lastHandledEndKey = useRef('');
   const transitionTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const mediaBaseUrl = chairYogaPreviewAccess.mediaBaseUrl;
-  const mediaToken = chairYogaPreviewAccess.mediaToken;
+  const mediaBaseUrl = memberId ? '' : chairYogaPreviewAccess.mediaBaseUrl ?? '';
+  const mediaToken = memberId ? '' : chairYogaPreviewAccess.mediaToken;
   const headers = useMemo(() => mediaToken ? chairYogaMediaHeaders(mediaToken) : {}, [mediaToken]);
   const player = useVideoPlayer(null, instance => {
     instance.loop = false;
@@ -103,7 +108,7 @@ export default function ChairYogaScreen({ onBack }: Props) {
   }, [allowPendingAudio, mediaBaseUrl]);
 
   const loadMovement = useCallback(async (targetWorkout: ChairYogaWorkout, index: number, nextPass: number, replaceVideo: boolean) => {
-    if (!mediaBaseUrl || !mediaToken) {
+    if (!memberId && (!mediaBaseUrl || !mediaToken)) {
       setMediaError('Chair Yoga media preview is not configured. Start the local Chair Yoga media server and reload this Development app.');
       return;
     }
@@ -111,6 +116,14 @@ export default function ChairYogaScreen({ onBack }: Props) {
     if (!movement) {
       setMediaError('This approved movement is missing from the Chair Yoga catalog.');
       return;
+    }
+    const sequence=++videoRequest.current;
+    if(memberId){
+      player.pause();
+      setVideoReady(false);
+      setAudioReady(false);
+      setAudioRequest(null);
+      setAudioError('');
     }
     movementIndexRef.current = index;
     passRef.current = nextPass;
@@ -120,6 +133,24 @@ export default function ChairYogaScreen({ onBack }: Props) {
     setMediaError('');
     setCurrentPhase('playing');
     setPausedState(false);
+    if(memberId){
+      try{
+        const media=await readChairYogaMemberMedia(memberId,movement.id,nextPass);
+        if(sequence!==videoRequest.current)return;
+        if(replaceVideo)await player.replaceAsync({uri:media.videoURL});
+        else player.currentTime=0;
+        if(sequence!==videoRequest.current)return;
+        const key=`member:${movement.id}:${nextPass}:${sequence}`;
+        audioKeyRef.current=key;
+        const cue=selectChairYogaNarration(movement.id,nextPass,null,false);
+        setAudioRequest({key,uri:media.narrationURL,status:media.narrationURL?'approved':'not-generated',script:cue.script});
+        setAudioReady(!media.narrationURL);
+        setVideoReady(player.status==='readyToPlay');
+      }catch{
+        if(sequence===videoRequest.current)setMediaError('Chair Yoga media could not be loaded. Try this movement again.');
+      }
+      return;
+    }
     prepareNarration(movement.id, nextPass);
     if (replaceVideo) {
       const uri = chairYogaVideoUri(movement, mediaBaseUrl);
@@ -139,7 +170,7 @@ export default function ChairYogaScreen({ onBack }: Props) {
       player.currentTime = 0;
       setVideoReady(true);
     }
-  }, [headers, mediaBaseUrl, mediaToken, player, prepareNarration, setCurrentPhase, setPausedState]);
+  }, [headers, mediaBaseUrl, mediaToken, memberId, player, prepareNarration, setCurrentPhase, setPausedState]);
 
   const startWorkout = useCallback((selectedLevel: ChairYogaLevel, selectedWorkout: ChairYogaWorkout) => {
     setLevel(selectedLevel);
@@ -147,6 +178,18 @@ export default function ChairYogaScreen({ onBack }: Props) {
     lastHandledEndKey.current = '';
     void loadMovement(selectedWorkout, 0, 1, true);
   }, [loadMovement]);
+
+  const initialWorkoutStarted=useRef(false);
+  useEffect(()=>{
+    if(!initialWorkoutId || initialWorkoutStarted.current || (!memberId && (!mediaBaseUrl || !mediaToken)))return;
+    for(const selectedLevel of CHAIR_YOGA_PROGRAMS.levels){
+      const selectedWorkout=selectedLevel.workouts.find(item=>item.id===initialWorkoutId);
+      if(!selectedWorkout)continue;
+      initialWorkoutStarted.current=true;
+      void Promise.resolve().then(()=>startWorkout(selectedLevel,selectedWorkout));
+      break;
+    }
+  },[initialWorkoutId,memberId,mediaBaseUrl,mediaToken,startWorkout]);
 
   const finishSequence = useCallback(() => {
     player.pause();
@@ -250,7 +293,9 @@ export default function ChairYogaScreen({ onBack }: Props) {
     if (workout) void loadMovement(workout, movementIndexRef.current, passRef.current, true);
   };
   const goBack = () => {
+    videoRequest.current++;
     player.pause();
+    if(initialWorkoutId){onBack();return;}
     if (phase === 'playing' || phase === 'transition' || phase === 'complete') {
       setCurrentPhase('workouts');
       setPausedState(false);
@@ -263,14 +308,14 @@ export default function ChairYogaScreen({ onBack }: Props) {
     } else onBack();
   };
 
-  if (!chairYogaPreviewAccess.canOpen || !mediaBaseUrl || !mediaToken) {
+  if (!memberId && (!chairYogaPreviewAccess.canOpen || !mediaBaseUrl || !mediaToken)) {
     return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content"/><View style={styles.container}><Header onBack={onBack}/><Text style={styles.title}>Chair Yoga Preview</Text><Text style={styles.body}>The local Development media preview is not configured. Production and member playback remain disabled.</Text></View></SafeAreaView>;
   }
 
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="dark-content" />
-    <ScrollView contentContainerStyle={styles.container}>
-      <Header onBack={goBack} backLabel={phase === 'levels' ? 'Programs' : 'Back'} />
+    <View style={{paddingHorizontal:16}}><Header onBack={goBack} backLabel={phase === 'levels' ? 'Programs' : 'Back'} /></View>
+      <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.eyebrow}>SOULANOVA · MINDFUL MOVEMENT</Text>
       <Text accessibilityRole="header" style={styles.title}>Chair Yoga with Miriam</Text>
       {phase === 'levels' ? <>
@@ -289,6 +334,7 @@ export default function ChairYogaScreen({ onBack }: Props) {
         </TouchableOpacity>)}
       </> : null}
       {(phase === 'playing' || phase === 'transition' || phase === 'complete') && workout && level && currentMovement ? <>
+        <View style={styles.playerHeading}><Text accessibilityRole="header" style={styles.playerTitle}>{workout.title}</Text><Text style={styles.playerEyebrow}>{level.name} · {movementIndex + 1}/{workout.movementIds.length}</Text></View>
         <View style={styles.videoFrame}>
           <VideoView ref={videoView} player={player} style={styles.video} contentFit="contain" nativeControls={false} />
           {phase === 'transition' && nextMovement ? <View style={styles.transitionOverlay}>
@@ -300,45 +346,21 @@ export default function ChairYogaScreen({ onBack }: Props) {
           </View> : null}
           {mediaError ? <View style={styles.errorOverlay}><Text style={styles.errorText}>{mediaError}</Text><TouchableOpacity style={styles.secondaryButton} onPress={retryVideo}><Text style={styles.secondaryText}>Retry movement video</Text></TouchableOpacity></View> : null}
         </View>
-        <View style={styles.playerHeading}><Text accessibilityRole="header" style={styles.playerTitle}>{workout.title}</Text><Text style={styles.playerEyebrow}>{level.name} · {movementIndex + 1}/{workout.movementIds.length}</Text></View>
-        <View style={styles.movementSummary}>
-          <View style={styles.movementRow}><View style={styles.movementCopy}><Text style={styles.movementLabel}>NOW</Text><Text accessibilityLiveRegion="polite" style={styles.movementTitle} numberOfLines={2}>{currentMovement.name}</Text></View><Text style={styles.movementTime}>{Math.floor(videoTime / 60)}:{String(Math.floor(videoTime % 60)).padStart(2,'0')} <Text style={styles.mutedTime}>/ {Math.floor(totalWorkoutSeconds / 60)}:{String(Math.floor(totalWorkoutSeconds % 60)).padStart(2,'0')}</Text></Text></View>
-          {nextMovement ? <View style={styles.upNext}><Text style={styles.upNextLabel}>UP NEXT</Text><Text style={styles.upNextTitle} numberOfLines={2}>{nextMovement.name}</Text></View> : null}
-        </View>
-        <View accessibilityRole="progressbar" accessibilityLabel="Chair Yoga workout progress" accessibilityValue={{min:0,max:100,now:Math.round(totalWorkoutSeconds ? Math.min(100, completedWorkoutSeconds / totalWorkoutSeconds * 100) : 0)}} style={styles.progressTrack}><View style={[styles.progressFill,{width:`${totalWorkoutSeconds ? Math.min(100, completedWorkoutSeconds / totalWorkoutSeconds * 100) : 0}%`}]}/></View>
+        <PlaybackProgress current={currentMovement.name} upcoming={nextMovement?.name} elapsed={completedWorkoutSeconds} total={totalWorkoutSeconds}/>
+        <ProgramPlaybackControls playing={!paused} onToggle={togglePause} disabled={phase==='complete'}
+          previous={{onPress:()=>{if(workout&&movementIndexRef.current>0)void loadMovement(workout,movementIndexRef.current-1,1,true);},disabled:movementIndex===0}}
+          next={{onPress:nextMovementNow}}
+          onSeek={phase==='playing'&&videoReady?seconds=>player.seekBy(seconds):undefined}
+          audio={{label:'narration',muted:muted||!narrationEnabled,volume,
+            toggle:()=>{setNarrationEnabled(true);setMuted(narrationEnabled&&!muted);},setVolume}}
+          onFullScreen={()=>{void videoView.current?.enterFullscreen().catch(()=>setMediaError('Full-screen playback is unavailable on this device.'));}}/>
+        {phase === 'complete' ? <View style={styles.completeCard}><Text style={styles.workoutTitle}>Practice complete</Text><Text style={styles.body}>Take your time before standing. Keep your chair close and return to the level’s workout list when ready.</Text><TouchableOpacity style={styles.primaryButton} onPress={goBack}><Text style={styles.primaryText}>Back to workouts</Text></TouchableOpacity></View> : null}
+        <VideoOutputControls player={player}/>
         <Text style={styles.safetyText}>{audioRequest?.script ?? workout.designNote}</Text>
         <Text style={styles.body}>Use a stable chair and move within a comfortable range.</Text>
         {audioRequest?.status === 'pending-review-preview' ? <Text style={styles.previewNotice}>Development owner preview: this Miriam track is still marked pending individual review; member playback remains gated.</Text> : null}
         {audioRequest?.status === 'not-approved' ? <Text style={styles.previewNotice}>This loop has no individually approved narration file yet. The movement video and written cue remain available.</Text> : null}
         {audioError ? <Text accessibilityRole="alert" style={styles.errorText}>{audioError}</Text> : null}
-        <View style={styles.controlsRow}>
-          <TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={togglePause} disabled={phase === 'complete'}>
-            <Ionicons name={paused ? 'play' : 'pause'} size={19} color="#FFFFFF"/><Text style={styles.primaryText}>{paused ? 'Resume' : 'Pause'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={nextMovementNow}>
-            <Text style={styles.secondaryText}>{nextMovement ? 'Next Movement' : 'Finish Sequence'}</Text>
-          </TouchableOpacity>
-        </View>
-        <View style={styles.audioCard}>
-          <Text style={styles.audioTitle}>Miriam narration</Text>
-          <View style={styles.controlsRow}>
-            <TouchableOpacity accessibilityRole="button" accessibilityState={{selected:narrationEnabled}} style={styles.secondaryButton} onPress={() => setNarrationEnabled(value => !value)}>
-              <Text style={styles.secondaryText}>{narrationEnabled ? 'Narration On' : 'Narration Off'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel={muted ? 'Unmute Miriam narration' : 'Mute Miriam narration'} style={styles.secondaryButton} onPress={() => setMuted(value => !value)}>
-              <Text style={styles.secondaryText}>{muted ? 'Unmute' : 'Mute'}</Text>
-            </TouchableOpacity>
-          </View>
-          <View style={styles.volumeRow}>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Decrease narration volume" style={styles.volumeButton} onPress={() => setVolume(value => Math.max(0, Math.round((value - 0.1) * 10) / 10))}><Text style={styles.volumeButtonText}>−</Text></TouchableOpacity>
-            <Text accessibilityRole="text" style={styles.volumeValue}>Volume {Math.round(volume * 100)}%</Text>
-            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Increase narration volume" style={styles.volumeButton} onPress={() => setVolume(value => Math.min(1, Math.round((value + 0.1) * 10) / 10))}><Text style={styles.volumeButtonText}>+</Text></TouchableOpacity>
-          </View>
-          <Text style={styles.cardFoot}>{audioRequest?.status === 'approved' ? 'Owner-approved narration' : audioRequest?.status === 'pending-review-preview' ? 'Local owner-preview narration' : 'Narration unavailable for this loop'}</Text>
-        </View>
-        {phase === 'complete' ? <View style={styles.completeCard}><Text style={styles.workoutTitle}>Practice complete</Text><Text style={styles.body}>Take your time before standing. Keep your chair close and return to the level’s workout list when ready.</Text><TouchableOpacity style={styles.primaryButton} onPress={goBack}><Text style={styles.primaryText}>Back to workouts</Text></TouchableOpacity></View> : null}
-        <VideoOutputControls player={player}/>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel="Full screen workout video" style={styles.fullScreenButton} onPress={() => { try { void videoView.current?.enterFullscreen(); } catch { setMediaError('Full-screen playback is unavailable on this device.'); } }}><Ionicons name="expand" size={17} color={TEAL}/><Text style={styles.fullScreenText}>Full screen</Text></TouchableOpacity>
         <NarrationTrack
           key={audioRequest?.key ?? 'no-track'}
           request={audioRequest}
@@ -432,7 +454,7 @@ function NarrationTrack({ request, headers, enabled, playing, muted, volume, vid
 }
 
 function Header({ onBack, backLabel = 'Programs' }: { onBack: () => void; backLabel?: string }) {
-  return <TouchableOpacity accessibilityRole="button" style={styles.back} onPress={onBack}><Ionicons name="arrow-back" size={19} color={TEAL}/><Text style={styles.backText}>Back to {backLabel}</Text></TouchableOpacity>;
+  return <ProgramHeader onBack={onBack} backLabel={backLabel}/>;
 }
 
 const styles = StyleSheet.create({

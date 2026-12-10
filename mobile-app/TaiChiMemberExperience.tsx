@@ -1,3 +1,4 @@
+import {ProgramHeader} from './PlatformBuildInfo';
 /* eslint react-hooks/immutability: "off" -- Existing Expo native players expose imperative controls; used only in effects/events. */
 import { premiumStyles } from './design/styles';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
@@ -5,6 +6,7 @@ import {AppState, Image, Platform, Pressable, SafeAreaView, ScrollView, StyleShe
 import {Ionicons} from '@expo/vector-icons';
 import {useVideoPlayer, VideoView} from 'expo-video';
 import {useAudioPlayer} from 'expo-audio';
+import {PlaybackProgress, ProgramPlaybackControls} from './ProgramPlaybackControls';
 import VideoOutputControls from './VideoOutputControls';
 import {createAutoStartPlayback as createPlayback} from './taiChi/autoStart';
 import type {NativePlayback,PlaybackState} from './vendor/session4-tai-chi/app/tai-chi-v2/native-playback';
@@ -18,8 +20,8 @@ const {createDrivers, bindEvents} = require('./taiChi/nativeExpoDrivers.js');
 const catalog = rawCatalog as unknown as TaiChiCatalogV2;
 type Auth = {getSession():Promise<{data:{session:{access_token:string;user:{id:string}}|null};error?:unknown}>;getUser():Promise<{data:{user:{id:string}|null};error?:unknown}>;onAuthStateChange(callback:(event:string,session?:{user?:{id?:string}}|null)=>void):{data:{subscription:{unsubscribe():void}}}};
 export interface TaiChiMemberScreenProps {onBack:()=>void;onSignIn?:()=>void;memberId:string|null;auth:Auth;mediaEndpoint:string|null;onComplete?:(result:{memberId:string;workoutId:string;complete:boolean;completedMovements:number})=>void}
-function PlaybackButton({label,onPress,disabled=false}:{label:string;onPress:()=>void;disabled?:boolean}){return <Pressable accessibilityRole="button" accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.button,disabled&&styles.disabled]}><Text style={styles.buttonText}>{label}</Text></Pressable>;}
-function PlaybackControl({label,icon,onPress,disabled=false,primary=false}:{label:string;icon:React.ComponentProps<typeof Ionicons>['name'];onPress:()=>void;disabled?:boolean;primary?:boolean}){return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress} style={[styles.iconControl,primary&&styles.primaryControl,disabled&&styles.disabled]}><Ionicons name={icon} size={primary?23:19} color={primary?'#fff':'#173e30'}/></Pressable>;}
+
+
 const initial:PlaybackState={workoutId:null,role:'idle',index:-1,paused:true,preparing:false,position:0,audioPosition:0,completedMovements:0,movementCount:0,error:null};
 export default function TaiChiMemberScreen({onBack,onSignIn,memberId,auth,mediaEndpoint,onComplete}:TaiChiMemberScreenProps){
  const video=useVideoPlayer(null,p=>{p.muted=true;p.timeUpdateEventInterval=.2;if(Platform.OS==='ios')p.allowsExternalPlayback=true;});
@@ -57,21 +59,20 @@ export default function TaiChiMemberScreen({onBack,onSignIn,memberId,auth,mediaE
  const elapsed=state.role==='complete'?total:state.role==='movement'?bow+state.index*120+Math.max(0,state.position-6.333333):state.role==='closing'?bow+count*120+state.position:state.position;
  const currentMovement=state.role==='movement'?(workout?.segments[state.index]?.movementName??lesson?.movementName??'Practice'):state.role==='complete'?'Workout complete':state.role==='closing'?'Closing bow':'Opening bow';
  const upcomingMovement=state.role==='opening'?workout?.segments[0]?.movementName:state.role==='movement'?workout?.segments[state.index+1]?.movementName:undefined;
- const clock=(n:number)=>`${Math.floor(Math.max(0,n)/60)}:${String(Math.floor(Math.max(0,n)%60)).padStart(2,'0')}`;
 
- if(!memberId)return <SafeAreaView style={styles.safe}><View style={styles.authPrompt}><PlaybackButton label={'Back'} onPress={onBack}/><Text accessibilityRole="header" style={styles.title}>Tai Chi is ready when you are.</Text><Text style={styles.text}>Sign in to your Soulanova account for member access to protected workouts.</Text>{onSignIn?<Pressable accessibilityRole="button" accessibilityLabel="Sign in to Soulanova" onPress={onSignIn} style={styles.signInButton}><Text style={styles.buttonText}>Sign in to Soulanova</Text></Pressable>:null}</View></SafeAreaView>;
- return <SafeAreaView style={styles.safe}><ScrollView contentContainerStyle={styles.page}>
-   <View style={styles.row}><PlaybackButton label={state.workoutId?'Workouts':'Back'} onPress={()=>{if(state.workoutId){pauseIntent.current=false;engine.current?.stop();}else onBack();}}/><Text style={styles.brand}>SOULANOVA · TAI CHI</Text></View>
+ if(!memberId)return <SafeAreaView style={styles.safe}><View style={styles.authPrompt}><ProgramHeader onBack={onBack}/><Text accessibilityRole="header" style={styles.title}>Tai Chi is ready when you are.</Text><Text style={styles.text}>Sign in to your Soulanova account for member access to protected workouts.</Text>{onSignIn?<Pressable accessibilityRole="button" accessibilityLabel="Sign in to Soulanova" onPress={onSignIn} style={styles.signInButton}><Text style={styles.buttonText}>Sign in to Soulanova</Text></Pressable>:null}</View></SafeAreaView>;
+ return <SafeAreaView style={styles.safe}><View style={{paddingHorizontal:16}}><ProgramHeader backLabel={state.workoutId?'Workouts':'Programs'} onBack={()=>{if(state.workoutId){pauseIntent.current=false;engine.current?.stop();}else onBack();}}/></View>
+      <ScrollView contentContainerStyle={styles.page}>
   {state.workoutId?<>
    <View style={styles.playerTitle}><Text accessibilityRole="header" style={styles.playerHeading}>{title}</Text><Text style={styles.playerEyebrow}>{state.role==='movement'?`${state.index+1} / ${state.movementCount}`:state.role==='complete'?'COMPLETE':state.role==='closing'?'CLOSING BOW':'OPENING BOW'}</Text></View>
    <View testID="tai-chi-video-player" style={styles.video}><VideoView ref={view} player={video} style={styles.fill} contentFit="contain" nativeControls={false}/></View>
-   <View style={styles.movementSummary}>
-    <View style={styles.movementNow}><View style={styles.movementCopy}><Text style={styles.movementLabel}>{state.role==='movement'?'NOW PLAYING':'SESSION'}</Text><Text accessibilityLiveRegion="polite" style={styles.heading} numberOfLines={2}>{currentMovement}</Text></View><Text style={styles.time}>{clock(elapsed)} <Text style={styles.timeMuted}>/ {clock(total)}</Text></Text></View>
-    {upcomingMovement?<View style={styles.movementNext}><Text style={styles.nextLabel}>UP NEXT</Text><Text style={styles.nextTitle} numberOfLines={1}>{upcomingMovement}</Text></View>:null}
-   </View>
-   <View accessibilityRole="progressbar" accessibilityLabel="Tai Chi workout progress" accessibilityValue={{min:0,max:100,now:Math.round(total?Math.min(100,elapsed/total*100):0)}} style={styles.track}><View style={[styles.fillBar,{width:`${total?Math.min(100,elapsed/total*100):0}%`}]}/></View>
-   <View style={styles.primaryControls}><PlaybackControl label="Previous movement" icon="play-skip-back" onPress={()=>invoke(()=>engine.current?.previous())} disabled={state.preparing||state.role!=='movement'||state.index<=0}/><PlaybackControl label={state.paused?'Start or resume':'Pause workout'} icon={state.paused?'play':'pause'} primary onPress={togglePlayback} disabled={state.preparing||state.role==='complete'}/><PlaybackControl label="Next movement" icon="play-skip-forward" onPress={()=>invoke(()=>engine.current?.next())} disabled={state.preparing||['closing','complete'].includes(state.role)}/></View>
-   <View style={styles.secondaryControls}><PlaybackControl label="Back 15 seconds" icon="play-back" onPress={()=>invoke(()=>engine.current?.seek(Math.max(0,state.position-6.333333-15)))} disabled={state.role!=='movement'}/><PlaybackControl label="Forward 15 seconds" icon="play-forward" onPress={()=>invoke(()=>engine.current?.seek(Math.min(119,state.position-6.333333+15)))} disabled={state.role!=='movement'}/><PlaybackControl label="Toggle narration" icon={muted?'volume-mute':'volume-high'} onPress={()=>setMuted(v=>!v)}/><Text accessibilityLabel={`Narration volume ${Math.round(volume*100)} percent`} style={styles.volumeText}>{Math.round(volume*100)}%</Text><PlaybackControl label="Lower narration volume" icon="volume-low" onPress={()=>setVolume(v=>Math.max(0,v-.1))}/><PlaybackControl label="Raise narration volume" icon="volume-high" onPress={()=>setVolume(v=>Math.min(1,v+.1))}/><PlaybackControl label="Full screen" icon="expand" onPress={()=>invoke(()=>view.current?.enterFullscreen())}/></View>
+   <PlaybackProgress current={currentMovement} upcoming={upcomingMovement} elapsed={elapsed} total={total} label={state.role==='movement'?'NOW PLAYING':'SESSION'}/>
+   <ProgramPlaybackControls playing={!state.paused} onToggle={togglePlayback} disabled={state.preparing||state.role==='complete'}
+    previous={{onPress:()=>invoke(()=>engine.current?.previous()),disabled:state.role!=='movement'||state.index<=0}}
+    next={{onPress:()=>invoke(()=>engine.current?.next()),disabled:state.role==='closing'}}
+    onSeek={state.role==='movement'?seconds=>invoke(()=>engine.current?.seek(Math.max(0,Math.min(119,state.position-6.333333+seconds)))):undefined}
+    audio={{label:'narration',muted,volume,toggle:()=>setMuted(value=>!value),setVolume}}
+    onFullScreen={()=>invoke(()=>view.current?.enterFullscreen())}/>
    <VideoOutputControls player={video}/>
   </>:<>
    <View testID="approved-program-photo-hero" style={styles.hero}>
@@ -95,5 +96,5 @@ const styles=StyleSheet.create(premiumStyles({
  lesson:{backgroundColor:'#fff',borderWidth:1,borderColor:'#e4ddcf',borderRadius:13,paddingHorizontal:9,paddingVertical:7,gap:9,minHeight:64,flexDirection:'row',alignItems:'center'},lessonIcon:{width:42,height:42,borderRadius:13,backgroundColor:'#e7eddf',alignItems:'center',justifyContent:'center'},lessonCopy:{flex:1,gap:3},lessonTitle:{fontFamily:'Georgia',fontSize:14,color:'#173e30'},lessonMeta:{fontSize:10,color:'#52685D'},
  playerTitle:{flexDirection:'row',alignItems:'flex-start',justifyContent:'space-between',gap:8},playerHeading:{flex:1,minWidth:0,fontFamily:'Georgia',color:'#173e30',fontSize:19,lineHeight:23,fontWeight:'500'},playerEyebrow:{color:'#75603b',fontSize:9,fontWeight:'700',letterSpacing:.7,paddingTop:5},video:{width:'100%',aspectRatio:16/9,backgroundColor:'#0d1712',borderRadius:14,overflow:'hidden'},fill:{flex:1},
  movementSummary:{borderWidth:1,borderColor:'#e6ddca',borderRadius:13,backgroundColor:'#fff',paddingHorizontal:11,paddingVertical:8,gap:5},movementNow:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8},movementCopy:{flex:1,gap:2},movementLabel:{fontSize:8,lineHeight:11,fontWeight:'700',letterSpacing:1,color:'#806c45'},movementNext:{borderTopWidth:StyleSheet.hairlineWidth,borderTopColor:'#d8c79f',paddingTop:5,flexDirection:'row',alignItems:'center',gap:8},nextLabel:{fontSize:8,lineHeight:11,fontWeight:'700',letterSpacing:.8,color:'#806c45'},nextTitle:{flex:1,fontSize:11,lineHeight:15,color:'#43574d'},time:{fontVariant:['tabular-nums'],fontSize:11,color:'#173e30',fontWeight:'600'},timeMuted:{color:'#71827B',fontWeight:'400'},track:{height:4,backgroundColor:'#d9d2c3',borderRadius:3,overflow:'hidden'},fillBar:{height:4,backgroundColor:'#173e30'},
- primaryControls:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:14,paddingTop:1},iconControl:{width:42,height:42,borderWidth:1,borderColor:'#d9d2c3',backgroundColor:'#fff',borderRadius:13,alignItems:'center',justifyContent:'center'},primaryControl:{width:50,height:46,backgroundColor:'#173e30',borderColor:'#173e30'},secondaryControls:{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:4,flexWrap:'wrap'},volumeText:{fontSize:10,color:'#52685D',fontVariant:['tabular-nums'],minWidth:30,textAlign:'center'},notice:{color:'#5c513c',fontSize:11,lineHeight:15}
+notice:{color:'#5c513c',fontSize:11,lineHeight:15}
 },{card:'surface',lesson:'surface',button:'primary',tab:'tab'}));

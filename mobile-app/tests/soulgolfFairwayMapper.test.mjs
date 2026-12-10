@@ -215,3 +215,19 @@ test('portrait course thumbnails draw the verified tee-to-green path vertically'
  assert.ok(tee.y>green.y,'tee appears below the green');
  assert.ok(Math.abs(tee.x-green.x)<1,'the hole fills the portrait axis instead of lying sideways');
 });
+
+
+test('verified alternate postal addresses can match the same tee card without accepting unrelated localities',()=>{
+ const s=source();
+ const {bookingLinks}=s.load('soulgolf/canonical/src/data/teeTimes/bookingLinks.ts');
+ const {matchGolfbertCourse}=s.load('soulgolf/satellite/golfbertPreview.ts');
+ const booking=bookingLinks.find(item=>item.key==='stony-ford');
+ const course={name:booking.name,city:booking.city,state:booking.state,zip:booking.zip,booking,source:'verified-directory'};
+ const listed={id:99,label:'Stony Ford',city:'Montgomery',state:'New York',zip:'12549-2439'};
+ assert.equal(matchGolfbertCourse(course,[listed]),listed);
+ assert.equal(matchGolfbertCourse(course,[{...listed,city:'Another town'}]),undefined);
+ assert.equal(matchGolfbertCourse(course,[{...listed,zip:'99999'}]),undefined);
+ assert.equal(matchGolfbertCourse(course,[listed,{...listed,id:100}]),undefined);
+ const unrelated={...course,name:'Oak Creek Golf Course',city:'Evergreen',zip:'12345',booking:undefined};
+ assert.equal(matchGolfbertCourse(unrelated,[{id:101,label:'Oak Creek',city:'Evergreen',state:'NY',zip:'12345'}])?.id,101);
+});

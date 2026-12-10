@@ -1,3 +1,4 @@
+import {ProgramHeader} from './PlatformBuildInfo';
 import { premiumStyles } from './design/styles';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -20,7 +21,7 @@ import { VideoView, useVideoPlayer, type VideoPlayer } from 'expo-video';
 import { Asset } from 'expo-asset';
 import { setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
 import { usePauseWorkoutOnAppExit } from './workoutAppLifecycle';
-import { getWorkoutPlaybackButtonLabel } from './workoutAppLifecycleState';
+import {PlaybackProgress, ProgramPlaybackControls} from './ProgramPlaybackControls';
 import VideoOutputControls from './VideoOutputControls';
 import { SOULSTRENGTH_EXERCISES } from './strengthLibrary';
 import { getGuidedVideoPlaybackAction, type GuidedVideoStatus } from './guidedVideoPlayback';
@@ -54,10 +55,10 @@ function logWarmupPlaybackDiagnostic(instanceId: number, event: string, details:
   if (__DEV__) console.debug('[SoulStrengthWarmupPlayback]', JSON.stringify({ instanceId, segment: narratedSegmentTitles.get(instanceId) ?? 'unknown', event, at: Date.now(), ...details }));
 }
 
-export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: StrengthWorkoutPlan; userId: string | null; onBack: () => void }) {
+export default function GuidedStrengthWorkout({ plan, userId, onBack, startImmediately = false }: { startImmediately?: boolean; plan: StrengthWorkoutPlan; userId: string | null; onBack: () => void }) {
   const level = plan.level;
   const totalSets = useMemo(() => getWorkoutSetCount(plan), [plan]);
-  const [started, setStarted] = useState(false);
+  const [started, setStarted] = useState(startImmediately);
   const [phase, setPhase] = useState<GuidedWorkoutPhase>('warmup');
   const [exerciseIndex, setExerciseIndex] = useState(0);
   const [currentSet, setCurrentSet] = useState(1);
@@ -71,7 +72,11 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
   const [customRestText, setCustomRestText] = useState('30');
   const [restRemaining, setRestRemaining] = useState(0);
   const [finished, setFinished] = useState(false);
+  const guidedView=useRef<VideoView>(null);
+  const [guidedMuted,setGuidedMuted]=useState(false);
+  const [guidedVolume,setGuidedVolume]=useState(1);
   const [guidedPlayer, setGuidedPlayer] = useState<VideoPlayer | null>(null);
+
   const [guidedPlaying, setGuidedPlaying] = useState(false);
   const [guidedRestartRequest, setGuidedRestartRequest] = useState(0);
   const [completionSaveStatus, setCompletionSaveStatus] = useState<'saving' | 'saved' | 'pending' | 'disabled' | 'local-only' | 'error'>('saving');
@@ -96,9 +101,6 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
 
   const start = () => {
     setStarted(true);
-    // The reviewed workout details are the only pre-workout screen. Tapping
-    // Begin Warm-Up enters the narrated player directly; its ready-state effect
-    // starts the video and video-timeline narration together.
     setPhase('warmup');
     setPaused(false);
   };
@@ -223,8 +225,8 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
     return (
       <SafeAreaView style={styles.safe}>
         <StatusBar barStyle="dark-content" />
-        <ScrollView contentContainerStyle={styles.page}>
-          <Header onBack={onBack} backLabel="Exercise Library" />
+        <View style={{paddingHorizontal:16}}><Header onBack={onBack} backLabel="Workouts" /></View>
+      <ScrollView key="setup" contentContainerStyle={styles.page}>
           <View style={styles.summaryIcon}><Ionicons name="checkmark" size={31} color="#FFF" /></View>
           <Text style={styles.eyebrow}>SOULANOVA · SESSION SUMMARY</Text>
           <Text style={styles.title}>{completedExerciseIds.length === plan.exercises.length ? 'Workout complete' : 'Session complete'}</Text>
@@ -248,11 +250,15 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
     return (
       <SafeAreaView style={styles.safe}>
         <StatusBar barStyle="dark-content" />
-        <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-          <Header onBack={leave} backLabel="Exercise Library" />
+        <View style={{paddingHorizontal:16}}><Header onBack={leave} backLabel="Exercise Library" /></View>
+      <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
           <Text style={styles.eyebrow}>SOULANOVA · GUIDED SOULSTRENGTH</Text>
           <Text style={styles.title}>{plan.title}</Text>
           <Text style={styles.subtitle}>Welcome. This {plan.estimatedMinutes}-minute estimate includes Bernard’s narrated warm-up and cool-down. Follow your strength routine at a comfortable pace.</Text>
+          <TouchableOpacity accessibilityRole="button" disabled={restSelection === 'custom' && !customRestValid} onPress={start} style={[styles.primaryButton, restSelection === 'custom' && !customRestValid ? styles.disabledButton : null]}>
+            <Text style={styles.primaryButtonText}>Begin Warm-Up</Text>
+            <Ionicons name="arrow-forward" size={18} color="#FFF" />
+          </TouchableOpacity>
           <View style={styles.guidanceCard}>
             <Ionicons name="leaf-outline" size={20} color={TEAL} />
             <Text style={styles.guidanceText}>{plan.guidance} Stop if you feel pain, dizziness, or loss of control.</Text>
@@ -284,15 +290,11 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
                   <Text style={styles.exerciseName}>{exercise.name}</Text>
               <Text style={styles.planMeta}>{item.sets} sets · {item.reps} reps · {effectiveRestSeconds(item)}s rest</Text>
                 </View>
-                <Ionicons name="play-circle-outline" size={23} color={TEAL} />
               </View>
             );
           })}
           <Text style={styles.routineNote}>Each step uses an instructor demonstration. You can adjust rest during the workout.</Text>
-          <TouchableOpacity accessibilityRole="button" disabled={restSelection === 'custom' && !customRestValid} onPress={start} style={[styles.primaryButton, restSelection === 'custom' && !customRestValid ? styles.disabledButton : null]}>
-            <Text style={styles.primaryButtonText}>Begin Warm-Up</Text>
-            <Ionicons name="arrow-forward" size={18} color="#FFF" />
-          </TouchableOpacity>
+
         </ScrollView>
       </SafeAreaView>
     );
@@ -303,8 +305,8 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
     return (
       <SafeAreaView style={styles.safe}>
         <StatusBar barStyle="dark-content" />
-        <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-          <Header onBack={leave} backLabel="Exit workout" />
+        <View style={{paddingHorizontal:16}}><Header onBack={leave} backLabel="Exit workout" /></View>
+      <ScrollView key={phase} contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
           <Text style={styles.eyebrow}>STAGE {warmup ? '2' : '4'} OF 5 · {level.toUpperCase()}</Text>
           <Text style={styles.title}>{warmup ? 'Warm up with Bernard' : 'Cool down with Bernard'}</Text>
           <Text style={styles.subtitle}>Follow the instructor at a comfortable pace. Pause or resume the video and narration together.</Text>
@@ -329,8 +331,8 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
+      <View style={{paddingHorizontal:16}}><Header onBack={leave} backLabel="Exit workout" /></View>
       <ScrollView contentContainerStyle={styles.page} showsVerticalScrollIndicator={false}>
-        <Header onBack={leave} backLabel="Exit workout" />
         <Text style={styles.eyebrow}>STAGE 3 OF 5 · {level.toUpperCase()} · EXERCISE {exerciseIndex + 1} OF {plan.exercises.length} · SET {currentSet} OF {currentExercise.sets}{exerciseComplete ? ' COMPLETE' : ''}</Text>
         <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
           <View style={[styles.progressFill, { width: `${percent}%` }]} />
@@ -338,8 +340,8 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
         <Text style={styles.progressLabel}>{completedSets} of {totalSets} sets complete · {percent}%</Text>
         <Text style={styles.title}>{video.name}</Text>
         <Text style={styles.subtitle}>{currentExercise.sets} sets · {currentExercise.reps} reps</Text>
-        <View style={[styles.videoFrame, { aspectRatio: video.width / video.height }]}>
-          <GuidedVideo key={video.id} exercise={video} paused={paused || resting} restartRequest={guidedRestartRequest} onSetComplete={onGuidedSetEnd} onPlayer={setGuidedPlayer} onPlayingChange={onGuidedPlayingChange} onReadinessChange={onGuidedReadinessChange} onAppPause={() => setPaused(true)} />
+        <View style={[styles.videoFrame, { aspectRatio: 16 / 9 }]}>
+          <GuidedVideo muted={guidedMuted} volume={guidedVolume} viewRef={guidedView} key={video.id} exercise={video} paused={paused || resting} restartRequest={guidedRestartRequest} onSetComplete={onGuidedSetEnd} onPlayer={setGuidedPlayer} onPlayingChange={onGuidedPlayingChange} onReadinessChange={onGuidedReadinessChange} onAppPause={() => setPaused(true)} />
           {resting || transitioningToNextExercise ? (() => {
             const preview = resting
               ? getStrengthRestPreview(plan, exerciseIndex, currentSet, exerciseComplete, SOULSTRENGTH_EXERCISES)
@@ -366,7 +368,6 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
             );
           })() : null}
         </View>
-        {guidedPlayer ? <VideoOutputControls player={guidedPlayer} /> : null}
         {resting ? (
           <View style={styles.restControlBar}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Reduce current rest by 15 seconds" disabled={paused} onPress={() => adjustActiveRest(-15)} style={styles.adjustButton}><Text style={styles.adjustText}>−15 sec</Text></TouchableOpacity>
@@ -380,18 +381,13 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
             <Text style={styles.setEyebrow}>{exerciseComplete ? 'EXERCISE COMPLETE · RESTING' : `EXERCISE ${exerciseIndex + 1} · SET ${currentSet} OF ${currentExercise.sets}`}</Text>
             <Text style={styles.setTarget}>{exerciseComplete ? 'The next movement starts automatically.' : `${currentExercise.reps} reps · one video per set`}</Text>
           </View>
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel={getWorkoutPlaybackButtonLabel(resting || guidedPlaying, paused)} onPress={() => {
-            const isRunning = resting || guidedPlaying;
-            if (isRunning && !paused) setPaused(true);
-            else {
-              setPaused(false);
-            }
-          }} style={styles.pauseButton}>
-            <Ionicons name={getWorkoutPlaybackButtonLabel(resting || guidedPlaying, paused) === 'Pause' ? 'pause' : 'play'} size={17} color={TEAL} />
-            <Text style={styles.pauseText}>{getWorkoutPlaybackButtonLabel(resting || guidedPlaying, paused)}</Text>
-          </TouchableOpacity>
+
         </View>
 
+        <ProgramPlaybackControls playing={(resting||guidedPlaying)&&!paused} onToggle={()=>setPaused(!paused)}
+          audio={{label:'video audio',muted:guidedMuted,volume:guidedVolume,toggle:()=>setGuidedMuted(value=>!value),setVolume:setGuidedVolume}}
+          onFullScreen={()=>{void guidedView.current?.enterFullscreen().catch(()=>undefined);}}/>
+        {guidedPlayer ? <VideoOutputControls player={guidedPlayer} /> : null}
         <Text style={styles.instruction}>{currentExercise.instruction}</Text>
         <Text style={styles.noHistory}>Progress is temporary and stays on this screen. No workout history or Apple Health data is written.</Text>
       </ScrollView>
@@ -399,12 +395,15 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack }: { plan: 
   );
 }
 
-function GuidedVideo({ exercise, paused, restartRequest, onSetComplete, onPlayer, onPlayingChange, onReadinessChange, onAppPause }: { exercise: (typeof SOULSTRENGTH_EXERCISES)[number]; paused: boolean; restartRequest: number; onSetComplete: () => void; onPlayer: (player: VideoPlayer | null) => void; onPlayingChange: (playing: boolean) => void; onReadinessChange: (status: GuidedVideoStatus) => void; onAppPause: () => void }) {
+function GuidedVideo({ muted, volume, viewRef, exercise, paused, restartRequest, onSetComplete, onPlayer, onPlayingChange, onReadinessChange, onAppPause }: { muted: boolean; volume: number; viewRef: React.RefObject<VideoView | null>; exercise: (typeof SOULSTRENGTH_EXERCISES)[number]; paused: boolean; restartRequest: number; onSetComplete: () => void; onPlayer: (player: VideoPlayer | null) => void; onPlayingChange: (playing: boolean) => void; onReadinessChange: (status: GuidedVideoStatus) => void; onAppPause: () => void }) {
   const player = useVideoPlayer(exercise.video, instance => {
     instance.allowsExternalPlayback = true;
     instance.loop = false;
     instance.keepScreenOnWhilePlaying = true;
   });
+  // Expo exposes native playback settings as mutable properties.
+  // eslint-disable-next-line react-hooks/immutability
+  useEffect(()=>{player.muted=muted;player.volume=volume;},[player,muted,volume]);
   const [status, setStatus] = useState<GuidedVideoStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const endGuard = useRef({ claimed: false });
@@ -469,7 +468,7 @@ function GuidedVideo({ exercise, paused, restartRequest, onSetComplete, onPlayer
 
   return (
     <>
-      <VideoView style={styles.video} player={player} contentFit="contain" nativeControls={false} fullscreenOptions={{ enable: true }} />
+      <VideoView ref={viewRef} style={styles.video} player={player} contentFit="contain" nativeControls={false} fullscreenOptions={{ enable: true }} />
       {error ? (
         <View style={styles.videoError}>
           <Text style={styles.videoErrorText}>This video could not be played.</Text>
@@ -509,6 +508,11 @@ function NarratedVideoSegment({
   // Keep cue playback locally controlled; the active AVAudioSession route sends it
   // to the selected AirPlay output without a second remote player clock.
   const voice = useAudioPlayer(null, { updateInterval: 100, allowsExternalPlayback: false });
+  const videoView = useRef<VideoView>(null);
+  const [volume,setVolume] = useState(1);
+  const [muted,setMuted] = useState(false);
+  // eslint-disable-next-line react-hooks/immutability -- Expo players expose mutable native playback properties.
+  useEffect(()=>{voice.volume=muted?0:volume;},[voice,muted,volume]);
   const voiceStatus = useAudioPlayerStatus(voice);
   const [videoStatus, setVideoStatus] = useState<GuidedVideoStatus>('loading');
   const [audioUris, setAudioUris] = useState<string[] | null>(null);
@@ -928,26 +932,7 @@ function NarratedVideoSegment({
     });
   }, [cues, player, voice, voiceStatus.isLoaded]);
 
-  const percent = Math.min(100, Math.max(0, Math.round((videoTime / Math.max(1, duration)) * 100)));
-
-  return (
-    <>
-      <View style={[styles.videoFrame, { aspectRatio: 480 / 636 }]}>
-        <VideoView style={styles.video} player={player} contentFit="contain" nativeControls={false} />
-        {videoStatus === 'loading' || !audioUris ? (
-          <View pointerEvents="none" style={styles.segmentLoading}><ActivityIndicator color="#FFF" /><Text style={styles.segmentLoadingText}>Preparing video and original narration…</Text></View>
-        ) : null}
-        {error ? <View style={styles.videoError}><Text style={styles.videoErrorText}>This video segment could not be played.</Text><Text selectable style={styles.videoErrorDetail}>{error}</Text></View> : null}
-      </View>
-      <VideoOutputControls player={player} />
-      <View style={styles.progressTrack} accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: percent }}>
-        <View style={[styles.progressFill, { width: `${percent}%` }]} />
-      </View>
-      <Text style={styles.progressLabel}>{formatClock(Math.floor(videoTime))} of 5:20 · {percent}%</Text>
-      <Text style={styles.segmentNotice}>{narrationError ? 'Original narration is temporarily unavailable.' : 'Original Bernard narration is synchronized to the instructor video.'}</Text>
-      <View style={styles.setCard}>
-        <View style={styles.setCopy}><Text style={styles.setEyebrow}>FOLLOW ALONG</Text><Text style={styles.setTarget}>{title}</Text></View>
-        <TouchableOpacity accessibilityRole="button" accessibilityLabel={getWorkoutPlaybackButtonLabel(videoActuallyPlaying, paused)} disabled={!audioUris || Boolean(error)} onPress={() => {
+  const togglePlayback = () => {
           const shouldPause = videoActuallyPlaying && !paused;
           if (shouldPause) {
             pauseIntent.current = 'manual';
@@ -962,9 +947,27 @@ function NarratedVideoSegment({
             onPausedChange(false);
             setResumeRequest(value => value + 1);
           }
-        }} style={styles.pauseButton}>
-          <Ionicons name={getWorkoutPlaybackButtonLabel(videoActuallyPlaying, paused) === 'Pause' ? 'pause' : 'play'} size={17} color={TEAL} /><Text style={styles.pauseText}>{getWorkoutPlaybackButtonLabel(videoActuallyPlaying, paused)}</Text>
-        </TouchableOpacity>
+  };
+
+  return (
+    <>
+      <View style={[styles.videoFrame, { aspectRatio: 16 / 9 }]}>
+        <VideoView ref={videoView} style={styles.video} player={player} contentFit="contain" nativeControls={false} />
+        {videoStatus === 'loading' || !audioUris ? (
+          <View pointerEvents="none" style={styles.segmentLoading}><ActivityIndicator color="#FFF" /><Text style={styles.segmentLoadingText}>Preparing video and original narration…</Text></View>
+        ) : null}
+        {error ? <View style={styles.videoError}><Text style={styles.videoErrorText}>This video segment could not be played.</Text><Text selectable style={styles.videoErrorDetail}>{error}</Text></View> : null}
+      </View>
+      <PlaybackProgress current="Guided session" elapsed={videoTime} total={duration} label="SESSION"/>
+      <ProgramPlaybackControls playing={videoActuallyPlaying&&!paused} onToggle={togglePlayback}
+        disabled={!audioUris||Boolean(error)}
+        audio={{label:'narration',muted,volume,toggle:()=>setMuted(value=>!value),setVolume}}
+        onFullScreen={()=>{void videoView.current?.enterFullscreen().catch(()=>undefined);}}/>
+      <VideoOutputControls player={player} />
+      <Text style={styles.segmentNotice}>{narrationError ? 'Original narration is temporarily unavailable.' : 'Original Bernard narration is synchronized to the instructor video.'}</Text>
+      <View style={styles.setCard}>
+        <View style={styles.setCopy}><Text style={styles.setEyebrow}>FOLLOW ALONG</Text><Text style={styles.setTarget}>{title}</Text></View>
+
       </View>
       <TouchableOpacity accessibilityRole="button" accessibilityLabel={nextLabel} onPress={transitionSegment} activeOpacity={0.82} style={styles.primaryButton}>
         <Text style={styles.primaryButtonText}>{nextLabel}</Text><Ionicons name="arrow-forward" size={18} color="#FFF" />
@@ -974,15 +977,7 @@ function NarratedVideoSegment({
 }
 
 function Header({ onBack, backLabel }: { onBack: () => void; backLabel: string }) {
-  return (
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={backLabel} onPress={onBack} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={19} color={TEAL} />
-        <Text style={styles.backText}>{backLabel}</Text>
-      </TouchableOpacity>
-      <Text style={styles.brand}>✺ SOULANOVA</Text>
-    </View>
-  );
+  return <ProgramHeader onBack={onBack} backLabel={backLabel}/>;
 }
 
 function SummaryRow({ label, value }: { label: string; value: string }) {

@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {createContext, useContext, useMemo, useState} from 'react';
 import {Modal, Pressable, SafeAreaView, StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import * as Application from 'expo-application';
@@ -63,22 +63,38 @@ export function PlatformBuildInfoButton({programName,style}:Props){
   </>;
 }
 
-export function ProgramBuildInfoLayer({programName,children}:{programName:string;children:React.ReactNode}){
-  return <View style={styles.screen}>
-    {children}
-    <View pointerEvents="box-none" style={styles.overlay}>
-      <SafeAreaView pointerEvents="box-none" style={styles.overlaySafe}>
-        <PlatformBuildInfoButton programName={programName}/>
-      </SafeAreaView>
-    </View>
+const ProgramNavigation = createContext<{programName:string; onHome:()=>void} | null>(null);
+
+export function ProgramHeader({onBack, backLabel='Back'}:{onBack?:()=>void;backLabel?:string}){
+  const navigation=useContext(ProgramNavigation);
+  return <View style={styles.navigation}>
+    {onBack?<Pressable accessibilityRole="button" accessibilityLabel={backLabel==='Back'?'Back':`Back to ${backLabel}`} onPress={onBack} style={styles.navBack}>
+      <Ionicons name="arrow-back" size={18} color="#086B63"/>
+      <Text style={styles.navText}>{backLabel}</Text>
+    </Pressable>:<View style={styles.navBack}/>}
+    {navigation&&<Pressable accessibilityRole="button" accessibilityLabel="Soulanova Home" onPress={navigation.onHome} style={styles.navHome}>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={styles.navWordmark}>SOULANOVA</Text>
+    </Pressable>}
+    {navigation&&<PlatformBuildInfoButton programName={navigation.programName}/>}
   </View>;
+}
+
+export function ProgramBuildInfoLayer({programName,children,onHome,onBack,inlineHeader=false}:{programName:string;children:React.ReactNode;onHome:()=>void;onBack?:()=>void;inlineHeader?:boolean}){
+  return <ProgramNavigation.Provider value={{programName,onHome}}>
+    {inlineHeader?<View style={styles.screen}>{children}</View>:
+      <SafeAreaView style={styles.shell}><ProgramHeader onBack={onBack}/><View style={styles.screen}>{children}</View></SafeAreaView>}
+  </ProgramNavigation.Provider>;
 }
 
 const styles=StyleSheet.create({
   infoButton:{width:42,height:42,borderRadius:21,alignItems:'center',justifyContent:'center',backgroundColor:'#FFFFFF',borderWidth:1,borderColor:'#DDE8E1'},
   screen:{flex:1},
-  overlay:{...StyleSheet.absoluteFill,zIndex:1000},
-  overlaySafe:{flex:1,width:'100%',alignItems:'flex-end',paddingHorizontal:12},
+  shell:{flex:1,backgroundColor:'#F7F5EE'},
+  navigation:{flexDirection:'row',alignItems:'center',gap:6,minHeight:48},
+  navBack:{flex:1,minHeight:44,flexDirection:'row',alignItems:'center',gap:5,paddingHorizontal:5},
+  navHome:{flexShrink:1,minHeight:44,justifyContent:'center',paddingHorizontal:6},
+  navText:{flexShrink:1,color:'#086B63',fontSize:14,fontWeight:'700'},
+  navWordmark:{color:'#086B63',fontWeight:'800',letterSpacing:1,fontSize:13},
   modalRoot:{flex:1,justifyContent:'center',padding:20,backgroundColor:'rgba(14,35,30,0.38)'},
   backdrop:{...StyleSheet.absoluteFill},
   modalSafe:{width:'100%',maxWidth:520,alignSelf:'center'},

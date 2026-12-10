@@ -5,22 +5,27 @@ import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import type { LocalCourseCard } from '../fieldRound';
 import { matchingGolfbertCourses, readGolfbertTeeCards, searchGolfbertCourses } from './golfbertPreview';
 
-export function GolfbertCourseTees({ course, sessionCurrent, onPlay }: {
+export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected, autoSelect = true }: {
   course: DiscoveryCourse;
   sessionCurrent: () => boolean;
-  onPlay: (card: LocalCourseCard) => void;
+  onSelect: (card: LocalCourseCard) => void;
+  selected?: LocalCourseCard;
+  autoSelect?: boolean;
 }) {
   const [options, setOptions] = useState<{ id: number; label?: string; cards: LocalCourseCard[] }[]>([]);
+  const [attempt,setAttempt]=useState(0);
+  const [unavailable,setUnavailable]=useState(false);
   useEffect(() => {
-    if (!sessionCurrent() || !course.city || !course.state) return;
+    if (!sessionCurrent() || !course.state || (!course.city && !course.zip && !course.course?.postalCode)) return;
     const controller = new AbortController();
     void (async () => {
       const candidates = await searchGolfbertCourses(course.name, controller.signal);
       const matches = matchingGolfbertCourses(course, candidates).sort((left, right) => left.id - right.id);
-      if (!matches.length || matches.length > 4 || controller.signal.aborted || !sessionCurrent()) return;
+      if (controller.signal.aborted || !sessionCurrent()) return;
+      if (!matches.length || matches.length > 4) {setUnavailable(true);return;}
       const postalCode = matches[0].zip.slice(0, 5);
       if (matches.length > 1 && (!/^\d{5}$/.test(postalCode) ||
-        !matches.every(match => match.zip.slice(0, 5) === postalCode))) return;
+        !matches.every(match => match.zip.slice(0, 5) === postalCode))) {setUnavailable(true);return;}
       const shortName = course.name
         .replace(/^(?:the )?golf (?:club|course) at /i, '')
         .replace(/,? the$/i, '').trim();
@@ -30,13 +35,26 @@ export function GolfbertCourseTees({ course, sessionCurrent, onPlay }: {
         cards: await readGolfbertTeeCards(match.id, controller.signal),
       })));
       if (!controller.signal.aborted && sessionCurrent()) {
-        setOptions(rows.flatMap(row => row.status === 'fulfilled' && row.value.cards.length ? [row.value] : []));
+        const available=rows.flatMap(row => row.status === 'fulfilled' && row.value.cards.length ? [row.value] : []);
+        setOptions(available);
+        setUnavailable(!available.length);
       }
-    })().catch(() => {});
+    })().catch(() => {if(!controller.signal.aborted&&sessionCurrent())setUnavailable(true);});
     return () => controller.abort();
-  }, [course, sessionCurrent]);
+  }, [course, sessionCurrent, attempt]);
 
-  if (!options.length || !sessionCurrent()) return null;
+  useEffect(() => {
+    const option = options[0];
+    const first = option?.cards[0];
+    if (autoSelect && first && !selected && sessionCurrent()) {
+      onSelect(option.label ? {...first, courseName: option.label} : first);
+    }
+  }, [autoSelect, options, onSelect, selected, sessionCurrent]);
+
+  if (!sessionCurrent()) return null;
+  if (!options.length) return unavailable ? <Pressable accessibilityRole="button" onPress={()=>{setUnavailable(false);setAttempt(value=>value+1);}} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
+    <Text style={{...typography.caption,color:colors.muted}}>Tee card unavailable · Retry</Text>
+  </Pressable> : null;
   return <View style={{ gap: spacing.sm, padding: spacing.sm, borderRadius: radii.card,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.gold }}>
     <Text accessibilityRole="header" style={{ ...typography.section, color: colors.forest }}>Choose a Tee</Text>
@@ -44,13 +62,14 @@ export function GolfbertCourseTees({ course, sessionCurrent, onPlay }: {
       {option.label && <Text style={{ ...typography.action, color: colors.forest }}>{option.label}</Text>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
         {option.cards.map(card => <Pressable key={card.teeName} accessibilityRole="button"
+          accessibilityState={{selected: selected?.courseId === card.courseId && selected.teeName === card.teeName}}
           accessibilityLabel={[option.label, 'Choose ' + card.teeName + ' tee'].filter(Boolean).join(' · ')}
           onPress={() => {
-            if (sessionCurrent()) onPlay(option.label ? { ...card, courseName: option.label } : card);
+            if (sessionCurrent()) onSelect(option.label ? { ...card, courseName: option.label } : card);
           }}
           style={{ minHeight: minimumTouch, padding: spacing.sm, justifyContent: 'center',
-            borderRadius: radii.control, backgroundColor: colors.mist }}>
-          <Text style={{ ...typography.action, color: colors.forest }}>{card.teeName}</Text>
+            borderRadius: radii.control, backgroundColor: selected?.courseId === card.courseId && selected.teeName === card.teeName ? colors.forest : colors.mist }}>
+          <Text style={{ ...typography.action, color: selected?.courseId === card.courseId && selected.teeName === card.teeName ? colors.surface : colors.forest }}>{card.teeName}</Text>
         </Pressable>)}
       </View>
     </View>)}

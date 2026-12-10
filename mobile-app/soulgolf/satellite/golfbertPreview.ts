@@ -41,15 +41,34 @@ export async function searchGolfbertCourses(name: string, signal?: AbortSignal) 
 }
 
 export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
-  const name = (text: string) => text.toLowerCase().replace(/['’]/g, '')
-    .match(/[a-z0-9]+/g)?.filter(word => word !== 'the').sort().join(' ') ?? '';
+  const name = (text: string, omitCourseTerms = false) => text.toLowerCase().replace(/['’]/g, '')
+    .match(/[a-z0-9]+/g)?.filter(word => word !== 'the' &&
+      (!omitCourseTerms || !['golf', 'course', 'country', 'club'].includes(word))).sort().join(' ') ?? '';
   const state = normalizeUSStateCode(course.state);
-  const city = identityName(course.city);
-  if (!state || !city || !name(course.name)) return [];
-  const zip = course.zip ?? course.course?.postalCode;
-  return candidates.filter(row => name(course.name) === name(row.label) &&
-    city === identityName(row.city) && state === normalizeUSStateCode(row.state) &&
-    (!zip || !row.zip || zip.slice(0, 5) === row.zip.slice(0, 5)));
+  const cities = new Set([course.city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
+    .flatMap(value => value ? [identityName(value)] : []).filter(Boolean));
+  const zip = (course.zip ?? course.course?.postalCode ?? course.booking?.zip)?.match(/^\d{5}/)?.[0];
+  const fullName = name(course.name);
+  const shortName = name(course.name, true);
+  if (!state || (!cities.size && !zip) || !fullName) return [];
+  const matchesAddress = (row: GolfbertSearchCourse) => {
+    if (state !== normalizeUSStateCode(row.state)) return false;
+    const city = identityName(row.city);
+    const postalCode = row.zip.slice(0, 5);
+    const booking = course.booking;
+    const aliasMatch = booking && [
+      { city: booking.city, zip: booking.zip },
+      ...(booking.addressAliases ?? []),
+    ].some(address => identityName(address.city) === city && address.zip === postalCode);
+    if (aliasMatch) return true;
+    if (zip && postalCode && zip !== postalCode) return false;
+    return cities.has(city) || Boolean(zip && zip === postalCode);
+  };
+  const regionalCandidates = candidates.filter(matchesAddress);
+  const exactMatches = regionalCandidates.filter(row => fullName === name(row.label));
+  if (exactMatches.length || !shortName.includes(' ')) return exactMatches;
+  const shortNameMatches = regionalCandidates.filter(row => shortName === name(row.label, true));
+  return shortNameMatches.length === 1 ? shortNameMatches : [];
 }
 
 export function matchGolfbertCourse(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
@@ -64,7 +83,7 @@ export async function readGolfbertTeeCards(courseId: number, signal?: AbortSigna
 }
 
 const fills = { Green: '#64C85077', Fairway: '#A2D67B55', Sand: '#F5D389A0' };
-export async function readGolfbertPreviewHole(courseId: string | number, hole: number, teeName: string, courseName: string) {
+export async function readGolfbertPreviewHole(courseId: string | number, hole: number, teeName: string, courseName: string, signal?: AbortSignal) {
   const course = golfbertPreviewCourse(courseId);
   if (!course) throw new Error('Golfbert course is unavailable.');
   const { tee, green, surfaces, teeName: deliveredTee } = await readPreview<{
@@ -72,7 +91,7 @@ export async function readGolfbertPreviewHole(courseId: string | number, hole: n
     tee: MapPoint;
     green: MapPoint;
     surfaces: { kind: keyof typeof fills | 'Water'; points: MapPoint[] }[];
-  }>({ courseId: course.id, teeName, hole });
+  }>({ courseId: course.id, teeName, hole }, signal);
   if (deliveredTee !== teeName) throw new Error('The selected tee is unavailable.');
   return {
     label: `${course.label ?? courseName} · Hole ${hole}`,

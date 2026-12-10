@@ -14,9 +14,11 @@ import SoulFuelScreen from './SoulFuelScreen';
 import * as Notifications from 'expo-notifications';
 import { addReminderForegroundRefresh, setActiveReminderMember } from './notificationReminders';
 import MeditationScreen from './MeditationScreen';
+import { resolveMemberMeditationAudio } from './meditationMemberAudio';
 import TaiChiScreen from './TaiChiScreen';
 import SoulStrengthScreen from './SoulStrengthScreen';
 import ChairYogaScreen from './ChairYogaScreen';
+import {chairYogaMemberMediaConfigured} from './chairYogaMemberMedia';
 import YogaDiscoveryScreen from './YogaDiscoveryScreen';
 import YogaProgramSelectionScreen from './YogaProgramSelectionScreen';
 import { chairYogaPreviewAccess } from './chairYogaAccess';
@@ -125,7 +127,9 @@ export default function App() {
   const golfMemberAccess = canOpenGolfDevelopmentMember(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const ownerGolfPreview = canOpenGolfOwnerPreview(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const processedNotificationResponses = useRef(new Set<string>());
+  const [chairYogaWorkoutId,setChairYogaWorkoutId]=useState<string>();
   const chairYogaOwnerPreview = canOpenChairYogaOwnerPreview(chairYogaPreviewAccess.canOpen, session?.user.id, chairYogaOwnerUserId);
+  const chairYogaMemberPlayback = chairYogaMemberMediaConfigured && !!session?.user.id && !session.user.is_anonymous;
   useEffect(() => addReminderForegroundRefresh(() => memberId.current), []);
   useEffect(() => {
     let active=true;
@@ -227,7 +231,10 @@ export default function App() {
     });
   };
   const navigate=useCallback((tab:'home'|'programs'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
-  const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{content}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
+  const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{screen==='home'?content:
+    <ProgramBuildInfoLayer programName="Soulanova" onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'?'account':'home')}>
+      {content}
+    </ProgramBuildInfoLayer>}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
     ['home','Home','home-outline'],['programs','Programs','grid-outline'],['progress','Progress','stats-chart-outline'],['account','Account','person-outline'],
   ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
@@ -240,11 +247,11 @@ export default function App() {
       : !memberAccess || memberAccess.memberId !== session?.user.id || memberAccess.status === 'checking'
         ? 'checking'
         : memberAccess.status === 'active' ? 'checking' : memberAccess.status === 'inactive' ? 'membership-required' : 'unavailable';
-    if(memberAccess?.status!=='active' || memberAccess.memberId!==session?.user.id) return <ProgramBuildInfoLayer programName={protectedProgramName}><MemberProgramAccessPrompt programName={protectedProgramName} state={gateState} onSignIn={()=>setScreen('account')} onRetry={()=>{const id=session?.user.id;if(!id||!supabase)return;setMemberAccess({memberId:id,status:'checking'});void (async()=>{try{const {data,error}=await supabase.rpc('soulanova_get_my_all_access');const decision=error?{status:'invalid' as const}:parseAllAccessDecision(data,id);setMemberAccess({memberId:id,status:decision.status==='active'?'active':decision.status==='inactive'?'inactive':'unavailable'});}catch{setMemberAccess({memberId:id,status:'unavailable'});}})();}} onBack={()=>setScreen('programs')}/></ProgramBuildInfoLayer>;
+    if(memberAccess?.status!=='active' || memberAccess.memberId!==session?.user.id) return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName={protectedProgramName}><MemberProgramAccessPrompt programName={protectedProgramName} state={gateState} onSignIn={()=>setScreen('account')} onRetry={()=>{const id=session?.user.id;if(!id||!supabase)return;setMemberAccess({memberId:id,status:'checking'});void (async()=>{try{const {data,error}=await supabase.rpc('soulanova_get_my_all_access');const decision=error?{status:'invalid' as const}:parseAllAccessDecision(data,id);setMemberAccess({memberId:id,status:decision.status==='active'?'active':decision.status==='inactive'?'inactive':'unavailable'});}catch{setMemberAccess({memberId:id,status:'unavailable'});}})();}} onBack={()=>setScreen('programs')}/></ProgramBuildInfoLayer>;
   }
 
-  if (screen === 'golf' && golfMemberAccess && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/></ProgramBuildInfoLayer>;
-  if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <ProgramBuildInfoLayer programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/></ProgramBuildInfoLayer>;
+  if (screen === 'golf' && golfMemberAccess && session?.user.id) return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/></ProgramBuildInfoLayer>;
+  if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/></ProgramBuildInfoLayer>;
   if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
     {ownerFieldTestEnabled && ownerGolfPreview && <TouchableOpacity
       accessibilityRole="link"
@@ -277,21 +284,21 @@ export default function App() {
     ))}
   </View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
-  if (screen === 'walk') return <ProgramBuildInfoLayer programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'fuel') return <ProgramBuildInfoLayer programName="SoulFuel"><SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} /></ProgramBuildInfoLayer>;
-  if (screen === 'meditation') return <ProgramBuildInfoLayer programName="Meditation"><MeditationScreen key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'taichi') return <ProgramBuildInfoLayer programName="Tai Chi"><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} onSignIn={() => setScreen('account')} /></ProgramBuildInfoLayer>;
-  if (screen === 'strength') return <ProgramBuildInfoLayer programName="SoulStrength"><SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'stretching') return <ProgramBuildInfoLayer programName="Stretching"><SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'yogaDiscovery') return <ProgramBuildInfoLayer programName="Yoga"><YogaDiscoveryScreen key={session?.user.id??'signed-out'} isSignedIn={signedInMember} onSignIn={() => setScreen('account')} onBack={() => setScreen('programs')} onOpenChairYoga={chairYogaOwnerPreview ? () => setScreen('chairYoga') : undefined} /></ProgramBuildInfoLayer>;
-  if (screen === 'yogaSelection') return <ProgramBuildInfoLayer programName="Yoga"><YogaProgramSelectionScreen
-    showChairYoga={chairYogaOwnerPreview}
+  if (screen === 'walk') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'fuel') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulFuel"><SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} /></ProgramBuildInfoLayer>;
+  if (screen === 'meditation') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Meditation" inlineHeader><MeditationScreen resolveAudio={resolveMemberMeditationAudio} key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'taichi') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Tai Chi" inlineHeader><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} onSignIn={() => setScreen('account')} /></ProgramBuildInfoLayer>;
+  if (screen === 'strength') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulStrength" inlineHeader><SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'stretching') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Stretching" inlineHeader><SoulStretchScreen key={session?.user.id ?? 'signed-out'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'yogaDiscovery') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Yoga"><YogaDiscoveryScreen key={session?.user.id??'signed-out'} isSignedIn={signedInMember} onSignIn={() => setScreen('account')} onBack={() => setScreen('programs')} onOpenChairYoga={chairYogaMemberPlayback || chairYogaOwnerPreview ? workoutId=>{setChairYogaWorkoutId(workoutId);setScreen('chairYoga');} : undefined} /></ProgramBuildInfoLayer>;
+  if (screen === 'yogaSelection') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Yoga"><YogaProgramSelectionScreen
+    showChairYoga={chairYogaMemberPlayback || chairYogaOwnerPreview}
     onBack={() => setScreen('programs')}
-    onSelectChairYoga={() => setScreen('chairYoga')}
+    onSelectChairYoga={()=>{setChairYogaWorkoutId(undefined);setScreen('chairYoga');}}
     onSelectTraditionalYoga={() => Alert.alert('Traditional Yoga', 'The active Traditional Yoga route is maintained in the separate Yoga session. This isolated Chair Yoga preview does not replace or modify it.')}
   /></ProgramBuildInfoLayer>;
-  if (screen === 'chairYoga' && chairYogaOwnerPreview && session?.user.id) {
-    return <ProgramBuildInfoLayer programName="Chair Yoga"><ChairYogaScreen key={session.user.id} onBack={() => setScreen('yogaSelection')} /></ProgramBuildInfoLayer>;
+  if (screen === 'chairYoga' && (chairYogaMemberPlayback || chairYogaOwnerPreview) && session?.user.id) {
+    return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Chair Yoga" inlineHeader><ChairYogaScreen key={session.user.id} memberId={chairYogaMemberPlayback?session.user.id:undefined} initialWorkoutId={chairYogaWorkoutId} onBack={()=>setScreen('yogaDiscovery')} /></ProgramBuildInfoLayer>;
   }
   if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenSoulFuel={()=>setScreen('fuel')} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
   return frame(
@@ -303,10 +310,10 @@ export default function App() {
         contentContainerStyle={styles.container}
       >
         <View style={styles.header}>
-          <View style={{ flex: 1, minWidth: 0 }}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Soulanova Home" onPress={()=>navigate('home')} style={{ flex: 1, minWidth: 0 }}>
             <Text testID="soulanova-wordmark" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={styles.brand}>✺ SOULANOVA</Text>
             <Text style={styles.tagline}>MOVE  •  BREATHE  •  THRIVE</Text>
-          </View>
+          </TouchableOpacity>
           <View style={styles.headerActions}>
             <TouchableOpacity accessibilityRole="button" accessibilityLabel="Account" style={styles.profile} onPress={() => setScreen('account')}>
               <Ionicons name="person-outline" size={23} color={TEAL} />

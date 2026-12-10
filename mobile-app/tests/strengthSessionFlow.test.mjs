@@ -156,6 +156,16 @@ test('Begin Warm-Up starts directly in the narrated warm-up, then follows streng
   assert.doesNotMatch(readFileSync(new URL('../GuidedStrengthWorkout.tsx', import.meta.url), 'utf8'), /introduction|Start warm-up/i);
 });
 
+test('the workout card opens the warm-up and Setup keeps the plan options available', () => {
+  const list = readFileSync(new URL('../SoulStrengthScreen.tsx', import.meta.url), 'utf8');
+  const player = readFileSync(new URL('../GuidedStrengthWorkout.tsx', import.meta.url), 'utf8');
+  assert.match(list, /onPress=\{\(\) => setSelectedPlan\(\{ plan, entry: 'play' \}\)\}/);
+  assert.match(list, /onPress=\{\(\) => setSelectedPlan\(\{ plan, entry: 'setup' \}\)\}/);
+  assert.match(list, /startImmediately=\{selectedPlan.entry === 'play'\}/);
+  assert.match(player, /useState\(startImmediately\)/);
+  assert.match(player, /useState<GuidedWorkoutPhase>\('warmup'\)/);
+});
+
 test('warm-up skip/end and cool-down skip/end each transition only once', () => {
   const phases = [];
   for (const trigger of ['continue-button', 'play-to-end']) {

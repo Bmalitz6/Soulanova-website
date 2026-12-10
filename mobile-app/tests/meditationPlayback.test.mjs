@@ -19,7 +19,7 @@ test('Meditation catalog maps 17 unique approved sessions to correctly named aud
 });
 
 test('published Meditation library has all 17 narration files plus the three referenced ambience tracks', () => {
-  const dir = resolve(root, '../../Soulanova-website/app/meditation-audio/production');
+  const dir = resolve(root, '../app/meditation-audio/production');
   const files = new Set(readdirSync(dir));
   for (const session of MEDITATION_SESSIONS) {
     assert.ok(files.has(session.voiceFile), `missing ${session.voiceFile}`);

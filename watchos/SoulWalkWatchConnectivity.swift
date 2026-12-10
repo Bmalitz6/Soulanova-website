@@ -1069,6 +1069,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
                     // after foregrounding. This is retry-only and transmits no
                     // licensed course/round data.
                     SoulGolfWatchInstallation.announce(session)
+                    self.requestManualGolfCard()
                     return
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -1455,7 +1456,10 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         SoulGolfWatchInstallation.announce(session)
         Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil }; if !session.isCompanionAppInstalled || (priorPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding)) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) || GolfScorecardV2PairingBinding.changed(stored: priorLicensedScoreIdentityPairing, current: currentPairingBinding) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared."); self.clearLicensedScoreOnlyIdentity() } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
-        Task { @MainActor in publishSnapshot() }
+        Task { @MainActor in
+            if appForegroundState == "active" && session.isReachable { requestManualGolfCard() }
+            publishSnapshot()
+        }
     }
     func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         lastActivationCallbackAt = Int64(Date().timeIntervalSince1970 * 1000)
@@ -1477,6 +1481,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         Task { @MainActor in
             if let priorPairing, GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding) { clearScorecardV2("Watch pairing changed; course details were cleared.") }
             if GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) || GolfScorecardV2PairingBinding.changed(stored: priorLicensedScoreIdentityPairing, current: currentPairingBinding) { clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared."); clearLicensedScoreOnlyIdentity() }
+            if activationState == .activated && self.appForegroundState == "active" && session.isReachable {
+                self.requestManualGolfCard()
+            }
             publishSnapshot()
         }
     }

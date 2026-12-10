@@ -13,7 +13,7 @@ import {
   type YogaLevelId,
 } from './yogaMobileCatalog';
 
-type Props = { onBack: () => void; onOpenChairYoga?: () => void; isSignedIn?: boolean; onSignIn?: () => void };
+type Props = { onBack: () => void; onOpenChairYoga?: (workoutId: string) => void; isSignedIn?: boolean; onSignIn?: () => void };
 const TEAL = colors.teal;
 const DARK = colors.ink;
 const MUTED = colors.muted;
@@ -34,7 +34,7 @@ export default function YogaDiscoveryScreen({ onBack, onOpenChairYoga, isSignedI
         </TouchableOpacity>
         <YogaStudioHero title="Chair Yoga with Miriam" eyebrow="SOULANOVA · FIND YOUR EVERYDAY EASE" description="36 thoughtful workouts. Find your pace, one movement at a time."/>
         {!isSignedIn ? <View accessibilityRole="summary" style={styles.signInPrompt}><View style={styles.signInCopy}><Text style={styles.signInTitle}>Your movement journey</Text><Text style={styles.signInBody}>Sign in to access your Soulanova member programs. Videos are not yet available in this discovery preview.</Text></View>{onSignIn?<TouchableOpacity accessibilityRole="button" accessibilityLabel="Sign in to your Soulanova account" onPress={onSignIn} style={styles.signInButton}><Text style={styles.signInButtonText}>Sign in</Text></TouchableOpacity>:null}</View> : null}
-        {onOpenChairYoga ? <TouchableOpacity accessibilityRole="button" onPress={onOpenChairYoga} style={styles.previewEntry}><Text style={styles.previewEntryText}>Open Chair Yoga preview</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity> : <StatusPill label="Videos coming soon · explore the movements"/>}
+        {!onOpenChairYoga && <StatusPill label="Videos coming soon · explore the movements"/>}
 
         <View accessibilityRole="tablist" style={styles.levelTabs}>
           {CHAIR_YOGA_LEVELS.map(item => (
@@ -65,9 +65,9 @@ export default function YogaDiscoveryScreen({ onBack, onOpenChairYoga, isSignedI
             <TouchableOpacity
               key={workout.id}
               accessibilityRole="button"
-              accessibilityState={{ expanded }}
-              accessibilityLabel={`${index + 1}. ${workout.title}. 12 movements. ${expanded ? 'Hide' : 'Show'} movement order`}
-              onPress={() => setExpandedWorkout(expanded ? null : workout.id)}
+              accessibilityState={onOpenChairYoga?undefined:{expanded}}
+              accessibilityLabel={`${index + 1}. ${workout.title}. 12 movements. ${onOpenChairYoga ? 'Play workout' : expanded ? 'Hide movement order' : 'Show movement order'}`}
+              onPress={() => onOpenChairYoga ? onOpenChairYoga(workout.id) : setExpandedWorkout(expanded ? null : workout.id)}
               style={[styles.workoutCard,{borderLeftColor:visual.color},expanded&&styles.workoutExpanded]}
             >
               <View style={styles.workoutHeading}>
@@ -77,9 +77,9 @@ export default function YogaDiscoveryScreen({ onBack, onOpenChairYoga, isSignedI
                   <Text style={styles.workoutEmphasis}>{workout.emphasis}</Text>
                   <Text style={styles.workoutMeta}>12 movements · {level.loopCount} loops each</Text>
                 </View>
-                <View style={styles.expandIcon}><Ionicons name={expanded ? 'remove' : 'add'} size={18} color={visual.color}/></View>
+                <View style={styles.expandIcon}><Ionicons name={onOpenChairYoga ? 'play' : expanded ? 'remove' : 'add'} size={18} color={visual.color}/></View>
               </View>
-              {expanded && (
+              {!onOpenChairYoga && expanded && (
                 <View style={styles.sequence}>
                   {workout.movementIds.map((movementId, movementIndex) => (
                     <View key={`${workout.id}:${movementIndex}:${movementId}`} style={styles.movementRow}>

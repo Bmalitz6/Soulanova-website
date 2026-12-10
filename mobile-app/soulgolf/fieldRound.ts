@@ -1,4 +1,4 @@
-export type FieldHole={number:number;par:number|null;yards?:number;strokes:number|null;putts:number|null;puttFeet:number[];teeClubId:string;fairway:'hit'|'left'|'right'|'na';penalties:number;bunkerShots:number;editedAt?:number};
+export type FieldHole={number:number;par:number|null;yards?:number;strokeIndex?:number;strokes:number|null;putts:number|null;puttFeet:number[];teeClubId:string;fairway:'hit'|'left'|'right'|'na';penalties:number;bunkerShots:number;editedAt?:number};
 export type FieldRoundEvent={schemaVersion:1;id:string;roundId:string;publicId:string;sequence:number;kind:'score'|'endRound';hole:number|null;strokes:number|null;putts:number|null;puttFeet:number[];teeClubId:string;fairway:'hit'|'left'|'right'|'na'|null;bunkerShots:number;penalties:number;occurredAt:number};
 export type FieldRoundDeletion={requestedAt:string;status:'pending'};
 export type FieldRound={id:string;memberId:string;publicId?:string;courseId:string|number;courseName:string;countryCode?:string;teeId:string|number;/** Optional verified back-nine tee card for one continuous 18-hole round. */backTeeId?:string|number;teeName:string;pars:(number|null)[];holes:FieldHole[];holesToPlay?:9|18;/** Explicit member-local active round; absent on legacy records. */isActive?:boolean;/** Last selected play hole, persisted independently of score completion. */currentHole?:number;startedAt:string;updatedAt:string;completedAt:string|null;sync:'offline'|'pending'|'saved';pendingEvents?:FieldRoundEvent[];syncedEventIds?:string[];nextSequence?:number;serverRevision?:number;deletion?:FieldRoundDeletion};
@@ -31,8 +31,11 @@ export type LocalCourseCard = {
  courseId: string;
  courseName: string;
  teeName: string;
- holes: readonly { number: number; par: number; yards: number }[];
+ holes: readonly { number: number; par: number; yards: number; strokeIndex?: number | null; handicap?: number | null }[];
 };
+export function localHoleStrokeIndex(hole?: LocalCourseCard["holes"][number]): number | undefined {
+ return [hole?.strokeIndex, hole?.handicap].find(value => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 18) ?? undefined;
+}
 export function newLocalCourseRound(memberId:string, card:LocalCourseCard, holesToPlay:9|18, currentHole=1):FieldRound {
  if ((card.holes.length !== 9 && card.holes.length !== 18) || holesToPlay > card.holes.length ||
      card.holes.some((hole,index)=>hole.number!==index+1 || !Number.isInteger(hole.par) || hole.par<3 ||
@@ -46,7 +49,7 @@ export function newLocalCourseRound(memberId:string, card:LocalCourseCard, holes
   pars:Array.from({length:18},(_,index)=>card.holes[index]?.par??null),
  },manual.startedAt);
  return {...round,holes:round.holes.map((hole,index)=>card.holes[index]
-  ? {...hole,yards:card.holes[index].yards} : hole)};
+  ? {...hole,yards:card.holes[index].yards,strokeIndex:localHoleStrokeIndex(card.holes[index])} : hole)};
 }
 export function completeLocalFieldRound(r:FieldRound,now=new Date().toISOString()):FieldRound{
  if(r.publicId)throw Error('Verified course rounds use the authenticated round journal.');

@@ -30,8 +30,9 @@ test('Chair Yoga selection uses fixed authenticated thumbnails and compact full-
   assert.match(chairYogaScreen,/12 guided workouts/);
   assert.doesNotMatch(chairYogaScreen,/12 approved workouts|Videos coming soon/);
   assert.match(chairYogaScreen,/VideoOutputControls player=\{player\}/);
-  assert.match(chairYogaScreen,/Full screen workout video/);
-  assert.match(chairYogaScreen,/accessibilityLabel="Chair Yoga workout progress"/);
+  assert.match(chairYogaScreen,/<ProgramPlaybackControls/);
+  assert.match(chairYogaScreen,/enterFullscreen/);
+  assert.match(chairYogaScreen,/<PlaybackProgress current=\{currentMovement.name\}/);
 });
 
 test('all included Chair Yoga runtime media hashes still match the checkpoint manifest', () => {

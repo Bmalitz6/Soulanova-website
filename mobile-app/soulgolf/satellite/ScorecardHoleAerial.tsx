@@ -16,8 +16,8 @@ import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, courseName, readFix, fitAvailableHeight, holeActions, paidPreview }: {
-  courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
+export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, paidPreview }: {
+  courseId: string | number; hole: number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> };
   holeActions?: readonly {label:string; glyph:string; disabled?:boolean; selected?:boolean; onPress:()=>void}[];
 }) {
@@ -96,9 +96,9 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, cours
     </Text>
     <Text style={{ ...typography.caption, color: premium.surface }}>
       {golfbert ? [
-        `${teeName} tee`, `${yards} yd`, par ? `Par ${par}` : null,
-        `Slope ${golfbert.slope}`, golfbert.strokeIndex ? `Index ${golfbert.strokeIndex}` : null,
-      ].filter(Boolean).join(' · ') : `${par ? `Par ${par} · ` : ''}${yards} yd · Published tee yardage`}
+        `${teeName} tee`, `${yards} yd from tee`, par ? `Par ${par}` : null,
+        golfbert.slope == null ? null : `Slope ${golfbert.slope}`, (strokeIndex ?? golfbert.strokeIndex) ? `Hcp ${strokeIndex ?? golfbert.strokeIndex}` : null,
+      ].filter(Boolean).join(' · ') : `${par ? `Par ${par} · ` : ''}${yards} yd from tee${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`}
     </Text>
   </View>;
   if (!ready) return golfbert ? header : null;

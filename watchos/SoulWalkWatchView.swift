@@ -517,7 +517,7 @@ struct SoulWalkWatchView: View {
 
     var body: some View {
         Group {
-            #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+            #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
             if !restoredWalkingState {
                 ProgressView("Restoring watch state…")
             } else if GolfWatchLanding.showGolf(restored: restoredWalkingState, requested: showingGolf, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) {
@@ -663,7 +663,7 @@ struct SoulWalkWatchView: View {
             } else {
         ScrollView {
             VStack(spacing: 10) {
-                #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+                #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
                 if workout.state == .ready || workout.state == .completed {
                     Button("SoulGolf · Beta") { showingGolf = true }.accessibilityHint("Read-only Golf dashboard; does not start a workout")
                 }
@@ -2007,7 +2007,7 @@ struct SoulWalkReadyContent: View {
                 Text("Ready to walk?").font(.system(size: 20, weight: .semibold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
                 Text("Move at your own pace.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 SoulWatchAction(title:"Start Walk",symbol:"figure.walk",tint:accent,onPress:onStart)
-                #if DEBUG || SOULGOLF_OWNER_FIELD_TEST
+                #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
                 SoulWatchModePicker(golfSelected:false,onGolf:onGolf,onWalk:{})
                 #endif
             }.padding(.horizontal, 10).padding(.bottom, 8)

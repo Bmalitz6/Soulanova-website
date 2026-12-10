@@ -343,7 +343,7 @@ test('timeline, coordinated player actions and member history are wired',()=>{
  assert.match(screen,/player\.addListener\('playingChange'/);
  assert.match(screen,/addListener\('timeUpdate'/);
  assert.match(screen,/timeUpdateEventInterval=__DEV__\?1:0/);
- assert.doesNotMatch(screen,/nativeControls/);
+ assert.match(screen,/nativeControls=\{false\}/);
  assert.match(screen,/useAudioPlayer/);
  assert.match(screen,/audioRef\.current\.pause\(\)/);
  assert.match(screen,/audioRef\.current\.seekTo\(0\)/);
@@ -392,11 +392,9 @@ test('SoulStretch user pause blocks delayed native auto-start and can resume exp
 test('SoulStretch uses compact playback, progress, complete titles and shared AirPlay guidance',()=>{
  assert.match(screen,/VideoOutputControls player=\{player\}/);
  assert.match(screen,/allowsExternalPlayback=true/);
- assert.match(screen,/IconButton title="Full screen video"/);
- assert.match(screen,/accessibilityLabel="SoulStretch workout progress"/);
- assert.match(screen,/summaryLabel}>NOW/);
- assert.match(screen,/summaryLabel}>UP NEXT/);
- assert.match(screen,/<Text style=\{s\.title\}>\{routine\.title\}<\/Text>/);
+ assert.match(screen,/onFullScreen=.*enterFullscreen/);
+ assert.match(screen,/<PlaybackProgress current=\{currentDisplayName\} upcoming=\{upcomingDisplayName\}/);
+ assert.match(screen,/<Text accessibilityRole="header" style=\{s\.title\}>\{routine\.title\}<\/Text>/);
  assert.match(screen,/Browse movement library · 22/);
  assert.doesNotMatch(screen,/routine\.title\}[^<]{0,80}numberOfLines/);
 });

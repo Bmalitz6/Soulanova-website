@@ -1,5 +1,6 @@
+import {ProgramHeader} from './PlatformBuildInfo';
 import { premiumStyles } from './design/styles';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Image,
   ImageBackground,
@@ -15,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { VideoView, useVideoPlayer } from 'expo-video';
+import {PlaybackProgress, ProgramPlaybackControls} from './ProgramPlaybackControls';
 import VideoOutputControls from './VideoOutputControls';
 import { usePauseWorkoutOnAppExit } from './workoutAppLifecycle';
 import { SOULSTRENGTH_EXERCISES, type StrengthExercise } from './strengthLibrary';
@@ -39,7 +41,7 @@ const LEVEL_DETAILS = {
 export default function SoulStrengthScreen({ onBack, userId = null }: { onBack: () => void; userId?: string | null }) {
   const [selected, setSelected] = useState<StrengthExercise | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<StrengthLevel | null>(null);
-  const [selectedPlan, setSelectedPlan] = useState<StrengthWorkoutPlan | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<{ plan: StrengthWorkoutPlan; entry: 'play' | 'setup' } | null>(null);
   const [historyState, setHistoryState] = useState<{ userId: string | null; history: StrengthWorkoutHistory }>({ userId: null, history: {} });
   const [historyReadFailedFor, setHistoryReadFailedFor] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -71,7 +73,7 @@ export default function SoulStrengthScreen({ onBack, userId = null }: { onBack: 
     return () => { current = false; clearInterval(retry); };
   }, [selectedPlan, userId]);
 
-  if (selectedPlan) return <GuidedStrengthWorkout key={selectedPlan.id} plan={selectedPlan} userId={userId} onBack={() => setSelectedPlan(null)} />;
+  if (selectedPlan) return <GuidedStrengthWorkout key={selectedPlan.plan.id} plan={selectedPlan.plan} startImmediately={selectedPlan.entry === 'play'} userId={userId} onBack={() => setSelectedPlan(null)} />;
 
   if (selected) {
     return <StrengthExerciseDetail key={selected.id} exercise={selected} onBack={() => setSelected(null)} />;
@@ -80,8 +82,8 @@ export default function SoulStrengthScreen({ onBack, userId = null }: { onBack: 
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
+      <View style={{paddingHorizontal:16}}><Header onBack={selectedLevel ? () => setSelectedLevel(null) : libraryOpen ? () => setLibraryOpen(false) : onBack} backLabel={selectedLevel ? 'Workout Levels' : libraryOpen ? 'SoulStrength' : 'Programs'} /></View>
       <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-        <Header onBack={selectedLevel ? () => setSelectedLevel(null) : libraryOpen ? () => setLibraryOpen(false) : onBack} backLabel={selectedLevel ? 'Workout Levels' : libraryOpen ? 'SoulStrength' : 'Programs'} />
         {!libraryOpen ? (
           selectedLevel ? (
             <>
@@ -98,24 +100,35 @@ export default function SoulStrengthScreen({ onBack, userId = null }: { onBack: 
                   const completedCount = workoutHistory[plan.id]?.completedCount ?? 0;
                   const featuredExercise = SOULSTRENGTH_EXERCISES.find(exercise => exercise.id === plan.thumbnailExerciseId);
                   return (
-                    <TouchableOpacity key={plan.id} accessibilityRole="button" accessibilityLabel={`${plan.title}, featuring ${featuredExercise?.name ?? 'a strength exercise'}, ${plan.estimatedMinutes} minutes, ${plan.exercises.length} exercises`} onPress={() => setSelectedPlan(plan)} activeOpacity={0.82} style={styles.planCard}>
-                      <View style={styles.planCardTop}>
-                        <View style={styles.planNumber}><Text style={styles.planNumberText}>{String(index + 1).padStart(2, '0')}</Text></View>
-                        <View style={styles.workoutOptionCopy}>
-                          <Text style={styles.workoutOptionTitle}>{plan.title}</Text>
-                          <Text style={styles.workoutOptionSubtitle}>{plan.estimatedMinutes} min · {plan.exercises.length} movements</Text>
+                    <View key={plan.id} style={styles.planCard}>
+                      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Play ${plan.title}, featuring ${featuredExercise?.name ?? 'a strength exercise'}, ${plan.estimatedMinutes} minutes, ${plan.exercises.length} exercises`} onPress={() => setSelectedPlan({ plan, entry: 'play' })} activeOpacity={0.82}>
+                        <View style={styles.planCardTop}>
+                          <View style={styles.planNumber}><Text style={styles.planNumberText}>{String(index + 1).padStart(2, '0')}</Text></View>
+                          <View style={styles.workoutOptionCopy}>
+                            <Text style={styles.workoutOptionTitle}>{plan.title}</Text>
+                            <Text style={styles.workoutOptionSubtitle}>{plan.estimatedMinutes} min · {plan.exercises.length} movements</Text>
+                          </View>
+                          <View style={styles.thumbnailFrame}>
+                            <Image source={SOULSTRENGTH_WORKOUT_THUMBNAILS[plan.thumbnailExerciseId]} resizeMode="cover" style={styles.workoutThumbnail} accessibilityIgnoresInvertColors />
+                            <View pointerEvents="none" style={styles.thumbnailChevron}><Ionicons name="play" size={12} color={INK} /></View>
+                          </View>
                         </View>
-                        <View style={styles.thumbnailFrame}>
-                          <Image source={SOULSTRENGTH_WORKOUT_THUMBNAILS[plan.thumbnailExerciseId]} resizeMode="cover" style={styles.workoutThumbnail} accessibilityIgnoresInvertColors />
-                          <View pointerEvents="none" style={styles.thumbnailChevron}><Ionicons name="chevron-forward" size={12} color={INK} /></View>
+                        <Text style={styles.planCardDescription}>{plan.description}</Text>
+                        <View style={styles.planBadges}>
+                          {recommended?.id === plan.id ? <Text style={styles.recommendBadge}>NEXT RECOMMENDED</Text> : null}
+                          {completedCount ? <Text style={styles.completeBadge}>Completed {completedCount}×</Text> : null}
                         </View>
-                      </View>
-                      <Text style={styles.planCardDescription}>{plan.description}</Text>
-                      <View style={styles.planBadges}>
-                        {recommended?.id === plan.id ? <Text style={styles.recommendBadge}>NEXT RECOMMENDED</Text> : null}
-                        {completedCount ? <Text style={styles.completeBadge}>Completed {completedCount}×</Text> : null}
-                      </View>
-                    </TouchableOpacity>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={`Setup for ${plan.title}`}
+                        onPress={() => setSelectedPlan({ plan, entry: 'setup' })}
+                        style={styles.planSetup}
+                      >
+                        <Ionicons name="options-outline" size={16} color={TEAL} />
+                        <Text style={styles.planSetupLabel}>Setup</Text>
+                      </TouchableOpacity>
+                    </View>
                   );
                 });
               })()}
@@ -223,6 +236,18 @@ function StrengthExerciseDetail({ exercise, onBack }: { exercise: StrengthExerci
     instance.timeUpdateEventInterval = 1;
     instance.keepScreenOnWhilePlaying = true;
   });
+  const videoView = useRef<VideoView>(null);
+  const [elapsed,setElapsed]=useState(0);
+  const [playing,setPlaying] = useState(player.playing);
+  const [muted,setMuted] = useState(false);
+  const [volume,setVolume] = useState(1);
+  useEffect(()=>{
+    const subscription=player.addListener('playingChange',event=>setPlaying(event.isPlaying));
+    const time=player.addListener('timeUpdate',event=>setElapsed(event.currentTime));
+    return()=>{subscription.remove();time.remove();};
+  },[player]);
+  // eslint-disable-next-line react-hooks/immutability -- Expo players expose mutable native playback properties.
+  useEffect(()=>{player.muted=muted;player.volume=volume;},[player,muted,volume]);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState(false);
 
@@ -242,21 +267,27 @@ function StrengthExerciseDetail({ exercise, onBack }: { exercise: StrengthExerci
   return (
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />
+      <View style={{paddingHorizontal:16}}><Header onBack={onBack} backLabel="Exercise Library" /></View>
       <ScrollView contentContainerStyle={styles.detailContainer} showsVerticalScrollIndicator={false}>
-        <Header onBack={onBack} backLabel="Exercise Library" />
         <Text style={styles.eyebrow}>EXERCISE DEMONSTRATION · {exercise.muscleGroup.toUpperCase()}</Text>
         <Text style={styles.title}>{exercise.name}</Text>
-        <View style={[styles.videoFrame, { aspectRatio: exercise.width / exercise.height }]}>
-          <VideoView
+        <View style={[styles.videoFrame, { aspectRatio: 16 / 9 }]}>
+          <VideoView ref={videoView}
             style={styles.video}
             player={player}
             contentFit="contain"
-            nativeControls
+            nativeControls={false}
             fullscreenOptions={{ enable: true }}
           />
           {status === 'loading' && !error ? <View pointerEvents="none" style={styles.videoOverlay}><Text style={styles.overlayText}>Loading demonstration…</Text></View> : null}
           {error ? <View style={styles.videoOverlay}><Ionicons name="alert-circle-outline" size={25} color="#FFF" /><Text style={styles.errorText}>This video could not be played.</Text></View> : null}
         </View>
+        <PlaybackProgress current={exercise.name} elapsed={elapsed} total={player.duration}/>
+        <ProgramPlaybackControls playing={playing} disabled={error || status==='loading'}
+          onToggle={()=>playing?player.pause():player.play()}
+          onSeek={seconds=>player.seekBy(seconds)}
+          audio={{label:'video audio',muted,volume,toggle:()=>setMuted(value=>!value),setVolume}}
+          onFullScreen={()=>{void videoView.current?.enterFullscreen().catch(()=>undefined);}}/>
         <VideoOutputControls player={player} />
         <View style={styles.detailMetaCard}>
           <View style={styles.metaIcon}><Ionicons name="checkmark-circle" size={20} color={TEAL} /></View>
@@ -276,15 +307,7 @@ function StrengthExerciseDetail({ exercise, onBack }: { exercise: StrengthExerci
 }
 
 function Header({ onBack, backLabel }: { onBack: () => void; backLabel: string }) {
-  return (
-    <View style={styles.header}>
-      <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Back to ${backLabel}`} onPress={onBack} style={styles.backButton}>
-        <Ionicons name="arrow-back" size={19} color={TEAL} />
-        <Text style={styles.backText}>{backLabel}</Text>
-      </TouchableOpacity>
-      <Text style={styles.brand}>✺ SOULANOVA</Text>
-    </View>
-  );
+  return <ProgramHeader onBack={onBack} backLabel={backLabel}/>;
 }
 
 function formatDuration(seconds: number) {
@@ -322,6 +345,8 @@ const styles = StyleSheet.create(premiumStyles({
   workoutOptionTitle: { color: INK, fontSize: 14, fontWeight: '800', marginTop: 2 },
   workoutOptionSubtitle: { color: MUTED, fontSize: 10, marginTop: 2 },
   planCard: { padding: 13, marginTop: 9, borderRadius: 15, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E8EEEA' },
+  planSetup: { alignSelf: 'flex-end', minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  planSetupLabel: { color: TEAL, fontWeight: '700', fontSize: 13 },
   planCardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   thumbnailFrame: { width: 98, height: 62, borderRadius: 10, overflow: 'hidden', backgroundColor: '#E7F1EC' },
   workoutThumbnail: { width: '100%', height: '100%' },
