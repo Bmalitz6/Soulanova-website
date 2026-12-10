@@ -116,10 +116,14 @@ Deno.serve(async request=>{
         return typeof item?.id==='number'&&Number.isSafeInteger(item.id)&&item.id>0&&matches
           ? [{id:item.id,label,city:text(item.address?.city,80),state:text(item.address?.state,40),zip:text(item.address?.zip,12)}] : [];
       });
-      let matches=collect(await golfbert('/v1/courses/',keys,queryFor(name)));
       const simplified=words.join(' ');
-      if(!matches.length&&simplified.length>=3&&identity(simplified)!==identity(name))
-        matches=collect(await golfbert('/v1/courses/',keys,queryFor(simplified)));
+      const distinctiveWord=[...words].reverse().find(word=>word.length>=4);
+      const queries=[...new Set([name,simplified,distinctiveWord].filter((query):query is string=>!!query&&query.length>=3))];
+      let matches:ReturnType<typeof collect>=[];
+      for(const query of queries){
+        matches=collect(await golfbert('/v1/courses/',keys,queryFor(query)));
+        if(matches.length)break;
+      }
       return respond(200,{courses:[...new Map(matches.map(match=>[match.id,match])).values()].slice(0,20)});
     }
     const id=body?.courseId,number=body?.hole;
