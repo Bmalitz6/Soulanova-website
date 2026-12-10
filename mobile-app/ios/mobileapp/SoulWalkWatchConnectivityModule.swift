@@ -250,6 +250,16 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             if let preview=input["riverbend"] as? String, preview.utf8.count <= 32_768 {
                 card["riverbend"]=preview
             }
+            if let name=input["courseName"] as? String, !name.isEmpty, name.utf8.count <= 640 {
+                card["courseName"]=name
+            }
+            if let yards=input["yards"] as? Int, (1...1500).contains(yards) {
+                card["yards"]=yards
+                if let tee=input["teeName"] as? String, !tee.isEmpty, tee.utf8.count <= 320 {
+                    card["teeName"]=tee
+                }
+            }
+            if let par=input["par"] as? Int, (3...6).contains(par) { card["par"]=par }
             self.manualGolfMember=member
             self.manualGolfCard=card
             if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable {

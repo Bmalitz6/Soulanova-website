@@ -3,8 +3,8 @@ import type { LocalCourseCard } from '../fieldRound';
 import type { MapPoint } from './model';
 
 export const golfbertPreviewCourses = [
-  { id: 13491, label: 'Blue Hill · Pines/Woodland' },
-  { id: 13422, label: 'Stony Ford' },
+  { id: 13491, label: 'Blue Hill · Pines/Woodland', tees: ['White'] },
+  { id: 13422, label: 'Stony Ford', tees: ['White'] },
   { id: 14267, label: "Scott's Corners", tees: ['Black', 'Blue'] },
 ] as const;
 

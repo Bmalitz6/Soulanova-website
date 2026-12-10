@@ -15,7 +15,7 @@ type Tee = {
 };
 type Scorecard = { tees: Tee[] };
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay }: { course: DiscoveryCourse; memberId?: string; unavailable: string; onPlay?: (card:LocalCourseCard) => void }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, showHoleList = true }: { course: DiscoveryCourse; memberId?: string; unavailable: string; showHoleList?: boolean; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState(0);
   useEffect(() => {
@@ -66,7 +66,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay }: { c
       style={{minHeight:48,padding:spacing.md,borderRadius:8,backgroundColor:colors.forest}}>
       <Text style={{...typography.action,color:colors.surface}}>Play this tee</Text>
     </Pressable>}
-    {tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
+    {showHoleList && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
       Hole {hole.number} · Par {hole.par} · {hole.yards} yd
     </Text>)}
   </View>;

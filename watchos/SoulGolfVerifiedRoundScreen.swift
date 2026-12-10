@@ -128,6 +128,8 @@ struct SoulGolfManualWatchCard: Sendable {
     let token: String
     let hole, count, strokes, putts, penalties: Int
     let expiresAt: Date
+    let courseName, teeName: String?
+    let yards, par: Int?
     let riverbend: SoulGolfRiverbendWatchPreview?
     init?(_ input:[String:Any]) {
         guard input["type"] as? String=="soulgolf-manual-card-v1",
@@ -140,6 +142,10 @@ struct SoulGolfManualWatchCard: Sendable {
               let time=input["expiresAt"] as? Int64 else { return nil }
         let expiry=Date(timeIntervalSince1970:Double(time)/1000)
         guard (0...30).contains(expiry.timeIntervalSinceNow) else { return nil }
+        courseName = (input["courseName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 640 ? $0 : nil }
+        teeName = (input["teeName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 320 ? $0 : nil }
+        yards = (input["yards"] as? Int).flatMap { (1...1500).contains($0) ? $0 : nil }
+        par = (input["par"] as? Int).flatMap { (3...6).contains($0) ? $0 : nil }
         riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
         self.token=token;self.hole=hole;self.count=count;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.expiresAt=expiry
     }
@@ -172,13 +178,16 @@ struct SoulGolfManualWatchScreen: View {
                 }
                 Text(preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
             } else {
-                Text("Manual round").font(.headline)
+                Text(card.courseName ?? "Manual round").font(.headline).lineLimit(2).minimumScaleFactor(0.75)
                 Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
+                if let tee = card.teeName, let yards = card.yards {
+                    Text("\(tee) · \(yards) yd").font(.caption2).multilineTextAlignment(.center)
+                }
                 Text("Swipe for scoring. Keep the iPhone scorecard open.").font(.caption2).multilineTextAlignment(.center)
             }
             Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
         }.padding(.horizontal, 7),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
-           par:card.riverbend?.par,relativeScore:nil,clubs:[],
+           par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
            initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
            manual:true,saveAndNext:save)
     }
