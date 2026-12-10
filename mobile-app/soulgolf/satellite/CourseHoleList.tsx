@@ -41,6 +41,7 @@ export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound
  useEffect(()=>{if(map&&displayedSource!==undefined)map.recordEvent?.({stage:'display',reason:'none'});},[map,displayedSource,displayedTee]);
  const sourceHoles=current?.holeNumbers??map?.holes()??[],holes=sourceHoles.length?sourceHoles:layout?.holeNumbers??[],selected=current?.selectedTee;
  const sourceTees=current?.teeChoices??[];
+ const mappedHolesOnly=holes.length>0&&sourceHoles.length===0&&layout?.kind==='fairwaymapper-osm';
  const listedSourceTees=nines?sourceTees.filter(t=>!nines.full.some(card=>card.id===t.id)):sourceTees;
  const roundOption=map?.fieldRoundOptions?.().find(option=>String(option.courseId)===String(current?.courseId)&&String(option.teeId)===String(current?.teeId));
  const hasFairwayMapperHoleOne=layout?.kind==='fairwaymapper-osm'&&layout.directoryKey===course.key&&layout.paths.has(1)&&holes.includes(1);
@@ -74,7 +75,10 @@ export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound
    </View> : !loading&&onManualScoring&&button('Manual Scoring',onManualScoring)}
 
    {alternateTees}
-   <Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>
+   {!loading&&mappedHolesOnly&&!sourceTees.length&&<FallbackScorecard
+    key={course.key+":"+memberId} course={course} memberId={memberId}
+    onPlay={onPlayFallback} showHoleList={false} unavailable=""/>}
+   <Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{mappedHolesOnly?'Mapped holes ('+holes.length+')':holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>
   </View>} data={holes} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} onViewableItemsChanged={onViewableItemsChanged} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
    ListEmptyComponent={<View style={{padding:spacing.lg}}>{loading ? <Text style={typography.body}>Loading hole information…</Text> : <FallbackScorecard onPlay={onPlayFallback} key={course.key+":"+memberId} course={course} memberId={memberId} unavailable={message||"Hole information is unavailable in this session. You can still view the course overview."}/>}</View>}
    renderItem={({item:n})=>{const row=read(n),mapped=layout?.facts?.get(n),camera=holeThumbnailCamera(row,miniWidth,miniHeight)??ownerLayoutCamera(layout,n,miniWidth,miniHeight,true),thumbnailMapping=thumbnailCourse?directoryHoleMap(thumbnailCourse.id,layout,n,thumbnailCourse,course.key)??undefined:undefined,hasIllustration=!!thumbnailCourse&&!!thumbnailMapping&&canRenderPremiumHoleThumbnail(thumbnailMapping);return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={'Open Hole '+n} onPress={()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>

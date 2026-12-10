@@ -47,7 +47,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, showH
   }, [course, memberId]);
 
   const tee = scorecard?.tees[selected];
-  if (!scorecard || !tee) return <Text style={{ ...typography.body, color: colors.muted }}>{unavailable}</Text>;
+  if (!scorecard || !tee) return unavailable ? <Text style={{ ...typography.body, color: colors.muted }}>{unavailable}</Text> : null;
   return <View style={{ gap: spacing.sm, paddingVertical: spacing.md }}>
     <Text style={typography.section}>Scorecard</Text>
     <Text style={typography.caption}>GolfCourseAPI</Text>
