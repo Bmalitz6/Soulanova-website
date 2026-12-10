@@ -34,7 +34,7 @@ import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ImageBackground, StatusBar,
-  SafeAreaView, Alert, Linking
+  SafeAreaView, Alert, Linking, Share
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -59,6 +59,16 @@ const programs = prepareSoulGolfProgramOrder<ProgramCardItem>(visibleYogaProgram
 const golfPreviewEnabled = ((typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled) && process.env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW === 'true';
 const MEMBER_MANAGEMENT_URL = 'https://soulanova-website-feuerhi7r-soulanova.vercel.app/membership-development/';
 const golfOwnerId = process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID ?? null;
+const MEMBERSHIP_REQUEST_NUMBER = '845-497-6548';
+
+const membershipKeywords = {'VIP': 'VIP', 'Friends': 'FRIENDS', 'Regular Membership': 'HEALTHY'} as const;
+function shareMembershipRequest(offer: keyof typeof membershipKeywords) {
+  const message = `I'd like to invite you to Soulanova ${offer}. Text ${membershipKeywords[offer]} to ${MEMBERSHIP_REQUEST_NUMBER} to request your invitation.`;
+  void Share.share({message}).catch(() => {
+    Alert.alert('Share invitation', 'The share menu could not open. Please try again.');
+  });
+}
+
 const golfDevelopmentProjectRef = process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF ?? null;
 
 function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: (title:string) => void }) {
@@ -250,6 +260,20 @@ export default function App() {
       <Text style={styles.navigationSelected}>Member Management</Text>
       <Ionicons name="open-outline" size={18} color={TEAL} />
     </TouchableOpacity>}
+    {ownerFieldTestEnabled && ownerGolfPreview && (['VIP', 'Friends', 'Regular Membership'] as const).map(offer => (
+      <TouchableOpacity
+        key={offer}
+        accessibilityRole="button"
+        accessibilityHint="Opens the iPhone share menu"
+        onPress={() => {
+          if (golfOwnerId && memberId.current === golfOwnerId) shareMembershipRequest(offer);
+        }}
+        style={styles.accountLink}
+      >
+        <Ionicons name="share-outline" size={19} color={TEAL} />
+        <Text style={styles.navigationSelected}>Share {offer} invitation</Text>
+      </TouchableOpacity>
+    ))}
   </View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
   if (screen === 'walk') return <ProgramBuildInfoLayer programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
