@@ -40,16 +40,20 @@ export async function searchGolfbertCourses(name: string, signal?: AbortSignal) 
   return result.courses;
 }
 
-export function matchGolfbertCourse(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
+export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
   const name = (text: string) => text.toLowerCase().replace(/['’]/g, '')
-    .match(/[a-z0-9]+/g)?.sort().join(' ') ?? '';
+    .match(/[a-z0-9]+/g)?.filter(word => word !== 'the').sort().join(' ') ?? '';
   const state = normalizeUSStateCode(course.state);
   const city = identityName(course.city);
-  if (!state || !city) return;
+  if (!state || !city || !name(course.name)) return [];
   const zip = course.zip ?? course.course?.postalCode;
-  const matches = candidates.filter(row => name(course.name) === name(row.label) &&
+  return candidates.filter(row => name(course.name) === name(row.label) &&
     city === identityName(row.city) && state === normalizeUSStateCode(row.state) &&
     (!zip || !row.zip || zip.slice(0, 5) === row.zip.slice(0, 5)));
+}
+
+export function matchGolfbertCourse(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
+  const matches = matchingGolfbertCourses(course, candidates);
   return matches.length === 1 ? matches[0] : undefined;
 }
 
