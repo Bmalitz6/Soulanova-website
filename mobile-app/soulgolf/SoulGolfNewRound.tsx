@@ -7,7 +7,7 @@ import { initialFilters, type DiscoveryCourse, type TeeCourseDiscoveryProvider }
 import type { LocalCourseCard } from './fieldRound';
 import { CourseThumbnail } from './memberCourses/CourseThumbnail';
 import { FallbackScorecard } from './satellite/FallbackScorecard';
-import { golfbertPreviewCourses, readGolfbertTeeCards, searchGolfbertCourses, type GolfbertSearchCourse } from './satellite/golfbertPreview';
+import { matchGolfbertCourse, readGolfbertTeeCards, searchGolfbertCourses, type GolfbertSearchCourse } from './satellite/golfbertPreview';
 
 type PreviewCourse = Pick<GolfbertSearchCourse, 'id' | 'label'>;
 type RoundCourse = { name: string; card?: LocalCourseCard };
@@ -25,9 +25,9 @@ function RoundOption({ title, onPress, disabled, children }: React.PropsWithChil
   </Pressable>;
 }
 
-export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, onSelected, backTitle = '‹ Rounds' }: {
+export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, onSelected }: {
   provider: TeeCourseDiscoveryProvider; memberId: string; sessionCurrent: () => boolean;
-  backTitle?: string; onBack: () => void; onSelected: (course: RoundCourse) => void;
+  onBack: () => void; onSelected: (course: RoundCourse) => void;
 }) {
   const [name, setName] = useState('');
   const [location, setLocation] = useState('');
@@ -105,9 +105,6 @@ export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, o
   };
   const inputStyle = { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.gold,
     borderRadius: radii.control, minHeight: minimumTouch, color: colors.ink, paddingHorizontal: spacing.sm };
-  const previewList = location.trim() ? [] : golfbertPreviewCourses.filter(course =>
-    identityName(course.label).includes(identityName(name)));
-
   const place = identityName(location);
   const [typedCity, typedState] = location.split(',').map(value=>value.trim());
   const region = normalizeUSStateCode(typedState ?? typedCity);
@@ -115,15 +112,8 @@ export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, o
     (typedState ? identityName(course.city)===identityName(typedCity) && normalizeUSStateCode(course.state)===region
       : [course.city,course.state,course.zip].some(value=>identityName(value)===place) ||
         !!region && normalizeUSStateCode(course.state)===region));
-  const matchingGolfbert = (course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) => {
-    const matches = candidates.filter(row=>identityName(course.name)===identityName(row.label) &&
-      !!row.city && !!row.state && identityName(course.city)===identityName(row.city) &&
-      normalizeUSStateCode(course.state)===normalizeUSStateCode(row.state) &&
-      (!course.zip||!row.zip||course.zip.slice(0,5)===row.zip.slice(0,5)));
-    return matches.length===1?matches[0]:undefined;
-  };
   const chooseDirectoryCourse = async (course: DiscoveryCourse) => {
-    const listedMatch=matchingGolfbert(course,mappedResults);
+    const listedMatch=matchGolfbertCourse(course,mappedResults);
     if(listedMatch){await choosePreviewCourse(listedMatch);return;}
     teeRequest.current?.abort();
     const controller=new AbortController();
@@ -134,7 +124,7 @@ export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, o
     try {
       const candidates=await searchGolfbertCourses(course.name,controller.signal);
       if(controller.signal.aborted||!sessionCurrent())return;
-      const match=matchingGolfbert(course,candidates);
+      const match=matchGolfbertCourse(course,candidates);
       if(match)await choosePreviewCourse(match);
     } catch {
       // The independent directory scorecard remains available if Golfbert is unreachable.
@@ -147,7 +137,7 @@ export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, o
   };
 
   return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: spacing.md, gap: spacing.sm, paddingBottom: 96 }}>
-    <RoundOption title={selected ? '‹ Find a Course' : backTitle} onPress={() => {
+    <RoundOption title={selected ? '‹ Find a Course' : '‹ Rounds'} onPress={() => {
       if (!selected) { onBack(); return; }
       teeRequest.current?.abort();
       setTeeLoading(false);
@@ -180,9 +170,7 @@ export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, o
         onChangeText={value => { setLocation(value); resetSearch(); }} onSubmitEditing={() => void findCourses()} style={inputStyle} />
       <RoundOption title={search.status === 'loading' ? 'Searching…' : 'Search courses'}
         disabled={search.status === 'loading' || !name.trim() && !location.trim()} onPress={() => void findCourses()} />
-      {previewList.map(course => <RoundOption key={course.id} title={course.label + ' · Hole maps'}
-        onPress={() => void choosePreviewCourse(course)} />)}
-      {mappedResults.filter(course=>!previewList.some(saved=>saved.id===course.id)).map(course=>
+      {mappedResults.map(course=>
         <RoundOption key={'golfbert:'+course.id} title={[course.label,[course.city,course.state].filter(Boolean).join(', '),'Golfbert'].filter(Boolean).join(' · ')}
           onPress={() => void choosePreviewCourse(course)} />)}
       {search.courses.map(course => <RoundOption key={course.key} title={[course.name, [course.city, course.state].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
@@ -190,7 +178,7 @@ export function SoulGolfNewRound({ provider, memberId, sessionCurrent, onBack, o
         <CourseThumbnail course={course} active={false} />
       </RoundOption>)}
       {!!search.error && <Text accessibilityRole="alert" style={{ color: colors.error }}>{search.error}</Text>}
-      {search.status === 'done' && !search.courses.length && !previewList.length && !mappedResults.length &&
+      {search.status === 'done' && !search.courses.length && !mappedResults.length &&
         <Text style={{ color: colors.muted }}>No matching courses. Try a course name, city and state, or ZIP.</Text>}
       {search.nextOffset !== undefined && <RoundOption title="Load more courses" onPress={() => void findCourses(true)} />}
       <RoundOption title="Enter a course manually" onPress={() => {

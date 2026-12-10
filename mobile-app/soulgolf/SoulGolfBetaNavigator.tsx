@@ -13,7 +13,7 @@ export interface SoulGolfRenderers {
   TeeTimes?: () => React.ReactNode;
   MyGolfBag: () => React.ReactNode;
   Development?: () => React.ReactNode;
-  RoundOverview?: (statistics:boolean, onMapFocus?: (active:boolean)=>void, startNewRound?:boolean) => React.ReactNode;
+  RoundOverview?: (statistics:boolean, onMapFocus?: (active:boolean)=>void) => React.ReactNode;
   GPS: (props: { onEnable: () => Promise<boolean> }) => React.ReactNode;
 }
 // Host supplies canonical renderers; the root mounts this behind its Development-owner gate.
@@ -29,10 +29,10 @@ export function renderSoulGolfNavigation(state: GolfNavigationSnapshot, controll
   if(state.view==='courses')return <View style={{flex:1}}>{renderers.CourseExplorer({onSelect:choice=>controller.selectCourse(choice)})}</View>;
   const title = state.view==='home'?'SoulGolf':state.view==='development'?'Development tools' : state.view === 'bag' ? 'My Golf Bag · Beta' : state.view === 'tee-times' ? 'Find Tee Times' : state.view === 'gps' ? 'GPS · Beta' : 'DEMO Course Selection';
   const bottomNavigation = <SoulGolfBottomNavigation view={state.view} busy={state.busy} onNavigate={view=>{void controller.open(view);}}/>;
-  const roundsView=state.view==='rounds'||state.view==='stats'||state.view==='new-round';
-  const focused=(state.view==='rounds'||state.view==='new-round')&&mapFocused;
+  const roundsView=state.view==='rounds'||state.view==='stats';
+  const focused=state.view==='rounds'&&mapFocused;
   return <SoulGolfCanonicalPanel header={state.view==='home'||focused?<View/>:renderers.Header?.()} bottomNavigation={bottomNavigation} backLabel={state.view==='home'?'Back to Soulanova programs':'Back to SoulGolf Home'} backText={state.view==='home'?'← Programs':'← Golf Home'} scrollContent={state.view!=='bag'&&!roundsView} title={title} onBack={controller.back}>
-    {state.view==='home'?renderers.Clubhouse?.({enabled:state.memberReady&&!state.busy,onChoose:section=>{void controller.open(section);}}):state.view==='development'?(developmentAvailable?renderers.Development?.():<Text>Development tools unavailable.</Text>):(state.view==='rounds'||state.view==='stats'||state.view==='new-round')?renderers.RoundOverview?.(state.view==='stats',onMapFocus,state.view==='new-round') : state.view === 'tee-times' ? renderers.TeeTimes?.() : state.view === 'bag' ? renderers.MyGolfBag() : state.view === 'gps' ? renderers.GPS({ onEnable: controller.enableGPS }) : state.selected ? <Text>{state.selected.name} · Synthetic test data only. Maps and downloads unavailable.</Text> : <Text>No current synthetic course selected.</Text>}
+    {state.view==='home'?renderers.Clubhouse?.({enabled:state.memberReady&&!state.busy,onChoose:section=>{void controller.open(section);}}):state.view==='development'?(developmentAvailable?renderers.Development?.():<Text>Development tools unavailable.</Text>):(state.view==='rounds'||state.view==='stats')?renderers.RoundOverview?.(state.view==='stats',onMapFocus) : state.view === 'tee-times' ? renderers.TeeTimes?.() : state.view === 'bag' ? renderers.MyGolfBag() : state.view === 'gps' ? renderers.GPS({ onEnable: controller.enableGPS }) : state.selected ? <Text>{state.selected.name} · Synthetic test data only. Maps and downloads unavailable.</Text> : <Text>No current synthetic course selected.</Text>}
     {developmentAvailable&&!focused&&<Pressable accessibilityRole="button" accessibilityLabel="Development tools" disabled={state.busy} onPress={()=>{if(!state.busy)void controller.open('development');}} style={{minHeight:minimumTouch,justifyContent:'center'}}><Text style={{fontSize:12,color:colors.muted}}>Development tools</Text></Pressable>}
     {!!state.message&&<Text accessibilityLiveRegion="polite" style={{fontSize:12,color:'#52685D'}}>{state.message}</Text>}
   </SoulGolfCanonicalPanel>;

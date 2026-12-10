@@ -23,7 +23,7 @@ import {golfPremium} from './premiumTheme';
 import {editorialFont} from '../canonical/src/components/ui';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const none=()=>null,noop=()=>()=>{},ivory=premium.ivory;
-export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId}:{memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
+export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,alternateTees,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId}:{alternateTees?:React.ReactNode;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
  const {width}=useWindowDimensions();
  const miniWidth=Math.max(56,Math.min(76,Math.round(width*.19)));
  const miniHeight=Math.round(miniWidth*1.3);
@@ -73,6 +73,7 @@ export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound
     {!!selected&&selectedPair?.unit!=='yards'&&selectedPair?.unit!=='meters'&&<Text style={{fontSize:10,lineHeight:13,color:colors.muted}}>Published distance units unconfirmed</Text>}
    </View> : !loading&&onManualScoring&&button('Manual Scoring',onManualScoring)}
 
+   {alternateTees}
    <Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>
   </View>} data={holes} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} onViewableItemsChanged={onViewableItemsChanged} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
    ListEmptyComponent={<View style={{padding:spacing.lg}}>{loading ? <Text style={typography.body}>Loading hole information…</Text> : <FallbackScorecard onPlay={onPlayFallback} key={course.key+":"+memberId} course={course} memberId={memberId} unavailable={message||"Hole information is unavailable in this session. You can still view the course overview."}/>}</View>}

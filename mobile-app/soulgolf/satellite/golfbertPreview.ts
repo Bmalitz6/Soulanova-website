@@ -1,3 +1,6 @@
+import { identityName } from '../canonical/src/data/courseIdentity';
+import { normalizeUSStateCode } from '../canonical/src/data/courseDirectory';
+import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import { supabase } from '../../supabase';
 import type { LocalCourseCard } from '../fieldRound';
 import type { MapPoint } from './model';
@@ -35,6 +38,19 @@ export type GolfbertSearchCourse = { id: number; label: string; city: string; st
 export async function searchGolfbertCourses(name: string, signal?: AbortSignal) {
   const result = await readPreview<{ courses: GolfbertSearchCourse[] }>({ action: 'search', name }, signal);
   return result.courses;
+}
+
+export function matchGolfbertCourse(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
+  const name = (text: string) => text.toLowerCase().replace(/['’]/g, '')
+    .match(/[a-z0-9]+/g)?.sort().join(' ') ?? '';
+  const state = normalizeUSStateCode(course.state);
+  const city = identityName(course.city);
+  if (!state || !city) return;
+  const zip = course.zip ?? course.course?.postalCode;
+  const matches = candidates.filter(row => name(course.name) === name(row.label) &&
+    city === identityName(row.city) && state === normalizeUSStateCode(row.state) &&
+    (!zip || !row.zip || zip.slice(0, 5) === row.zip.slice(0, 5)));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 export async function readGolfbertTeeCards(courseId: number, signal?: AbortSignal) {
