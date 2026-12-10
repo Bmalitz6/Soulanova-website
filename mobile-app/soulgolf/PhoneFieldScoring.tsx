@@ -88,13 +88,14 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,initialManua
  const manualWatchRoundId=round&&!round.publicId&&!round.completedAt&&!round.deletion?round.id:null;
  const previewRoundId=round&&!round.publicId&&!round.deletion?round.id:null;
  const previewCourseId = round?.courseId;
+ const previewCourseName = round?.courseName;
  const previewTeeName = round?.teeName;
  const previewHoleNumber = round?.holes[currentIndex]?.number;
  const [paidHoleMap,setPaidHoleMap]=useState<{
   roundId:string; hole:number; teeName:string; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
  }>();
  useEffect(()=>{
-  if(!previewRoundId||previewCourseId===undefined||!previewTeeName||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
+  if(!previewRoundId||previewCourseId===undefined||!previewCourseName||!previewTeeName||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
    currentMember()!==memberId||!memberSessionCurrent())return;
   let active=true;
   const update=(data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>)=>{
@@ -102,9 +103,9 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,initialManua
     setPaidHoleMap({roundId:previewRoundId,hole:previewHoleNumber,teeName:previewTeeName,data});
    }
   };
-  void readGolfbertPreviewHole(previewCourseId,previewHoleNumber,previewTeeName).then(update,()=>update());
+  void readGolfbertPreviewHole(previewCourseId,previewHoleNumber,previewTeeName,previewCourseName).then(update,()=>update());
   return ()=>{active=false;};
- },[previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,memberId,currentMember,memberSessionCurrent]);
+ },[previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,previewCourseName,memberId,currentMember,memberSessionCurrent]);
  const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.hole===previewHoleNumber&&paidHoleMap?.teeName===previewTeeName?paidHoleMap:undefined;
  const manualWatchClear=useRef<ReturnType<typeof setTimeout>|null>(null);
  const publishManualWatch=useRef<(()=>void)|null>(null);
@@ -152,8 +153,8 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,initialManua
       return yards===undefined?[]:[yards];
      });
      riverbend=JSON.stringify({
-      courseName:golfbertPreviewCourse(current.courseId)?.label,
-      teeName:golfbertPreviewCourse(current.courseId)?.label ? current.teeName : undefined,
+      courseName:golfbertPreviewCourse(current.courseId) ? current.courseName.slice(0,60) : undefined,
+      teeName:golfbertPreviewCourse(current.courseId) ? current.teeName.slice(0,24) : undefined,
       yards:hole.yards,par:hole.par,tee:aerial.tee,green:aerial.green,
       front:front===undefined?undefined:Math.round(front),
       reference:Math.round(distanceMeters(aerial.tee,aerial.green)/.9144),
@@ -235,7 +236,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,initialManua
  if(!ready)return <Text style={{padding:16,color:colors.muted}}>Verifying your scorecards…</Text>;
  if(initialRoundId&&round?.id!==initialRoundId){return <View style={{flex:1,padding:spacing.md,justifyContent:'center',gap:10}}><Text style={{...typography.title,color:colors.forest}}>{initialResumeState==='failed'?'Round not restored':'Resuming your saved round'}</Text><Text accessibilityLiveRegion="polite" accessibilityRole={initialResumeState==='failed'?'alert':'text'} style={{color:initialResumeState==='failed'?colors.error:colors.muted}}>{initialResumeState==='failed'?(error||'Your existing scores are unchanged. Return to Rounds or try again.'): 'Restoring the saved course, tee, hole and scores…'}</Text>{initialResumeState==='failed'?<><Action title="Try Resume Again" onPress={()=>{initialResumeStarted.current=null;setInitialResumeState('loading');setError('');setInitialResumeAttempt(value=>value+1);}}/><Action title="Back to Rounds" onPress={onExit}/></>:<Action title="Back to Rounds" onPress={onExit}/>}</View>;}
  const holeMap = round && !round.publicId && hole?.yards !== undefined
-  ? <ScorecardHoleAerial paidPreview={paidPreview} readFix={readFix} courseId={round.courseId} hole={hole.number}
+  ? <ScorecardHoleAerial paidPreview={paidPreview} courseName={round.courseName} readFix={readFix} courseId={round.courseId} hole={hole.number}
       par={hole.par} yards={hole.yards} teeName={round.teeName}
       fitAvailableHeight={riverbendRound} holeActions={riverbendRound ? [
         {label:'Previous hole', glyph:'‹', disabled:index===0||busy, onPress:()=>void selectHole(index-1)},

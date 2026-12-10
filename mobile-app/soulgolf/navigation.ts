@@ -1,6 +1,6 @@
 import type { createGolfAuthBoundary, createGolfGPSAdapter } from './integration';
 import type { createGolfPermissionAdapter } from './permissions';
-export type GolfView = 'entry' | 'nearby' | 'courses' | 'course' | 'bag' | 'gps' | 'tee-times' | 'home' | 'development' | 'rounds' | 'stats';
+export type GolfView = 'entry' | 'nearby' | 'courses' | 'course' | 'bag' | 'gps' | 'tee-times' | 'home' | 'development' | 'rounds' | 'stats' | 'new-round';
 export type SyntheticCourseChoice = Readonly<{ id: string; name: string; source: 'synthetic'; expiresAt: number }>;
 export type GolfNavigationSnapshot = Readonly<{ view: GolfView; memberReady: boolean; busy: boolean; selected: SyntheticCourseChoice | null; message: string }>;
 export function createGolfNavigation(options: {
@@ -9,6 +9,7 @@ export function createGolfNavigation(options: {
   permission: ReturnType<typeof createGolfPermissionAdapter>;
   privateBetaEnabled: () => boolean;
   developmentEnabled?: () => boolean;
+  newRoundEnabled?: () => boolean;
   resetCanonicalState: () => void;
   onExit: () => void;
   now?: () => number;
@@ -46,7 +47,7 @@ export function createGolfNavigation(options: {
     getSnapshot: () => state,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     verify() { return run(async () => { if(options.initialView && state.view === 'entry'){stack=[options.initialView];update({view:options.initialView});await visible();} }); },
-    open(view: Exclude<GolfView, 'entry' | 'course'>) { return run(async () => { if(view==='development'&&options.developmentEnabled?.()!==true)throw Error('Development tools unavailable.'); if (!['nearby','courses', 'bag', 'gps', 'tee-times','home','development','rounds','stats'].includes(view)) throw Error('Unsupported destination.'); if(options.initialView)stack=view===options.initialView?[options.initialView]:[options.initialView,view];else if (state.view !== view) stack.push(view); update({ view }); await visible(); }); },
+    open(view: Exclude<GolfView, 'entry' | 'course'>) { return run(async () => { if(view==='new-round'&&options.newRoundEnabled?.()!==true)throw Error('New Round unavailable.'); if(view==='development'&&options.developmentEnabled?.()!==true)throw Error('Development tools unavailable.'); if (!['nearby','courses', 'bag', 'gps', 'tee-times','home','development','rounds','stats','new-round'].includes(view)) throw Error('Unsupported destination.'); if(options.initialView)stack=view===options.initialView?[options.initialView]:[options.initialView,view];else if (state.view !== view) stack.push(view); update({ view }); await visible(); }); },
     selectCourse(choice: SyntheticCourseChoice) {
       return run(async () => {
         if (state.view !== 'courses' || choice.source !== 'synthetic' || !/^DEMO-[A-Za-z0-9-]{1,80}$/.test(choice.id) || !choice.name.trim() || choice.name.length > 120 || !Number.isFinite(choice.expiresAt) || choice.expiresAt <= now() || choice.expiresAt - now() > 600000) throw Error('Only current bounded synthetic selections are enabled.');

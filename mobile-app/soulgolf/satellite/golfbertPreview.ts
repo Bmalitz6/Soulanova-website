@@ -9,26 +9,42 @@ export const golfbertPreviewCourses = [
 ] as const;
 
 export function golfbertPreviewCourse(courseId: string | number) {
-  return golfbertPreviewCourses.find(course => courseId === `golfbert-preview-${course.id}`);
+  const match = typeof courseId === 'string' ? /^golfbert-preview-([1-9][0-9]{0,9})$/.exec(courseId) : null;
+  if (!match || Number(match[1]) > 2147483647) return;
+  const id = Number(match[1]);
+  return { id, label: golfbertPreviewCourses.find(course => course.id === id)?.label };
 }
 
-async function readPreview<T>(courseId: number, teeName?: string, hole?: number): Promise<T> {
+async function readPreview<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   if (!supabase) throw new Error('Golfbert preview is unavailable.');
   const { data, error } = await supabase.functions.invoke<T>('soulgolf-golfbert-preview', {
-    body: { courseId, teeName, hole },
+    body, signal,
   });
   if (error || !data) throw new Error('Golfbert preview is unavailable for this account.');
   return data;
 }
 
 export async function readGolfbertPreviewCard(courseId: number, teeName?: string) {
-  const card = await readPreview<LocalCourseCard & { holes: readonly { number: number; strokeIndex?: number }[] }>(courseId, teeName);
+  const card = await readPreview<LocalCourseCard & { holes: readonly { number: number; strokeIndex?: number }[] }>({ courseId, teeName });
   if (teeName && card.teeName !== teeName) throw new Error('The selected tee is unavailable.');
   return card;
 }
 
+export type GolfbertSearchCourse = { id: number; label: string; city: string; state: string; zip: string };
+
+export async function searchGolfbertCourses(name: string, signal?: AbortSignal) {
+  const result = await readPreview<{ courses: GolfbertSearchCourse[] }>({ action: 'search', name }, signal);
+  return result.courses;
+}
+
+export async function readGolfbertTeeCards(courseId: number, signal?: AbortSignal) {
+  const result = await readPreview<{ courseId: string; cards: LocalCourseCard[] }>({ action: 'tees', courseId }, signal);
+  if (result.courseId !== `golfbert-preview-${courseId}`) throw new Error('Course identity changed.');
+  return result.cards.filter(card => card.courseId === result.courseId);
+}
+
 const fills = { Green: '#64C85077', Fairway: '#A2D67B55', Sand: '#F5D389A0' };
-export async function readGolfbertPreviewHole(courseId: string | number, hole: number, teeName: string) {
+export async function readGolfbertPreviewHole(courseId: string | number, hole: number, teeName: string, courseName: string) {
   const course = golfbertPreviewCourse(courseId);
   if (!course) throw new Error('Golfbert course is unavailable.');
   const { tee, green, surfaces, teeName: deliveredTee } = await readPreview<{
@@ -36,10 +52,10 @@ export async function readGolfbertPreviewHole(courseId: string | number, hole: n
     tee: MapPoint;
     green: MapPoint;
     surfaces: { kind: keyof typeof fills | 'Water'; points: MapPoint[] }[];
-  }>(course.id, teeName, hole);
+  }>({ courseId: course.id, teeName, hole });
   if (deliveredTee !== teeName) throw new Error('The selected tee is unavailable.');
   return {
-    label: `${course.label} · Hole ${hole}`,
+    label: `${course.label ?? courseName} · Hole ${hole}`,
     tee,
     green,
     slope: undefined,

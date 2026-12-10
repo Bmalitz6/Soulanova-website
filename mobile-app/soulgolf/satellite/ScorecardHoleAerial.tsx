@@ -16,8 +16,8 @@ import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readFix, fitAvailableHeight, holeActions, paidPreview }: {
-  courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
+export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, courseName, readFix, fitAvailableHeight, holeActions, paidPreview }: {
+  courseId: string | number; hole: number; par: number | null; yards: number; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> };
   holeActions?: readonly {label:string; glyph:string; disabled?:boolean; selected?:boolean; onPress:()=>void}[];
 }) {
@@ -83,7 +83,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, teeName, readF
   }, [aerial]);
 
   if (!aerial && previewCourse) return <View style={{flex:1,padding:spacing.md,gap:spacing.sm}}>
-    <Text style={{...typography.title,color:premium.forest}}>{previewCourse.label} · Hole {hole}</Text>
+    <Text style={{...typography.title,color:premium.forest}}>{previewCourse.label ?? courseName} · Hole {hole}</Text>
     <Text accessibilityLiveRegion="polite">{paidPreview ? 'Hole imagery is unavailable. Reopen the round to retry.' : 'Loading hole imagery…'}</Text>
     {holeActions?.map(action => <Pressable key={action.label} accessibilityRole="button" disabled={action.disabled} onPress={action.onPress}>
       <Text style={{color:premium.forest,paddingVertical:8}}>{action.label}</Text>
