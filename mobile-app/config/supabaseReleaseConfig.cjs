@@ -24,7 +24,8 @@ function assertReleaseSupabaseConfiguration(env = process.env) {
   const ownerFieldDevelopment = env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW === 'true' ||
     env.SOULGOLF_CACHE_SIGNER_ENV === 'development-owner-field-test' ||
     env.EXPO_PUBLIC_BUILD_ENVIRONMENT === 'Development · owner field' ||
-    env.EAS_BUILD_PROFILE === 'development' || env.EAS_BUILD_PROFILE === 'preview';
+    env.EAS_BUILD_PROFILE === 'development' || env.EAS_BUILD_PROFILE === 'preview' ||
+    env.EAS_BUILD_PROFILE === 'internal-testflight';
   const expectedUrl = ownerFieldDevelopment ? DEVELOPMENT_SUPABASE_URL : PRODUCTION_SUPABASE_URL;
   if (url !== expectedUrl) {
     throw new Error(`Release Supabase URL does not match the selected ${ownerFieldDevelopment ? 'Development' : 'Production'} environment.`);

@@ -6,6 +6,7 @@ import {createPersistentMemberBag} from './touchTarget/persistentMemberBag';
 import {createCompleteGateway,type CompleteNativeBridge} from './completeCourse/nativeGateway';
 import type {MemberCourseV2Bridge} from './completeCourse/memberV2Gateway';
 import {withDeviceCourseCache} from './courseCache/gateway';
+import {golfMemberBetaEnabled} from './internalTestFlightPolicy';
 import {ownerFieldCacheOnlyGeometry,ownerFieldCacheReplacementEnabled,ownerFieldTestEnabled} from './ownerFieldTest';
 import {createCacheReplacementTransaction} from './courseCache/replacementTransaction.mjs';
 import type {NativeDiscoveryBridge} from './memberCourses/discovery';
@@ -96,7 +97,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   // The Supabase client/project URL are module-scoped configuration; only member/session callbacks vary per host.
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const memberBag=useMemo<BagCloud|null>(()=>{
-    if((!__DEV__&&!ownerFieldTestEnabled)||!supabase||!supabaseProjectUrl||memberId!==currentMemberId())return null;
+    if((!__DEV__&&!ownerFieldTestEnabled&&!golfMemberBetaEnabled)||!supabase||!supabaseProjectUrl||memberId!==currentMemberId())return null;
     const client=supabase;
     let project='';try{const url=new URL(supabaseProjectUrl);if(url.protocol!=='https:'||url.username||url.password)return null;project=url.hostname.split('.')[0]??'';}catch{return null;}
     if(project!=='rhkaerduobytsmezllpe')return null;
@@ -112,7 +113,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const syncPhoneRound=useCallback(async(round:FieldRound,currentHole:number)=>{
     if(diagnosticOnly)return{ok:false as const,reason:'not-configured' as const};
     const origin='https://rhkaerduobytsmezllpe.supabase.co';
-    if(!developmentRoundSyncAllowed({development:__DEV__,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl})||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
+    if(!developmentRoundSyncAllowed({development:__DEV__||golfMemberBetaEnabled,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl})||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
     try{const result=await supabase.auth.getSession(),session=result.data.session;if(result.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId)return{ok:false as const,reason:'account-changed' as const};
       const client=createPhoneRoundSyncClient({origin,enabled:true,memberId,currentMember:currentMemberId,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:async()=>{const latest=await supabase!.auth.getSession();const value=latest.data.session;return latest.error||!value?null:{token:value.access_token,memberId:value.user.id,anonymous:value.user.is_anonymous===true};}});
       return await client.sync(round,currentHole);
@@ -121,7 +122,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const startPhoneRound=useCallback(async(round:FieldRound,currentHole:number)=>{
     if(diagnosticOnly)return{ok:false as const,reason:'not-configured' as const};
     const origin='https://rhkaerduobytsmezllpe.supabase.co';
-    if(!developmentRoundSyncAllowed({development:__DEV__,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl})||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
+    if(!developmentRoundSyncAllowed({development:__DEV__||golfMemberBetaEnabled,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl})||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
     try{const result=await supabase.auth.getSession(),session=result.data.session;if(result.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId)return{ok:false as const,reason:'account-changed' as const};
       const client=createPhoneRoundSyncClient({origin,enabled:true,memberId,currentMember:currentMemberId,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:async()=>{const latest=await supabase!.auth.getSession();const value=latest.data.session;return latest.error||!value?null:{token:value.access_token,memberId:value.user.id,anonymous:value.user.is_anonymous===true};}});
       return await client.start(round,currentHole);
@@ -130,7 +131,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const loadPhoneRoundHistory=useCallback(async()=>{
     if(diagnosticOnly)return{ok:false as const,reason:'not-configured' as const};
     const origin='https://rhkaerduobytsmezllpe.supabase.co';
-    if(!developmentRoundSyncAllowed({development:__DEV__,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl})||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
+    if(!developmentRoundSyncAllowed({development:__DEV__||golfMemberBetaEnabled,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl})||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
     try{const result=await supabase.auth.getSession(),session=result.data.session;if(result.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId)return{ok:false as const,reason:'account-changed' as const};
       const client=createPhoneRoundSyncClient({origin,enabled:true,memberId,currentMember:currentMemberId,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:async()=>{const latest=await supabase!.auth.getSession();const value=latest.data.session;return latest.error||!value?null:{token:value.access_token,memberId:value.user.id,anonymous:value.user.is_anonymous===true};}});
       return await client.history();
@@ -559,7 +560,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const outlineHost=useMemo<GPSHost>(()=>({
     visibility:()=>AppState.currentState==='active'?'active':AppState.currentState==='inactive'?'inactive':AppState.currentState==='background'?'background':'unknown',
     memberId,currentMember:currentMemberId,
-    ownerAllowed:()=>{const context=ownerContextRef.current?.();return (__DEV__||ownerFieldTestEnabled)&&!!context&&canOpenGolfDevelopmentMember(context)&&runtime?.auth.isCurrent()===true;},
+    ownerAllowed:()=>{const context=ownerContextRef.current?.();return (__DEV__||ownerFieldTestEnabled||golfMemberBetaEnabled)&&!!context&&canOpenGolfDevelopmentMember(context)&&runtime?.auth.isCurrent()===true;},
     foreground:()=>AppState.currentState==='active'&&runtime?.nav.getSnapshot().view==='development',
     verifyMember:async()=>{if(!runtime)throw Error('Current member required');await runtime.auth.verify();},
     accessToken:async()=>{if(!supabase)return null;const result=await supabase.auth.getSession();const session=result.data.session;return !result.error&&session?.user.id===memberId&&!session.user.is_anonymous?session.access_token:null;},

@@ -1,6 +1,7 @@
 import {endSyntheticRound} from './soulgolf/roundWatch';
 import SoulGolfHostScreen from './soulgolf/SoulGolfHostScreen';
 import { canOpenGolfOwnerPreview, canOpenGolfDevelopmentMember, requestGolfOwnerEntry, requestGolfDevelopmentMemberEntry } from './soulgolf/ownerPreview';
+import { golfMemberBetaEnabled } from './soulgolf/internalTestFlightPolicy';
 import { ownerFieldTestEnabled } from './soulgolf/ownerFieldTest';
 import { prepareSoulGolfProgramOrder } from './soulgolf/programOrder';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -53,7 +54,7 @@ const images = {
   stretching: require('./assets/programs/stretching-instructor-approved.png'),
 };
 
-const GOLF_CARD = { title: 'SoulGolf', subtitle: 'Otterkill OSM preview · private Beta', tag: 'BETA · OWNER DEVELOPMENT', image: 'golf', screen: 'golf' } as const;
+const GOLF_CARD = { title: 'SoulGolf', subtitle: 'Find a course and play a round', tag: 'BETA', image: 'golf', screen: 'golf' } as const;
 type ProgramCardItem = typeof APPROVED_PROGRAMS[number] | typeof GOLF_CARD;
 const programs = prepareSoulGolfProgramOrder<ProgramCardItem>(visibleYogaProgramCards(APPROVED_PROGRAMS), GOLF_CARD, item => item.title);
 const golfPreviewEnabled = ((typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled) && process.env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW === 'true';
@@ -120,7 +121,7 @@ export default function App() {
   const memberId=useRef<string|null>(null);
   const currentGolfMember = useCallback(() => memberId.current, []);
   const closeGolf = useCallback(() => setScreen('programs'), []);
-  const ownerContextFor = (member: string | null, anonymous: boolean, revision: number) => ({ development: (typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled, enabled: golfPreviewEnabled, ownerId: golfOwnerId, projectUrl: supabaseProjectUrl, developmentProjectRef: golfDevelopmentProjectRef, memberId: member, anonymous, revision });
+  const ownerContextFor = (member: string | null, anonymous: boolean, revision: number) => ({ development: (typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled || golfMemberBetaEnabled, enabled: golfPreviewEnabled || golfMemberBetaEnabled, ownerId: golfPreviewEnabled ? golfOwnerId : null, projectUrl: supabaseProjectUrl, developmentProjectRef: golfDevelopmentProjectRef, memberId: member, anonymous, revision });
   const golfMemberAccess = canOpenGolfDevelopmentMember(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const ownerGolfPreview = canOpenGolfOwnerPreview(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const processedNotificationResponses = useRef(new Set<string>());

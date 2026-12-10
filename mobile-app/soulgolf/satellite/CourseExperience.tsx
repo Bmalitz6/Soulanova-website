@@ -1,3 +1,4 @@
+import { golfMemberBetaEnabled } from '../internalTestFlightPolicy';
 import { ownerFieldTestEnabled } from '../ownerFieldTest';
 import { GolfbertCourseTees } from './GolfbertCourseTees';
 import type {ResumeCourseSelection} from '../memberCourses/flow';
@@ -28,7 +29,7 @@ export function CourseExperience({watchDeliveryStatus,activeWatchRound,resumedSe
  const sessionCurrent=useCallback(()=>!!targetMemberScope&&currentMember?.()===targetMemberScope&&memberSessionCurrent?.()===true,
   [targetMemberScope,currentMember,memberSessionCurrent]);
  const playLocal=(card:LocalCourseCard)=>{setLocalCourseCard(card);setManualCourseKey(course.key);};
- const alternateTees=ownerFieldTestEnabled&&!loading&&!resumedSelection&&sessionCurrent()&&
+ const alternateTees=(ownerFieldTestEnabled||golfMemberBetaEnabled)&&!loading&&!resumedSelection&&sessionCurrent()&&
   !map?.complete?.read()?.teeChoices.length
   ? <GolfbertCourseTees key={course.key} course={course} sessionCurrent={sessionCurrent} onPlay={playLocal}/> : undefined;
  const screen=panel==='list'?

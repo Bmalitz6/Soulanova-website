@@ -201,7 +201,7 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "d828bc0f5b57436eba4d5c431c717ffbab7841cd60c1257c3a55de33fb7c39b6"
+          "sha256": "2bd6c462388718aac1e3d5799983f1072d36bf2680959a31ecad36fdd20443b4"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
@@ -209,7 +209,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "d91ee8f1690c80868423a3ee247c80cc4a0a960070195aea0fb9fdc5f1c2787b"
+          "sha256": "c79906ee114950f86cff3a99c6d6dc1e53adc105c35aa8de33cb78f88a98e839"
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",

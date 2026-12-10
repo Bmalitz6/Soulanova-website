@@ -69,3 +69,16 @@ test('member sign-in keeps missing configuration details out of customer messagi
  assert.doesNotMatch(source,/EXPO_PUBLIC_SUPABASE_URL|EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY|Metro|service-role key/);
   assert.doesNotMatch(source,/eyJ[A-Za-z0-9_-]{30,}/);
 });
+
+test('member TestFlight profile requires the Development Supabase project',()=>{
+  const env={
+    EAS_BUILD_PROFILE:'internal-testflight',
+    EXPO_PUBLIC_SOULANOVA_CHANNEL:'internal-beta',
+    EXPO_PUBLIC_SUPABASE_URL:'https://rhkaerduobytsmezllpe.supabase.co',
+    EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:'fixture-key',
+  };
+  assert.equal(assertReleaseSupabaseConfiguration(env).environment,'development');
+  assert.throws(()=>assertReleaseSupabaseConfiguration({
+    ...env,EXPO_PUBLIC_SUPABASE_URL:'https://dscbavbnlubfmfhudqwy.supabase.co',
+  }),/does not match.*Development/);
+});

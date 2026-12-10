@@ -12,3 +12,20 @@ export function internalGolfTestFlightAllowed(input: {
     return url.href === `https://${INTERNAL_GOLF_PROJECT}.supabase.co/`;
   } catch { return false; }
 }
+
+/** Enables the member surface only for the explicit Development-backed beta artifact. */
+export function golfMemberBetaBuildAllowed(input: {
+  channel?: string; enabled?: string; projectUrl?: string; projectRef?: string;
+}) {
+  if (input.channel !== 'internal-beta' || input.enabled !== 'true' || input.projectRef !== INTERNAL_GOLF_PROJECT) return false;
+  try {
+    return new URL(input.projectUrl ?? '').href === `https://${INTERNAL_GOLF_PROJECT}.supabase.co/`;
+  } catch { return false; }
+}
+
+export const golfMemberBetaEnabled = golfMemberBetaBuildAllowed({
+  channel: process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL,
+  enabled: process.env.EXPO_PUBLIC_SOULGOLF_INTERNAL_BETA,
+  projectUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
+  projectRef: process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF,
+});
