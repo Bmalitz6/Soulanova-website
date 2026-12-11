@@ -25,7 +25,7 @@ struct SoulGolfRoundEvent: Codable, Equatable, Identifiable {
               UUID(uuidString: id) != nil,
               roundId.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil,
               publicId.range(of: "^[-A-Za-z0-9_:]{1,150}$", options: .regularExpression) != nil,
-              sequence > 0, sequence <= 9_007_199_254_740_991,
+              sequence > 0, Int64(sequence) <= 9_007_199_254_740_991,
               occurredAt > 0, occurredAt <= 9_007_199_254_740_991,
               teeClubId.utf8.count <= 100,
               puttFeet.count <= 10, puttFeet.allSatisfy({ $0.isFinite && (0...300).contains($0) }),

@@ -197,7 +197,7 @@
         },
         {
           "path": "mobile-app/native/SoulGolfRoundEvent.swift",
-          "sha256": "88c532e1afc7cbd7354fd5635fb8cae444c384d01b480c8583a6f8a835adb181"
+          "sha256": "f5b0091ea851e657e2b2f5ff80d16b0d6536b360ebb57d0745dd8f96ddc7792a"
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
