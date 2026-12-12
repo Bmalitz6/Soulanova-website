@@ -1,0 +1,6 @@
+# Webhook handlers verify provider signatures on the raw request body.
+[functions.membership-stripe-webhook]
+verify_jwt = false
+
+[functions.membership-revenuecat-webhook]
+verify_jwt = false
