@@ -181,7 +181,7 @@
         },
         {
           "path": "mobile-app/tests/soulgolfMemberCourseWatchV2.test.mjs",
-          "sha256": "e367507a05151533decd47e22b43d84e88b994b6591059a96bdcde5917ed5352"
+          "sha256": "263f6fb218a373c8efca6f1d7f237be0bb8dd8e1eb7118a781c60d2ae2221d75"
         },
         {
           "path": "mobile-app/tests/soulgolfCacheIntegration.test.mjs",
