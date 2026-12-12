@@ -26,6 +26,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const isUuid = value => typeof value === 'string' && UUID_RE.test(value);
 
 const DEVELOPMENT_PROJECT_REF = 'rhkaerduobytsmezllpe';
+const MEMBERSHIP_STAGING_PROJECT_REF = 'ugznzecwljhfblnxeorw';
+
+function isSandboxSupabaseOrigin(origin, target) {
+  if (target === 'v1-rehearsal') return origin === `https://${MEMBERSHIP_STAGING_PROJECT_REF}.supabase.co`;
+  return !target && origin === `https://${DEVELOPMENT_PROJECT_REF}.supabase.co`;
+}
+
 const STRIPE_TEST_ACCOUNT = 'acct_1UbpnZFCUvUKGbhs';
 const MAX_BODY_BYTES = 64 * 1024;
 const SIGNATURE_TOLERANCE_SECONDS = 300;
@@ -91,7 +98,7 @@ function readSandboxConfig(env = process.env, purpose = 'all') {
       && (appOrigin.hostname.endsWith('.vercel.app') || appOrigin.hostname === 'localhost'));
   if (!allowedEnvironment || env.SOULANOVA_MEMBERSHIP_MODE !== 'sandbox'
     || (needs(['checkout']) && env.SOULANOVA_TEST_CHECKOUT_ENABLED !== 'true')
-    || supabaseUrl.origin !== `https://${DEVELOPMENT_PROJECT_REF}.supabase.co`
+    || !isSandboxSupabaseOrigin(supabaseUrl.origin, env.SOULANOVA_SANDBOX_TARGET)
     || supabaseUrl.pathname !== '/' || supabaseUrl.search || supabaseUrl.hash
     || !allowedOrigin
     || (needs(['checkout', 'portal', 'entitlement', 'vip-accept', 'promotion-admin', 'invitation-admin', 'invitation-accept']) && (typeof publicKey !== 'string' || publicKey.length < 16))
@@ -105,6 +112,7 @@ function readSandboxConfig(env = process.env, purpose = 'all') {
     || (needs(['revenuecat-webhook']) && (typeof env.REVENUECAT_WEBHOOK_HMAC_SECRET !== 'string' || env.REVENUECAT_WEBHOOK_HMAC_SECRET.length < 24))) return null;
   return Object.freeze({
     supabaseOrigin: supabaseUrl.origin,
+    sandboxTarget: env.SOULANOVA_SANDBOX_TARGET || null,
     supabaseAnonKey: publicKey,
     supabaseServiceRoleKey: serviceKey,
     stripeSecretKey: env.STRIPE_SECRET_KEY,
@@ -1108,7 +1116,7 @@ function createStripeCheckoutWebhookHandler({ config, store, stripe, revenueCatR
 // a global product-to-plan alias (one parent can contain both approved prices).
 function createStripeRevenueCatProductResolver({config, store, stripe} = {}) {
   return async event => {
-    if (!config || config.supabaseOrigin !== `https://${DEVELOPMENT_PROJECT_REF}.supabase.co` || !stripe || !store || event?.environment !== 'SANDBOX'
+    if (!config || !isSandboxSupabaseOrigin(config.supabaseOrigin, config.sandboxTarget) || !stripe || !store || event?.environment !== 'SANDBOX'
       || event.store !== 'STRIPE' || !isUuid(event.app_user_id)
       || !/^prod_[A-Za-z0-9]+$/.test(event.product_id || '')
       || !/^(?:sub|si)_[A-Za-z0-9]+$/.test(event.original_transaction_id || '')) throw Error('stripe_product_resolution_identity_required');

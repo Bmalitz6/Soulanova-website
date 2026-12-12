@@ -4,8 +4,9 @@ export function createDevelopmentWebhook(purpose, environment, {fetchImpl = glob
   if (!['stripe-webhook', 'revenuecat-webhook'].includes(purpose)) throw Error('Unsupported webhook');
   const env = Object.fromEntries(Object.entries(environment).filter(([key]) => key.startsWith('MEMBERSHIP_')).map(([key, value]) => [key.slice(11), value]));
   env.VERCEL_ENV = 'development';
-  if (environment.SUPABASE_URL !== 'https://rhkaerduobytsmezllpe.supabase.co') env.SUPABASE_URL = '';
-  else env.SUPABASE_URL = environment.SUPABASE_URL;
+  // The platform URL identifies the actual project running this handler.
+  // The runtime validates that it matches the explicitly selected sandbox target.
+  env.SUPABASE_URL = environment.SUPABASE_URL;
   const config = runtime.readSandboxConfig(env, purpose);
   if (!config) return async () => new Response(JSON.stringify({received:false, error:'DEVELOPMENT_WEBHOOK_UNAVAILABLE'}), {status:503, headers:{'content-type':'application/json','cache-control':'private, no-store'}});
   const clients = runtime.createProviderClients(config, fetchImpl);
