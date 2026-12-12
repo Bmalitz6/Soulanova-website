@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Soulanova Staging Checkout</title>
+<link rel="stylesheet" href="/membership-development/checkout.css">
+<script src="/membership-development/checkout.js" defer></script>
+<main>
+  <h1>Soulanova All Access</h1>
+  <p>Staging checkout · Stripe Test mode</p>
+  <form id="signin">
+    <label>Email <input name="email" type="email" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button disabled>Sign in</button>
+  </form>
+  <section id="membership" hidden>
+    <h2>Membership</h2>
+    <p id="access"></p>
+    <div id="plans">
+      <button data-plan="soulanova_monthly">Monthly · $9.99</button>
+      <button data-plan="soulanova_annual">Annual · $99</button>
+    </div>
+    <button id="refresh">Refresh membership</button>
+    <button id="signout">Sign out</button>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+</html>

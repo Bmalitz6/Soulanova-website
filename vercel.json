@@ -2,6 +2,29 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
-    { "source": "/app/", "destination": "/app", "permanent": false }
+    {
+      "source": "/app/",
+      "destination": "/app",
+      "permanent": false
+    }
+  ],
+  "headers": [
+    {
+      "source": "/membership-development",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; connect-src 'self' https://ugznzecwljhfblnxeorw.supabase.co; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        }
+      ]
+    }
   ]
 }

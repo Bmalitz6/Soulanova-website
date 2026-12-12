@@ -1,0 +1,9 @@
+:root { color-scheme: light; font: 17px system-ui, sans-serif; color: #152b29; background: #edf5f2; }
+main { box-sizing: border-box; max-width: 38rem; margin: 7vh auto; padding: clamp(1.2rem, 5vw, 3rem); background: white; border-radius: 1rem; }
+h1 { line-height: 1.15; }
+form, label { display: grid; gap: .5rem; }
+form { gap: 1rem; }
+[hidden] { display: none !important; }
+input, button { font: inherit; border: 1px solid #63817b; border-radius: .4rem; padding: .65rem; }
+button { background: #185548; color: white; cursor: pointer; margin: .25rem 0; }
+button:disabled { opacity: .55; cursor: default; }
