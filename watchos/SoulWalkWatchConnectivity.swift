@@ -1396,7 +1396,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         },errorHandler:{ _ in })
     }
     private func requestMemberCourseRefreshIfNeeded(_ session: WCSession) {
-        guard memberCourseV2Hole == nil, manualGolfCard == nil,
+        guard manualGolfCard == nil,
               session.activationState == .activated, session.isReachable, session.isCompanionAppInstalled else { return }
         session.sendMessage(["type":"soulgolf.member-course-watch-v2-refresh","schemaVersion":1],
                             replyHandler:{ _ in },errorHandler:{ _ in })

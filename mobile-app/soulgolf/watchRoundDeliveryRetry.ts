@@ -243,6 +243,10 @@ export function createWatchRoundDeliveryRetry(options: Options) {
         usedReconnectRetry = true;
         attempts = 0;
       }
+      if (reconnected && intent && prepared && timer != null) {
+        cancel(timer);
+        timer = null;
+      }
       if (value && intent && prepared && timer == null) void pump(generation);
       else if (value && intent && !prepared && !busy && cycles < maxCycles) void prepare(generation);
     },

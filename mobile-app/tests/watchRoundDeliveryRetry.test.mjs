@@ -204,3 +204,19 @@ test('foreground retries a still-authorized round after the delivery budget was 
  assert.equal(sends,2);
  assert.equal(retry.inspect().hasIntent,false);
 });
+
+test('a reachable Watch retries immediately instead of waiting for the previous retry timer',async()=>{
+ const m=load();let sends=0;
+ const retry=m.createWatchRoundDeliveryRetry({
+  isReachable:async()=>true,prepare:async()=>auth(),
+  deliver:async()=>({accepted:++sends===2}),onStatus:()=>{},
+ });
+ retry.reachabilityChanged(true);
+ retry.setIntent(intent);await flush();
+ assert.equal(sends,1);
+ assert.equal(retry.inspect().hasTimer,true);
+ retry.reachabilityChanged(false);
+ retry.reachabilityChanged(true);await flush();
+ assert.equal(sends,2);
+ assert.equal(retry.inspect().hasIntent,false);
+});

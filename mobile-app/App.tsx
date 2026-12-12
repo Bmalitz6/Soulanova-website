@@ -8,10 +8,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, supabaseProjectUrl } from './supabase';
 import MemberScreen from './MemberScreen';
+import MemberManagerScreen, {memberManagerRequest} from './MemberManagerScreen';
 import NotificationsSettingsScreen from './NotificationsSettingsScreen';
 import SoulWalkScreen from './SoulWalkScreen';
 import SoulFuelScreen from './SoulFuelScreen';
 import * as Notifications from 'expo-notifications';
+import * as Application from 'expo-application';
 import { addReminderForegroundRefresh, setActiveReminderMember } from './notificationReminders';
 import MeditationScreen from './MeditationScreen';
 import { resolveMemberMeditationAudio } from './meditationMemberAudio';
@@ -37,7 +39,7 @@ import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ImageBackground, StatusBar,
-  SafeAreaView, Alert, Linking, Share, useWindowDimensions
+  SafeAreaView, Alert, AppState, Platform, Share, useWindowDimensions
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -60,7 +62,6 @@ const GOLF_CARD = { title: 'SoulGolf', subtitle: 'Find a course and play a round
 type ProgramCardItem = typeof APPROVED_PROGRAMS[number] | typeof GOLF_CARD;
 const programs = prepareSoulGolfProgramOrder<ProgramCardItem>(visibleYogaProgramCards(APPROVED_PROGRAMS), GOLF_CARD, item => item.title);
 const golfPreviewEnabled = ((typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled) && process.env.EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW === 'true';
-const MEMBER_MANAGEMENT_URL = 'https://soulanova-website-feuerhi7r-soulanova.vercel.app/membership-development/';
 const golfOwnerId = process.env.EXPO_PUBLIC_SOULGOLF_OWNER_USER_ID ?? null;
 const MEMBERSHIP_REQUEST_NUMBER = '845-497-6548';
 
@@ -118,7 +119,8 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics' | 'memberManager'>('home');
+  const [managerMember, setManagerMember] = useState<string|null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
   const [memberAccess, setMemberAccess] = useState<{ memberId: string; status: 'checking' | 'active' | 'inactive' | 'unavailable' } | null>(null);
@@ -138,6 +140,45 @@ export default function App() {
   const chairYogaOwnerPreview = canOpenChairYogaOwnerPreview(chairYogaPreviewAccess.canOpen, session?.user.id, chairYogaOwnerUserId);
   const chairYogaMemberPlayback = chairYogaMemberMediaConfigured && !!session?.user.id && !session.user.is_anonymous;
   useEffect(() => addReminderForegroundRefresh(() => memberId.current), []);
+  const reportingMember = session?.user && !session.user.is_anonymous ? session.user.id : null;
+  useEffect(() => {
+    if (!reportingMember || (screen !== 'account' && screen !== 'memberManager') || Platform.OS !== 'ios') return;
+    let live = true;
+    function checkAccess() {
+      if (!reportingMember) return;
+      void memberManagerRequest<{role:string}>(reportingMember,'?view=access')
+        .then(result=>{if(live)setManagerMember(result.role==='platform_admin'?reportingMember:null);})
+        .catch(()=>{if(live)setManagerMember(null);});
+    }
+    checkAccess();
+    const subscription=AppState.addEventListener('change',state=>{if(state==='active')checkAccess();});
+    return ()=>{live=false;subscription.remove();};
+  },[reportingMember,screen]);
+  useEffect(() => {
+    const client = supabase;
+    const platform = Platform.OS;
+    const version = Application.nativeApplicationVersion;
+    const build = Application.nativeBuildVersion;
+    if (!client || !reportingMember || !version || !build || (platform !== 'ios' && platform !== 'android')) return;
+    let lastReportedAt = 0;
+    let pending = false;
+    async function report() {
+      if (!client || pending || AppState.currentState !== 'active' ||
+          memberId.current !== reportingMember || Date.now() - lastReportedAt < 86_400_000) return;
+      pending = true;
+      try {
+        const {error} = await client.rpc('membership_report_app_build', {
+          p_platform: platform, p_app_version: version, p_build_number: build,
+        });
+        if (!error) lastReportedAt = Date.now();
+      } catch { /* Build reporting does not block member access. */ }
+      finally { pending = false; }
+    }
+    void report();
+    const subscription = AppState.addEventListener('change', state => { if (state === 'active') void report(); });
+    return () => subscription.remove();
+  }, [reportingMember]);
+
   useEffect(() => {
     let active=true;
     let authEventReceived=false;
@@ -239,7 +280,7 @@ export default function App() {
   };
   const navigate=useCallback((tab:'home'|'programs'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
   const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{screen==='home'?content:
-    <ProgramBuildInfoLayer programName="Soulanova" onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'?'account':'home')}>
+    <ProgramBuildInfoLayer programName="Soulanova" onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'||screen==='memberManager'?'account':'home')}>
       {content}
     </ProgramBuildInfoLayer>}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
     ['home','Home','home-outline'],['programs','Programs','grid-outline'],['progress','Progress','stats-chart-outline'],['account','Account','person-outline'],
@@ -259,21 +300,18 @@ export default function App() {
 
   if (screen === 'golf' && golfMemberAccess && session?.user.id) return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golf`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf}/></ProgramBuildInfoLayer>;
   if (screen === 'golfDiagnostics' && ownerGolfPreview && session?.user.id) return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulGolf"><SoulGolfHostScreen key={`${session.user.id}:${golfMemberRevision}:golfDiagnostics`} memberId={session.user.id} currentMemberId={currentGolfMember} ownerContext={()=>ownerContextFor(memberId.current, session.user.is_anonymous === true, golfMemberRevision)} onBack={closeGolf} diagnosticOnly/></ProgramBuildInfoLayer>;
+  if (screen === 'memberManager') return frame(reportingMember && managerMember===reportingMember
+    ? <MemberManagerScreen key={reportingMember} memberId={reportingMember}/>
+    : <Text style={styles.footer}>Administrator sign-in required.</Text>);
   if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
-    {ownerFieldTestEnabled && ownerGolfPreview && <TouchableOpacity
-      accessibilityRole="link"
-      accessibilityHint="Opens the Development member management website"
-      onPress={() => {
-        if (!golfOwnerId || memberId.current !== golfOwnerId) return;
-        void Linking.openURL(MEMBER_MANAGEMENT_URL).catch(() => {
-          Alert.alert('Member Management', 'The website could not open. Please try again.');
-        });
-      }}
+    {reportingMember && managerMember===reportingMember && <TouchableOpacity
+      accessibilityRole="button"
+      onPress={()=>setScreen('memberManager')}
       style={styles.accountLink}
     >
       <Ionicons name="people-outline" size={19} color={TEAL} />
-      <Text style={styles.navigationSelected}>Member Management</Text>
-      <Ionicons name="open-outline" size={18} color={TEAL} />
+      <Text style={styles.navigationSelected}>Member Manager</Text>
+      <Ionicons name="chevron-forward" size={18} color={TEAL} />
     </TouchableOpacity>}
     {ownerFieldTestEnabled && ownerGolfPreview && (['VIP', 'Friends', 'Regular Membership'] as const).map(offer => (
       <TouchableOpacity
