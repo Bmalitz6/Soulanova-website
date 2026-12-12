@@ -1,0 +1,59 @@
+{
+  "timestampUTC": "2026-11-18T15:01:11.993519+00:00",
+  "installedSource": "120ff8902ce7fc99ebd29c4a0e0693c460faddaa",
+  "physicalRendering": {
+    "result": "OWNER_OBSERVED_PASS",
+    "label": "SYNTHETIC FIXTURE \u00b7 SOURCE OUTLINES \u00b7 Hole 1",
+    "appearance": "Four colored unfilled square outlines",
+    "realOtterkill": false
+  },
+  "delivery": {
+    "httpStatus": 200,
+    "bytesForwarded": 1063,
+    "requestAt": 1795013367995,
+    "finishedAt": 1795013368004,
+    "automaticRetries": 0,
+    "rawPayloadSaved": false,
+    "actualCredits": 0,
+    "classification": "SYNTHETIC_NO_CHARGE",
+    "receiptSHA256": "31aedbdc6883220f514632f7c9e4651d4846897f53bf5b6dd64d461efc43f0ba",
+    "TLSMode": "mTLS/code-enforced gates plus correlated200; no independent packet transcript"
+  },
+  "independentEnrollmentChecks": {
+    "CSRToCertificatePublicKey": "PASS",
+    "clientCertificatePins": "PASS",
+    "memberInstallationGrantBindings": "PASS",
+    "remoteHardwareAttestation": "NOT_CLAIMED"
+  },
+  "physicalLifecycleExpiry": "NOT_TESTED_THIS_OWNER_REPORT",
+  "courseRAMPreparation": {
+    "sourceBranch": "codex/session3-course-ram-review-2026-11-18",
+    "sourceWorktree": "/Users/bob/Documents/Soulanova/Soulanova-Session3-Course-RAM-Review-2026-11-18",
+    "mounted": false,
+    "physical18HoleUI": "NOT_TESTED",
+    "newSyntheticTests": {
+      "pass": 6,
+      "fail": 0
+    },
+    "fullMobileTests": {
+      "pass": 570,
+      "fail": 0,
+      "skip": 0
+    },
+    "oneResponse18SelectionsOneDecode": "PASS_SYNTHETIC",
+    "typescript": "PASS",
+    "lint": "PASS_0_WARNINGS",
+    "iosAndroidJSExports": "PASS",
+    "originalScopeAndDeadlinePreserved": true
+  },
+  "Session5Amendment": "b018ebcaa380cf7df644211a80269adfe3342281",
+  "liveStatus": "NO_GO_RUNTIME_ID_BOUNDS_COORDINATE_AND_NATIVE_SCOPE_REVIEW_PENDING",
+  "paidRequestsMade": 0,
+  "ProductionChanged": false,
+  "WatchGeometryActivated": false,
+  "filesSHA256": {
+    "mobile-app/soulgolf/outlinesV1/adapter.ts": "68af8c3feb052020cfddf6d519ec493015b254b393009c6bae26e975ee39c1b5",
+    "mobile-app/soulgolf/outlinesV1/courseSession.ts": "1d02721f068979730ce3f3a4e842a83d8dcda389d7555f32403a7e6ca8d10cf2",
+    "mobile-app/tests/soulgolfCourseRAM.test.mjs": "713cb03328b923d2cdcb453cdb9cb1afcbdfce0cabdca5bfc416aadba6301a64"
+  }
+}

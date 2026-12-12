@@ -1,0 +1,89 @@
+{
+  "timestampUTC": "2026-11-18T20:41:17.703110+00:00",
+  "candidate": "4569af8a5bb687925f6392fb242c5d1dd4c11d42",
+  "ownerAuthorization": "Development-signed physical iPhone installation; Android deferred",
+  "googleCloudConfiguration": "OWNER_CONFIRMED_project_Soulanova_Maps_iOS_SDK_only_key_and_bundle_restrictions",
+  "privateKey": "LOCAL_FORMAT_0600_IGNORED_COMPILED_MATCH_VERIFIED; value never recorded",
+  "appleTeam": "3TYC2X852W",
+  "iphoneBundle": "com.soulanova.wellness",
+  "watchBundle": "com.soulanova.wellness.watchkitapp",
+  "signedBuild": {
+    "exitCode": 0,
+    "signedBuild": "PASS",
+    "durationSeconds": 87,
+    "log": "PRIVATE_SANITIZED"
+  },
+  "nativeVerification": {
+    "developmentSignedBuild": "PASS",
+    "deepSignature": "PASS",
+    "approvedTeamAndAppIdentity": "PASS",
+    "sourceEntitlementsPreserved": "PASS",
+    "currentPhoneProvisioned": "PASS",
+    "compiledIOSKeyMatchesPrivateConfiguration": "PASS",
+    "googleSDKResourcesAndPrivacyBundle": "PASS",
+    "watchCompanionEmbedded": "PASS",
+    "bundleURLSchemes": [
+      "com.soulanova.wellness",
+      "exp+mobile-app"
+    ]
+  },
+  "installation": {
+    "installExitCode": 0,
+    "installOutcome": "success",
+    "inPlaceInstall": "PASS",
+    "appDeleted": false
+  },
+  "launch": {
+    "launchExitCode": 0,
+    "launchOutcome": "success",
+    "launchRequest": "PASS",
+    "routing": "LAN_METRO_8086",
+    "physicalSatelliteImagery": "OWNER_REVIEW_PENDING"
+  },
+  "processObservation": {
+    "querySucceeded": true,
+    "launchedProcessStillRunning": true
+  },
+  "metro": {
+    "health": "packager-status:running",
+    "iOSBundleHTTP": 200,
+    "bundleSHA256": "4d7196214156dbbeba155d48a12432f0bf763a8d04e9e32ba786fe9b6bd33135",
+    "markers": {
+      "soulgolf-satellite-course": true,
+      "Satellite viewing requires the updated Soulanova app.": true,
+      "Course overview": true,
+      "maps/Google": false,
+      "Find Courses Near Me": true,
+      "SoulGolf": true
+    },
+    "metroPID": 30564
+  },
+  "metroTransition": {
+    "previousMetroPID": 179,
+    "onlyCandidateListenerStopped": true,
+    "previousSourceCommit": "6ade0eb",
+    "servedSourceCommit": "4569af8",
+    "privateDevelopmentConfigurationUnchanged": true,
+    "previousDependencyDirectoryRetained": true,
+    "newDependencyDirectory": "OWN_SESSION3_RENDERER_NODE_MODULES",
+    "newMapsVersion": "1.29.11"
+  },
+  "priorValidation": "611/611 JS, TypeScript, lint, iOS/Android static exports, unsigned unified simulator build PASS",
+  "physicalSatelliteVisualAcceptance": "PENDING_OWNER",
+  "physicalClubhouseSearchTeeTimesBagAcceptance": "PENDING_OWNER_ON_NEW_BUILD",
+  "physicalWatchConnectivityRetest": "NOT_PERFORMED; existing source and signed embedded companion preserved",
+  "strackaRequests": 0,
+  "strackaCreditsSpent": 0,
+  "fictionalDemonstrationPerformed": false,
+  "userDataDeletion": false,
+  "newAppleCertificatesOrEntitlements": false,
+  "productionChanges": false,
+  "androidConfigurationAction": "DEFERRED",
+  "cloudRestrictionIndependentVerification": "NOT_PERFORMED; owner attestation retained",
+  "evidenceSHA256": {
+    "install.json": "e4728401b461e7e584cdb97f9bbc3620910225e89fb1d500581e128a50e72640",
+    "launch.json": "cbdaef70b9acf1ab834e63c6cb47a822a3aeb50eef1d3e12bd0afd4669f60ce0",
+    "build-result.json": "4650773e91963f41c88ab10fc1d77add4f1a31d4fd27c65fdb86d731bba42683",
+    "verification.json": "8dc5d5a8895c99462f6cd02247a86fa1654b055960abc9a85d3bcb6405d584df"
+  }
+}

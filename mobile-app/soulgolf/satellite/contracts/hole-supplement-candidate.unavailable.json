@@ -1,0 +1,31 @@
+{
+  "schemaVersion": "soulgolf.hole-supplement-candidate.v1",
+  "use": "offline-review-only",
+  "status": "unavailable",
+  "scope": null,
+  "scorecard": null,
+  "targets": [],
+  "liveActivationReady": false,
+  "nativeAuthorization": null,
+  "capabilities": {
+    "scorecardDisplay": false,
+    "targetMarkers": false,
+    "liveDistances": false,
+    "frontCenterBackYardages": false,
+    "polygonFill": false,
+    "imagery": false,
+    "devicePersistence": false,
+    "serverPersistence": false,
+    "watchTransfer": false
+  },
+  "missingEvidence": [
+    "fresh-authorized-source",
+    "actual-course-layout-hole-association",
+    "coordinate-datum",
+    "scorecard-fields",
+    "distance-units",
+    "selected-tee-membership",
+    "gps-marker-presence-and-role",
+    "native-capability-extension"
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "source": "Original procedural materials authored in generate-golf-materials.py",
+  "containsCourseData": false,
+  "containsPhotographs": false,
+  "providerRequests": 0,
+  "description": "Decorative seamless surface grains; not imagery, terrain elevations, course features or real grass locations. Applied only within approved fictional areas; live area gates unchanged.",
+  "files": [
+    {
+      "file": "surround.png",
+      "sha256": "be1ffa6bfa8812043cc3668b829896bb48ff72f14081a6621f1d3b6b93ed32b2",
+      "size": 60114
+    },
+    {
+      "file": "fairway.png",
+      "sha256": "237bc343014e6f0c7cc4c83b63f87bf36611b5edaded78c8e2f5bd1fa1ab591e",
+      "size": 62086
+    },
+    {
+      "file": "green.png",
+      "sha256": "d36f1b9cf8f29aa0cdb52b84e8b6d6b4d7be757f74c9dc08d5405df9c4c3eef3",
+      "size": 61205
+    },
+    {
+      "file": "sand.png",
+      "sha256": "8188e3201065d97cdd1e3659c7768a953d819470131f1b770270f52b8b639bc3",
+      "size": 52665
+    },
+    {
+      "file": "water.png",
+      "sha256": "8d79418e9c178fa3751cf61ec171a420ec4cb85f8621c90e71c3378f6ee5340e",
+      "size": 44893
+    }
+  ]
+}

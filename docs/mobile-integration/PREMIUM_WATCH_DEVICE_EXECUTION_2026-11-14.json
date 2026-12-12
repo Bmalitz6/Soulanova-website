@@ -1,0 +1,73 @@
+{
+  "recordedAtUTC": "2026-11-14T17:36:33.534317+00:00",
+  "authorizedCandidate": "13af9cbba537a84d9d7fd3de2d1201a6026ba87c",
+  "receiptStartingHEAD": "7a64cdabf2ca401c8145eb8f7444ee1036fc1f69",
+  "build": {
+    "result": "PASS",
+    "exitCode": 0,
+    "configuration": "Debug Development",
+    "newCertificates": false,
+    "newProvisioning": false,
+    "iPhoneAndEmbeddedWatchSignatures": "PASS"
+  },
+  "device": {
+    "artifactSignaturesProfiles": "PASS",
+    "authorizedSource": "13af9cbba537a84d9d7fd3de2d1201a6026ba87c",
+    "iPhoneInstallExit": 0,
+    "appleWatchInstallExit": 0,
+    "iPhoneLaunchExit": 0,
+    "iPhoneLockPreventedLaunch": false,
+    "appleWatchLaunchExit": 0,
+    "appleWatchLockPreventedLaunch": false,
+    "iPhoneProcessRunning": true,
+    "appleWatchProcessRunning": false,
+    "stage": "INSTALLED_DEVICE_UI_ACCEPTANCE_PENDING",
+    "watchRecheck": {
+      "WatchProcessRunningAtRecheck": false,
+      "processInspectionSucceeded": true,
+      "lockInspectionSucceeded": true,
+      "passcodeRequired": false,
+      "unlockedSinceBoot": true
+    }
+  },
+  "Metro": {
+    "port": 8083,
+    "restarted": false,
+    "allExistingListenerPIDsPreserved": true,
+    "premiumSnapshotAndScrollMarkersServedHTTP200": true
+  },
+  "artifact": {
+    "phoneGolfBridgePresent": true,
+    "watchGolfProtocolPresent": true
+  },
+  "priorAutomatedTests": {
+    "passed": 364,
+    "failed": 0,
+    "typeScript": "PASS",
+    "lint": "PASS",
+    "iosAndroidJSExports": "PASS"
+  },
+  "physicalAcceptance": {
+    "premiumLayout": "PENDING owner observation",
+    "GolfWatchPanel": "PENDING owner observation",
+    "matchingSyntheticHoleTarget": "NOT TESTED",
+    "staleExpiry": "NOT TESTED",
+    "disconnect": "NOT TESTED",
+    "logoutClearing": "NOT TESTED",
+    "SoulWalkGPSIsolation": "Automated PASS; no physical GPS session started"
+  },
+  "privacy": {
+    "privateValuesAbsentFromSanitizedBuildLog": true,
+    "configuration0600AndIgnored": true,
+    "rawDeviceOrCredentialValuesRecorded": false
+  },
+  "restrictions": {
+    "providerRequests": 0,
+    "creditsSpent": 0,
+    "newWorkoutsOrMemberWrites": 0,
+    "ProductionChanges": false,
+    "TestFlightUpload": false,
+    "otherSessionEdits": false
+  },
+  "nextAction": "Owner open Watch companion manually and confirm premium/DEMO panel and selected synthetic hole/target; investigate any observed closure/mismatch before further acceptance."
+}

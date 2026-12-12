@@ -1,0 +1,101 @@
+{
+  "mode": "development-gateway-live-default-closed",
+  "status": "VALIDATED_DEVELOPMENT_PACKAGE",
+  "files": [
+    {
+      "path": "developer/soulgolf-delivery/owner-delivery.mjs",
+      "sha256": "288ed9dee64a9f74a92506c7c7467341a2bf9c5307f13b3aee298a5011728c71"
+    },
+    {
+      "path": "developer/soulgolf-delivery/synthetic-connection.mjs",
+      "sha256": "8ca7b5daa795fe8a0633bfb419d8711aa325c8bec62921ba137b6a41360584fd"
+    },
+    {
+      "path": "developer/soulgolf-delivery/start-synthetic-connection.mjs",
+      "sha256": "74975534e3ce02be2c8e6c128bf4d423dc8084de43232a1ad3e640e71dbe3d57"
+    },
+    {
+      "path": "developer/soulgolf-delivery/issue-synthetic-pairing.mjs",
+      "sha256": "1b684e283b8c2daae75729d72c6205098507836884a2591c73df886d6aba784b"
+    },
+    {
+      "path": "developer/soulgolf-delivery/prepare-development-config.mjs",
+      "sha256": "d8c303fa66ad85e0f4a93ff5cdd7afe4d85b3eeee679c8ad051cc95d1d95588b"
+    },
+    {
+      "path": "developer/soulgolf-delivery/synthetic-course.json",
+      "sha256": "6e58bfba6e4198e1890b5be018b533b9f0d75b83c3ee3bdf621aea8cdaa18345"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/adapter.mjs",
+      "sha256": "e688496b029e397a4620f404182667a1ab38193432291e349ca4f209537d0b2b"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/cache-architecture.mjs",
+      "sha256": "0b83be8c29cd448556775b0ef1bc1145b667b7d669e7b20cdfcd70d914b69f43"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/transient-course-proxy.mjs",
+      "sha256": "5010ee261e63b299754621e9988f3b3fe8e76155acf1114d0bb6237ee1351c94"
+    },
+    {
+      "path": "developer/soulgolf-delivery/SESSION4_SOURCE.json",
+      "sha256": "92bd56b82667a45f51d415a0aac28402d8f41bbf5dc693c39b776cbc078d4534"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/synthetic-fixture-source.json",
+      "sha256": "eef08283764c971c0fda0fdc4a0086947d5db73dff94fc1803478ed798afb9a0"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/node-runtime-pin.json",
+      "sha256": "f7fc06d14d685cec0a4f29584ba3fa1bf603ecb9c44ada31c1f81a162f669a03"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/soulgolf-synthetic.service",
+      "sha256": "318f13d45bc18ba66024fbba37af33e836b84c11cb36d17750e7fdd9a3af787e"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/install-renewed-tls.sh",
+      "sha256": "2731589c29bd5d6c1adafe0ee9869af32b259f0136507b3c573d8b51f183a1f4"
+    },
+    {
+      "path": "developer/soulgolf-delivery/deployment/synthetic-config.example.json",
+      "sha256": "4a320ebd985c23efec08e71760baca37f7cb57b4913e7bfa9f8bae3ea9f273ee"
+    },
+    {
+      "path": "developer/soulgolf-delivery/development-gateway.mjs",
+      "sha256": "f46855c49ca24d6aff97ce56bfda41fc5a315b65ee62f74549469f89eea1dffc"
+    },
+    {
+      "path": "developer/soulgolf-delivery/enrolled-delivery.mjs",
+      "sha256": "e3739fe639b2ce1d5099cb2262bd26fc0247d0884bce311db66ff7d25cf38480"
+    },
+    {
+      "path": "developer/soulgolf-delivery/bounded-live-attempt.mjs",
+      "sha256": "3ed8912befc3f70968b0ee49cb84519e00c35092c0acd6c7cfb2fa40ec7bc54d"
+    },
+    {
+      "path": "developer/soulgolf-delivery/persistent-enrollment.mjs",
+      "sha256": "a827ccb3d155db84a45a9b3a96c23b6460c30b299ff8b73ed8762dfb68f6dedb"
+    },
+    {
+      "path": "developer/soulgolf-delivery/provider-response-metadata.mjs",
+      "sha256": "edf4b6e42dd8339ae0742fb396ddae00fe3e94951bc83dc4c2621f4a42def2d3"
+    },
+    {
+      "path": "developer/soulgolf-delivery/receive-grant.mjs",
+      "sha256": "b4e5d67893d905a428a663ad418a4b294b3ed2bda52e9d404aef070cabd09adf"
+    }
+  ],
+  "forbidden": [
+    ".env",
+    "credentials.json",
+    "permission.json",
+    "owner UUID values",
+    "pairing secrets",
+    "private keys",
+    "workout media",
+    "provider datasets"
+  ],
+  "implementationCommit": "b84ee550f1df32c2ad8696b5666a0c899f28e673"
+}

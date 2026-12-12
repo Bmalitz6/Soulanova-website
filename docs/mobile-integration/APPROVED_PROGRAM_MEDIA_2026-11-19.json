@@ -1,0 +1,41 @@
+{
+  "approvedSourceCommit": "ee801474a4166bf1849c34f8a5cb6d202f52dfe9",
+  "visualManifestCommit": "2f2876e",
+  "assets": [
+    {
+      "source": "app/images/meditation/approved-hero.png",
+      "destination": "mobile-app/assets/approved-programs/meditation-hero.png",
+      "sha256": "f040ec43fb578435b27af9969722c89442fedaf98739d6229db987256272fa79"
+    },
+    {
+      "source": "app/soulfuel/media/mediterranean-table.jpg",
+      "destination": "mobile-app/assets/approved-programs/soulfuel-hero.jpg",
+      "sha256": "1ddb9e42f4e86c2a6409d2bb15e4444d3a55550de030580de820736117092a4c"
+    },
+    {
+      "source": "app/soulfuel/media/breakfast.jpg",
+      "destination": "mobile-app/assets/approved-programs/soulfuel-breakfast.jpg",
+      "sha256": "ee5806083377a5907b09b7ecb17b42c38cadb3fcf0292e4bf0a4823c84836ad3"
+    },
+    {
+      "source": "app/soulfuel/media/lunch.jpg",
+      "destination": "mobile-app/assets/approved-programs/soulfuel-lunch.jpg",
+      "sha256": "cd949172b6cd9fae79465dd96c91232809f09a7a44880933adfcd0d8d19685e4"
+    },
+    {
+      "source": "app/soulfuel/media/dinner.jpg",
+      "destination": "mobile-app/assets/approved-programs/soulfuel-dinner.jpg",
+      "sha256": "3acf346998236b0b6578bb6f367c8989a0addf9e5ac27c8584ae0c3ef5bdee63"
+    },
+    {
+      "source": "app/soulfuel/media/snacks.jpg",
+      "destination": "mobile-app/assets/approved-programs/soulfuel-snacks.jpg",
+      "sha256": "1c321186a69c5532f98ed49516e1b103282f6dd8ba81ebd418bdb148fc93edf5"
+    },
+    {
+      "source": "app/soulfuel/media/PHOTO_CREDITS.json",
+      "destination": "mobile-app/assets/approved-programs/soulfuel-photo-credits.json",
+      "sha256": "2c886c52ecc09a5eacce497c076997b775e96e1fad2ca3bd40facb1542fd63da"
+    }
+  ]
+}

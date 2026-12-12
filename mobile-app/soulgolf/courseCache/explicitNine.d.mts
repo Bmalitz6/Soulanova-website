@@ -1,0 +1,2 @@
+import type {NormalizedCompleteCourse} from '../completeCourse/associationV2/complete-course-normalize.mjs';
+export function composeExplicitNineSelections(course:NormalizedCompleteCourse,selection:{courseId:string|number;frontTeeId:string|number;backTeeId:string|number}):{front:NormalizedCompleteCourse['teeCards'][number];back:NormalizedCompleteCourse['teeCards'][number];holes:unknown[];selectionProvenance:'explicit-two-card-choice';providerCertifiedTeeFamily:false;combinedRating:null;combinedSlope:null;published18Distance:null};

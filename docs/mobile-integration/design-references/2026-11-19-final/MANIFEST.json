@@ -1,0 +1,32 @@
+{
+  "recordedUTC": "2026-11-19T17:51:07.598169+00:00",
+  "ownerDirection": "Final three visual standards November 19; exact individual-hole named file takes precedence over other variants",
+  "publicDeployment": false,
+  "appAsset": false,
+  "references": [
+    {
+      "file": "SoulGolf_Course_Selection.png",
+      "source": "/Users/bob/Downloads/ChatGPT Image Nov 19, 2026 at 12_47_37 PM.png",
+      "ownerNamedPathPresent": false,
+      "resolution": "visually inspected matching newest download; original filename preserved here",
+      "sha256": "beca049f867dd719d6c578e80ccb5c4987bbb3366725268d4179772b9b42e7c5",
+      "use": "Owner-supplied appearance/layout reference only; sample geometry and values prohibited as app data"
+    },
+    {
+      "file": "SoulGolf_Course_Overview.png",
+      "source": "/Users/bob/Downloads/ChatGPT Image Nov 19, 2026 at 12_48_06 PM-1.png",
+      "ownerNamedPathPresent": false,
+      "resolution": "visually inspected matching newest download; original filename preserved here",
+      "sha256": "4dd63a696dc49033400720c014e85cba759ac5675f2d1d3dfb7ca2533ec0e11e",
+      "use": "Owner-supplied appearance/layout reference only; sample geometry and values prohibited as app data"
+    },
+    {
+      "file": "SoulGolf_Individual_Hole.png",
+      "source": "/Users/bob/Downloads/SoulGolf_Individual_Hole.png",
+      "ownerNamedPathPresent": true,
+      "resolution": "exact owner path",
+      "sha256": "21845e0f8a924804c9f81354801cf6aa0962b950b30dafdd652a70b613d2dd80",
+      "use": "Owner-supplied appearance/layout reference only; sample geometry and values prohibited as app data"
+    }
+  ]
+}

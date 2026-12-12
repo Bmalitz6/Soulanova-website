@@ -1,0 +1,28 @@
+{
+  "timestamp": "2026-11-18T17:32:07.290850+00:00",
+  "installedCandidate": "7ebde5d2aa7a4b83133910017dc640246633804b",
+  "metroPort": 8086,
+  "ownerSpendingApproval": "Session5 reports fresh owner confirmation: Confirm rates and approve 6 credits; one request/course, maximum3each/6total, no retries",
+  "packageSHA256": "7f898eb239701dad10fd573abd65c98a808a3637871c8a501e4f867514b0b914",
+  "packageBytes": 19080,
+  "deviceDocumentsCopy": "PASS",
+  "deviceReadbackHash": "PASS",
+  "importByUTC": "2026-11-18T18:00:25Z",
+  "courseIds": [
+    "2FYFPX7Z",
+    "2XS4FGGP"
+  ],
+  "maximumRequestsPerCourse": 1,
+  "maximumCreditsPerCourse": 3,
+  "maximumCombinedCredits": 6,
+  "existingEnrollmentReused": true,
+  "serviceReadiness": "Session5 reports READY on existing8449; only consumed synthetic listener replaced; existing seals retained",
+  "serviceSource": "6bf9c67bbd219710fbd186ddc25601a1679c4ade",
+  "ownerNativeImport": "PENDING",
+  "physicalNearbyDiscovery": "NOT_TESTED",
+  "physicalActualGeometry": "NOT_TESTED",
+  "providerRequestsBySession3": 0,
+  "session5AllowancesAtHandoff": "Both unused; no dispatch reported",
+  "dataLifecycle": "Original fixed deadline; real background clears; no automatic retry",
+  "productionChanged": false
+}

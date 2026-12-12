@@ -1,0 +1,49 @@
+{
+  "schema": "soulanova.soulgolf-course-explorer-mobile-integration.v1",
+  "upstreamCommits": [
+    {
+      "commit": "a94860e1c1322c3b58091f81efe7f2eb204cb53f",
+      "scope": "nationwide OpenGolf and OSM course discovery"
+    },
+    {
+      "commit": "061993f06ea61245e12e9e88e41b0fcd973d13ef",
+      "scope": "nearby OSM result cache filter identity"
+    },
+    {
+      "commit": "0d9f4b18ffeb9751c102d28fcf2c73b8e763a764",
+      "scope": "geometry-derived CourseThumbnail and HoleThumbnail"
+    },
+    {
+      "commit": "2a471a311b26bd5af996cf2019be8e3193dc985a",
+      "scope": "identity-safe duplicate course merging and complete illustrated thumbnail gating"
+    },
+    {
+      "commit": "497109fafdabbbeb2cffdefb7f4ceef1dd310ca6",
+      "scope": "verified directory location preservation, nearby radius helpers and persistent premium hole thumbnails"
+    }
+  ],
+  "exports": [
+    "CourseThumbnail",
+    "HoleThumbnail",
+    "coursesWithinRadius",
+    "nearbyOriginChanged",
+    "validNearbyFix"
+  ],
+  "associationPolicy": {
+    "nativeIntegrationCommit": "57440782cef89de59636d01ec67f6d57430caaf2",
+    "associationSource": "soulgolf/completeCourse/session.ts",
+    "associationSourceSHA256": "ab4aa7f436fddaa5e97c45b85725167848998628d50d80d656d1209ecdf67a34",
+    "membershipRule": "reviewed-course-root-partial-scorecards-v3",
+    "referenceCoordinatesAreNotTargets": true,
+    "holeImagesRequireExplicitAssociation": true,
+    "yardageUnit": "provider-unconfirmed",
+    "cameraEvidenceRef": "SESSION3-INSTALLED-V3-PHYSICAL-REVIEW-20261119"
+  },
+  "adaptations": [
+    "CourseDirectoryProvider uses the unified mobile Course and OpenGolfProvider types; it does not import booking, payment, member persistence, or STRACKA request code.",
+    "Public OpenGolf and OSM directory identities remain independent. Duplicate aliases normalize only generic facility words, retain layout-bearing names, respect provider-selection and hole-count conflicts, and prefer richer scorecards; an OSM identity never supplies a STRACKA PublicId by itself.",
+    "Directory hole geometry is added only to the same numbered hole and carries OpenStreetMap attribution and ODbL-1.0. Nearby context shapes are never assigned as hole geometry.",
+    "Course and hole thumbnails use the Session 4 SVG artwork style. Derived hole illustrations use a signature-checked persistent cache limited to public ODbL/CC0 non-demo geometry; hole illustrations require explicit associated fairway, green, and tee surfaces, and path-only or nearby context is not represented as hole-owned artwork. No network, licensed payload, map tile, or screenshot request is made by thumbnail generation.",
+    "STRACKA association and authorization policy remains separate and unchanged; discovery and thumbnails do not issue a STRACKA request or spend credits."
+  ]
+}

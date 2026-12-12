@@ -1,0 +1,16 @@
+{
+  "javascript": {
+    "passed": 648,
+    "failed": 0,
+    "skipped": 0
+  },
+  "typescript": "PASS",
+  "lint": "PASS",
+  "nativeSignatureAndEventAllowlist": "PASS",
+  "parserSHA256": "aa9f26c971c27734b48725f46f26e6e8fe6515bc8b9dc71de956b97646e2ccf5",
+  "providerRequests": 0,
+  "newGrants": 0,
+  "customerFixtureDataAdded": false,
+  "ramPersistenceAcrossForbiddenBackground": false,
+  "signedBuildAndInstall": "PENDING_SEPARATE_RECEIPT"
+}

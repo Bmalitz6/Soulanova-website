@@ -1,0 +1,29 @@
+{
+  "session": 3,
+  "ownerConfirmationDate": "2026-11-19",
+  "approvedImplementation": "1a2f3d1e1c2e90a5c1535ff087d7d26e54b73e83",
+  "physicalIPhoneAcceptance": "OWNER_OBSERVED_PASS",
+  "visualDesign": "FROZEN_NO_FURTHER_REDESIGN",
+  "accepted": [
+    "premium individual-hole presentation",
+    "compact serif distance panel",
+    "calculated/verified green and hazard measurements with existing source disclosures",
+    "draggable two-leg target and stationary satellite during target dragging",
+    "automatic tee preview",
+    "unified18-hole tees/course selection/hole list",
+    "persistent encrypted source cache"
+  ],
+  "sourceHashesAtApproval": {
+    "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx": "da102d17d8d87d65ed88732cb8894fa4499d2bb00c3f6479bd88b47b154eef48",
+    "mobile-app/soulgolf/satellite/HoleDistancePanel.tsx": "7d0fe2a5b17cd21f7deb7f95fe798e64a3253d0138fbbf31f3fcf98ec1adaa86",
+    "mobile-app/soulgolf/satellite/NativeSatelliteSurface.tsx": "95d8effe3e9ed2e636f6937d02fad69582fb745ca7a81cfd1993378726d427a0",
+    "mobile-app/soulgolf/satellite/CourseHoleList.tsx": "70605d8f823863eb2c3042d731090103f253a76caca51cf81e24ddf4289505df"
+  },
+  "remainingFunctionalScope": [
+    "permanent member Golf Bag/recommendations",
+    "Watch verified geometry/distance/round scoring and idempotent synchronization",
+    "Otterkill integration within existing authorization/security gates"
+  ],
+  "noProviderRequest": true,
+  "noNativeBuild": true
+}

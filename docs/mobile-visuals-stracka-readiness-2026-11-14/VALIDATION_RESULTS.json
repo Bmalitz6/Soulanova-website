@@ -1,0 +1,35 @@
+{
+  "baseline": "2f1b1cfef030b6bb7ccca3bd26bd7d94fe9ba596",
+  "javascript": {
+    "pass": 399,
+    "fail": 0,
+    "skip": 0
+  },
+  "typescript": "PASS",
+  "eslint": "PASS: 0 errors, 0 warnings",
+  "iosJavaScriptExport": "PASS",
+  "androidJavaScriptExport": "PASS",
+  "watchSDKTypecheck": {
+    "DEBUG": "PASS",
+    "RELEASE": "PASS",
+    "note": "Existing HealthKit async/Sendable and WCSessionDelegate isolation warnings remain; no Watch engine/connectivity changes."
+  },
+  "swiftChecks": {
+    "landingAndPayload": 26,
+    "lifecycle": 8,
+    "presentation": 16,
+    "miniature": 12
+  },
+  "browserCases": 32,
+  "horizontalOverflow": 0,
+  "watchSourceRenderedPNG": 15,
+  "physicalDeviceAcceptance": "NOT TESTED / no installation authorized",
+  "realSTRACKA": "NOT REQUESTED",
+  "realWatchGeometry": "BLOCKED: no verified permitted geometry/transport",
+  "unchangedSources": [
+    "mobile-app/yogaMobileCatalog.ts",
+    "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
+    "watchos/SoulWalkWatchConnectivity.swift"
+  ],
+  "note": "Browser screenshots use local React Native-to-HTML source rendering; Watch uses real SwiftUI views hosted offscreen on macOS. Neither substitutes for on-device acceptance."
+}

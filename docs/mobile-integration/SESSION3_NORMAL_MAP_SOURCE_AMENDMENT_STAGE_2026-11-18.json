@@ -1,0 +1,23 @@
+{
+  "timestamp": "2026-11-18T17:56:49.524323+00:00",
+  "installedImplementation": "1595afd9ac66f97139e9d6d43d9daa6e15e85395",
+  "session5SourceAmendmentSupport": "88a07bc",
+  "sourceContract": "927091113263d76eac46e9db5b2fc3e157274fb8",
+  "publicPackageSHA256": "2ed819b5fe2c7457b295748edd16776496bdabeaef49a7d5ee0d472aa9ce69af",
+  "publicPackageBytes": 19228,
+  "physicalCopyAndReadback": "PASS",
+  "policyDiffVerified": "Only association rule/hash changed; capability signatures rebound; other policy fields unchanged",
+  "rootCreatedAt": "Amendment issuance time updated; import deadline NOT extended",
+  "originalImportByUTC": "2026-11-18T18:00:25Z",
+  "sameBatchAndLedger": "Session5 confirmed; original consumed Otterkill attempt/dispatch/result hashes unchanged",
+  "otterkill": "CONSUMED; repeat prohibited",
+  "stonyFord": "Unused at Session5 activation check; owner hold released for one normal selection within original deadline only",
+  "matchingService": "Session5 confirmed READY existing8449/session20213, same ledger",
+  "paidRequestsDuringCorrection": 0,
+  "additionalAllowanceCreated": false,
+  "nativeImport": "Owner Enable maps pending",
+  "physicalCorrectedCourseDisplay": "NOT_TESTED",
+  "historicalExactClientFailure": "Not recoverable; compatibility defect fixed but latest response not retained",
+  "productionChanged": false,
+  "note": "Initial local pre-copy check incorrectly demanded unchanged root createdAt; stopped before copy. Corrected comparison verified unchanged policy/import deadlines, then actual copy/readback succeeded. Premature coordination claim was immediately retracted before successful verified staging."
+}

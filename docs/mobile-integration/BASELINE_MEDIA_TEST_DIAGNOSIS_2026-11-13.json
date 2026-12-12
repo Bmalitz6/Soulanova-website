@@ -1,0 +1,107 @@
+{
+  "cause": "Test opened historical provenance filenames instead of the existing Metro asset mapping. Test only corrected; files/mappings/prescriptions unchanged.",
+  "rows": [
+    {
+      "id": "STR-091",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-104",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-020",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-001",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-114",
+      "provenanceFileExists": true,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-058",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-053",
+      "provenanceFileExists": true,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-112",
+      "provenanceFileExists": true,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-056",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-045",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-061",
+      "provenanceFileExists": true,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-092",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-115",
+      "provenanceFileExists": true,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-087",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-117",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-036",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    },
+    {
+      "id": "STR-057",
+      "provenanceFileExists": false,
+      "bundledAliasExists": true,
+      "bundledHashMatches": true
+    }
+  ]
+}

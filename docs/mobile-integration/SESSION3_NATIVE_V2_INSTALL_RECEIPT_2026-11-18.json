@@ -1,0 +1,41 @@
+{
+  "timestamp": "2026-11-18T15:51:06.647129+00:00",
+  "reviewedImplementationCommit": "cefb600028a7336315abac998661dbc3eda576d7",
+  "worktree": "/Users/bob/Documents/Soulanova/Soulanova-Session3-Course-RAM-Review-2026-11-18",
+  "branch": "codex/session3-course-ram-review-2026-11-18",
+  "signedBuild": "PASS",
+  "signatureVerification": "PASS",
+  "existingEntitlementsUnchanged": true,
+  "pairedWatchCompanionIncluded": true,
+  "iphoneInstall": "PASS",
+  "launchRequest": "PASS",
+  "ownerObservedNewAppRendering": "NOT_TESTED",
+  "metro": {
+    "candidatePort": 8085,
+    "existing8084Preserved": true,
+    "servedBundleHTTP": 200,
+    "servedBundleSHA256": "ab1efb0eeafe4711dc1978a6e27cb3c31e977c225baf69263625f1b9ff395a0a",
+    "courseAuthorityAndStatusMarkersPresent": true
+  },
+  "nativeBinarySHA256": "106619d7e1016b22d2e0734d295eb98b07a1e9d8553244dd29b89017bc2b5ba8",
+  "evidenceSHA256": {
+    "session3-native-v2-install-verified.json": "69abd90c128da490b3f29a2f05866b18f2e669f1ccf7b620f7404a37aff46c1a",
+    "session3-native-v2-launch.json": "27bcea11509cff288377395859c4ea644aa857514aff05d8871598f9efb0bd97"
+  },
+  "provisioning": {
+    "freshCSR": "WAITING_FOR_OWNER_BUTTON",
+    "oldCSRNotReused": true,
+    "replacementCertificateIssued": false,
+    "profileImportedOrActivated": false,
+    "secureEnclaveKeyReplacementPerformed": false
+  },
+  "physical18HoleNavigation": "NOT_TESTED",
+  "physicalLifecycleExpiry": "NOT_TESTED",
+  "liveProviderRequests": 0,
+  "productionChanged": false,
+  "buildEnvironmentRemediation": [
+    "Existing matching-lock Pods/generated code copied into own ignored checkout; generated absolute roots rebased locally",
+    "Ignored local Node executable setting corrected after bundling failure"
+  ],
+  "failedIncompleteInstallRejectedBeforeSuccessfulInstall": true
+}

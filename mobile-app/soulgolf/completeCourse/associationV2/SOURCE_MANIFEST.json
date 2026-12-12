@@ -1,0 +1,37 @@
+{
+  "status": "OFFLINE_REVIEWED_MULTI_COURSE_PENDING_NATIVE_INSTALL_NO_LIVE_ACTIVATION",
+  "files": [
+    {
+      "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5",
+      "sourcePath": "developer/session5/complete-course-association-v2.mjs",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-association-v2.mjs",
+      "sha256": "a4c53b45429ef4a107f5c46ea92b6e099ddf86876c528ac836c05052aa9599be"
+    },
+    {
+      "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5",
+      "sourcePath": "developer/session5/complete-course-association-v2.d.ts",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-association-v2.d.ts",
+      "sha256": "ce1a4aa8ce605b4b3c64d8bb47b6380f6511113fb0aa7436a07d824bd61a4311"
+    },
+    {
+      "sourceCommit": "44b71f89b953d024ef471b3059ab3513a564b103",
+      "sourcePath": "developer/session5/complete-course-normalize.mjs",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-normalize.mjs",
+      "sha256": "add416b59df57eb427a0d2453f676f26f699a4ba8dc54d23c3fd9bd1a7b66f8a"
+    },
+    {
+      "sourceCommit": "44b71f89b953d024ef471b3059ab3513a564b103",
+      "sourcePath": "developer/session5/complete-course-normalize.d.ts",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-normalize.d.ts",
+      "sha256": "aeb805db192e103aea22556178b98e3288e4bdae37d3cd17468ba0d960922ab9"
+    },
+    {
+      "sourceCommit": "e85ab4e5b2d376dff829ffca4c9e3c4e62e20984",
+      "sourcePath": "developer/session5/complete-course-discovery-bindings.mjs",
+      "localPath": "mobile-app/soulgolf/completeCourse/associationV2/complete-course-discovery-bindings.mjs",
+      "sha256": "4780c5c00ef2652ad1fb4fbfc08271a1445374bc0ce7d4a5141da97c6144e270"
+    }
+  ],
+  "sourceCommit": "448c53a0834997d49ffba3770f958a8ff7e76bc5",
+  "directoryContractCommit": "e85ab4e5b2d376dff829ffca4c9e3c4e62e20984"
+}

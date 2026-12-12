@@ -1,0 +1,1198 @@
+{
+  "schemaVersion": "1.0.0",
+  "status": "local-preview-only",
+  "sourceManifest": "Downloads/Soulanova_Strength_Review/Approved_Strength_Package/production-manifest.json",
+  "sourceGalleryNumbering": "Original user-facing Review #01-#48",
+  "mediaPolicy": "Only approved review numbers; mediaUrl remains null until approved hosting is configured. Local preview maps filenames to the approved Strength_Masters directory.",
+  "excludedReviewNumbers": [
+    2
+  ],
+  "excludedUnresolvedReviewNumbers": [
+    5,
+    9,
+    13,
+    26,
+    27,
+    28,
+    29,
+    30,
+    32,
+    38,
+    42
+  ],
+  "shortLoopOnlyReviewNumbers": [
+    33,
+    34
+  ],
+  "heldExercise": "Squat Thrusts IMG_4078 — FAILED / ON HOLD",
+  "exercises": [
+    {
+      "id": "bent-over-row",
+      "name": "Bent-Over Dumbbell Row",
+      "category": "Back",
+      "reviewNumber": 1,
+      "sourceFileName": "Soulanova_IMG_4026_Bent_Over_Rows_MagicHour_Repaired_Assembly_Review.mp4",
+      "sha256": "cc3d9fe61a056eb044fb6b2844b5889874fdb699412cd6bd9f673fd56955045e",
+      "durationSeconds": 25.95,
+      "masterRelativePath": "Strength_Masters/Soulanova_IMG_4026_Bent_Over_Rows_MagicHour_Repaired_Assembly_Review.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2 sets of 8–10 controlled reps",
+      "beginnerModification": "A lighter load or shorter hinge is a good beginner option.",
+      "coachingCues": [
+        "Hinge only as far as comfortable; keep a long neutral back.",
+        "Choose a light load and avoid jerking."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "seated-bicep-curl",
+      "name": "Seated Bicep Curl",
+      "category": "Biceps",
+      "reviewNumber": 3,
+      "sourceFileName": "Soulanova_Seated_Bicep_Curls_Download.mp4",
+      "sha256": "4478d32e9d75ad72870312414e9584b8ba4e701795362caea88c92e24712c3dc",
+      "durationSeconds": 23.594,
+      "masterRelativePath": "Strength_Masters/Soulanova_Seated_Bicep_Curls_Download.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2 sets of 8–10 controlled reps",
+      "beginnerModification": "Use lighter weights or do the movement without weights.",
+      "coachingCues": [
+        "Keep elbows comfortably near your sides.",
+        "Avoid swinging; stop at a comfortable range."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "standing-calf-raise",
+      "name": "Standing Calf Raise",
+      "category": "Legs",
+      "reviewNumber": 4,
+      "sourceFileName": "Act-Two%20-%20Soulanova_Calf_Raises_Runway_Ready_Wellness%20Gym%20Dumbbell%20Portrait.mp4",
+      "sha256": "5e9882b6a85fe99d71cf02450a4f129e13f515c237d6142b65ff7cf19cc7667d",
+      "durationSeconds": 23.625,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_Calf_Raises_Runway_Ready_Wellness%20Gym%20Dumbbell%20Portrait.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2–3 sets of 10 controlled reps",
+      "beginnerModification": "Use bodyweight and a sturdy chair or counter for balance.",
+      "coachingCues": [
+        "Hold a sturdy support if useful.",
+        "Rise only as high as comfortable."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "concentration-curl",
+      "name": "Concentration Curl",
+      "category": "Biceps",
+      "reviewNumber": 6,
+      "sourceFileName": "Act-Two%20-%20Soulanova_IMG_4047_Concentration_Curl_Runway_Ready_cropped-image.mp4",
+      "sha256": "1429a26744c5c35054de0e160014991f368f40f55a7d7fc5d6448a32b9264970",
+      "durationSeconds": 19.0,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_IMG_4047_Concentration_Curl_Runway_Ready_cropped-image.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2 sets of 8 controlled reps per arm",
+      "beginnerModification": "Keep the weight light or use an unweighted elbow bend.",
+      "coachingCues": [
+        "Use a light load and a smooth range."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "goblet-squat",
+      "name": "Goblet Squat",
+      "category": "Legs",
+      "reviewNumber": 8,
+      "sourceFileName": "Act-Two%20-%20Soulanova_Goblet_Squats_Runway_Ready_Dumbbell%20Goblet%20Hold%20at%20Soulano%CC%81va%20Wellness.mp4",
+      "sha256": "5f11a03fa308ef2f8d132a3572263b4b7714751c6a1a434f2d9d129af9f65ba7",
+      "durationSeconds": 25.002,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_Goblet_Squats_Runway_Ready_Dumbbell%20Goblet%20Hold%20at%20Soulano%CC%81va%20Wellness.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2–3 sets of 8 controlled reps",
+      "beginnerModification": "Use bodyweight or sit-to-stand from a sturdy chair.",
+      "coachingCues": [
+        "Hold one light dumbbell close to the chest.",
+        "Gently engage your core and keep breathing.",
+        "Use a comfortable squat depth."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "incline-dumbbell-flyes",
+      "name": "Incline Dumbbell Flyes",
+      "category": "Chest",
+      "reviewNumber": 10,
+      "sourceFileName": "Act-Two%20-%20IMG_4059_Runway_Ready_Wide_Safe_Incline%20Dumbbell%20Press%20in%20a%20Modern%20Gym.mp4",
+      "sha256": "560de86d0dfd8b4db9d6a24512114048ee6ac91309739e146bc65667c8f503a7",
+      "durationSeconds": 25.292,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20IMG_4059_Runway_Ready_Wide_Safe_Incline%20Dumbbell%20Press%20in%20a%20Modern%20Gym.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_workout_correction; corrected production manifest gallery suggestion conflicts",
+      "prescription": "2 sets of 8 controlled reps",
+      "beginnerModification": "Use very light weights and a small comfortable arc; stop if the shoulder feels uncomfortable.",
+      "coachingCues": [
+        "Keep a soft, steady bend in the elbows.",
+        "Open and close through a comfortable range without forcing a deep stretch.",
+        "Gently engage your core and keep breathing."
+      ],
+      "muscleGroup": "Chest (pectorals)",
+      "manifestLabelConflict": {
+        "manifestSuggestedMovement": "Incline Dumbbell Press",
+        "userConfirmedMovement": "Incline Dumbbell Flyes",
+        "note": "The approved production manifest calls Review #10 an Incline Dumbbell Press. This workout follows the user-confirmed Flyes correction while retaining Review #10, its exact filename, and its SHA-256. The external manifest was not modified."
+      },
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "reverse-shoulder-press",
+      "name": "Reverse Shoulder Press",
+      "category": "Shoulders",
+      "reviewNumber": 15,
+      "sourceFileName": "Act-Two%20-%20Soulanova_IMG_4048_Arnold_Presses_Runway_Ready_Soulanova%20Wellness%20Arnold%20Press%20Studio-2.mp4",
+      "sha256": "6e251471b41829920987b4fc5abf0828b4e3cf6d45567da5bdbaa9ba3d33101d",
+      "durationSeconds": 22.5,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_IMG_4048_Arnold_Presses_Runway_Ready_Soulanova%20Wellness%20Arnold%20Press%20Studio-2.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_exercise_identity",
+      "prescription": "2 sets of 8 controlled reps",
+      "beginnerModification": "Start with no weight or a very light load; press only through a comfortable overhead range.",
+      "coachingCues": [
+        "Keep the reverse grip steady with palms facing you; do not rotate the arms during the press.",
+        "Keep wrists stacked and ribs comfortably over hips.",
+        "Gently engage your core, breathe naturally, and avoid arching your back."
+      ],
+      "muscleGroup": "Shoulders (deltoids)",
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "lateral-raise",
+      "name": "Lateral Raise",
+      "category": "Shoulders",
+      "reviewNumber": 16,
+      "sourceFileName": "Act-Two%20-%20Soulanova_Lateral_Raises_Runway_Ready_Soulanova%20Wellness%20Gym%20Portrait.mp4",
+      "sha256": "5cf328461110582f8fc3d7f3ff6104d9cbbc71833d8a91b1ae2ad77f98743c8f",
+      "durationSeconds": 23.417,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_Lateral_Raises_Runway_Ready_Soulanova%20Wellness%20Gym%20Portrait.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2 sets of 8–10 controlled reps",
+      "beginnerModification": "Use lighter weights or no weights.",
+      "coachingCues": [
+        "Lift only to a comfortable height.",
+        "Keep shoulders relaxed and avoid swinging."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "renegade-row",
+      "name": "Renegade Row",
+      "category": "Back / Core",
+      "reviewNumber": 18,
+      "sourceFileName": "Act-Two%20-%20IMG_4067_Focused%20Renegade%20Row%20in%20Modern%20Gym.mp4",
+      "sha256": "56fbbbca6ed6f65068f4e2933411202f28064165deeabbf9472c897fb52d1fc4",
+      "durationSeconds": 20.222,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20IMG_4067_Focused%20Renegade%20Row%20in%20Modern%20Gym.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "Not scheduled in these beginner workouts",
+      "beginnerModification": "Keep out of the beginner plans pending a suitable regression and technique review.",
+      "coachingCues": [
+        "This is a more demanding plank-based movement."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "reverse-fly",
+      "name": "Reverse Fly",
+      "category": "Back / Shoulders",
+      "reviewNumber": 20,
+      "sourceFileName": "Act-Two%20-%20Soulanova_IMG_4019_Reverse_Flyes_Runway_Face_Opening_Reverse%20Fly%20Starting%20Position%20in%20Well.mp4",
+      "sha256": "4664438cb3c466fc6451a6909707c7e9727d2b7a91dacf929bc61bca22dbdd01",
+      "durationSeconds": 19.292,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_IMG_4019_Reverse_Flyes_Runway_Face_Opening_Reverse%20Fly%20Starting%20Position%20in%20Well.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2 sets of 8–10 controlled reps",
+      "beginnerModification": "Use a very light load and reduce the range.",
+      "coachingCues": [
+        "Use light weights and a comfortable hinge.",
+        "Stop before shoulders shrug."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "dumbbell-shrug",
+      "name": "Dumbbell Shrug",
+      "category": "Shoulders",
+      "reviewNumber": 22,
+      "sourceFileName": "Act-Two%20-%20Soulanova_Dumbbell_Shrugs_Runway_Ready_Confident%20Wellness%20Studio%20Dumbbell%20Portrait.mp4",
+      "sha256": "0299813d5ca1af94a8f7be04676b19b304dacb300b487269ef5ffb2b14801572",
+      "durationSeconds": 20.417,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_Dumbbell_Shrugs_Runway_Ready_Confident%20Wellness%20Studio%20Dumbbell%20Portrait.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2 sets of 10 controlled reps",
+      "beginnerModification": "Use a lighter load or bodyweight shoulder raises.",
+      "coachingCues": [
+        "Lift smoothly without rolling the shoulders."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "dumbbell-side-bend-left",
+      "name": "Dumbbell Side Bend Left",
+      "category": "Core",
+      "reviewNumber": 23,
+      "sourceFileName": "Act-Two%20-%20Soulanova_IMG_4030_Runway_Ready_Soulanova_IMG_4030_Side_Bends_Opposite_Instructor_Neutral.mp4",
+      "sha256": "f39b19e27cfa5ae74703aa2451b494d1996d784fe0e2e6b7c421b6cc69e6db3d",
+      "durationSeconds": 24.625,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_IMG_4030_Runway_Ready_Soulanova_IMG_4030_Side_Bends_Opposite_Instructor_Neutral.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_side_identity; approved Review #23 footage retained",
+      "prescription": "2 sets of 8 controlled reps on the left side",
+      "beginnerModification": "Use no weight and make the side reach small.",
+      "coachingCues": [
+        "Bend gently to the left without twisting.",
+        "Keep your range comfortable and return to center with control."
+      ],
+      "muscleGroup": "Core (obliques)",
+      "workingSide": "left",
+      "pairId": "dumbbell-side-bend",
+      "repCount": 8,
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "dumbbell-side-bend-right",
+      "name": "Dumbbell Side Bend Right",
+      "category": "Core",
+      "reviewNumber": 24,
+      "sourceFileName": "Act-Two%20-%20Soulanova_Side_Bends_Runway_Ready_Soulanova_IMG_4029_Side_Bends_Instructor_Neutral_Grip.mp4",
+      "sha256": "aa343b2525aadb0950e4f3abc900089b41862b754456a768e04699e483b4f00e",
+      "durationSeconds": 24.917,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_Side_Bends_Runway_Ready_Soulanova_IMG_4029_Side_Bends_Instructor_Neutral_Grip.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_side_identity; approved Review #24 footage retained",
+      "prescription": "2 sets of 8 controlled reps on the right side",
+      "beginnerModification": "Use no weight and make the side reach small.",
+      "coachingCues": [
+        "Bend gently to the right without twisting.",
+        "Keep your range comfortable and return to center with control."
+      ],
+      "muscleGroup": "Core (obliques)",
+      "workingSide": "right",
+      "pairId": "dumbbell-side-bend",
+      "repCount": 8,
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "hammer-curl",
+      "name": "Hammer Curl",
+      "category": "Biceps",
+      "reviewNumber": 37,
+      "sourceFileName": "Act-Two%20-%20IMG_4023_zoomed_Hammer%20Curl%20Neutral-Grip%20Starting%20Position.mp4",
+      "sha256": "b4428ff2face33cf320d17ef3eb047d8ae846e55f89139d0cb9e723aeadd32da",
+      "durationSeconds": 30.0,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20IMG_4023_zoomed_Hammer%20Curl%20Neutral-Grip%20Starting%20Position.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "gallery_visual_suggestion; full technique review remains required",
+      "prescription": "2 sets of 8 controlled reps",
+      "beginnerModification": "Use lighter weights or perform unweighted elbow bends.",
+      "coachingCues": [
+        "Keep a neutral grip and avoid swinging."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "bulgarian-split-squat-left",
+      "name": "Bulgarian Split Squat · Left",
+      "category": "Legs",
+      "reviewNumber": 43,
+      "sourceFileName": "Act-Two%20-%20IMG_4073_Unknown-3.mp4",
+      "sha256": "b47a5ebd2fb84f018f590d98b953ff493a647553f16ca0103a0d1b0f26ba2a56",
+      "durationSeconds": 23.583,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20IMG_4073_Unknown-3.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_by_original_gallery_screenshot_and_visual_review",
+      "prescription": "2 sets of 6 controlled reps on the left side",
+      "beginnerModification": "Use a shallow split stance with hand support; bodyweight is enough.",
+      "coachingCues": [
+        "Use bodyweight first and a stable hand support.",
+        "Keep the step and depth comfortable."
+      ],
+      "pairId": "bulgarian-split-squat",
+      "repCount": 6,
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "bulgarian-split-squat-right",
+      "name": "Bulgarian Split Squat · Right",
+      "category": "Legs",
+      "reviewNumber": 44,
+      "sourceFileName": "Act-Two%20-%20IMG_4074_Unknown-4.mp4",
+      "sha256": "dc2072b81e22f406e3da9d316621d63a4dbbb9a3face020e8c6b9a7858ed1430",
+      "durationSeconds": 22.057,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20IMG_4074_Unknown-4.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_by_original_gallery_screenshot_and_visual_review",
+      "prescription": "2 sets of 6 controlled reps on the right side",
+      "beginnerModification": "Use a shallow split stance with hand support; bodyweight is enough.",
+      "coachingCues": [
+        "Use bodyweight first and a stable hand support.",
+        "Keep the step and depth comfortable."
+      ],
+      "pairId": "bulgarian-split-squat",
+      "repCount": 6,
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "russian-twist",
+      "name": "Russian Twists",
+      "category": "Core",
+      "reviewNumber": 45,
+      "sourceFileName": "Act-Two%20-%20IMG_4077_Unknown-5.mp4",
+      "sha256": "b7be3e113f73276e7f36ad41522c3f2be11772a1ee78fbb0ad8230dc7f7ee159",
+      "durationSeconds": 24.5,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20IMG_4077_Unknown-5.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_by_original_gallery_screenshot_and_visual_review",
+      "prescription": "2 sets of 6 gentle turns per side",
+      "beginnerModification": "Keep feet planted and use no weight; skip if twisting is uncomfortable.",
+      "coachingCues": [
+        "Keep feet planted and rotate a small, comfortable amount.",
+        "Gently engage your core while breathing normally."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    },
+    {
+      "id": "standing-bicep-curl",
+      "name": "Standing Bicep Curls",
+      "category": "Biceps",
+      "reviewNumber": 47,
+      "sourceFileName": "Act-Two%20-%20Soulanova_IMG_4022_Runway_Ready_Confident%20Dumbbell%20Hold%20in%20Wellness%20Studio.mp4",
+      "sha256": "3748894f60b8b4112fd31f2bf64606179067852a45d0309ea8c780bbcfd56666",
+      "durationSeconds": 24.083,
+      "masterRelativePath": "Strength_Masters/Act-Two%20-%20Soulanova_IMG_4022_Runway_Ready_Confident%20Dumbbell%20Hold%20in%20Wellness%20Studio.mp4",
+      "mediaUrl": null,
+      "movementIdentityStatus": "user_confirmed_by_original_gallery_screenshot_and_visual_review",
+      "prescription": "2 sets of 8 controlled reps",
+      "beginnerModification": "Use light dumbbells or no weight; stand near a support if needed.",
+      "coachingCues": [
+        "Keep elbows close to your sides and avoid swinging.",
+        "Choose a comfortable range."
+      ],
+      "timing": {
+        "mode": "configurable_timed_set",
+        "defaultWorkSecondsPerSet": 30,
+        "repetitionsAreNotDetected": true,
+        "videoPlaybackRule": "loop_as_visual_reference_only_during_work"
+      }
+    }
+  ],
+  "workouts": [
+    {
+      "id": "beginner-full-body-a",
+      "title": "Beginner Full Body A",
+      "level": "Beginner",
+      "estimatedDurationMinutes": 24.5,
+      "warmUp": {
+        "durationSeconds": 240,
+        "estimatedMinutes": 4,
+        "activities": [
+          {
+            "name": "Easy march or gentle walk in place",
+            "seconds": 60
+          },
+          {
+            "name": "Shoulder circles and relaxed arm swings",
+            "seconds": 45
+          },
+          {
+            "name": "Unloaded hip hinges to a wall",
+            "seconds": 45
+          },
+          {
+            "name": "Comfortable chair sit-to-stands",
+            "seconds": 60
+          },
+          {
+            "name": "Ankle circles and easy calf raises",
+            "seconds": 30
+          }
+        ],
+        "instruction": "Move easily and keep every range comfortable. Use a chair or counter for balance."
+      },
+      "sequence": [
+        {
+          "exerciseId": "goblet-squat",
+          "reviewNumber": 8,
+          "name": "Goblet Squat",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 150,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use bodyweight or sit-to-stand from a sturdy chair.",
+          "coachingCues": [
+            "Hold one light dumbbell close to the chest.",
+            "Gently engage your core and keep breathing.",
+            "Use a comfortable squat depth."
+          ]
+        },
+        {
+          "exerciseId": "incline-dumbbell-flyes",
+          "reviewNumber": 10,
+          "name": "Incline Dumbbell Flyes",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 150,
+          "instructions": "Lie supported on an incline bench. With a soft, consistent bend in your elbows, open your arms outward in a gentle arc, then bring the dumbbells back together above your chest. Do not force a deep shoulder stretch.",
+          "modification": "Use very light weights and a small comfortable arc; stop if the shoulder feels uncomfortable.",
+          "coachingCues": [
+            "Keep a soft, steady bend in the elbows.",
+            "Open and close through a comfortable range without forcing a deep stretch.",
+            "Gently engage your core and keep breathing."
+          ],
+          "manifestLabelConflict": {
+            "manifestSuggestedMovement": "Incline Dumbbell Press",
+            "userConfirmedMovement": "Incline Dumbbell Flyes",
+            "note": "The approved production manifest calls Review #10 an Incline Dumbbell Press. This workout follows the user-confirmed Flyes correction while retaining Review #10, its exact filename, and its SHA-256. The external manifest was not modified."
+          }
+        },
+        {
+          "exerciseId": "bent-over-row",
+          "reviewNumber": 1,
+          "name": "Bent-Over Dumbbell Row",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 150,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "A lighter load or shorter hinge is a good beginner option.",
+          "coachingCues": [
+            "Hinge only as far as comfortable; keep a long neutral back.",
+            "Choose a light load and avoid jerking."
+          ]
+        },
+        {
+          "exerciseId": "standing-calf-raise",
+          "reviewNumber": 4,
+          "name": "Standing Calf Raise",
+          "sets": 2,
+          "reps": "10",
+          "restSeconds": 45,
+          "estimatedSeconds": 120,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use bodyweight and a sturdy chair or counter for balance.",
+          "coachingCues": [
+            "Hold a sturdy support if useful.",
+            "Rise only as high as comfortable."
+          ]
+        },
+        {
+          "exerciseId": "seated-bicep-curl",
+          "reviewNumber": 3,
+          "name": "Seated Bicep Curl",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 45,
+          "estimatedSeconds": 120,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use lighter weights or do the movement without weights.",
+          "coachingCues": [
+            "Keep elbows comfortably near your sides.",
+            "Avoid swinging; stop at a comfortable range."
+          ]
+        },
+        {
+          "exerciseId": "dumbbell-side-bend-left",
+          "reviewNumber": 23,
+          "name": "Dumbbell Side Bend Left",
+          "sets": 2,
+          "reps": "8 on left side",
+          "restSeconds": 45,
+          "estimatedSeconds": 110,
+          "instructions": "Stand tall with a light weight at your side. Bend gently toward your left, then return to center without twisting.",
+          "modification": "Use no weight and make the side reach small.",
+          "coachingCues": [
+            "Bend gently to the left without twisting.",
+            "Keep your range comfortable and return to center with control."
+          ],
+          "workingSide": "left",
+          "pairId": "dumbbell-side-bend",
+          "repCount": 8
+        },
+        {
+          "exerciseId": "dumbbell-side-bend-right",
+          "reviewNumber": 24,
+          "name": "Dumbbell Side Bend Right",
+          "sets": 2,
+          "reps": "8 on right side",
+          "repCount": 8,
+          "restSeconds": 45,
+          "estimatedSeconds": 110,
+          "instructions": "Stand tall with a light weight at your side. Bend gently toward your right, then return to center without twisting.",
+          "modification": "Use no weight and make the side reach small.",
+          "coachingCues": [
+            "Bend gently to the right without twisting.",
+            "Keep your range comfortable and return to center with control."
+          ],
+          "workingSide": "right",
+          "pairId": "dumbbell-side-bend"
+        }
+      ],
+      "transitionMinutes": 1.75,
+      "coolDown": {
+        "durationSeconds": 240,
+        "estimatedMinutes": 4,
+        "activities": [
+          {
+            "name": "Easy walk and natural breathing",
+            "seconds": 60
+          },
+          {
+            "name": "Gentle calf stretch, 30 seconds each side",
+            "seconds": 60
+          },
+          {
+            "name": "Comfortable chest and shoulder opening",
+            "seconds": 45
+          },
+          {
+            "name": "Gentle back/hip mobility",
+            "seconds": 45
+          }
+        ],
+        "instruction": "Let the pace settle. Do not force a stretch or hold your breath."
+      },
+      "safetyNote": "Begin with light or no weight. Take additional rest whenever needed.",
+      "computedEstimatedDurationMinutes": 24.5,
+      "exerciseCount": 7,
+      "flowStepCount": 9,
+      "durationEstimateDefaultPreferences": {
+        "workSecondsPerSet": 30,
+        "restBetweenSetsSeconds": 30,
+        "restBetweenExercisesSeconds": 60
+      }
+    },
+    {
+      "id": "beginner-full-body-b",
+      "title": "Beginner Full Body B",
+      "level": "Beginner",
+      "estimatedDurationMinutes": 22.0,
+      "warmUp": {
+        "durationSeconds": 240,
+        "estimatedMinutes": 4,
+        "activities": [
+          {
+            "name": "Easy march or gentle walk in place",
+            "seconds": 60
+          },
+          {
+            "name": "Shoulder circles and relaxed arm swings",
+            "seconds": 45
+          },
+          {
+            "name": "Unloaded hip hinges to a wall",
+            "seconds": 45
+          },
+          {
+            "name": "Comfortable chair sit-to-stands",
+            "seconds": 60
+          },
+          {
+            "name": "Ankle circles and easy calf raises",
+            "seconds": 30
+          }
+        ],
+        "instruction": "Move easily and keep every range comfortable. Use a chair or counter for balance."
+      },
+      "sequence": [
+        {
+          "exerciseId": "bulgarian-split-squat-left",
+          "reviewNumber": 43,
+          "name": "Bulgarian Split Squat · Left",
+          "sets": 2,
+          "reps": "6 on left side",
+          "restSeconds": 60,
+          "estimatedSeconds": 135,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use a shallow split stance with hand support; bodyweight is enough.",
+          "coachingCues": [
+            "Use bodyweight first and a stable hand support.",
+            "Keep the step and depth comfortable."
+          ],
+          "workingSide": "left",
+          "pairId": "bulgarian-split-squat",
+          "repCount": 6
+        },
+        {
+          "exerciseId": "bulgarian-split-squat-right",
+          "reviewNumber": 44,
+          "name": "Bulgarian Split Squat · Right",
+          "sets": 2,
+          "reps": "6 on right side",
+          "restSeconds": 60,
+          "estimatedSeconds": 135,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use a shallow split stance with hand support; bodyweight is enough.",
+          "coachingCues": [
+            "Use bodyweight first and a stable hand support.",
+            "Keep the step and depth comfortable."
+          ],
+          "workingSide": "right",
+          "pairId": "bulgarian-split-squat",
+          "repCount": 6
+        },
+        {
+          "exerciseId": "reverse-shoulder-press",
+          "reviewNumber": 15,
+          "name": "Reverse Shoulder Press",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 150,
+          "instructions": "Stand comfortably with dumbbells at shoulder height in a reverse grip, palms facing you and elbows slightly forward. Press upward smoothly, then lower to shoulder height without rotating your arms. Keep your ribs over your hips and use a comfortable range.",
+          "modification": "Start with no weight or a very light load; press only through a comfortable overhead range.",
+          "coachingCues": [
+            "Keep the reverse grip steady with palms facing you; do not rotate the arms during the press.",
+            "Keep wrists stacked and ribs comfortably over hips.",
+            "Gently engage your core, breathe naturally, and avoid arching your back."
+          ]
+        },
+        {
+          "exerciseId": "reverse-fly",
+          "reviewNumber": 20,
+          "name": "Reverse Fly",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 45,
+          "estimatedSeconds": 120,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use a very light load and reduce the range.",
+          "coachingCues": [
+            "Use light weights and a comfortable hinge.",
+            "Stop before shoulders shrug."
+          ]
+        },
+        {
+          "exerciseId": "hammer-curl",
+          "reviewNumber": 37,
+          "name": "Hammer Curl",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 45,
+          "estimatedSeconds": 120,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use lighter weights or perform unweighted elbow bends.",
+          "coachingCues": [
+            "Keep a neutral grip and avoid swinging."
+          ]
+        },
+        {
+          "exerciseId": "russian-twist",
+          "reviewNumber": 45,
+          "name": "Russian Twists",
+          "sets": 2,
+          "reps": "6 per side",
+          "restSeconds": 45,
+          "estimatedSeconds": 150,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Keep feet planted and use no weight; skip if twisting is uncomfortable.",
+          "coachingCues": [
+            "Keep feet planted and rotate a small, comfortable amount.",
+            "Gently engage your core while breathing normally."
+          ]
+        }
+      ],
+      "transitionMinutes": 1.5,
+      "coolDown": {
+        "durationSeconds": 240,
+        "estimatedMinutes": 4,
+        "activities": [
+          {
+            "name": "Easy walk and natural breathing",
+            "seconds": 60
+          },
+          {
+            "name": "Gentle calf stretch, 30 seconds each side",
+            "seconds": 60
+          },
+          {
+            "name": "Comfortable chest and shoulder opening",
+            "seconds": 45
+          },
+          {
+            "name": "Gentle back/hip mobility",
+            "seconds": 45
+          }
+        ],
+        "instruction": "Let the pace settle. Do not force a stretch or hold your breath."
+      },
+      "safetyNote": "For split squats, use a stable support and bodyweight. Keep Russian Twist turns small; skip them if uncomfortable.",
+      "computedEstimatedDurationMinutes": 22.0,
+      "exerciseCount": 6,
+      "flowStepCount": 8,
+      "durationEstimateDefaultPreferences": {
+        "workSecondsPerSet": 30,
+        "restBetweenSetsSeconds": 30,
+        "restBetweenExercisesSeconds": 60
+      }
+    },
+    {
+      "id": "upper-body-strength",
+      "title": "Upper Body Strength",
+      "level": "Beginner",
+      "estimatedDurationMinutes": 25.5,
+      "warmUp": {
+        "durationSeconds": 300,
+        "estimatedMinutes": 5,
+        "activities": [
+          {
+            "name": "Easy march",
+            "seconds": 60
+          },
+          {
+            "name": "Shoulder circles",
+            "seconds": 60
+          },
+          {
+            "name": "Relaxed arm swings",
+            "seconds": 45
+          },
+          {
+            "name": "Unloaded hip hinges",
+            "seconds": 45
+          },
+          {
+            "name": "Comfortable sit-to-stands",
+            "seconds": 60
+          },
+          {
+            "name": "Set up light weights and breathe naturally",
+            "seconds": 30
+          }
+        ],
+        "instruction": "Use easy movement to warm up; no forceful stretches."
+      },
+      "sequence": [
+        {
+          "exerciseId": "incline-dumbbell-flyes",
+          "reviewNumber": 10,
+          "name": "Incline Dumbbell Flyes",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 180,
+          "instructions": "Lie supported on an incline bench. With a soft, consistent bend in your elbows, open your arms outward in a gentle arc, then bring the dumbbells back together above your chest. Do not force a deep shoulder stretch.",
+          "modification": "Use very light weights and a small comfortable arc; stop if the shoulder feels uncomfortable.",
+          "coachingCues": [
+            "Keep a soft, steady bend in the elbows.",
+            "Open and close through a comfortable range without forcing a deep stretch.",
+            "Gently engage your core and keep breathing."
+          ],
+          "manifestLabelConflict": {
+            "manifestSuggestedMovement": "Incline Dumbbell Press",
+            "userConfirmedMovement": "Incline Dumbbell Flyes",
+            "note": "The approved production manifest calls Review #10 an Incline Dumbbell Press. This workout follows the user-confirmed Flyes correction while retaining Review #10, its exact filename, and its SHA-256. The external manifest was not modified."
+          }
+        },
+        {
+          "exerciseId": "bent-over-row",
+          "reviewNumber": 1,
+          "name": "Bent-Over Dumbbell Row",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 180,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "A lighter load or shorter hinge is a good beginner option.",
+          "coachingCues": [
+            "Hinge only as far as comfortable; keep a long neutral back.",
+            "Choose a light load and avoid jerking."
+          ]
+        },
+        {
+          "exerciseId": "reverse-shoulder-press",
+          "reviewNumber": 15,
+          "name": "Reverse Shoulder Press",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 150,
+          "instructions": "Stand comfortably with dumbbells at shoulder height in a reverse grip, palms facing you and elbows slightly forward. Press upward smoothly, then lower to shoulder height without rotating your arms. Keep your ribs over your hips and use a comfortable range.",
+          "modification": "Start with no weight or a very light load; press only through a comfortable overhead range.",
+          "coachingCues": [
+            "Keep the reverse grip steady with palms facing you; do not rotate the arms during the press.",
+            "Keep wrists stacked and ribs comfortably over hips.",
+            "Gently engage your core, breathe naturally, and avoid arching your back."
+          ]
+        },
+        {
+          "exerciseId": "lateral-raise",
+          "reviewNumber": 16,
+          "name": "Lateral Raise",
+          "sets": 2,
+          "reps": "8–10",
+          "restSeconds": 45,
+          "estimatedSeconds": 150,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use lighter weights or no weights.",
+          "coachingCues": [
+            "Lift only to a comfortable height.",
+            "Keep shoulders relaxed and avoid swinging."
+          ]
+        },
+        {
+          "exerciseId": "reverse-fly",
+          "reviewNumber": 20,
+          "name": "Reverse Fly",
+          "sets": 2,
+          "reps": "8–10",
+          "restSeconds": 45,
+          "estimatedSeconds": 150,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use a very light load and reduce the range.",
+          "coachingCues": [
+            "Use light weights and a comfortable hinge.",
+            "Stop before shoulders shrug."
+          ]
+        },
+        {
+          "exerciseId": "standing-bicep-curl",
+          "reviewNumber": 47,
+          "name": "Standing Bicep Curls",
+          "sets": 2,
+          "reps": "8",
+          "restSeconds": 45,
+          "estimatedSeconds": 150,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use light dumbbells or no weight; stand near a support if needed.",
+          "coachingCues": [
+            "Keep elbows close to your sides and avoid swinging.",
+            "Choose a comfortable range."
+          ]
+        },
+        {
+          "exerciseId": "dumbbell-shrug",
+          "reviewNumber": 22,
+          "name": "Dumbbell Shrug",
+          "sets": 2,
+          "reps": "10",
+          "restSeconds": 45,
+          "estimatedSeconds": 150,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use a lighter load or bodyweight shoulder raises.",
+          "coachingCues": [
+            "Lift smoothly without rolling the shoulders."
+          ]
+        }
+      ],
+      "transitionMinutes": 1.5,
+      "coolDown": {
+        "durationSeconds": 240,
+        "estimatedMinutes": 4,
+        "activities": [
+          {
+            "name": "Easy walk and natural breathing",
+            "seconds": 60
+          },
+          {
+            "name": "Gentle calf stretch, 30 seconds each side",
+            "seconds": 60
+          },
+          {
+            "name": "Comfortable chest and shoulder opening",
+            "seconds": 45
+          },
+          {
+            "name": "Gentle back/hip mobility",
+            "seconds": 45
+          }
+        ],
+        "instruction": "Let the pace settle. Do not force a stretch or hold your breath."
+      },
+      "safetyNote": "Choose light weights that allow smooth repetitions. Rest longer if breathing or form needs to recover.",
+      "computedEstimatedDurationMinutes": 25.5,
+      "exerciseCount": 7,
+      "flowStepCount": 9,
+      "durationEstimateDefaultPreferences": {
+        "workSecondsPerSet": 30,
+        "restBetweenSetsSeconds": 30,
+        "restBetweenExercisesSeconds": 60
+      }
+    },
+    {
+      "id": "lower-body-strength",
+      "title": "Lower Body Strength",
+      "level": "Beginner",
+      "estimatedDurationMinutes": 25.0,
+      "warmUp": {
+        "durationSeconds": 240,
+        "estimatedMinutes": 4,
+        "activities": [
+          {
+            "name": "Easy march or gentle walk in place",
+            "seconds": 60
+          },
+          {
+            "name": "Shoulder circles and relaxed arm swings",
+            "seconds": 45
+          },
+          {
+            "name": "Unloaded hip hinges to a wall",
+            "seconds": 45
+          },
+          {
+            "name": "Comfortable chair sit-to-stands",
+            "seconds": 60
+          },
+          {
+            "name": "Ankle circles and easy calf raises",
+            "seconds": 30
+          }
+        ],
+        "instruction": "Move easily and keep every range comfortable. Use a chair or counter for balance."
+      },
+      "sequence": [
+        {
+          "exerciseId": "goblet-squat",
+          "reviewNumber": 8,
+          "name": "Goblet Squat",
+          "sets": 3,
+          "reps": "8",
+          "restSeconds": 60,
+          "estimatedSeconds": 210,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use bodyweight or sit-to-stand from a sturdy chair.",
+          "coachingCues": [
+            "Hold one light dumbbell close to the chest.",
+            "Gently engage your core and keep breathing.",
+            "Use a comfortable squat depth."
+          ]
+        },
+        {
+          "exerciseId": "bulgarian-split-squat-left",
+          "reviewNumber": 43,
+          "name": "Bulgarian Split Squat · Left",
+          "sets": 2,
+          "reps": "6 on left side",
+          "restSeconds": 60,
+          "estimatedSeconds": 180,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use a shallow split stance with hand support; bodyweight is enough.",
+          "coachingCues": [
+            "Use bodyweight first and a stable hand support.",
+            "Keep the step and depth comfortable."
+          ],
+          "workingSide": "left",
+          "pairId": "bulgarian-split-squat",
+          "repCount": 6
+        },
+        {
+          "exerciseId": "bulgarian-split-squat-right",
+          "reviewNumber": 44,
+          "name": "Bulgarian Split Squat · Right",
+          "sets": 2,
+          "reps": "6 on right side",
+          "restSeconds": 60,
+          "estimatedSeconds": 180,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use a shallow split stance with hand support; bodyweight is enough.",
+          "coachingCues": [
+            "Use bodyweight first and a stable hand support.",
+            "Keep the step and depth comfortable."
+          ],
+          "workingSide": "right",
+          "pairId": "bulgarian-split-squat",
+          "repCount": 6
+        },
+        {
+          "exerciseId": "standing-calf-raise",
+          "reviewNumber": 4,
+          "name": "Standing Calf Raise",
+          "sets": 3,
+          "reps": "10",
+          "restSeconds": 45,
+          "estimatedSeconds": 180,
+          "instructions": "Perform slow, controlled repetitions. Stop or reduce load/range if form becomes uncomfortable.",
+          "modification": "Use bodyweight and a sturdy chair or counter for balance.",
+          "coachingCues": [
+            "Hold a sturdy support if useful.",
+            "Rise only as high as comfortable."
+          ]
+        },
+        {
+          "exerciseId": "dumbbell-side-bend-left",
+          "reviewNumber": 23,
+          "name": "Dumbbell Side Bend Left",
+          "sets": 2,
+          "reps": "8 on left side",
+          "repCount": 8,
+          "restSeconds": 45,
+          "estimatedSeconds": 110,
+          "instructions": "Stand tall with a light weight at your side. Bend gently toward your left, then return to center without twisting.",
+          "modification": "Use no weight and make the side reach small.",
+          "coachingCues": [
+            "Bend gently to the left without twisting.",
+            "Keep your range comfortable and return to center with control."
+          ],
+          "workingSide": "left",
+          "pairId": "dumbbell-side-bend"
+        },
+        {
+          "exerciseId": "dumbbell-side-bend-right",
+          "reviewNumber": 24,
+          "name": "Dumbbell Side Bend Right",
+          "sets": 2,
+          "reps": "8 on right side",
+          "repCount": 8,
+          "restSeconds": 45,
+          "estimatedSeconds": 110,
+          "instructions": "Stand tall with a light weight at your side. Bend gently toward your right, then return to center without twisting.",
+          "modification": "Use no weight and make the side reach small.",
+          "coachingCues": [
+            "Bend gently to the right without twisting.",
+            "Keep your range comfortable and return to center with control."
+          ],
+          "workingSide": "right",
+          "pairId": "dumbbell-side-bend"
+        }
+      ],
+      "transitionMinutes": 1.75,
+      "coolDown": {
+        "durationSeconds": 300,
+        "estimatedMinutes": 5,
+        "activities": [
+          {
+            "name": "Easy walk and natural breathing",
+            "seconds": 60
+          },
+          {
+            "name": "Gentle calf stretch, 30 seconds each side",
+            "seconds": 60
+          },
+          {
+            "name": "Comfortable chest and shoulder opening",
+            "seconds": 60
+          },
+          {
+            "name": "Gentle hip mobility, 30 seconds each side",
+            "seconds": 60
+          }
+        ],
+        "instruction": "Let your breathing settle naturally and stay within a comfortable range."
+      },
+      "safetyNote": "Use a stable support and bodyweight for split squats. Shorten depth or stop if a movement feels uncomfortable.",
+      "computedEstimatedDurationMinutes": 25.0,
+      "exerciseCount": 6,
+      "flowStepCount": 8,
+      "durationEstimateDefaultPreferences": {
+        "workSecondsPerSet": 30,
+        "restBetweenSetsSeconds": 30,
+        "restBetweenExercisesSeconds": 60
+      }
+    }
+  ],
+  "sequencingRules": [
+    {
+      "id": "unilateral-pairs-adjacent-and-balanced",
+      "description": "Exercises marked with the same pairId must be consecutive, left then right, with matching sets, repCount, and restSeconds."
+    }
+  ],
+  "timingAssumptions": {
+    "defaultWorkSecondsPerSet": 30,
+    "workIntervalExplanation": "A configurable timed interval is used because reps cannot be reliably counted from video. Repetition targets remain coaching guidance only.",
+    "demoPlaybackRule": "The approved demonstration loops only as a visual reference during active timed work. A video loop never completes a set or counts repetitions.",
+    "durationCalculation": "warm-up + cool-down + timed work for each set + selected between-set rests + selected between-exercise rests; no extra rest after the final exercise."
+  }
+}

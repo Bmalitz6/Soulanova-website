@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>SoulFuelMealRecognitionOwnerFieldGate</key>
+	<string>$(SOULFUEL_MEAL_RECOGNITION_GATE)</string>
+	<key>SoulGolfNativeIntegrationCommit</key>
+	<string>$(SOULGOLF_NATIVE_INTEGRATION_COMMIT)</string>
+	<key>SoulGolfDerivedWatchEnabled</key>
+	<string>$(SOULGOLF_DERIVED_WATCH_ENABLED)</string>
+	<key>SoulGolfLicensedScorecardWatchV2Enabled</key>
+	<string>$(SOULGOLF_LICENSED_SCORECARD_WATCH_V2_ENABLED)</string>
+	<key>SoulGolfDirectCacheWatchV3Enabled</key>
+	<string>$(SOULGOLF_DIRECT_CACHE_WATCH_V3_ENABLED)</string>
+	<key>SoulGolfProfileRenewalDevelopmentEnabled</key>
+	<string>$(SOULGOLF_PROFILE_RENEWAL_ENABLED)</string>
+	<key>SoulGolfDeviceEnrollmentV3Enabled</key>
+	<string>$(SOULGOLF_DEVICE_ENROLLMENT_V3_ENABLED)</string>
+	<key>SoulGolfEnrollmentCADERBase64</key>
+	<string>MIIBaDCCAQ6gAwIBAgIJAOBLDUI++Q/oMAoGCCqGSM49BAMCMCcxJTAjBgNVBAMMHFNvdWxHb2xmIFN5bnRoZXRpYyBEZXZpY2UgQ0EwHhcNMjYxMTE4MTU1NTUzWhcNMjYxMjE4MTU1NTUzWjAnMSUwIwYDVQQDDBxTb3VsR29sZiBTeW50aGV0aWMgRGV2aWNlIENBMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEk5I0pbmZepNrN6rXd+ssZwlTfFs4/BJKVHeuEGELQwGMyxOaCuT+kdIK+zSsX0edSzBJ2kvSE1+IV2mf+bZlC6MjMCEwDwYDVR0TAQH/BAUwAwEB/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDSAAwRQIhALItzQ7d+tVwpYFU5UGzoSyet3sN56c0G28mU7LZtliTAiBtDtwpCr3c+QfB2XpqMPN7PA6ebI4N0V4kczpx5QDyJA==</string>
+	<key>SoulGolfLocalSnapshotValidationEnabled</key>
+	<string>$(SOULGOLF_LOCAL_SNAPSHOT_VALIDATION_ENABLED)</string>
+	<key>SoulGolfScorecardWatchV2CADERBase64</key>
+	<string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_DER_BASE64)</string>
+	<key>SoulGolfScorecardWatchV2CASHA256</key>
+	<string>$(SOULGOLF_SCORECARD_WATCH_V2_CA_SHA256)</string>
+	<key>SoulGolfCacheAccessSignerEnvironment</key>
+	<string>$(SOULGOLF_CACHE_SIGNER_ENV)</string>
+	<key>SoulGolfDevelopmentProjectRef</key>
+	<string>$(SOULGOLF_DEVELOPMENT_PROJECT_REF)</string>
+	<key>SoulGolfFieldOwnerUUID</key>
+	<string>$(SOULGOLF_FIELD_OWNER_UUID)</string>
+	<key>SoulGolfCacheAccessSignerPins</key>
+	<array>
+		<dict>
+			<key>keyId</key>
+			<string>$(SOULGOLF_CACHE_SIGNER_KEY_ID)</string>
+			<key>publicKeyX963Base64</key>
+			<string>$(SOULGOLF_CACHE_SIGNER_PUBLIC_KEY_X963)</string>
+		</dict>
+	</array>
+	<key>SoulGolfGoogleMapsAPIKey</key>
+	<string>$(SOULGOLF_GOOGLE_MAPS_IOS_KEY)</string>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>Soulanova</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>Soulanova</string>
+	<key>CFBundlePackageType</key>
+	<string>$(PRODUCT_BUNDLE_PACKAGE_TYPE)</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.soulanova.wellness</string>
+				<string>soulanova-garmin</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>exp+mobile-app</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>gcm-ciq</string>
+	</array>
+	<key>LSMinimumSystemVersion</key>
+	<string>12.0</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>SoulGolf uses Bluetooth to send the selected hole map to your Garmin watch.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_expo._tcp</string>
+	</array>
+	<key>NSHealthShareUsageDescription</key>
+	<string>Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, sleep, weight, and completed SoulWalk Watch workouts only when you choose to connect Apple Health. Dashboard readings and workout history stay on this iPhone.</string>
+	<key>NSHealthUpdateUsageDescription</key>
+	<string>Soulanova requests permission to write workout information only if you choose to enable that feature.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Expo Dev Launcher uses the local network to discover and connect to development servers running on your computer.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Allow Soulanova to record your Walk or Run route while your phone is locked or the app is in the background, only during an activity you start.</string>
+	<key>NSLocationAlwaysUsageDescription</key>
+	<string>Allow $(PRODUCT_NAME) to access your location</string>
+	<key>NSLocationTemporaryUsageDescriptionDictionary</key>
+	<dict>
+		<key>ExpoLocationFullAccuracy</key>
+		<string>Allow $(PRODUCT_NAME) to access your precise location</string>
+	</dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Soulanova uses your location during a Walk or Run to measure distance and route when you choose GPS tracking.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Allow $(PRODUCT_NAME) to access your microphone</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Soulanova uses your camera only when you choose to scan a food barcode or take a meal photo.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Soulanova accesses a photo only when you choose it for a local SoulFuel meal review.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Soulanova uses motion activity to count your steps during Walk or Run sessions when you choose to start tracking.</string>
+	<key>RCTMetroPort</key>
+	<string>$(RCT_METRO_PORT)</string>
+	<key>RCTNewArchEnabled</key>
+	<true/>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>location</string>
+		<string>audio</string>
+	</array>
+	<key>UILaunchStoryboardName</key>
+	<string>SplashScreen</string>
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<key>UIRequiresFullScreen</key>
+	<false/>
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleDefault</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
+	<key>SoulGolfDeviceCacheEnabled</key>
+	<true/>
+</dict>
+</plist>

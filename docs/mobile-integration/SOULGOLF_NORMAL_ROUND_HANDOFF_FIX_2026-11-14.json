@@ -1,0 +1,37 @@
+{
+  "recordedAt": "2026-11-15T02:10:30.498828+00:00",
+  "continuedFrom": "bb45ad4",
+  "confirmedDesignDefect": "Authenticated Status test and disposable screen lifetime were coupled to Watch handoff; normal Explorer had only measurement callbacks and dropped acknowledgments, no explicit course-selection publisher",
+  "notEstablished": "No physical evidence yet of a WatchConnectivity decoder/radio failure; do not treat workflow defect as proof of transport cause",
+  "fix": "Explicit bundled synthetic round-selection callback sends selected hole and reference-distance snapshot automatically; no operator pairing needed for bundled fiction",
+  "source": "existing approved CC0 fictional course; independently labeled SYNTHETIC; no licensed/provider payload or authentication material copied",
+  "retention": "No storage or heartbeat; <=30sec and original source expiry; logout/background/source change clears",
+  "diagnostics": "Explorer Round sync 1 marker plus whitelisted activation/pairing/installation/reachability/delivery/rejection outcomes; no sensitive logs",
+  "physicalEvidence": {
+    "beforeWatchScreenshot": "docs/mobile-device-evidence/soulgolf-normal-round-2026-11-14/watch-before-empty.png",
+    "beforeWatchScreen": "actual captured empty state",
+    "iPhoneScreenshot": "black; native lock-state confirms passcodeRequired=true",
+    "watchPasscodeRequired": false,
+    "launchCommands": {
+      "iPhone": 0,
+      "Watch": 0,
+      "terminateExisting": false
+    },
+    "newIPhoneBundleExecution": "NOT_VERIFIED until Round sync 1 visible",
+    "newWatchAcknowledgment": "NOT_TESTED",
+    "newWatchRendering": "NOT_TESTED"
+  },
+  "validation": {
+    "javascriptPassed": 430,
+    "javascriptFailed": 0,
+    "typescript": "PASS",
+    "lint": "PASS",
+    "swiftPresentationScenarios": 16,
+    "swiftLandingPayloadAssertions": 26,
+    "metroUpdatedBundleHTTP": 200,
+    "listenersUnchanged": true
+  },
+  "nativeBuildInstall": "NOT_REQUIRED_FOR_JS_CHANGE; not performed",
+  "providerCalls": 0,
+  "productionChanges": false
+}

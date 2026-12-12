@@ -1,0 +1,40 @@
+{
+  "kind": "Source-rendered browser emulation; not physical iPhone proof",
+  "health": "Unavailable readings; existing default goals, no fabricated activity",
+  "heroSourceSHA256": "c7210bea8299454fb39ef97d6c049e443f947581fac9c710d2feafac02ddbbd7",
+  "photoSource": "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1100&q=85",
+  "results": [
+    {
+      "width": 320,
+      "tagline": "It's Good for Your Soul.",
+      "lines": 1,
+      "overflow": false,
+      "textClipped": false,
+      "file": "home-hero-320.png"
+    },
+    {
+      "width": 375,
+      "tagline": "It's Good for Your Soul.",
+      "lines": 1,
+      "overflow": false,
+      "textClipped": false,
+      "file": "home-hero-375.png"
+    },
+    {
+      "width": 390,
+      "tagline": "It's Good for Your Soul.",
+      "lines": 1,
+      "overflow": false,
+      "textClipped": false,
+      "file": "home-hero-390.png"
+    },
+    {
+      "width": 430,
+      "tagline": "It's Good for Your Soul.",
+      "lines": 1,
+      "overflow": false,
+      "textClipped": false,
+      "file": "home-hero-430.png"
+    }
+  ]
+}

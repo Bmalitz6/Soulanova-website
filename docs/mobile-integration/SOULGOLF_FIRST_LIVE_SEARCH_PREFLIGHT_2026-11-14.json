@@ -1,0 +1,37 @@
+{
+  "status": "BLOCKED_BEFORE_NETWORK",
+  "candidate": "b54b1c92f0d81c7900a5d35d55864313788e2bf9",
+  "authorizedScope": {
+    "tokenExchanges": 1,
+    "searchRequests": 1,
+    "keywords": "Otterkill Golf & Country Club",
+    "rows": 5,
+    "offset": 0,
+    "retries": 0,
+    "pagination": false,
+    "maximumCredits": 0,
+    "paidEndpoints": false
+  },
+  "performed": {
+    "tokenExchanges": 0,
+    "searchRequests": 0,
+    "providerCalls": 0,
+    "providerDataPersisted": false,
+    "credentialsOpened": false,
+    "newCreditExposure": 0
+  },
+  "preflight": {
+    "developmentConfigExists": true,
+    "developmentConfigOwnerOnly0600": true,
+    "deliveryEndpointSettingsPresent": false,
+    "knownPrivateBackendDirectoryExists": true,
+    "deliveryHTTPSConfigurationFoundInKnownDirectory": false,
+    "approvedHTTPSReachabilityVerified": false,
+    "installationKeyBindingVerified": false
+  },
+  "blocker": "Approved HTTPS endpoint and owner/member-bound installation public key have not been verified from available configuration. No fallback to direct provider access or connector was attempted.",
+  "courseMatch": "NOT RETRIEVED",
+  "actualProviderCharge": "No request dispatched; no new request charge incurred by this task. Provider account balance/transaction ledger not accessed.",
+  "authorizationState": "UNUSED; recheck prerequisites before any future execution. No paid call authorized.",
+  "nextAction": "Provide the existing approved private delivery configuration path, or separately authorize its secure setup and any required native enrollment/build/install. Do not paste credentials, private keys or member UUIDs into chat."
+}

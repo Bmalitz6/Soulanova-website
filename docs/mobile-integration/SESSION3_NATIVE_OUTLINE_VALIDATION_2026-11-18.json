@@ -1,0 +1,33 @@
+{
+  "status": "OFFLINE_IMPLEMENTED_UNMOUNTED",
+  "contractCommit": "19ffb90f05d983eac16194dc87e494bcfdfe38ce",
+  "focusedSyntheticTests": {
+    "pass": 17,
+    "fail": 0,
+    "groups": 12
+  },
+  "fullMobileTests": {
+    "pass": 548,
+    "fail": 0,
+    "skip": 0
+  },
+  "typescript": "PASS",
+  "lint": "PASS",
+  "appIosAndroidExports": "PASS",
+  "standaloneOutlineIosBundle": "PASS",
+  "standaloneOutlineAndroidBundle": "PASS",
+  "physicalDevice": "NOT_TESTED",
+  "nativeActivation": false,
+  "watchGeometryTransport": false,
+  "liveProviderCalls": 0,
+  "assetOrApprovedUIChanges": false,
+  "filesSHA256": {
+    "mobile-app/soulgolf/outlinesV1/OutlinePreview.tsx": "fbb4cca50d115174462f1b793709523aab390a04efa99ca2f44c092f3f38be05",
+    "mobile-app/soulgolf/outlinesV1/SOURCE_MANIFEST.json": "b0638ec967f0fd4438fd4903337b890fdfdf31757bcb6fa290e2cbd87d6fc218",
+    "mobile-app/soulgolf/outlinesV1/adapter.ts": "aaa8ced539392804283748446be551fa79b9927eae8dee21893a27d2d09aa94d",
+    "mobile-app/soulgolf/outlinesV1/contract.d.ts": "73a90179766fbc7cce8b258ccba2ea06f15639019a9d0b62eac5c6c175406712",
+    "mobile-app/soulgolf/outlinesV1/decode.ts": "52a11013d0184422fbc44e3d89c16dd176862ea71bc136066f4d48e373ef3883",
+    "mobile-app/soulgolf/outlinesV1/envelope.ts": "dcff219680791a2a57cf08ea0741e76f5c42f0ae607a1a11dcf6f237df6dfce6",
+    "mobile-app/soulgolf/outlinesV1/session.ts": "74a5278c356de9c4baceaa6fd1b7f1b914e714c1c63ab5877ad1a1bb5aeccb7b"
+  }
+}

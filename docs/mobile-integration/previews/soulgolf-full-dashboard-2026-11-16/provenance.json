@@ -1,0 +1,33 @@
+{
+  "sourceRepository": "/Users/bob/Documents/Soulanova/SoulGolf-Build1/integration/course-explorer",
+  "designIntroduced": "6977686",
+  "pinnedSource": "b5bfe358f422f0246a0694554f8631ac18d1a1c0",
+  "previousUnifiedRestoration": "44ce56fddac8316c35433a0041ff73e2b50b1f45",
+  "components": {
+    "CountryClubHero": {
+      "matchesOriginal": true,
+      "sha256": "daf3e9e6af9621704d340fc91c9a3cdf9cde321b74dc06512008a11bc62284ab"
+    },
+    "PhotoFeature": {
+      "matchesOriginal": true,
+      "sha256": "af15ca0a36470ecce2694436c761af662216758ec0215d503887429636281ece"
+    }
+  },
+  "assetsSHA256": {
+    "hero": "bc57ff0aa575e9a295ecf2b9b8f0aa372cbbdf3e8eccf30b1a9a6c629c736121",
+    "tee": "3f5706b145222c703c94acf6553c39ce260135332abc06ba1420eb3d66585732",
+    "fairway": "f66bc265691bcf8dc2f8bceabae0cb1c48d6be0ad03914b8df2c7009425755ad",
+    "bag": "78f1723dbecd65bef76c7b1a2c3bd9b6ae8731d3bf53376e5ed3884fa92465a8",
+    "scorecard": "c0b2631e6bd8187821e65d5cd1014ec7a7acfa97388288173ea6d8d27010d05e"
+  },
+  "adaptations": [
+    "Original full Dashboard JSX/style reused with rewritten dependency paths",
+    "Selected-round metadata renders original active-card styling without invented strokes/progress",
+    "Disabled owner/unverified Tee Times interaction blocks callbacks",
+    "Standalone local storage/history/scoring not imported; Rounds/Stats state this honestly",
+    "Original bottom navigation styling bound to authenticated host routes"
+  ],
+  "archivePreview": "original-home-390.png is original committed source-rendered preview, not a physical-device screenshot",
+  "dashboardSourceSHA256": "c60b3c3577c1e7949357044ef68984056287f4be0381ecae6c86bccea66a1c16",
+  "dashboardIntegratedSHA256": "d0864a738660fc98816647b4d5a3b0d8c9448568703f92c20e64071ea2ef4e12"
+}

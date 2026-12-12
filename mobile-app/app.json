@@ -1,0 +1,120 @@
+{
+  "expo": {
+    "name": "Soulanova",
+    "slug": "mobile-app",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/soulanova-app-icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.soulanova.wellness",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false,
+        "CFBundleDisplayName": "Soulanova",
+        "CFBundleName": "Soulanova"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+        "android.permission.health.READ_STEPS",
+        "android.permission.health.READ_DISTANCE",
+        "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+        "android.permission.health.READ_HEART_RATE",
+        "android.permission.health.READ_RESTING_HEART_RATE",
+        "android.permission.health.READ_WEIGHT",
+        "android.permission.health.READ_SLEEP",
+        "android.permission.health.READ_EXERCISE"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true
+        }
+      ],
+      [
+        "@appeeky/expo-healthkit",
+        {
+          "healthSharePermission": "Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, sleep, weight, and completed SoulWalk Watch workouts only when you choose to connect Apple Health. Dashboard readings and workout history stay on this iPhone.",
+          "healthUpdatePermission": "Soulanova requests permission to write workout information only if you choose to enable that feature.",
+          "isBackgroundDeliveryEnabled": false,
+          "healthConnectPermissions": [
+            "READ_STEPS",
+            "READ_DISTANCE",
+            "READ_ACTIVE_CALORIES_BURNED",
+            "READ_HEART_RATE",
+            "READ_RESTING_HEART_RATE",
+            "READ_WEIGHT",
+            "READ_SLEEP",
+            "READ_EXERCISE"
+          ]
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Soulanova uses your location during a Walk or Run to measure distance and route when you choose GPS tracking.",
+          "locationAlwaysAndWhenInUsePermission": "Allow Soulanova to record your Walk or Run route while your phone is locked or the app is in the background, only during an activity you start.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Soulanova uses motion activity to count your steps during Walk or Run sessions when you choose to start tracking."
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Soulanova uses your camera only when you choose to scan a food barcode or take a meal photo.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": true
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Soulanova accesses a photo only when you choose it for a local SoulFuel meal review.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "enableRemoteNotifications": false,
+          "enableBackgroundRemoteNotifications": false
+        }
+      ],
+      "expo-font",
+      "expo-asset",
+      "expo-video"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "86a34d5b-d36b-4f27-950a-8ffb1a6347f9"
+      }
+    },
+    "owner": "soulanova"
+  }
+}

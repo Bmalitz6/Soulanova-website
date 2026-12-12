@@ -1,0 +1,38 @@
+# Session 3 — native v2 / 18-hole physical candidate
+
+## Scope and reviewed sources
+
+Own branch `codex/session3-course-ram-review-2026-11-18`; continues course consumer31cf637/mounta932c55. Pinned Session5 source: enrollment1636719c56425b4393eb3e4601e54c6bb88964d5, wireddac53c396cba836338f4af1f562cf362247dfb7, explicit fixturedd64bbcd402efdcecfbeb81385f4ef305b89181f, signed metadata boundce12f71. No source copied from dirty working files. New cross-language test archives only committed Session5 source into a temporary directory. No real enrollment material or licensed payload is read by that test.
+
+## Native changes
+
+- Verify exact CA-signed UTF8 JSON bytes via ECDSA-SHA256 DER; independently compare unsigned duplicate dictionaries. Limits remain64KiB package /16KiB stable profile /32KiB signed session. Session5 measured18-hole fixture package52309/session20257 bytes.
+- Separate stable revocable enrollment (maximum30days, issuer clipped to actual chain expiry) from signed synthetic session(maximum8hours). Native independently bounds durations, member/install/enrollment and SCHEMA_FIXTURE source; live STRACKA remains closed.
+- Fresh certificate import preserves the existing Secure Enclave key and matches certificate public key to it. Pending CSR nonce remains30minutes; effective import deadline is min(package.importBy, local pendingCSRstart+30minutes). Native owner CA confirmation still required. No Apple signing certificate/entitlement change.
+- Store signed metadata only in existing WhenUnlockedThisDeviceOnly Keychain; never a course body. Session-only renewal uses protected existing CA/key/profile, exact member/cert/enrollment binding and a new signed session ID, plus native owner review; no fresh CSR/certificate required. Import clears prior source RAM. Import does not authorize display: subsequent independent mTLS/member/device status must pass before Receive.
+- New gpsStatus bridge authenticates the pinned metadata-only endpoint, validates active/member/install/session/cert/deadline and no-store response, never requests fixture/provider data. Client checks status before Receive and polls every15seconds while mounted; maximum status lease30seconds. Failure/revocation/lease expiry clears RAM; refresh cannot extend the original data deadline or restore cleared data.
+- Native prepares explicit course authority only from independently signed18 reviews. Actual authenticated envelope fetchedAt and shortened displayUntil are materialized consistently across all18; original acquisition selection/envelope and all source coordinates/groups stay unchanged. Local selector performs no network request or re-inflation.
+- Approved premium Home/TeeTimes/Explore, Watch source and transport, shared GPS ownership, media and member behavior are unchanged. This is a separate Development panel only. Existing installed120ff/Metro8084 unchanged.
+
+## Automated evidence
+
+575/575 mobile tests pass, including Swift executable signature/metadata validation against actual committed Session5 signed18 fixture (temporary fictional key/certs) and six rejection cases. The same compressed fixture then passes the client-to-consumer flow:18 local views,4 unfilled traces/hole, one receive, original expiry and lease expiration clearing. Mocked bridge tests cover unavailable/overlong/revoked status; existing course tests cover background/logout/account/course/revocation/EndReview/clock/deadline cases.
+
+TypeScript and full lint PASS, iOS/Android JS exports PASS. Swift DEBUG provisioning+HTTPS iphoneos SDK typecheck, bridge parse and Xcode plist PASS. These do not establish physical Keychain import, network callback behavior, 18-hole device rendering, Watch acceptance or an installed build. Initial cross-language test exposed per-hole selection evidence differing legitimately from acquisition evidence; native now preserves/requires signed per-hole selection evidence and compares remaining shared fields. No forged metadata was accepted to make a test pass.
+
+## Consolidated owner workflow
+
+**Next approval needed:** approve the exact candidate commit returned with this report for Development build/install and approve replacement Development mTLS certificate/profile issuance/import and explicit synthetic-only server activation. No activation, signed native build/install, Metro change or live provider action occurred during preparation.
+
+1. After approval, Session3 builds/installs this isolated reviewed candidate using existing Apple signing; does not delete the app or restart another session's Metro. A coordinated bundle endpoint must serve this exact candidate; current8084 is not silently replaced. Native bridge changes require a Development build, not a JavaScript reload alone.
+2. Owner opens SoulGolf → Development → Native outline review → Create iPhone Enrollment Request. This creates a fresh public CSR nonce using the same existing Secure Enclave key. The paired Mac transfers only the public request; Session5 verifies bindings and prepares a NEW v2 candidate with `syntheticFixture=synthetic-reviewed-18-v1`. No old grant or private key is copied/reset.
+3. After exact certificate/profile review and authorized independent registry activation, stage only the public package at Documents/SoulGolf-device-provisioning.json. Owner taps Import Approved Certificate / Profile and confirms the full CA fingerprint against the issuer. Import must occur within both30-minute windows. Existing Apple signing is unrelated and unchanged.
+4. With the reviewed synthetic mTLS listener ready, tap Check native synthetic enrollment, then Receive synthetic outlines once. Verify SYNTHETIC labels, holes1–18 selectable, four unfilled source traces/hole and no GPS/yardage/aerial claims. Server receipt must show one fixture response/zero provider calls; selecting holes must make no more requests.
+5. Background and return: all course outlines clear with a reason, enrollment remains. End Review, logout/account change and course change must likewise clear source and pending requests. A consumed fixture is never retried. Separate explicitly issued fresh synthetic sessions can reuse enrollment via signed session-only import; each has a new one-shot ledger.
+6. For practical physical expiry acceptance, prepare a fresh synthetic session with an explicitly SHORTER originalDataUntil(e.g.two minutes), not a global clock/settings change or extension. Keep foreground/status current, select different holes and verify the same original deadline clears data. This tests that shorter source expiry wins over8-hour authorization; it does not claim an eight-hour wall-clock endurance test. Background/logout and expiry need separate fresh fixtures because clearing is irreversible. Record actual observations/timestamps, not automated proofs.
+
+Physical18-hole/background/expiry/renewal acceptance remains NOT TESTED until that approved installation/ceremony. Prior owner-observed physical four-square Hole1 success is preserved.
+
+## Real Otterkill: still NO-GO
+
+PublicId2FYFPX7Z is known, but actual opaque selected layout/hole IDs and independently trusted geographic bounds/coordinate/CRS conventions remain unresolved. Session5 has not committed a trusted real runtime association/bounds resolver. Historical144-record/18-boundary/18-green/13-fairway counts cannot reconstruct IDs/coordinates; expired payloads must not be recovered. No fictional fixture authority substitutes for that evidence. Real-source enablement and any provider acquisition require separately reviewed readiness/authorization. No paid request, actual replacement provisioning, server activation, Production change or Watch geometry transfer performed.

@@ -1,0 +1,97 @@
+{
+  "kind": "React Native JSX rendered through local HTML/CSS adapter; not physical-device screenshots",
+  "baseline": "4171c33",
+  "health": "Unavailable fixtures; no invented readings",
+  "results": [
+    {
+      "name": "home",
+      "phase": "after",
+      "width": 320,
+      "height": 568,
+      "file": "home-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "home-320.png"
+    },
+    {
+      "name": "gps",
+      "phase": "after",
+      "width": 320,
+      "height": 568,
+      "file": "gps-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "gps-320.png"
+    },
+    {
+      "name": "bag",
+      "phase": "after",
+      "width": 320,
+      "height": 568,
+      "file": "bag-320.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "bag-320.png"
+    },
+    {
+      "name": "home",
+      "phase": "after",
+      "width": 390,
+      "height": 844,
+      "file": "home-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "home-390.png"
+    },
+    {
+      "name": "gps",
+      "phase": "after",
+      "width": 390,
+      "height": 844,
+      "file": "gps-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "gps-390.png"
+    },
+    {
+      "name": "bag",
+      "phase": "after",
+      "width": 390,
+      "height": 844,
+      "file": "bag-390.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "bag-390.png"
+    },
+    {
+      "name": "home",
+      "phase": "after",
+      "width": 430,
+      "height": 932,
+      "file": "home-430.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "home-430.png"
+    },
+    {
+      "name": "gps",
+      "phase": "after",
+      "width": 430,
+      "height": 932,
+      "file": "gps-430.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "gps-430.png"
+    },
+    {
+      "name": "bag",
+      "phase": "after",
+      "width": 430,
+      "height": 932,
+      "file": "bag-430.html",
+      "overflow": false,
+      "wordmarkClipped": false,
+      "png": "bag-430.png"
+    }
+  ]
+}

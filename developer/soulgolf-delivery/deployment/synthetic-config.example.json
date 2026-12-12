@@ -1,0 +1,14 @@
+{
+  "mode": "synthetic-connection-only",
+  "developmentProjectRef": "rhkaerduobytsmezllpe",
+  "liveProviderDeliveryEnabled": false,
+  "ownerId": null,
+  "developmentPublishableKey": null,
+  "listenHost": "0.0.0.0",
+  "port": 443,
+  "directory": "/var/lib/soulgolf-dev",
+  "tlsKeyFile": "/etc/soulgolf-dev/tls/key.pem",
+  "tlsCertificateFile": "/etc/soulgolf-dev/tls/fullchain.pem",
+  "pairingCodeHash": null,
+  "pairingUntil": null
+}

@@ -1,0 +1,22 @@
+{
+  "sourceCommit": "f8febefa778c8a859c90bd608e1e83d577f45f1b",
+  "files": [
+    {
+      "path": "developer/soulgolf-delivery/session4/transient-course-proxy.mjs",
+      "sourcePath": "developer/golf-intelligence/transient-course-proxy.mjs",
+      "sha256": "5010ee261e63b299754621e9988f3b3fe8e76155acf1114d0bb6237ee1351c94"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/adapter.mjs",
+      "sourcePath": "developer/golf-intelligence/adapter.mjs",
+      "sha256": "e688496b029e397a4620f404182667a1ab38193432291e349ca4f209537d0b2b"
+    },
+    {
+      "path": "developer/soulgolf-delivery/session4/cache-architecture.mjs",
+      "sourcePath": "developer/golf-intelligence/cache-architecture.mjs",
+      "sha256": "0b83be8c29cd448556775b0ef1bc1145b667b7d669e7b20cdfcd70d914b69f43"
+    }
+  ],
+  "backendOnly": true,
+  "started": false
+}

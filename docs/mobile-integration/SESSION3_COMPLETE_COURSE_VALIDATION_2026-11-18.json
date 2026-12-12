@@ -1,0 +1,22 @@
+{
+  "timestampUTC": "2026-11-18T22:37:37.935303+00:00",
+  "runtimeBaseline": "4569af8",
+  "session5Contract": "13bc95a",
+  "tests": {
+    "javascript": {
+      "pass": 632,
+      "fail": 0,
+      "skipped": 0
+    },
+    "typescript": "PASS",
+    "lint": "PASS",
+    "iosAndroidExports": "PASS",
+    "unsignedIPhoneWatchSimulatorCompile": "PASS"
+  },
+  "associationSourceSHA256": "645eb12f03c4e4d16fee6f7439d985337bbd970ac6b40ee2b2036c5d9fa8f178",
+  "physicalReceivingCandidateInstalled": false,
+  "providerRequests": 0,
+  "productionChanges": false,
+  "metroRestarted": false,
+  "liveWatchTransfer": false
+}

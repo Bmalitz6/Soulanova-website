@@ -1,0 +1,42 @@
+{
+  "recordedAt": "2026-11-15T01:50:40.111990+00:00",
+  "runtimeCommit": "ebb3092d1e0da8a8d6d746329ef475c8d96bf679",
+  "ownerObserved": {
+    "physicalWatchLaunch": "PASS",
+    "physicalWatchEmptyStateRendering": "PASS",
+    "golfAndSoulWalkButtons": "PASS",
+    "physicalWatchFictionalHoleDistance": "NOT_VERIFIED; owner saw none",
+    "iPhoneBundledFictionalExplorer": "PASS; hole01/par5/DEMO White/370yd scorecard and visualization"
+  },
+  "currentWatch": {
+    "queryExit": 0,
+    "bundle": "com.soulanova.wellness.watchkitapp",
+    "version": "1.0.0",
+    "build": "7",
+    "nativeReceiverUnchangedSinceSignedInstall": true,
+    "reinstallIndicated": false
+  },
+  "serverTimestampEvidence": {
+    "courseAttemptCount": 3,
+    "latestCourseAttemptUTC": "2026-11-15T01:34:17.765Z",
+    "handoffCommitUTC": "2026-11-15T01:40:22Z",
+    "attemptsAfterCommit": 0,
+    "limitation": "Metadata shows attempt timing, not physical phone or Watch screen state"
+  },
+  "metro": {
+    "http": 200,
+    "ebb3092HandoffPresent": true,
+    "deviceLoadedBundle": "NOT_INDEPENDENTLY_VERIFIED"
+  },
+  "trace": {
+    "authenticatedWatchTrigger": "Status\u2192Development connection\u2192Pair\u2192Test fictional course connection",
+    "bundledExplorer": "separate fixture and selected-target callback path; scorecard yardage is not Watch distance",
+    "clearRules": "leave Status/background/account invalidation clears; maximum30sec/original expiry; no renewal"
+  },
+  "actualPostHandoffWatchACK": "NOT_TESTED",
+  "actualPostHandoffWatchRendering": "NOT_TESTED",
+  "existingRegressionEvidence": "426/426, TS/lint clean retained; no source edits/tests unnecessarily repeated",
+  "nativeInstallPerformed": false,
+  "liveSTRACKARequests": 0,
+  "productionChanges": false
+}

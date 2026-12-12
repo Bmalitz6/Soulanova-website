@@ -1,0 +1,293 @@
+{
+  "manifestCommit": "2d0c5fc",
+  "sourceCommit": "cdba5b4234d845d316324b011bdbe42c11a94140",
+  "files": [
+    {
+      "path": "packages/tai-chi-mobile/TaiChiMemberScreen.tsx",
+      "sha256": "e2e53bc40488a52491703daa9cda87773f78ca2c0b686505e513a673a7942df0"
+    },
+    {
+      "path": "packages/tai-chi-mobile/approved-posters.ts",
+      "sha256": "1a86a4c89d192cbdb59a9c06ba3e6c5163258dac845804e159242c422f35163a"
+    },
+    {
+      "path": "app/tai-chi-v2/native-playback.js",
+      "sha256": "8e16a8b66089ee192b0b848f903e093dd4c2d7037b818b3a9442f113d3eda48f"
+    },
+    {
+      "path": "app/tai-chi-v2/native-playback.d.ts",
+      "sha256": "ca895f6bc67f810be8dedf40ef68a3d8628ba229e13781d3928b600e173b0ee1"
+    },
+    {
+      "path": "app/tai-chi-v2/native-expo-drivers.js",
+      "sha256": "9a51768ae4528b86dcd7a02ecb9888573b5736a3ea152aab505e0df09390710b"
+    },
+    {
+      "path": "app/tai-chi-v2/protected-session.js",
+      "sha256": "4c41ca4c5b86a0600fdd028e037ec6ac87b45eba594fbfb1d93be94ca54792cf"
+    },
+    {
+      "path": "app/tai-chi-v2/protected-session.d.ts",
+      "sha256": "5b8872c8df0699a8cf479680bef6971e2075fdc7e53a9a564172471635b14075"
+    },
+    {
+      "path": "app/tai-chi-v2/tai-chi-contract.d.ts",
+      "sha256": "726d5e627da3c02bd7a496051148cd71f2e9863fdd140cc49745513a09cf1401"
+    },
+    {
+      "path": "app/tai-chi-v2/tai-chi-workout-catalog-v2.json",
+      "sha256": "ce1ace6ef3577fc522e7dfbb5a2f34d6b6d16819d7cae2fa66f6f5b761a587ce"
+    },
+    {
+      "path": "app/tai-chi-v2/individual-lessons-v1.json",
+      "sha256": "e4aaf17a31900b58658162434189dcb13f497085b696447fdde1b2087e8703d5"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnail-manifest-v1.json",
+      "sha256": "13b806d2f945a09452cd20adf216f8c5616f0537088d6637e49ef719149ba87a"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-01.jpg",
+      "sha256": "1085248101a8f2a547a13ead46fe4df388a54845e459cc23703910a162a71491"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-02.jpg",
+      "sha256": "885c6860e260578319c1fa115dd9de7bababc152ba1dbf9ea2cca3a334045a21"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-03.jpg",
+      "sha256": "82caee5e87d9ba2152db73b2328b94da0e0267f88b02acd6b43bac70b1eabf56"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-04.jpg",
+      "sha256": "b92094b9ef7b6d4ea4c139a356221352282fb10c754cddaa3e9cab24c60addb6"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-05.jpg",
+      "sha256": "025d6dc09ca521cc822df8c3cbfa7d571866310ee2e2523a8382edc5bbdc943d"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-06.jpg",
+      "sha256": "aaa8b73f62623e7770a2b24975915f11e48e94080d6e1cfbc981f9d46ce0f72b"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-07.jpg",
+      "sha256": "d646df8e260c92ec3041615b9b7b45040c43b23af7feee7fd23298ea08030a6e"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-08.jpg",
+      "sha256": "465a1af766f9fec77297151bf83c71a614a2b7a313db47ceb0019092c3b66cc4"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-09.jpg",
+      "sha256": "23b6a08cd8ddd087b79b36dd728b2ea0ea87dd4e1b3889db7fee607ba39fcd7d"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-10.jpg",
+      "sha256": "8b6073f671585dedafdc1684ae9a936c038d6c46f73021403a3c2233d5bf7b99"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-11.jpg",
+      "sha256": "26feb9eb30c889de78da10783ac0e5843e0a4d48ed4151f9bcfa90bfa0222e2e"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-12.jpg",
+      "sha256": "d21dc14586190d2aece62e25ef8f65fc52b4a42fa9429cacc0b2442c4af258e9"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-13.jpg",
+      "sha256": "c9588d0be19862c937a21d679a6a54001e0b0ea2c3ea5f70852bbd29519ac413"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-14.jpg",
+      "sha256": "e809b4c6d3ea31c0b7486cf1260b6cd3fb5e7fb082ac1bb22cdbb57b8f584c7f"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-15.jpg",
+      "sha256": "4c6d23ca8bcb78c41dbabfbf722a99a1a8c7aeeedda890f4a8ad79edfc6187d1"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-16.jpg",
+      "sha256": "269ad89bd5b928a21ed527fff53b8aa650f0bb9c1fc8de1c082d8166463239fd"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-17.jpg",
+      "sha256": "8a9e51feb39684867963ded85828eeadb534663d97f4b84ea0c5e4ddc232e6db"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-18.jpg",
+      "sha256": "ecf71362a1bc9938240f883d875cb7ed944e4aa16b97e018638047e45b1507ea"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-19.jpg",
+      "sha256": "85a71f40d0e0ba3c06dba38979ceb4868658417b4b3b12d3859d3741f3c08542"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-adv-20.jpg",
+      "sha256": "cc4b2cab38a3c74807df0dce90f54afc1f7c1a628c4a1bf7d261a1a5f4b5edb5"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-01.jpg",
+      "sha256": "89b36124566f932d954a703acf32ed2ec08db64e49f6a2265fe470da96b6701c"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-02.jpg",
+      "sha256": "2ed75b74586b516bbc6b043907b55b2897c6b419e66faaeed86b8f777390ad5c"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-03.jpg",
+      "sha256": "8332137d4fb229a26e0c031a2879fd3152d3d25b63188642141b618a19db89e0"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-04.jpg",
+      "sha256": "0b04ea44467a322c0d8111119730347d72549ac74107364a53471086d14cb6bc"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-05.jpg",
+      "sha256": "1a661332cd9fbc5fece2df9b2d9ab6758c69a334d87f09dd838a5349cf1be374"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-06.jpg",
+      "sha256": "d31cdd40c4865004e0f1b4b5126be357e09aef76c89ef823bf3fddb125036ec5"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-07.jpg",
+      "sha256": "bcc68b9113f7ded81e9b73a9ddb7ea7f9bc23da667d402c9d3ee557133ac48dc"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-08.jpg",
+      "sha256": "65f35d8c5e05520c35f22e2e00f1ca6586c6df5f7598a1f541d789a248f3fe9b"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-09.jpg",
+      "sha256": "78b41e1ad4e9849f44fbb05c672ff7357673887e78dca1d426a3445f21780369"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-10.jpg",
+      "sha256": "252a64d78fa946ea2d8d06c22d43c954f1a74afd9814a1ba661f0065ab519f5b"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-11.jpg",
+      "sha256": "2996dc86322a3e0f474b3db24cebb6ef25ed3debb923a84d422bd03bf37629da"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-12.jpg",
+      "sha256": "61bce14ead5659a916389d161365d5a570e13f1c821ca5c4207762e39b8b22e0"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-13.jpg",
+      "sha256": "bca333883272558eaf6425069cec975cb7d69eb44a190e36fd0c5ef86b08511c"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-14.jpg",
+      "sha256": "11986e9329e8fa40bfd19c8a1a0772d5bfd4a05c9b5e6b998b7a361516f22c73"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-15.jpg",
+      "sha256": "24b79021d77a22e3f753efd00e81681341e40a315167911c954cb7a4a97a9f3b"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-16.jpg",
+      "sha256": "5fa8c0a37173e0e9c2c50b2efc503b0ea7ece6fbfb46d03f00d43b5bf6e0ed63"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-17.jpg",
+      "sha256": "377d130a85596c1a83ef6d4f513acb58ac8e5c958b67a3f8945c92b896352768"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-18.jpg",
+      "sha256": "4d0b4b1c59bc09b9a518c2af24b058d8fca8e4287b87333e511b10a7918a4957"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-19.jpg",
+      "sha256": "68834219757bf01e4d49bfd76abcdb45275f9cc4eccbfddfb662791270277594"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-beg-20.jpg",
+      "sha256": "ce8160ae0949d6cc5adf442e4418b8daed740db82804aedb38327cebd1fa53dd"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-01.jpg",
+      "sha256": "0876516a8e7a1064ba66f239c3633e520443920716e4cb4080d640442db51c6c"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-02.jpg",
+      "sha256": "0199bc74123ebef1c35c7c5ffbfddd6dc1d72446c1b0a095602f1c16a89703cc"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-03.jpg",
+      "sha256": "a37794febfdc66cd8d6864981ab570f4a1095faca54a99866504f3c62e390eb1"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-04.jpg",
+      "sha256": "b54aff5ff42cb7872efe1b49a73f7a02c2613faca69c853c40f1aec3f1f5b838"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-05.jpg",
+      "sha256": "97922b1e420013a4b0b349602935270416c5cb5e2c3b19c88298649c7bd5ffbe"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-06.jpg",
+      "sha256": "e3b781943e4f67e9a295cefcce1154e43141622c22a5acb27a00afdb2dfc8db6"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-07.jpg",
+      "sha256": "08da589cba97ccffa8aba479bb652cb3fa822e4c50339aae4511b4dd17cea33e"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-08.jpg",
+      "sha256": "8a7fcd42c2a52c7e2f2c1cd48a4f7c22b203fc48d2537ae58db7c3f631025c5a"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-09.jpg",
+      "sha256": "eb8e35acdc6cf8ebfb02d6c17a903926ee12b5703bb70661461791f76ee6a81a"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-10.jpg",
+      "sha256": "70b08f02cb3d7600c5fbf52cbb3fb4eea33ec2d9f1f056a2742638e31c1ef633"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-11.jpg",
+      "sha256": "32c698f2cf0228a3adafd0365f6a117204d1e6c48f291ac8a5e8ce0f4f5f99b1"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-12.jpg",
+      "sha256": "cff540ee5f69427cfc619cafaccad573d8a089e809bc65fb31ef0f509c404bd0"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-13.jpg",
+      "sha256": "e00a39095e37db3d8ab71e3acc211d0f1dd63d336b280c9c1e9c2dbbf2f11bc4"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-14.jpg",
+      "sha256": "fb303a0f3a9ce6a3b1cb80644db15367f21da627497cc6a025b5c12b57a3ca54"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-15.jpg",
+      "sha256": "4b1012e828df4704bb4fb03d217a72c0eb1cbca5d6494d20808c2aa825ac6cf3"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-16.jpg",
+      "sha256": "60f744bc2a9fb9acc48368cabdf76e52ffb87944b96a0edfaf422aa4467041e3"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-17.jpg",
+      "sha256": "1395fa53a2b9ac39eb3ffbf8338168580ede367acbc861d9bab353a9c5436ad2"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-18.jpg",
+      "sha256": "cfbb2aecde82e75a226e8e9037d72771f33a71d131300e9ff8c7c7bdd32624ec"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-19.jpg",
+      "sha256": "cc4bbe54c7da7166686e6eb8be1c44c4b434c5c101264d824314ebc304a549ed"
+    },
+    {
+      "path": "app/tai-chi-v2/thumbnails/tc-int-20.jpg",
+      "sha256": "ca109aa1e6dea9b709b9768a4c22a690a057aee1332ebe42e125c370f1e2f655"
+    }
+  ],
+  "vendorPath": "mobile-app/vendor/session4-tai-chi",
+  "backendVerified": false,
+  "loopbackReferenceMounted": false
+}

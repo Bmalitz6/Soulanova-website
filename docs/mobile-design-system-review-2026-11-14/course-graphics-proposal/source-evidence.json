@@ -1,0 +1,44 @@
+[
+  {
+    "hole": 1,
+    "geometrySHA256": "2fedcec4e6615a156fae1c7286a37c906d687b73db722400a01171ad082efa0b",
+    "featureCount": 13,
+    "featureKinds": [
+      "bunker",
+      "fairway",
+      "green",
+      "tee",
+      "water_hazard"
+    ],
+    "coordinatesUnchanged": true,
+    "runtimeAssetsModified": false
+  },
+  {
+    "hole": 7,
+    "geometrySHA256": "1d81217e3a2ccca50f07d265965b9d04e7ea39f815f1c890dec0352db1493576",
+    "featureCount": 14,
+    "featureKinds": [
+      "bunker",
+      "fairway",
+      "green",
+      "tee",
+      "wood"
+    ],
+    "coordinatesUnchanged": true,
+    "runtimeAssetsModified": false
+  },
+  {
+    "hole": 13,
+    "geometrySHA256": "84366c035e935d1eeaa38b300c97472857ebafa4defc37d89a4b67acd5090dad",
+    "featureCount": 7,
+    "featureKinds": [
+      "bunker",
+      "green",
+      "tee",
+      "water_hazard",
+      "wood"
+    ],
+    "coordinatesUnchanged": true,
+    "runtimeAssetsModified": false
+  }
+]

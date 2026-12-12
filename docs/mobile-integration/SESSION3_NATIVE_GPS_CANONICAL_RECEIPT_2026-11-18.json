@@ -1,0 +1,11 @@
+{
+  "session": 3,
+  "timestampUTC": "2026-11-18T14:09:24.617155+00:00",
+  "implementationCommit": "5e70052af9cce681917d02e383e51cea258c7bd1",
+  "canonicalBaseSHA256": "1ae12c7b6484afdc7e80763ea1e7ad1844d01a4ab940af3285dea0d6a0aa2f43",
+  "canonicalSHA256": "de7e0959a6ba9a3fac1d2b492cc4c790b0a39b3564fe73d143f97a59cf597eaf",
+  "sourceStatus": "INTEGRATED_SYNTHETIC_ONLY",
+  "physicalEnrollment": "BLOCKED",
+  "realHole1IdentityBounds": "UNAVAILABLE",
+  "providerRequests": 0
+}

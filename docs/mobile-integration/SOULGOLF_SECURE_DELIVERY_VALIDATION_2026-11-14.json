@@ -1,0 +1,44 @@
+{
+  "baseline": "7a5266bd1a7bd0452397cdbfa64172d65b235b04",
+  "javascript": {
+    "passed": 410,
+    "failed": 0,
+    "skipped": 0
+  },
+  "typescript": "PASS",
+  "lint": {
+    "errors": 0,
+    "warnings": 0
+  },
+  "exports": {
+    "ios": "PASS",
+    "android": "PASS",
+    "nativeBuild": false
+  },
+  "nativeIOSSDKTypecheck": {
+    "DEBUG": "PASS",
+    "RELEASE": "PASS"
+  },
+  "watchSDKTypecheck": {
+    "DEBUG": "PASS",
+    "RELEASE": "PASS",
+    "existingWarnings": "HealthKit async/Sendable and WCSessionDelegate isolation"
+  },
+  "swiftAssertions": {
+    "landingAndPayload": 26,
+    "lifecycle": 8,
+    "presentation": 16,
+    "syntheticMiniature": 12,
+    "preparedVerifiedGeometry": 13,
+    "nativeTransient": 10
+  },
+  "realLoopbackTLS": "PASS with explicitly trusted disposable test certificate and synthetic upstream only",
+  "developmentIdentity": "fixture-verified only; no live Supabase call",
+  "liveSTRACKA": "NOT REQUESTED",
+  "creditsSpent": 0,
+  "nativeDeviceInstallation": "NOT PERFORMED",
+  "realCourseRendering": "NOT TESTED",
+  "newWatchTransport": "prepared only; existing routing unchanged",
+  "productionChanges": false,
+  "serviceRestarts": false
+}

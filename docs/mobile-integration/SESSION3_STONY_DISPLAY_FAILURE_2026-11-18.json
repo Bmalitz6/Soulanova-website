@@ -1,0 +1,62 @@
+{
+  "timestampUTC": "2026-11-18T23:16:14.300486+00:00",
+  "installedApplicationSource": "b8672c7db60253c2fce2b1a64a6ccd59ada8fef6",
+  "course": "Stony Ford Golf Course",
+  "publicId": "2XS4FGGP",
+  "session5VerifiedTransport": {
+    "requestsDispatched": 1,
+    "providerHTTPStatus": 200,
+    "responseBytes": 328019,
+    "requestAtMs": 1795042717509,
+    "responseAtMs": 1795042717956,
+    "streamCompletedAtUTC": "2026-11-18T22:58:38.080Z",
+    "sourcePayloadStoredOnHost": false,
+    "automaticRetries": 0,
+    "lastVerifiedMemberStatusUTC": "2026-11-18T23:00:13.286Z",
+    "memberLeaseNoLaterThanUTC": "2026-11-18T23:00:43.286Z",
+    "originalSourceExpiryUTC": "2026-11-18T23:22:03.840Z",
+    "actualCreditDebit": null,
+    "debitStatus": "PENDING_UNKNOWN",
+    "singleRequestAllowanceConsumed": true
+  },
+  "ownerObservedDisplay": {
+    "courseOverviewSatellite": "PASS",
+    "individualHoleImagery": "FAIL",
+    "associatedHolesDisplayed": 0,
+    "sourceOutlinesDisplayed": 0,
+    "parYardageHandicapGPS": "BLANK",
+    "all18HoleAcceptance": "FAIL"
+  },
+  "providerGeometryCoverage": "UNKNOWN_NOT_EQUIVALENT_TO_ZERO_UI_COUNTS",
+  "firstParserRejection": "UNKNOWN_NOT_CAPTURED",
+  "permittedOriginalSourceRecovery": false,
+  "additionalProviderRequests": 0,
+  "newGrants": 0,
+  "offlineCorrection": {
+    "optionalUnsetRootHoleNumberAndTeeCourseId": "0/null/undefined accepted only as optional metadata; nested IDs/numbers/root membership remain required",
+    "positiveOrTypedContradictions": "REJECTED",
+    "inactiveFlags": "NOT_OVERRIDDEN",
+    "safeAutomaticReceipt": "fixed per-policy append-only protected receipt; allowlisted bounded counts, overflow flags and predicate codes; no raw payload/coordinates/source values/credentials",
+    "parserSHA256": "bad5e41070f14c5ddca6d52d4bb5a02d37398f1953370105d2b19267d3bf2b2f",
+    "actualStonyFailureCauseProven": false,
+    "installedOrServed": false
+  },
+  "productionChanged": false,
+  "metroRestarted": false,
+  "validation": {
+    "javascript": {
+      "passed": 636,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typescript": "PASS",
+    "lint": "PASS",
+    "nativeSignerAndReceiptValidation": "PASS",
+    "iosAndroidExports": "PASS",
+    "unsignedIPhoneWatchSimulatorBuild": "PASS"
+  },
+  "session5EvidenceCommits": [
+    "8dac2fd",
+    "e36b918"
+  ]
+}

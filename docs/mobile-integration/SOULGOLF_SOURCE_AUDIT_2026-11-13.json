@@ -1,0 +1,328 @@
+{
+  "date": "2026-11-13",
+  "phase": "Independent unmounted Beta entry, canonical contract and tested adapters ready; awaiting safe host and canonical package handoff",
+  "mobile": {
+    "sourceBranch": "codex/mobile-phase1-build7-integration-2026-11-10",
+    "baseCommit": "5370208f6b42ec266f9e362138ec0e20efa318c3",
+    "currentStableIntegratedCommit": "NOT ESTABLISHED \u2014 newer features exist in dirty active working trees",
+    "candidatePath": "/Users/bob/Documents/Soulanova/Soulanova-SoulGolf-Mobile-Integration-2026-11-13",
+    "candidateBranch": "codex/session3-soulgolf-mobile-beta-2026-11-13",
+    "remote": "https://github.com/Bmalitz6/Soulanova-website.git",
+    "history": "Independent shallow clone, committed files only; no unfinished live changes copied"
+  },
+  "soulGolf": {
+    "auditedSourceBranch": "integration/stracka-course-explorer",
+    "auditedCommit": "bcb9af4f84120fac373d22f87cf17fcbd0660ee6",
+    "sourceRemote": "none configured",
+    "activeSourceMayAdvance": true,
+    "sourceFiles": [
+      {
+        "path": "App.tsx",
+        "bytes": 47558,
+        "sha256": "ed263df76fd32df8ceb69b507cd30b76cb0b32d2578e4a09784b48f6e3d1bd91"
+      },
+      {
+        "path": "package.json",
+        "bytes": 916,
+        "sha256": "5082c1dc5e0efb50b81f74c3c112b5b89a0af1f607d333bcf20a78b66c206df4"
+      },
+      {
+        "path": "app.json",
+        "bytes": 1158,
+        "sha256": "fa2e8dfd5aabc9d8f634828ee8ef9ea1bf77e12680782365dbf73a194785dc0d"
+      },
+      {
+        "path": "src/components/StrackaCourses.tsx",
+        "bytes": 15552,
+        "sha256": "f896752b3bd3c7c0461af5c8f734233a7cb82b9d09975b80c6c9d6ec15efaa7d"
+      },
+      {
+        "path": "src/components/Bag.tsx",
+        "bytes": 5836,
+        "sha256": "1bcc5a2283ab8ab436f1d67d06efecfc396604aa05fdc40416b86ca19d7869c9"
+      },
+      {
+        "path": "src/hooks/useGPS.ts",
+        "bytes": 2279,
+        "sha256": "66ebdbb0090bf0a5c2188726cadb8968384425511d3498410cf8eb13a9db4c0a"
+      },
+      {
+        "path": "src/domain/automaticGPS.ts",
+        "bytes": 3039,
+        "sha256": "08b7b398a48ae7a50c786e26b8836d2b19e22a67e6b89aa7ee0bce26ad72ae8a"
+      },
+      {
+        "path": "src/domain/gpsLifecycle.ts",
+        "bytes": 1162,
+        "sha256": "67f0cc2216d4b7dce3565ed5b9f14bf26de5e979225a5b0acc09e4a9263263c8"
+      },
+      {
+        "path": "src/domain/refreshWatch.ts",
+        "bytes": 873,
+        "sha256": "68ba3b919b8be7f12b2674a17a0c6060eeb81d305e8b2cd2ec30332e875ff7ec"
+      },
+      {
+        "path": "src/domain/localRepository.ts",
+        "bytes": 847,
+        "sha256": "b270aa474637fc0af545f2e0b9bf2e0e7b91f352333954b7fa6209cb6b18bdad"
+      },
+      {
+        "path": "src/domain/localProfile.ts",
+        "bytes": 2202,
+        "sha256": "4615a6d2cdac48f6e7454ebe2529e324e62eeef8071de6a7875f3399262b4521"
+      },
+      {
+        "path": "src/domain/libraryCatalog.ts",
+        "bytes": 1259,
+        "sha256": "a196037bdf4055abdf3fe1af604e65edf4169751dd84df67fc3d2367130576a8"
+      },
+      {
+        "path": "src/storage/local.ts",
+        "bytes": 392,
+        "sha256": "8d32ec0c8df011081ebe69ebe81a62d0041c7cdc41efb9b505f53644d59b74fc"
+      },
+      {
+        "path": "src/storage/library.ts",
+        "bytes": 407,
+        "sha256": "28a2d18139cab640a0f5f5fa34e2375d1189642a7717d23d7b7392175954223a"
+      },
+      {
+        "path": "src/data/stracka/client.ts",
+        "bytes": 2278,
+        "sha256": "73a0edd439a1b0bf13668e72a8ed503e68b864818bb22fd21796b94d6ffaeb57"
+      },
+      {
+        "path": "src/domain/stracka.ts",
+        "bytes": 4105,
+        "sha256": "401abc3d75a385d68f886000ea3a3ae76f1b5fc65dcdb8dff00433a958be04b4"
+      },
+      {
+        "path": "src/domain/strackaShapes.ts",
+        "bytes": 6657,
+        "sha256": "810d9ab58844672a20bb720c34c2ded254990390cf5e0df0716b6d76c9e2510f"
+      },
+      {
+        "path": "src/domain/strackaDocumented.ts",
+        "bytes": 6199,
+        "sha256": "f429e56cd37b289dc1ba2f8a3584bbf1adc6191cdc5c9088becb1e34ea1429e0"
+      },
+      {
+        "path": "src/domain/strackaGPSType.ts",
+        "bytes": 1725,
+        "sha256": "14ed6288375a4c6fe9033b540104b20490bae221787962a84e3da89afe151413"
+      },
+      {
+        "path": "assets/premium/NOTICE.md",
+        "bytes": 2515,
+        "sha256": "91f8cb34ba6b6bfb9f604a6ae84c058bfe62c39c14286764b9cc5a46cd9657b5"
+      }
+    ]
+  },
+  "sharedDependencies": {
+    "@react-native-async-storage/async-storage": {
+      "host": "2.2.0",
+      "golf": "2.2.0",
+      "same": true
+    },
+    "expo": {
+      "host": "~58.0.21",
+      "golf": "~58.0.21",
+      "same": true
+    },
+    "expo-location": {
+      "host": "~58.0.20",
+      "golf": "~58.0.20",
+      "same": true
+    },
+    "expo-status-bar": {
+      "host": "~58.0.4",
+      "golf": "~58.0.4",
+      "same": true
+    },
+    "react": {
+      "host": "19.3.0",
+      "golf": "19.3.0",
+      "same": true
+    },
+    "react-native": {
+      "host": "0.88.1",
+      "golf": "0.88.1",
+      "same": true
+    },
+    "react-native-svg": {
+      "host": "15.16.0",
+      "golf": "15.16.0",
+      "same": true
+    }
+  },
+  "blockers": [
+    "No agreed clean committed host checkpoint preserving the newer completed mobile programs",
+    "Canonical Course Explorer still constructs its client internally; actual injectable package/export handoff needed without editing Session 4 active tree",
+    "Native iPhone/Android and host-navigation acceptance deferred until those handoffs; no live provider validation",
+    "Full old-host ESLint configuration absent; new kit lint passes"
+  ],
+  "tests": {
+    "fullIsolatedMobileSuite": {
+      "passed": 82,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "PASS",
+    "newSoulGolfFilesLint": "PASS",
+    "baselineMediaIntegrity": "All 17 existing Metro aliases match; provenance-path test lookup corrected only",
+    "physicalDevice": "NOT TESTED"
+  },
+  "nativeOrServiceActions": {
+    "MetroStartedOrStopped": false,
+    "nativeBuildOrInstall": false,
+    "providerRequests": false,
+    "credentialsRead": false,
+    "backendWrites": false,
+    "sharedSourceModified": false,
+    "navigationChanged": false,
+    "mediaCopiedOrChanged": false,
+    "dependenciesAdded": false
+  },
+  "continuation": {
+    "ownerRequirementsComplete": true,
+    "sourceCommitStillAudited": "bcb9af4f84120fac373d22f87cf17fcbd0660ee6",
+    "independentEntryAndAdaptersPrepared": true,
+    "hostNavigationWired": false,
+    "canonicalPackageActuallyExported": false,
+    "hostCheckpointEligible": false,
+    "testLookupCorrectedOnly": true,
+    "fullMobileSuite": {
+      "pass": 82,
+      "fail": 0,
+      "skip": 0
+    },
+    "typecheck": "PASS",
+    "newGolfFilesLint": "PASS",
+    "deviceAcceptance": "NOT TESTED",
+    "providerRequests": 0,
+    "creditsSpent": 0,
+    "handoff": "SESSION3_SOULGOLF_CONTINUATION_2026-11-13.md"
+  },
+  "initialAuditEvidence": {
+    "blockers": [
+      "Owner message truncated at Phase 2 item 3",
+      "No verified committed host baseline containing current completed programs and active Yoga integration",
+      "Canonical SoulGolf feature package/export and host auth/storage/lifecycle seam not yet present",
+      "Standalone unscoped storage must not expose another member bag/rounds",
+      "Provider bridge is owner-private, not a general member-authenticated service; actual mapping/device coverage still gated by Session 4",
+      "Existing committed host media test fails and ESLint config is absent"
+    ],
+    "tests": {
+      "newStorageAdapter": {
+        "passed": 5,
+        "failed": 0,
+        "method": "fixtures; not real member persistence"
+      },
+      "pinnedGolfDomain": {
+        "passed": 19,
+        "failed": 0,
+        "method": "isolated commit snapshot; GPS mocks, no device/provider calls"
+      },
+      "hostCommittedBaseline": {
+        "passed": 60,
+        "failed": 1,
+        "reason": "missing percent-encoded Strength media path in baseline test"
+      },
+      "typecheck": "PASS",
+      "newAdapterLint": "PASS using existing Expo preset via scratch config",
+      "fullHostLint": "BLOCKED: committed base has no ESLint flat config"
+    }
+  },
+  "cacheDirectiveUpdate": {
+    "source": "Owner-requested Session 4 coordination; Ryan clarification",
+    "serverPlatformSTRACKACacheAllowed": false,
+    "realDeviceCacheEnabled": false,
+    "deviceRetentionDurationApproved": false,
+    "thirtyDayRetentionApproved": false,
+    "backendCredentialsOnly": true,
+    "creditLedgerImmutable": true,
+    "uiFreshnessCeilingIsNotRetentionApproval": true,
+    "handoffPath": "docs/course-explorer/SESSION3-CACHE-HANDOFF.md",
+    "handoffCommittedAtCheck": false,
+    "latestObservedSession4Commit": "c2a6be9bc10bfab5aa227e61830e4ee0a2d890e2",
+    "newerSourceImported": false,
+    "testsPassed": 83,
+    "typecheck": "PASS",
+    "newKitLint": "PASS"
+  },
+  "packagePreparationMilestone": {
+    "continuedFrom": "0049f16e7637ce3dc62f6c83d56909542d5265c2",
+    "hostMounted": false,
+    "cacheHandoffCommit": "4c7f6ead5f232f240d7bae4777ca3dd8ad78a85c",
+    "cacheHandoffCommittedAndReviewed": true,
+    "canonicalNativeInjectionDelivered": false,
+    "safeHostBaselineAvailable": false,
+    "syntheticTests": {
+      "passed": 95,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typecheck": "PASS",
+    "packageAndGolfTestLint": "PASS",
+    "fullHostLint": {
+      "errors": 31,
+      "warnings": 12,
+      "scope": "existing host issues outside SoulGolf package/tests, using existing Expo flat preset via scratch configuration"
+    },
+    "realDeviceTests": "NOT TESTED",
+    "providerRequests": 0,
+    "realDownloadsEnabled": false,
+    "deviceLicensedCacheEnabled": false,
+    "serverSTRACKAPersistenceEnabled": false,
+    "instructions": "docs/mobile-integration/FINAL_SOULGOLF_HOST_INTEGRATION_2026-11-13.md"
+  },
+  "nextPhase": {
+    "continuedFrom": "b10f80bc38780cf795ebe117efe8f0d053f75cc8",
+    "importedSourceCommit": "66154b64e78fe8c30e1a1150c6a260131436fd00",
+    "manifest": "mobile-app/soulgolf/canonical/SOURCE_MANIFEST.json",
+    "hostCheckpointReviewed": "077b54e",
+    "safeHostAvailable": false,
+    "mounted": false,
+    "tests": {
+      "passed": 98,
+      "failed": 0,
+      "skipped": 0
+    },
+    "typeScript": "PASS",
+    "session3AdapterTestLint": "PASS",
+    "canonicalLint": {
+      "errors": 2,
+      "warnings": 3
+    },
+    "hostIOSExport": "PASS",
+    "hostAndroidExport": "PASS",
+    "isolatedPackageIOSExport": "PASS",
+    "isolatedPackageAndroidExport": "PASS",
+    "physicalDeviceAcceptance": "NOT TESTED",
+    "providerRequests": 0,
+    "serverCourseCache": false,
+    "realDeviceCache": false
+  },
+  "finalComponentImport": {
+    "sourceCommit": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+    "upstreamHashesVerified": 32,
+    "includedSourceFiles": 22,
+    "presentationExtractionFiles": 1,
+    "testsPassed": 104,
+    "testsFailed": 0,
+    "testsSkipped": 0,
+    "typeScript": "PASS",
+    "packageLintErrors": 0,
+    "packageLintWarnings": 1,
+    "hostIOSExport": "PASS",
+    "hostAndroidExport": "PASS",
+    "packageIOSExport": "PASS",
+    "packageAndroidExport": "PASS",
+    "safeHostCheckpointAvailable": false,
+    "latestHostCheckpointInspected": "dc7dcaa",
+    "mounted": false,
+    "physicalDeviceTests": "NOT TESTED",
+    "providerRequests": 0,
+    "instructions": "docs/mobile-integration/SOULGOLF_FINAL_MOBILE_HANDOFF_2026-11-13.md"
+  }
+}

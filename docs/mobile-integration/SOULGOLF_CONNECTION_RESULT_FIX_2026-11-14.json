@@ -1,0 +1,29 @@
+{
+  "recordedAt": "2026-11-15T01:33:06.120280+00:00",
+  "parent": "4595d3b",
+  "ownerObserved": "Real iPhone pairing succeeded, then test result replaced by connection-cleared notice",
+  "confirmedDefect": "Test finally disposed current connection while callback still owned UI; onClear overwrote both PASS and error",
+  "fix": "Detach connection before intentional disposal; ignore callbacks from noncurrent connection; preserve late/background denial",
+  "serverEvidence": {
+    "pairingUsedMetadata": 2,
+    "courseResponseAttemptMetadata": 2,
+    "courseBodiesStored": false,
+    "limits": "Counts do not prove phone receipt/Watch display; request body/auth logs intentionally absent"
+  },
+  "pairingCodeUse": "enrollment only; course request uses device signing key and current member authentication",
+  "validation": {
+    "javascriptPassed": 422,
+    "javascriptFailed": 0,
+    "typescript": "PASS",
+    "lint": "PASS",
+    "metroHTTP": 200,
+    "correctedModuleVerified": true
+  },
+  "nativeRebuildRequired": false,
+  "nativeReinstallPerformed": false,
+  "ownerObservedPairing": "PASS",
+  "postFixRealPhoneCourseReceipt": "PENDING_OWNER_RETEST",
+  "physicalWatchDisplay": "NOT_TESTED",
+  "providerCallsPerformed": 0,
+  "servicesRestarted": false
+}

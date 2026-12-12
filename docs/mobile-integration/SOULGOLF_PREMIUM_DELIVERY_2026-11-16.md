@@ -1,0 +1,15 @@
+## Session 3 — Premium SoulGolf delivery — November 16, 2026
+
+Owner-approved compact Tee Times retained. Implementation: `00f36fc`; scoped premium/Metro 8084 delivery: `312e2cd7c2a0ddf30e4b28a23443726c596e0aef`.
+
+- Reused existing authorized decorative Clubhouse artwork, PhotoFeature cards and Soulanova design tokens. Golf Home offers Explore Courses, Tee Times, My Golf Bag and GPS / Play a Round. No new imagery, aerial claims, provider or dependencies.
+- Preserved earlier approved one-tap Soulanova Home → Course Explorer. Golf Home is available from the compact in-Golf navigation; no intermediate screen was added to that entry path.
+- Moved secure enrollment, STRACKA grants/credits/provider controls and diagnostics into a separate Development tools route. Both route and renderer require Development build, enabled setup and verified current owner. Member Play clearly states live golf GPS is unavailable; it navigates to the existing previews/demo and Bag without acquiring location.
+- Compact Tee Times cards, booking/registration/phone registry, classification, nearby search and filters unchanged. Bag remains screen-session-only with member verification before save. Existing permission broker, Watch bridge, round retention, RAM-only delivery/expiry and account-switch/logout behavior preserved.
+- Source validation: 522/522 tests, zero failures/skips; TypeScript PASS; full lint PASS. Premium integration: 57/57 focused tests, TypeScript PASS, SoulGolf lint and full-app lint PASS.
+- Source-rendered RN-to-HTML previews at 320/390/430px: no horizontal overflow. These are source-adapter previews, not native/device screenshots. Gallery: `docs/mobile-integration/previews/soulgolf-premium-2026-11-16/index.html` in Session 3 source worktree.
+- Metro 8084 served HTTP 200 with all ten expected new/preserved markers. Listener PID 21941 unchanged; no Metro restart, device install or native rebuild. Sanitized delivery receipt: `mobile-app/docs/mobile-integration/SOULGOLF_PREMIUM_DELIVERY_2026-11-16.json` in premium host. Existing premium `OwnerCourseDelivery initiallyOpen` retained. Only scoped SoulGolf files/tests delivered; unrelated dirty premium changes preserved.
+
+Physical acceptance PENDING: reload the existing premium app on 8084; Home → SoulGolf should still open Explorer directly; select Golf Home and check all four photo tiles; confirm compact Tee Times and Account help/Details still work, Bag scrolls through all clubs, Play truthfully labels unavailable live GPS, Development tools is separate, and Back returns safely. No booking/call/account creation is performed by this delivery.
+
+Remaining GPS/Watch gates: last verified physical Otterkill response had 18 scorecard holes and `gpsItems:null` (0 usable geometry). Real live yardages/geometry are unavailable; no data invented. Real-course Watch acknowledgment/display remains unverified; previous physical synthetic/retention acceptance is preserved, not re-certified. No new Watch or GPS capability claimed. No provider requests, credits, Production, membership/billing, native signing or other sessions' service changes.

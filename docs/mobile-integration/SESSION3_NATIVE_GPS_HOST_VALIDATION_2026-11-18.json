@@ -1,0 +1,49 @@
+{
+  "status": "NATIVE_DEVELOPMENT_SOURCE_INTEGRATED_SYNTHETIC_ONLY",
+  "adapterCommit": "1d8460dcbe69e99650502c4b1d5a9aaeed0a675e",
+  "contractCommit": "19ffb90f05d983eac16194dc87e494bcfdfe38ce",
+  "session5Transport": "c7b76b45e850c706a5e0e808a9b0b4932a6462c9",
+  "session5SyntheticTLS": "90b80c0200ed6473b26fd95ef3bb08adb426a9fe",
+  "session5OwnerBinding": "50d9c16",
+  "tests": {
+    "newNativeClientInjected": {
+      "pass": 13,
+      "fail": 0
+    },
+    "allMobile": {
+      "pass": 561,
+      "fail": 0,
+      "skip": 0
+    },
+    "coordinatedSession5DesktopTLS": {
+      "pass": 32,
+      "fail": 0
+    },
+    "typescript": "PASS",
+    "lint": "PASS_0_WARNINGS",
+    "swiftIOSSDKTypecheck": "PASS",
+    "swiftBridgeParse": "PASS",
+    "xcodeProjectPlist": "PASS",
+    "iosAndroidJSExports": "PASS"
+  },
+  "physicalDevice": "NOT_TESTED",
+  "actualMTLSEnrollment": "BLOCKED_NO_DEVICE_CSR_PROFILE_PROVISIONER",
+  "realOtterkillHole1IdentityBounds": "NOT_ESTABLISHED_NO_RETAINED_IDS",
+  "licensedActivation": "HARD_DISABLED",
+  "generalPrivateMapDisplayLicense": "CONFIRMED_EXISTING_RYAN_EVIDENCE",
+  "metroServicesChanged": false,
+  "watchGeometryTransfer": false,
+  "providerRequests": 0,
+  "coursePayloadStored": false,
+  "filesSHA256": {
+    "mobile-app/native/SoulGolfGPSHTTPS.swift": "191b057d077c6e6266f4299e464e664637d58e765c9e952d1e825006b1d832f3",
+    "mobile-app/ios/mobileapp/SoulGolfTransientModule.swift": "a17f6bd4d8605ac4310455d1910a8f71f761a0e1234a8b10194dbf434ca0d2e4",
+    "mobile-app/ios/mobileapp/SoulGolfTransientBridge.m": "91e5358d0d23565861aa691d76855668bdc22400d81bbb08cece8928f0e2f385",
+    "mobile-app/ios/mobileapp.xcodeproj/project.pbxproj": "324e8527061cb723865e414778ed576924f69a01069390061d4496388b90e2fe",
+    "mobile-app/soulgolf/SoulGolfHostScreen.tsx": "a7ea2baaf642486ed37b75d7bcb419cbb923d27d793492f3f75c4caf85c89b48",
+    "mobile-app/soulgolf/outlinesV1/nativeClient.ts": "79212591f4a694015b27a6f77653bebb79d0f1a6147b43b3ce220276185a0695",
+    "mobile-app/soulgolf/outlinesV1/NativeOutlineDevelopment.tsx": "a75ae54070e76285a1b787182026063b87c1c3d56c14c99c8bf981128e8c3bfd",
+    "mobile-app/tests/soulgolfNativeOutlinesIntegration.test.mjs": "6d3ed144b1669f1dfdb5a748b9c34e8d3585489782aeda0b906eecbc30210bb8",
+    "mobile-app/tests/soulgolfOutlinesV1.test.mjs": "8db4151bedd96bc3d678567230dfacf68f37fed5648dbea0b1f07ee83f8313c4"
+  }
+}

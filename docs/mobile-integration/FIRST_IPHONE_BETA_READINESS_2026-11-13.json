@@ -1,0 +1,236 @@
+{
+  "acceptedMountedCommit": "b03d27add7bd6080fa351a2b73f067784d289f50",
+  "launchTarget": "2026-12-21",
+  "dependencySources": [
+    "c14d2f92a78af4e44e5497564e0a6a3c89e5ae57",
+    "05eb704b1e3091cf6feb8fe0913cab431d53de30"
+  ],
+  "packageFilesStillExactSession1": true,
+  "pods": {
+    "prepared": true,
+    "method": "pod install hit stale ExpoVideo lock; refreshed only Expo-family local podspecs with pod update --no-repo-update",
+    "podfileLockSHA256": "fe8dec82d4b82d82dfd515224e364971bdb94d16043d62031a2a8b186f0767e7",
+    "manifestMatches": true,
+    "versions": {
+      "Expo": "58.0.25",
+      "expo-dev-client": "58.0.20",
+      "ExpoAsset": "58.0.21",
+      "ExpoAudio": "58.0.12",
+      "ExpoLocation": "58.0.22",
+      "ExpoModulesCore": "58.1.0",
+      "ExpoNotifications": "58.1.9",
+      "ExpoVideo": "58.0.14",
+      "React-Core": "0.88.1"
+    },
+    "projectSemanticEqualityBeforeAfter": true,
+    "originalProjectBytesPreserved": true,
+    "generatedPodsIgnoredNotCommitted": true
+  },
+  "localConfiguration": {
+    "exists": true,
+    "mode": "0o600",
+    "ignored": true,
+    "previewEnabled": false,
+    "ownerConfigured": false,
+    "ownerVerified": false,
+    "projectBindingConfigured": false,
+    "reason": "No independently verified Development owner configuration available; blank/off template prepared, owner secure local entry required"
+  },
+  "native": {
+    "xcode": "27.2",
+    "phoneMinimumOS": "16.4",
+    "watchMinimumOS": "27.0",
+    "pairedDeviceOSObserved": "27.2",
+    "intendedPairMustBeSelectedPrivately": true,
+    "automaticSigningAndCompanionEmbedPresent": true,
+    "validLocalSigningIdentityCount": 1,
+    "profilesMatchTeamCertificateAndIntendedDevices": "Session1 read-only confirmation; no identifier values recorded",
+    "profileExpirationDates": {
+      "phone": "2027-11-07",
+      "watch": "2027-11-09"
+    },
+    "HealthKitBothTargets": true,
+    "nativeCompile": "NOT PERFORMED",
+    "signedBuildInstall": "NOT PERFORMED"
+  },
+  "developmentClient": {
+    "easProfile": "development",
+    "scheme": "mobileapp",
+    "configuration": "Debug",
+    "distribution": "internal",
+    "simulator": false,
+    "dedicatedMetroPortCandidate": 8083,
+    "portFreeAtInspection": true,
+    "serverStarted": false
+  },
+  "nextPreviewV2": {
+    "source": "3a99c10c9476c5526a7c19dbc894f44d6a062875",
+    "handoff": "803d6adb6fc3ea9a49caa99c023b002c9174c98b",
+    "acceptedSourceStill": "b48d73e60bfb1ab35c02952176c64de209ca59a7",
+    "imported": false,
+    "requirements": "Separate isolated pinned import after current owner acceptance; keep Preview/Live origins separate, release lease in Preview, fresh fix only in Live; no licensed data enablement",
+    "latestRefinements": "Now committed; metadata/manifest reviewed, no source imported. Session4 reports474tests and unchanged V2 props; not rerun here.",
+    "refinementSource": "df247809849919c562df54a76a1134eef8e7901f",
+    "refinementMaster": "1c3cb443356ce51a8263651b90f4ba75d417d04a",
+    "refinementManifestSHA256": "3064467929b1f62fbc3062dc43bf88b692567856302e12e47f97a5a33ff00bf0",
+    "refinementManifestFiles": 34
+  },
+  "remainingAuthorization": "Signed Development-client build and install on privately selected paired iPhone/Watch, dedicated candidate Metro endpoint; no Production/provider changes",
+  "validation": {
+    "testsPassed": 354,
+    "failed": 0,
+    "skipped": 0,
+    "typeScript": "PASS",
+    "fullAppLint": "PASS0errors0warnings",
+    "expoDoctor": "PASS19/19; existing appConfigFieldsNotSyncedCheck disabled",
+    "workspaceSchemes": [
+      "mobileapp",
+      "SoulwalkWatch"
+    ],
+    "nativeCompile": "NOT PERFORMED",
+    "physicalAcceptance": "NOT TESTED",
+    "acceptedGolfPackageFileCount": 40,
+    "acceptedGolfAndAppSourceUnchanged": true,
+    "IOSAndroidJSExports": "PASS"
+  },
+  "status": "DEVELOPMENT_IPHONE_AND_WATCH_INSTALLED_RUNNING_OWNER_UI_ACCEPTANCE_PENDING",
+  "authorizedExecutionPreflight": {
+    "authorizedCandidate": "69884989a9b7020e2630d2540fdf9fb7c9d68695",
+    "initialWorktreeClean": true,
+    "ownerAuthorizedSignedDevelopmentBuildAndInstall": true,
+    "status": "BLOCKED_LOCAL_OWNER_CONFIGURATION",
+    "localConfigPermission0600": true,
+    "localConfigIgnored": true,
+    "requiredFieldsPresent": {
+      "DevelopmentURL": false,
+      "publishableKey": false,
+      "ownerUUID": false,
+      "DevelopmentProjectRef": false
+    },
+    "privateGateEnabled": false,
+    "ownerVerificationConfirmationReceived": false,
+    "secureEditorOpened": true,
+    "signingPreflight": "PASS one valid identity; matching unexpired Development certificates/profiles and HealthKit for eligible physical phone/Watch",
+    "physicalDevicePreflight": {
+      "onePhysicalPhoneAndUltraWatchIdentified": true,
+      "developerModeEnabledBoth": true,
+      "pairedToMacBoth": true,
+      "osVersionBoth": "27.2",
+      "phoneWatchRelationship": "Owner-designated pair; WatchConnectivity runtime check deferred until installation"
+    },
+    "podLocksMatch": true,
+    "portsPreserved": [
+      8081,
+      8082,
+      8093
+    ],
+    "dedicatedPort8083FreeAtCheck": true,
+    "build": "NOT STARTED",
+    "install": "NOT STARTED",
+    "Metro": "NOT STARTED",
+    "deviceLogin": "NOT TESTED",
+    "deviceAccountIsolation": "NOT TESTED",
+    "nextAction": "Owner enter approved Development settings and dashboard-verified existing owner UUID directly into local ignored file; leave private flag false and confirm completion without values. Resume under existing authorization after sanitized verification.",
+    "secretOrUUIDValuesRecorded": false
+  },
+  "resumedExecutionPreflight20261114": {
+    "authorizedRuntimeCandidate": "69884989a9b7020e2630d2540fdf9fb7c9d68695",
+    "startingReceiptHEAD": "9a919ab8aaa87e9a2058cde93dfe901fc3ee1b74",
+    "runtimeDiffFromAuthorizedCandidate": false,
+    "untrackedFinderArtifactPreservedNotIncluded": true,
+    "status": "BLOCKED_OWNER_UUID_ABSENT_AND_PROJECT_REF_MISMATCH",
+    "developmentURLMatchesApprovedProject": true,
+    "publishableKeyAcceptedByDevelopmentAuth": true,
+    "authSettingsHTTP": 200,
+    "keyValidationMethod": "Bounded read-only approved Development Auth settings request; headers/body values not logged",
+    "ownerUUIDPresent": false,
+    "existingOwnerAuthRecordVerification": "NOT POSSIBLE: UUID field empty; no record fabricated or guessed",
+    "publicProjectRefCorrectionAttempted": true,
+    "otherConfigurationBytesPreservedDuringCorrection": true,
+    "finalProjectRefMatches": false,
+    "localFileChangedAfterCorrection": "Stable save/close confirmation required; cause not established",
+    "localPermission0600": true,
+    "ignoredConfigPreserved": true,
+    "privateGateEnabled": false,
+    "physicalDeviceSigningPreflight": "PASS both physical devices: Developer Mode, paired to Mac, matching unexpired Development profile/certificate/device and HealthKit; identifiers withheld",
+    "podLocksMatch": true,
+    "preservedExistingListeners": [
+      8081,
+      8082,
+      8093
+    ],
+    "dedicatedPort8083FreeAtCheck": true,
+    "signedBuild": "NOT STARTED",
+    "install": "NOT STARTED",
+    "Metro": "NOT STARTED",
+    "appLaunch": "NOT TESTED",
+    "ownerLogin": "NOT TESTED",
+    "physicalGolfWalkYogaWatchAcceptance": "NOT TESTED",
+    "nextAction": "Owner securely fill expected Golf owner field and approved project reference, leave gate false, save and close editor, confirm only completion. Revalidate stable config and existing record; continue under existing build/install authorization.",
+    "noIdentityKeyOrTokenValuesRecorded": true
+  },
+  "deviceExecution20261114": {
+    "authorizedRuntimeCandidate": "69884989a9b7020e2630d2540fdf9fb7c9d68695",
+    "startingReceiptHEAD": "25c65d04e2c98cbbdd5f50f5cc106fb60e734754",
+    "configuration": {
+      "approvedDevelopmentProjectMatches": true,
+      "publishableKeyAcceptedByDevelopmentAuthHTTP": 200,
+      "ownerIdentityEvidence": "Owner verified existing Auth record through secure local entry; not independent admin API proof",
+      "mode0600": true,
+      "ignored": true,
+      "privatePreviewEnabledLocallyOnly": true,
+      "compiledExpoEnvironmentMatchesLocal": true,
+      "privateValuesRecorded": false
+    },
+    "signedDebugBuild": "PASS exit 0",
+    "phoneAndWatchSignaturesProfiles": "PASS; matching Development device/certificate/profile and HealthKit; identities withheld",
+    "iPhoneInstall": "PASS exit 0",
+    "watchInstall": "PASS exit 0",
+    "iPhoneLaunch": "PASS retry exit 0 after owner unlocked device; initial launch stopped at lock protection",
+    "watchLaunch": "PASS exit 0",
+    "actualProcessesObservedRunningBoth": true,
+    "Metro": {
+      "port": 8083,
+      "running": true,
+      "existingListenersPreserved": [
+        8081,
+        8082,
+        8093
+      ]
+    },
+    "runtimeSourceUnchangedFromAuthorizedCandidate": true,
+    "priorAutomatedEvidence": "354/354 tests; TypeScript, full-app lint, Doctor and iOS/Android exports retained; not rerun for configuration/docs-only execution",
+    "physicalOwnerLogin": "NOT TESTED independently; owner normal device sign-in required",
+    "physicalProgramsOrderAndGolfEntry": "OWNER-REPORTED SCREENSHOT/UI PASS; no independent screenshot inspection",
+    "physicalBackSoulWalkChairYogaNavigation": "PENDING owner observation",
+    "physicalWatchConnectivity": "NOT TESTED; process launch does not prove connectivity",
+    "physicalAccountIsolation": "NOT TESTED",
+    "debugger": "Read-only automation required authorization (401); no bypass or token retrieval attempted",
+    "restrictions": "Synthetic-only; real Golf GPS, STRACKA, caching, credits, Production, SQL, billing, push, merge and public deployment unchanged/off",
+    "nextAction": "Owner confirm normal Development sign-in, Golf Beta first/Walk second, fictional course entry and Back; inspect existing Walk/Watch connection without starting/saving a workout. Physical logout/account-switch acceptance remains separate."
+  },
+  "ownerScreenshotAcceptance20261114": {
+    "evidence": "Owner-reported screenshot/UI observations; images not independently inspected in this turn",
+    "passed": [
+      "Dashboard renders",
+      "Apple Health activity information displays",
+      "SoulGolf Beta first",
+      "SoulWalk second",
+      "SoulGolf Beta entry screen opens",
+      "Strength/Fuel/Tai Chi/Stretching/Meditation cards display"
+    ],
+    "openIssues": [
+      "Explore & Thrive heading clipping; cause not established",
+      "Traditional Yoga deferred to Release 2; existing development notice observed; Chair Yoga conditional nested entry not physically tested"
+    ],
+    "notTested": [
+      "Course Explorer",
+      "My Golf Bag",
+      "Watch connectivity",
+      "Physical account isolation",
+      "Conditional Chair Yoga entry"
+    ],
+    "runtimeChanged": false,
+    "MetroRestarted": false
+  }
+}

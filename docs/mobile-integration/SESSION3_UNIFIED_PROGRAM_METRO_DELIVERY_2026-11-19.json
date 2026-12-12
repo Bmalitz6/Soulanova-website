@@ -1,0 +1,16 @@
+{
+  "sourceCommit": "5477672c2d9823beb94d532f937b3d7a8d4dc942",
+  "receiverFix": "509bd22",
+  "metroPort": 8086,
+  "httpStatus": 200,
+  "bundleSHA256": "e80931fd5e27504cd5e215694a03dff79bb3876963856d89025adacf62f8c080",
+  "checks": {
+    "approvedHero": true,
+    "taiChiMemberPlayer": true,
+    "meditationProtectedGate": true,
+    "soulFuelSyncGate": true,
+    "nativeCapabilityPreserved": true
+  },
+  "nativeRebuild": false,
+  "productionChanged": false
+}

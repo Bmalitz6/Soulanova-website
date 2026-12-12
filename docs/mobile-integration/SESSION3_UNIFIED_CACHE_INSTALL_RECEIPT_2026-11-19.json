@@ -1,0 +1,48 @@
+{
+  "sourceCommit": "910b4a70ba7450c0fa7ca3c9b1213df47b54ff0b",
+  "associationSourceSHA256": "1a62fe24684c66844fdc0b3e606699e0e804d7afae6b82294537df4360984ef5",
+  "appPath": "/private/tmp/s3-unified-cache-native-910b4a7/DerivedData/Build/Products/Debug-iphoneos/mobileapp.app",
+  "appBundleID": "com.soulanova.wellness",
+  "watchBundleID": "com.soulanova.wellness.watchkitapp",
+  "appVersion": "1.0.0",
+  "appBuild": "7",
+  "appTreeSHA256": "5202e761df600b9aeb4677681a44276f9f1ffc98cceee50cb239158957d055e2",
+  "nativeCodeSHA256": "41a0dc6764cd1a88c1d7f0fb52c14fe42c18300be99d5e106a2dd1700cd12f64",
+  "cacheCompiledAndEnabled": true,
+  "GoogleKeyPrivatelyMatches": true,
+  "phone": {
+    "signatureVerified": true,
+    "development": true,
+    "deviceEligible": true,
+    "profileExpiresUTC": "2027-11-07T23:51:35Z"
+  },
+  "watch": {
+    "signatureVerified": true,
+    "development": true,
+    "deviceEligible": true,
+    "profileExpiresUTC": "2027-11-09T21:24:07Z"
+  },
+  "entitlementsUnchanged": true,
+  "existingSigningOnly": true,
+  "provisioningUpdates": false,
+  "physicalInstallationPerformed": true,
+  "STRACKARequests": 0,
+  "timestampUTC": "2026-11-19T21:51:57.543000+00:00",
+  "installationExitCode": 0,
+  "uninstallPerformed": false,
+  "userDataDeletion": false,
+  "launchStatus": "BLOCKED_DEVICE_LOCKED",
+  "launchErrorCodes": [
+    "CoreDevice10002",
+    "FBSOpenApplicationErrorDomain7"
+  ],
+  "runtimeCacheCapability": "PENDING_PHONE_UNLOCK",
+  "physicalCachePersistence": "NOT_TESTED",
+  "watchInstalled": {
+    "bundleID": "com.soulanova.wellness.watchkitapp",
+    "version": "1.0.0",
+    "build": "7"
+  },
+  "watchLaunchThisInstall": "NOT_TESTED",
+  "MetroRestarted": false
+}

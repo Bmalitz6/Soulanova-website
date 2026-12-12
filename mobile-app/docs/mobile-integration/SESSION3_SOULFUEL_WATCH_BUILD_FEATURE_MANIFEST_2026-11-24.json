@@ -1,0 +1,45 @@
+{
+  "manifestVersion": 1,
+  "environment": "Development source candidate",
+  "sourceWorktree": "/Users/bob/Documents/Soulanova/Soulanova-Session3-Outline-Interruption-Review-2026-11-18/mobile-app",
+  "session1SoulFuelSourceCommit": "3e050a4ffc32db92544725a307f327f10ac727c6",
+  "session5WatchContractCommit": "9209097",
+  "features": {
+    "soulFuelBarcodeUPC_EANExactMatching": "included",
+    "soulFuelPhotoCaptureAndLibrarySelection": "included",
+    "soulFuelExplicitPhotoConsent": "included",
+    "soulFuelAuthenticatedRecognitionClient": "included_but_backend_gate_unverified",
+    "soulFuelAutomaticAIRecognition": "disabled",
+    "soulFuelEditableFoodAndGramPortions": "included",
+    "soulFuelMemberScopedDiaryCreateEditDelete": "included",
+    "soulFuelAccountSwitchIsolationAndDuplicateProtection": "included",
+    "soulGolfExistingPhoneRoundAndWatchScoring": "preserved",
+    "soulGolfWatchRound18SignedAttributionValidator": "included_default_off",
+    "soulGolfWatchRound18SenderContext": "updated_to_session5_9209097",
+    "soulGolfWatchRealCourseTransfer": "disabled",
+    "soulGolfWatchLicensedGraphics": "disabled_assetReferences_must_remain_empty",
+    "soulGolfWatchPhoneChallengeAndRound18ProofClient": "not_yet_implemented"
+  },
+  "validation": {
+    "soulFuelFocusedTests": "25/25",
+    "watchRound18FocusedTests": "5/5",
+    "fullMobileTestSuite": "1001/1001",
+    "typescript": "passed",
+    "expoLint": "passed",
+    "watchSimulatorTargetCompile": "passed",
+    "unifiedIOSAndWatchSimulatorBuild": "passed"
+  },
+  "artifact": {
+    "signedArchiveCreated": false,
+    "physicalInstallPerformed": false,
+    "providerRequests": 0,
+    "backendDeployment": false,
+    "productionChanges": false
+  },
+  "gates": [
+    "Session 5 issuer route remains default-off.",
+    "Existing signed cache permission payload lacks the newly required provider attribution and evidence hash; old records must fail closed.",
+    "Native proof builder currently produces the one-hole proof schema, not the Session 5 round18 proof schema.",
+    "No native mTLS round18 challenge/proof/authorize orchestration is wired yet."
+  ]
+}
