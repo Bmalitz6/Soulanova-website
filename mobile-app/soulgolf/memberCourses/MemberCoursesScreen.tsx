@@ -65,6 +65,7 @@ export function MemberCoursesScreen({watchDeliveryStatus,resumeScoreIdentity,res
  useEffect(()=>{const view=flow.getSnapshot().view;if(initialNearbyDiscovery.current(flow,!!resumeRoundRequest||view==='map'||view==='satellite'))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
  const lastMapWatchRearm=useRef<string|null>(null);
+ const lastPublicGeometryHandoff=useRef<string|null>(null);
  const [selectedGeometry,setSelectedGeometry]=useState<{course:NonNullable<typeof state.selected>;member:string|undefined;value:FairwayMapperThumbnail}|null>(null);
  const [watchNextHoleRequest,setWatchNextHoleRequest]=useState<Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null>(null);
  const completeWatchNextHoleRequest=useCallback((requestId:string,accepted:boolean)=>{
@@ -118,7 +119,30 @@ export function MemberCoursesScreen({watchDeliveryStatus,resumeScoreIdentity,res
  },[state.selected,state.map,selectedMemberGeometry,selectedPublicId,ownerLayoutsAllowed]);
  // An active round can be recovered before its authorized map is ready. Retry
  // only a pending Watch intent once matching signed course/tee data is attached.
- useEffect(()=>{if(state.hidden){lastMapWatchRearm.current=null;return;}const map=state.map,course=state.selected,round=watchRoundIdentity;if(!map||!course||!round||!onStartRoundWatchDelivery)return;const hole=map.complete?.read();if(!hole?.publicId)return;const teeOptions=(map.fieldRoundOptions?.()??[]).filter(option=>option.publicId===hole.publicId&&String(option.courseId)===String(hole.courseId)).map(option=>({courseId:option.courseId,teeId:option.teeId,...(option.backTeeId!==undefined?{backTeeId:option.backTeeId}:{})}));const context:WatchCourseMapContext={publicId:hole.publicId,teeOptions},key=JSON.stringify([course.key,round.memberId,round.roundId,round.hole,context]);if(lastMapWatchRearm.current===key)return;lastMapWatchRearm.current=key;onStartRoundWatchDelivery(context);},[state.hidden,state.map,state.selected,watchRoundIdentity,onStartRoundWatchDelivery]);
+ useEffect(()=>{
+  if(state.hidden){lastMapWatchRearm.current=null;return;}
+  const map=state.map,course=state.selected,round=watchRoundIdentity;
+  if(!map||!course||!round||!onStartRoundWatchDelivery)return;
+  const hole=map.complete?.readHole?.(round.hole)??map.complete?.read();
+  if(!hole?.publicId||hole.holeNumber!==round.hole)return;
+  const teeOptions=(map.fieldRoundOptions?.()??[])
+   .filter(option=>option.publicId===hole.publicId&&String(option.courseId)===String(hole.courseId))
+   .map(option=>({courseId:option.courseId,teeId:option.teeId,...(option.backTeeId!==undefined?{backTeeId:option.backTeeId}:{})}));
+  const context:WatchCourseMapContext={publicId:hole.publicId,teeOptions};
+  const key=JSON.stringify([course.key,round.memberId,round.roundId,round.hole,context]);
+  // A verified public map can arrive after the signed hole was already sent.
+  // Send the matching hole once more with the map attached for offline display.
+  const geometry=selectedMemberGeometry;
+  const hasPublicPath=geometry&&!geometry.directoryBound&&geometry.courseId===hole.publicId&&
+   geometry.expiresAt>Date.now()&&(geometry.courseFeatures??geometry.features).some(feature=>
+    feature.geometry.type==='LineString'&&feature.properties.kind==='hole'&&feature.properties.hole===round.hole);
+  const geometryKey=hasPublicPath?JSON.stringify([key,geometry.sourceSHA256]):null;
+  const enrich=geometryKey!==null&&geometryKey!==lastPublicGeometryHandoff.current;
+  if(!enrich&&lastMapWatchRearm.current===key)return;
+  lastMapWatchRearm.current=key;
+  if(enrich)lastPublicGeometryHandoff.current=geometryKey;
+  onStartRoundWatchDelivery(enrich?{...context,explicitRetry:true}:context);
+ },[state.hidden,state.map,state.selected,selectedMemberGeometry,watchRoundIdentity,onStartRoundWatchDelivery]);
  useEffect(()=>{if(!resumeRoundRequest||lastResumeRequest.current===resumeRoundRequest.requestId)return;lastResumeRequest.current=resumeRoundRequest.requestId;let active=true;void flow.resumeRound(resumeRoundRequest.selection).then(opened=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,opened);}).catch(()=>{if(active)onResumeRoundRequestHandled?.(resumeRoundRequest.requestId,false);});return()=>{active=false;};},[flow,resumeRoundRequest,onResumeRoundRequestHandled]);
  useEffect(()=>{if(state.resultRevision!==undefined)flow.resultsCommitted?.(state.resultRevision);},[flow,state.resultRevision]);
 useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='background'||s==='inactive')void flow.visibility('inactive');else if(s==='active')void flow.visibility('active');});return()=>sub.remove();},[flow]);

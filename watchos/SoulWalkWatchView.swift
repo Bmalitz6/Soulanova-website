@@ -44,6 +44,7 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
     private let health = HKHealthStore()
     private let pedometer = CMPedometer()
     private var session: HKWorkoutSession?
+    var hasWalkingSession: Bool { session != nil }
     private var builder: HKLiveWorkoutBuilder?
     private var timer: Timer?
     private var started: Date?
@@ -519,7 +520,11 @@ struct SoulWalkWatchView: View {
         Group {
             #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
             if !restoredWalkingState {
-                ProgressView("Restoring watch state…")
+                if showingGolf && !workout.hasWalkingSession && (golf.memberCourseV2Hole != nil || golf.publicHoleMap != nil) {
+                    golfDashboard
+                } else {
+                    ProgressView("Restoring watch state…")
+                }
             } else if GolfWatchLanding.showGolf(restored: restoredWalkingState, requested: showingGolf, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) {
                 golfDashboard
             } else {

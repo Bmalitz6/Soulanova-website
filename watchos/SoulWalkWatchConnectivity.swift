@@ -1559,6 +1559,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             if GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) || GolfScorecardV2PairingBinding.changed(stored: priorLicensedScoreIdentityPairing, current: currentPairingBinding) { clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared."); clearLicensedScoreOnlyIdentity() }
             if activationState == .activated && self.appForegroundState == "active" && session.isReachable {
                 self.requestManualGolfCard()
+                self.requestMemberCourseRefreshIfNeeded(session)
             }
             publishSnapshot()
         }
