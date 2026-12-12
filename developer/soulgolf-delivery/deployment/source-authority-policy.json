@@ -145,7 +145,7 @@
         },
         {
           "path": "watchos/SoulWalkWatchConnectivity.swift",
-          "sha256": "3726b642dae2a7b8a10bc0d6a0bc1aa1428c196633a075d7a792d7eca498451f"
+          "sha256": "2923a2732ce76ad883b80e186d3eb596abe38818a69f6933049cc54b35f9d203"
         },
         {
           "path": "watchos/SoulWalkWatchView.swift",

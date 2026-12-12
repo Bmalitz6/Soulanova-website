@@ -465,6 +465,15 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     /// direct-volatile permission. Course facts are never written to disk.
     private func receiveMemberCourseWatchV2(_ message:[String:Any],session:WCSession)->[String:Any] {
         var diagnosticStages=["v2_watch_packet_received"]
+        // A delayed refresh from a previous handshake must never remove the
+        // authorized hole that is already on screen.
+        guard session === WCSession.default, session.activationState == .activated,
+              session.isCompanionAppInstalled,
+              message["challenge"] as? String==memberCourseV2Challenge,
+              let sequence = message["sequence"] as? Int64,
+              sequence >= memberCourseV2Sequence else {
+            return ["accepted":false,"reason":"member-course-v2-stale-delivery"]
+        }
         guard memberCourseV2SourceSignatureValid(message) else {
             diagnosticStages.append("v2_watch_signature_rejected")
             clearMemberCourseV2("The iPhone course signature could not be verified.")
@@ -473,9 +482,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         diagnosticStages.append("v2_watch_signature_validated")
         let keys:Set<String>=["type","schemaVersion","challenge","phoneCacheReopened","memberId","phoneInstallationScope","roundId","publicId","courseId","teeId","holeNumber","sequence","issuedAt","acquiredAt","courseExpiresAt","requestId","sourceDataSHA256","sourceReceipt","peerCertificateDERBase64","hole","holeProjectionSHA256"]
         let now=Int64(Date().timeIntervalSince1970*1000)
-        guard session === WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,
-              Set(message.keys)==keys,message["type"] as? String=="soulgolf.member-course-watch.v2",message["schemaVersion"] as? Int==2,
-              message["challenge"] as? String==memberCourseV2Challenge,message["phoneCacheReopened"] as? Bool==true,
+        guard Set(message.keys)==keys,message["type"] as? String=="soulgolf.member-course-watch.v2",message["schemaVersion"] as? Int==2,
+              message["phoneCacheReopened"] as? Bool==true,
               let member=message["memberId"] as? String,UUID(uuidString:member) != nil,
               let phone=message["phoneInstallationScope"] as? String,UUID(uuidString:phone) != nil,
               let round=message["roundId"] as? String,round.range(of:"^[-A-Za-z0-9_:]{1,150}$",options:.regularExpression) != nil,
@@ -483,7 +491,6 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let course=message["courseId"] as? String,!course.isEmpty,course.utf8.count<=150,
               let tee=message["teeId"] as? String,!tee.isEmpty,tee.utf8.count<=150,
               let holeNumber=message["holeNumber"] as? Int,(1...18).contains(holeNumber),
-              let sequence=message["sequence"] as? Int64,sequence>=memberCourseV2Sequence,
               let issued=message["issuedAt"] as? Int64,issued<=now+5_000,issued>=now-120_000,
               let acquired=message["acquiredAt"] as? Int64,acquired>0,acquired<=issued,
               let expires=message["courseExpiresAt"] as? Int64,expires==acquired+365*24*60*60*1000,now<expires,
@@ -567,6 +574,9 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         if sequence==memberCourseV2Sequence {
             guard memberCourseV2Seen.contains(nowHash) else{return ["accepted":false,"reason":"replayed-sequence","diagnosticCode":"watch_sequence_replayed","diagnosticStages":diagnosticStages+["v2_watch_payload_rejected"]]}
             memberCourseV2Challenge=UUID().uuidString.lowercased()
+            guard memberCourseV2Hole?.sequence == sequence else {
+                return ["accepted":false,"reason":"member-course-v2-display-cleared","diagnosticStages":diagnosticStages]
+            }
             return ["accepted":true,"reason":"already-accepted","sequence":sequence,"diagnosticCode":"watch_packet_already_accepted","diagnosticStages":diagnosticStages+["v2_watch_payload_validated","v2_watch_display_model_published"]]
         }
         if let existing=memberCourseV2MemberScope,existing != member {

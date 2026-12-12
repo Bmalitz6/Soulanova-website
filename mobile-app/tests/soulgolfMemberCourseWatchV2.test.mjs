@@ -220,3 +220,14 @@ test('size-heavy Hole 18 omits optional outlines while retaining signed facts an
  assert.match(native,/return detail as\? String=="omitted-size" && \(hole\["chains"\] as\? \[\[String:Any\]\]\)\?\.isEmpty==true/);
  assert.match(watch,/rawHole\["chainDetail"\] as\? String=="omitted-size" && rawChains.isEmpty/);
 });
+
+test('stale refreshes leave the visible hole intact and cleared displays cannot acknowledge a replay', () => {
+ const watch=read('../../watchos/SoulWalkWatchConnectivity.swift');
+ const receiver=between(watch,'private func receiveMemberCourseWatchV2','let keys:Set<String>=');
+ const stale=between(receiver,'guard session === WCSession.default','guard memberCourseV2SourceSignatureValid');
+ assert.match(stale,/member-course-v2-stale-delivery/);
+ assert.doesNotMatch(stale,/clearMemberCourseV2/);
+ const replay=between(watch,'if sequence==memberCourseV2Sequence','if let existing=memberCourseV2MemberScope');
+ assert.match(replay,/guard memberCourseV2Hole\?\.sequence == sequence/);
+ assert.ok(replay.indexOf('member-course-v2-display-cleared') < replay.indexOf('already-accepted'));
+});
