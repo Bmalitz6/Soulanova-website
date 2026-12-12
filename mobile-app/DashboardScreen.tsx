@@ -321,7 +321,17 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
       </View>
 
       <View style={styles.measurementCard}>
-        <View style={styles.sectionHeadingRow}><View style={styles.flex}><Text style={styles.cardTitle}>Your measurements</Text><Text style={styles.metricSource}>Manual values stay on this device under your member ID. Imported Apple Health weight takes priority over manual weight.</Text></View><TouchableOpacity accessibilityRole="button" onPress={()=>{if(!measurementEditor){const h=memberMeasurements.heightCm;if(h){if(units==='metric'){setHeightFeet(String(Math.round(h)));setHeightInches('')}else{const total=Math.round(h/2.54);setHeightFeet(String(Math.floor(total/12)));setHeightInches(String(total%12))}}else{setHeightFeet('');setHeightInches('')}setWeightDraft(memberMeasurements.weightKg===null?'':String(Number((units==='us'?memberMeasurements.weightKg*2.2046226218:memberMeasurements.weightKg).toFixed(1))));setSystolicDraft(memberMeasurements.systolic?String(memberMeasurements.systolic):'');setDiastolicDraft(memberMeasurements.diastolic?String(memberMeasurements.diastolic):'')}setMeasurementMessage('');setMeasurementEditor(value=>!value)}} style={styles.smallButton}><Text style={styles.smallButtonText}>{measurementEditor?'Close':'Edit'}</Text></TouchableOpacity></View>
+        <Text adjustsFontSizeToFit numberOfLines={1} style={styles.cardTitle}>Your measurements</Text>
+        <Text style={styles.metricSource}>
+          Manual values stay on this device under your member ID. Imported Apple Health weight takes priority over manual weight.
+        </Text>
+        <TouchableOpacity
+          accessibilityRole="button"
+          onPress={()=>{if(!measurementEditor){const h=memberMeasurements.heightCm;if(h){if(units==='metric'){setHeightFeet(String(Math.round(h)));setHeightInches('')}else{const total=Math.round(h/2.54);setHeightFeet(String(Math.floor(total/12)));setHeightInches(String(total%12))}}else{setHeightFeet('');setHeightInches('')}setWeightDraft(memberMeasurements.weightKg===null?'':String(Number((units==='us'?memberMeasurements.weightKg*2.2046226218:memberMeasurements.weightKg).toFixed(1))));setSystolicDraft(memberMeasurements.systolic?String(memberMeasurements.systolic):'');setDiastolicDraft(memberMeasurements.diastolic?String(memberMeasurements.diastolic):'')}setMeasurementMessage('');setMeasurementEditor(value=>!value)}}
+          style={[styles.smallButton, styles.measurementEditButton]}
+        >
+          <Text style={styles.smallButtonText}>{measurementEditor ? 'Close' : 'Edit'}</Text>
+        </TouchableOpacity>
         {!measurementEditor&&<Text style={styles.metricSource}>Height: {displayHeight(memberMeasurements.heightCm,units)??'Not entered'} · Manual weight: {memberMeasurements.weightKg===null?'Not entered':displayWeight(memberMeasurements.weightKg,units)+' '+(units==='us'?'lb':'kg')} · Blood pressure: {bp??'Not entered'}</Text>}
         {measurementEditor&&<>
           <Text style={styles.goalLabel}>Height ({units==='metric'?'cm':'feet and inches'})</Text>
@@ -380,6 +390,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
 }
 
 const styles=StyleSheet.create(premiumStyles({
+  measurementEditButton:{alignSelf:'flex-start'},
   measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},androidActivityCard:{backgroundColor:'#F0F5EF',borderRadius:12,padding:11,borderWidth:1,borderColor:'#DCE8DD',gap:5},
   quickPrograms:{flexDirection:'row',flexWrap:'wrap',gap:8},
   metricGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},

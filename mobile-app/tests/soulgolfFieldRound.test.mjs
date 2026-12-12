@@ -47,3 +47,20 @@ test('Blue Hill Lakeside/Pines maps round holes 1 and 10 to distinct reviewed te
  assert.equal(reviewedRoundAerial(scorecardRoundCourseId({...course,city:'Canton',state:'MA'}),1),null);
  assert.equal(reviewedRoundAerial(scorecardRoundCourseId({...course,name:'Woodland Lakeside At Blue Hill Golf Course'}),10),null);
 });
+
+test('phone lock keeps the manual Watch round visible and explicit exit still clears it', () => {
+  const read = path => fs.readFileSync(new URL(path, import.meta.url), 'utf8');
+  const phone = read('../soulgolf/PhoneFieldScoring.tsx');
+  const native = read('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift');
+  const watch = read('../../watchos/SoulWalkWatchConnectivity.swift');
+
+  const visibility = phone.match(/const visibility=AppState.addEventListener\('change',state=>\{([^}]+)\}\);/);
+  assert.ok(visibility);
+  assert.match(visibility[1], /if\(state==='active'\)publish\(\)/);
+  assert.doesNotMatch(visibility[1], /clear/);
+  assert.match(phone, /setManualGolfCard\?\.\(\{clear:true,token\}\)/);
+  assert.match(native, /session.transferUserInfo\(clear\)/);
+  assert.match(watch, /Task\.sleep\(for:\.seconds\(max\(0,displayExpiresAt\.timeIntervalSinceNow\)\)\)/);
+  assert.doesNotMatch(watch, /withoutPreview\(\)/);
+  assert.match(watch, /userInfo\["type"\] as\? String == "soulgolf-manual-clear-v1"/);
+});

@@ -37,7 +37,7 @@ import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ImageBackground, StatusBar,
-  SafeAreaView, Alert, Linking, Share
+  SafeAreaView, Alert, Linking, Share, useWindowDimensions
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -76,6 +76,8 @@ const golfDevelopmentProjectRef = process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_P
 
 function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: (title:string) => void }) {
   const isYogaDiscovery = item.title === 'Yoga';
+  const { width, fontScale } = useWindowDimensions();
+  const stackArrow = width <= 350 || fontScale >= 1.3;
   return (
     <TouchableOpacity
       accessibilityRole="button"
@@ -86,7 +88,6 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
     >
       <ImageBackground
         source={item.image==='golf'?premiumImages.hero:item.image===null?images.stretching:item.image==='yoga'?images.yoga:{uri:images[item.image]}}
-        style={styles.programImage}
         imageStyle={{ borderRadius: 20 }}
       >
         <LinearGradient
@@ -95,12 +96,18 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
           style={styles.programGradient}
         >
           <Text style={styles.programTag}>{item.title === 'SoulGolf' ? 'EXPLORE THE COURSE' : isYogaDiscovery ? 'YOGA · DISCOVERY' : `${item.tag}${item.screen===null?' · IN DEVELOPMENT':''}`}</Text>
-          <View style={styles.programRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.programTitle,item.title==='SoulGolf'&&styles.golfTitle]}>{item.title}</Text>
+          <View style={[styles.programRow, stackArrow && styles.programRowStacked]}>
+            <View style={stackArrow ? undefined : styles.programCopy}>
+              <Text
+                adjustsFontSizeToFit
+                numberOfLines={1}
+                style={[styles.programTitle, item.title === 'SoulGolf' && styles.golfTitle]}
+              >
+                {item.title}
+              </Text>
               <Text style={styles.programSubtitle}>{item.title === 'SoulGolf' ? 'Your next round starts here.' : isYogaDiscovery ? '36 Chair Yoga workouts · discovery only' : item.screen===null?'Mobile program in development':item.subtitle}</Text>
             </View>
-            <View style={styles.arrowCircle}>
+            <View style={[styles.arrowCircle, stackArrow && styles.arrowCircleStacked]}>
               <Ionicons name="arrow-forward" size={19} color={TEAL} />
             </View>
           </View>
@@ -390,12 +397,11 @@ const styles = StyleSheet.create({
   sectionTitle: { color: DARK, fontSize: 25, fontWeight: '800' },
   sectionSub: { color: '#788B85', fontSize: 14, marginTop: 5 },
   programCard: {
-    height: 196, borderRadius: 20, overflow: 'hidden',
+    borderRadius: 20, overflow: 'hidden',
     marginBottom: 16, backgroundColor: TEAL
   },
-  programImage: { flex: 1 },
   programGradient: {
-    flex: 1, justifyContent: 'flex-end', padding: 20
+    minHeight: 196, justifyContent: 'flex-end', padding: 20
   },
   programTag: {
     color: '#C4EAE2', fontSize: 10,
@@ -404,6 +410,8 @@ const styles = StyleSheet.create({
   programRow: {
     flexDirection: 'row', alignItems: 'center'
   },
+  programRowStacked: { flexDirection: 'column', alignItems: 'stretch' },
+  programCopy: { flex: 1, minWidth: 0 },
   golfTitle: { fontFamily: editorialFont, fontSize: 32, lineHeight: 38, fontWeight: '500' },
   programTitle: {
     color: '#FFFFFF', fontSize: 27, fontWeight: '800'
@@ -416,6 +424,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF', alignItems: 'center',
     justifyContent: 'center', marginLeft: 12
   },
+  arrowCircleStacked: { alignSelf: 'flex-end', marginLeft: 0, marginTop: 12 },
   progressCard: {
     flexDirection: 'row', alignItems: 'center',
     padding: 17, backgroundColor: '#E6F2EE',

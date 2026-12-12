@@ -209,7 +209,6 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,requestedLoc
   const timer=setInterval(publish,7_000);
   const visibility=AppState.addEventListener('change',state=>{
    if(state==='active')publish();
-   else void bridge.setManualGolfCard?.({clear:true,token}).catch(()=>{});
   });
   return()=>{
    clearInterval(timer);visibility.remove();subscription.remove();publishManualWatch.current=null;

@@ -218,8 +218,8 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         resolve(["accepted":true])
     }
 
-    // Manual round data has its own local, foreground-only transport. It never
-    // carries a provider ID, a scorecard fact, a location, or a licensed payload.
+    // Send the manual card while foregrounded. The Watch keeps the current hole
+    // map in memory after the live scoring deadline passes.
     @objc(setManualGolfCard:resolver:rejecter:)
     func setManualGolfCard(_ input: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         DispatchQueue.main.async {
@@ -228,8 +228,13 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                 guard input["token"] as? String == self.manualGolfCard?["token"] as? String else { resolve(false); return }
                 let token = self.manualGolfCard?["token"]
                 self.manualGolfCard = nil; self.manualGolfMember = nil
-                if session.activationState == .activated, session.isReachable, let token {
-                    session.sendMessage(["type":"soulgolf-manual-clear-v1","token":token],replyHandler:nil,errorHandler:{ _ in })
+                if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, let token {
+                    let clear: [String: Any] = ["type":"soulgolf-manual-clear-v1","token":token]
+                    if session.isReachable {
+                        session.sendMessage(clear, replyHandler:nil,errorHandler:{ _ in session.transferUserInfo(clear) })
+                    } else {
+                        session.transferUserInfo(clear)
+                    }
                 }
                 resolve(true); return
             }
@@ -244,9 +249,11 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                   (try? self.phoneRoundExists(memberScope:member,roundId:round,manualOnly:true)) == true else {
                 reject("MANUAL_GOLF_INVALID","The manual round could not be verified.",nil); return
             }
+            let now = Date()
             var card:[String:Any]=["type":"soulgolf-manual-card-v1","token":token,"hole":hole,"count":count,
                "strokes":strokes,"putts":putts,"penalties":penalties,
-               "expiresAt":Int64(Date().addingTimeInterval(25).timeIntervalSince1970*1000)]
+               "expiresAt":Int64(now.addingTimeInterval(25).timeIntervalSince1970*1000),
+               "displayExpiresAt":Int64(now.addingTimeInterval(6 * 60 * 60).timeIntervalSince1970*1000)]
             if let preview=input["riverbend"] as? String, preview.utf8.count <= 32_768 {
                 card["riverbend"]=preview
             }

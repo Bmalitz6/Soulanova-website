@@ -128,6 +128,7 @@ struct SoulGolfManualWatchCard: Sendable {
     let token: String
     let hole, count, strokes, putts, penalties: Int
     let expiresAt: Date
+    let displayExpiresAt: Date
     let courseName, teeName: String?
     let yards, par: Int?
     let riverbend: SoulGolfRiverbendWatchPreview?
@@ -141,7 +142,13 @@ struct SoulGolfManualWatchCard: Sendable {
               let penalties=input["penalties"] as? Int,(0...10).contains(penalties),
               let time=input["expiresAt"] as? Int64 else { return nil }
         let expiry=Date(timeIntervalSince1970:Double(time)/1000)
-        guard (0...30).contains(expiry.timeIntervalSinceNow) else { return nil }
+        let now = Date()
+        guard (0...30).contains(expiry.timeIntervalSince(now)) else { return nil }
+        let displayExpiry = (input["displayExpiresAt"] as? Int64).map {
+            Date(timeIntervalSince1970: Double($0) / 1000)
+        } ?? expiry
+        guard displayExpiry >= expiry, displayExpiry.timeIntervalSince(now) <= 6 * 60 * 60 else { return nil }
+        displayExpiresAt = displayExpiry
         courseName = (input["courseName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 640 ? $0 : nil }
         teeName = (input["teeName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 320 ? $0 : nil }
         yards = (input["yards"] as? Int).flatMap { (1...1500).contains($0) ? $0 : nil }
@@ -149,6 +156,7 @@ struct SoulGolfManualWatchCard: Sendable {
         riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
         self.token=token;self.hole=hole;self.count=count;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.expiresAt=expiry
     }
+
 }
 
 struct SoulGolfManualWatchScreen: View {
@@ -183,7 +191,10 @@ struct SoulGolfManualWatchScreen: View {
                 if let tee = card.teeName, let yards = card.yards {
                     Text("\(tee) · \(yards) yd").font(.caption2).multilineTextAlignment(.center)
                 }
-                Text("Swipe for scoring. Keep the iPhone scorecard open.").font(.caption2).multilineTextAlignment(.center)
+            }
+            TimelineView(.periodic(from: .now, by: 5)) { context in
+                Text(card.expiresAt > context.date ? "Swipe for scoring." : "Open the iPhone scorecard to refresh and sync scores.")
+                    .font(.caption2).multilineTextAlignment(.center)
             }
             Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
         }.padding(.horizontal, 7),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
