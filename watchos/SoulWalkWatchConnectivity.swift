@@ -64,6 +64,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     private var retiredManualGolfTokens: [String: Date] = [:]
     @Published private(set) var memberCourseV2Hole: SoulGolfMemberCourseWatchHole?
     @Published private(set) var memberCourseV2MemberScope: String?
+    @Published private(set) var publicHoleMap: (thumbnail: SoulGolfFairwayMapperThumbnail, holeNumber: Int)?
+    private var publicHoleMapExpiry: Task<Void, Never>?
     @Published private(set) var memberCourseV2Status = "No authorized course received from iPhone."
     @Published private(set) var licensedScorecardV2Status = "Select a course and start a round on iPhone to see it here."
     @Published private(set) var licensedScoreOnlyIdentity: GolfLicensedScoreOnlyIdentity?
@@ -422,11 +424,18 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         licensedScorecardV2 = nil; licensedScorecardV2Status = status
     }
 
-    private func clearMemberCourseV2(_ status:String) {
+    private func clearMemberCourseV2(_ status:String, keepPublicMap: Bool = false) {
         memberCourseV2Expiry?.cancel();memberCourseV2Expiry=nil
         memberCourseV2Hole=nil;memberCourseV2MemberScope=nil;memberCourseV2Status=status
         memberCourseV2Challenge=UUID().uuidString.lowercased()
         memberCourseV2DisplayAcknowledged.removeAll(keepingCapacity:true)
+        if !keepPublicMap { clearPublicHoleMap() }
+    }
+
+    private func clearPublicHoleMap() {
+        publicHoleMapExpiry?.cancel()
+        publicHoleMapExpiry = nil
+        publicHoleMap = nil
     }
     /// Sends a data-free acknowledgment only after SwiftUI has actually shown
     /// the volatile, validated member hole screen. It contains a per-attempt
@@ -476,7 +485,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         guard memberCourseV2SourceSignatureValid(message) else {
             diagnosticStages.append("v2_watch_signature_rejected")
-            clearMemberCourseV2("The iPhone course signature could not be verified.")
+            clearMemberCourseV2("The iPhone course signature could not be verified.", keepPublicMap: true)
             return ["accepted":false,"reason":"member-course-v2-signature-invalid","diagnosticCode":"source_signature_invalid","diagnosticStages":diagnosticStages]
         }
         diagnosticStages.append("v2_watch_signature_validated")
@@ -536,7 +545,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
               let handicapValue=rawHole["handicap"],handicapValue is NSNull || ((handicapValue as? Int).map{(1...18).contains($0)} ?? false),
               let distanceValue=rawHole["publishedDistance"],distanceValue is NSNull || ((distanceValue as? Double).map{$0.isFinite && (0...2000).contains($0)} ?? false) else {
             diagnosticStages.append("v2_watch_payload_rejected")
-            clearMemberCourseV2("The iPhone course could not be verified or has expired.");return ["accepted":false,"reason":"member-course-v2-validation-failed","diagnosticCode":"watch_payload_binding_or_schema_invalid","diagnosticStages":diagnosticStages]
+            clearMemberCourseV2("The iPhone course could not be verified or has expired.", keepPublicMap: true);return ["accepted":false,"reason":"member-course-v2-validation-failed","diagnosticCode":"watch_payload_binding_or_schema_invalid","diagnosticStages":diagnosticStages]
         }
         var chains:[SoulGolfDerivedHoleView.Chain]=[]
         for item in rawChains {
@@ -584,6 +593,15 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             memberCourseV2Sequence=0;memberCourseV2Seen.removeAll(keepingCapacity:true)
         } else { clearMemberCourseV2("Authorized course received from iPhone · temporary on Watch.") }
         memberCourseV2Hole=view;memberCourseV2MemberScope=member;memberCourseV2Sequence=sequence;memberCourseV2Seen.insert(nowHash)
+        if let thumbnail = fairwayMapperThumbnail, thumbnail.scope == "active-hole" {
+            publicHoleMap = (thumbnail, holeNumber)
+            let deadline = min(expires, thumbnail.expiresAt)
+            publicHoleMapExpiry = Task { @MainActor [weak self] in
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                do { try await Task.sleep(for: .milliseconds(max(0, deadline - now))) } catch { return }
+                self?.clearPublicHoleMap()
+            }
+        }
         if memberCourseV2Seen.count>64,let first=memberCourseV2Seen.first{memberCourseV2Seen.remove(first)}
         memberCourseV2Expiry=Task{@MainActor [weak self] in
             try? await Task.sleep(nanoseconds:UInt64(max(0,Double(expires-Int64(Date().timeIntervalSince1970*1000)))*1_000_000))
@@ -1061,7 +1079,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         // clear it when WatchKit or SwiftUI reports actual backgrounding.
         if source == "scene-phase-background" || source == "watchkit-did-enter-background" {
             derivedGolf.clearLicensedCourseFacts(reason:.background)
-            clearMemberCourseV2("Course details cleared while SoulGolf was closed. Reopen the round on iPhone to sync again.")
+            clearMemberCourseV2("Course details cleared while SoulGolf was closed. Reopen the round on iPhone to sync again.", keepPublicMap: true)
         }
         refreshConnectivityDiagnostics(WCSession.default)
         syncLogger.info("app lifecycle source=\(source, privacy: .public) foreground=\(self.appForegroundState, privacy: .public) activation=\(self.activationName(WCSession.default.activationState), privacy: .public) reachable=\(WCSession.default.isReachable)")
@@ -1081,6 +1099,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
                     // licensed course/round data.
                     SoulGolfWatchInstallation.announce(session)
                     self.requestManualGolfCard()
+                    self.requestMemberCourseRefreshIfNeeded(session)
                     return
                 }
                 try? await Task.sleep(nanoseconds: 500_000_000)
@@ -1366,6 +1385,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             Task { @MainActor in self.installManualGolfCard(parsed) }
         },errorHandler:{ _ in })
     }
+    private func requestMemberCourseRefreshIfNeeded(_ session: WCSession) {
+        guard memberCourseV2Hole == nil, manualGolfCard == nil,
+              session.activationState == .activated, session.isReachable, session.isCompanionAppInstalled else { return }
+        session.sendMessage(["type":"soulgolf.member-course-watch-v2-refresh","schemaVersion":1],
+                            replyHandler:{ _ in },errorHandler:{ _ in })
+    }
     private func installManualGolfCard(_ card:SoulGolfManualWatchCard) {
         let now = Date()
         retiredManualGolfTokens = retiredManualGolfTokens.filter { $0.value > now }
@@ -1494,7 +1519,11 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         Task { @MainActor in self.golfReachable = session.isReachable; if !session.isReachable { self.golfHole = nil; self.golfDistance = nil; self.golfUpdatedAt = nil; self.golfExpiresAt = nil }; if !session.isCompanionAppInstalled || (priorPairing != nil && GolfScorecardV2PairingBinding.changed(stored: priorPairing, current: currentPairingBinding)) { self.clearScorecardV2("Watch pairing changed; course details were cleared.") }; if !session.isCompanionAppInstalled || GolfScorecardV2PairingBinding.changed(stored: priorLicensedPairing, current: currentPairingBinding) || GolfScorecardV2PairingBinding.changed(stored: priorLicensedScoreIdentityPairing, current: currentPairingBinding) { self.clearLicensedScorecardV2("Watch pairing changed; licensed course details cleared."); self.clearLicensedScoreOnlyIdentity() } }
         syncLogger.info("reachability changed state=\(self.activationName(session.activationState), privacy: .public) companionInstalled=\(session.isCompanionAppInstalled) reachable=\(session.isReachable)")
         Task { @MainActor in
-            if appForegroundState == "active" && session.isReachable { requestManualGolfCard() }
+            if !session.isCompanionAppInstalled { clearPublicHoleMap() }
+            if appForegroundState == "active" && session.isReachable {
+                requestManualGolfCard()
+                requestMemberCourseRefreshIfNeeded(session)
+            }
             publishSnapshot()
         }
     }

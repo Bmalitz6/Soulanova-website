@@ -67,6 +67,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>com.soulanova.wellness</string>
+				<string>soulanova-garmin</string>
 			</array>
 		</dict>
 		<dict>
@@ -80,10 +81,16 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>gcm-ciq</string>
+	</array>
 	<key>LSMinimumSystemVersion</key>
 	<string>12.0</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>SoulGolf uses Bluetooth to send the selected hole map to your Garmin watch.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

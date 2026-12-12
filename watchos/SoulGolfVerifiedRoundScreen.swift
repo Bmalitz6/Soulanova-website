@@ -559,6 +559,26 @@ struct SoulGolfVerifiedRoundScreen: View {
     }
 }
 
+struct SoulGolfPublicHoleMapScreen: View {
+    let thumbnail: SoulGolfFairwayMapperThumbnail
+    let holeNumber: Int
+    let onSoulWalk: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 6) {
+                Text("Hole \(holeNumber)").font(.headline)
+                SoulGolfFairwayMapperThumbnailView(thumbnail: thumbnail, tee: nil, green: nil, position: nil)
+                    .frame(height: 112)
+                Text("OpenStreetMap contributors · ODbL").font(.caption2)
+                Text("Waiting for iPhone course details").font(.caption2)
+                Button("SoulWalk", action: onSoulWalk).font(.caption2).buttonStyle(.plain)
+            }
+            .multilineTextAlignment(.center)
+        }
+    }
+}
+
 private struct SoulGolfFairwayMapperThumbnailView: View {
     let thumbnail: SoulGolfFairwayMapperThumbnail
     let tee: SoulGolfDerivedHoleView.Point?

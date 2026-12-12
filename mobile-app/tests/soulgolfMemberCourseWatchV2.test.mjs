@@ -231,3 +231,16 @@ test('stale refreshes leave the visible hole intact and cleared displays cannot 
  assert.match(replay,/guard memberCourseV2Hole\?\.sequence == sequence/);
  assert.ok(replay.indexOf('member-course-v2-display-cleared') < replay.indexOf('already-accepted'));
 });
+
+test('Watch background keeps only the public hole map and can request a refresh from the paired iPhone', () => {
+ const watch=read('../../watchos/SoulWalkWatchConnectivity.swift');
+ const screen=read('../../watchos/SoulWalkWatchView.swift');
+ const phone=read('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift');
+ assert.match(watch,/clearMemberCourseV2\("Course details cleared while SoulGolf was closed\.[^"]*", keepPublicMap: true\)/);
+ assert.match(watch,/let deadline = min\(expires, thumbnail.expiresAt\)/);
+ assert.match(screen,/let map = golf.publicHoleMap[\s\S]{0,130}SoulGolfPublicHoleMapScreen/);
+ const refresh=between(phone,'if message["type"] as? String == "soulgolf.member-course-watch-v2-refresh"','if ["soulgolf-manual-get-v1"');
+ assert.match(refresh,/session.isPaired, session.isWatchAppInstalled/);
+ assert.match(refresh,/UIApplication.shared.applicationState == .active/);
+ assert.match(refresh,/self.publishStatus\(\)/);
+});

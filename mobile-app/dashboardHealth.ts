@@ -17,9 +17,10 @@ export const HEALTH_CONNECT_PERMISSION_EXPLANATION = 'Choose which Health Connec
 export const dashboardHealthAccessKey=(memberId:string)=>`soulanova-dashboard-health-read-v3:${memberId}`;
 export const LEGACY_DASHBOARD_HEALTH_ACCESS_KEYS=['soulanova-dashboard-health-read-v2','soulanova-activity-summary-requested-v1'] as const;
 export async function restoreDashboardHealthAccess(storage:{getItem(key:string):Promise<string|null>;setItem(key:string,value:string):Promise<void>},memberId:string|null,legacyOwnerId:string|null):Promise<boolean>{
-  if(!memberId||!legacyOwnerId||memberId.toLowerCase()!==legacyOwnerId.toLowerCase())return false;
+  if(!memberId)return false;
   const key=dashboardHealthAccessKey(memberId);
   if(await storage.getItem(key)==='true')return true;
+  if(!legacyOwnerId||memberId.toLowerCase()!==legacyOwnerId.toLowerCase())return false;
   const prior=await Promise.all(LEGACY_DASHBOARD_HEALTH_ACCESS_KEYS.map(name=>storage.getItem(name)));
   if(!prior.includes('true'))return false;
   await storage.setItem(key,'true');

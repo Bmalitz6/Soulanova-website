@@ -1,6 +1,12 @@
 internal import Expo
+import UIKit
 
 @objc(SceneDelegate)
 class SceneDelegate: ExpoAppSceneDelegate {
-  // Extension point for config plugins.
+  override func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+    let remaining = contexts.filter { !SoulGolfGarmin.handleDeviceSelection($0.url) }
+    if !remaining.isEmpty {
+      super.scene(scene, openURLContexts: remaining)
+    }
+  }
 }

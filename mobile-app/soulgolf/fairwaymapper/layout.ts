@@ -65,7 +65,7 @@ export function fairwayMapperVerifiedCourseLayout(course:DiscoveryCourse|null|un
  const matches=directoryDiscovery.directory().courses.filter(row=>reviewedDirectoryBinding(row)?.publicId===verifiedPublicId);
  if(matches.length!==1)return null;
  const layout=buildFairwayMapperLayout(matches[0]);
- return layout&&course?{...layout,directoryKey:course.key}:layout;
+ return layout?{...layout,verifiedPublicId,...(course?{directoryKey:course.key}:{})}:null;
 }
 
 /** Convert the already validated, receipt-bound member response into a display
@@ -97,7 +97,7 @@ export function fairwayMapperMemberGeometryLayout(course:DiscoveryCourse,geometr
   contexts.set(n,surfaces.filter(s=>s.rings[0].some(p=>p.longitude>=west&&p.longitude<=east&&p.latitude>=south&&p.latitude<=north)));
  }
 
- return{kind:'fairwaymapper-osm',sourceHash:geometry.sourceSHA256,sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:geometry.attribution+' · ODbL 1.0 · mapped, not surveyed',fetchedAt:new Date(geometry.fetchedAt).toISOString(),directoryKey:course.key,holeNumbers:[...paths.keys()].sort((a,b)=>a-b),paths,context:contexts};
+ return{kind:'fairwaymapper-osm',sourceHash:geometry.sourceSHA256,sourceURL:'https://api.fairwaymapper.com/api/interpreter',attribution:geometry.attribution+' · ODbL 1.0 · mapped, not surveyed',fetchedAt:new Date(geometry.fetchedAt).toISOString(),expiresAt:geometry.expiresAt,verifiedPublicId:geometry.directoryBound?undefined:expectedPublicId,directoryKey:course.key,holeNumbers:[...paths.keys()].sort((a,b)=>a-b),paths,context:contexts};
 }
 
 /** Build the active-hole thumbnail from an already verified FairwayMapper

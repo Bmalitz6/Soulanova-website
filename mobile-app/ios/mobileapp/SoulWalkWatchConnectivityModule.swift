@@ -1138,6 +1138,19 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return true
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf.member-course-watch-v2-refresh" {
+            guard session === WCSession.default, session.activationState == .activated,
+                  session.isPaired, session.isWatchAppInstalled,
+                  Set(message.keys) == Set(["type", "schemaVersion"]), message["schemaVersion"] as? Int == 1 else {
+                replyHandler(["accepted": false]); return
+            }
+            DispatchQueue.main.async {
+                let active = UIApplication.shared.applicationState == .active && self.hasListeners
+                if active { self.publishStatus() }
+                replyHandler(["accepted": active])
+            }
+            return
+        }
         if ["soulgolf-manual-get-v1","soulgolf-manual-score-v1"].contains(message["type"] as? String ?? "") {
             receiveManualGolf(message,session:session,reply:replyHandler);return
         }

@@ -6,7 +6,7 @@ import {fitTeeToGreenCamera} from './model';
 import {orientedHoleViewport} from './holeViewport';
 import {validatedLayoutContext,type LayoutContext} from './layoutContext';
 import type {MapPoint} from './model';
-export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;directoryKey?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
+export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;verifiedPublicId?:string;expiresAt?:number;directoryKey?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
 export type DisplayCourseChain=Readonly<{key:string;kind:string;points:readonly MapPoint[]}>;
 /** STRACKA facts and outlines are independent. Keep any provider geometry, but
  * use the receipt-bound FairwayMapper line when the selected hole has no

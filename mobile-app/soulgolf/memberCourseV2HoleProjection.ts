@@ -15,7 +15,7 @@ type MapperThumbnail = Readonly<{
 /** Compact, attributed FairwayMapper geometry for the course-list thumbnail.
  * This is a separate public OSM layer; it is never used as STRACKA scorecard
  * data, a GPS target, or a substitute for the signed licensed hole source. */
-function fairwayMapperWatchThumbnail(value: MapperThumbnail|undefined, courseId: string, holeNumber:number, now=Date.now()): Record<string,unknown>|undefined {
+export function fairwayMapperWatchThumbnail(value: MapperThumbnail|undefined, courseId: string, holeNumber:number, now=Date.now()) {
   if(!value||value.courseId!==courseId||!['hole-one','course-overview','active-hole'].includes(value.scope)||
     (value.scope==='active-hole'&&value.holeNumber!==holeNumber)||
     !/^[a-f0-9]{64}$/.test(value.sourceSHA256)||!Number.isFinite(value.fetchedAt)||value.fetchedAt>now||

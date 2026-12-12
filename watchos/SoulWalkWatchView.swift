@@ -614,6 +614,8 @@ struct SoulWalkWatchView: View {
            let memberScope = derivedGolf.memberScope,
            derivedGolf.activeRoundId != nil {
             SoulGolfVerifiedRoundScreen(hole: hole, memberScope: memberScope, status: derivedGolf.status, onSoulWalk: { showingGolf = false })
+        } else if let map = golf.publicHoleMap {
+            SoulGolfPublicHoleMapScreen(thumbnail: map.thumbnail, holeNumber: map.holeNumber, onSoulWalk: { showingGolf = false })
         } else {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let display = GolfWatchPresentation(hole: golf.golfHole, distance: golf.golfDistance, source: golf.golfSource, reachable: golf.golfReachable, observedAt: golf.golfUpdatedAt, expiresAt: golf.golfExpiresAt, now: context.date, round: golf.golfRound, roundActive: golf.golfRoundActive)

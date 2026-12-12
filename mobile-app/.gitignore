@@ -79,6 +79,9 @@ App.tsx.before-premium-design
 !/ios/mobileapp.xcodeproj/xcshareddata/xcschemes/mobileapp.xcscheme
 !/ios/mobileapp.xcworkspace
 !/ios/mobileapp.xcworkspace/contents.xcworkspacedata
+!/ios/mobileapp.xcworkspace/xcshareddata
+!/ios/mobileapp.xcworkspace/xcshareddata/swiftpm
+!/ios/mobileapp.xcworkspace/xcshareddata/swiftpm/Package.resolved
 !/ios/mobileapp
 !/ios/mobileapp/AppDelegate.swift
 !/ios/mobileapp/Images.xcassets
@@ -89,6 +92,8 @@ App.tsx.before-premium-design
 !/ios/mobileapp/Info.plist
 !/ios/mobileapp/PrivacyInfo.xcprivacy
 !/ios/mobileapp/SceneDelegate.swift
+!/ios/mobileapp/SoulGolfGarmin.h
+!/ios/mobileapp/SoulGolfGarmin.m
 !/ios/mobileapp/SplashScreen.storyboard
 !/ios/mobileapp/Supporting
 !/ios/mobileapp/Supporting/Expo.plist

@@ -218,5 +218,17 @@ test('legacy Dashboard Health consent migrates only to the explicitly designated
   assert.equal(values.get(dashboardHealthAccessKey('owner-id')),'true');
   assert.equal(await restoreDashboardHealthAccess(storage,'other-id','owner-id'),false);
   assert.equal(values.has(dashboardHealthAccessKey('other-id')),false);
-  assert.equal(await restoreDashboardHealthAccess(storage,'owner-id',null),false);
+  assert.equal(await restoreDashboardHealthAccess(storage,'owner-id',null),true);
+});
+
+test('returning beta members restore their own Health access on either screen without an owner ID',async()=>{
+  const values=new Map([[dashboardHealthAccessKey('beta-member'),'true']]);
+  const storage={
+    getItem:async key=>values.get(key)??null,
+    setItem:async()=>assert.fail('Restoring a saved member preference should not migrate legacy access'),
+  };
+  assert.equal(await restoreDashboardHealthAccess(storage,'beta-member',null),true);
+  assert.equal(await restoreDashboardHealthAccess(storage,'beta-member','owner-id'),true);
+  assert.equal(await restoreDashboardHealthAccess(storage,'another-member',null),false);
+  assert.equal(await restoreDashboardHealthAccess(storage,null,'owner-id'),false);
 });

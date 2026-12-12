@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D879CC7900014001A0000001 /* ConnectIQ in Frameworks */ = {isa = PBXBuildFile; productRef = D879CC7900014001A0000002 /* ConnectIQ */; };
+		D879CC7900014001A0000004 /* SoulGolfGarmin.m in Sources */ = {isa = PBXBuildFile; fileRef = D879CC7900014001A0000005 /* SoulGolfGarmin.m */; };
 		05F28749A344D9889B086D08 /* SoulGolfDerivedWatchBootstrap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33A2E2AB64A8D0985040C358 /* SoulGolfDerivedWatchBootstrap.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		1675D2E26F338F0723303CE7 /* libPods-mobileapp.a in Frameworks */ = {isa = PBXBuildFile; fileRef = 64DD80F3994731A4430A5DC3 /* libPods-mobileapp.a */; };
@@ -90,6 +92,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D879CC7900014001A0000005 /* SoulGolfGarmin.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = mobileapp/SoulGolfGarmin.m; sourceTree = SOURCE_ROOT; };
 		13B07F961A680F5B00A75B9A /* mobileapp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = mobileapp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		13B07FB51A68108700A75B9A /* Images.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Images.xcassets; path = mobileapp/Images.xcassets; sourceTree = "<group>"; };
 		13B07FB61A68108700A75B9A /* Info.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = Info.plist; path = mobileapp/Info.plist; sourceTree = "<group>"; };
@@ -166,6 +169,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1675D2E26F338F0723303CE7 /* libPods-mobileapp.a in Frameworks */,
+				D879CC7900014001A0000001 /* ConnectIQ in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -284,6 +288,7 @@
 				E90000000000000000000004 /* SoulGolfEnrollmentResponseEnvelope.swift */,
 				A783B80CBC964ACFBFF2C4C9 /* SoulGolfTransientModule.swift */,
 				ED25654C15FE49AB89C6FEB6 /* SoulGolfTransientBridge.m */,
+				D879CC7900014001A0000005 /* SoulGolfGarmin.m */,
 			);
 			indentWidth = 2;
 			sourceTree = "<group>";
@@ -332,6 +337,7 @@
 				C4FAC95430953D6B0077AFBE /* PBXTargetDependency */,
 			);
 			name = mobileapp;
+			packageProductDependencies = (D879CC7900014001A0000002 /* ConnectIQ */,);
 			productName = mobileapp;
 			productReference = 13B07F961A680F5B00A75B9A /* mobileapp.app */;
 			productType = "com.apple.product-type.application";
@@ -389,6 +395,7 @@
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
+			packageReferences = (D879CC7900014001A0000003 /* Garmin SDK */,);
 			targets = (
 				13B07F861A680F5B00A75B9A /* mobileapp */,
 				C4FAC94A30953D6A0077AFBE /* SoulwalkWatch Watch App */,
@@ -624,6 +631,7 @@
 				E90000000000000000000003 /* SoulGolfEnrollmentResponseEnvelope.swift in Sources */,
 				7B463ED815BC45DD9AD9102D /* SoulGolfTransientModule.swift in Sources */,
 				8E29F2E743F7458DBE161A39 /* SoulGolfTransientBridge.m in Sources */,
+				D879CC7900014001A0000004 /* SoulGolfGarmin.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1011,6 +1019,21 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+/* Begin XCRemoteSwiftPackageReference section */
+        D879CC7900014001A0000003 /* Garmin SDK */ = {
+            isa = XCRemoteSwiftPackageReference;
+            repositoryURL = "https://github.com/garmin/connectiq-companion-app-sdk-ios.git";
+            requirement = {kind = exactVersion; version = 1.8.0; };
+        };
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+        D879CC7900014001A0000002 /* ConnectIQ */ = {
+            isa = XCSwiftPackageProductDependency;
+            package = D879CC7900014001A0000003 /* Garmin SDK */;
+            productName = ConnectIQ;
+        };
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 83CBB9F71A601CBA00E9B192 /* Project object */;
 }
