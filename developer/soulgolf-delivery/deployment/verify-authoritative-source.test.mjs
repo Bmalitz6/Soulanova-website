@@ -21,6 +21,11 @@ test('accepts exact clean current Development source with accepted correction an
   assert.deepEqual(evaluateSourceAuthority(valid), []);
 });
 
+test('accepts the exact GitHub Actions checkout URL without the .git suffix', () => {
+  assert.deepEqual(evaluateSourceAuthority({ ...valid, repository: policy.repository.slice(0, -4), eventName: 'push' }), []);
+  assert.ok(evaluateSourceAuthority({ ...valid, repository: 'https://github.com/another-owner/Soulanova-website' }).includes('REPOSITORY_NOT_AUTHORIZED'));
+});
+
 test('blocks Development while its source reconciliation remains incomplete', () => {
   const blockedPolicy = { ...policy, channels: { ...policy.channels, development: { ...policy.channels.development, reconciliationStatus: 'blocked' } } };
   assert.ok(evaluateSourceAuthority({ ...valid, policy: blockedPolicy }).includes('SOURCE_RECONCILIATION_INCOMPLETE'));

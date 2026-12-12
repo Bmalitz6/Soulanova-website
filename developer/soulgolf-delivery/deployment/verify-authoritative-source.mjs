@@ -11,7 +11,11 @@ const policyPath = resolve(here, 'source-authority-policy.json');
 export function evaluateSourceAuthority({ policy, channel, repository, branch, head, remoteHead, dirty, requiredCommitsPresent, fileHashes, eventName = 'local', baseHead, candidateDescendsFromBase }) {
   const failures = [];
   if (policy?.schemaVersion !== 'soulanova.source-authority-policy.v1') failures.push('POLICY_SCHEMA_INVALID');
-  if (repository !== policy?.repository) failures.push('REPOSITORY_NOT_AUTHORIZED');
+  const expectedRepository = policy?.repository;
+  const checkoutRepository = expectedRepository?.endsWith('.git') ? expectedRepository.slice(0, -4) : expectedRepository;
+  if (!expectedRepository || (repository !== expectedRepository && repository !== checkoutRepository)) {
+    failures.push('REPOSITORY_NOT_AUTHORIZED');
+  }
 
   const rule = policy?.channels?.[channel];
   if (!rule) return [...failures, 'CHANNEL_NOT_CONFIGURED'];
