@@ -62,7 +62,7 @@ import {OwnerWatchReadinessDiagnostic} from './OwnerWatchReadinessDiagnostic';
 import {bindDevelopmentOwnerDelivery} from './nativeTransientModule';
 import {publishSyntheticRound,endSyntheticRound} from './roundWatch';
 import {canOpenGolfDevelopmentMember,canOpenGolfOwnerPreview} from './ownerPreview';
-import {readWatchConnection,subscribeWatchWorkout} from '../watchWorkoutBridge';
+import {readWatchConnection,subscribeWatchWorkout,subscribeSoulGolfWatchRefresh} from '../watchWorkoutBridge';
 import {createWatchRoundDeliveryRetry,type WatchRoundDeliveryIntent} from './watchRoundDeliveryRetry';
 import {recordWatchV3Diagnostic} from './watchV3RequestDiagnostics';
 import {buildMemberCourseV2HoleProjection,waitForMemberCourseV2Hole} from './memberCourseV2HoleProjection';
@@ -397,7 +397,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     recordWatchV3Diagnostic(memberId,'round_resume_checkpoint','explicit_resume_selected','watch_v2_delivery',undefined,{attemptId});
   },[memberId,currentMemberId]);
   useEffect(()=>{if(diagnosticOnly)return;watchRoundRetry.setHandlers({prepare:prepareMemberCourseV2Watch,deliver:deliverMemberCourseV2Watch});},[watchRoundRetry,prepareMemberCourseV2Watch,deliverMemberCourseV2Watch,diagnosticOnly]);
-  const restoreWatchRoundIntent=useCallback(async(reason:'host-ready'|'phone-foreground'|'watch-reachable')=>{
+  const restoreWatchRoundIntent=useCallback(async(reason:'host-ready'|'phone-foreground'|'watch-reachable'|'watch-refresh')=>{
     if(diagnosticOnly)return;
     if(AppState.currentState!=='active'){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','phone_not_foregrounded');return;}
     if(currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','member_session_mismatch');return;}
@@ -442,7 +442,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       }
       const intentChanged=watchRoundRetry.setIntent(selected.intent);
       if(intentChanged)recordWatchV3Diagnostic(memberId,'v2_coordinator_started','restored_round_intent_started','watch_v2_delivery');
-      if(reason==='phone-foreground'&&!intentChanged){
+      if((reason==='phone-foreground'||reason==='watch-refresh')&&!intentChanged){
         recordWatchV3Diagnostic(memberId,'app_foregrounded','coordinator_resume_requested');
         watchRoundRetry.foregrounded();
         recordWatchV3Diagnostic(memberId,'v2_coordinator_started','foreground_retry_requested','watch_v2_delivery');
@@ -463,10 +463,11 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
         if(reachable)void restoreWatchRoundIntent('watch-reachable');
       }
     });
+    const refresh=subscribeSoulGolfWatchRefresh(()=>{void restoreWatchRoundIntent('watch-refresh');});
     const appState=AppState.addEventListener('change',state=>{if(state==='active'){recordWatchV3Diagnostic(memberId,'app_foregrounded','app_active');void restoreWatchRoundIntent('phone-foreground');}else recordWatchV3Diagnostic(memberId,'app_backgrounded','app_inactive');});
     void readWatchConnection().then(status=>watchRoundRetry.reachabilityChanged(!!(status.supported&&status.activated&&status.paired&&status.appInstalled&&status.reachable))).catch(()=>{});
     if(AppState.currentState==='active')void restoreWatchRoundIntent('host-ready');
-    return()=>{subscription();appState.remove();watchRoundRetry.cancel();};
+    return()=>{subscription();refresh();appState.remove();watchRoundRetry.cancel();};
   },[watchRoundRetry,memberId,restoreWatchRoundIntent,runtime,diagnosticOnly]);
   useEffect(()=>{
     if(diagnosticOnly)return;

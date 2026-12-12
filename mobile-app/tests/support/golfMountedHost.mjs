@@ -39,7 +39,7 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
   if(/\.(jpg|png|mp3|mp4)$/.test(request))return request;
   if(request.endsWith('supabase'))return{supabase:client,supabaseProjectUrl:projectUrl};
   if(request.endsWith('notificationReminders'))return{addReminderForegroundRefresh:()=>()=>{},setActiveReminderMember:async()=>{}};
-  if(request.endsWith('watchWorkoutBridge'))return{readWatchConnection:async()=>watchTransport?{supported:true,activated:true,paired:true,appInstalled:true,reachable:true}:{supported:false,activated:false,paired:false,appInstalled:false,reachable:false},subscribeWatchWorkout:()=>()=>{}};
+  if(request.endsWith('watchWorkoutBridge'))return{readWatchConnection:async()=>watchTransport?{supported:true,activated:true,paired:true,appInstalled:true,reachable:true}:{supported:false,activated:false,paired:false,appInstalled:false,reachable:false},subscribeWatchWorkout:()=>()=>{},subscribeSoulGolfWatchRefresh:()=>()=>{}};
   if(request.endsWith('watchV3RequestDiagnostics'))return{recordWatchV3Diagnostic:()=>{},readWatchV3Diagnostics:async()=>[]};
   if(request.endsWith('watchRoundRecovery'))return{readReadyStonyFordRoundForWatch:async()=>null,firstUnplayedWatchHole:()=>1};
   if(request.endsWith('chairYogaAccess'))return{chairYogaPreviewAccess:{canOpen:false}};

@@ -75,6 +75,7 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
  const diagnostic=(stage:WatchV3DiagnosticStage,code:string)=>{try{discovery?.diagnostic?.(stage,code);}catch{}};
  const preferences=createNinePreferences(AsyncStorage,host),tickets=new Map<string,{course:DiscoveryCourse;frame:NativeCacheView}>();
  const discoveries=new Map<string,CourseDiscoveryResponse>(),inflightDiscovery=new Map<string,Promise<CourseDiscoveryResponse>>(),chosen=new Map<string,{publicId:string;receipt:CourseDiscoveryReceipt;expiresAt:number;candidate:CourseDiscoveryCandidate}>();
+ let visibilityRevision=0;
  let disposed=false,generation=0,selected:NativeCacheView|null=null,map:{value:CourseMapSession;renew:(next:NativeCacheView)=>boolean}|null=null,hidden=false;
  let acquisition:{publicId:string;promise:Promise<{frame:NativeCacheView;cacheHit:boolean}>}|null=null;
  const current=()=>!disposed&&host.foreground()&&host.currentMember()===host.memberId;
@@ -239,7 +240,30 @@ export function createMemberCourseV2Gateway(bridge:MemberCourseV2Bridge,host:GPS
   },
   selectCandidate(course,publicId){const response=discoveries.get(courseKey(course));if(!response||response.expiresAt<=(host.now??Date.now)()||!response.candidates.some(candidate=>candidate.publicId===publicId))return false;const candidate=response.candidates.find(value=>value.publicId===publicId)!;chosen.set(courseKey(course),{publicId,receipt:response.discoveryReceipt,expiresAt:response.expiresAt,candidate});return true;},
   async receive(course,ticket){const item=tickets.get(ticket);if(!item||item.course!==course||!current())throw Error('Course access is unavailable.');tickets.delete(ticket);const prepared=await preferences.read(item.frame).catch(()=>null);const frame=prepared?{...item.frame,roundSelection:prepared}:item.frame;const restored=bind(frame,item.course);selected=frame;map?.value.dispose();map=restored;hidden=false;return restored.value;},
-  async visibility(state){if(!selected)return true;if(state==='inactive'){hidden=true;return true;}try{await verify();const opened=await bridge.memberCourseV2Open({developmentProjectRef:project,memberId:host.memberId,publicId:selected.publicId});if(opened.status!=='hit')throw Error();const refreshed=frameFromOpen(opened);if(refreshed.memberScope!==selected.memberScope||refreshed.installationScope!==selected.installationScope||refreshed.originalFetchedAt!==selected.originalFetchedAt||refreshed.cacheExpiresAt!==selected.cacheExpiresAt||!map||!map.renew(refreshed))throw Error();selected=refreshed;hidden=false;return true;}catch{hidden=true;map?.value.complete?.clear('CACHE_READ_SUSPENDED');return false;}},
+  async visibility(state){
+   const revision=++visibilityRevision;
+   if(state==='inactive'){hidden=true;return true;}
+   const original=selected,currentMap=map;
+   if(!original||!currentMap)return true;
+   const isLatest=()=>revision===visibilityRevision&&selected===original&&map===currentMap&&current();
+   try{
+    await verify();
+    if(!isLatest())return false;
+    const opened=await bridge.memberCourseV2Open({
+     developmentProjectRef:project,memberId:host.memberId,publicId:original.publicId,
+    });
+    if(!isLatest())return false;
+    if(opened.status!=='hit')throw Error();
+    const refreshed=frameFromOpen(opened);
+    if(refreshed.memberScope!==original.memberScope||refreshed.installationScope!==original.installationScope||
+       refreshed.originalFetchedAt!==original.originalFetchedAt||refreshed.cacheExpiresAt!==original.cacheExpiresAt||
+       !currentMap.renew(refreshed))throw Error();
+    selected=refreshed;hidden=false;return true;
+   }catch{
+    if(isLatest()){hidden=true;currentMap.value.complete?.clear('CACHE_READ_SUSPENDED');}
+    return false;
+   }
+  },
   clear(){generation++;tickets.clear();discoveries.clear();chosen.clear();hidden=true;map?.value.dispose();map=null;selected=null;},
   dispose(){disposed=true;generation++;tickets.clear();discoveries.clear();chosen.clear();inflightDiscovery.clear();hidden=true;map?.value.dispose();map=null;selected=null;},
  };

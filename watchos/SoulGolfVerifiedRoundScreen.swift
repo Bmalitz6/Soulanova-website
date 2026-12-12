@@ -334,6 +334,13 @@ private final class SoulGolfWatchLocation: NSObject, ObservableObject, CLLocatio
 }
 
 struct SoulGolfVerifiedRoundScreen: View {
+    private let publicThumbnail: SoulGolfFairwayMapperThumbnail?
+    private var displayThumbnail: SoulGolfFairwayMapperThumbnail? {
+        if let thumbnail = hole.fairwayMapperThumbnail,
+           thumbnail.expiresAt > Int64(Date().timeIntervalSince1970 * 1000) { return thumbnail }
+        return publicThumbnail
+    }
+
     private let hole: SoulGolfMemberCourseWatchHole
     let memberScope: String
     let status: String
@@ -341,10 +348,11 @@ struct SoulGolfVerifiedRoundScreen: View {
     let onSoulWalk: () -> Void
     init(hole: SoulGolfDerivedHoleView.View, memberScope: String, status: String, onSoulWalk: @escaping () -> Void) {
         self.hole = SoulGolfMemberCourseWatchHole(schemaVersion:hole.schemaVersion,publicId:hole.publicId,roundId:hole.roundId,sourceNormalizedSHA256:hole.sourceNormalizedSHA256,courseName:hole.courseName,courseId:"",teeId:"",teeName:nil,holeNumber:hole.holeNumber,holeId:hole.holeId,sequence:hole.sequence,originalFetchedAt:hole.originalFetchedAt,cacheExpiresAt:hole.cacheExpiresAt,par:hole.par,handicap:hole.handicap,publishedDistance:hole.publishedDistance,publishedUnit:hole.publishedUnit,references:hole.references,chains:hole.chains,fairwayMapperThumbnail:nil)
-        self.memberScope=memberScope;self.status=status;self.isMemberCourse=false;self.onSoulWalk=onSoulWalk
+        self.publicThumbnail=nil;self.memberScope=memberScope;self.status=status;self.isMemberCourse=false;self.onSoulWalk=onSoulWalk
     }
-    init(memberHole: SoulGolfMemberCourseWatchHole, memberScope: String, status: String, onSoulWalk: @escaping () -> Void) {
+    init(memberHole: SoulGolfMemberCourseWatchHole, memberScope: String, status: String, publicThumbnail: SoulGolfFairwayMapperThumbnail? = nil, onSoulWalk: @escaping () -> Void) {
         self.hole = memberHole
+        self.publicThumbnail = publicThumbnail
         self.memberScope=memberScope;self.status=status;self.isMemberCourse=true;self.onSoulWalk=onSoulWalk
     }
     @StateObject private var location = SoulGolfWatchLocation()
@@ -486,12 +494,12 @@ struct SoulGolfVerifiedRoundScreen: View {
             } else {
                 Text("Green distance unavailable").font(.system(size:9)).foregroundStyle(.secondary)
             }
-            if let thumbnail=hole.fairwayMapperThumbnail,thumbnail.expiresAt>Int64(Date().timeIntervalSince1970*1000) {
+            if let thumbnail=displayThumbnail,thumbnail.expiresAt>Int64(Date().timeIntervalSince1970*1000) {
                 SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail,tee:hole.references["tee-reference"],green:hole.references["green-reference"],position:live?.point)
                     .frame(width:144,height:176)
                 Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size:6)).foregroundStyle(.secondary)
             }
-            if (hole.fairwayMapperThumbnail?.expiresAt ?? 0) <= Int64(Date().timeIntervalSince1970*1000) { SoulGolfVerifiedMiniHole(hole:hole).frame(width:72,height:108) }
+            if (displayThumbnail?.expiresAt ?? 0) <= Int64(Date().timeIntervalSince1970*1000) { SoulGolfVerifiedMiniHole(hole:hole).frame(width:72,height:108) }
             Text(status).font(.system(size:8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("Verified source outlines · no aerial imagery").font(.system(size:7)).foregroundStyle(.secondary)
             if !scoreNotice.isEmpty{Text(scoreNotice).font(.system(size:8)).foregroundStyle(SoulGolfWatchPalette.gold)}

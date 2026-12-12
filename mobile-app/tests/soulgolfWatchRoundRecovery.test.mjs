@@ -31,14 +31,14 @@ test('recovery fails closed when the account changes during encrypted journal re
 test('host retries restore after authenticated runtime becomes ready, explicitly arms an existing intent, and blocks background network preparation',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
  assert.match(host,/\},\[memberId,currentMemberId,publishPhoneRoundIdentity,watchRoundRetry,diagnosticOnly,runtime,showRestoredRoundOnMap\]\);/);
- assert.match(host,/watchRoundRetry\.setIntent\(\{memberId,roundId:round\.id/);
+ assert.match(host,/createWatchRoundDeliveryIntent\(identity,memberId\)[\s\S]*?watchRoundRetry\.setIntent\(selected\.intent\)/);
  assert.match(host,/AppState\.currentState!==\s*'active'\).*phone_not_foregrounded/s);
  const appStateHandler=host.match(/const appState=AppState\.addEventListener\('change',state=>\{[^\n]+/);
  assert.ok(appStateHandler);
  assert.match(appStateHandler[0],/restoreWatchRoundIntent\('phone-foreground'\)/);
  assert.doesNotMatch(appStateHandler[0],/watchRoundRetry\.foregrounded\(\)/,'foreground retry waits for encrypted round restoration');
- const restoredIntent=host.indexOf('const intentChanged=watchRoundRetry.setIntent({memberId,roundId:round.id');
- const resumeAfterRestore=host.indexOf("if(reason==='phone-foreground'&&!intentChanged)",restoredIntent);
+ const restoredIntent=host.indexOf('const intentChanged=watchRoundRetry.setIntent(selected.intent)');
+ const resumeAfterRestore=host.indexOf("if((reason==='phone-foreground'||reason==='watch-refresh')&&!intentChanged)",restoredIntent);
  const foregroundResume=host.indexOf('watchRoundRetry.foregrounded()',resumeAfterRestore);
  assert.ok(restoredIntent>=0&&resumeAfterRestore>restoredIntent&&foregroundResume>resumeAfterRestore,
   'same-intent foreground retry follows authoritative encrypted-round restoration');
@@ -56,7 +56,7 @@ test('host retries restore after authenticated runtime becomes ready, explicitly
 
 test('explicit Phone Scorecard Resume invokes the coordinator only after encrypted round recovery',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
- assert.match(host,/const resumeWatchRoundDelivery=useCallback\(\(\)=>\{/);
+ assert.match(host,/const resumeWatchRoundDelivery=useCallback\(\(mapContext\?:WatchCourseMapContext\)=>\{/);
  assert.match(host,/watchRoundRetry\.resume\(selected\.intent\)/);
  assert.match(host,/recordWatchV3Diagnostic\(memberId,'coordinator_resume_requested'/);
  assert.doesNotMatch(host,/Your round is synced\. Connecting to Apple Watch/,'round server readiness is not a Watch-connection acknowledgement');

@@ -249,9 +249,18 @@ export function createWatchRoundDeliveryRetry(options: Options) {
     foregrounded() {
       if (!intent) return;
       if (busy) { foregroundRetryRequested = true; return; }
-      if (prepared && prepared.expiresAt <= now() && cycles < maxCycles) { stopTimers(); prepared = null; attempts = 0; void prepare(generation); }
-      else if (prepared) void pump(generation);
-      else if (!busy && cycles < maxCycles) void prepare(generation);
+      if (!prepared || prepared.expiresAt <= now()) {
+        stopTimers();
+        prepared = null;
+        attempts = 0;
+        if (cycles >= maxCycles) cycles = 0;
+        void prepare(generation);
+      } else {
+        if (timer != null) cancel(timer);
+        timer = null;
+        attempts = 0;
+        void pump(generation);
+      }
     },
     cancel() { generation += 1; reset(); status('No active phone round.'); },
     inspect() { return { hasIntent: !!intent, attempts, hasTimer: timer != null || expiryTimer != null, hasCoursePayload: false, hasPreparedAuthorization: !!prepared, authorizationCycles: cycles, expiresAt: prepared?.expiresAt ?? null }; },

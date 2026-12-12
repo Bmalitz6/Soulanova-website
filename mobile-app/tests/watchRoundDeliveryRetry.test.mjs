@@ -190,3 +190,17 @@ test('a real reconnect allows one additional bounded burst after challenge trans
  retry.reachabilityChanged(false);retry.reachabilityChanged(true);await flush();
  assert.equal(sends,2,'additional reconnects cannot trigger unlimited retries');
 });
+
+test('foreground retries a still-authorized round after the delivery budget was exhausted in the background',async()=>{
+ const m=load();let sends=0;
+ const retry=m.createWatchRoundDeliveryRetry({
+  isReachable:async()=>true,maxDeliveryAttempts:1,prepare:async()=>auth(),
+  deliver:async()=>({accepted:++sends===2}),onStatus:()=>{},
+ });
+ retry.setIntent(intent);await flush();
+ assert.equal(sends,1);
+ assert.equal(retry.inspect().hasIntent,true);
+ retry.foregrounded();await flush();
+ assert.equal(sends,2);
+ assert.equal(retry.inspect().hasIntent,false);
+});

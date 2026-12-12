@@ -169,7 +169,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent", "onSoulGolfRoundNextHole", "onSoulGolfManualWatchScore"] }
+    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent", "onSoulGolfRoundNextHole", "onSoulGolfManualWatchScore", "onSoulGolfWatchRefresh"] }
 
     private func receiveSoulGolfNextHoleRequest(_ message:[String:Any],session:WCSession,replyHandler:@escaping ([String:Any])->Void)->Bool {
         guard session === WCSession.default,session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,
@@ -1146,7 +1146,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             }
             DispatchQueue.main.async {
                 let active = UIApplication.shared.applicationState == .active && self.hasListeners
-                if active { self.publishStatus() }
+                if active { self.sendEvent(withName: "onSoulGolfWatchRefresh", body: [:]) }
                 replyHandler(["accepted": active])
             }
             return

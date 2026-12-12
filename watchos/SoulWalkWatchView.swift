@@ -589,7 +589,8 @@ struct SoulWalkWatchView: View {
         } else if let memberHole = golf.memberCourseV2Hole,
            let memberScope = golf.memberCourseV2MemberScope {
             SoulGolfVerifiedRoundScreen(memberHole: memberHole, memberScope: memberScope,
-                status: golf.memberCourseV2Status, onSoulWalk: { showingGolf = false })
+                status: golf.memberCourseV2Status, publicThumbnail: golf.publicHoleMap?.thumbnail,
+                onSoulWalk: { showingGolf = false })
                 .onAppear { golf.confirmMemberCourseV2Displayed(sequence: memberHole.sequence) }
         } else if let scorecard = golf.licensedScorecardV2ForDisplay {
             GolfLicensedScorecardV2WatchCard(snapshot: scorecard, status: golf.licensedScorecardV2Status,

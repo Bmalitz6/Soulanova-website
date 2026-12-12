@@ -145,11 +145,11 @@
         },
         {
           "path": "watchos/SoulWalkWatchConnectivity.swift",
-          "sha256": "40fff3df35f236c6b9438fcdd0d2405a1db3cc6e596d655f9aee7ca89de75134"
+          "sha256": "5422901398b1890cc2acb04df0cc3cd8b921a1a345c6c271bd01916ccf3765c7"
         },
         {
           "path": "watchos/SoulWalkWatchView.swift",
-          "sha256": "7faa26be4c9e1f6928b7ae2b69a46d678c09394665ba4acdbc78e612d35aaf5c"
+          "sha256": "163bbd542c539937b9e5bbb2a1457216769e6833e6c708b20fb8c25d67e7565f"
         },
         {
           "path": "mobile-app/soulgolf/ownerCourseSnapshotValidation.ts",
@@ -181,7 +181,7 @@
         },
         {
           "path": "mobile-app/tests/soulgolfMemberCourseWatchV2.test.mjs",
-          "sha256": "af06402c55a4b44815df22f7e8bdc69637a6a9bd2394800f4f6a554db1400335"
+          "sha256": "754d27659a7cd435fc692b2f955f9c517f6af2da416271ca33a646b52ab702a6"
         },
         {
           "path": "mobile-app/tests/soulgolfCacheIntegration.test.mjs",
@@ -189,7 +189,7 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-          "sha256": "bc23c1cf0cc1f34255fea0f6c33751e33c1c117b32c200f97d3787eb613b365e"
+          "sha256": "934566270a38a84954542b3a63f312d9405fa3097f1802978bceb26508946f00"
         },
         {
           "path": "mobile-app/native/SoulGolfRoundBindingStore.swift",
@@ -201,11 +201,11 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "2bd6c462388718aac1e3d5799983f1072d36bf2680959a31ecad36fdd20443b4"
+          "sha256": "d01e7addc954051ebaa8996e031c896ec041f740fb2207846d39be2b6c01f194"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
-          "sha256": "e82855350901ff2c887eed38d28cc0bd9f87dda6c4dbca0de30d852272990010"
+          "sha256": "37a7c1f597785616c70fcff22412008c84106501b3a117aabe4e2da2f5522757"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
@@ -233,7 +233,7 @@
         },
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
-          "sha256": "59920b1e9fc5daf5f06b7d93417673fc494a2b5f30c7ce17d38ad957562a36fb"
+          "sha256": "e3b8d47a6401ae787ed62703ff50ec91f1314c98a1daad9092462301b4f50824"
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",

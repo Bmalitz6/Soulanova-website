@@ -54,6 +54,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
  let automaticNearbyPending=false;
  let locationPending:Promise<{latitude:number;longitude:number}>|null=null;
  const nearbyOrigin=async(signal:AbortSignal,timing:LocationTiming)=>{const preceding=locationPending;if(preceding)try{await preceding;}catch{/* prior request releases its lease in finally */}if(signal.aborted||!current())throw Error('Nearby search cancelled.');const pending=options.nearby(signal,timing);locationPending=pending;try{return await pending;}finally{if(locationPending===pending)locationPending=null;}};
+ let visibilityRevision=0;
  let disposed=false,generation=0,request:AbortController|null=null;const used=new Set<string>(),listeners=new Set<()=>void>();
  let state:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:options.provider.id==='course-discovery-official-links'?options.provider.directory().courses:[],busy:false,searching:false,discoveryFallback:options.provider.id==='course-discovery-official-links',searched:false,message:'',searchError:'',selected:null,map:null,courseOutcomes:{}});
  const current=()=>!disposed&&options.currentMember()===options.member;
@@ -219,7 +220,14 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    update({view:'satellite',map:active,hidden:false,message:'',resumedSelection:selection});return true;
   },
   back(){if(!current())return;generation++;request?.abort();update({view:'results',busy:false,resumedSelection:null});},
-  async visibility(next:'active'|'inactive'){if(next==='inactive'){update({hidden:true});return options.geometry.visibility?.(next)??true;}const ok=await(options.geometry.visibility?.(next)??Promise.resolve(true));if(current())update({hidden:!ok,message:ok?state.message: 'Course authorization is unavailable. Return to nearby results.'});return ok;},
+  async visibility(next:'active'|'inactive'){
+   const revision=++visibilityRevision;
+   if(next==='inactive'){update({hidden:true});return options.geometry.visibility?.(next)??true;}
+   const activeMap=state.map;
+   const ok=await(options.geometry.visibility?.(next)??Promise.resolve(true));
+   if(revision===visibilityRevision&&state.map===activeMap&&current())update({hidden:!ok,message:ok?state.message:'Course authorization is unavailable. Return to nearby results.'});
+   return ok;
+  },
   leave(){generation++;request?.abort();clearMap('host-exit');update({view:'results',hidden:false,map:null,busy:false,message:'Course session ended. Nearby results are retained.'});},
   background(){clearDiscovery();generation++;request?.abort();clearMap('background');update({hidden:false,map:null,busy:false,message:'Course session cleared when the app entered the background.'});},
   invalidate(){clearDiscovery();options.provider.clearRetained?.();generation++;request?.abort();clearMap('logout');selectedIdentity=null;update({map:null,results:[],selected:null,busy:false,courseOutcomes:{},searchError:'',message:'Member session changed. Sign in to continue.'});},

@@ -242,5 +242,9 @@ test('Watch background keeps only the public hole map and can request a refresh 
  const refresh=between(phone,'if message["type"] as? String == "soulgolf.member-course-watch-v2-refresh"','if ["soulgolf-manual-get-v1"');
  assert.match(refresh,/session.isPaired, session.isWatchAppInstalled/);
  assert.match(refresh,/UIApplication.shared.applicationState == .active/);
- assert.match(refresh,/self.publishStatus\(\)/);
+ assert.match(refresh,/self.sendEvent\(withName: "onSoulGolfWatchRefresh"/);
+ assert.match(watch,/keepPublicMap: samePublicHole/);
+ assert.match(watch,/thumbnail.scope == "hole-one" && holeNumber == 1/);
+ const host=read('../soulgolf/SoulGolfHostScreen.tsx');
+ assert.match(host,/subscribeSoulGolfWatchRefresh\(\(\)=>\{void restoreWatchRoundIntent\('watch-refresh'\)/);
 });

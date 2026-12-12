@@ -66,6 +66,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var memberCourseV2MemberScope: String?
     @Published private(set) var publicHoleMap: (thumbnail: SoulGolfFairwayMapperThumbnail, holeNumber: Int)?
     private var publicHoleMapExpiry: Task<Void, Never>?
+    private var publicHoleMapBinding: (member: String, round: String, course: String, hole: Int)?
     @Published private(set) var memberCourseV2Status = "No authorized course received from iPhone."
     @Published private(set) var licensedScorecardV2Status = "Select a course and start a round on iPhone to see it here."
     @Published private(set) var licensedScoreOnlyIdentity: GolfLicensedScoreOnlyIdentity?
@@ -436,6 +437,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         publicHoleMapExpiry?.cancel()
         publicHoleMapExpiry = nil
         publicHoleMap = nil
+        publicHoleMapBinding = nil
     }
     /// Sends a data-free acknowledgment only after SwiftUI has actually shown
     /// the volatile, validated member hole screen. It contains a per-attempt
@@ -588,13 +590,21 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             }
             return ["accepted":true,"reason":"already-accepted","sequence":sequence,"diagnosticCode":"watch_packet_already_accepted","diagnosticStages":diagnosticStages+["v2_watch_payload_validated","v2_watch_display_model_published"]]
         }
+        let samePublicHole = publicHoleMapBinding.map {
+            $0.member == member && $0.round == round && $0.course == publicId && $0.hole == holeNumber
+        } ?? false
         if let existing=memberCourseV2MemberScope,existing != member {
             clearMemberCourseV2("Account changed; prior temporary course details cleared.")
             memberCourseV2Sequence=0;memberCourseV2Seen.removeAll(keepingCapacity:true)
-        } else { clearMemberCourseV2("Authorized course received from iPhone · temporary on Watch.") }
+        } else {
+            clearMemberCourseV2("Authorized course received from iPhone · temporary on Watch.", keepPublicMap: samePublicHole)
+        }
         memberCourseV2Hole=view;memberCourseV2MemberScope=member;memberCourseV2Sequence=sequence;memberCourseV2Seen.insert(nowHash)
-        if let thumbnail = fairwayMapperThumbnail, thumbnail.scope == "active-hole" {
+        if let thumbnail = fairwayMapperThumbnail,
+           thumbnail.scope == "active-hole" || (thumbnail.scope == "hole-one" && holeNumber == 1) {
+            clearPublicHoleMap()
             publicHoleMap = (thumbnail, holeNumber)
+            publicHoleMapBinding = (member, round, publicId, holeNumber)
             let deadline = min(expires, thumbnail.expiresAt)
             publicHoleMapExpiry = Task { @MainActor [weak self] in
                 let now = Int64(Date().timeIntervalSince1970 * 1000)

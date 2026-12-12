@@ -60,3 +60,8 @@ export function subscribeWatchWorkout(listener:(event:WatchEvent)=>void){
  });
  return ()=>sub?.remove();
 }
+
+export function subscribeSoulGolfWatchRefresh(listener: () => void) {
+ const sub = emitter?.addListener('onSoulGolfWatchRefresh', listener);
+ return () => sub?.remove();
+}
