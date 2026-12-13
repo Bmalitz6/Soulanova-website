@@ -6,6 +6,7 @@ import { verifySignedMetadata } from './development-enrollment-v2.mjs';
 
 export const MEMBER_COURSE_DISCOVERY_V2_ROUTE = '/v2/course-discovery';
 export const MEMBER_COURSE_DISCOVERY_V2_SCHEMA = 'soulgolf.member-course-discovery.v2';
+export const DISCOVERY_RATE_WINDOW_MS = 15_000;
 export const STRACKA_SEARCH_COURSE_GROUPS = '/courses/searchCourseGroups';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ID = /^[A-Za-z0-9_-]{1,150}$/;
@@ -149,7 +150,7 @@ export function createMemberCourseDiscoveryV2Handler({ verifyMember, resolveEnti
       const querySHA256 = hash(Buffer.from(JSON.stringify(query)));
       stage = 'rate_limit';
       if (await reserveSearch({ memberId:member.id, querySHA256, at:checkedAt }) !== true) return send(429,{ error:'DISCOVERY_RATE_LIMITED', providerRequests:0, paidRequestsAuthorized:0 },
-        { 'Retry-After':String(Math.max(1,Math.ceil((60_000-checkedAt%60_000)/1000))) });
+        { 'Retry-After':String(Math.max(1,Math.ceil((DISCOVERY_RATE_WINDOW_MS-checkedAt%DISCOVERY_RATE_WINDOW_MS)/1000))) });
       const providerQuery = { keywords:query.name, rows:25, offset:0,
         countryCode:query.countryCode, ...(query.regionCode ? { regionCode:query.regionCode } : {}), includeUSGACourseIds:false,
         ...(query.gpsCoordinate ? { gpsCoordinate:query.gpsCoordinate } : {}) };

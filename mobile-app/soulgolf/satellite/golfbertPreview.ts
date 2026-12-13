@@ -43,7 +43,7 @@ export async function searchGolfbertCourses(name: string, signal?: AbortSignal) 
 export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
   const name = (text: string, omitCourseTerms = false) => text.toLowerCase().replace(/['’]/g, '')
     .match(/[a-z0-9]+/g)?.filter(word => word !== 'the' &&
-      (!omitCourseTerms || !['golf', 'course', 'country', 'club'].includes(word))).sort().join(' ') ?? '';
+      (!omitCourseTerms || !['at', 'golf', 'course', 'country', 'club'].includes(word))).sort().join(' ') ?? '';
   const state = normalizeUSStateCode(course.state);
   const cities = new Set([course.city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
     .flatMap(value => value ? [identityName(value)] : []).filter(Boolean));

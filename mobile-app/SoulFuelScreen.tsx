@@ -7,7 +7,7 @@ import {CameraView,useCameraPermissions} from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import type {FoodProduct} from './openFoodFacts';
 import {lookupFoodByBarcode,searchFoodDatabase} from './foodDataClient';
-import {foodCaloriesBasisLabel,foodProviderSearchWarning,foodScoreUnavailableMessage,formatNutrientValue,nutritionDataAvailabilityMessage} from './foodDataClientCore';
+import {estimateServingNutrition,foodCaloriesBasisLabel,foodProviderSearchWarning,foodScoreUnavailableMessage,formatNutrientValue,nutritionDataAvailabilityMessage} from './foodDataClientCore';
 import {barcodeNeedsFormatChoice,type BarcodeKind} from './foodDataCore';
 import {barcodeLookupIdentity,beginBarcodeLookup,cameraBarcodeKind,claimBarcodeScan,invalidateBarcodeLookup,runLatestBarcodeLookup} from './barcodeScannerCore';
 import {makeScannedFoodEntryForPortion,saveScannedFoodOnce,soulFuelDiaryStorageKey} from './foodScoreDiary';
@@ -326,7 +326,8 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
  const productCoreKeys=['caloriesKcal','proteinG','carbohydratesG','fatG'] as const;
  const coreCount=(values:FoodProduct['perServing'])=>productCoreKeys.filter(key=>values[key]!==null).length;
  const useServingNutrition=Boolean(product&&coreCount(product.perServing)>0&&coreCount(product.perServing)>=coreCount(product.per100g));
- const displayedNutrition=product?(useServingNutrition?product.perServing:product.per100g):null;
+ const estimatedServing=product&&!useServingNutrition?estimateServingNutrition(product):null;
+ const displayedNutrition=product?(useServingNutrition?product.perServing:estimatedServing??product.per100g):null;
  const scoreOnly=productReturnSection==='foodscore'&&barcodePurpose==='score';
  const barcodeNutritionScore=product&&scoreOnly&&product.score.status==='insufficient-data'
   ?calculateLabelFoodScore(100,{
@@ -342,7 +343,7 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
    {product.score.status==='insufficient-data'&&<Text style={[styles.sourceTiny,{marginTop:4}]}>{barcodeNutritionScore===null?foodScoreUnavailableMessage(product.score.missing):'Nutrition-only score from the matched record. Ingredients and processing are not included.'}</Text>}
    </>}
    {!!productNutritionMessage&&<Text numberOfLines={2} accessibilityRole="text" style={[styles.sourceTiny,{marginTop:5}]}>{productNutritionMessage}</Text>}
-   <Text style={[styles.label,{marginTop:12}]}>Nutrition {useServingNutrition?`· ${product.servingSize||'per serving'}`:`· per ${defaultMealPortionUnit()==='oz'?'3.5 oz (100 g)':'100 g'}`}</Text>
+   <Text style={[styles.label,{marginTop:12}]}>Nutrition {estimatedServing?`· estimated per ${product.servingSize}`:useServingNutrition?`· ${product.servingSize||'per serving'}`:`· per ${defaultMealPortionUnit()==='oz'?'3.5 oz (100 g)':'100 g'}`}</Text>
    <View style={{flexDirection:'row',flexWrap:'wrap',gap:7,marginTop:7}}>{([
     ['Calories',displayedNutrition?.caloriesKcal??null,'kcal'],
     ['Protein',displayedNutrition?.proteinG??null,'g'],

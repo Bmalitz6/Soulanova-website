@@ -1,3 +1,4 @@
+import {holeFocusOutline} from './holeFocus';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {mappedHoleHighlights} from './thumbnailModel';
 import {validatedLayoutContext,type LayoutContext} from './layoutContext';
@@ -13,4 +14,11 @@ export function mappedHighlightSet(layout:OwnerExportLayout|null|undefined,hole:
   return valid?[valid]:[];
  });
  return surfaces.length?{source:'FairwayMapper / OpenStreetMap',sourceHash:layout.sourceHash,surfaces}:null;
+}
+
+export function mappedHoleFocusRings(layout:OwnerExportLayout|null|undefined,hole:number,highlights:MappedHighlightSet|null){
+ const path=layout?.paths.get(hole);
+ if(!path||path.length<2||!highlights||highlights.sourceHash!==layout?.sourceHash)return undefined;
+ const points=[...path,...highlights.surfaces.flatMap(surface=>surface.rings[0])];
+ return Array.from({length:9},(_,step)=>holeFocusOutline(points,path[0],path[path.length-1],24-step*.625));
 }

@@ -7,7 +7,7 @@ import { constants } from 'node:fs';
 import { isAbsolute, relative, resolve, join } from 'node:path';
 import { X509Certificate } from 'node:crypto';
 import { readOwnerOnly } from '../soulgolf-delivery/prepare-development-config.mjs';
-import { createMemberCourseDiscoveryV2Handler } from './member-course-discovery-v2.mjs';
+import { createMemberCourseDiscoveryV2Handler, DISCOVERY_RATE_WINDOW_MS } from './member-course-discovery-v2.mjs';
 import { createMemberStrackaSearchAdapter } from './member-course-stracka-search-adapter.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -23,7 +23,7 @@ async function ensurePrivateDirectory(directory) {
 
 /**
  * Cross-process, atomic, metadata-only rate reservation. A member may make at
- * most one provider search per minute; records contain only member/query
+ * most one provider search per 15-second window; records contain only member/query
  * digests and a time bucket, never a member UUID, query, response, or course.
  */
 export function createAtomicMemberSearchLimiter(directory, { now = Date.now } = {}) {
@@ -39,7 +39,7 @@ export function createAtomicMemberSearchLimiter(directory, { now = Date.now } = 
         throw Error('DISCOVERY_LEDGER_INPUT_INVALID');
       }
       await ensurePrivateDirectory(directory);
-      const bucket = Math.floor(at / 60_000);
+      const bucket = Math.floor(at / DISCOVERY_RATE_WINDOW_MS);
       const memberHash = sha(Buffer.from(memberId));
       const name = `${memberHash}.${bucket}.json`;
       const path = join(directory, name);
@@ -58,7 +58,7 @@ export function createAtomicMemberSearchLimiter(directory, { now = Date.now } = 
       // Old digest-only reservations are safe to prune after one day.
       for (const entry of await readdir(directory)) {
         const match = /^([a-f0-9]{64})\.(\d+)\.json$/.exec(entry);
-        if (match && Number(match[2]) < bucket - 1440) await unlink(join(directory, entry)).catch(() => {});
+        if (match && Number(match[2]) < bucket - Math.ceil(86_400_000 / DISCOVERY_RATE_WINDOW_MS)) await unlink(join(directory, entry)).catch(() => {});
       }
       return true;
     },
@@ -108,5 +108,5 @@ export async function prepareMemberCourseDiscoveryV2Runtime(config, {
   });
   return Object.freeze({ handler, ready: true, route: '/v2/course-discovery',
     providerRequestsOnStartup: 0, paidProviderRequestsOnStartup: 0,
-    rateReservation: 'atomic-member-minute-digest-only', signingCA: new X509Certificate(pinnedCA).fingerprint256 });
+    rateReservation: 'atomic-member-15-second-digest-only', signingCA: new X509Certificate(pinnedCA).fingerprint256 });
 }

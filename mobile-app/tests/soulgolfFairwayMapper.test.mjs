@@ -231,3 +231,25 @@ test('verified alternate postal addresses can match the same tee card without ac
  const unrelated={...course,name:'Oak Creek Golf Course',city:'Evergreen',zip:'12345',booking:undefined};
  assert.equal(matchGolfbertCourse(unrelated,[{id:101,label:'Oak Creek',city:'Evergreen',state:'NY',zip:'12345'}])?.id,101);
 });
+
+
+test('Pinehills matches the reordered Golfbert listing without selecting another Myrtlewood layout',()=>{
+ const {matchGolfbertCourse}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const course={name:'Pinehills At Myrtlewood Golf Club',city:'Myrtle Beach',state:'SC',zip:'29577'};
+ const pinehills={id:1,label:'Myrtlewood Golf Club (Pinehills course)',city:'Myrtle Beach',state:'SC',zip:'29577'};
+ const palmetto={...pinehills,id:2,label:'Myrtlewood Golf Club (Palmetto course)'};
+ assert.equal(matchGolfbertCourse(course,[palmetto,pinehills]),pinehills);
+ assert.equal(matchGolfbertCourse(course,[palmetto]),undefined);
+ assert.equal(matchGolfbertCourse(course,[pinehills,{...pinehills,id:3}]),undefined);
+});
+
+
+test('A facility listing and individual nines cannot stand in for a selected combined layout',()=>{
+ const {matchGolfbertCourse}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const course={name:'River Oaks Golf Club North South Course',city:'Riverside',state:'NJ',zip:'08075'};
+ const candidate=(id,label)=>({id,label,city:course.city,state:course.state,zip:course.zip});
+ const unrelated=[candidate(1,'River Oaks Golf Club'),candidate(2,'River Oaks Golf Club (North)'),candidate(3,'River Oaks Golf Club (South)')];
+ assert.equal(matchGolfbertCourse(course,unrelated),undefined);
+ const combined=candidate(4,'River Oaks Golf Course (North / South)');
+ assert.equal(matchGolfbertCourse(course,[...unrelated,combined]),combined);
+});

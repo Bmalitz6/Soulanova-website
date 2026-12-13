@@ -57,11 +57,11 @@
         },
         {
           "path": "developer/session5/member-course-discovery-runtime.mjs",
-          "sha256": "1ec45358fd889705104efd4bb4cc7819627cd92db8eee0041eaa9340d32ec09e"
+          "sha256": "37aa0bcf4fae6674f8e12f0cdcbcbcd8c4da2d3d2324e737869f17466456f50d"
         },
         {
           "path": "developer/session5/member-course-discovery-v2.mjs",
-          "sha256": "ec5ab65610e842cec59b3146320b75523efcf32599f5a48a8e4df391ab3313ab"
+          "sha256": "34d2162e4f35eea440db8bd4d8066c8f3725c3a6bfb6b9c5fee5a3764c7d725b"
         },
         {
           "path": "developer/soulgolf-delivery/deployment/development-dynamic-course-acquisition-candidate.json",

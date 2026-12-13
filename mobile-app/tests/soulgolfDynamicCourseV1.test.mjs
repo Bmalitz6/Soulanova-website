@@ -245,7 +245,7 @@ test('New Round entry lists Monroe without spending its signed discovery slot',a
  const read=require('node:fs').readFileSync;
  assert.match(read('soulgolf/SoulGolfClubhouse.tsx','utf8'),/onNewRound=\{\(\)=>choose\('courses'\)\}/);
  assert.match(read('soulgolf/SoulGolfHostScreen.tsx','utf8'),/CourseExplorer:.*memberSearch=\{memberCourses\?<MemberCoursesScreen/);
- assert.match(read('soulgolf/memberCourses/MemberCoursesScreen.tsx','utf8'),/initialNearbyDiscovery\.current\(flow,!!resumeRoundRequest\)\)void flow\.searchNearbyIfPermitted/);
+ assert.match(read('soulgolf/memberCourses/MemberCoursesScreen.tsx','utf8'),/initialNearbyDiscovery\.current\(flow,!!resumeRoundRequest\|\|view==='map'\|\|view==='satellite'\)\)void flow\.searchNearbyIfPermitted/);
 
  const {createMemberDiscoveryProvider}=load('soulgolf/memberCourses/memberDiscoveryProvider.ts');
  const {createMemberCourseFlow}=load('soulgolf/memberCourses/flow.ts');
@@ -323,4 +323,21 @@ test('owner cache preview opens a previously verified course without signed sear
   assert.equal(flow.getSnapshot().selected.course.location,undefined);
   assert.equal(flow.getSnapshot().map.complete.read().publicId,publicId);
  }finally{flow.dispose();}
+});
+
+
+test('Browse pagination does not spend another signed discovery request for the same search',async()=>{
+ const {createMemberDiscoveryProvider}=load('soulgolf/memberCourses/memberDiscoveryProvider.ts');
+ const course={key:'public-page-2',name:'North Dunes',source:'course-api'};
+ const base={id:'public',directory:()=>({courses:[],note:''}),search:async(_filters,_signal,offset)=>{
+  assert.equal(offset,20);
+  return {courses:[course],note:'',nextOffset:40};
+ }};
+ const provider=createMemberDiscoveryProvider(base,{
+  memberId:'member-fixture',currentMember:()=> 'member-fixture',foreground:()=>true,
+  verifyMember:async()=>assert.fail('Only the first page performs signed discovery'),
+ });
+ const page=await provider.search({countryCode:'US'},undefined,20);
+ assert.equal(page.nextOffset,40);
+ assert.deepEqual(page.courses,[{...course,discoveryCountryCode:'US'}]);
 });

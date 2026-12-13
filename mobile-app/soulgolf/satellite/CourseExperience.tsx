@@ -55,7 +55,7 @@ export function CourseExperience({watchDeliveryStatus,activeWatchRound,resumedSe
  },[teeCard,previewRow,sessionCurrent]);
  const playLocal=(card:LocalCourseCard,holeCount?:9|18)=>{setRequestedLocalHoleCount(holeCount);setLocalCourseCard(card);setManualCourseKey(course.key);};
  const alternateTees=(ownerFieldTestEnabled||golfMemberBetaEnabled)&&!loading&&!resumedSelection&&sessionCurrent()&&
-  (golfMemberBetaEnabled || !map?.complete?.read()?.teeChoices.length)
+  !hasPrimaryTees && (!fallbackSelection || fallbackSelection.key!==course.key || fallbackSelection.member!==targetMemberScope)
   ? <GolfbertCourseTees key={course.key} course={course} sessionCurrent={sessionCurrent} onSelect={selectTee} selected={golfbertTee} autoSelect={!hasPrimaryTees}/> : undefined;
  const screen=panel==='list'?
   <CourseHoleList onFallbackCard={selectFallback} localTee={teeCard} onStartLocal={teeCard?()=>playLocal(teeCard,teeCard.holes.length===18?18:9):undefined} onStartFrontNine={teeCard?.holes.length===18?()=>playLocal(teeCard,9):undefined} alternateTees={alternateTees} onPlayFallback={openManualScorecard?playLocal:undefined} memberId={targetMemberScope} onManualScoring={openManualScorecard} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} layout={layout} course={course} map={map} loading={loading} message={message} onBack={onBack} onOverview={()=>choose('overview')} onHole={n=>{if(teeCard?.holes.some(row=>row.number===n)){setPreviewHole(n);return;}if(map?.selectHole(n)||layout?.paths.has(n))choose('hole',n,true);}} onStartRound={()=>{if(map?.selectHole(1)){setStartRoundRequest(value=>value+1);choose('hole',1);}}}/>:
