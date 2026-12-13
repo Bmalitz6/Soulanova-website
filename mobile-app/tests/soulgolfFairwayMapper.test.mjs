@@ -253,3 +253,24 @@ test('A facility listing and individual nines cannot stand in for a selected com
  const combined=candidate(4,'River Oaks Golf Course (North / South)');
  assert.equal(matchGolfbertCourse(course,[...unrelated,combined]),combined);
 });
+
+test('Myrtlewood facility results offer separately named layouts without matching an unrelated locality',()=>{
+ const {golfbertFacilityLayouts,matchGolfbertCourse}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const course={name:'Myrtlewood Golf Club',city:'Myrtle Beach',state:'SC',zip:'29577'};
+ const pinehills={id:1,label:'Myrtlewood Golf Club (Pinehills course)',city:course.city,state:course.state,zip:course.zip};
+ const palmetto={...pinehills,id:2,label:'Myrtlewood Golf Club (Palmetto course)'};
+ const other={...pinehills,id:3,zip:'99999'};
+ assert.equal(matchGolfbertCourse(course,[pinehills,palmetto]),undefined);
+ assert.deepEqual(golfbertFacilityLayouts(course,[pinehills,palmetto,other]).map(row=>row.id),[1,2]);
+ assert.equal(golfbertFacilityLayouts({...course,name:'Myrtlewood Golf Club Pinehills'},[pinehills,palmetto]).length,0);
+});
+
+test('Great Gorge can show the verified components of a selected pair without constructing a combined card',()=>{
+ const {golfbertPairSearch,golfbertPairComponents}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const course={name:'Great Gorge Golf Club Quarry Rail Course',city:'McAfee',state:'NJ'};
+ const layout=(id,name)=>({id,label:'Great Gorge Golf Course ('+name+')',city:'Mc Afee',state:'NJ',zip:'07428'});
+ const pair=golfbertPairSearch(course.name);
+ assert.equal(pair.facility,'Great Gorge Golf Club');
+ assert.deepEqual(golfbertPairComponents(course,[layout(1,'Lake'),layout(2,'Rail'),layout(3,'Quarry')],pair).map(row=>row.id),[3,2]);
+ assert.deepEqual(golfbertPairComponents(course,[layout(2,'Rail'),layout(4,'Rail')],pair).map(row=>row.id),[]);
+});
