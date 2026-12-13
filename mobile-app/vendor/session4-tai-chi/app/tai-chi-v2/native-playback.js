@@ -1,7 +1,7 @@
 'use strict';
 // Driver-based native playback: no DOM, SDK singleton, storage or public media fallback.
 (function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory(require('./protected-session.js'));else root.SoulanovaTaiChiNative=factory(root.SoulanovaTaiChiSession);})(typeof globalThis==='undefined'?this:globalThis,function({createSession}){
- function createPlayback({catalog,resolve,getMember,video,audio,onState=()=>{},onComplete=()=>{},now=Date.now}){
+ function createPlayback({catalog,resolve,getMember,video,audio,onState=()=>{},onComplete=()=>{},now=Date.now,autoPlayOnOpen=false}){
   let workout=null,generation=0,role='idle',index=-1,paused=true,preparing=false,position=0,audioPosition=0,audioStep=0,videoDone=false,audioDone=false,audioTransitioning=false,lastError=null,memberId=null;
   let audioAsset=null,videoLease=null,audioLease=null;const completed=new Set();
   const session=createSession({resolve,now,onDenied:()=>{video.pause();audio.pause();paused=true;lastError='ACCESS_UNAVAILABLE';}});
@@ -24,8 +24,8 @@
     preparing=false;emit();if(!paused){if(!videoDone)await video.play();if(ticket!==generation||paused)return;if(audioAsset&&!audioDone)await audio.play();}
    }catch(e){fail(e,ticket);}
   }
-  async function open(id){stop();const w=catalog.workouts.find(x=>x.workoutId===id);if(!w||!w.segments?.length)throw Error('WORKOUT_UNAVAILABLE');workout=w;await enter('opening');}
-  async function openLesson(lesson){stop();const m=catalog.movementRegistry[lesson.recordingId];if(!m||m.movementId!==lesson.lessonId||m.videoAssetId!==lesson.videoAssetId)throw Error('LESSON_UNAVAILABLE');workout={workoutId:lesson.lessonId,title:lesson.movementName,openingBowAssetId:'tai-chi-opening-closing-bow',closingBowAssetId:'tai-chi-opening-closing-bow',closingNarrationAssetId:'tai-chi-branded-closing-benjamin',segments:[{videoAssetId:m.videoAssetId,durationSeconds:120,narration:{openingCueAssetId:m.narration.cue,movementGuidanceAssetId:m.narration.guidance}}]};await enter('opening');}
+  async function open(id){stop();const w=catalog.workouts.find(x=>x.workoutId===id);if(!w||!w.segments?.length)throw Error('WORKOUT_UNAVAILABLE');workout=w;await enter('opening',-1,{play:autoPlayOnOpen});}
+  async function openLesson(lesson){stop();const m=catalog.movementRegistry[lesson.recordingId];if(!m||m.movementId!==lesson.lessonId||m.videoAssetId!==lesson.videoAssetId)throw Error('LESSON_UNAVAILABLE');workout={workoutId:lesson.lessonId,title:lesson.movementName,openingBowAssetId:'tai-chi-opening-closing-bow',closingBowAssetId:'tai-chi-opening-closing-bow',closingNarrationAssetId:'tai-chi-branded-closing-benjamin',segments:[{videoAssetId:m.videoAssetId,durationSeconds:120,narration:{openingCueAssetId:m.narration.cue,movementGuidanceAssetId:m.narration.guidance}}]};await enter('opening',-1,{play:autoPlayOnOpen});}
   function capture(){const v=video.getPosition?.(),a=audio.getPosition?.();if(Number.isFinite(v)&&v>=0)position=v;if(Number.isFinite(a)&&a>=0)audioPosition=a;}
   function pause(){if(!preparing)capture();paused=true;video.pause();audio.pause();emit();}
   async function resume(){if(!workout||role==='complete')return;await enter(role,index,{play:true,resume:true});}
