@@ -23,3 +23,16 @@ test('Stony Ford renders the verified course map on all 18 holes', () => {
  assert.deepEqual(holes.filter(hole => !geographicHoleModel(selected, hole, 288, 373)), []);
  assert.equal(preferGeographicCourseLayout(partial, null), partial);
 });
+
+test('a local tee card keeps its hole facts when only a course overview is available',()=>{
+ const {s,c}=setup(),Screen=s.load('soulgolf/satellite/SatelliteCourseScreen.tsx').SatelliteCourseScreen;
+ const course={...c,course:{...c.course,location:{latitude:41.45,longitude:-74.2}}};
+ const localTee={courseId:'local-test',courseName:c.name,teeName:'White',holes:[{number:1,yards:358,par:4,strokeIndex:9}]};
+ const nodes=all(s.expand({type:Screen,props:{course,map:null,initialMode:'hole',localTee,onBack(){}}}));
+ const text=nodes.filter(node=>node.type==='Text').flatMap(node=>node.props.children).join(' ');
+ assert.match(text,/Hole 01/);
+ assert.match(text,/358/);
+ assert.match(text,/Individual-hole imagery is unavailable/);
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Course overview'));
+ assert.ok(!nodes.some(node=>node.type==='NativeGoogleMap'));
+});

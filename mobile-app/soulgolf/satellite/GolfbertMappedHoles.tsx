@@ -16,23 +16,25 @@ export type MappedHolePreview = Awaited<ReturnType<typeof readGolfbertPreviewHol
 type Preview = MappedHolePreview;
 const previewWidth = 62;
 const previewHeight = 80;
-function Thumbnail({data, hole, loading}: {data?: Preview | null; hole: number; loading: boolean}) {
-  const viewport = data?.polygons.length ? orientedHoleViewport([data.tee, data.green], previewWidth, previewHeight,
+export function GolfbertHoleThumbnail({data, hole, loading, width = previewWidth, height = previewHeight}: {
+  data?: Preview | null; hole: number; loading: boolean; width?: number; height?: number;
+}) {
+  const viewport = data?.polygons.length ? orientedHoleViewport([data.tee, data.green], width, height,
     'vertical', {top: 8, right: 7, bottom: 8, left: 7},
-    data.polygons.flatMap(polygon => polygon.points)) : null;
+    data.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points)) : null;
   if (data && viewport) {
     const shapes = data.polygons.map(polygon => ({
       key: polygon.key,
-      kind: polygon.key.startsWith('Green') ? 'green' : polygon.key.startsWith('Sand') ? 'bunker' : 'fairway',
+      kind: polygon.key.startsWith('Green') ? 'green' : polygon.key.startsWith('Sand') ? 'bunker' : polygon.key.startsWith('Water') ? 'water_hazard' : 'fairway',
       d: polygon.points.map((point, index) => {
         const {x, y} = viewport.project(point);
         return (index ? 'L' : 'M') + x.toFixed(2) + ',' + y.toFixed(2);
       }).join(' ') + ' Z',
     }));
-    return <PremiumHoleThumbnailArtwork width={previewWidth} height={previewHeight} shapes={shapes}
+    return <PremiumHoleThumbnailArtwork width={width} height={height} shapes={shapes}
       accessibilityLabel={`Hole ${hole} map thumbnail · Golfbert`}/>;
   }
-  return <View style={{width: previewWidth, height: previewHeight, borderRadius: 11,
+  return <View style={{width, height, borderRadius: 11,
     borderWidth: 1.5, borderColor: premium.goldBorder, backgroundColor: premium.ivory,
     alignItems: 'center', justifyContent: 'center'}}>
     {loading
@@ -82,7 +84,10 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
       setBatchEnabled(supportsMapBatch);
       setVisibleHoles(numbers.slice(0, 3));
     }).catch(() => {
-      if (!controller.signal.aborted && sessionCurrent()) setIndexFailed(true);
+      if (!controller.signal.aborted && sessionCurrent()) {
+        setIndexFailed(true);
+        setVisibleHoles(current => current.length ? current : [1, 2, 3]);
+      }
     });
     return () => controller.abort();
   }, [layout.id, attempt, sessionCurrent]);
@@ -109,7 +114,7 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
     const controller = new AbortController();
     inFlight.current = controller;
     const pending = visibleHoles.filter(number => !(number in previews));
-    const batch = batchEnabled && selectedHole === undefined && pending.length > 1 && Object.keys(previews).length > 0;
+    const batch = batchEnabled && selectedHole === undefined && pending.length > 1;
     const requested = batch ? pending.slice(0, 3) : [nextHole];
     setLoadingHoles(requested);
     const load = batch
@@ -147,9 +152,10 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
     const handicap = localHoleStrokeIndex(row);
     return `Par ${row.par} · ${row.yards} yd${handicap ? ` · Hcp ${handicap}` : ''}`;
   };
-  const displayedHoles = holes?.length ? holes : card?.holes
+  const cardHoles = card?.holes
     .slice(teeCard ? layout.teeOffset ?? 0 : 0, teeCard ? (layout.teeOffset ?? 0) + 9 : undefined)
     .map(row => row.number - (teeCard ? layout.teeOffset ?? 0 : 0));
+  const displayedHoles = [...new Set([...(holes ?? []), ...(cardHoles ?? [])])].sort((a, b) => a - b);
   const selectedRow = selectedHole===undefined?undefined:rowForHole(selectedHole);
   const openScoring = (hole: number) => {
     const row = rowForHole(hole);
@@ -209,7 +215,7 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
               <Text style={{fontFamily: editorialFont, fontSize: 17, fontWeight: '700', color: premium.forest}}>Hole {item}</Text>
               <Text style={{...typography.caption, color: colors.ink}}>{holeFacts(item)}</Text>
             </View>
-            <Thumbnail data={previews[item]} hole={item} loading={loadingHoles.includes(item)}/>
+            <GolfbertHoleThumbnail data={previews[item]} hole={item} loading={loadingHoles.includes(item)}/>
             <Text style={{width: 10, fontSize: 24, color: premium.gold}}>›</Text>
           </Pressable>}/>
       </View>

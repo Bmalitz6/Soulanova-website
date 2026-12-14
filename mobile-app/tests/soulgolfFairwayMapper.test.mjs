@@ -372,7 +372,10 @@ test('a mapped component uses its own nine-hole tee card and preserves the order
   renderScoring:request=>{scoreRequest=request;return null;},
  }}));
  const hasText=(nodes,text)=>nodes.some(node=>node.type==='Text'&&node.props.children.join('')===text);
- assert.ok(hasText(render(),'Par 4 · 420 yd · Hcp 1'));
+ const mappedRows=render();
+ assert.ok(hasText(mappedRows,'Par 4 · 420 yd · Hcp 1'));
+ assert.ok(mappedRows.some(node=>node.props?.accessibilityLabel==='Open Hole 9'),
+  'a partial map index must not hide holes with verified tee-card rows');
  render().find(node=>node.props?.accessibilityLabel==='White tee').props.onPress();
  assert.ok(hasText(render(),'Par 4 · 400 yd · Hcp 1'));
  const pairCard=makeCard('Gold',18,450);
@@ -472,4 +475,52 @@ test('detects multiple formats for Myrtlewood and Bethpage while keeping distant
  assert.deepEqual(rows.map(row=>row.group?.name??row.course.key),['Myrtlewood Golf Club','other','Bethpage State Park']);
  assert.equal(rows[0].group.layouts[1].course,palmetto);
  assert.equal(rows[2].group.layouts[1].course,red);
+});
+
+test('Golfbert map references expose mapped bunker and water distances independently of the tee card',()=>{
+ const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
+ const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+ const tee={latitude:41.2,longitude:-74.5};
+ const green={latitude:41.203,longitude:-74.5};
+ const points=[{latitude:41.202,longitude:-74.5},
+  {latitude:41.2021,longitude:-74.5001},{latitude:41.2021,longitude:-74.4999}];
+ const tree=src.expand({type:ScorecardHoleAerial,props:{
+  courseId:'golfbert-preview-123',hole:1,courseName:'Test Course',par:null,yards:0,teeName:'',
+  mapOnly:true,scorecardCaption:'Par and tee yardage unavailable',
+  paidPreview:{data:{tee,green,polygons:[{key:'Sand0',points,fill:'#ddaa88'},{key:'Water1',points,fill:'#446688'}]}},
+ }});
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const nodes=all(tree);
+ assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Map ref. · yd')));
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge,')));
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Water near edge,')));
+ assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Par and tee yardage unavailable')));
+});
+
+test('a matching Golfbert preview opens from the regular hole list with its GolfCourseAPI tee facts',()=>{
+ const course={key:'course:pinehills',name:'Pinehills At Myrtlewood Golf Club',city:'Myrtle Beach',state:'SC',zip:'29577'};
+ const card={courseId:'course-api-pinehills',courseName:course.name,teeName:'White',holes:[
+  {number:1,yards:358,par:4,strokeIndex:9},
+ ]};
+ const matchingMap={id:123,label:'Myrtlewood Golf Club (Pinehills)'};
+ const tee={latitude:33.74,longitude:-78.88};
+ const green={latitude:33.742,longitude:-78.88};
+ const points=[green,{latitude:33.7421,longitude:-78.8801},{latitude:33.7421,longitude:-78.8799}];
+ const preview={tee,green,polygons:[{key:'Green0',points,fill:'#66aa44'}]};
+ const entry={key:course.key,member:'member'};
+ const src=programVisualSource(390,844,undefined,{initialStates:{CourseExperience:{
+  7:{...entry,card},10:{...entry,map:matchingMap},12:{id:123,member:'member',data:{1:preview}},
+ }}});
+ const {CourseExperience}=src.load('soulgolf/satellite/CourseExperience.tsx');
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const render=()=>all(src.expand({type:CourseExperience,props:{
+  course,map:null,targetMemberScope:'member',currentMember:()=> 'member',memberSessionCurrent:()=>true,onBack(){},
+ }}));
+ const rows=render();
+ assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
+ rows.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+ const detail=render().filter(node=>node.type==='Text').map(node=>node.props.children.join('')).join(' ');
+ assert.match(detail,/White tee · 358 yd from tee · Par 4 · Hcp 9/);
 });

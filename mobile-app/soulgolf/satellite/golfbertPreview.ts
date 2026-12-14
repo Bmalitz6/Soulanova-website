@@ -158,14 +158,14 @@ export function pairMapForHole(maps: readonly PairMap[], roundHole: number) {
   return nine && {...nine, hole: roundHole - nine.teeOffset};
 }
 
-const fills = { Green: '#64C85077', Fairway: '#A2D67B55', Sand: '#F5D389A0' };
+const fills = { Green: '#64C85077', Fairway: '#A2D67B55', Sand: '#F5D389A0', Water: '#3687AE85' };
 type GolfbertHoleMap = {
   courseId: string;
   hole: number;
   teeName?: string;
   tee: MapPoint;
   green: MapPoint;
-  surfaces: { kind: keyof typeof fills | 'Water'; points: MapPoint[] }[];
+  surfaces: { kind: keyof typeof fills; points: MapPoint[] }[];
 };
 
 function normalizeHoleMap(map: GolfbertHoleMap, courseId: string, hole: number, teeName: string | undefined, label: string) {
@@ -179,7 +179,7 @@ function normalizeHoleMap(map: GolfbertHoleMap, courseId: string, hole: number, 
     slope: undefined,
     strokeIndex: undefined,
     polygons: map.surfaces.flatMap(({ kind, points }, index) =>
-      kind === 'Water' ? [] : [{ key: kind + index, points, fill: fills[kind] }]),
+      Object.hasOwn(fills, kind) ? [{ key: kind + index, points, fill: fills[kind] }] : []),
   };
 }
 

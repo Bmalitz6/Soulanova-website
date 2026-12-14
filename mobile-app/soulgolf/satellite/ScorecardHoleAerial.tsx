@@ -46,7 +46,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
     ? targetSelection.point : holeTarget(golfbert.tee, golfbert.green) : undefined;
   const focusRings = useMemo(() => {
     if (!golfbert?.polygons.length) return undefined;
-    const points = golfbert.polygons.flatMap(polygon => polygon.points);
+    const points = golfbert.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points);
     return Array.from({length:9}, (_, step) => holeFocusOutline(points, golfbert.tee, golfbert.green, 24 - step * .625));
   }, [golfbert]);
   const focusOutline = focusRings?.[0];
@@ -55,7 +55,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const { width, height: windowHeight } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const [measuredHeight, setMeasuredHeight] = useState(0);
-  const yardageWidth = golfbert && !mapOnly ? Math.round(Math.min(84, width * 0.22)) : 0;
+  const yardageWidth = aerial ? Math.round(Math.min(84, width * 0.22)) : 0;
   const mapFrameInset = golfbert ? spacing.xs : 0;
   const rightRailWidth = holeActions ? 46 : 0;
   const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - rightRailWidth - 2 * mapFrameInset;
@@ -63,19 +63,19 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const gps=useHoleGPS(null,undefined,readFix,ready&&!!golfbert&&!mapOnly);
   const fix=golfbert&&gps.live?gps.fix:null;
   const nearHole=!!(fix&&golfbert&&Math.min(distanceMeters(fix,golfbert.tee),distanceMeters(fix,golfbert.green))<=500);
-  const distanceOrigin = nearHole ? fix : golfbert?.tee;
+  const distanceOrigin = nearHole ? fix : aerial?.tee;
   const yardages = useMemo(() => {
-    if (!distanceOrigin || !golfbert) return [];
-    const bunkers = golfbert.polygons.flatMap(polygon => {
-      if (!polygon.key.startsWith('Sand')) return [];
-      const edge = nearestMappedEdge(distanceOrigin, polygon.points);
-      return edge ? [{key: polygon.key, yards: edge.yards}] : [];
+    if (!distanceOrigin || !aerial) return [];
+    const hazards = (golfbert?.polygons ?? []).flatMap(polygon => {
+      const label = polygon.key.startsWith('Sand') ? 'Bunker' : polygon.key.startsWith('Water') ? 'Water' : null;
+      const edge = label && nearestMappedEdge(distanceOrigin, polygon.points);
+      return edge && label ? [{key: polygon.key, label, yards: edge.yards}] : [];
     }).sort((a, b) => a.yards - b.yards);
     return [
-      {key: 'green', label: 'Green ref.', yards: distanceMeters(distanceOrigin, golfbert.green) / .9144},
-      ...bunkers.map((bunker, index) => ({...bunker, label: `Bunker ${index + 1}`})),
+      {key: 'green', label: 'Green ref.', yards: distanceMeters(distanceOrigin, aerial.green) / .9144},
+      ...hazards,
     ];
-  }, [distanceOrigin, golfbert]);
+  }, [distanceOrigin, aerial, golfbert]);
   const camera = useMemo(() => {
     if (!aerial) return null;
     const fit = (bounds: readonly MapPoint[]) =>
@@ -118,7 +118,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
       {aerial?.label ?? ((previewCourse?.label ?? courseName ?? 'Course') + ' · Hole ' + hole)}
     </Text>
     <Text style={{ ...typography.caption, color: premium.surface }}>
-      {scorecardCaption ?? (mapOnly ? 'Mapped hole' : golfbert ? [
+      {scorecardCaption ?? (mapOnly && !yards ? 'Mapped hole' : golfbert ? [
         `${teeName} tee`, `${yards} yd from tee`, par ? `Par ${par}` : null,
         golfbert.slope == null ? null : `Slope ${golfbert.slope}`, (strokeIndex ?? golfbert.strokeIndex) ? `Hcp ${strokeIndex ?? golfbert.strokeIndex}` : null,
       ].filter(Boolean).join(' · ') : `${teeName} tee · ${par ? `Par ${par} · ` : ''}${yards} yd from tee${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
@@ -147,9 +147,9 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
     {header}
     <View style={{ flexDirection: 'row', flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, padding: mapFrameInset,
       backgroundColor: golfbert ? premium.ivory : premium.surface }}>
-      {golfbert && !mapOnly && <ScrollView style={{ width: yardageWidth, paddingVertical: spacing.sm,
+      {!!yardages.length && <ScrollView style={{ width: yardageWidth, paddingVertical: spacing.sm,
         paddingRight: spacing.sm }} contentContainerStyle={{gap:3}}>
-        <Text style={{ ...typography.caption, color: premium.forest }}>{nearHole ? 'Live · yd' : 'From tee · yd'}</Text>
+        <Text style={{ ...typography.caption, color: premium.forest }}>{nearHole ? 'Live · yd' : mapOnly || !golfbert ? 'Map ref. · yd' : 'From tee · yd'}</Text>
         {yardages.map(item => <View key={item.key} accessibilityLabel={`${item.label}${item.key==='green'?'':' near edge'}, ${Math.round(item.yards)} yards`}
           style={{ borderTopWidth: 1, borderColor: premium.line, paddingTop: 3 }}>
           <Text style={{ ...typography.caption, color: premium.forest }}>{item.label}</Text>
@@ -201,7 +201,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
         {nearHole?'Live GPS · Green reference and nearest bunker edges':fix?'Live yardages are available near this hole.':gps.message||'Waiting for a fresh GPS fix…'}
       </Text>}
       {(!golfbert||!holeActions)&&<Text style={{ ...typography.caption, color: premium.forest, textAlign: 'center' }}>
-        {mapOnly ? 'Hole map · Golfbert' : golfbert ? focusOutline ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : 'Hole framing · © OpenStreetMap contributors'}
+        {mapOnly && golfbert ? 'Approximate distances · Golfbert' : golfbert ? focusOutline ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : 'Hole framing · © OpenStreetMap contributors'}
       </Text>}
     </View>}
   </View>;
