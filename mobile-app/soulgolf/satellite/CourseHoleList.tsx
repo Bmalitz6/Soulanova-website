@@ -25,7 +25,7 @@ import {golfPremium} from './premiumTheme';
 import {editorialFont} from '../canonical/src/components/ui';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const none=()=>null,noop=()=>()=>{},ivory=premium.ivory;
-export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,alternateTees,localTee,onStartLocal,onStartFrontNine,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId}:{alternateTees?:React.ReactNode;localTee?:LocalCourseCard;onFallbackCard?:(card:LocalCourseCard)=>void;onStartLocal?:()=>void;onStartFrontNine?:()=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
+export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,alternateTees,mappedOptionsAvailable,allowFallbackWhileLoading,localTee,onStartLocal,onStartFrontNine,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId}:{alternateTees?:React.ReactNode;mappedOptionsAvailable?:boolean;allowFallbackWhileLoading?:boolean;localTee?:LocalCourseCard;onFallbackCard?:(card:LocalCourseCard)=>void;onStartLocal?:()=>void;onStartFrontNine?:()=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
  const {width}=useWindowDimensions();
  const miniWidth=Math.max(56,Math.min(76,Math.round(width*.19)));
  const miniHeight=Math.round(miniWidth*1.3);
@@ -82,12 +82,12 @@ export function CourseHoleList({course,map,onBack,onHole,onOverview,onStartRound
     {button('Start Round',onStartLocal)}
     {onStartFrontNine&&button('Play Front 9',onStartFrontNine)}
    </View>}
-   {!loading&&!sourceTees.length&&<FallbackScorecard
+   {(!loading||allowFallbackWhileLoading)&&!sourceTees.length&&<FallbackScorecard
     key={course.key+":"+memberId} course={course} memberId={memberId}
     onCard={onFallbackCard} onPlay={localTee?undefined:onPlayFallback} showHoleList={false} unavailable=""/>}
-   <Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{mappedHolesOnly?'Mapped holes ('+holes.length+')':holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>
+   {(!mappedOptionsAvailable||holes.length>0)&&<Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{mappedHolesOnly?'Mapped holes ('+holes.length+')':holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>}
   </View>} data={holes} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} onViewableItemsChanged={onViewableItemsChanged} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
-   ListEmptyComponent={<View style={{padding:spacing.lg}}><Text style={{...typography.body,color:colors.muted}}>{loading?'Loading hole information…':message||'Hole information is unavailable in this session.'}</Text></View>}
+   ListEmptyComponent={mappedOptionsAvailable?undefined:<View style={{padding:spacing.lg}}><Text style={{...typography.body,color:colors.muted}}>{loading?'Loading hole information…':message||'Hole information is unavailable in this session.'}</Text></View>}
    renderItem={({item:n})=>{
     const local=localTee?.holes.find(hole=>hole.number===n),row=read(n),mapped=layout?.facts?.get(n);
     const mappedLayout=layout?.directoryKey===course.key?layout:null;

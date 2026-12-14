@@ -274,3 +274,71 @@ test('Great Gorge can show the verified components of a selected pair without co
  assert.deepEqual(golfbertPairComponents(course,[layout(1,'Lake'),layout(2,'Rail'),layout(3,'Quarry')],pair).map(row=>row.id),[3,2]);
  assert.deepEqual(golfbertPairComponents(course,[layout(2,'Rail'),layout(4,'Rail')],pair).map(row=>row.id),[]);
 });
+
+test('identical Golfbert records use the only complete tee-card listing',()=>{
+ const {preferGolfbertRecordWithTeeCards}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const course={id:13084,label:'Otterkill Golf & Country Club',city:'Campbell Hall',state:'NY',zip:'10916'};
+ const maps={course,cards:[]};
+ const complete={course:{...course,id:13931},cards:[{courseId:'golfbert-preview-13931',
+  courseName:course.label,teeName:'White',holes:Array.from({length:18},(_,index)=>({
+   number:index+1,par:index===0?5:4,yards:index===0?536:389,
+  }))}]};
+ assert.deepEqual(preferGolfbertRecordWithTeeCards([maps,complete]),[complete]);
+ assert.deepEqual(preferGolfbertRecordWithTeeCards([complete,maps]),[complete]);
+
+ const unresolved={...maps,cards:null};
+ const otherLayout={...maps,course:{...course,label:course.label+' (East)'}};
+ const otherCity={...maps,course:{...course,city:'Another city'}};
+ const otherCard={...maps,cards:[{...complete.cards[0],courseId:'golfbert-preview-13084'}]};
+ for(const other of [unresolved,otherLayout,otherCity,otherCard]){
+  assert.deepEqual(preferGolfbertRecordWithTeeCards([other,complete]),[other,complete]);
+ }
+ assert.deepEqual(preferGolfbertRecordWithTeeCards([maps]),[maps]);
+});
+
+test('Otterkill native hole-list thumbnails fit the entire path upright in portrait',
+()=>{
+ const src=source();
+ const {CourseBookingDiscovery}=src.load('soulgolf/canonical/src/data/teeTimes/discovery.ts');
+ const {fairwayMapperLayout}=src.load('soulgolf/fairwaymapper/layout.ts');
+ const {ownerLayoutCamera}=src.load('soulgolf/satellite/ownerExportLayout.ts');
+ const {orientedHoleViewport}=src.load('soulgolf/satellite/holeViewport.ts');
+ const course=new CourseBookingDiscovery({search(){}},{}).directory().courses
+  .find(row=>row.booking.key==='otterkill');
+ const layout=fairwayMapperLayout(course);
+ assert.equal(layout.holeNumbers.length,18);
+ const padding={left:10,right:10,top:10,bottom:14};
+ for(const [hole,path] of layout.paths){
+  for(const [width,height] of [[61,79],[74,96],[132,72]]){
+   const portrait=height>width;
+   const expected=orientedHoleViewport(path,width,height,portrait?'vertical':'horizontal',padding);
+   assert.deepEqual(ownerLayoutCamera(layout,hole,width,height,true),expected.camera);
+   const [tee,green]=[expected.path[0],expected.path.at(-1)];
+   if(portrait){
+    assert.ok(tee.y>green.y);
+    assert.ok(Math.abs(tee.x-green.x)<1e-5);
+   }
+   assert.ok(expected.path.every(({x,y})=>x>=10-1e-5&&x<=width-10+1e-5&&
+    y>=10-1e-5&&y<=height-14+1e-5));
+  }
+ }
+});
+
+test('mapped fallback renders a hole row with a real thumbnail and stays tappable without a tee card',()=>{
+ const layout={id:24287,label:'Great Gorge Golf Course (Lake)'};
+ const tee={latitude:41.20,longitude:-74.50};
+ const green={latitude:41.203,longitude:-74.501};
+ const src=programVisualSource(390,844,undefined,{initialStates:{GolfbertMappedHoles:{
+  0:[1,2],5:{1:{tee,green,polygons:[]}},
+ }}});
+ const {GolfbertMappedHoles}=src.load('soulgolf/satellite/GolfbertMappedHoles.tsx');
+ const props={layout,sessionCurrent:()=>true,onClose(){}};
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const render=()=>all(src.expand({type:GolfbertMappedHoles,props}));
+ const rows=render();
+ assert.equal(rows.filter(node=>node.type==='Pressable'&&/^Open Hole/.test(node.props.accessibilityLabel??'')).length,2);
+ assert.equal(rows.filter(node=>node.type==='svg').length,1);
+ rows.find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
+ assert.ok(render().some(node=>node.type==='Text'&&node.props.children.includes('Mapped hole')));
+});

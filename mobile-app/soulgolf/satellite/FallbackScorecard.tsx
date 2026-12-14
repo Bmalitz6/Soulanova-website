@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
 import { colors, spacing, typography } from '../../design/tokens';
+import {golfbertPairSearch} from './golfbertPreview';
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
 import type { LocalCourseCard } from '../fieldRound';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
@@ -31,16 +32,22 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     const alternate = /^(.+?)\s+at\s+(.+)$/i.exec(course.name);
     const clubName = parenthesized?.[1] ?? alternate?.[2] ?? course.name;
     const layout = parenthesized?.[2] ?? alternate?.[1].trim().split(/\s+/).join('/') ?? course.name;
+    const pair = !parenthesized && !alternate ? golfbertPairSearch(course.name) : undefined;
+    const pairClubNames = pair ? [...new Set([pair.facility,
+      pair.facility.replace(/ Golf Club$/i, ' Country Club')])] : [];
+    const identities = pair
+      ? [...pairClubNames.map(name => ({clubName: name, layout: pair.names.join('/')})), {clubName, layout}]
+      : [{clubName, layout}];
     const localities = [...new Set([city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
       .filter((value): value is string => !!value))];
     const controller = new AbortController();
     const client = supabase;
     void (async () => {
       const session = await client.auth.getSession();
-      for (const locality of localities) {
+      for (const identity of identities) for (const locality of localities) {
         if (controller.signal.aborted || session.data.session?.user.id !== memberId) return;
         const result = await client.functions.invoke<{ scorecard: Scorecard | null }>('soulgolf-scorecard', {
-          body: { clubName, layout, city: locality, region, country: countryCode },
+          body: { ...identity, city: locality, region, country: countryCode },
           signal: controller.signal,
         });
         if (result.error || controller.signal.aborted) return;

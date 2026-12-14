@@ -35,7 +35,10 @@ export function ownerExportLayout(course:DiscoveryCourse,developmentOwnerAllowed
 }
 export function ownerLayoutCamera(layout:OwnerExportLayout|null|undefined,hole:number,width:number,height:number,thumbnail=false){
  const p=layout?.paths.get(hole);if(!p||p.length<2)return null;
- if(layout?.kind==='owner-osm-layout'&&hole>3){const camera=fitTeeToGreenCamera(p,p[0],p[p.length-1],thumbnail?height*2:width,thumbnail?width*2:height);return camera&&thumbnail?{...camera,heading:(camera.heading+270)%360,zoom:Math.max(3,camera.zoom-1)}:camera;}
-
- return orientedHoleViewport(p,width,height,thumbnail?'horizontal':'vertical',thumbnail?{left:10,right:10,top:10,bottom:14}:{left:64,right:20,top:22,bottom:34})?.camera??null;
+ if(!thumbnail&&layout?.kind==='owner-osm-layout'&&hole>3){
+  return fitTeeToGreenCamera(p,p[0],p[p.length-1],width,height);
+ }
+ const orientation=thumbnail&&width>height?'horizontal':'vertical';
+ const padding=thumbnail?{left:10,right:10,top:10,bottom:14}:{left:64,right:20,top:22,bottom:34};
+ return orientedHoleViewport(p,width,height,orientation,padding)?.camera??null;
 }

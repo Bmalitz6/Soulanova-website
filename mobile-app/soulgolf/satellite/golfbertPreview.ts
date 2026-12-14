@@ -84,6 +84,25 @@ export function matchGolfbertCourse(course: DiscoveryCourse, candidates: Golfber
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+export function preferGolfbertRecordWithTeeCards<T extends {
+  course: GolfbertSearchCourse;
+  cards: LocalCourseCard[] | null;
+}>(records: T[]): T[] {
+  const first = records[0]?.course;
+  if (records.length < 2 || !first) return records;
+  const postalCode = first.zip.slice(0, 5);
+  const sameIdentity = /^\d{5}$/.test(postalCode) && records.every(({ course, cards }) =>
+    cards !== null &&
+    identityName(course.label) === identityName(first.label) &&
+    identityName(course.city) === identityName(first.city) &&
+    normalizeUSStateCode(course.state) === normalizeUSStateCode(first.state) &&
+    course.zip.slice(0, 5) === postalCode);
+  if (!sameIdentity) return records;
+
+  const withCards = records.filter(({ cards }) => cards?.length);
+  return withCards.length === 1 ? withCards : records;
+}
+
 export async function readGolfbertTeeCards(courseId: number, signal?: AbortSignal) {
   const result = await readPreview<{ courseId: string; cards: LocalCourseCard[] }>({ action: 'tees', courseId }, signal);
   if (result.courseId !== `golfbert-preview-${courseId}`) throw new Error('Course identity changed.');
