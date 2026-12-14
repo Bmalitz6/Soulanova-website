@@ -225,7 +225,7 @@
         },
         {
           "path": "mobile-app/tests/soulgolfPhoneRoundStorage.test.mjs",
-          "sha256": "678cb1f0aa5cfcd6ecd45ac8e87954ab793d29a60e3cb01f255f48abb09c852e"
+          "sha256": "44a0dbf3e79ece108713e78303d7085ba6d383db6a111cdc2592bb6787caa0ae"
         },
         {
           "path": "watchos/SoulGolfRoundPages.swift",
