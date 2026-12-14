@@ -329,7 +329,8 @@ test('mapped fallback renders a hole row with a real thumbnail and stays tappabl
  const tee={latitude:41.20,longitude:-74.50};
  const green={latitude:41.203,longitude:-74.501};
  const src=programVisualSource(390,844,undefined,{initialStates:{GolfbertMappedHoles:{
-  0:[1,2],5:{1:{tee,green,polygons:[]}},
+  0:[1,2],5:{1:{tee,green,polygons:[{key:"Green0",points:[green,
+   {latitude:41.2031,longitude:-74.5011},{latitude:41.2031,longitude:-74.5009}]}]}},
  }}});
  const {GolfbertMappedHoles}=src.load('soulgolf/satellite/GolfbertMappedHoles.tsx');
  const props={layout,sessionCurrent:()=>true,onClose(){}};
@@ -338,7 +339,31 @@ test('mapped fallback renders a hole row with a real thumbnail and stays tappabl
  const render=()=>all(src.expand({type:GolfbertMappedHoles,props}));
  const rows=render();
  assert.equal(rows.filter(node=>node.type==='Pressable'&&/^Open Hole/.test(node.props.accessibilityLabel??'')).length,2);
- assert.equal(rows.filter(node=>node.type==='svg').length,1);
+ assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
+ assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Loading Hole 2 preview'));
  rows.find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
  assert.ok(render().some(node=>node.type==='Text'&&node.props.children.includes('Mapped hole')));
+});
+
+
+test('a mapped component uses its own nine-hole tee card and preserves the order of an exact pair card',()=>{
+ const layout={id:201,label:'Test Course (East)',teeOffset:9,standalone:true};
+ const makeCard=(teeName,count,yards)=>({
+  courseId:'golfbert-preview-201',courseName:layout.label,teeName,
+  holes:Array.from({length:count},(_,i)=>({number:i+1,par:4,yards:yards+i,strokeIndex:i+1})),
+ });
+ const src=programVisualSource(390,844,undefined,{initialStates:{GolfbertMappedHoles:{
+  0:[1,2],7:[makeCard('Blue',9,420),makeCard('White',9,400)],
+ }}});
+ const {GolfbertMappedHoles}=src.load('soulgolf/satellite/GolfbertMappedHoles.tsx');
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const render=teeCard=>all(src.expand({type:GolfbertMappedHoles,props:{
+  layout,teeCard,sessionCurrent:()=>true,onClose(){},
+ }}));
+ const hasText=(nodes,text)=>nodes.some(node=>node.type==='Text'&&node.props.children.join('')===text);
+ assert.ok(hasText(render(),'Par 4'));
+ render().find(node=>node.props?.accessibilityLabel==='White tee').props.onPress();
+ assert.ok(hasText(render(),'Par 4 · 400 yd · Hcp 1'));
+ assert.ok(hasText(render(makeCard('Gold',18,450)),'Par 4 · 459 yd · Hcp 10'));
 });

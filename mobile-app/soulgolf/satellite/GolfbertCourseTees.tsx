@@ -18,7 +18,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
   const [options, setOptions] = useState<{ id: number; label?: string; requiresSelection?: boolean; mapsOnly?: boolean; teeOffset?: number; cards: LocalCourseCard[] }[]>([]);
   const [attempt,setAttempt]=useState(0);
   const [unavailable,setUnavailable]=useState(false);
-  const [layout, setLayout] = useState<{ id: number; label: string; teeOffset?: number }>();
+  const [layout, setLayout] = useState<{ id: number; label: string; teeOffset?: number; standalone?: boolean }>();
   useEffect(() => {
     if (!sessionCurrent() || !course.state || (!course.city && !course.zip && !course.course?.postalCode)) return;
     const controller = new AbortController();
@@ -94,7 +94,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
       {!option.cards.length && <>
         {!option.mapsOnly && <Text style={{ ...typography.caption, color: colors.muted }}>Tee card unavailable</Text>}
         {showButton('View mapped holes', () => {
-          setLayout({ id: option.id, label: option.label ?? course.name, teeOffset: option.teeOffset });
+          setLayout({ id: option.id, label: option.label ?? course.name, teeOffset: option.teeOffset, standalone: option.mapsOnly });
         })}
       </>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
