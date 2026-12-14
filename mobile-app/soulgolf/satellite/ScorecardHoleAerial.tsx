@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { NativeModules, Platform, Pressable, Text, UIManager, View, useWindowDimensions } from 'react-native';
+import { NativeModules, Platform, Pressable, ScrollView, Text, UIManager, View, useWindowDimensions } from 'react-native';
 import Constants from 'expo-constants';
 import { spacing, typography } from '../../design/tokens';
 import { satelliteAvailability } from './availability';
@@ -14,11 +14,15 @@ import { distanceMeters } from '../canonical/src/domain/golf';
 import { nearestMappedEdge } from './hazardDistances';
 import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
+import { mappedHighlightSet, mappedHoleFocusRings } from './mappedHighlights';
+import type { OwnerExportLayout } from './ownerExportLayout';
+import { PremiumCourseThumbnail } from './PremiumCourseThumbnail';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption }: {
+export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption }: {
   courseId: string | number; hole: number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
+  holeLayout?: OwnerExportLayout;
   mapOnly?: boolean;
   scorecardCaption?: string;
   paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> };
@@ -27,7 +31,16 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const previewCourse = golfbertPreviewCourse(courseId);
   const sandboxAerial = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
   const golfbert = sandboxAerial ?? paidPreview?.data;
-  const aerial = golfbert ?? reviewedRoundAerial(courseId, hole);
+  const layoutPath = holeLayout?.paths.get(hole);
+  const layoutAerial = useMemo(() => layoutPath && layoutPath.length >= 2 ? {
+    tee: layoutPath[0], green: layoutPath[layoutPath.length - 1],
+    label: (courseName ?? 'Course') + ' · Hole ' + hole,
+  } : undefined, [courseName, hole, layoutPath]);
+  const reviewedAerial = reviewedRoundAerial(courseId, hole);
+  const aerial = golfbert ?? layoutAerial ?? reviewedAerial;
+  const layoutHighlights = useMemo(() => layoutPath ? mappedHighlightSet(holeLayout, hole) : null, [holeLayout, hole, layoutPath]);
+  const layoutFocusRings = useMemo(() => layoutHighlights ? mappedHoleFocusRings(holeLayout, hole, layoutHighlights) : undefined,
+    [holeLayout, hole, layoutHighlights]);
   const [targetSelection, setTargetSelection] = useState<{hole: number; courseId: string | number; point: MapPoint}>();
   const target = golfbert && !mapOnly ? targetSelection?.hole === hole && targetSelection.courseId === courseId
     ? targetSelection.point : holeTarget(golfbert.tee, golfbert.green) : undefined;
@@ -44,7 +57,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const [measuredHeight, setMeasuredHeight] = useState(0);
   const yardageWidth = golfbert && !mapOnly ? Math.round(Math.min(84, width * 0.22)) : 0;
   const mapFrameInset = golfbert ? spacing.xs : 0;
-  const rightRailWidth = golfbert && holeActions ? 46 : 0;
+  const rightRailWidth = holeActions ? 46 : 0;
   const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - rightRailWidth - 2 * mapFrameInset;
   const height = fitAvailableHeight ? Math.max(1, measuredHeight) : (golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320);
   const gps=useHoleGPS(null,undefined,readFix,ready&&!!golfbert&&!mapOnly);
@@ -69,12 +82,13 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
       fitTeeToGreenCamera(bounds, aerial.tee, aerial.green, mapWidth, height, golfbert ? {horizontal:20, vertical:32} : undefined) ??
       fitSatelliteCamera(bounds, mapWidth, height);
     if (golfbert) return fit(focusOutline ?? [golfbert.tee, golfbert.green]);
-    if (!('bounds' in aerial)) return null;
-    const [sw, ne] = aerial.bounds;
+    if (layoutPath) return fit(layoutPath);
+    if (!reviewedAerial) return null;
+    const [sw, ne] = reviewedAerial.bounds;
     const bounds = [sw, ne, { latitude: sw.latitude, longitude: ne.longitude },
       { latitude: ne.latitude, longitude: sw.longitude }];
     return fit(bounds);
-  }, [aerial, golfbert, focusOutline, mapWidth, height]);
+  }, [aerial, golfbert, focusOutline, mapWidth, height, layoutPath, reviewedAerial]);
   useEffect(() => {
     if (!aerial) return;
     let active = true;
@@ -85,69 +99,8 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
     return () => { active = false; };
   }, [aerial]);
 
-  if (!aerial && previewCourse) return <View style={{flex:1,padding:spacing.md,gap:spacing.sm}}>
-    <Text style={{...typography.title,color:premium.forest}}>{previewCourse.label ?? courseName} · Hole {hole}</Text>
-    {scorecardCaption && <Text style={typography.caption}>{scorecardCaption}</Text>}
-    <Text accessibilityLiveRegion="polite">{paidPreview ? 'Hole imagery is unavailable.' : 'Loading hole imagery…'}</Text>
-    {paidPreview && onRetryImagery && <Pressable accessibilityRole="button" onPress={onRetryImagery}
-      style={{minHeight:44,justifyContent:'center'}}>
-      <Text style={{...typography.action,color:premium.forest}}>Retry imagery</Text>
-    </Pressable>}
-    {holeActions?.map(action => <Pressable key={action.label} accessibilityRole="button" disabled={action.disabled} onPress={action.onPress}>
-      <Text style={{color:premium.forest,paddingVertical:8}}>{action.label}</Text>
-    </Pressable>)}
-  </View>;
-  if (!aerial) return null;
-  const header = <View style={{ backgroundColor: premium.forest, paddingHorizontal: spacing.md, paddingVertical: golfbert ? spacing.sm : spacing.md, gap: spacing.xs }}>
-    <Text accessibilityRole="header" style={{ fontFamily: editorialFont, fontSize: 22, color: premium.surface }}>
-      {aerial.label}
-    </Text>
-    <Text style={{ ...typography.caption, color: premium.surface }}>
-      {scorecardCaption ?? (mapOnly ? 'Mapped hole' : golfbert ? [
-        `${teeName} tee`, `${yards} yd from tee`, par ? `Par ${par}` : null,
-        golfbert.slope == null ? null : `Slope ${golfbert.slope}`, (strokeIndex ?? golfbert.strokeIndex) ? `Hcp ${strokeIndex ?? golfbert.strokeIndex}` : null,
-      ].filter(Boolean).join(' · ') : `${par ? `Par ${par} · ` : ''}${yards} yd from tee${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
-    </Text>
-  </View>;
-  if (!ready) return golfbert ? header : null;
-  if (!fitAvailableHeight && !camera) return null;
-  return <View style={{ flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, borderRadius: 18, overflow: 'hidden', backgroundColor: premium.surface,
-    borderColor: premium.goldBorder, borderWidth: 1 }}>
-    {header}
-    <View style={{ flexDirection: 'row', flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, padding: mapFrameInset,
-      backgroundColor: golfbert ? premium.ivory : premium.surface }}>
-      {golfbert && !mapOnly && <View style={{ width: yardageWidth, paddingVertical: spacing.sm,
-        paddingRight: spacing.sm, gap: 3 }}>
-        <Text style={{ ...typography.caption, color: premium.forest }}>{nearHole ? 'Live · yd' : 'From tee · yd'}</Text>
-        {yardages.map(item => <View key={item.key} accessibilityLabel={`${item.label}${item.key==='green'?'':' near edge'}, ${Math.round(item.yards)} yards`}
-          style={{ borderTopWidth: 1, borderColor: premium.line, paddingTop: 3 }}>
-          <Text style={{ ...typography.caption, color: premium.forest }}>{item.label}</Text>
-          <Text style={{ fontFamily: editorialFont, fontSize: 21, color: item.key === 'green' ? premium.forest : premium.goldText }}>
-            {Math.round(item.yards)}
-          </Text>
-
-        </View>)}
-      </View>}
-      <View onLayout={event => {
-        const {width, height} = event.nativeEvent.layout;
-        setMeasuredWidth(width - (golfbert ? 2 : 0));
-        if (fitAvailableHeight) setMeasuredHeight(height - 2);
-      }} style={{
-          flex: 1, alignSelf: fitAvailableHeight ? 'stretch' : 'flex-start', overflow: 'hidden', borderRadius: golfbert ? 12 : 0,
-          borderWidth: golfbert ? 1 : 0, borderColor: premium.goldBorder,
-        }}>
-          {camera && <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
-            height={height} polygons={golfbert?.polygons} focusRings={focusRings}
-            interactive={!golfbert} lockedTargetAxis={!!golfbert}
-            target={target} onTarget={golfbert && !mapOnly ? point => setTargetSelection({hole, courseId,
-              point}) : undefined}
-            shot={golfbert && target ? {start: golfbert.tee, target, green: golfbert.green,
-              toTargetYards: distanceMeters(golfbert.tee, target) / .9144,
-              toGreenYards: distanceMeters(target, golfbert.green) / .9144} : null}
-            position={nearHole ? fix : null} onControls={setControls}/>}
-      </View>
-      {golfbert&&holeActions&&<View style={{width:rightRailWidth,alignItems:'center',justifyContent:'center',gap:6}}>
-        {[...holeActions,...(readFix ? [{label:gps.live?'Turn off live GPS':'Enable live GPS',glyph:'GPS',
+  const actionRail = holeActions&&<View style={{width:rightRailWidth,alignItems:'center',justifyContent:'center',gap:6}}>
+        {[...holeActions,...(golfbert && readFix && !mapOnly ? [{label:gps.live?'Turn off live GPS':'Enable live GPS',glyph:'GPS',
           onPress:()=>gps.setLive(!gps.live),selected:gps.live,disabled:false}] : [])].map(action=>
           <Pressable key={action.glyph} accessibilityRole="button" accessibilityLabel={action.label}
             accessibilityState={{disabled:action.disabled,selected:action.selected}}
@@ -159,7 +112,73 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
                 fontSize:action.glyph.length===1||action.glyph==='Score'?23:10,fontWeight:'700'}} numberOfLines={1}>{action.glyph==='Score'?'✎':action.glyph}</Text>
             </View>
           </Pressable>)}
-      </View>}
+      </View>;
+  const header = <View style={{ backgroundColor: premium.forest, paddingHorizontal: spacing.md, paddingVertical: golfbert ? spacing.sm : spacing.md, gap: spacing.xs }}>
+    <Text accessibilityRole="header" style={{ fontFamily: editorialFont, fontSize: 22, color: premium.surface }}>
+      {aerial?.label ?? ((previewCourse?.label ?? courseName ?? 'Course') + ' · Hole ' + hole)}
+    </Text>
+    <Text style={{ ...typography.caption, color: premium.surface }}>
+      {scorecardCaption ?? (mapOnly ? 'Mapped hole' : golfbert ? [
+        `${teeName} tee`, `${yards} yd from tee`, par ? `Par ${par}` : null,
+        golfbert.slope == null ? null : `Slope ${golfbert.slope}`, (strokeIndex ?? golfbert.strokeIndex) ? `Hcp ${strokeIndex ?? golfbert.strokeIndex}` : null,
+      ].filter(Boolean).join(' · ') : `${teeName} tee · ${par ? `Par ${par} · ` : ''}${yards} yd from tee${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
+    </Text>
+  </View>;
+  if (!aerial && !previewCourse && !holeActions) return null;
+  if (!aerial || !ready) return <View style={{flex:fitAvailableHeight?1:undefined,minHeight:0}}>
+    {header}
+    <View style={{flexDirection:'row',flex:fitAvailableHeight?1:undefined,minHeight:0}}>
+      <View style={{flex:1,padding:spacing.md,gap:spacing.sm}}>
+        {holeLayout && layoutPath ? <PremiumCourseThumbnail layout={holeLayout} hole={hole}
+          width={Math.max(1,mapWidth)} height={Math.min(320,Math.round(windowHeight*.4))}/> :
+          <Text accessibilityLiveRegion="polite">{previewCourse && !paidPreview && !aerial ?
+            'Loading hole imagery…' : 'Hole imagery is unavailable.'}</Text>}
+        {!!previewCourse && !!paidPreview && !aerial && onRetryImagery &&
+          <Pressable accessibilityRole="button" onPress={onRetryImagery} style={{minHeight:44,justifyContent:'center'}}>
+            <Text style={{...typography.action,color:premium.forest}}>Retry imagery</Text>
+          </Pressable>}
+      </View>
+      {actionRail}
+    </View>
+  </View>;
+  if (!fitAvailableHeight && !camera) return null;
+  return <View style={{ flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, borderRadius: 18, overflow: 'hidden', backgroundColor: premium.surface,
+    borderColor: premium.goldBorder, borderWidth: 1 }}>
+    {header}
+    <View style={{ flexDirection: 'row', flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, padding: mapFrameInset,
+      backgroundColor: golfbert ? premium.ivory : premium.surface }}>
+      {golfbert && !mapOnly && <ScrollView style={{ width: yardageWidth, paddingVertical: spacing.sm,
+        paddingRight: spacing.sm }} contentContainerStyle={{gap:3}}>
+        <Text style={{ ...typography.caption, color: premium.forest }}>{nearHole ? 'Live · yd' : 'From tee · yd'}</Text>
+        {yardages.map(item => <View key={item.key} accessibilityLabel={`${item.label}${item.key==='green'?'':' near edge'}, ${Math.round(item.yards)} yards`}
+          style={{ borderTopWidth: 1, borderColor: premium.line, paddingTop: 3 }}>
+          <Text style={{ ...typography.caption, color: premium.forest }}>{item.label}</Text>
+          <Text style={{ fontFamily: editorialFont, fontSize: 21, color: item.key === 'green' ? premium.forest : premium.goldText }}>
+            {Math.round(item.yards)}
+          </Text>
+
+        </View>)}
+      </ScrollView>}
+      <View onLayout={event => {
+        const {width, height} = event.nativeEvent.layout;
+        setMeasuredWidth(width - (golfbert ? 2 : 0));
+        if (fitAvailableHeight) setMeasuredHeight(height - 2);
+      }} style={{
+          flex: 1, alignSelf: fitAvailableHeight ? 'stretch' : 'flex-start', overflow: 'hidden', borderRadius: golfbert ? 12 : 0,
+          borderWidth: golfbert ? 1 : 0, borderColor: premium.goldBorder,
+        }}>
+          {camera && <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
+            height={height} polygons={golfbert?.polygons} mappedHighlights={golfbert?undefined:layoutHighlights}
+            focusRings={golfbert?focusRings:layoutFocusRings}
+            interactive={!golfbert} lockedTargetAxis={!!golfbert}
+            target={target} onTarget={golfbert && !mapOnly ? point => setTargetSelection({hole, courseId,
+              point}) : undefined}
+            shot={golfbert && target ? {start: golfbert.tee, target, green: golfbert.green,
+              toTargetYards: distanceMeters(golfbert.tee, target) / .9144,
+              toGreenYards: distanceMeters(target, golfbert.green) / .9144} : null}
+            position={nearHole ? fix : null} onControls={setControls}/>}
+      </View>
+      {actionRail}
     </View>
     {(!golfbert||!holeActions||gps.live&&!nearHole)&&<View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, gap: spacing.xs }}>
       {!golfbert && <View style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'center' }}>
