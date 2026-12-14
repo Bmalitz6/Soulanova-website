@@ -44,7 +44,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
       const directMatches = matchingGolfbertCourses(course, candidates);
       const matchingNamed = named && !directMatches.length
         ? golfbertFacilityLayouts({...course, name: named.facility}, candidates).filter(row =>
-          identityName(/\(([^()]+)\)$/.exec(row.label)?.[1] ?? '') === identityName(named.name))
+          identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))
         : [];
       const facilityLayouts = directMatches.length || named ? [] : golfbertFacilityLayouts(course, candidates);
       const components = pair && !directMatches.length && !facilityLayouts.length
@@ -131,7 +131,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
       <Text style={{...typography.caption,color:colors.forest}}>{showNines ? 'Hide individual nines' : 'Browse individual nines'}</Text>
     </Pressable>}
     {(!pairCard || showNines) && options.map(option => {
-      const title=(/\(([^()]+)\)$/.exec(option.label ?? '')?.[1] ?? option.label ?? course.name) + ' Holes';
+      const title=(golfbertNamedLayout(option.label ?? '')?.name ?? option.label ?? course.name) + ' Holes';
       return <Pressable key={option.id} accessibilityRole="button" accessibilityLabel={title}
         onPress={()=>openLayout(option)}
         style={{minHeight:58,padding:spacing.sm,flexDirection:'row',alignItems:'center',gap:spacing.sm,

@@ -3,12 +3,21 @@ const origin = 'https://api.golfcourseapi.com';
 const normalize = value => typeof value === 'string'
   ? value.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/')
   : '';
-const layoutName = value => normalize(value).replace(/\bwoodlands\b/g, 'woodland');
 const countryName = value => normalize(value).replace(/^(united states(?: of america)?|usa)$/, 'us');
 const clubName = value => normalize(value).replace(/['’]/g, '');
-const locality = value => normalize(value).replace(/[\s.'’]/g, '');
+const layoutName = (value, club) => {
+  const name = clubName(value);
+  const facility = clubName(club);
+  const atFacility = ' at ' + facility;
+  const qualifiedPrefix = facility + ' ';
+  const shortName = facility && name.endsWith(atFacility) ? name.slice(0, -atFacility.length)
+    : facility && name.startsWith(qualifiedPrefix) ? name.slice(qualifiedPrefix.length) : name;
+  return shortName.replace(/^\(([^()]+)\)$/, '$1').replace(/(?: |\/)course$/, '')
+    .replace(/\bwoodlands\b/g, 'woodland');
+};
+const locality = value => normalize(value).replace(/\s+township$/, '').replace(/[\s.'’]/g, '');
 const identity = (club, layout, city, region, country) =>
-  [clubName(club), layoutName(layout), locality(city), normalize(region), countryName(country)];
+  [clubName(club), layoutName(layout, club), locality(city), normalize(region), countryName(country)];
 const providerId = /^[a-z0-9]{8}$/i;
 
 /** @param {{ apiKey: string, fetcher?: typeof fetch }} options */

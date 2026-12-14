@@ -30,7 +30,7 @@ const sameLocality = (a: DiscoveryCourse, b: DiscoveryCourse) => {
   return !!city(a) && city(a) === city(b) && (!!state(a) || !!state(b));
 };
 
-function layoutName(name: string): {facility: string; names: string[]} | undefined {
+export function courseLayoutName(name: string): {facility: string; names: string[]} | undefined {
   const prefix = /^(.+?)\s+(?:golf\s+)?course\s+at\s+(.+)$/i.exec(name);
   if (prefix) return {facility:prefix[2].trim(),names:[prefix[1].trim()]};
   const namedAt = /^(.+?)\s+at\s+(.+)$/i.exec(name);
@@ -50,7 +50,7 @@ function layoutName(name: string): {facility: string; names: string[]} | undefin
 
 export function groupCourseSearchResults(courses: readonly DiscoveryCourse[]): CourseSearchRow[] {
   const candidates = new Map<string, { facility: string; layouts: Layout[] }[]>();
-  const parsed = courses.map(course => ({course, layout:layoutName(course.name)}));
+  const parsed = courses.map(course => ({course, layout:courseLayoutName(course.name)}));
   const evidence = (course: DiscoveryCourse) => (course.booking ? 4 : 0) + (postal(course) ? 2 : 0) + (state(course) ? 1 : 0);
   const positions = new Map(courses.map((course,index) => [course,index]));
   for (const {course,layout} of [...parsed].sort((a,b) => evidence(b.course)-evidence(a.course))) {
@@ -84,7 +84,10 @@ export function groupCourseSearchResults(courses: readonly DiscoveryCourse[]): C
       const overview = overviews.length === 1 && !memberships.has(overviews[0].course.key) ? overviews[0].course : undefined;
       if (!sharedNines && !(namedLayouts && (distinct.length > 1 || overview))) continue;
       const name = overview?.name ?? (namedLayouts ? facility : facilityName(facility));
-      const row = {course:overview??representative,group:{name,layouts,overview}};
+      // A standalone course must be selected before opening a hole list.
+      // The facility directory record may contain holes from several layouts.
+      const row = {course:overview??representative,group:{name,layouts,
+        overview:namedLayouts&&distinct.length>1&&!sharedNines?undefined:overview}};
       for (const {course} of layouts) memberships.set(course.key,row);
       if (overview) memberships.set(overview.key,row);
     }

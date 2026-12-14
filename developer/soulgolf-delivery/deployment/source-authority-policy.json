@@ -209,11 +209,11 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "77b71ea819ebf4820bb508db49c18242764a3bbaa3109a466633851d532190f5"
+          "sha256": "e2312206ca235a3939b5b2ecfc737f30bae1709a2e94e9287e728cc1555cb96a"
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-          "sha256": "0b2717d33b6da1838bd75927a1f5cb58e52abcfbf3a46b52e87119543325839f"
+          "sha256": "785fd76fa358fa0b3b883cb746b7ea4c844136469775e580f33242020cd06b56"
         },
         {
           "path": "mobile-app/tests/native-read-only-round-storage/main.swift",

@@ -3,6 +3,8 @@ import { Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
 import { colors, minimumTouch, spacing, typography } from '../../design/tokens';
 import {golfbertPairSearch} from './golfbertPreview';
+import {courseLayoutName} from '../memberCourses/courseSearchGroups';
+import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
 import type { LocalCourseCard } from '../fieldRound';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
@@ -25,21 +27,21 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   useEffect(() => {
     // Directory results may carry only a country search hint. The server
     // verifies the returned club, layout, city, state and country before use.
-    const countryCode = (course.countryCode ?? course.course?.countryCode ??
-      course.discoveryCountryCode)?.trim().toUpperCase();
     const city = course.city.trim() || course.course?.city.trim();
     const region = course.state.trim() || course.course?.state.trim();
+    const countryCode = (course.countryCode ?? course.course?.countryCode ??
+      course.discoveryCountryCode ?? (region && normalizeUSStateCode(region) ? 'US' : ''))?.trim().toUpperCase();
     if (supabaseProjectUrl !== 'https://rhkaerduobytsmezllpe.supabase.co' ||
         !supabase || !memberId || !city || !region || countryCode !== 'US') return;
-    const parenthesized = /^(.+?)\s*\(([^()]+)\)$/.exec(course.name);
-    const alternate = /^(.+?)\s+at\s+(.+)$/i.exec(course.name);
-    const clubName = parenthesized?.[1] ?? alternate?.[2] ?? course.name;
-    const layout = parenthesized?.[2] ?? alternate?.[1].trim().split(/\s+/).join('/') ?? course.name;
-    const pair = !parenthesized && !alternate ? golfbertPairSearch(course.name) : undefined;
+    const named = courseLayoutName(course.name);
+    const clubName = named?.facility ?? course.name;
+    const layout = named?.names.join('/') ?? course.name;
+    const pair = golfbertPairSearch(course.name);
     const pairClubNames = pair ? [...new Set([pair.facility,
       pair.facility.replace(/ Golf Club$/i, ' Country Club')])] : [];
     const identities = pair
-      ? [...pairClubNames.map(name => ({clubName: name, layout: pair.names.join('/')})), {clubName, layout}]
+      ? [...pairClubNames.map(name => ({clubName: name, layout: pair.names.join('/')})),
+        {clubName: course.name, layout: course.name}]
       : [{clubName, layout}];
     const localities = [...new Set([city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
       .filter((value): value is string => !!value))];

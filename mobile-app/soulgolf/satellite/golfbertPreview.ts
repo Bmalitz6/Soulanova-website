@@ -2,6 +2,7 @@ import { coursePairName as golfbertPairSearch } from '../canonical/src/data/cour
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { normalizeUSStateCode } from '../canonical/src/data/courseDirectory';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
+import { courseLayoutName } from '../memberCourses/courseSearchGroups';
 import { supabase } from '../../supabase';
 import type { LocalCourseCard } from '../fieldRound';
 import type { MapPoint } from './model';
@@ -37,6 +38,7 @@ export async function readGolfbertPreviewCard(courseId: number, teeName?: string
 }
 
 export type GolfbertSearchCourse = { id: number; label: string; city: string; state: string; zip: string };
+const localityKey = (city: string) => identityName(city.replace(/\s+township$/i, ''));
 
 export async function searchGolfbertCourses(name: string, signal?: AbortSignal) {
   const result = await readPreview<{ courses: GolfbertSearchCourse[] }>({ action: 'search', name }, signal);
@@ -49,20 +51,20 @@ export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: Gol
       (!omitCourseTerms || !['at', 'golf', 'course', 'country', 'club'].includes(word))).sort().join(' ') ?? '';
   const state = normalizeUSStateCode(course.state);
   const cities = new Set([course.city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
-    .flatMap(value => value ? [identityName(value)] : []).filter(Boolean));
+    .flatMap(value => value ? [localityKey(value)] : []).filter(Boolean));
   const zip = (course.zip ?? course.course?.postalCode ?? course.booking?.zip)?.match(/^\d{5}/)?.[0];
   const fullName = name(course.name);
   const shortName = name(course.name, true);
   if (!state || (!cities.size && !zip) || !fullName) return [];
   const matchesAddress = (row: GolfbertSearchCourse) => {
     if (state !== normalizeUSStateCode(row.state)) return false;
-    const city = identityName(row.city);
+    const city = localityKey(row.city);
     const postalCode = row.zip.slice(0, 5);
     const booking = course.booking;
     const aliasMatch = booking && [
       { city: booking.city, zip: booking.zip },
       ...(booking.addressAliases ?? []),
-    ].some(address => identityName(address.city) === city && address.zip === postalCode);
+    ].some(address => localityKey(address.city) === city && address.zip === postalCode);
     if (aliasMatch) return true;
     if (zip && postalCode && zip !== postalCode) return false;
     return cities.has(city) || Boolean(zip && zip === postalCode);
@@ -82,9 +84,8 @@ export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: Gol
 
 export function golfbertFacilityLayouts(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
   return candidates.filter(candidate => {
-    const label = /^(.+?)\s*\(([^()]+)\)$/.exec(candidate.label);
-    if (!label || !label[2].trim()) return false;
-    return matchGolfbertCourse(course, [{ ...candidate, label: label[1] }]) !== undefined;
+    const layout = golfbertNamedLayout(candidate.label);
+    return !!layout && matchGolfbertCourse(course, [{ ...candidate, label: layout.facility }]) !== undefined;
   });
 }
 
@@ -126,14 +127,17 @@ export async function readGolfbertTeeCards(courseId: number, signal?: AbortSigna
 }
 
 export function golfbertNamedLayout(courseName: string) {
-  const result = /^(.+?)\s+course\s+at\s+(.+)$/i.exec(courseName);
-  return result ? {name: result[1].trim(), facility: result[2].trim()} : undefined;
+  const result = courseLayoutName(courseName);
+  if (result?.names.length === 1) return {name: result.names[0], facility: result.facility};
+  const parenthesized = /^(.+?)\s*\(([^()]+)\)$/.exec(courseName);
+  return parenthesized?.[2].trim()
+    ? {name: parenthesized[2].trim(), facility: parenthesized[1].trim()} : undefined;
 }
 
 export function golfbertPairComponents(course: DiscoveryCourse, candidates: GolfbertSearchCourse[], pair: NonNullable<ReturnType<typeof golfbertPairSearch>>) {
   const layouts = golfbertFacilityLayouts({ ...course, name: pair.facility }, candidates);
   return pair.names.flatMap(name => {
-    const matching = layouts.filter(layout => identityName(/\(([^()]+)\)$/.exec(layout.label)?.[1] ?? '') === identityName(name));
+    const matching = layouts.filter(layout => identityName(golfbertNamedLayout(layout.label)?.name ?? '') === identityName(name));
     return matching.length === 1 ? matching : [];
   });
 }

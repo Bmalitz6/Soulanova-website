@@ -417,8 +417,8 @@ test('a regulation-length Golfbert card with defaulted pars is withheld without 
  assert.equal(isConsistentGolfbertTee(card([134,151,145,174,192,201,122,154,164])),true);
 });
 
-test('Fiddler’s Elbow groups layouts across spelling, city alias and a club listing with no state',()=>{
- const {groupCourseSearchResults}=source().load('soulgolf/memberCourses/courseSearchGroups.ts');
+test('Fiddler’s Elbow shows the three named layouts without opening a mixed facility hole list',()=>{
+ const {courseLayoutName,groupCourseSearchResults}=source().load('soulgolf/memberCourses/courseSearchGroups.ts');
  const club={key:'club',name:"Fiddler's Elbow Country Club",city:'Bedminster',state:''};
  const layout=(name,city,zip)=>({key:name,name:name+' Course At Fiddlers Elbow Country Club',city,state:'NJ',zip});
  const forest=layout('Forest','Bedminster','07921'),meadow=layout('Meadow','Bedminster','07921');
@@ -426,9 +426,39 @@ test('Fiddler’s Elbow groups layouts across spelling, city alias and a club li
  const rows=groupCourseSearchResults([club,forest,meadow,river]);
  assert.equal(rows.length,1);
  assert.equal(rows[0].group.name,club.name);
- assert.equal(rows[0].group.overview,club);
+ assert.equal(rows[0].group.overview,undefined);
+ assert.equal(rows[0].course,club);
  assert.deepEqual(rows[0].group.layouts.map(item=>item.names[0]),['Forest','Meadow','River']);
  assert.equal(rows[0].group.layouts[2].course,river);
+ assert.deepEqual(courseLayoutName(forest.name),{
+  facility:'Fiddlers Elbow Country Club',
+  names:['Forest'],
+ });
+});
+
+test('named scorecard lookup matches an exact layout across directory and provider naming formats',async()=>{
+ const {createGolfCourseScorecardLookup}=await import('../../supabase/functions/_shared/golfcourseapi-scorecard.mjs');
+ const clubName="Fiddler's Elbow Country Club";
+ const location={city:'Bedminster Township',state:'NJ',country:'United States'};
+ const forest={id:'ab123456',club_name:clubName,course_name:'Forest Course',location};
+ const river={...forest,id:'ab123457',course_name:'River Course At Fiddlers Elbow Country Club'};
+ const requested=[];
+ const lookup=createGolfCourseScorecardLookup({apiKey:'test',fetcher:async url=>{
+  const path=new URL(url).pathname;
+  if (path==='/v1/search') return Response.json({courses:[forest,river]});
+  const record=[forest,river].find(row=>path.endsWith('/'+row.id));
+  assert.ok(record);
+  requested.push(record.id);
+  const holes=Array.from({length:18},()=>({par:4,yardage:380,handicap:5}));
+  return Response.json({course:{...record,tees:{male:[{tee_name:'White',number_of_holes:18,holes}]}}});
+ }});
+ const input={clubName,city:'Bedminster',region:'NJ',country:'US'};
+ assert.equal((await lookup({...input,layout:'Forest'})).id,forest.id);
+ assert.equal((await lookup({...input,layout:'Forest/Course'})).id,forest.id);
+ assert.equal((await lookup({...input,layout:'River'})).id,river.id);
+ assert.equal(await lookup({...input,layout:'Meadow'}),null);
+ assert.equal(await lookup({...input,layout:'Forest',city:'Other City'}),null);
+ assert.deepEqual(requested,[forest.id,forest.id,river.id]);
 });
 
 test('detects multiple formats for Myrtlewood and Bethpage while keeping distant clubs separate',()=>{
