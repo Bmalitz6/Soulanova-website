@@ -355,3 +355,39 @@ test('Riverbend, Blue Hill and a named unmapped course start, score and resume o
  assert.equal(vault.length,3);
  assert.equal(vault.filter(round=>round.isActive).length,1);
 });
+
+test('starting a mapped round preserves a full 100-round history and verifies round 101',async()=>{
+ const memberId='member-a';
+ const {newManualFieldRound,newLocalCourseRound,upsertFieldRound,replaceFieldHole}=model();
+ const {activatePhoneRoundAtHole,readMemberPhoneRounds,writeAndVerifyPhoneFieldRounds}=api();
+ const archived=Array.from({length:100},(_,index)=>({
+  ...replaceFieldHole(newManualFieldRound(memberId,18,'2026-11-24T12:00:00.000Z',`round${index}`),0,{strokes:5}),
+  isActive:false,
+ }));
+ const round=newLocalCourseRound(memberId,{
+  courseId:'golfbert-preview-1234',courseName:'Example Club',teeName:'White',
+  holes:Array.from({length:18},(_,index)=>({number:index+1,par:4,yards:350})),
+ },18,4);
+ let saved=structuredClone(archived);
+ const storage={
+  async writePhoneFieldRounds({memberScope,rounds}){
+   saved=structuredClone(rounds);
+   return{saved:true,memberScope,roundCount:saved.length};
+  },
+  async readPhoneFieldRounds({memberScope}){
+   return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(saved)};
+  },
+ };
+ await writeAndVerifyPhoneFieldRounds(storage,memberId,
+  activatePhoneRoundAtHole(upsertFieldRound(archived,round,memberId),round.id,4),()=>true);
+ const reopened=await readMemberPhoneRounds(storage,{memberId,currentMember:()=>memberId,sessionCurrent:()=>true});
+ assert.equal(reopened.length,101);
+ assert.equal(reopened[0].id,round.id);
+ assert.equal(reopened[0].currentHole,4);
+ for(const previous of archived)assert.deepEqual(reopened.find(value=>value.id===previous.id),previous);
+
+ const bridge=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
+ const snapshotMethods=bridge.slice(bridge.indexOf('func readPhoneFieldRounds'),bridge.indexOf('func readGolfRoundEvents'));
+ assert.doesNotMatch(snapshotMethods,/rounds\.count\s*<=\s*100/);
+ assert.match(snapshotMethods,/GOLF_PHONE_ROUNDS_CAPACITY/);
+});

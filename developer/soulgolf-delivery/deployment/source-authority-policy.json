@@ -189,7 +189,7 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-          "sha256": "934566270a38a84954542b3a63f312d9405fa3097f1802978bceb26508946f00"
+          "sha256": "65dd9093f052ee8ec5776f835a0f7c2d8b478c2c8a985ba90388dc45abda05e4"
         },
         {
           "path": "mobile-app/native/SoulGolfRoundBindingStore.swift",

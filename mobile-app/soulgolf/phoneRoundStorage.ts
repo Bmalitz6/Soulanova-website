@@ -20,7 +20,7 @@ export async function readMemberPhoneRounds(storage:PhoneFieldRoundStorage|undef
   if(!current())throw Error('Your signed-in account changed. Reopen SoulGolf to restore saved rounds.');
   if(!storage?.readPhoneFieldRounds)throw Error('Secure score storage is unavailable.');
   const value=await storage.readPhoneFieldRounds({memberScope:input.memberId});
-  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId)||!current())throw Error('Encrypted scorecards could not be verified.');
+  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.some(round=>round.memberId!==input.memberId)||!current())throw Error('Encrypted scorecards could not be verified.');
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
   const rounds=[...value.rounds];
   if(storage.readPhoneRoundEvents){
@@ -206,7 +206,7 @@ export async function readIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   if(input.currentMember()!==input.memberId||!input.sessionCurrent()){input.onCheck?.('score_member_context_mismatch');throw Error('Your signed-in account changed. Reopen SoulGolf to restore this score.');}
   if(!storage?.readPhoneFieldRounds){input.onCheck?.('score_storage_bridge_missing');throw Error('Secure score storage is unavailable.');}
   const value=await storage.readPhoneFieldRounds({memberScope:input.memberId}).catch(error=>{input.onCheck?.('score_round_store_read_failed');throw error;});
-  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.length>100||value.rounds.some(round=>round.memberId!==input.memberId)){input.onCheck?.(value.memberScope!==input.memberId?'score_store_member_mismatch':'score_round_store_invalid');throw Error('Encrypted scorecards could not be verified.');}
+  if(value.schemaVersion!=='soulanova.phone-field-rounds.v1'||value.memberScope!==input.memberId||!Array.isArray(value.rounds)||value.rounds.some(round=>round.memberId!==input.memberId)){input.onCheck?.(value.memberScope!==input.memberId?'score_store_member_mismatch':'score_round_store_invalid');throw Error('Encrypted scorecards could not be verified.');}
   value.rounds.forEach(round=>validateFieldRound(round,input.memberId));
   const active=currentMemberPhoneRound(value.rounds),selection=input.selection;
   if(input.resumeBinding){const {saved,source,report}=input.resumeBinding;report(resumeScoreBindingDecision(saved,active,selection,source));}
@@ -245,7 +245,7 @@ export async function saveIndividualHoleScore(storage:PhoneFieldRoundStorage|und
   if(!Number.isInteger(input.selection.hole)||input.selection.hole<1||input.selection.hole>18)throw Error('The selected hole is invalid.');
   if(!storage?.readPhoneFieldRounds||!storage.writePhoneFieldRounds)throw Error('Secure score storage is unavailable. The hole was not advanced.');
   const read=await storage.readPhoneFieldRounds({memberScope:input.memberId});
-  if(read.schemaVersion!=='soulanova.phone-field-rounds.v1'||read.memberScope!==input.memberId||!Array.isArray(read.rounds)||read.rounds.length>100||read.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified. No score was saved.');
+  if(read.schemaVersion!=='soulanova.phone-field-rounds.v1'||read.memberScope!==input.memberId||!Array.isArray(read.rounds)||read.rounds.some(round=>round.memberId!==input.memberId))throw Error('Encrypted scorecards could not be verified. No score was saved.');
   read.rounds.forEach(round=>validateFieldRound(round,input.memberId));
   const active=currentMemberPhoneRound(read.rounds),expectedHoleTee=input.selection.holeTeeId??input.selection.teeId,found=active&&active.publicId===input.selection.publicId&&String(active.courseId)===String(input.selection.courseId)&&String(active.teeId)===String(input.selection.teeId)&&(!input.selection.backTeeId||!active.backTeeId||String(active.backTeeId)===String(input.selection.backTeeId))&&(String(fieldRoundTeeForHole(active,input.selection.hole))===String(expectedHoleTee)||(input.selection.hole>=10&&input.selection.backTeeId!==undefined&&active.backTeeId===undefined&&String(input.selection.backTeeId)===String(expectedHoleTee)))?active:undefined;
   if(!found)throw Error('Start or resume a phone round for this course and tee before scoring this hole.');
