@@ -94,13 +94,13 @@ export function IgolfTrialPreview({ member, current }: { member?: string; curren
 
   const clubs = [...new Set(catalog.layouts.map(item => item.club))];
   const selectLayout = (choice: Layout) => {
-    if (operation.current || !current() || catalog.expires <= Date.now()) return;
+    if (operation.current || !current()) return;
     const controller = new AbortController();
     operation.current = controller;
     setPending(true);
     setMessage('');
     void readTrial<TrialLayout>(member, { action: 'layout', id: choice.id }, controller.signal).then(result => {
-      if (!current() || controller.signal.aborted || result.expires <= Date.now() || result.layout.id !== choice.id) return;
+      if (!current() || controller.signal.aborted || result.layout.id !== choice.id) return;
       setLayout(result);
       setTeeId(result.tees[0]?.id);
     }).catch(() => {
@@ -124,7 +124,7 @@ export function IgolfTrialPreview({ member, current }: { member?: string; curren
   };
 
   return <>
-    <Action title="iGolf Trial" onPress={() => { if (catalog.expires > Date.now()) setOpen(true); }}/>
+    <Action title="iGolf Trial" onPress={() => setOpen(true)}/>
     <Modal visible={open} animationType="slide" onRequestClose={back}>
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
         <ScrollView key={hole === undefined ? layout?.layout.id ?? 'catalog' : 'map'} contentContainerStyle={{ gap: spacing.sm, padding: spacing.md }}>
