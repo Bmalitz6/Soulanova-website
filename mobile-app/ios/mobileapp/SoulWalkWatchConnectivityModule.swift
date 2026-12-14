@@ -462,7 +462,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     @objc(writePhoneFieldRounds:resolver:rejecter:)
-    func writePhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    func writePhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
             guard let memberScope = config["memberScope"] as? String, UUID(uuidString: memberScope) != nil,
