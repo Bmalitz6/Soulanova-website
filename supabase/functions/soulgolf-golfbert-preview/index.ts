@@ -124,6 +124,29 @@ function mapAnchor(hole: ProviderHole | null | undefined, courseId: number) {
     (vector.latitude !== green.latitude || vector.longitude !== green.longitude)) ?? null;
 }
 
+function uniqueHole(holes: ProviderHole[], courseId: number, number: number) {
+  const matches = holes.filter(hole => hole.number === number && hole.courseid === courseId);
+  const hole = matches.length === 1 ? matches[0] : undefined;
+  return hole && Number.isSafeInteger(hole.id) && hole.id > 0 ? hole : undefined;
+}
+
+async function holeMap(hole: ProviderHole, courseId: number, keys: Credentials, teeName?: string) {
+  const tee = teeName === undefined ? mapAnchor(hole, courseId) : point(hole.vectors?.find(vector => vector.type === teeName));
+  const green = point(hole.flagcoords);
+  if (!tee || !green) return null;
+  const geometry = await golfbert(`/v1/holes/${hole.id}/polygons/`, keys);
+  const surfaces = (Array.isArray(geometry.resources) ? geometry.resources : [])
+    .flatMap((row: {holeid:number;surfacetype:string;polygon:RawPoint[]}) => {
+      if (row.holeid !== hole.id || !['Green','Fairway','Sand','Water'].includes(row.surfacetype) ||
+        !Array.isArray(row.polygon) || row.polygon.length < 3 || row.polygon.length > 2048) return [];
+      const points = row.polygon.map(point);
+      return points.every(p => p && Math.abs(p.latitude-tee.latitude)<.03 && Math.abs(p.longitude-tee.longitude)<.03)
+        ? [{kind:row.surfacetype,points}] : [];
+    });
+  if (!surfaces.some((surface: {kind:string}) => surface.kind === 'Green')) return null;
+  return {courseId:`golfbert-preview-${courseId}`,hole:hole.number,teeName,tee,green,surfaces};
+}
+
 type SearchRecord = {
   id?: number; name?: string;
   address?: { city?: string; state?: string; zip?: string };
@@ -229,7 +252,30 @@ Deno.serve(async request=>{
       const holes: number[] = (Array.isArray(result.resources) ? result.resources : [])
         .filter((hole: ProviderHole) => mapAnchor(hole, id) && point(hole.flagcoords))
         .map((hole: ProviderHole) => hole.number);
-      return respond(200, { courseId: 'golfbert-preview-' + id, holes: [...new Set(holes)].sort((a, b) => a - b) });
+      return respond(200, { courseId: 'golfbert-preview-' + id, holes: [...new Set(holes)].sort((a, b) => a - b), supportsMapBatch: true });
+    }
+    if (body.action === 'mapped-hole-previews' && number === undefined) {
+      const requested = body.holes;
+      if (!Array.isArray(requested) || requested.length < 1 || requested.length > 3 ||
+        new Set(requested).size !== requested.length ||
+        requested.some(hole => !Number.isInteger(hole) || hole < 1 || hole > 18)) {
+        return respond(400, {error:'INVALID_COURSE_OR_HOLE'});
+      }
+      stage = 'provider_hole_previews';
+      const result = await golfbert(`/v1/courses/${id}/holes/`, keys);
+      const holes: ProviderHole[] = Array.isArray(result.resources) ? result.resources : [];
+      const previews = [];
+      for (const holeNumber of requested) {
+        const hole = uniqueHole(holes, id, holeNumber);
+        try {
+          previews.push({number:holeNumber, map:hole ? await holeMap(hole, id, keys) : null});
+        } catch (error) {
+          // Keep completed maps if a later request hits the provider cooldown.
+          if (!(error instanceof GolfbertRateLimited) || !previews.length) throw error;
+          break;
+        }
+      }
+      return respond(200, {courseId:`golfbert-preview-${id}`,previews});
     }
     if(number===undefined) {
       stage='provider_scorecard';
@@ -246,23 +292,11 @@ Deno.serve(async request=>{
     const mapOnly = body.action === 'hole-map';
     if(!teeName && !mapOnly)return respond(400,{error:'INVALID_TEE'});
     const result=await golfbert(`/v1/courses/${id}/holes/`,keys);
-    const matchingHoles=(Array.isArray(result.resources)?result.resources:[])
-      .filter((h:{number:number;courseid:number})=>h.number===number&&h.courseid===id);
-    const hole=matchingHoles.length===1?matchingHoles[0]:undefined;
-    if(!hole||!Number.isSafeInteger(hole.id)||hole.id<=0)return respond(404,{error:'HOLE_UNAVAILABLE'});
-    const tee = mapOnly ? mapAnchor(hole, id) : point(hole.vectors?.find((v:{type:string})=>v.type===teeName));
-    const green=point(hole.flagcoords);
-    if(!tee||!green)return respond(502,{error:'INCOMPLETE_HOLE'});
-    const geometry=await golfbert(`/v1/holes/${hole.id}/polygons/`,keys);
-    const surfaces=(geometry.resources??[]).flatMap((row:{holeid:number;surfacetype:string;polygon:RawPoint[]})=>{
-      if(row.holeid!==hole.id||!['Green','Fairway','Sand','Water'].includes(row.surfacetype)||
-        !Array.isArray(row.polygon)||row.polygon.length<3||row.polygon.length>2048)return [];
-      const points=row.polygon.map(point);
-      return points.every(p=>p&&Math.abs(p.latitude-tee.latitude)<.03&&Math.abs(p.longitude-tee.longitude)<.03)
-        ? [{kind:row.surfacetype,points}] : [];
-    });
-    if(!surfaces.some((s:{kind:string})=>s.kind==='Green'))return respond(502,{error:'INCOMPLETE_HOLE'});
-    return respond(200,{courseId:`golfbert-preview-${id}`,hole:number,teeName:mapOnly?undefined:teeName,tee,green,surfaces});
+    const holes: ProviderHole[] = Array.isArray(result.resources) ? result.resources : [];
+    const hole = uniqueHole(holes, id, number);
+    if (!hole) return respond(404, {error:'HOLE_UNAVAILABLE'});
+    const map = await holeMap(hole, id, keys, mapOnly ? undefined : teeName);
+    return map ? respond(200, map) : respond(502, {error:'INCOMPLETE_HOLE'});
   } catch (error) {
     if (error instanceof GolfbertRateLimited) {
       return Response.json({error:'GOLFBERT_RATE_LIMITED'}, {

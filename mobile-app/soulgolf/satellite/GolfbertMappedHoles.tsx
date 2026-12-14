@@ -4,7 +4,7 @@ import {colors, minimumTouch, radii, spacing, typography} from '../../design/tok
 import {localHoleStrokeIndex, type LocalCourseCard} from '../fieldRound';
 import {editorialFont} from '../canonical/src/components/ui';
 import {RefinedFlag} from '../canonical/src/components/GolfGraphics';
-import {readGolfbertMappedHoles, readGolfbertPreviewHole, readGolfbertTeeCards} from './golfbertPreview';
+import {readGolfbertMappedHoles, readGolfbertPreviewBatch, readGolfbertPreviewHole, readGolfbertTeeCards} from './golfbertPreview';
 import {orientedHoleViewport} from './holeViewport';
 import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {PremiumHoleThumbnailArtwork} from './PremiumCourseThumbnail';
@@ -38,9 +38,10 @@ function Thumbnail({data, hole}: {data?: Preview | null; hole: number}) {
   </View>;
 }
 
-export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: {
-  layout: {id: number; label: string; teeOffset?: number; standalone?: boolean};
+export function GolfbertMappedHoles({layout, teeCard, knownCards, sessionCurrent, onClose}: {
+  layout: {id: number; label: string; teeOffset?: number; teeName?: string};
   teeCard?: LocalCourseCard;
+  knownCards?: readonly LocalCourseCard[] | null;
   sessionCurrent: () => boolean;
   onClose: () => void;
 }) {
@@ -53,9 +54,10 @@ export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: 
   const inFlight = useRef<AbortController | null>(null);
   const [standaloneCards, setStandaloneCards] = useState<LocalCourseCard[]>();
   const [standaloneTee, setStandaloneTee] = useState<string>();
-  const needsStandalone = Boolean(layout.standalone && !teeCard);
-  const card = teeCard ?? (standaloneCards?.length === 1
-    ? standaloneCards[0] : standaloneCards?.find(option => option.teeName === standaloneTee));
+  const [batchEnabled, setBatchEnabled] = useState(false);
+  const cards = knownCards ?? standaloneCards;
+  const needsStandalone = !teeCard;
+  const card = teeCard ?? cards?.find(option => option.teeName === (standaloneTee ?? layout.teeName)) ?? cards?.[0];
   const courseId = 'golfbert-preview-' + layout.id;
   const onViewableItemsChanged = useCallback(({viewableItems}: {viewableItems: {item: number}[]}) => {
     const next = viewableItems.map(item => item.item);
@@ -64,9 +66,10 @@ export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: 
 
   useEffect(() => {
     const controller = new AbortController();
-    readGolfbertMappedHoles(layout.id, controller.signal).then(numbers => {
+    readGolfbertMappedHoles(layout.id, controller.signal).then(({holes: numbers, supportsMapBatch}) => {
       if (controller.signal.aborted || !sessionCurrent()) return;
       setHoles(numbers);
+      setBatchEnabled(supportsMapBatch);
       setVisibleHoles(numbers.slice(0, 3));
     }).catch(() => {
       if (!controller.signal.aborted && sessionCurrent()) setIndexFailed(true);
@@ -75,15 +78,15 @@ export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: 
   }, [layout.id, attempt, sessionCurrent]);
 
   useEffect(() => {
-    if (!holes?.length || !needsStandalone || standaloneCards || !sessionCurrent()) return;
+    if (!holes?.length || !needsStandalone || cards || knownCards === null || !sessionCurrent()) return;
     const controller = new AbortController();
     void readGolfbertTeeCards(layout.id, controller.signal).then(cards => cards.filter(option =>
-      option.holes.length === 9 && option.holes.every((hole, i) => hole.number === i + 1)
+      [9, 18].includes(option.holes.length) && option.holes.every((hole, i) => hole.number === i + 1)
     )).catch(() => []).then(cards => {
       if (!controller.signal.aborted && sessionCurrent()) setStandaloneCards(cards);
     });
     return () => controller.abort();
-  }, [holes, layout.id, needsStandalone, sessionCurrent, standaloneCards]);
+  }, [holes, layout.id, needsStandalone, sessionCurrent, cards, knownCards]);
 
   useEffect(() => () => {
     inFlight.current?.abort();
@@ -92,19 +95,22 @@ export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: 
 
   const nextHole = selectedHole ?? visibleHoles.find(number => !(number in previews));
   useEffect(() => {
-    if (nextHole === undefined || nextHole in previews || inFlight.current || !sessionCurrent() ||
-      (selectedHole === undefined && needsStandalone && !standaloneCards)) return;
+    if (nextHole === undefined || nextHole in previews || inFlight.current || !sessionCurrent()) return;
     const controller = new AbortController();
     inFlight.current = controller;
-    void readGolfbertPreviewHole(courseId, nextHole, undefined, layout.label, controller.signal)
-      .catch(() => null).then(data => {
-        if (inFlight.current !== controller) return;
-        inFlight.current = null;
-        if (!controller.signal.aborted && sessionCurrent()) {
-          setPreviews(current => ({...current, [nextHole]: data}));
-        }
-      });
-  }, [courseId, layout.label, needsStandalone, nextHole, previews, selectedHole, sessionCurrent, standaloneCards]);
+    const pending = visibleHoles.filter(number => !(number in previews));
+    const load = batchEnabled && selectedHole === undefined && pending.length > 1 && Object.keys(previews).length
+      ? readGolfbertPreviewBatch(layout.id, pending.slice(0, 3), layout.label, controller.signal)
+      : readGolfbertPreviewHole(courseId, nextHole, undefined, layout.label, controller.signal)
+        .then(data => ({[nextHole]: data}));
+    void load.catch(() => ({[nextHole]: null})).then(data => {
+      if (inFlight.current !== controller) return;
+      inFlight.current = null;
+      if (!controller.signal.aborted && sessionCurrent()) {
+        setPreviews(current => ({...current, ...data}));
+      }
+    });
+  }, [batchEnabled, courseId, layout.id, layout.label, nextHole, previews, selectedHole, sessionCurrent, visibleHoles]);
 
   const openHole = (number: number) => {
     if (previews[number] === null) {
@@ -118,7 +124,7 @@ export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: 
   };
   const holeFacts = (hole: number) => {
     // The tee offset applies only to an exact 18-hole card in round order.
-    const row = card && hole <= 9 && card.holes[hole - 1 + (teeCard ? layout.teeOffset ?? 0 : 0)];
+    const row = card && (!teeCard || hole <= 9) && card.holes[hole - 1 + (teeCard ? layout.teeOffset ?? 0 : 0)];
     if (!row) {
       const par = standaloneCards?.[0]?.holes[hole - 1]?.par;
       return par && standaloneCards?.every(option => option.holes[hole - 1]?.par === par)
@@ -143,11 +149,11 @@ export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: 
           ListHeaderComponent={<View style={{gap: spacing.sm}}>
             <Text accessibilityRole="header" style={{...typography.section, color: premium.forest}}>{layout.label}</Text>
             {needsStandalone && !!holes?.length && <>
-              <Text style={{...typography.caption, color: colors.muted}}>{standaloneCards
-                ? standaloneCards.length ? 'Nine-hole tee card · Golfbert' : 'Nine-hole tee card unavailable'
-                : 'Loading nine-hole tee card…'}</Text>
+              <Text style={{...typography.caption, color: colors.muted}}>{cards
+                ? cards.length ? 'Tee card · Golfbert' : 'Tee card unavailable'
+                : 'Loading tee card…'}</Text>
               <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs}}>
-                {standaloneCards?.map(option => <Pressable key={option.teeName} accessibilityRole="button"
+                {cards?.map(option => <Pressable key={option.teeName} accessibilityRole="button"
                   accessibilityLabel={option.teeName + ' tee'} accessibilityState={{selected: card === option}}
                   onPress={() => setStandaloneTee(option.teeName)}
                   style={{minHeight: minimumTouch, justifyContent: 'center', paddingHorizontal: spacing.sm,
@@ -185,11 +191,9 @@ export function GolfbertMappedHoles({layout, teeCard, sessionCurrent, onClose}: 
           </Pressable>}/>
       </View>
       {selectedHole !== undefined && <>
-        {card && <Text style={{...typography.caption, paddingHorizontal: spacing.md}}>
-          {card.teeName} tee · {holeFacts(selectedHole)}
-        </Text>}
         <ScorecardHoleAerial courseId={courseId} hole={selectedHole}
         par={null} yards={0} teeName="" courseName={layout.label} fitAvailableHeight mapOnly
+        scorecardCaption={card ? card.teeName + ' tee · ' + holeFacts(selectedHole) : undefined}
         paidPreview={selectedHole in previews ? {data: previews[selectedHole] ?? undefined} : undefined}/>
       </>}
     </SafeAreaView>

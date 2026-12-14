@@ -5,8 +5,10 @@ const normalize = value => typeof value === 'string'
   : '';
 const layoutName = value => normalize(value).replace(/\bwoodlands\b/g, 'woodland');
 const countryName = value => normalize(value).replace(/^(united states(?: of america)?|usa)$/, 'us');
+const clubName = value => normalize(value).replace(/['’]/g, '');
+const locality = value => normalize(value).replace(/[\s.'’]/g, '');
 const identity = (club, layout, city, region, country) =>
-  [normalize(club), layoutName(layout), normalize(city), normalize(region), countryName(country)];
+  [clubName(club), layoutName(layout), locality(city), normalize(region), countryName(country)];
 const providerId = /^[a-z0-9]{8}$/i;
 
 /** @param {{ apiKey: string, fetcher?: typeof fetch }} options */

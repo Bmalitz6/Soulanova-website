@@ -252,6 +252,7 @@ test('A facility listing and individual nines cannot stand in for a selected com
  assert.equal(matchGolfbertCourse(course,unrelated),undefined);
  const combined=candidate(4,'River Oaks Golf Course (North / South)');
  assert.equal(matchGolfbertCourse(course,[...unrelated,combined]),combined);
+ assert.equal(matchGolfbertCourse(course,[candidate(5,'River Oaks Golf Course (South / North)')]),undefined);
 });
 
 test('Myrtlewood facility results offer separately named layouts without matching an unrelated locality',()=>{
@@ -362,8 +363,42 @@ test('a mapped component uses its own nine-hole tee card and preserves the order
   layout,teeCard,sessionCurrent:()=>true,onClose(){},
  }}));
  const hasText=(nodes,text)=>nodes.some(node=>node.type==='Text'&&node.props.children.join('')===text);
- assert.ok(hasText(render(),'Par 4'));
+ assert.ok(hasText(render(),'Par 4 · 420 yd · Hcp 1'));
  render().find(node=>node.props?.accessibilityLabel==='White tee').props.onPress();
  assert.ok(hasText(render(),'Par 4 · 400 yd · Hcp 1'));
  assert.ok(hasText(render(makeCard('Gold',18,450)),'Par 4 · 459 yd · Hcp 10'));
+});
+
+test('Great Gorge search shows one club while opening the original ordered layout records',()=>{
+ const {groupCourseSearchResults}=source().load('soulgolf/memberCourses/courseSearchGroups.ts');
+ const club={key:'club',name:'Great Gorge',city:'Vernon',state:'NJ',zip:'07462'};
+ const pair=(key,names)=>({key,name:'Great Gorge Golf Club '+names+' Course',city:'McAfee',state:'New Jersey',zip:'07428',discoveryCountryCode:'US'});
+ const railLake=pair('rail-lake','Rail Lake'),quarryRail=pair('quarry-rail','Quarry Rail'),lakeQuarry=pair('lake-quarry','Lake Quarry');
+ const unrelated={...railLake,key:'other',city:'Other Town',state:'PA',zip:'18428'};
+ const rows=groupCourseSearchResults([club,railLake,quarryRail,lakeQuarry,unrelated]);
+ assert.equal(rows.length,2);
+ assert.equal(rows[0].course,club);
+ assert.deepEqual(rows[0].group.layouts.map(layout=>[layout.names.join('/'),layout.course.key]),[
+  ['Rail/Lake','rail-lake'],['Quarry/Rail','quarry-rail'],['Lake/Quarry','lake-quarry'],
+ ]);
+ assert.equal(rows[0].group.layouts[0].course,railLake);
+ assert.equal(rows[1].course,unrelated);
+});
+
+test('round holes on an ordered pair use the corresponding mapped nine and local hole number',()=>{
+ const {pairMapForHole}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const maps=[{id:13,label:'Rail',teeOffset:0},{id:21,label:'Lake',teeOffset:9}];
+ assert.deepEqual(pairMapForHole(maps,1),{...maps[0],hole:1});
+ assert.deepEqual(pairMapForHole(maps,9),{...maps[0],hole:9});
+ assert.deepEqual(pairMapForHole(maps,10),{...maps[1],hole:1});
+ assert.deepEqual(pairMapForHole(maps,18),{...maps[1],hole:9});
+ assert.equal(pairMapForHole(maps,19),undefined);
+});
+
+test('a regulation-length Golfbert card with defaulted pars is withheld without hiding normal par-three cards',()=>{
+ const {isConsistentGolfbertTee}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const card=yards=>({holes:yards.map((yards,index)=>({number:index+1,yards,par:3}))});
+ assert.equal(isConsistentGolfbertTee(card([190,513,219,349,397,171,450,448,394])),false);
+ assert.equal(isConsistentGolfbertTee(card([173,475,181,317,369,137,398,424,312])),false);
+ assert.equal(isConsistentGolfbertTee(card([134,151,145,174,192,201,122,154,164])),true);
 });

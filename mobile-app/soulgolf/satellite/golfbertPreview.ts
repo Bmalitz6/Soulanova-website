@@ -1,9 +1,12 @@
+import { coursePairName as golfbertPairSearch } from '../canonical/src/data/coursePairName';
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { normalizeUSStateCode } from '../canonical/src/data/courseDirectory';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import { supabase } from '../../supabase';
 import type { LocalCourseCard } from '../fieldRound';
 import type { MapPoint } from './model';
+
+export { coursePairName as golfbertPairSearch } from '../canonical/src/data/coursePairName';
 
 export const golfbertPreviewCourses = [
   { id: 13491, label: 'Blue Hill · Pines/Woodland', tees: ['White'] },
@@ -64,7 +67,13 @@ export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: Gol
     if (zip && postalCode && zip !== postalCode) return false;
     return cities.has(city) || Boolean(zip && zip === postalCode);
   };
-  const regionalCandidates = candidates.filter(matchesAddress);
+  const pair = golfbertPairSearch(course.name);
+  const regionalCandidates = candidates.filter(row => {
+    if (!matchesAddress(row)) return false;
+    if (!pair) return true;
+    const orderedNames = golfbertPairSearch(row.label.replace(/[()]/g, ' '))?.names;
+    return orderedNames?.every((nine,index) => identityName(nine) === identityName(pair.names[index])) ?? false;
+  });
   const exactMatches = regionalCandidates.filter(row => fullName === name(row.label));
   if (exactMatches.length || !shortName.includes(' ')) return exactMatches;
   const shortNameMatches = regionalCandidates.filter(row => shortName === name(row.label, true));
@@ -103,18 +112,22 @@ export function preferGolfbertRecordWithTeeCards<T extends {
   return withCards.length === 1 ? withCards : records;
 }
 
+export function isConsistentGolfbertTee(card: LocalCourseCard) {
+  // Golfbert can populate every par with 3 on a regulation layout.
+  // Preserve genuine par-three cards and isolated unusual yardages.
+  return !(card.holes.every(hole => hole.par === 3) &&
+    card.holes.filter(hole => hole.yards >= 400).length >= 2);
+}
+
 export async function readGolfbertTeeCards(courseId: number, signal?: AbortSignal) {
   const result = await readPreview<{ courseId: string; cards: LocalCourseCard[] }>({ action: 'tees', courseId }, signal);
   if (result.courseId !== `golfbert-preview-${courseId}`) throw new Error('Course identity changed.');
-  return result.cards.filter(card => card.courseId === result.courseId);
+  return result.cards.filter(card => card.courseId === result.courseId && isConsistentGolfbertTee(card));
 }
 
-export function golfbertPairSearch(courseName: string) {
-  const match = /^(.+?\bgolf (?:club|course|country club))\s+(.+?)(?:\s+course)?$/i.exec(courseName);
-  if (!match) return undefined;
-  const names = match[2].match(/[a-z0-9]+/gi);
-  if (names?.length !== 2 || identityName(names[0]) === identityName(names[1])) return undefined;
-  return { facility: match[1], names };
+export function golfbertNamedLayout(courseName: string) {
+  const result = /^(.+?)\s+course\s+at\s+(.+)$/i.exec(courseName);
+  return result ? {name: result[1].trim(), facility: result[2].trim()} : undefined;
 }
 
 export function golfbertPairComponents(course: DiscoveryCourse, candidates: GolfbertSearchCourse[], pair: NonNullable<ReturnType<typeof golfbertPairSearch>>) {
@@ -126,35 +139,64 @@ export function golfbertPairComponents(course: DiscoveryCourse, candidates: Golf
 }
 
 export async function readGolfbertMappedHoles(courseId: number, signal?: AbortSignal) {
-  const result = await readPreview<{ courseId: string; holes: number[] }>({ action: 'mapped-holes', courseId }, signal);
+  const result = await readPreview<{ courseId: string; holes: number[]; supportsMapBatch?: boolean }>({ action: 'mapped-holes', courseId }, signal);
   if (result.courseId !== 'golfbert-preview-' + courseId || !Array.isArray(result.holes)) {
     throw new Error('Course identity changed.');
   }
-  return [...new Set(result.holes.filter(hole => Number.isInteger(hole) && hole >= 1 && hole <= 18))].sort((a, b) => a - b);
+  const holes = [...new Set(result.holes.filter(hole => Number.isInteger(hole) && hole >= 1 && hole <= 18))].sort((a, b) => a - b);
+  return {holes, supportsMapBatch: result.supportsMapBatch === true};
+}
+
+export type PairMap = { id: number; label: string; teeOffset: number };
+
+export function pairMapForHole(maps: readonly PairMap[], roundHole: number) {
+  const nine = maps.find(map => roundHole > map.teeOffset && roundHole <= map.teeOffset + 9);
+  return nine && {...nine, hole: roundHole - nine.teeOffset};
 }
 
 const fills = { Green: '#64C85077', Fairway: '#A2D67B55', Sand: '#F5D389A0' };
-export async function readGolfbertPreviewHole(courseId: string | number, hole: number, teeName: string | undefined, courseName: string, signal?: AbortSignal) {
-  const course = golfbertPreviewCourse(courseId);
-  if (!course) throw new Error('Golfbert course is unavailable.');
-  const { courseId: deliveredCourse, hole: deliveredHole, tee, green, surfaces, teeName: deliveredTee } = await readPreview<{
-    courseId: string;
-    hole: number;
-    teeName?: string;
-    tee: MapPoint;
-    green: MapPoint;
-    surfaces: { kind: keyof typeof fills | 'Water'; points: MapPoint[] }[];
-  }>({ courseId: course.id, teeName, hole, action: teeName === undefined ? 'hole-map' : undefined }, signal);
-  if (deliveredCourse !== 'golfbert-preview-' + course.id || deliveredHole !== hole || deliveredTee !== teeName) {
+type GolfbertHoleMap = {
+  courseId: string;
+  hole: number;
+  teeName?: string;
+  tee: MapPoint;
+  green: MapPoint;
+  surfaces: { kind: keyof typeof fills | 'Water'; points: MapPoint[] }[];
+};
+
+function normalizeHoleMap(map: GolfbertHoleMap, courseId: string, hole: number, teeName: string | undefined, label: string) {
+  if (map.courseId !== courseId || map.hole !== hole || map.teeName !== teeName) {
     throw new Error('The selected hole is unavailable.');
   }
   return {
-    label: `${course.label ?? courseName} · Hole ${hole}`,
-    tee,
-    green,
+    label: `${label} · Hole ${hole}`,
+    tee: map.tee,
+    green: map.green,
     slope: undefined,
     strokeIndex: undefined,
-    polygons: surfaces.flatMap(({ kind, points }, index) =>
+    polygons: map.surfaces.flatMap(({ kind, points }, index) =>
       kind === 'Water' ? [] : [{ key: kind + index, points, fill: fills[kind] }]),
   };
+}
+
+export async function readGolfbertPreviewBatch(courseId: number, holes: readonly number[], label: string, signal: AbortSignal) {
+  const result = await readPreview<{courseId: string; previews: {number: number; map: GolfbertHoleMap | null}[]}>({
+    action: 'mapped-hole-previews', courseId, holes,
+  }, signal);
+  const identity = 'golfbert-preview-' + courseId;
+  if (result.courseId !== identity || !Array.isArray(result.previews) || result.previews.length === 0 ||
+      result.previews.some((preview, index) => preview.number !== holes[index])) {
+    throw new Error('Course identity changed.');
+  }
+  return Object.fromEntries(result.previews.map(({number, map}) =>
+    [number, map && normalizeHoleMap(map, identity, number, undefined, label)]));
+}
+
+export async function readGolfbertPreviewHole(courseId: string | number, hole: number, teeName: string | undefined, courseName: string, signal?: AbortSignal) {
+  const course = golfbertPreviewCourse(courseId);
+  if (!course) throw new Error('Golfbert course is unavailable.');
+  const map = await readPreview<GolfbertHoleMap>({
+    courseId: course.id, teeName, hole, action: teeName === undefined ? 'hole-map' : undefined,
+  }, signal);
+  return normalizeHoleMap(map, 'golfbert-preview-' + course.id, hole, teeName, course.label ?? courseName);
 }
