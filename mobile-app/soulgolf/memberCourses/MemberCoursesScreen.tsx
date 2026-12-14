@@ -13,6 +13,7 @@ import {CourseExperience} from '../satellite/CourseExperience';
 import {discoveryCourseForFavorite,favoriteCourse} from './favoriteCourses';
 import {useFavoriteCourses} from './useFavoriteCourses';
 import {CourseSelectionView,type CourseListTab} from './CourseSelectionView';
+import {IgolfTrialPreview} from './IgolfTrialPreview';
 import {fairwayMapperLayout,fairwayMapperMemberGeometryLayout,fairwayMapperVerifiedCourseLayout} from '../fairwaymapper/layout';
 import {ownerExportLayout} from '../satellite/ownerExportLayout';
 import {courseFeedback} from '../premiumMap/presentation';
@@ -34,6 +35,7 @@ export function createInitialNearbyDiscoveryGate(){
  };
 }
 export function MemberCoursesScreen({startOnFavorites=false,watchDeliveryStatus,resumeScoreIdentity,resumeAttemptId,resumeRecoveryRevision=0,flow,onBack,ownerLayoutsAllowed=false,targetMemberScope,currentMember,targetReadFix,targetClubs,memberSessionCurrent,onPhoneRoundSaved,onStartRoundWatchDelivery,onFairwayMapperGeometry,watchRoundIdentity,syncPhoneRound,startPhoneRound,resumeRoundRequest,resumeNotice,onRetryResumeRoundRequest,onResumeRoundRequestHandled}:{startOnFavorites?:boolean;resumeScoreIdentity?:ResumeScoreIdentity;watchDeliveryStatus?:string;resumeAttemptId?:string;resumeRecoveryRevision?:number;targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;onFairwayMapperGeometry?:(geometry:FairwayMapperThumbnail|null)=>void;watchRoundIdentity?:Readonly<{memberId:string;roundId:string;hole:number;publicId?:string;courseId?:string|number;teeId?:string|number;backTeeId?:string|number}>|null;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;resumeRoundRequest?:Readonly<{requestId:string;selection:ResumeCourseSelection}>|null;resumeNotice?:string|null;onRetryResumeRoundRequest?:()=>void;onResumeRoundRequestHandled?:(requestId:string,opened:boolean)=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];ownerLayoutsAllowed?:boolean;flow:ReturnType<typeof createMemberCourseFlow>;onBack?:()=>void}){
+ const igolfSessionCurrent=useCallback(()=>!!targetMemberScope&&currentMember?.()===targetMemberScope&&memberSessionCurrent?.()===true,[targetMemberScope,currentMember,memberSessionCurrent]);
  const [courseTab,setCourseTab]=useState<CourseListTab>(startOnFavorites?'favorites':'near');
  const favorites=useFavoriteCourses(targetMemberScope,memberSessionCurrent);
  const [riverbendOpen,setRiverbendOpen]=useState(false);
@@ -184,6 +186,7 @@ useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='backgrou
  if(resumeRoundRequest&&resumeNotice)return <View testID="resume-round-error" accessibilityRole="alert" style={{flex:1,justifyContent:'center',padding:24,gap:12}}><Text accessibilityRole="header">Round not opened</Text><Text>{resumeNotice}</Text><Pressable accessibilityRole="button" onPress={onRetryResumeRoundRequest} style={{minHeight:48,justifyContent:'center',alignItems:'center',padding:10}}><Text>Try Resume Again</Text></Pressable><Pressable accessibilityRole="button" onPress={onBack} style={{minHeight:44,justifyContent:'center',alignItems:'center',padding:10}}><Text>Back to Golf</Text></Pressable></View>;
  if(resumeRoundRequest)return <View testID="resume-round-opening" accessibilityLiveRegion="polite" style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,gap:10}}><Text accessibilityRole="header">Opening your saved round…</Text><Text>Restoring your saved hole and scores.</Text></View>;
  return <CourseSelectionView initialTab={courseTab} onTabChange={setCourseTab}
+  trialPreview={<IgolfTrialPreview key={targetMemberScope} member={targetMemberScope} current={igolfSessionCurrent}/>}
   favorites={targetMemberScope?{courses:favoriteResults,ready:favorites.ready,saving:favorites.saving,
     message:favorites.message,retry:favorites.retry,open:openFavorite,
     remove:course=>{const saved=favorites.courses.find(item=>item.key===course.key);if(saved)favorites.toggle(saved);}}:undefined}

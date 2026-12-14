@@ -18,7 +18,7 @@ type FavoriteList={courses:readonly DiscoveryCourse[];ready:boolean;saving:boole
 type SelectionState=Pick<CourseFlowSnapshot,'busy'|'searching'|'discoveryFallback'|'filters'|'results'|'searched'|'message'|'radiusAvailable'|'courseOutcomes'|'searchError'|'candidateSelection'>;
 export type SelectionActions={edit:(patch:Partial<Pick<TeeFilters,'location'|'countryCode'|'courseName'|'radiusMiles'>>)=>void;searchNearby:()=>unknown;refreshNearby?:(radius?:5|10|25|50)=>unknown;searchPlace:()=>unknown;browseVerifiedDirectory?:()=>void;preview:(course:DiscoveryCourse)=>unknown;chooseCourseCandidate?:(course:DiscoveryCourse,publicId:string)=>unknown};
 // Presentation only. No credentials, licensed payload, provider, location or persistence implementation.
-export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllowed=false,loadGeometry,initialTab='near',onTabChange,favorites}:{state:SelectionState;actions:SelectionActions;onBack?:()=>void;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;initialTab?:CourseListTab;onTabChange?:(tab:CourseListTab)=>void;favorites?:FavoriteList}){
+export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllowed=false,loadGeometry,initialTab='near',onTabChange,favorites,trialPreview}:{state:SelectionState;actions:SelectionActions;onBack?:()=>void;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;initialTab?:CourseListTab;onTabChange?:(tab:CourseListTab)=>void;favorites?:FavoriteList;trialPreview?:React.ReactNode}){
  const results=useMemo(()=>groupCourseSearchResults(state.results),[state.results]);
  const [expanded,setExpanded]=useState<string>();
  const [details,setDetails]=useState(false);
@@ -70,6 +70,7 @@ export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllow
   </View>
   {!inFavorites&&details&&!!state.message&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>{courseFeedback(state.message)}</Text>}
   <PremiumGolfHeader scenic compact/>
+  {trialPreview}
   <View accessibilityRole="tablist" accessibilityLabel="Course selection" style={{flexDirection:'row',padding:4,borderRadius:24,backgroundColor:premium.surface,borderWidth:1,borderColor:premium.goldBorder}}>{tabs.map(([value,label])=><Pressable key={value} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:tab===value}} onPress={()=>{Keyboard.dismiss();setTab(value);onTabChange?.(value);if(value==='near'){if(flow.refreshNearby)void flow.refreshNearby();else void flow.searchNearby();}}} style={{flex:1,minHeight:minimumTouch,alignItems:'center',justifyContent:'center',borderRadius:20,backgroundColor:tab===value?premium.forest:premium.surface}}><Text maxFontSizeMultiplier={1.3} style={{fontFamily:editorialFont,fontSize:16,color:tab===value?premium.surface:premium.forest}}>{label}</Text></Pressable>)}</View>
   {inFavorites&&favorites&&<View style={{gap:spacing.xs,paddingVertical:spacing.sm}}>
     <Text accessibilityRole="header" style={{...typography.section,color:premium.forest}}>Favorites ({favorites.courses.length}/{FAVORITE_COURSE_LIMIT})</Text>
