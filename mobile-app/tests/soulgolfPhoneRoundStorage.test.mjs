@@ -391,3 +391,34 @@ test('starting a mapped round preserves a full 100-round history and verifies ro
  assert.doesNotMatch(snapshotMethods,/rounds\.count\s*<=\s*100/);
  assert.match(snapshotMethods,/GOLF_PHONE_ROUNDS_CAPACITY/);
 });
+
+test('final Watch score completes an 18-hole card before successful encrypted readback',async()=>{
+ const {newLocalCourseRound,replaceFieldHole}=model();
+ const {applyManualWatchScore,writeAndVerifyPhoneFieldRounds}=api();
+ const memberId='member-a';
+ const initial=newLocalCourseRound(memberId,{courseId:'golfbert-preview-1234',courseName:'Example Club',
+  teeName:'White',holes:Array.from({length:18},(_,index)=>({number:index+1,par:4,yards:350}))},18,18);
+ const almost=Array.from({length:17},(_,index)=>index).reduce((r,index)=>replaceFieldHole(r,index,{strokes:4}),initial);
+ const event={hole:18,strokes:5,putts:2,penalties:0};
+ const completed=applyManualWatchScore(almost,event);
+ assert.ok(completed?.completedAt);
+ assert.equal(completed.isActive,false);
+ assert.equal(completed.holes[17].strokes,5);
+ assert.equal(applyManualWatchScore(completed,event),null);
+ const missing=applyManualWatchScore(replaceFieldHole(almost,2,{strokes:null}),event);
+ assert.equal(missing.completedAt,null);
+ assert.equal(missing.currentHole,3);
+ assert.equal(missing.holes[17].strokes,5);
+ let entries=[];
+ const store={
+  async writePhoneFieldRounds({memberScope,rounds}){
+   entries=structuredClone(rounds);
+   return{saved:true,memberScope,roundCount:entries.length};
+  },
+  async readPhoneFieldRounds({memberScope}){
+   return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(entries)};
+  },
+ };
+ const [restored]=await writeAndVerifyPhoneFieldRounds(store,memberId,[completed],()=>true);
+ assert.deepEqual(restored,completed);
+});

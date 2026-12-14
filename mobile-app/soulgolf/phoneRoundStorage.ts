@@ -1,4 +1,4 @@
-import {fieldRoundHoleCount,fieldRoundIsFullyScored,fieldRoundNextHole,fieldRoundTeeForHole,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
+import {completeLocalFieldRound,fieldRoundHoleCount,fieldRoundIsFullyScored,fieldRoundNextHole,fieldRoundTeeForHole,mergeRoundEvents,newFieldRound,replaceFieldHole,upsertFieldRound,validateFieldRound,type FieldRound} from './fieldRound';
 import {isPhoneRoundServerReady,makePhoneRoundEvent,queuePhoneRoundEvent,reconcileAcceptedPhoneEvents,reconcileAcceptedPhoneEventIds,type RoundSyncResult} from './roundSync';
 
 export type PhoneFieldRoundStorage = Readonly<{
@@ -330,7 +330,11 @@ export function applyManualWatchScore(round:FieldRound,score:{hole:number;stroke
      !Number.isInteger(strokes)||strokes<1||strokes>30||
      !Number.isInteger(putts)||putts<0||putts>Math.min(10,strokes)||
      !Number.isInteger(penalties)||penalties<0||penalties>Math.min(10,strokes))return null;
-  return {...replaceFieldHole(round,hole-1,{strokes,putts,penalties}),currentHole:Math.min(hole+1,fieldRoundHoleCount(round))};
+   const scored=replaceFieldHole(round,hole-1,{strokes,putts,penalties});
+  if(fieldRoundIsFullyScored(scored))return completeLocalFieldRound(scored);
+  const count=fieldRoundHoleCount(scored);
+  const unscored=scored.holes.slice(0,count).filter(value=>value.strokes===null);
+  return {...scored,currentHole:(unscored.find(value=>value.number>hole)??unscored[0]).number};
 }
 
 export async function saveManualHoleBeforeAdvance(round:FieldRound,index:number,puttFeet:readonly number[],persist:(round:FieldRound)=>Promise<boolean>):Promise<{round:FieldRound;nextIndex:number;completed:boolean}> {

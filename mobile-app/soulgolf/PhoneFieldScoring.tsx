@@ -173,7 +173,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   if(!manualWatchRoundId)return;
   const bridge=NativeModules.SoulWalkWatchConnectivityModule as {
    setManualGolfCard?:(card:Record<string,unknown>)=>Promise<boolean>;
-   completeManualGolfScore?:(requestId:string,accepted:boolean)=>void;
+   completeManualGolfScore?:(requestId:string,accepted:boolean,roundComplete:boolean)=>void;
   }|undefined;
   if(!bridge?.setManualGolfCard||!bridge.completeManualGolfScore)return;
   if(manualWatchClear.current!==null){
@@ -234,7 +234,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   const emitter=new NativeEventEmitter(NativeModules.SoulWalkWatchConnectivityModule);
   const subscription=emitter.addListener('onSoulGolfManualWatchScore',async raw=>{
    const event=raw as {requestId:string;token:string;memberScope:string;hole:number;strokes:number;putts:number;penalties:number};
-   const complete=(accepted:boolean)=>bridge.completeManualGolfScore?.(event.requestId,accepted);
+   const complete=(accepted:boolean,roundComplete=false)=>bridge.completeManualGolfScore?.(event.requestId,accepted,roundComplete);
    const current=roundRef.current,index=indexRef.current,hole=current?.holes[index];
    if(manualWatchSaving.current||manualPhoneDraft.current||manualWatchToken.current?.token!==token||event.token!==token||event.memberScope!==memberId||
       !current||!hole||event.hole!==hole.number||current.id!==manualWatchRoundId||current.publicId||current.completedAt||current.deletion||
@@ -245,8 +245,9 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
     if(!saved||!(await persistAndSet(saved))){complete(false);return;}
     const nextIndex=fieldRoundCurrentHole(saved)-1;
     indexRef.current=nextIndex;setCurrentIndex(nextIndex);setSyncStatus(localSaved);
-    complete(true);
-    if(index===nextIndex)publish();
+    complete(true,!!saved.completedAt);
+    if(saved.completedAt)setShowRoundScore(true);
+    else if(index===nextIndex)publish();
    }catch{complete(false);}
    finally{manualWatchSaving.current=false;}
   });

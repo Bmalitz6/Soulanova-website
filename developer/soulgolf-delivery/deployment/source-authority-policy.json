@@ -149,7 +149,7 @@
         },
         {
           "path": "watchos/SoulWalkWatchView.swift",
-          "sha256": "c2624298e7406bb10e19ad07697fc43a30972abdaa30d7d97addbb015e4c70d3"
+          "sha256": "9f0ae98a98a74345efb8450979aed825fcccafa4543b30781b046fa43e7d18ab"
         },
         {
           "path": "mobile-app/soulgolf/ownerCourseSnapshotValidation.ts",
@@ -189,7 +189,7 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-          "sha256": "e1abac151b1ae045bdb4d64da23ed93ef424c288e200baad28abf2d0879f176b"
+          "sha256": "a274c6db8dd30364909fbd953e57bf5f5c8e64745e31ced87c64e3fb75eefb7e"
         },
         {
           "path": "mobile-app/native/SoulGolfRoundBindingStore.swift",
@@ -201,7 +201,7 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "2b609ea0da452a631480e209023129875daf2d09a762bda0d60e83473b650937"
+          "sha256": "9d352cfcbc3689b7279f91974e977f6c9132588fec88a1ebf5c22aa607bb97d5"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
@@ -225,19 +225,19 @@
         },
         {
           "path": "mobile-app/tests/soulgolfPhoneRoundStorage.test.mjs",
-          "sha256": "44a0dbf3e79ece108713e78303d7085ba6d383db6a111cdc2592bb6787caa0ae"
+          "sha256": "7553b01ea3ea0908ec945adcf8ca3170a24bd98ea54b57df2a868df21caadb4f"
         },
         {
           "path": "watchos/SoulGolfRoundPages.swift",
-          "sha256": "75d603dad7efc37e3f3444dbee48ca30c681625727b294b8d7fdac5b374923ad"
+          "sha256": "7395768158967af7fdc702a10224b74fea966cf21cff468b6dc710ab8c296c79"
         },
         {
           "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
-          "sha256": "e3b8d47a6401ae787ed62703ff50ec91f1314c98a1daad9092462301b4f50824"
+          "sha256": "702af5a602f0e6c0ed21c36140417354088d6a791ecee4480d98416bcf6bd3ed"
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",
-          "sha256": "67a4b7804aa1209e4518dd536f98342bcacb0cc5e79119137cb6822297bcdd4a"
+          "sha256": "a253e1b2258221eab2b04c93d7b1eda03b9f0ed934d2bb4a3ae53bd7143c1df6"
         }
       ]
     },

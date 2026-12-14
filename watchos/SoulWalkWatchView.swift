@@ -511,6 +511,7 @@ struct SoulWalkWatchView: View {
     @State private var showingMusic = false
     @State private var showingGolf = true
     @State private var showingGolfDetails = false
+    @State private var showingManualRoundSaved = false
     @State private var restoredWalkingState = false
     @ObservedObject private var golf = SoulWalkWatchConnectivity.shared
     @ObservedObject private var derivedGolf = SoulGolfDerivedWatchReceiver.shared
@@ -541,6 +542,11 @@ struct SoulWalkWatchView: View {
             await workout.recoverIfNeeded()
             if !GolfWatchLanding.showGolf(restored: true, requested: true, walkingState: workout.state.rawValue, cleaningUp: workout.cleaningUp) { showingGolf = false }
             restoredWalkingState = true
+        }
+        .alert("Round saved", isPresented: $showingManualRoundSaved) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Your completed scorecard is in Rounds on your iPhone.")
         }
         .onChange(of: workout.state) { _, state in
             if restoredWalkingState && state != .ready && state != .completed { showingGolf = false }
@@ -590,7 +596,7 @@ struct SoulWalkWatchView: View {
     @ViewBuilder private var golfDashboard: some View {
         Group {
         if let manual=golf.manualGolfCard {
-            SoulGolfManualWatchScreen(card:manual,onSoulWalk:{ showingGolf = false })
+            SoulGolfManualWatchScreen(card:manual,onSoulWalk:{ showingGolf = false },onRoundSaved:{ showingManualRoundSaved = true })
         } else if let memberHole = golf.memberCourseV2Hole,
            let memberScope = golf.memberCourseV2MemberScope {
             SoulGolfVerifiedRoundScreen(memberHole: memberHole, memberScope: memberScope,

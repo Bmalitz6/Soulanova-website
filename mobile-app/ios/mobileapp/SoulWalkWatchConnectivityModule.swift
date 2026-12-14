@@ -288,9 +288,13 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         })
     }
 
-    @objc(completeManualGolfScore:accepted:)
-    func completeManualGolfScore(_ requestId: String, accepted: Bool) {
-        DispatchQueue.main.async { self.manualGolfReplies.removeValue(forKey:requestId)?(["accepted":accepted]) }
+    @objc(completeManualGolfScore:accepted:roundComplete:)
+    func completeManualGolfScore(_ requestId: String, accepted: Bool, roundComplete: Bool) {
+        DispatchQueue.main.async {
+            self.manualGolfReplies.removeValue(forKey: requestId)?([
+                "accepted": accepted, "roundComplete": accepted && roundComplete,
+            ])
+        }
     }
 
     private func receiveManualGolf(_ message:[String:Any], session:WCSession, reply:@escaping ([String:Any])->Void) {

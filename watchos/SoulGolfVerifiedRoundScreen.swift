@@ -162,6 +162,7 @@ struct SoulGolfManualWatchCard: Sendable {
 struct SoulGolfManualWatchScreen: View {
     let card:SoulGolfManualWatchCard
     let onSoulWalk:()->Void
+    let onRoundSaved:()->Void
     var body: some View {
         SoulGolfRoundPages(gps:VStack(spacing:7){
             if let preview = card.riverbend {
@@ -200,7 +201,7 @@ struct SoulGolfManualWatchScreen: View {
         }.padding(.horizontal, 7),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
            par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
            initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
-           manual:true,saveAndNext:save)
+           manual:true,manualLastHole:card.hole == card.count,saveAndNext:save)
     }
     private func yardage(_ label: String, _ value: Int, color: Color = .white) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -219,11 +220,13 @@ struct SoulGolfManualWatchScreen: View {
               (0...min(10,strokes)).contains(score.penalties) else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
         let payload:[String:Any]=["type":"soulgolf-manual-score-v1","requestId":UUID().uuidString,
             "token":card.token,"hole":card.hole,"strokes":strokes,"putts":score.putts ?? 0,"penalties":score.penalties]
-        let accepted=await withCheckedContinuation { continuation in
-            session.sendMessage(payload,replyHandler:{ reply in continuation.resume(returning:reply["accepted"] as? Bool == true) },
-                errorHandler:{ _ in continuation.resume(returning:false) })
+        let result: (accepted: Bool, completed: Bool) = await withCheckedContinuation { continuation in
+            session.sendMessage(payload, replyHandler: { reply in
+                continuation.resume(returning: (reply["accepted"] as? Bool == true, reply["roundComplete"] as? Bool == true))
+            }, errorHandler: { _ in continuation.resume(returning: (false, false)) })
         }
-        guard accepted else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
+        guard result.accepted else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
+        if result.completed { onRoundSaved() }
     }
 }
 
