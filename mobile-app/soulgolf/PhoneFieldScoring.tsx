@@ -46,7 +46,7 @@ function Action({title,onPress,disabled=false}:{title:string;onPress:()=>void;di
 function Field({label,value,onChange,keyboardType='numeric',placeholder=''}:{label:string;value:string;onChange:(v:string)=>void;keyboardType?:'numeric'|'default';placeholder?:string}){return <View style={{flex:1,minWidth:90,margin:4}}><Text style={{...typography.caption,color:colors.muted}}>{label}</Text><TextInput accessibilityLabel={label} keyboardType={keyboardType} maxLength={keyboardType==='numeric'?2:undefined} value={value} placeholder={placeholder} onChangeText={onChange} style={{minHeight:46,borderWidth:1,borderColor:colors.controlBorder,borderRadius:10,paddingHorizontal:10,color:colors.ink,backgroundColor:colors.onDark}}/></View>;}
 function ButtonGroup({values,onSelect,selected}:{values:string[];onSelect:(v:string)=>void;selected:string}){return <View style={{flexDirection:'row',flexWrap:'wrap'}}>{values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:v===selected}} onPress={()=>onSelect(v)} style={{minHeight:44,minWidth:68,justifyContent:'center',padding:8,margin:3,borderRadius:10,backgroundColor:selected===v?colors.forest:colors.mist}}><Text style={{color:selected===v?colors.onDark:colors.ink,textAlign:'center'}}>{v}</Text></Pressable>)}</View>;}
 function parsePuttFeet(value:string):number[]|null{if(!value.trim())return[];const parts=value.split(',').map(v=>v.trim());if(parts.length>10||parts.some(v=>!v||!/^\d+(?:\.\d{1,2})?$/.test(v)))return null;const values=parts.map(Number);return values.every(v=>v>=0&&v<=300)?values:null;}
-export function PhoneFieldScoring({manualOnly=false,localCourseCard,requestedLocalHoleCount,initialManualCourseName,readFix,onMapFocus,memberId,currentMember,memberSessionCurrent,group,readCachedTeeOptions,syncRound,startRound,loadRoundHistory,onRoundIdentity,onResumeRequested,onResumeRound,onRoundRestored,initialRoundId,editSavedRound=false,onExit}:{manualOnly?:boolean;requestedLocalHoleCount?:9|18;localCourseCard?:LocalCourseCard;initialManualCourseName?:string;readFix?:GolfFixReader;onMapFocus?:(active:boolean)=>void;memberId:string;currentMember:()=>string|null;memberSessionCurrent:()=>boolean;group:DeliveredGroup|null;readCachedTeeOptions?:()=>FieldRoundTeeOption[];syncRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;loadRoundHistory?:()=>Promise<{ok:true;value:CloudRoundHistory}|{ok:false;reason:RoundSyncResult['reason']}>;onRoundIdentity?:(value:{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null)=>void;onResumeRequested?:(round:FieldRound)=>void;onResumeRound?:()=>void;onRoundRestored?:(round:FieldRound,hole:number)=>void;watchDeliveryStatus?:string;initialRoundId?:string;editSavedRound?:boolean;onExit:()=>void}){
+export function PhoneFieldScoring({manualOnly=false,localCourseCard,requestedLocalHoleCount,requestedLocalStartHole,initialManualCourseName,readFix,onMapFocus,memberId,currentMember,memberSessionCurrent,group,readCachedTeeOptions,syncRound,startRound,loadRoundHistory,onRoundIdentity,onResumeRequested,onResumeRound,onRoundRestored,initialRoundId,editSavedRound=false,onExit}:{manualOnly?:boolean;requestedLocalHoleCount?:9|18;requestedLocalStartHole?:number;localCourseCard?:LocalCourseCard;initialManualCourseName?:string;readFix?:GolfFixReader;onMapFocus?:(active:boolean)=>void;memberId:string;currentMember:()=>string|null;memberSessionCurrent:()=>boolean;group:DeliveredGroup|null;readCachedTeeOptions?:()=>FieldRoundTeeOption[];syncRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;loadRoundHistory?:()=>Promise<{ok:true;value:CloudRoundHistory}|{ok:false;reason:RoundSyncResult['reason']}>;onRoundIdentity?:(value:{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null)=>void;onResumeRequested?:(round:FieldRound)=>void;onResumeRound?:()=>void;onRoundRestored?:(round:FieldRound,hole:number)=>void;watchDeliveryStatus?:string;initialRoundId?:string;editSavedRound?:boolean;onExit:()=>void}){
  const [rounds,setRounds]=useState<FieldRound[]>([]),[round,setRound]=useState<FieldRound|null>(null),[currentIndex,setCurrentIndex]=useState(0),[puttFeetDraft,setPuttFeetDraft]=useState(''),[scoreDraft,setScoreDraft]=useState<{scope:string;strokes:string;putts:string;penalties:string;bunkerShots:string}>({scope:'',strokes:'',putts:'',penalties:'',bunkerShots:''}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[ready,setReady]=useState(false),[initialResumeState,setInitialResumeState]=useState<'idle'|'loading'|'failed'>('idle'),[initialResumeAttempt,setInitialResumeAttempt]=useState(0),[syncStatus,setSyncStatus]=useState<SyncStatus>(localSaved),[cloudHistory,setCloudHistory]=useState<{memberId:string;value:CloudRoundHistory}|null>(null);
  const [manualCourseName,setManualCourseName]=useState(initialManualCourseName??'');
  const roundsRef=useRef<FieldRound[]>([]),roundRef=useRef<FieldRound|null>(null),writeQueue=useRef(Promise.resolve()),syncLock=useRef(false),indexRef=useRef(0),initialResumeStarted=useRef<string|null>(null);
@@ -74,14 +74,32 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,requestedLoc
    ]);
    return;
   }
-  if(currentMember()!==memberId||!memberSessionCurrent()){setError('Verify your Soulanova account to start a manual round.');return;}try{const value=localCourseCard?newLocalCourseRound(memberId,localCourseCard,holesToPlay):newUnmappedCourseRound(memberId,holesToPlay,manualCourseName),rows=activatePhoneRoundAtHole(upsertFieldRound(roundsRef.current,value,memberId),value.id,1);if(await persist(rows)){if(!(await selectHole(0,value)))return;setActiveRound(roundRef.current??value);setSyncStatus(localSaved);}}catch(e){setError(e instanceof Error?e.message:'Manual round could not be started.');}
- },[active,busy,currentMember,localCourseCard,manualCourseName,memberId,memberSessionCurrent,persist,selectHole,setActiveRound]);
+  if(currentMember()!==memberId||!memberSessionCurrent()){setError('Verify your Soulanova account to start a manual round.');return;}
+  try{
+   const startingHole=requestedLocalStartHole&&requestedLocalStartHole<=holesToPlay?requestedLocalStartHole:1;
+   const value=localCourseCard?newLocalCourseRound(memberId,localCourseCard,holesToPlay,startingHole):newUnmappedCourseRound(memberId,holesToPlay,manualCourseName);
+   const rows=activatePhoneRoundAtHole(upsertFieldRound(roundsRef.current,value,memberId),value.id,startingHole);
+   if(await persist(rows)){
+    if(!(await selectHole(startingHole-1,value)))return;
+    setActiveRound(roundRef.current??value);setSyncStatus(localSaved);
+   }
+  }catch(e){setError(e instanceof Error?e.message:'Manual round could not be started.');}
+ },[active,busy,currentMember,localCourseCard,manualCourseName,memberId,memberSessionCurrent,persist,requestedLocalStartHole,selectHole,setActiveRound]);
  const requestedLocalStartAttempted=useRef(false);
  useEffect(()=>{
-  if(!ready||error||!requestedLocalHoleCount||!localCourseCard||requestedLocalStartAttempted.current)return;
+  if(!ready||error||!requestedLocalHoleCount||(!localCourseCard&&!requestedLocalStartHole)||requestedLocalStartAttempted.current)return;
   requestedLocalStartAttempted.current=true;
+  const activeMatches=manualActive&&fieldRoundHoleCount(manualActive)===requestedLocalHoleCount&&
+    (localCourseCard?manualActive.courseId===localCourseCard.courseId&&manualActive.teeName===localCourseCard.teeName:
+      manualActive.courseId==='manual-entry'&&manualActive.courseName===manualCourseName);
+  if(requestedLocalStartHole&&activeMatches){
+   void selectHole(requestedLocalStartHole-1,manualActive).then(opened=>{
+    if(opened){setActiveRound(roundRef.current??manualActive);setSyncStatus(localSaved);}
+   });
+   return;
+  }
   void startManual(requestedLocalHoleCount);
- },[ready,error,requestedLocalHoleCount,localCourseCard,startManual]);
+ },[ready,error,requestedLocalHoleCount,requestedLocalStartHole,localCourseCard,manualActive,manualCourseName,selectHole,setActiveRound,startManual]);
  const resume=useCallback(async(r:FieldRound)=>{if(r.deletion)return setError('This round is deleted locally and cannot be resumed.');if(currentMember()!==memberId||!memberSessionCurrent())return setError('Verify your account to resume.');
   // Profile renewal is metadata-only and independent of the encrypted score
   // journal and Watch readiness. Start it on the member's explicit Resume,
@@ -103,7 +121,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,requestedLoc
   roundId:string; hole:number; teeName:string; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
  }>();
  useEffect(()=>{
-  if(!previewRoundId||previewCourseId===undefined||!previewCourseName||!previewTeeName||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
+  if(requestedLocalStartHole||!previewRoundId||previewCourseId===undefined||!previewCourseName||!previewTeeName||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
    currentMember()!==memberId||!memberSessionCurrent())return;
   let active=true;
   const update=(data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>)=>{
@@ -113,7 +131,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,requestedLoc
   };
   void readGolfbertPreviewHole(previewCourseId,previewHoleNumber,previewTeeName,previewCourseName).then(update,()=>update());
   return ()=>{active=false;};
- },[previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,previewCourseName,memberId,currentMember,memberSessionCurrent]);
+ },[requestedLocalStartHole,previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,previewCourseName,memberId,currentMember,memberSessionCurrent]);
  const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.hole===previewHoleNumber&&paidHoleMap?.teeName===previewTeeName?paidHoleMap:undefined;
  const manualWatchClear=useRef<ReturnType<typeof setTimeout>|null>(null);
  const publishManualWatch=useRef<(()=>void)|null>(null);

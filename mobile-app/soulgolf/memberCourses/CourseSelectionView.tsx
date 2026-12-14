@@ -97,7 +97,7 @@ export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllow
   </View>} renderItem={({item:{course,group}})=>{
    const disabled=state.busy&&!state.searching;
    const candidateSelection=state.candidateSelection;
-   const choices=group ? [...group.layouts.map(({course,names})=>({course,label:names.join(' → ')+' · 18 holes'})),
+   const choices=group ? [...group.layouts.map(({course,names})=>({course,label:names.length===2?names.join(' → ')+' · 18 holes':names[0]+' Course'})),
     ...(group.overview?[{course:group.overview,label:'Club overview'}]:[])] : [];
    const candidateCourse=[course,...choices.map(choice=>choice.course)].find(item=>item.key===candidateSelection?.courseKey);
    const open=expanded===course.key||!!candidateCourse;

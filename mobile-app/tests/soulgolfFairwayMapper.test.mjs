@@ -334,16 +334,21 @@ test('mapped fallback renders a hole row with a real thumbnail and stays tappabl
    {latitude:41.2031,longitude:-74.5011},{latitude:41.2031,longitude:-74.5009}]}]}},
  }}});
  const {GolfbertMappedHoles}=src.load('soulgolf/satellite/GolfbertMappedHoles.tsx');
- const props={layout,sessionCurrent:()=>true,onClose(){}};
+ let scoreRequest;
+ const props={layout,knownCards:[],previewCache:new Map(),sessionCurrent:()=>true,onClose(){},
+  renderScoring:request=>{scoreRequest=request;return null;}};
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];
  const render=()=>all(src.expand({type:GolfbertMappedHoles,props}));
  const rows=render();
  assert.equal(rows.filter(node=>node.type==='Pressable'&&/^Open Hole/.test(node.props.accessibilityLabel??'')).length,2);
  assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
- assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Loading Hole 2 preview'));
+ assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Open Hole 2 to view its map'));
  rows.find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
- assert.ok(render().some(node=>node.type==='Text'&&node.props.children.includes('Mapped hole')));
+ assert.ok(render().some(node=>node.type==='Text'&&node.props.children.includes('Par and tee yardage unavailable')));
+ render().find(node=>node.type==='Pressable'&&all(node).some(child=>child.type==='Text'&&child.props.children.includes('Score manually'))).props.onPress();
+ render();
+ assert.deepEqual(scoreRequest,{card:undefined,courseName:layout.label,hole:1,holeCount:9});
 });
 
 
@@ -354,19 +359,28 @@ test('a mapped component uses its own nine-hole tee card and preserves the order
   holes:Array.from({length:count},(_,i)=>({number:i+1,par:4,yards:yards+i,strokeIndex:i+1})),
  });
  const src=programVisualSource(390,844,undefined,{initialStates:{GolfbertMappedHoles:{
-  0:[1,2],7:[makeCard('Blue',9,420),makeCard('White',9,400)],
+  0:[1,2],
  }}});
  const {GolfbertMappedHoles}=src.load('soulgolf/satellite/GolfbertMappedHoles.tsx');
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];
+ const standalone=[makeCard('Blue',9,420),makeCard('White',9,400)];
+ const previewCache=new Map();
+ let scoreRequest;
  const render=teeCard=>all(src.expand({type:GolfbertMappedHoles,props:{
-  layout,teeCard,sessionCurrent:()=>true,onClose(){},
+  layout,teeCard,knownCards:standalone,previewCache,sessionCurrent:()=>true,onClose(){},
+  renderScoring:request=>{scoreRequest=request;return null;},
  }}));
  const hasText=(nodes,text)=>nodes.some(node=>node.type==='Text'&&node.props.children.join('')===text);
  assert.ok(hasText(render(),'Par 4 · 420 yd · Hcp 1'));
  render().find(node=>node.props?.accessibilityLabel==='White tee').props.onPress();
  assert.ok(hasText(render(),'Par 4 · 400 yd · Hcp 1'));
- assert.ok(hasText(render(makeCard('Gold',18,450)),'Par 4 · 459 yd · Hcp 10'));
+ const pairCard=makeCard('Gold',18,450);
+ assert.ok(hasText(render(pairCard),'Par 4 · 459 yd · Hcp 10'));
+ render(pairCard).find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
+ render(pairCard).find(node=>node.type==='Pressable'&&hasText(all(node),'Score Hole 10')).props.onPress();
+ render(pairCard);
+ assert.deepEqual(scoreRequest,{card:pairCard,courseName:layout.label,hole:10,holeCount:18});
 });
 
 test('Great Gorge search shows one club while opening the original ordered layout records',()=>{
@@ -401,4 +415,31 @@ test('a regulation-length Golfbert card with defaulted pars is withheld without 
  assert.equal(isConsistentGolfbertTee(card([190,513,219,349,397,171,450,448,394])),false);
  assert.equal(isConsistentGolfbertTee(card([173,475,181,317,369,137,398,424,312])),false);
  assert.equal(isConsistentGolfbertTee(card([134,151,145,174,192,201,122,154,164])),true);
+});
+
+test('Fiddler’s Elbow groups layouts across spelling, city alias and a club listing with no state',()=>{
+ const {groupCourseSearchResults}=source().load('soulgolf/memberCourses/courseSearchGroups.ts');
+ const club={key:'club',name:"Fiddler's Elbow Country Club",city:'Bedminster',state:''};
+ const layout=(name,city,zip)=>({key:name,name:name+' Course At Fiddlers Elbow Country Club',city,state:'NJ',zip});
+ const forest=layout('Forest','Bedminster','07921'),meadow=layout('Meadow','Bedminster','07921');
+ const river=layout('River','Bedminster Township',undefined);
+ const rows=groupCourseSearchResults([club,forest,meadow,river]);
+ assert.equal(rows.length,1);
+ assert.equal(rows[0].group.name,club.name);
+ assert.equal(rows[0].group.overview,club);
+ assert.deepEqual(rows[0].group.layouts.map(item=>item.names[0]),['Forest','Meadow','River']);
+ assert.equal(rows[0].group.layouts[2].course,river);
+});
+
+test('detects multiple formats for Myrtlewood and Bethpage while keeping distant clubs separate',()=>{
+ const {groupCourseSearchResults}=source().load('soulgolf/memberCourses/courseSearchGroups.ts');
+ const pine={key:'pine',name:'PineHills At Myrtlewood Golf Club',city:'Myrtle Beach',state:'SC'};
+ const palmetto={...pine,key:'palmetto',name:'Myrtlewood Golf Club (Palmetto)'};
+ const unrelated={...palmetto,key:'other',city:'Greenville',zip:'29601'};
+ const bethpage={key:'bethpage-black',name:'Bethpage State Park - Black Course',city:'Farmingdale',state:'NY'};
+ const red={...bethpage,key:'bethpage-red',name:'Bethpage State Park - Red Course'};
+ const rows=groupCourseSearchResults([pine,palmetto,unrelated,bethpage,red]);
+ assert.deepEqual(rows.map(row=>row.group?.name??row.course.key),['Myrtlewood Golf Club','other','Bethpage State Park']);
+ assert.equal(rows[0].group.layouts[1].course,palmetto);
+ assert.equal(rows[2].group.layouts[1].course,red);
 });
