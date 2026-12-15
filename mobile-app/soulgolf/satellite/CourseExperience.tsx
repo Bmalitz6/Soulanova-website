@@ -33,9 +33,11 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const [localCourseCard,setLocalCourseCard]=useState<LocalCourseCard>();
  const [requestedLocalHoleCount,setRequestedLocalHoleCount]=useState<9|18>();
  const [requestedLocalStartHole,setRequestedLocalStartHole]=useState<number>();
+ const mappedNine=layout?.directoryKey===course.key&&layout.holeNumbers.length===9&&
+   layout.holeNumbers.every((number,index)=>number===index+1);
  const openManualScorecard=!loading&&targetMemberScope&&currentMember&&memberSessionCurrent
   ?(hole?:number)=>{
-    setRequestedLocalHoleCount(hole&&hole>9?18:undefined);
+    setRequestedLocalHoleCount(mappedNine?9:hole&&hole>9?18:undefined);
     setRequestedLocalStartHole(hole);
     setLocalCourseCard(undefined);
     setManualCourseKey(course.key);
@@ -174,7 +176,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const renderMappedScoring=targetMemberScope&&currentMember&&memberSessionCurrent&&sessionCurrent()
   ? (request:MappedHoleScoreRequest,onExit:()=>void)=><PhoneFieldScoring manualOnly
     requestedLocalHoleCount={request.holeCount} requestedLocalStartHole={request.hole} startOnMap={request.hole===undefined} localMapCourseId={request.mapCourseId}
-    localCourseCard={request.card} localHoleLayout={localHoleLayout} initialManualCourseName={request.courseName}
+    localCourseCard={request.card} localHoleLayout={request.courseName===course.name?localHoleLayout:undefined} initialManualCourseName={request.courseName}
     readFix={targetReadFix} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember}
     memberSessionCurrent={memberSessionCurrent} group={null} onExit={onExit}/>
   : undefined;
@@ -229,7 +231,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
     <Pressable accessibilityRole="button" onPress={()=>setManualCourseKey(null)} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
      <Text style={{...typography.action,color:colors.forest}}>Back to Course</Text>
     </Pressable>
-    <PhoneFieldScoring manualOnly requestedLocalHoleCount={requestedLocalHoleCount} requestedLocalStartHole={requestedLocalStartHole} localCourseCard={localCourseCard} localMapCourseId={direct?'golfbert-preview-'+direct.id:undefined} localHoleLayout={localHoleLayout} initialManualCourseName={course.name} readFix={targetReadFix} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null} onExit={()=>setManualCourseKey(null)}/>
+    <PhoneFieldScoring manualOnly requestedLocalHoleCount={requestedLocalHoleCount} requestedLocalStartHole={requestedLocalStartHole} startOnMap={mappedNine&&!localCourseCard&&requestedLocalStartHole===undefined} localCourseCard={localCourseCard} localMapCourseId={direct?'golfbert-preview-'+direct.id:undefined} localHoleLayout={localHoleLayout} initialManualCourseName={course.name} readFix={targetReadFix} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null} onExit={()=>setManualCourseKey(null)}/>
    </SafeAreaView>
   </Modal>}</View>;
 }

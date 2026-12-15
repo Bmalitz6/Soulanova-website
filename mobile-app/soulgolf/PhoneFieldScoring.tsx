@@ -50,6 +50,18 @@ function parsePuttFeet(value:string):number[]|null{if(!value.trim())return[];con
 export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLayout,localMapCourseId,startOnMap=false,requestedLocalHoleCount,requestedLocalStartHole,initialManualCourseName,readFix,onMapFocus,onHolePreview,memberId,currentMember,memberSessionCurrent,group,readCachedTeeOptions,syncRound,startRound,loadRoundHistory,onRoundIdentity,onResumeRequested,onResumeRound,onRoundRestored,initialRoundId,editSavedRound=false,onExit}:{manualOnly?:boolean;requestedLocalHoleCount?:9|18;requestedLocalStartHole?:number;localCourseCard?:LocalCourseCard;localHoleLayout?:OwnerExportLayout;localMapCourseId?:string;startOnMap?:boolean;initialManualCourseName?:string;readFix?:GolfFixReader;onMapFocus?:(active:boolean)=>void;onHolePreview?:(courseId:string|number,hole:number,data:Awaited<ReturnType<typeof readGolfbertPreviewHole>>,teeSpecific:boolean)=>void;memberId:string;currentMember:()=>string|null;memberSessionCurrent:()=>boolean;group:DeliveredGroup|null;readCachedTeeOptions?:()=>FieldRoundTeeOption[];syncRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;loadRoundHistory?:()=>Promise<{ok:true;value:CloudRoundHistory}|{ok:false;reason:RoundSyncResult['reason']}>;onRoundIdentity?:(value:{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null)=>void;onResumeRequested?:(round:FieldRound)=>void;onResumeRound?:()=>void;onRoundRestored?:(round:FieldRound,hole:number)=>void;watchDeliveryStatus?:string;initialRoundId?:string;editSavedRound?:boolean;onExit:()=>void}){
  const [rounds,setRounds]=useState<FieldRound[]>([]),[round,setRound]=useState<FieldRound|null>(null),[currentIndex,setCurrentIndex]=useState(0),[puttFeetDraft,setPuttFeetDraft]=useState(''),[scoreDraft,setScoreDraft]=useState<{scope:string;strokes:string;putts:string;penalties:string;bunkerShots:string}>({scope:'',strokes:'',putts:'',penalties:'',bunkerShots:''}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[ready,setReady]=useState(false),[readAttempt,setReadAttempt]=useState(0),[initialResumeState,setInitialResumeState]=useState<'idle'|'loading'|'failed'>('idle'),[initialResumeAttempt,setInitialResumeAttempt]=useState(0),[syncStatus,setSyncStatus]=useState<SyncStatus>(localSaved),[cloudHistory,setCloudHistory]=useState<{memberId:string;value:CloudRoundHistory}|null>(null);
  const [manualCourseName,setManualCourseName]=useState(initialManualCourseName??'');
+ const [,setLayoutClock]=useState(Date.now);
+ const layoutExpiresAt=localHoleLayout?.expiresAt;
+ useEffect(()=>{
+  if(layoutExpiresAt===undefined)return;
+  const remaining=layoutExpiresAt-Date.now();
+  if(remaining<=0)return;
+  const timer=setTimeout(()=>setLayoutClock(Date.now()),remaining);
+  return()=>clearTimeout(timer);
+ },[layoutExpiresAt]);
+ const visibleLayout=layoutExpiresAt===undefined||layoutExpiresAt>Date.now()?localHoleLayout:undefined;
+ const layoutKey=localHoleLayout?.directoryKey;
+ const mappedManualCourseKey=layoutKey&&layoutKey.length<=150&&manualCourseName===initialManualCourseName?layoutKey:undefined;
  const roundsRef=useRef<FieldRound[]>([]),roundRef=useRef<FieldRound|null>(null),writeQueue=useRef(Promise.resolve()),syncLock=useRef(false),indexRef=useRef(0),initialResumeStarted=useRef<string|null>(null),roundsLoaded=useRef(false),manualStartInProgress=useRef(false);
  useEffect(()=>{let live=true;if(!loadRoundHistory||currentMember()!==memberId||!memberSessionCurrent())return()=>{live=false;};void loadRoundHistory().then(result=>{if(live&&result.ok&&currentMember()===memberId&&memberSessionCurrent())setCloudHistory({memberId,value:result.value});}).catch(()=>{});return()=>{live=false;};},[loadRoundHistory,currentMember,memberId,memberSessionCurrent]);
  const roundHole=(value:FieldRound)=>fieldRoundCurrentHole(value);
@@ -96,7 +108,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   manualStartInProgress.current=true;
   try{
    const startingHole=requestedLocalStartHole&&requestedLocalStartHole<=holesToPlay?requestedLocalStartHole:1;
-   const value=localCourseCard?newLocalCourseRound(memberId,localCourseCard,holesToPlay,startingHole):newUnmappedCourseRound(memberId,holesToPlay,manualCourseName);
+   const value=localCourseCard?newLocalCourseRound(memberId,localCourseCard,holesToPlay,startingHole):newUnmappedCourseRound(memberId,holesToPlay,manualCourseName,mappedManualCourseKey);
    const rows=activatePhoneRoundAtHole(upsertFieldRound(roundsRef.current,value,memberId),value.id,startingHole);
    if(await persist(rows)){
     const saved=roundsRef.current.find(row=>row.id===value.id);
@@ -109,14 +121,15 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
    }
   }catch(e){setError(e instanceof Error?e.message:'Manual round could not be started.');}
   finally{manualStartInProgress.current=false;}
- },[active,busy,currentMember,localCourseCard,manualCourseName,memberId,memberSessionCurrent,persist,requestedLocalStartHole,setActiveRound]);
+ },[active,busy,currentMember,localCourseCard,manualCourseName,mappedManualCourseKey,memberId,memberSessionCurrent,persist,requestedLocalStartHole,setActiveRound]);
  const requestedLocalStartAttempted=useRef(false);
  useEffect(()=>{
   if(!ready||error||!requestedLocalHoleCount||(!localCourseCard&&!requestedLocalStartHole&&!startOnMap)||requestedLocalStartAttempted.current)return;
   requestedLocalStartAttempted.current=true;
   const activeMatches=manualActive&&fieldRoundHoleCount(manualActive)===requestedLocalHoleCount&&
     (localCourseCard?manualActive.courseId===localCourseCard.courseId&&manualActive.teeName===localCourseCard.teeName:
-      manualActive.courseId==='manual-entry'&&manualActive.courseName===manualCourseName);
+      manualActive.teeId==='not-selected'&&manualActive.courseName===manualCourseName.trim()&&
+      (manualActive.courseId==='manual-entry'||manualActive.courseId===mappedManualCourseKey));
   if(activeMatches){
    const hole=requestedLocalStartHole??fieldRoundCurrentHole(manualActive);
    void selectHole(hole-1,manualActive).then(opened=>{
@@ -126,7 +139,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   }
   // The course screen already received an explicit Start Round or Score Hole action.
   void startManual(requestedLocalHoleCount,true);
- },[ready,error,requestedLocalHoleCount,requestedLocalStartHole,localCourseCard,manualActive,manualCourseName,selectHole,setActiveRound,startManual,startOnMap]);
+ },[ready,error,requestedLocalHoleCount,requestedLocalStartHole,localCourseCard,manualActive,manualCourseName,mappedManualCourseKey,selectHole,setActiveRound,startManual,startOnMap]);
  const resume=useCallback(async(r:FieldRound)=>{if(r.deletion)return setError('This round is deleted locally and cannot be resumed.');if(currentMember()!==memberId||!memberSessionCurrent())return setError('Verify your account to resume.');
   // Profile renewal is metadata-only and independent of the encrypted score
   // journal and Watch readiness. Start it on the member's explicit Resume,
@@ -141,7 +154,8 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const manualWatchRoundId=round&&!round.publicId&&!round.completedAt&&!round.deletion?round.id:null;
  const previewRoundId=round&&!round.publicId&&!round.deletion?round.id:null;
  const fallbackMapCourseId = round && (localCourseCard?.courseId === round.courseId ||
-   !localCourseCard && round.courseId==='manual-entry' && round.courseName===manualCourseName) &&
+   !localCourseCard && round.teeId==='not-selected' && round.courseName===manualCourseName.trim() &&
+    (round.courseId==='manual-entry' || round.courseId===mappedManualCourseKey)) &&
    !golfbertPreviewCourse(round.courseId) ? localMapCourseId : undefined;
  const previewCourseId = fallbackMapCourseId ?? round?.courseId;
  const previewCourseName = round?.courseName;
@@ -281,10 +295,13 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const activeRoundId=round?.id;useEffect(()=>{if(!activeRoundId||completedRoundEditor||!encryptedRounds?.readPhoneRoundEvents)return;let live=true;const ingest=async()=>{try{const latest=roundRef.current;if(!latest||latest.id!==activeRoundId||currentMember()!==memberId||!memberSessionCurrent())return;const merged=await readJournal(latest);if(!live)return;let syncValue=merged;if(JSON.stringify(merged.pendingEvents)!==JSON.stringify(latest.pendingEvents)){if(await persistAndSet(merged)){setSyncStatus(accountSyncPending);syncValue=merged;}}void syncPending(syncValue);}catch{if(live)setSyncStatus(localSaved);}};const module=NativeModules.SoulWalkWatchConnectivityModule,emitter=new NativeEventEmitter(module),sub=emitter.addListener('onSoulGolfRoundEvent',(event:{roundId?:string})=>{if(event?.roundId===activeRoundId)void ingest();});const app=AppState.addEventListener('change',state=>{if(state==='active')void ingest();});void ingest();return()=>{live=false;sub.remove();app.remove();};},[activeRoundId,completedRoundEditor,memberId,currentMember,memberSessionCurrent,readJournal,persistAndSet,syncPending]);
  const [showRoundScore, setShowRoundScore] = useState(requestedLocalStartHole!==undefined);
  const [keepRoundAwake, setKeepRoundAwake] = useState(false);
- const roundLayout = localCourseCard?.courseId === round?.courseId ? localHoleLayout : undefined;
+ const roundLayout = round && !round.publicId && (round.courseId === localCourseCard?.courseId ||
+  round.teeId === 'not-selected' && round.courseId === mappedManualCourseKey) ? visibleLayout : undefined;
+ const hasLayoutHole = !!hole && roundLayout?.paths.has(hole.number) === true;
+ const canShowHoleMap = !!hole && (hole.yards !== undefined || !!fallbackMapCourseId || hasLayoutHole);
  const mappedRound = !!round && (round.courseId === riverbendGolfbertCourseId ||
-  !!golfbertPreviewCourse(round.courseId) || !!fallbackMapCourseId || !!roundLayout?.paths.size);
- const mapFocused = ready && mappedRound && !showRoundScore && !!hole && (hole.yards !== undefined || !!fallbackMapCourseId);
+  !!golfbertPreviewCourse(round.courseId) || !!fallbackMapCourseId || hasLayoutHole);
+ const mapFocused = ready && mappedRound && !showRoundScore && canShowHoleMap;
  const awakeBridge = NativeModules.SoulGolfTransientModule as {
   setKeepScreenAwake?: (config:{enabled:boolean})=>Promise<boolean>;
  } | undefined;
@@ -309,8 +326,8 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   <Action title="Retry Reading Scorecards" onPress={()=>{setError('');setReady(false);setReadAttempt(value=>value+1);}}/>
  </View>;
  if(initialRoundId&&round?.id!==initialRoundId){return <View style={{flex:1,padding:spacing.md,justifyContent:'center',gap:10}}><Text style={{...typography.title,color:colors.forest}}>{initialResumeState==='failed'?'Round not restored':'Resuming your saved round'}</Text><Text accessibilityLiveRegion="polite" accessibilityRole={initialResumeState==='failed'?'alert':'text'} style={{color:initialResumeState==='failed'?colors.error:colors.muted}}>{initialResumeState==='failed'?(error||'Your existing scores are unchanged. Return to Rounds or try again.'): 'Restoring the saved course, tee, hole and scores…'}</Text>{initialResumeState==='failed'?<><Action title="Try Resume Again" onPress={()=>{initialResumeStarted.current=null;setInitialResumeState('loading');setError('');setInitialResumeAttempt(value=>value+1);}}/><Action title="Back to Rounds" onPress={onExit}/></>:<Action title="Back to Rounds" onPress={onExit}/>}</View>;}
- const holeMap = round && !round.publicId && hole && (hole.yards !== undefined || !!fallbackMapCourseId)
-  ? <ScorecardHoleAerial paidPreview={paidPreview} courseName={round.courseName} readFix={readFix} courseId={previewCourseId??round.courseId} mapOnly={!!fallbackMapCourseId} hole={hole.number}
+ const holeMap = round && !round.publicId && hole && canShowHoleMap
+  ? <ScorecardHoleAerial paidPreview={paidPreview} courseName={round.courseName} readFix={readFix} courseId={previewCourseId??round.courseId} mapOnly={!!fallbackMapCourseId || (hasLayoutHole && hole.yards === undefined)} hole={hole.number}
       par={hole.par} yards={hole.yards??0} strokeIndex={hole.strokeIndex} teeName={round.teeName}
       fitAvailableHeight={mappedRound} holeLayout={roundLayout} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [
         {label:'Previous hole', glyph:'‹', disabled:index===0||busy, onPress:()=>void selectHole(index-1)},

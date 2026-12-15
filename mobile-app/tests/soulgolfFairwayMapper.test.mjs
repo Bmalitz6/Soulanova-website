@@ -552,6 +552,24 @@ test('Golfbert map references draw a line and show hazard distances only when co
  assert.ok(conflicting.some(node=>node.type==='Text'&&node.props.children.includes('Tee position is unavailable · Golfbert')));
 });
 
+test('a bound OSM hole without a tee card opens a usable yardage line',()=>{
+ const src=programVisualSource(390,844,undefined,{initialStates:{SatelliteCourseScreen:{0:{ready:true,reason:''}}}});
+ const {SatelliteCourseScreen}=src.load('soulgolf/satellite/SatelliteCourseScreen.tsx');
+ const tee={latitude:41.2,longitude:-74.5},turn={latitude:41.201,longitude:-74.4995},green={latitude:41.203,longitude:-74.5};
+ const layout={kind:'fairwaymapper-osm',directoryKey:'mapped-nine',holeNumbers:[1],paths:new Map([[1,[tee,turn,green]]])};
+ const render=()=>src.expand({type:SatelliteCourseScreen,props:{
+  course:{key:'mapped-nine',name:'Mapped Nine'},layout,map:null,onBack(){},targetMemberScope:'member',
+  targetReadFix:()=>Promise.reject(Error('GPS is opt-in')),
+ }});
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const nodes=all(render());
+ const lines=nodes.filter(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4');
+ assert.deepEqual(lines.map(line=>line.props.coordinates),[[tee,turn],[turn,green]]);
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Use live GPS for mapped hole'));
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Selected touch target; drag to reposition'&&node.props.draggable));
+});
+
 test('an unusable map tee leaves the green up and preserves target-to-green yardage',()=>{
  const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
@@ -664,4 +682,38 @@ test('normal hole rows prefer the selected Golfbert layout’s thumbnails when a
  }}));
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
  assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Hole 2 map thumbnail · Golfbert'));
+});
+
+test('a mapped manual round opens the hole map with GPS and can switch to scoring without a tee card',()=>{
+ const src=programVisualSource(390,844,undefined,{initialStates:{
+  PhoneFieldScoring:{
+   1:{id:'phone:1795190000000:manual1',courseId:'directory:example',courseName:'Example',
+    teeId:'not-selected',teeName:'Tee unverified',holesToPlay:9,sync:'offline',
+    holes:Array.from({length:18},(_,index)=>({number:index+1,par:null,strokes:null,putts:null}))},
+   7:true,21:{current:true},
+  },
+ }});
+ const {CourseBookingDiscovery}=src.load('soulgolf/canonical/src/data/teeTimes/discovery.ts');
+ const fixture=new CourseBookingDiscovery({search(){}},{}).directory().courses.find(c=>c.booking.key==='otterkill');
+ const layout={...src.load('soulgolf/fairwaymapper/layout.ts').fairwayMapperLayout(fixture,true),directoryKey:'directory:example'};
+ const {PhoneFieldScoring}=src.load('soulgolf/PhoneFieldScoring.tsx');
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const render=(localHoleLayout=layout)=>all(src.expand({type:PhoneFieldScoring,props:{
+  manualOnly:true,localHoleLayout,initialManualCourseName:'Example',
+  readFix:()=>Promise.reject(Error('GPS is opt-in')),memberId:'member',currentMember:()=> 'member',
+  memberSessionCurrent:()=>true,onExit:()=>{},
+ }}));
+ let nodes=render();
+ nodes.find(node=>node.props?.onLayout).props.onLayout({nativeEvent:{layout:{width:235,height:410}}});
+ nodes=render();
+ assert.ok(nodes.some(node=>node.props?.testID==='premium-geographic-hole'));
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Enable live GPS'));
+ nodes.find(node=>node.props?.accessibilityLabel==='Score').props.onPress();
+ nodes=render();
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Strokes'));
+ assert.ok(nodes.some(node=>node.props?.children?.includes('‹ Map · Hole 1')));
+ const otherLayout=render({...layout,directoryKey:'directory:other'});
+ assert.ok(otherLayout.some(node=>node.props?.accessibilityLabel==='Strokes'));
+ assert.ok(!otherLayout.some(node=>node.props?.children?.includes('‹ Map · Hole 1')));
 });
