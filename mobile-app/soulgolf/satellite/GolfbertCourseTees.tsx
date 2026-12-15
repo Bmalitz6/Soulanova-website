@@ -1,3 +1,4 @@
+import {RoundStartButton,TeeBoxInstruction,TeeBoxesLoading} from './TeeRoundControls';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { colors, minimumTouch, radii, spacing, typography } from '../../design/tokens';
@@ -9,12 +10,14 @@ import { GolfbertMappedHoles, type MappedHolePreview, type MappedHoleScoreReques
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
-export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected, pairCard, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, retryToken = 0 }: {
+export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, retryToken = 0 }: {
   course: DiscoveryCourse;
   sessionCurrent: () => boolean;
-  onSelect: (card: LocalCourseCard) => void;
+  onSelect: (card: LocalCourseCard, confirmed?:boolean) => void;
+  onStart?:()=>void;
   selected?: LocalCourseCard;
   pairCard?: LocalCourseCard;
+  pairTeeConfirmed?:boolean;
   renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void) => React.ReactNode;
   onMappedOptions?: (available: boolean) => void;
   onPairMaps?: (maps: readonly PairMap[]) => void;
@@ -26,6 +29,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
   const [options, setOptions] = useState<{ id: number; label?: string; requiresSelection?: boolean; mapsOnly?: boolean; pairedComponent?: boolean; teeOffset?: number; fetchingCard?: boolean; cards: LocalCourseCard[] }[]>([]);
   const [attempt,setAttempt]=useState(0);
   const [showNines,setShowNines]=useState(false);
+  const canLookUpTees=!!(course.state&&(course.city||course.zip||course.course?.postalCode));
   const [unavailable,setUnavailable]=useState(false);
   const thumbnailCache = useRef(new Map<number, Map<number, MappedHolePreview>>());
   const [layout, setLayout] = useState<{ id: number; label: string; teeOffset?: number; previewCache: Map<number, MappedHolePreview> }>();
@@ -36,7 +40,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
   };
   useEffect(() => {
     if (!sessionCurrent()) return;
-    if (!course.state || (!course.city && !course.zip && !course.course?.postalCode)) {
+    if (!canLookUpTees) {
       onDirectMap?.(undefined);
       return;
     }
@@ -115,7 +119,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
       }
     });
     return () => controller.abort();
-  }, [course, sessionCurrent, attempt, retryToken, onDirectMap]);
+  }, [course, sessionCurrent, attempt, retryToken, onDirectMap, canLookUpTees]);
 
   useEffect(() => {
     const option = options[0];
@@ -139,6 +143,9 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
   }, [options, unavailable, onPairMaps]);
 
   if (!sessionCurrent() || !showControls) return null;
+  if (!options.length && !unavailable && !pairCard && canLookUpTees) {
+    return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
+  }
   if (!options.length) return unavailable && !pairCard ? <Pressable accessibilityRole="button" onPress={()=>{setUnavailable(false);setAttempt(value=>value+1);}} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
     <Text style={{...typography.caption,color:colors.muted}}>Tee card unavailable · Retry</Text>
   </Pressable> : null;
@@ -170,6 +177,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
     {layout && <GolfbertMappedHoles key={layout.id} layout={layout} sessionCurrent={sessionCurrent}
       previewCache={layout.previewCache} renderScoring={renderScoring}
       teeCard={pairCard?.holes.length === 18 && layout.teeOffset !== undefined ? pairCard : undefined}
+      teeConfirmed={pairTeeConfirmed}
       onClose={() => setLayout(undefined)}/>}
   </View>;
   return <View style={{ gap: spacing.sm, padding: spacing.sm, borderRadius: radii.card,
@@ -177,7 +185,8 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
     <Text accessibilityRole="header" style={{ ...typography.section, color: colors.forest }}>{options.some(option => option.cards.length) ? 'Choose a Tee' : 'Explore mapped holes'}</Text>
     {options.map(option => <View key={option.id} style={{ gap: spacing.xs }}>
       {option.label && <Text style={{ ...typography.action, color: colors.forest }}>{option.label}</Text>}
-      {(option.mapsOnly || !option.cards.length) && <>
+      {option.fetchingCard&&<TeeBoxesLoading/>}
+      {!option.fetchingCard&&(option.mapsOnly || !option.cards.length) && <>
         {!option.mapsOnly && <Text style={{ ...typography.caption, color: colors.muted }}>Tee card unavailable</Text>}
         <Pressable accessibilityRole="button" onPress={()=>openLayout(option)}
           style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
@@ -190,7 +199,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
           accessibilityLabel={[option.label, 'Choose ' + card.teeName + ' tee'].filter(Boolean).join(' · ')}
           onPress={() => {
             if (!sessionCurrent()) return;
-            onSelect(option.label ? {...card, courseName: option.label} : card);
+            onSelect(option.label ? {...card, courseName: option.label} : card,true);
           }}
           style={{ minHeight: minimumTouch, padding: spacing.sm, justifyContent: 'center',
             borderRadius: radii.control, backgroundColor: selected?.courseId === card.courseId && selected.teeName === card.teeName ? colors.forest : colors.mist }}>
@@ -198,6 +207,10 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
         </Pressable>)}
       </View>
     </View>)}
+    {options.some(option=>option.cards.length>0)&&<>
+      {!selected&&<TeeBoxInstruction/>}
+      <RoundStartButton onPress={onStart}/>
+    </>}
     {layout && <GolfbertMappedHoles key={layout.id} layout={layout} sessionCurrent={sessionCurrent}
       previewCache={layout.previewCache} renderScoring={renderScoring}
       knownCards={openedLayout?.fetchingCard ? null : openedLayout?.cards}

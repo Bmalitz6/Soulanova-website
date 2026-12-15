@@ -6,7 +6,7 @@ import { GolfbertCourseTees } from './GolfbertCourseTees';
 import type {CourseMapSession,ResumeCourseSelection} from '../memberCourses/flow';
 import type {ResumeScoreIdentity} from '../phoneRoundStorage';
 import type {GeometryDiagnostic} from '../fairwaymapper/memberGeometry';
-import type {Club} from '../canonical/src/domain/types';
+import type {Club,Coordinate} from '../canonical/src/domain/types';
 import type {GolfFixReader} from './useHoleGPS';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {Modal,Pressable,SafeAreaView,Text,View} from 'react-native';
@@ -16,7 +16,6 @@ import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import {CourseHoleList,type FavoriteAction} from './CourseHoleList';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import type {ScorecardSelection} from './FallbackScorecard';
-import type {Coordinate} from '../canonical/src/domain/types';
 import type {FieldRound,LocalCourseCard} from '../fieldRound';
 import type {RoundSyncResult} from '../roundSync';
 import type {PhoneRoundIntentIdentity,WatchCourseMapContext} from '../watchRoundIntent';
@@ -48,7 +47,13 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   [targetMemberScope,currentMember,memberSessionCurrent]);
  const courseView=useSyncExternalStore(map?.complete?.subscribe??emptySubscribe,map?.complete?.read??emptySnapshot,emptySnapshot);
  const hasPrimaryTees=!!courseView?.teeChoices.length;
- const [teeSelection,setTeeSelection]=useState<{key:string;member:string|undefined;card:LocalCourseCard}>();
+ const [confirmedSourceTee,setConfirmedSourceTee]=useState<{map:typeof map;key:string;member?:string;courseId:string|number;teeId:string|number}>();
+ const sourceTeeConfirmed=!!confirmedSourceTee&&confirmedSourceTee.map===map&&confirmedSourceTee.key===course.key&&
+  confirmedSourceTee.member===targetMemberScope&&confirmedSourceTee.courseId===courseView?.courseId&&confirmedSourceTee.teeId===courseView?.teeId;
+ const confirmSourceTee=(courseId:string|number,teeId:string|number)=>{
+  setConfirmedSourceTee({map,key:course.key,member:targetMemberScope,courseId,teeId});
+ };
+ const [teeSelection,setTeeSelection]=useState<{key:string;member:string|undefined;card:LocalCourseCard;confirmed?:boolean}>();
  const [fallbackSelection,setFallbackSelection]=useState<typeof teeSelection>();
  const [previewHole,setPreviewHole]=useState<{key:string;member?:string;number:number}>();
  const [pairMaps,setPairMaps]=useState<{key:string;member?:string;maps:readonly PairMap[]}>();
@@ -81,10 +86,11 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const [previewScoring,setPreviewScoring]=useState(false);
  const [mappedOptionsKey,setMappedOptionsKey]=useState<string|null>(null);
  const onMappedOptions=useCallback((available:boolean)=>setMappedOptionsKey(available?course.key:null),[course.key]);
- const selectTee=useCallback((card:LocalCourseCard)=>setTeeSelection({key:course.key,member:targetMemberScope,card}),[course.key,targetMemberScope]);
- const selectFallback=useCallback<ScorecardSelection>((card,location)=>{
+ const selectTee=useCallback((card:LocalCourseCard,confirmed=false)=>setTeeSelection({key:course.key,member:targetMemberScope,card,confirmed}),[course.key,targetMemberScope]);
+ const selectFallback=useCallback<ScorecardSelection>((card,location,confirmed)=>{
   if(!sessionCurrent())return;
-  setFallbackSelection({key:course.key,member:targetMemberScope,card});
+  setFallbackSelection({key:course.key,member:targetMemberScope,card,confirmed});
+  if(confirmed)setTeeSelection(undefined);
   if(location)onScorecardLocation?.(location);
  },[course.key,targetMemberScope,sessionCurrent,onScorecardLocation]);
  const activeSelection=teeSelection?.key===course.key&&teeSelection.member===targetMemberScope?teeSelection:fallbackSelection;
@@ -177,7 +183,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   }
   if(map?.selectHole(number)||hasLayoutPath||hasScorecardHole)choose('hole',number,true);
  };
- const playLocal=(card:LocalCourseCard,holeCount?:9|18,hole?:number)=>{setRequestedLocalStartHole(hole);setRequestedLocalHoleCount(holeCount??(card.holes.length===18?18:9));setLocalCourseCard(card);setManualCourseKey(course.key);};
+ const playLocal=(card:LocalCourseCard,holeCount?:9|18,hole?:number)=>{if(!sessionCurrent())return;setRequestedLocalStartHole(hole);setRequestedLocalHoleCount(holeCount??(card.holes.length===18?18:9));setLocalCourseCard(card);setManualCourseKey(course.key);};
  const localHoleLayout=layout?.directoryKey===course.key?layout:undefined;
  const renderMappedScoring=targetMemberScope&&currentMember&&memberSessionCurrent&&sessionCurrent()
   ? (request:MappedHoleScoreRequest,onExit:()=>void)=><PhoneFieldScoring manualOnly
@@ -188,10 +194,12 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   : undefined;
  const alternateTees=(ownerFieldTestEnabled||golfMemberBetaEnabled)&&!resumedSelection&&sessionCurrent()&&
   (pairedCourse||(!loading&&!hasPrimaryTees))
-  ? <GolfbertCourseTees key={course.key} course={course} retryToken={mapLookupRetry} renderScoring={renderMappedScoring} sessionCurrent={sessionCurrent} onSelect={selectTee} selected={golfbertTee} pairCard={pairedCourse&&!golfbertTee?teeCard:undefined} onMappedOptions={onMappedOptions} onDirectMap={onDirectMap} onPairMaps={pairedCourse?onPairMaps:undefined} autoSelect={!hasPrimaryTees&&!teeCard} showControls={pairedCourse||!teeCard||!!golfbertTee}/> : undefined;
+  ? <GolfbertCourseTees key={course.key} course={course} retryToken={mapLookupRetry} renderScoring={renderMappedScoring} sessionCurrent={sessionCurrent} onSelect={selectTee} onStart={renderMappedScoring&&golfbertTee&&activeSelection?.confirmed?()=>playLocal(golfbertTee):undefined} selected={activeSelection?.confirmed?golfbertTee:undefined} pairCard={pairedCourse&&!golfbertTee?teeCard:undefined} pairTeeConfirmed={!!activeSelection?.confirmed} onMappedOptions={onMappedOptions} onDirectMap={onDirectMap} onPairMaps={pairedCourse?onPairMaps:undefined} autoSelect={!hasPrimaryTees&&!teeCard} showControls={pairedCourse||!teeCard||!!golfbertTee}/> : undefined;
  const screen=panel==='list'?
-  <CourseHoleList golfbertThumbnails={thumbnails} onVisibleHoles={onVisibleHoles} favoriteAction={favoriteAction} allowFallbackWhileLoading={pairedCourse} mappedOptionsAvailable={!!alternateTees&&mappedOptionsKey===course.key} onFallbackCard={selectFallback} localTee={teeCard} onStartLocal={teeCard?()=>playLocal(teeCard,teeCard.holes.length===18?18:9):undefined} alternateTees={alternateTees} onPlayFallback={openManualScorecard?playLocal:undefined} memberId={targetMemberScope} onManualScoring={openManualScorecard?()=>openManualScorecard():undefined} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} layout={layout} course={course} map={map} loading={loading} message={message} onBack={onBack} onOverview={()=>choose('overview')} onHole={openHole} onStartRound={()=>{if(map?.selectHole(1)){setStartRoundRequest(value=>value+1);choose('hole',1);}}}/>:
-  <SatelliteCourseScreen localTee={golfbertTee?undefined:teeCard} watchDeliveryStatus={watchDeliveryStatus} onManualScoring={openManualScorecard&&(hole=>{
+  <CourseHoleList golfbertThumbnails={thumbnails} onVisibleHoles={onVisibleHoles} favoriteAction={favoriteAction} allowFallbackWhileLoading={pairedCourse} mappedOptionsAvailable={!!alternateTees&&mappedOptionsKey===course.key} onFallbackCard={selectFallback} localTee={teeCard}
+   confirmedFallbackTeeName={activeSelection===fallbackSelection&&activeSelection?.confirmed?teeCard?.teeName:undefined}
+   confirmedSourceTee={sourceTeeConfirmed} onSourceTeeConfirmed={confirmSourceTee} alternateTees={alternateTees} onPlayFallback={openManualScorecard?playLocal:undefined} memberId={targetMemberScope} onManualScoring={openManualScorecard?()=>openManualScorecard():undefined} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} layout={layout} course={course} map={map} loading={loading} message={message} onBack={onBack} onOverview={()=>choose('overview')} onHole={openHole} onStartRound={()=>{if(sourceTeeConfirmed&&map?.selectHole(1)){setStartRoundRequest(value=>value+1);choose('hole',1);}}}/>:
+  <SatelliteCourseScreen requireTeeConfirmation={hasPrimaryTees&&!sourceTeeConfirmed&&!resumedSelection&&!activeWatchRound} localTee={golfbertTee?undefined:teeCard} watchDeliveryStatus={watchDeliveryStatus} onManualScoring={openManualScorecard&&(hole=>{
     if(teeCard)playLocal(teeCard,undefined,hole);else openManualScorecard(hole);
   })} listSelectedWatchRound={choice.selectedFromList&&choice.scope===map&&choice.key===course.key?activeWatchRound:undefined} resumedSelection={resumedSelection} resumeScoreIdentity={resumeScoreIdentity} resumeAttemptId={resumeAttemptId} resumeRecoveryRevision={resumeRecoveryRevision} expectedScoreRoundId={expectedScoreRoundId} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} watchNextHoleRequest={onWatchNextHoleRequest} onWatchNextHoleApplied={(requestId,accepted)=>{if(accepted)choose('hole',onWatchNextHoleRequest?.nextHole);onWatchNextHoleApplied?.(requestId,accepted);}} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={layout} initialHoleNumber={choice.hole??1} key={panel} course={course} map={map} loading={loading} message={message} initialMode={panel==='overview'?'overview':'hole'} startRoundRequest={panel==='hole'?startRoundRequest:0} onStartRoundRequestHandled={()=>setStartRoundRequest(0)} onBack={()=>choose('list')} backLabel={courseView?.holeNumbers.length===18?'All 18 Holes':'Back to Hole List'}/>;
  const backFromPreview=()=>{

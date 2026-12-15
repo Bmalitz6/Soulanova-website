@@ -1,3 +1,4 @@
+import {RoundStartButton,TeeBoxInstruction,TeeBoxesLoading} from './TeeRoundControls';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, FlatList, Modal, Pressable, SafeAreaView, Text, View} from 'react-native';
 import {colors, minimumTouch, radii, spacing, typography} from '../../design/tokens';
@@ -50,9 +51,10 @@ export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, widt
   </View>;
 }
 
-export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, renderScoring, sessionCurrent, onClose}: {
+export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, previewCache, renderScoring, sessionCurrent, onClose}: {
   layout: {id: number; label: string; teeOffset?: number; teeName?: string};
   teeCard?: LocalCourseCard;
+  teeConfirmed?:boolean;
   knownCards?: readonly LocalCourseCard[] | null;
   previewCache: Map<number, Preview>;
   renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void) => React.ReactNode;
@@ -75,6 +77,7 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
   const needsStandalone = !teeCard;
   const cardPending = needsStandalone && !cards;
   const card = teeCard ?? cards?.find(option => option.teeName === (standaloneTee ?? layout.teeName)) ?? cards?.[0];
+  const roundTeeConfirmed = teeCard ? teeConfirmed===true : cards?.some(option=>option.teeName===standaloneTee)===true;
   const courseId = 'golfbert-preview-' + layout.id;
   const onViewableItemsChanged = useCallback(({viewableItems}: {viewableItems: {item: number}[]}) => {
     const next = viewableItems.slice(0, 4).map(item => item.item);
@@ -171,6 +174,7 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
       holeCount:card?.holes.length===18||(!teeCard&&displayedHoles?.some(number=>number>9))?18:9});
   };
   const startRound = () => {
+    if(card&&!roundTeeConfirmed)return;
     const offset = teeCard ? layout.teeOffset ?? 0 : 0;
     const nineCard = teeCard ? {
       ...teeCard, courseId: courseId + '-nine', courseName: layout.label,
@@ -196,26 +200,25 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
           ListHeaderComponent={<View style={{gap: spacing.sm}}>
             <Text accessibilityRole="header" style={{...typography.section, color: premium.forest}}>{layout.label}</Text>
             {needsStandalone && !!displayedHoles?.length && <>
-              <Text style={{...typography.caption, color: colors.muted}}>{cards
-                ? cards.length ? 'Tee card · Golfbert' : 'Tee card unavailable'
-                : 'Loading tee card…'}</Text>
+              {cardPending?<TeeBoxesLoading showStart={!!renderScoring}/>:<Text style={{...typography.caption,color:colors.muted}}>
+                {cards?.length?'Tee card · Golfbert':'Tee card unavailable'}
+              </Text>}
               <View style={{flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs}}>
                 {cards?.map(option => <Pressable key={option.teeName} accessibilityRole="button"
-                  accessibilityLabel={option.teeName + ' tee'} accessibilityState={{selected: card === option}}
+                  accessibilityLabel={option.teeName + ' tee'} accessibilityState={{selected: roundTeeConfirmed && card === option}}
                   onPress={() => setStandaloneTee(option.teeName)}
                   style={{minHeight: minimumTouch, justifyContent: 'center', paddingHorizontal: spacing.sm,
-                    borderRadius: radii.control, backgroundColor: card === option ? premium.forest : colors.mist}}>
-                  <Text style={{...typography.action, color: card === option ? premium.surface : premium.forest}}>{option.teeName}</Text>
+                    borderRadius: radii.control, backgroundColor: roundTeeConfirmed && card === option ? premium.forest : colors.mist}}>
+                  <Text style={{...typography.action, color: roundTeeConfirmed && card === option ? premium.surface : premium.forest}}>{option.teeName}</Text>
                 </Pressable>)}
               </View>
             </>}
             {teeCard && <Text style={typography.caption}>{teeCard.teeName} tee</Text>}
-            {renderScoring && (card || (!cardPending && displayedHoles.length>0)) &&
-              <Pressable accessibilityRole="button" onPress={startRound}
-                style={{minHeight:minimumTouch,paddingHorizontal:spacing.sm,justifyContent:'center',
-                  alignItems:'center',backgroundColor:premium.forest,borderRadius:radii.control}}>
-                <Text style={{...typography.action,color:premium.surface}}>Start Round</Text>
-              </Pressable>}
+            {renderScoring && (card || (!cardPending && displayedHoles.length>0)) && <>
+              {card&&!roundTeeConfirmed&&<TeeBoxInstruction/>}
+              <RoundStartButton label={card?'Start Round':'Manual Scoring'}
+                onPress={!card||roundTeeConfirmed?startRound:undefined}/>
+            </>}
           </View>}
           ListEmptyComponent={indexFailed
             ? <Pressable accessibilityRole="button" onPress={() => { setIndexFailed(false); setAttempt(value => value + 1); }}>

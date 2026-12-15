@@ -1,3 +1,4 @@
+import {Buffer} from 'node:buffer';
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import {programVisualSource} from './support/programVisualSource.mjs';
 function source(){return programVisualSource();}
 test('public FairwayMapper hole geometry is available to every member while private owner exports remain separately gated',()=>{const s=source(),{CourseBookingDiscovery}=s.load('soulgolf/canonical/src/data/teeTimes/discovery.ts'),directory=new CourseBookingDiscovery({search(){throw Error('NETWORK FORBIDDEN');}},{}).directory().courses,{fairwayMapperLayout,fairwayMapperCourseThumbnailLayout}=s.load('soulgolf/fairwaymapper/layout.ts');for(const c of directory.filter(c=>['otterkill','stony-ford'].includes(c.booking.key))){const layout=fairwayMapperLayout(c,false);assert.ok(layout,'public reviewed geometry must not depend on owner account state');assert.deepEqual(layout.holeNumbers,Array.from({length:18},(_,i)=>i+1));assert.equal(layout.kind,'fairwaymapper-osm');assert.match(layout.attribution,/OpenStreetMap/);assert.ok(layout.paths.get(1).length>=2);assert.equal(layout.facts.get(1).par,5);assert.ok(layout.context.get(1).some(v=>v.kind==='bunker'));assert.ok(layout.context.get(1).some(v=>v.kind==='green'));assert.equal(fairwayMapperCourseThumbnailLayout({...c,name:'Wrong course'}),null);assert.equal(fairwayMapperCourseThumbnailLayout({...c,zip:'00000'}),null);}});
@@ -414,7 +415,7 @@ test('a mapped component uses its own nine-hole tee card and preserves the order
  const previewCache=new Map();
  let scoreRequest;
  const render=teeCard=>all(src.expand({type:GolfbertMappedHoles,props:{
-  layout,teeCard,knownCards:standalone,previewCache,sessionCurrent:()=>true,onClose(){},
+  layout,teeCard,teeConfirmed:!!teeCard,knownCards:standalone,previewCache,sessionCurrent:()=>true,onClose(){},
   renderScoring:request=>{scoreRequest=request;return null;},
  }}));
  const hasText=(nodes,text)=>nodes.some(node=>node.type==='Text'&&node.props.children.join('')===text);
@@ -569,13 +570,30 @@ test('Golfbert map references draw a line and show hazard distances only when co
   ?[node,...all(node.props?.children)]:[];
  const nodes=all(render(360));
  assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Map ref. · yd')));
- assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge,')));
- assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Water near edge,')));
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge ')));
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Water near edge ')));
  assert.ok(nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4'));
  const conflicting=all(render(175));
  assert.ok(!conflicting.some(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4'));
- assert.ok(!conflicting.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge,')));
+ assert.ok(!conflicting.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge ')));
  assert.ok(conflicting.some(node=>node.type==='Text'&&node.props.children.includes('Tee position is unavailable · Golfbert')));
+});
+
+test('a static hole diagram retains map yardage when the native and interactive maps are unavailable',()=>{
+ const src=programVisualSource(960,600);
+ const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+ const tee={latitude:41.2,longitude:-74.5},green={latitude:41.203,longitude:-74.5};
+ const holeLayout={kind:'fairwaymapper-osm',sourceHash:'mapped-layout',sourceURL:'https://api.fairwaymapper.com/api/interpreter',
+  holeNumbers:[1],paths:new Map([[1,[tee,green]]])};
+ const tree=src.expand({type:ScorecardHoleAerial,props:{
+  courseId:'fixture',hole:1,courseName:'Fixture',par:4,yards:360,teeName:'White',holeLayout,holeActions:[],
+ }});
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const nodes=all(tree);
+ assert.ok(nodes.some(node=>node.props?.testID==='fairwaymapper-hole-thumbnail-1'));
+ const panel=nodes.find(node=>node.props?.testID==='hole-distance-panel');
+ assert.ok(all(panel).some(node=>/^Green ref\. \d+ yards, estimated map distance$/.test(node.props?.accessibilityLabel??'')));
 });
 
 test('a bound OSM hole without a tee card opens a usable yardage line',()=>{
@@ -590,6 +608,8 @@ test('a bound OSM hole without a tee card opens a usable yardage line',()=>{
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];
  const nodes=all(render());
+ const panel=nodes.find(node=>node.props?.testID==='hole-distance-panel');
+ assert.ok(all(panel).some(node=>node.props?.accessibilityLabel?.startsWith('Green ref. ')));
  const lines=nodes.filter(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4');
  assert.deepEqual(lines.map(line=>line.props.coordinates),[[tee,turn],[turn,green]]);
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Use live GPS for mapped hole'));
@@ -674,7 +694,7 @@ test('a matching Golfbert preview opens from the regular hole list with its Golf
  const preview={tee,green,polygons:[{key:'Green0',points,fill:'#66aa44'}]};
  const entry={key:course.key,member:'member'};
  const src=programVisualSource(390,844,undefined,{initialStates:{CourseExperience:{
-  7:{...entry,card},10:{...entry,map:matchingMap},12:{...entry,data:{'123:1':{preview,teeSpecific:false}}},
+  8:{...entry,card},11:{...entry,map:matchingMap},13:{...entry,data:{'123:1':{preview,teeSpecific:false}}},
  }}});
  const {CourseExperience}=src.load('soulgolf/satellite/CourseExperience.tsx');
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
@@ -698,7 +718,7 @@ test('normal hole rows prefer the selected Golfbert layout’s thumbnails when a
  const preview={tee,green,polygons:[{key:'Green0',points:[green,
   {latitude:41.2031,longitude:-74.5001},{latitude:41.2031,longitude:-74.4999}],fill:'#66aa44'}]};
  const src=programVisualSource(390,844,undefined,{initialStates:{CourseExperience:{
-  6:{...scope,card},12:{...scope,data:{'123:1':{preview,teeSpecific:true},'456:2':{preview,teeSpecific:false}}},
+  7:{...scope,card},13:{...scope,data:{'123:1':{preview,teeSpecific:true},'456:2':{preview,teeSpecific:false}}},
  }}});
  const {CourseExperience}=src.load('soulgolf/satellite/CourseExperience.tsx');
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
@@ -805,4 +825,56 @@ test('the GolfCourseAPI scorecard forwards verified course coordinates but rejec
  course.location.latitude=220;
  assert.equal((await lookup(input)).location,undefined);
  assert.equal(await lookup({...input,region:'TN'}),null);
+});
+
+
+test('a facility with duplicate hole numbers offers layout selection without inventing maps',()=>{
+ const s=source(),{fairwayMapperMemberGeometryLayout}=s.load('soulgolf/fairwaymapper/layout.ts');
+ const {CourseHoleList}=s.load('soulgolf/satellite/CourseHoleList.tsx');
+ const course={key:'facility-map',name:'Mapped Facility',city:'Bedminster',state:'NJ',course:{id:'facility-map',name:'Mapped Facility',city:'Bedminster',state:'NJ',holes:[],tees:[]}};
+ const lines=[1,2,3,1,2,3,4].map((hole,index)=>({
+  type:'Feature',geometry:{type:'LineString',coordinates:[[-74.7+index*.001,40.6],[-74.7+index*.001,40.601]]},
+  properties:{kind:'hole',hole,source:'FairwayMapper / OpenStreetMap',license:'ODbL-1.0'},
+ }));
+ const layout=fairwayMapperMemberGeometryLayout(course,{
+  courseId:course.course.id,sourceSHA256:'a'.repeat(64),attribution:'OpenStreetMap',
+  expiresAt:Date.now()+60000,fetchedAt:Date.now(),features:lines,
+ });
+ assert.deepEqual(layout.ambiguousHoleNumbers,[1,2,3]);
+ assert.deepEqual([...layout.paths.keys()],[4]);
+ let returned=0;
+ const all=n=>Array.isArray(n)?n.flatMap(all):n&&typeof n==='object'?[n,...all(n.props?.children)]:[];
+ const nodes=all(s.expand({type:CourseHoleList,props:{course,map:null,layout,onBack:()=>returned++,onHole(){},onOverview(){}}}));
+ for(const hole of [1,2,3]){
+  const row=nodes.find(n=>n.props?.testID==='hole-row-'+hole);
+  assert.equal(row.props.accessibilityLabel,'Choose a course layout for Hole '+hole);
+  row.props.onPress();
+ }
+ assert.equal(returned,3);
+ assert.equal(nodes.find(n=>n.props?.testID==='hole-row-4').props.accessibilityLabel,'Open Hole 4');
+});
+
+
+test('map-reference yardages include nearby mapped hazard edges and exclude off-hole context',()=>{
+ const {nearbyMappedHazards,mapReferenceDistanceRows}=source().load('soulgolf/satellite/mapReferenceDistances.ts');
+ const point=(latitude,longitude)=>({latitude,longitude});
+ const rectangle=(south,west,north,east)=>[
+  point(south,west),point(south,east),point(north,east),point(north,west),point(south,west),
+ ];
+ const tee=point(41.2,-74.5),green=point(41.203,-74.5);
+ const outline=rectangle(41.1998,-74.5004,41.2032,-74.4996);
+ const layout={
+  kind:'fairwaymapper-osm',sourceURL:'https://api.fairwaymapper.com/api/interpreter',sourceHash:'verified',
+  paths:new Map([[1,[tee,green]]]),expiresAt:200,
+  context:new Map([[1,[
+   {key:'near',kind:'bunker',rings:[rectangle(41.2027,-74.5001,41.2029,-74.5)]},
+   {key:'outside',kind:'water_hazard',rings:[rectangle(41.201,-74.51,41.202,-74.509)]},
+  ]]]),
+ };
+ const hazards=nearbyMappedHazards(layout,1,outline,100);
+ const rows=mapReferenceDistanceRows(tee,green,hazards);
+ assert.deepEqual(rows.map(row=>row.label),['Green ref.','Bunker near edge']);
+ assert.ok(rows[0].yards>rows[1].yards);
+ assert.deepEqual(nearbyMappedHazards(layout,1,outline,200),[]);
+ assert.deepEqual(mapReferenceDistanceRows(undefined,green,hazards),[]);
 });

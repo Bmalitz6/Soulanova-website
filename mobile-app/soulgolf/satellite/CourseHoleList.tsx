@@ -1,6 +1,7 @@
 import {localHoleStrokeIndex} from '../fieldRound';
 import type {LocalCourseCard} from '../fieldRound';
 import {FallbackScorecard,type ScorecardSelection} from './FallbackScorecard';
+import {RoundStartButton,TeeBoxInstruction,TeeBoxPicker,TeeBoxesLoading,roundSetupStyle} from './TeeRoundControls';
 import type {GeometryDiagnostic} from '../fairwaymapper/memberGeometry';
 import {readNines} from '../courseCache/nines';
 import {inspectTeeCoverage,teeCardLabel,type TeeCoverage} from '../presentation/teeCards';
@@ -15,7 +16,6 @@ import {colors,minimumTouch,radii,spacing,typography} from '../../design/tokens'
 import {type OwnerExportLayout} from './ownerExportLayout';
 import {RefinedFlag} from '../canonical/src/components/GolfGraphics';
 import {GolfbertHoleThumbnail,type MappedHolePreview} from './GolfbertMappedHoles';
-import {golfbertPreviewCourse} from './golfbertPreview';
 import {PremiumCourseThumbnail} from './PremiumCourseThumbnail';
 import {PremiumGolfHeader} from './PremiumGolfHeader';
 import {golfPremium} from './premiumTheme';
@@ -23,14 +23,14 @@ import {editorialFont} from '../canonical/src/components/ui';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const none=()=>null,noop=()=>()=>{},ivory=premium.ivory;
 export type FavoriteAction={saved:boolean;disabled:boolean;message:string;retry?:()=>void;toggle:()=>void};
-export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,alternateTees,mappedOptionsAvailable,allowFallbackWhileLoading,localTee,onStartLocal,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId,golfbertThumbnails,onVisibleHoles}:{golfbertThumbnails?:Readonly<Partial<Record<number,MappedHolePreview|null>>>;onVisibleHoles?:(holes:number[])=>void;favoriteAction?:FavoriteAction;alternateTees?:React.ReactNode;mappedOptionsAvailable?:boolean;allowFallbackWhileLoading?:boolean;localTee?:LocalCourseCard;onFallbackCard?:ScorecardSelection;onStartLocal?:()=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
+export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOverview,onStartRound,confirmedSourceTee,onSourceTeeConfirmed,onManualScoring,onPlayFallback,alternateTees,mappedOptionsAvailable,allowFallbackWhileLoading,localTee,confirmedFallbackTeeName,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId,golfbertThumbnails,onVisibleHoles}:{golfbertThumbnails?:Readonly<Partial<Record<number,MappedHolePreview|null>>>;onVisibleHoles?:(holes:number[])=>void;favoriteAction?:FavoriteAction;alternateTees?:React.ReactNode;mappedOptionsAvailable?:boolean;allowFallbackWhileLoading?:boolean;localTee?:LocalCourseCard;confirmedFallbackTeeName?:string;onFallbackCard?:ScorecardSelection;confirmedSourceTee?:boolean;onSourceTeeConfirmed?:(courseId:string|number,teeId:string|number)=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
  const {width}=useWindowDimensions();
  const reportVisibleHoles=useCallback(({viewableItems}:{viewableItems:{item:number}[]})=>{
   onVisibleHoles?.(viewableItems.slice(0,4).map(row=>row.item));
  },[onVisibleHoles]);
  const miniWidth=Math.max(56,Math.min(76,Math.round(width*.19)));
  const miniHeight=Math.round(miniWidth*1.3);
- const current=useSyncExternalStore(map?.complete?.subscribe??noop,map?.complete?.read??none,none),[selector,setSelector]=useState(false),[legal,setLegal]=useState(false);
+ const current=useSyncExternalStore(map?.complete?.subscribe??noop,map?.complete?.read??none,none),[selector,setSelector]=useState(false),[teePicker,setTeePicker]=useState(false),[legal,setLegal]=useState(false);
  const displayedSource=current?.fetchedAt,displayedTee=current?.teeId;
  const [teeCoverage,setTeeCoverage]=useState<{map:CourseMapSession;source:number;values:readonly TeeCoverage[]}|null>(null);
  useEffect(()=>{let active=true;if(displayedSource!==undefined&&map?.complete){const source=map.complete;void Promise.resolve().then(()=>{if(active){const values=inspectTeeCoverage(source);if(active&&source.read()?.fetchedAt===displayedSource)setTeeCoverage({map,source:displayedSource,values});}});}return()=>{active=false;};},[map,displayedSource]);
@@ -41,7 +41,15 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
  useEffect(()=>{if(map&&displayedSource!==undefined)map.recordEvent?.({stage:'display',reason:'none'});},[map,displayedSource,displayedTee]);
  const sourceHoles=current?.holeNumbers??map?.holes()??[],holes=localTee?.holes.map(row=>row.number)??(sourceHoles.length?sourceHoles:layout?.holeNumbers??[]),selected=current?.selectedTee;
  const sourceTees=current?.teeChoices??[];
+ const selectedSourceLabel=confirmedSourceTee?sourceTees.find(tee=>tee.id===current?.teeId)?.name:undefined;
+ const selectSourceTee=(id:string|number)=>{
+  if(loading||!current||current.courseId===null||!map?.complete?.selectTee(id))return;
+  onSourceTeeConfirmed?.(current.courseId,id);
+  setTeePicker(false);
+ };
  const mappedHolesOnly=holes.length>0&&sourceHoles.length===0&&layout?.kind==='fairwaymapper-osm';
+ const layoutChoiceHoles=!localTee&&!current&&layout?.directoryKey===course.key?layout.ambiguousHoleNumbers??[]:[];
+ const listedHoles=layoutChoiceHoles.length?[...new Set([...holes,...layoutChoiceHoles])].sort((a,b)=>a-b):holes;
  const listedSourceTees=nines?sourceTees.filter(t=>!nines.full.some(card=>card.id===t.id)):sourceTees;
  const roundOption=map?.fieldRoundOptions?.().find(option=>String(option.courseId)===String(current?.courseId)&&String(option.teeId)===String(current?.teeId));
  const hasFairwayMapperHoleOne=layout?.kind==='fairwaymapper-osm'&&layout.directoryKey===course.key&&layout.paths.has(1)&&holes.includes(1);
@@ -51,7 +59,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
  const read=(n:number)=>map?.complete?.readHole?.(n)??(current?.holeNumber===n?current:null);
  const pars=holes.map(n=>read(n)?.par),totalPar=pars.length&&pars.every(p=>typeof p==='number'&&p>=1&&p<=10)?pars.reduce<number>((sum,p)=>sum+p!,0):null;
  const button=(text:string,onPress:()=>void,label=text)=><Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{minHeight:44,paddingHorizontal:8,justifyContent:'center',borderRadius:radii.control,backgroundColor:premium.surface,borderWidth:1,borderColor:premium.gold}}><Text maxFontSizeMultiplier={1.2} style={{fontSize:12,fontWeight:'600',color:premium.forest}}>{text}</Text></Pressable>;
- const teeButton=(t:{id:string|number;name:string;cardDistance:number|null},selected:boolean,side?:string)=><Pressable key={String(t.id)} accessibilityRole="button" accessibilityLabel={'Select '+(side?side+' ':'')+'tee '+t.name} accessibilityState={{selected:selected}} onPress={()=>map?.complete?.selectTee(t.id)} style={{flex:side==='18 holes'?1:undefined,minHeight:44,minWidth:side==='18 holes'?0:72,paddingHorizontal:8,paddingVertical:4,alignItems:'center',justifyContent:'center',borderRadius:16,borderWidth:1,borderColor:premium.gold,backgroundColor:selected?premium.forest:premium.surface}}><View style={{flexDirection:'row',alignItems:'center',gap:5}}>{/^(blue|white|red)$/i.test(t.name.trim())&&<View style={{width:8,height:8,borderRadius:4,borderWidth:1,borderColor:premium.gold,backgroundColor:({blue:'#376999',white:'#FFFFFF',red:'#A84B4B'} as Record<string,string>)[t.name.toLowerCase().trim()]}}/>}<Text numberOfLines={1} style={{fontFamily:editorialFont,fontSize:14,fontWeight:'700',color:selected?premium.surface:premium.forest}}>{t.name}</Text></View>{!side&&teeCardLabel(t.name,t.id,current!.teeChoices,coverage).detail&&<Text style={{fontSize:10,color:selected?premium.surface:premium.forest}}>{teeCardLabel(t.name,t.id,current!.teeChoices,coverage).detail}</Text>}{t.cardDistance!==null&&<Text numberOfLines={1} adjustsFontSizeToFit style={{fontSize:12,color:selected?premium.surface:premium.forest}}>{(side==='Front 9'?'F9 ':side==='Back 9'?'B9 ':'')+t.cardDistance.toLocaleString('en-US')+(side==='18 holes'&&nines?.pairs?.find(p=>p.id===t.id)?.unit==='yards'?' yd':'')}</Text>}</Pressable>;
+ const teeButton=(t:{id:string|number;name:string;cardDistance:number|null},selected:boolean,side?:string)=><Pressable key={String(t.id)} accessibilityRole="button" accessibilityLabel={'Select '+(side?side+' ':'')+'tee '+t.name} accessibilityState={{selected:selected}} onPress={()=>selectSourceTee(t.id)} style={{flex:side==='18 holes'?1:undefined,minHeight:44,minWidth:side==='18 holes'?0:72,paddingHorizontal:8,paddingVertical:4,alignItems:'center',justifyContent:'center',borderRadius:16,borderWidth:1,borderColor:premium.gold,backgroundColor:selected?premium.forest:premium.surface}}><View style={{flexDirection:'row',alignItems:'center',gap:5}}>{/^(blue|white|red)$/i.test(t.name.trim())&&<View style={{width:8,height:8,borderRadius:4,borderWidth:1,borderColor:premium.gold,backgroundColor:({blue:'#376999',white:'#FFFFFF',red:'#A84B4B'} as Record<string,string>)[t.name.toLowerCase().trim()]}}/>}<Text numberOfLines={1} style={{fontFamily:editorialFont,fontSize:14,fontWeight:'700',color:selected?premium.surface:premium.forest}}>{t.name}</Text></View>{!side&&teeCardLabel(t.name,t.id,current!.teeChoices,coverage).detail&&<Text style={{fontSize:10,color:selected?premium.surface:premium.forest}}>{teeCardLabel(t.name,t.id,current!.teeChoices,coverage).detail}</Text>}{t.cardDistance!==null&&<Text numberOfLines={1} adjustsFontSizeToFit style={{fontSize:12,color:selected?premium.surface:premium.forest}}>{(side==='Front 9'?'F9 ':side==='Back 9'?'B9 ':'')+t.cardDistance.toLocaleString('en-US')+(side==='18 holes'&&nines?.pairs?.find(p=>p.id===t.id)?.unit==='yards'?' yd':'')}</Text>}</Pressable>;
  return <View testID="course-hole-list" style={{flex:1,backgroundColor:ivory,padding:10,gap:5}}>
   <PremiumGolfHeader scenic compact courseName={course.name} navigation={<View style={{flexDirection:'row',justifyContent:'space-between',gap:8}}>{button('‹ Back to Courses',onBack,'Back to Courses')}{button('Overview',onOverview,'View full-course overview')}</View>}/>
   <FlatList style={{flex:1}} onViewableItemsChanged={onVisibleHoles?reportVisibleHoles:undefined} ListHeaderComponent={<View style={{gap:7,paddingBottom:7}}>
@@ -66,46 +74,45 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
     {!!favoriteAction.message&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>{favoriteAction.message}</Text>}
     {favoriteAction.retry&&button('Retry Favorites',favoriteAction.retry)}
    </View>}
-   {sourceTees.length||(current?.courseChoices.length??0)>1 ? <View style={{backgroundColor:premium.surface,borderRadius:18,padding:8,gap:6,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.goldBorder}}>
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}><Text style={{fontFamily:editorialFont,fontSize:16,fontWeight:'700',color:premium.forest}}>Select Tee</Text>{(current?.courseChoices.length??0)>1&&button('Layout',()=>setSelector(true),'Choose course layout')}</View>
-    {nines&&<ScrollView testID="unified-tee-selector" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>
+   {sourceTees.length||(current?.courseChoices.length??0)>1 ? <View style={roundSetupStyle}>
+    {(current?.courseChoices.length??0)>1&&button('Layout',()=>setSelector(true),'Choose course layout')}
+    {!!sourceTees.length&&<TeeBoxPicker selected={selectedSourceLabel} expanded={teePicker} onPress={()=>setTeePicker(value=>!value)}/>}
+    <View testID="unified-tee-selector" style={{display:teePicker?'flex':'none',gap:6}}>
+    {nines&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>
      {nines.full.map(t=>teeButton({...t,cardDistance:t.distance},t.id===nines.fullTeeId,'18 holes'))}
      {nines.pairs?.map(t=>teeButton({...t,cardDistance:t.distance},nines.fullTeeId===undefined&&nines.selected.frontTeeId===t.frontTeeId&&nines.selected.backTeeId===t.backTeeId,'18 holes'))}
     </ScrollView>}
     {!!listedSourceTees.length&&<ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:6}}>
      {listedSourceTees.map(t=>teeButton(t,t.id===current?.teeId))}
     </ScrollView>}
+    </View>
     {!sourceTees.length&&<Text style={{...typography.caption,color:colors.muted}}>Choose a course layout to view its tees.</Text>}
     {nines&&!nines.full.length&&!nines.pairs?.length&&<Text style={{fontSize:11,color:colors.muted}}>18-hole tee association unavailable</Text>}
     {!loading&&!roundOption&&onManualScoring&&button('Manual Scoring',onManualScoring)}
-    {!selected&&!!current?.teeChoices.length&&<Text accessibilityLiveRegion="polite" style={{fontSize:11,color:colors.muted}}>Choose a tee to view its published hole details.</Text>}
-    {!localTee&&onStartRound&&roundOption&&<Pressable testID="start-round-from-course" accessibilityRole="button" accessibilityLabel={`Start or resume ${roundOption.courseName} ${roundOption.teeName} round`} disabled={loading} onPress={onStartRound} style={{minHeight:54,justifyContent:'center',alignItems:'center',paddingHorizontal:14,borderRadius:16,backgroundColor:premium.forest,opacity:loading ? 0.65 : 1}}><Text style={{fontFamily:editorialFont,fontSize:16,fontWeight:'700',textAlign:'center',color:premium.surface}}>Start Round · {roundOption.teeName} Tees</Text></Pressable>}
+    {!confirmedSourceTee&&!!sourceTees.length&&<TeeBoxInstruction/>}
+    {!!sourceTees.length&&onStartRound&&<RoundStartButton testID="start-round-from-course"
+      onPress={!loading&&confirmedSourceTee&&roundOption?onStartRound:undefined}
+      accessibilityLabel={roundOption&&confirmedSourceTee?`Start or resume ${roundOption.courseName} ${roundOption.teeName} round`:'Start Round'}/>}
     {nines?.pairs?.filter(t=>nines.fullTeeId===undefined&&t.frontTeeId===nines.selected.frontTeeId&&t.backTeeId===nines.selected.backTeeId&&t.distance!==null).map(t=><Text key={String(t.id)} style={{fontSize:12,color:premium.forest}}>Calculated 18-hole total · {t.distance?.toLocaleString('en-US')} {t.unit}</Text>)}
     <Text testID="selected-tee-facts" style={{fontSize:11,lineHeight:15,color:premium.forest}}>{totalPar!==null?'Par '+totalPar+' · ':''}{selectedPair?'Rating (9) F '+(frontFacts?.rating??'—')+' / B '+(backFacts?.rating??'—')+' · Slope (9) F '+(frontFacts?.slope??'—')+' / B '+(backFacts?.slope??'—'):selected?.associatedRows===18?'Rating '+(selected.rating??'—')+' · Slope '+(selected.slope??'—'):selected?.declaredRows===9?'Rating (9) '+(selected.rating??'—')+' · Slope (9) '+(selected.slope??'—'):'Rating / slope unavailable'}</Text>
     {!!selected&&selectedPair?.unit!=='yards'&&selectedPair?.unit!=='meters'&&<Text style={{fontSize:10,lineHeight:13,color:colors.muted}}>Published distance units unconfirmed</Text>}
-   </View> : !loading&&!localTee&&onManualScoring&&button('Manual Scoring',onManualScoring)}
-
+   </View> : loading&&!allowFallbackWhileLoading?<TeeBoxesLoading key={course.key} showStart={!!onStartRound}/>:null}
    {(!loading||allowFallbackWhileLoading)&&!sourceTees.length&&<FallbackScorecard
     key={course.key+":"+memberId} course={course} memberId={memberId}
-    onCard={onFallbackCard} onPlay={localTee?undefined:onPlayFallback} showHoleList={false} unavailable=""/>}
-   {localTee&&onStartLocal&&<View style={{gap:6}}>
-    {golfbertPreviewCourse(localTee.courseId)&&<Text style={typography.caption}>
-      {localTee.teeName} tee · {localTee.holes.reduce((yards,hole)=>yards+hole.yards,0).toLocaleString('en-US')} yd
-    </Text>}
-    {button('Start Round',onStartLocal)}
-
-   </View>}
+    onCard={onFallbackCard} onPlay={onPlayFallback} confirmedTeeName={confirmedFallbackTeeName} showHoleList={false} unavailable=""/>}
+   {!loading&&!localTee&&!sourceTees.length&&onManualScoring&&button('Manual Scoring',onManualScoring)}
    {alternateTees}
    {(!mappedOptionsAvailable||holes.length>0)&&<Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{mappedHolesOnly?'Mapped holes ('+holes.length+')':holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>}
-  </View>} data={holes} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
+  </View>} data={listedHoles} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
    ListEmptyComponent={mappedOptionsAvailable?undefined:<View style={{padding:spacing.lg}}><Text style={{...typography.body,color:colors.muted}}>{loading?'Loading hole information…':message||'Hole information is unavailable in this session.'}</Text></View>}
    renderItem={({item:n})=>{
     const local=localTee?.holes.find(hole=>hole.number===n),row=read(n),mapped=layout?.facts?.get(n);
     const thumbnailMapping=thumbnailCourse?directoryHoleMap(thumbnailCourse.id,layout,n,thumbnailCourse,course.key)??undefined:undefined;
     const hasIllustration=!!thumbnailCourse&&!!thumbnailMapping&&canRenderPremiumHoleThumbnail(thumbnailMapping);
-    return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={'Open Hole '+n} onPress={()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>
+    const layoutRequired=layoutChoiceHoles.includes(n);
+    return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={layoutRequired?'Choose a course layout for Hole '+n:'Open Hole '+n} onPress={layoutRequired?onBack:()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>
     <View style={{width:36,height:36,borderRadius:18,backgroundColor:premium.forest,borderColor:premium.gold,borderWidth:2,alignItems:'center',justifyContent:'center'}}><Text maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1} style={{fontFamily:editorialFont,fontSize:23,color:premium.surface}}>{n}</Text></View>
-    <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text><View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?local.yards+' yd from tee':row?.cardDistance??'—'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??'—'}</Text></View></View>
+    <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text>{layoutRequired?<Text style={{fontSize:11,color:colors.muted}}>Choose a course layout for this hole</Text>:<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?local.yards+' yd from tee':row?.cardDistance??'—'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??'—'}</Text></View>}</View>
     <View pointerEvents="none" style={{width:miniWidth,height:miniHeight,borderRadius:10,borderWidth:1.2,borderColor:premium.gold,overflow:'hidden',backgroundColor:colors.mist,justifyContent:'center',alignItems:'center'}}>{hasIllustration?<GeometryHoleThumbnail course={thumbnailCourse!} holeNumber={n} mapping={thumbnailMapping} width={miniWidth} height={miniHeight}/>:layout&&layout.directoryKey===course.key&&layout.paths.has(n)?<PremiumCourseThumbnail layout={layout} hole={n} width={miniWidth} height={miniHeight}/>:golfbertThumbnails?.[n]?<GolfbertHoleThumbnail data={golfbertThumbnails[n]} hole={n} publishedYards={local?.yards} loading={false} width={miniWidth} height={miniHeight}/>:<RefinedFlag color={premium.goldText}/>}</View><Text style={{width:10,color:premium.gold,fontSize:24}}>›</Text>
    </Pressable>;}}/>
   {layout&&<Text maxFontSizeMultiplier={1.2} style={{fontSize:9,lineHeight:12,color:colors.muted,textAlign:'center'}}>© OpenStreetMap contributors · via FairwayMapper · ODbL</Text>}

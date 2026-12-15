@@ -11,6 +11,16 @@ export function holeDistanceRows(hole:CompleteHoleView|null,ranges:readonly{role
  const hasCenter=rows.some(r=>r.key==='green-center'),rank:Record<string,number>={'green-back':0,'green-center':1,'green-front':2};
  return rows.filter(r=>!hasCenter||r.key!=='green-reference').sort((a,b)=>(rank[a.key]??3)-(rank[b.key]??3)||b.yards-a.yards);
 }
-export function HoleDistancePanel({rows,width,mode='preview'}:{mode?:'live'|'preview'|'unavailable'|'target';rows:ReturnType<typeof holeDistanceRows>;width:number}){
- return <ScrollView testID="hole-distance-panel" accessibilityLabel={mode==='target'?'Distances from selected target in yards':'Available hole distances in yards'} style={{width,flexGrow:0,backgroundColor:p.ivory}} contentContainerStyle={{paddingBottom:12}} showsVerticalScrollIndicator><Text style={{padding:5,fontSize:10,fontWeight:'500',color:p.forest}}>{mode==='target'?'From Target':mode==='live'?'Live GPS':mode==='preview'?'Tee Preview':'DISTANCES'}</Text>{rows.length?rows.map(r=><View key={r.key} style={{paddingVertical:5,paddingHorizontal:5,borderBottomWidth:1,borderBottomColor:p.goldBorder,backgroundColor:r.center?'#E7EDDF':'transparent'}}><Text style={{fontSize:10,lineHeight:12,fontWeight:'400',color:r.center?p.forest:'#45564B'}}>{r.label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.75} maxFontSizeMultiplier={1.5} accessibilityLabel={r.label+' '+Math.round(r.yards)+' yards, calculated'} style={{fontFamily:editorialFont,fontSize:22,lineHeight:27,fontWeight:r.center?'600':'500',fontVariant:['tabular-nums'],color:r.center?p.forest:'#192E27'}}>{Math.round(r.yards)}</Text></View>):<Text style={{padding:7,fontSize:11,color:p.forest}}>Verified distances unavailable</Text>}</ScrollView>;
+export function holeDistancePanelWidth(windowWidth:number) {
+ return Math.round(Math.min(88,windowWidth*.22));
+}
+type DistanceRow={key:string;label:string;yards:number;center:boolean};
+type DistanceMode='live'|'preview'|'unavailable'|'target'|'reference'|'live-reference';
+const headings:Record<DistanceMode,string>={
+ live:'Live GPS · yd',preview:'Tee Preview · yd',unavailable:'Distances · yd',target:'From Target · yd',
+ reference:'Map ref. · yd','live-reference':'GPS map ref. · yd',
+};
+export function HoleDistancePanel({rows,width,mode='preview'}:{mode?:DistanceMode;rows:readonly DistanceRow[];width:number}){
+ const approximate=mode==='reference'||mode==='live-reference';
+ return <ScrollView testID="hole-distance-panel" accessibilityLabel={mode==='target'?'Distances from selected target in yards':'Available hole distances in yards'} style={{width,flexGrow:0,flexShrink:0,backgroundColor:p.ivory}} contentContainerStyle={{paddingBottom:12}} showsVerticalScrollIndicator><Text style={{padding:5,fontSize:10,fontWeight:'500',color:p.forest}}>{headings[mode]}</Text>{rows.length?rows.map(r=><View key={r.key} style={{paddingVertical:5,paddingHorizontal:5,borderBottomWidth:1,borderBottomColor:p.goldBorder,backgroundColor:r.center?'#E7EDDF':'transparent'}}><Text style={{fontSize:10,lineHeight:12,fontWeight:'400',color:r.center?p.forest:'#45564B'}}>{r.label}</Text><Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={.75} maxFontSizeMultiplier={1.5} accessibilityLabel={r.label+' '+Math.round(r.yards)+' yards, '+(approximate?'estimated map distance':'calculated')} style={{fontFamily:editorialFont,fontSize:22,lineHeight:27,fontWeight:r.center?'600':'500',fontVariant:['tabular-nums'],color:r.center?p.forest:'#192E27'}}>{Math.round(r.yards)}</Text></View>):<Text style={{padding:7,fontSize:11,color:p.forest}}>Distances unavailable</Text>}</ScrollView>;
 }
