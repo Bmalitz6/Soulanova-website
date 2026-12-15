@@ -762,7 +762,8 @@ function NarratedVideoSegment({
       });
     return () => {
       logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'audio-mode-reset', { interruptionMode: 'mixWithOthers' });
-      void setAudioModeAsync({ playsInSilentMode: false, interruptionMode: 'mixWithOthers', allowsRecording: false, shouldPlayInBackground: false }).catch(cause => {
+      // Restore Android's default media behavior for the next program in Silent mode.
+      void setAudioModeAsync({ playsInSilentMode: Platform.OS === 'android', interruptionMode: 'mixWithOthers', allowsRecording: false, shouldPlayInBackground: false }).catch(cause => {
         logWarmupPlaybackDiagnostic(diagnosticInstanceId.current, 'audio-mode-reset-error', { message: cause instanceof Error ? cause.message : 'unknown' });
       });
     };
