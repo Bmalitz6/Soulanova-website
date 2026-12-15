@@ -71,3 +71,48 @@ test('both Stripe handlers recognize exact Friends payments and preserve ordinar
     }
   }
 });
+
+test('RevenueCat product resolution accepts a verified discounted Stripe invoice', async () => {
+  const site = require('../lib/membership-launch-runtime.cjs');
+  const edge = await import('../supabase/functions/_shared/runtime.mjs');
+  const price = {
+    id:'price_friday_fixture', active:true, type:'recurring', currency:'usd', unit_amount:999,
+    recurring:{interval:'month',interval_count:1}, livemode:false, product:'prod_FridayFixture'
+  };
+  const stripeSubscription = {
+    id:'sub_FridayFixture', customer:'cus_FridayFixture', livemode:false, status:'active', latest_invoice:'in_FridayFixture',
+    metadata:{soulanova_auth_uuid:memberId,soulanova_plan_key:'soulanova_monthly',soulanova_offer:'friends_30'},
+    items:{data:[{quantity:1,price}]}
+  };
+  const store = {
+    getStripeOwner:async () => memberId,
+    getEnabledPlan:async () => ({plan_key:'soulanova_monthly'})
+  };
+  const event = {
+    environment:'SANDBOX', store:'STRIPE', app_user_id:memberId, product_id:price.product,
+    original_transaction_id:stripeSubscription.id, type:'INITIAL_PURCHASE'
+  };
+  for (const runtime of [site, edge.default]) {
+    function resolver(total) {
+      const stripe = {
+        async verifyAccount() {},
+        async request(_method,path) {
+          if(path.startsWith('/subscriptions/'))return stripeSubscription;
+          if(path.startsWith('/prices/'))return price;
+          assert.equal(path,'/invoices/in_FridayFixture');
+          return {
+            customer:stripeSubscription.customer, livemode:false, status:'paid', currency:'usd',
+            subtotal_excluding_tax:999, total, amount_paid:total, total_excluding_tax:total,
+            total_discount_amounts:[{amount:300}]
+          };
+        }
+      };
+      return runtime.createStripeRevenueCatProductResolver({
+        config:{supabaseOrigin:'https://ugznzecwljhfblnxeorw.supabase.co',sandboxTarget:'v1-rehearsal',stripePriceIds:{soulanova_monthly:price.id}},
+        store,stripe
+      });
+    }
+    assert.equal((await resolver(699)(event)).planKey,'soulanova_monthly');
+    await assert.rejects(() => resolver(689)(event), /stripe_product_resolution_invoice_not_paid/);
+  }
+});
