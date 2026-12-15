@@ -477,25 +477,29 @@ test('detects multiple formats for Myrtlewood and Bethpage while keeping distant
  assert.equal(rows[2].group.layouts[1].course,red);
 });
 
-test('Golfbert map references expose mapped bunker and water distances independently of the tee card',()=>{
+test('Golfbert map references draw a line and show hazard distances only when consistent with the tee card',()=>{
  const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
  const tee={latitude:41.2,longitude:-74.5};
  const green={latitude:41.203,longitude:-74.5};
  const points=[{latitude:41.202,longitude:-74.5},
   {latitude:41.2021,longitude:-74.5001},{latitude:41.2021,longitude:-74.4999}];
- const tree=src.expand({type:ScorecardHoleAerial,props:{
-  courseId:'golfbert-preview-123',hole:1,courseName:'Test Course',par:null,yards:0,teeName:'',
-  mapOnly:true,scorecardCaption:'Par and tee yardage unavailable',
+ const render=(yards)=>src.expand({type:ScorecardHoleAerial,props:{
+  courseId:'golfbert-preview-123',hole:1,courseName:'Test Course',par:4,yards,teeName:'Gold',
+  mapOnly:true,
   paidPreview:{data:{tee,green,polygons:[{key:'Sand0',points,fill:'#ddaa88'},{key:'Water1',points,fill:'#446688'}]}},
  }});
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];
- const nodes=all(tree);
+ const nodes=all(render(360));
  assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Map ref. · yd')));
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge,')));
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Water near edge,')));
- assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Par and tee yardage unavailable')));
+ assert.ok(nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4'));
+ const conflicting=all(render(175));
+ assert.ok(!conflicting.some(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4'));
+ assert.ok(!conflicting.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge,')));
+ assert.ok(conflicting.some(node=>node.type==='Text'&&node.props.children.includes('Tee position is unavailable · Golfbert')));
 });
 
 test('a matching Golfbert preview opens from the regular hole list with its GolfCourseAPI tee facts',()=>{

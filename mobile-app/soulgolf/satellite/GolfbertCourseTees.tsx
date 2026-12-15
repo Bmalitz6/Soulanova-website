@@ -9,7 +9,7 @@ import { GolfbertMappedHoles, type MappedHolePreview, type MappedHoleScoreReques
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
-export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected, pairCard, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true }: {
+export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected, pairCard, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, retryToken = 0 }: {
   course: DiscoveryCourse;
   sessionCurrent: () => boolean;
   onSelect: (card: LocalCourseCard) => void;
@@ -21,6 +21,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
   onDirectMap?: (map: {id: number; label: string} | undefined) => void;
   autoSelect?: boolean;
   showControls?: boolean;
+  retryToken?: number;
 }) {
   const [options, setOptions] = useState<{ id: number; label?: string; requiresSelection?: boolean; mapsOnly?: boolean; pairedComponent?: boolean; teeOffset?: number; fetchingCard?: boolean; cards: LocalCourseCard[] }[]>([]);
   const [attempt,setAttempt]=useState(0);
@@ -113,7 +114,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
       }
     });
     return () => controller.abort();
-  }, [course, sessionCurrent, attempt, onDirectMap]);
+  }, [course, sessionCurrent, attempt, retryToken, onDirectMap]);
 
   useEffect(() => {
     const option = options[0];

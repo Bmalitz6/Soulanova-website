@@ -1,4 +1,5 @@
 import { coursePairName as golfbertPairSearch } from '../canonical/src/data/coursePairName';
+import { distanceMeters, validCoordinate } from '../canonical/src/domain/golf';
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { normalizeUSStateCode } from '../canonical/src/data/courseDirectory';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
@@ -203,4 +204,12 @@ export async function readGolfbertPreviewHole(courseId: string | number, hole: n
     courseId: course.id, teeName, hole, action: teeName === undefined ? 'hole-map' : undefined,
   }, signal);
   return normalizeHoleMap(map, 'golfbert-preview-' + course.id, hole, teeName, course.label ?? courseName);
+}
+
+
+export function plausibleMapReference(tee: MapPoint, green: MapPoint, publishedYards: number) {
+  if (!validCoordinate(tee) || !validCoordinate(green) || !Number.isFinite(publishedYards) || publishedYards <= 0) return false;
+  const yards = distanceMeters(tee, green) / .9144;
+  // Card yardage follows the playing route, so straight-line distance can be shorter.
+  return yards >= publishedYards * .65 && yards <= publishedYards + Math.max(25, publishedYards * .1);
 }

@@ -4,7 +4,7 @@ import {colors, minimumTouch, radii, spacing, typography} from '../../design/tok
 import {localHoleStrokeIndex, type LocalCourseCard} from '../fieldRound';
 import {editorialFont} from '../canonical/src/components/ui';
 import {RefinedFlag} from '../canonical/src/components/GolfGraphics';
-import {readGolfbertMappedHoles, readGolfbertPreviewBatch, readGolfbertPreviewHole, readGolfbertTeeCards} from './golfbertPreview';
+import {plausibleMapReference, readGolfbertMappedHoles, readGolfbertPreviewBatch, readGolfbertPreviewHole, readGolfbertTeeCards} from './golfbertPreview';
 import {orientedHoleViewport} from './holeViewport';
 import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {PremiumHoleThumbnailArtwork} from './PremiumCourseThumbnail';
@@ -16,12 +16,15 @@ export type MappedHolePreview = Awaited<ReturnType<typeof readGolfbertPreviewHol
 type Preview = MappedHolePreview;
 const previewWidth = 62;
 const previewHeight = 80;
-export function GolfbertHoleThumbnail({data, hole, loading, width = previewWidth, height = previewHeight}: {
-  data?: Preview | null; hole: number; loading: boolean; width?: number; height?: number;
+export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, width = previewWidth, height = previewHeight}: {
+  data?: Preview | null; hole: number; loading: boolean; publishedYards?: number; width?: number; height?: number;
 }) {
-  const viewport = data?.polygons.length ? orientedHoleViewport([data.tee, data.green], width, height,
-    'vertical', {top: 8, right: 7, bottom: 8, left: 7},
-    data.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points)) : null;
+  const playingPoints = data?.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points) ?? [];
+  const bounds = [...playingPoints].sort((a,b)=>a.latitude-b.latitude || a.longitude-b.longitude);
+  const anchors = data && (!publishedYards || plausibleMapReference(data.tee,data.green,publishedYards))
+    ? [data.tee,data.green] : bounds.length ? [bounds[0],bounds[bounds.length-1]] : [];
+  const viewport = playingPoints.length ? orientedHoleViewport(anchors, width, height,
+    'vertical', {top: 8, right: 7, bottom: 8, left: 7}, playingPoints) : null;
   if (data && viewport) {
     const shapes = data.polygons.map(polygon => ({
       key: polygon.key,
@@ -215,7 +218,7 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
               <Text style={{fontFamily: editorialFont, fontSize: 17, fontWeight: '700', color: premium.forest}}>Hole {item}</Text>
               <Text style={{...typography.caption, color: colors.ink}}>{holeFacts(item)}</Text>
             </View>
-            <GolfbertHoleThumbnail data={previews[item]} hole={item} loading={loadingHoles.includes(item)}/>
+            <GolfbertHoleThumbnail data={previews[item]} hole={item} publishedYards={rowForHole(item)?.yards} loading={loadingHoles.includes(item)}/>
             <Text style={{width: 10, fontSize: 24, color: premium.gold}}>›</Text>
           </Pressable>}/>
       </View>
