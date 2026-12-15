@@ -48,6 +48,21 @@ test('Android round storage restores a saved score and current hole, with separa
  assert.deepEqual(await readMemberPhoneRounds(storage,context),restored);
 });
 
+test('manual round account upload mirrors scores and excludes licensed course metadata',()=>{
+ const {manualRoundAccountPayload}=load('soulgolf/manualRoundAccount.ts');
+ const {newManualFieldRound,replaceFieldHole}=load('soulgolf/fieldRound.ts');
+ const round=newManualFieldRound(member,9,'2026-11-24T13:00:00.000Z','cloudtest');
+ assert.equal(manualRoundAccountPayload(round),null);
+ assert.equal(manualRoundAccountPayload(fixture().rounds()[0]),null);
+ const scoring=replaceFieldHole(round,3,{strokes:5,putts:2},'2026-11-24T13:02:00.000Z');
+ const payload=manualRoundAccountPayload(scoring);
+ assert.deepEqual(payload.p_scorecard.scores.map(({hole,strokes,putts})=>({hole,strokes,putts})),[{hole:4,strokes:5,putts:2}]);
+ assert.ok(!JSON.stringify(payload).includes(member));
+ assert.ok(!JSON.stringify(payload).includes('courseId'));
+ assert.ok(!JSON.stringify(payload).includes('pars'));
+ assert.deepEqual(manualRoundAccountPayload({...scoring,deletion:{status:'pending',requestedAt:scoring.updatedAt}}).p_scorecard,{scores:[]});
+});
+
 test('Android course scoring commits strokes, resume hole and offline event together through compare-and-write',async()=>{
  const {createAndroidPhoneRoundStorage}=load('soulgolf/androidPhoneRoundStorage.ts');
  const f=fixture();
