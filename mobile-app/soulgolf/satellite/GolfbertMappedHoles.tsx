@@ -21,8 +21,8 @@ export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, widt
   data?: Preview | null; hole: number; loading: boolean; publishedYards?: number; width?: number; height?: number;
 }) {
   const playingPoints = data?.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points) ?? [];
-  const start = data && (!publishedYards || plausibleMapReference(data.tee,data.green,publishedYards)
-    ? data.tee : golfbertFramingStart(data));
+  const start = data && (publishedYards && plausibleMapReference(data.tee,data.green,publishedYards)
+    ? data.tee : golfbertFramingStart(data,publishedYards??0));
   const anchors = data ? [start ?? playingPoints.reduce((far,point)=>
     distanceMeters(point,data.green)>distanceMeters(far,data.green)?point:far,data.green),data.green] : [];
   const viewport = playingPoints.length ? orientedHoleViewport(anchors, width, height,

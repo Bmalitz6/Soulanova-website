@@ -1,5 +1,5 @@
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {PanResponder,Pressable,ScrollView,Text,View} from 'react-native';
+import {Pressable,ScrollView,Text,View} from 'react-native';
 import Svg,{Defs,G,Image as Material,LinearGradient,Path,Pattern,Rect,Stop} from 'react-native-svg';
 import {Ionicons} from '@expo/vector-icons';
 import {colors} from '../../design/tokens';
@@ -21,12 +21,6 @@ export type PremiumMapProps=Readonly<{
  input:MapInput;courseName:string;hole:number;holes:readonly number[];width:number;height:number;facts?:MapFacts;
  onHole:(n:number)=>void;onBack:()=>void;backLabel?:string;teeName?:string;onBag?:()=>void;onOptions?:()=>void;onTools?:()=>void;
 }>;
-class MapDrag {
- private current:readonly[number,number]=[0,0];private start:readonly[number,number]=[0,0];
- begin(){this.start=this.current;}
- move(x:number,y:number,clamp:(x:number,y:number)=>readonly[number,number]){this.current=clamp(this.start[0]+x,this.start[1]+y);return this.current;}
- reset(){this.current=[0,0];}
-}
 function Control({name,label,onPress,disabled=false,dark=false}:{name:React.ComponentProps<typeof Ionicons>['name'];label:string;onPress:()=>void;disabled?:boolean;dark?:boolean}){
  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{disabled}} disabled={disabled} onPress={onPress}
   style={({pressed})=>({width:44,height:44,borderRadius:15,alignItems:'center',justifyContent:'center',backgroundColor:dark?'#122C25E8':pressed?'#DFE8DF':'#FFFFFFF5',opacity:disabled ? 0.35 : 1})}>
@@ -35,21 +29,20 @@ function Control({name,label,onPress,disabled=false,dark=false}:{name:React.Comp
 }
 // Shared actual app renderer. Only explicit offline areas can be filled under the current source contract.
 export function SoulGolfCourseMap({input,courseName,hole,holes,width,height,facts,onHole,onBack,backLabel='Back to nearby course results',teeName,onBag,onOptions,onTools}:PremiumMapProps){
- const [northUp,setNorthUp]=useState(false),[zoom,setZoom]=useState(1),[details,setDetails]=useState(false),[pan,setPan]=useState<readonly[number,number]>([0,0]);
- const [drag]=useState(()=>new MapDrag());const holeScroll=useRef<React.ComponentRef<typeof ScrollView>|null>(null);
+ const [northUp,setNorthUp]=useState(false),[zoom,setZoom]=useState(1),[details,setDetails]=useState(false);
+ const holeScroll=useRef<React.ComponentRef<typeof ScrollView>|null>(null);
  const demo=input.source==='offline-design-fixture',compact=height<520;
  const scene=useMemo(()=>fitMap(input,width,height,northUp,{top:compact?112:124,right:64,bottom:compact?172:188,left:64}),[input,width,height,northUp,compact]);
  const paths=useMemo(()=>scene.features.map(f=>({...f,d:f.points.map((p,i)=>(i?'L':'M')+p[0].toFixed(3)+' '+p[1].toFixed(3)).join(' ')})),[scene]);
  const index=holes.indexOf(hole),offset=Math.max(0,index*48-width/2+28);
  const centerHole=useCallback(()=>holeScroll.current?.scrollTo({x:offset,y:0,animated:true}),[offset]);useEffect(centerHole,[centerHole]);
- const clamp=useCallback((x:number,y:number):readonly[number,number]=>[Math.max(-width*(zoom-1)/2,Math.min(width*(zoom-1)/2,x)),Math.max(-height*(zoom-1)/2,Math.min(height*(zoom-1)/2,y))],[width,height,zoom]);
- const gesture=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>false,onMoveShouldSetPanResponder:(_,g)=>zoom>1&&Math.abs(g.dx)+Math.abs(g.dy)>5,onPanResponderGrant:()=>drag.begin(),onPanResponderMove:(_,g)=>setPan(drag.move(g.dx,g.dy,clamp)),onPanResponderTerminationRequest:()=>true}),[zoom,clamp,drag]);
- const fit=()=>{setZoom(1);drag.reset();setPan([0,0]);};const choose=(n:number)=>{fit();onHole(n);};
+ const fit=()=>setZoom(1);
+ const choose=(n:number)=>{fit();onHole(n);};
  const permitted=facts&&(demo?facts.source==='offline-design-fixture':facts.source==='verified-selected-hole')?facts:undefined;
  const par=typeof permitted?.par==='number'&&Number.isInteger(permitted.par)&&permitted.par>0&&permitted.par<=9?permitted.par:undefined;
  const yardage=typeof permitted?.scorecardYards==='number'&&Number.isFinite(permitted.scorecardYards)&&permitted.scorecardYards>0&&permitted.scorecardYards<=1500?permitted.scorecardYards:undefined;
  return <View testID="premium-course-map" style={{width,height,backgroundColor:demo?'#435636':'#CBD4C8',borderRadius:16,overflow:'hidden'}}>
-  <View testID="premium-map-viewport" {...gesture.panHandlers} style={{position:'absolute',inset:0}}>
+  <View testID="premium-map-viewport" style={{position:'absolute',inset:0}}>
    <Svg width={width} height={height} viewBox={'0 0 '+width+' '+height} accessibilityLabel={'Hole '+hole+'. '+(demo?'Fictional offline course; not live GPS.':'STRACKA source outlines; not aerial photography or measured targets.')}>
     <Defs>
      {Object.entries(materials).map(([id,asset])=><Pattern key={id} id={'surface-'+id} width={192} height={192} patternUnits="userSpaceOnUse"><Material href={asset} x={0} y={0} width={192} height={192} preserveAspectRatio="none"/></Pattern>)}
@@ -57,7 +50,7 @@ export function SoulGolfCourseMap({input,courseName,hole,holes,width,height,fact
      <LinearGradient id="water-sheen" x1="0%" y1="0%" x2="85%" y2="100%"><Stop offset="0%" stopColor="#B3D4CE" stopOpacity={.25}/><Stop offset="75%" stopColor="#1A424C" stopOpacity={.04}/></LinearGradient>
     </Defs>
     <Rect width={width} height={height} fill={demo?'url(#surface-surround)':'#CBD4C8'}/>
-    <G transform={'translate('+(width/2+pan[0])+' '+(height/2+pan[1])+') scale('+zoom+') translate('+(-width/2)+' '+(-height/2)+')'}>
+    <G transform={'translate('+(width/2)+' '+(height/2)+') scale('+zoom+') translate('+(-width/2)+' '+(-height/2)+')'}>
      {paths.map(f=>{const p=paint[f.kind];return <G key={f.id}>
       {f.fillAllowed&&<Path d={f.d} transform="translate(0 1.3)" fill="#10291C" opacity={.28} stroke="#173620" strokeWidth={3.5}/>}
       <Path d={f.d} fill={f.fillAllowed?p.base:'none'} stroke={p.edge} strokeWidth={f.fillAllowed?1.1:f.kind==='boundary'?1.2:2.4} strokeDasharray={f.kind==='boundary'?'3 6':undefined} opacity={f.kind==='boundary' ? 0.58 : 1} strokeLinejoin="round" strokeLinecap="round"/>
@@ -81,7 +74,7 @@ export function SoulGolfCourseMap({input,courseName,hole,holes,width,height,fact
   <View style={{position:'absolute',top:compact?116:126,left:12,gap:7}}>
    {!compact&&<Pressable accessibilityRole="button" accessibilityLabel={northUp?'Fit hole orientation':'Show schematic north up'} onPress={()=>{setNorthUp(v=>!v);fit();}} style={{width:44,height:52,borderRadius:15,backgroundColor:'#FFFFFFF5',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#183C31'}}>N</Text><View style={{transform:[{rotate:scene.northRotation+'deg'}]}}><Ionicons name="navigate" size={17} color={colors.teal}/></View></Pressable>}
    <Control name="add" label="Zoom in" onPress={()=>setZoom(v=>Math.min(3,v+.5))} disabled={zoom>=3}/>
-   <Control name="remove" label="Zoom out" onPress={()=>{setZoom(v=>Math.max(1,v-.5));drag.reset();setPan([0,0]);}} disabled={zoom<=1}/>
+   <Control name="remove" label="Zoom out" onPress={()=>setZoom(v=>Math.max(1,v-.5))} disabled={zoom<=1}/>
    <Control name="scan-outline" label="Fit entire hole" onPress={fit}/>
   </View>
   <View style={{position:'absolute',top:compact?116:126,right:12}}>

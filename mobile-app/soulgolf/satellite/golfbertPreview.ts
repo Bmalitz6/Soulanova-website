@@ -206,8 +206,15 @@ export async function readGolfbertPreviewBatch(courseId: number, holes: readonly
     [number, map && normalizeHoleMap(map, identity, number, undefined, label)]));
 }
 
-/** A mapped fairway can orient the picture without supplying a tee coordinate. */
-export function golfbertFramingStart(map: Pick<Awaited<ReturnType<typeof readGolfbertPreviewHole>>, 'green'|'polygons'>) {
+/** Orientation and framing only. An unverified reference never becomes a tee distance. */
+export function golfbertFramingStart(map: Pick<Awaited<ReturnType<typeof readGolfbertPreviewHole>>, 'tee'|'green'|'polygons'>, publishedYards: number) {
+  if (!validCoordinate(map.green)) return undefined;
+  const referenceDistance = validCoordinate(map.tee) ? distanceMeters(map.tee,map.green) : 0;
+  // A map-only record can carry the provider’s first vector. Favor it only if
+  // it covers a plausible length and agrees with the fairway when one exists.
+  const plausibleReference = publishedYards > 0
+    ? plausibleMapReference(map.tee,map.green,publishedYards)
+    : referenceDistance >= 65 && referenceDistance <= 650;
   let start: MapPoint | undefined;
   let extent = 0;
   for (const polygon of map.polygons) {
@@ -221,7 +228,15 @@ export function golfbertFramingStart(map: Pick<Awaited<ReturnType<typeof readGol
       }
     }
   }
-  return extent >= 15 ? start : undefined;
+  if (!start || extent < 15) return plausibleReference ? map.tee : undefined;
+  if (plausibleReference) {
+    const separation = distanceMeters(map.tee,start);
+    // On the same side of the green, a farther reference can include the
+    // actual tee end beyond the nearest mapped fairway patch.
+    const sameSide = separation ** 2 < referenceDistance ** 2 + extent ** 2;
+    if (sameSide && referenceDistance >= extent*.75) return map.tee;
+  }
+  return start;
 }
 
 export function canFallbackToSingleGolfbertPreview(error:unknown) {

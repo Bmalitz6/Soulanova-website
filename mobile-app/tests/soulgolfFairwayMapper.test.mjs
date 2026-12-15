@@ -747,3 +747,15 @@ test('satellite hole preview puts scoring and hole navigation in the map row',()
  all(controls(nodes)).find(node=>node.props?.accessibilityLabel==='Manual Scoring').props.onPress();
  assert.deepEqual(selected,[1,2]);
 });
+
+test('an unscored hole uses a plausible reference beyond a short fairway patch to frame the green above the tee end',()=>{
+ const {golfbertFramingStart}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const green={latitude:41.2,longitude:-74.5};
+ const tee={latitude:41.2017,longitude:-74.5};
+ const fairwayEnd={latitude:41.2007,longitude:-74.5};
+ const polygons=[{key:'Fairway0',points:[fairwayEnd,{latitude:41.2003,longitude:-74.5001}]}];
+ assert.equal(golfbertFramingStart({tee,green,polygons},0),tee);
+ // A vector across the green from the playing corridor must not flip the image.
+ assert.equal(golfbertFramingStart({tee:{...tee,latitude:41.1983},green,polygons},0),fairwayEnd);
+ assert.equal(golfbertFramingStart({tee,green,polygons:[]},0),tee);
+});
