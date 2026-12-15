@@ -213,6 +213,22 @@ export function calculatePersonalizedMacroGoals(profile: PersonalizedGoalProfile
   };
 }
 
+/** Convert a member-selected calorie target into editable adult starting values. */
+export function calculateCalorieBasedGoals(calories: number): MacroTargets | null {
+  if (!Number.isFinite(calories) || calories < MIN_RECOMMENDED_CALORIES_KCAL || calories > 50000) return null;
+
+  // SoulFuel uses one split within adult Dietary Reference Intake ranges
+  // (20% protein, 50% carbohydrate, 30% fat), plus 14 g fiber per 1,000 kcal.
+  // https://www.nal.usda.gov/human-nutrition-and-food-safety/dri-calculator
+  return {
+    calories,
+    protein: Math.round(calories * 0.20 / 4),
+    carbs: Math.round(calories * 0.50 / 4),
+    fat: Math.round(calories * 0.30 / 9),
+    fiber: Math.round(calories * 14 / 1000),
+  };
+}
+
 /** Recalculate carbohydrate/fat from an edited calorie target; retain protein grams. */
 export function recalculateMacroGoals(calories: number, proteinGrams: number, fiberGrams?: number): MacroTargets | null {
   const split = roundedMacroSplit(calories, proteinGrams);

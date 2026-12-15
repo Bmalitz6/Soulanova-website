@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Keyboard, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
+  calculateCalorieBasedGoals,
   calculatePersonalizedMacroGoals,
   type ActivityLevel,
   type EstimationSex,
@@ -9,7 +10,6 @@ import {
   type PersonalizedGoalProfile,
   normalizeImperialMeasurements,
   normalizeMetricMeasurements,
-  recalculateMacroGoals,
 } from './personalizedMacroGoals';
 import { macroEnergyDifference, prefillGoalDraft, validateMemberGoalValues } from '../foodDiaryUiCore';
 
@@ -25,7 +25,8 @@ type Props = {
   onClear: () => void;
 };
 type EditableGoal = 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber';
-const editableGoals: readonly EditableGoal[] = ['calories', 'protein', 'carbs', 'fat', 'fiber'];
+const calorieBasedNutrients = ['protein', 'carbs', 'fat', 'fiber'] as const;
+const editableGoals: readonly EditableGoal[] = ['calories', ...calorieBasedNutrients];
 const labels: Record<EditableGoal, string> = { calories: 'Calories · kcal/day', protein: 'Protein · g/day', carbs: 'Carbohydrates · g/day', fat: 'Fat · g/day', fiber: 'Fiber · g/day' };
 const toNumber = (value: string): number | null => value.trim() === '' ? null : Number(value);
 const roundTo = (value: number, digits = 1) => Number(value.toFixed(digits));
@@ -71,11 +72,24 @@ export function PersonalizedGoalsPlanner({ memberReady, initialProfile, savedGoa
   const [showProfile, setShowProfile] = useState(!initialProfile);
   const [showAssumptions, setShowAssumptions] = useState(false);
   const [showHealth, setShowHealth] = useState(false);
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(() => !editableGoals.some(key => savedGoals[key] !== undefined));
   const [result, setResult] = useState(() => initialProfile ? calculatePersonalizedMacroGoals(initialProfile) : null);
-  const [goalDraft, setGoalDraft] = useState<GoalDraft>(() => targetDraft(savedGoals));
+  const ageForDefaults = toNumber(draft.age);
+  const allowCalorieDefaults = !draft.needsGuidance && (ageForDefaults === null || (ageForDefaults >= 19 && ageForDefaults <= 78));
+  const prepareGoalDraft = (source: SavedTargets): GoalDraft => {
+    const defaults = allowCalorieDefaults ? calculateCalorieBasedGoals(source.calories ?? NaN) : null;
+    const prepared = targetDraft(source);
+    if (defaults) {
+      for (const key of calorieBasedNutrients) {
+        if (prepared[key] === '') prepared[key] = String(defaults[key]);
+      }
+    }
+    return prepared;
+  };
+  const [goalDraft, setGoalDraft] = useState<GoalDraft>(() => prepareGoalDraft(savedGoals));
+  const [manualNutrientEdits, setManualNutrientEdits] = useState<ReadonlySet<EditableGoal>>(() => new Set());
   const [goalDraftTouched, setGoalDraftTouched] = useState(false);
-  const [recommendationDraftAvailable, setRecommendationDraftAvailable] = useState(Boolean(initialProfile));
+  const [recommendationDraftAvailable, setRecommendationDraftAvailable] = useState(false);
   const profile = useMemo(() => profileFromDraft(draft), [draft]);
   const current = result?.status === 'ready' ? result : null;
   const savedPresent = editableGoals.some(key => savedGoals[key] !== undefined);
@@ -101,17 +115,16 @@ export function PersonalizedGoalsPlanner({ memberReady, initialProfile, savedGoa
   };
   const changeGoal = (key: EditableGoal | 'water', value: string) => {
     setGoalDraftTouched(true);
+    if (key !== 'calories' && key !== 'water') {
+      setManualNutrientEdits(old => new Set([...old, key]));
+    }
     setGoalDraft(old => {
       const next = { ...old, [key]: value };
-      if (key === 'calories' && value.trim() !== '') {
-        const calories = Number(value), protein = Number(old.protein);
-        if (Number.isFinite(calories) && calories > 0 && old.protein !== '' && Number.isFinite(protein)) {
-          const split = recalculateMacroGoals(calories, protein, old.fiber.trim() === '' ? undefined : Number(old.fiber));
-          if (split) {
-            next.carbs = String(split.carbs);
-            next.fat = String(split.fat);
-          }
-        }
+      if (key !== 'calories' || !allowCalorieDefaults) return next;
+
+      const defaults = calculateCalorieBasedGoals(Number(value));
+      for (const nutrient of calorieBasedNutrients) {
+        if (!manualNutrientEdits.has(nutrient)) next[nutrient] = defaults ? String(defaults[nutrient]) : '';
       }
       return next;
     });
@@ -129,7 +142,12 @@ export function PersonalizedGoalsPlanner({ memberReady, initialProfile, savedGoa
     const saved = await onSaveCustom({ ...savedGoals, ...parsedGoals } as SavedTargets, profile);
     if (saved) { setEditing(false); setGoalDraftTouched(false); setRecommendationDraftAvailable(false); }
   };
-  const beginEdit = () => { setGoalDraft(targetDraft({ ...savedGoals, ...(recommendationDraftAvailable && current ? current.targets : {}) })); setGoalDraftTouched(false); setEditing(true); };
+  const beginEdit = () => {
+    setGoalDraft(prepareGoalDraft({ ...savedGoals, ...(recommendationDraftAvailable && current ? current.targets : {}) }));
+    setManualNutrientEdits(new Set());
+    setGoalDraftTouched(false);
+    setEditing(true);
+  };
   const useRecommended = () => { if (!profile || !current || !memberReady) return; onApply(profile, current.targets); setGoalDraft(targetDraft({ ...savedGoals, ...current.targets })); setGoalDraftTouched(false); setEditing(false); setRecommendationDraftAvailable(false); };
   const keepCurrent = () => { setGoalDraft(targetDraft(savedGoals)); setGoalDraftTouched(false); setEditing(false); setRecommendationDraftAvailable(false); };
   const selectedGoal = profile?.goal || initialProfile?.goal || (savedPresent ? 'custom' : 'maintain');
@@ -161,9 +179,10 @@ export function PersonalizedGoalsPlanner({ memberReady, initialProfile, savedGoa
     </View>}
     {!!savedPresent && current && <Text style={statusText}>{savedGoals.calories === targets?.calories && savedGoals.protein === targets?.protein && savedGoals.carbs === targets?.carbs && savedGoals.fat === targets?.fat && savedGoals.fiber === targets?.fiber ? 'Saved goals match this recommendation.' : 'This recommendation is separate from your currently saved goals.'}</Text>}
     {result && result.status !== 'ready' && <Text accessibilityRole="alert" style={styles.error}>{result.message}</Text>}
-    <View style={actionRow}><Action label="Edit Goals" onPress={beginEdit}/></View>
+    {!editing && <View style={actionRow}><Action label="Edit Goals" onPress={beginEdit}/></View>}
     {editing && <View style={editBox}>
-      <View style={styles.sectionRow}><View style={{ flex: 1 }}><Text style={styles.tileTitle}>Edit or override goals</Text><Text style={muted}>{goalDraftTouched ? 'UNSAVED CUSTOM EDITS' : current ? 'Prefilled from the new recommendation' : 'Prefilled from your saved goals'}</Text></View><TouchableOpacity accessibilityRole="button" onPress={Keyboard.dismiss}><Text style={styles.goldLink}>Done</Text></TouchableOpacity></View>
+      <View style={styles.sectionRow}><View style={{ flex: 1 }}><Text style={styles.tileTitle}>Edit or override goals</Text><Text style={muted}>{goalDraftTouched ? 'UNSAVED CUSTOM EDITS' : current && recommendationDraftAvailable ? 'Prefilled from the new recommendation' : savedPresent ? 'Review your daily targets' : 'Set your daily targets'}</Text></View><TouchableOpacity accessibilityRole="button" onPress={Keyboard.dismiss}><Text style={styles.goldLink}>Done</Text></TouchableOpacity></View>
+      {allowCalorieDefaults && <Text style={muted}>Enter a daily calorie goal of 1,200 or more to fill in starting targets for protein, carbs, fat and fiber. You can edit any amount before saving. The starting values use adult Dietary Reference Intake ranges.</Text>}
       {editableGoals.map(key => <View key={key}><Text style={styles.label}>{labels[key]}</Text><TextInput {...inputProps} accessibilityLabel={labels[key]} placeholder={`Enter ${labels[key].toLowerCase()}`} style={styles.input} value={goalDraft[key]} onChangeText={value => changeGoal(key, value)}/></View>)}
       <Text style={styles.label}>Water · ml/day · optional, manually selected</Text><TextInput {...inputProps} accessibilityLabel="Water daily goal in milliliters, optional" placeholder="No recommendation" style={styles.input} value={goalDraft.water} onChangeText={value => changeGoal('water', value)}/>
       {difference !== null && <Text style={difference === 0 ? muted : styles.note}>4/4/9 macro energy is {Math.abs(difference)} kcal {difference < 0 ? 'below' : 'above'} the calorie target. This is shown for transparency; whole-gram values and personal choices can differ.</Text>}

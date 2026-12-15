@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyRecommendedGoalSet, loadMemberNutritionGoals, macroEnergyDifference, memberStorageKey, prefillGoalDraft, saveMemberNutritionGoals, validateMemberGoalValues } from '../foodDiaryUiCore.ts';
-import { calculatePersonalizedMacroGoals, recalculateMacroGoals } from '../soulfuel/personalizedMacroGoals.ts';
+import { calculateCalorieBasedGoals, calculatePersonalizedMacroGoals, recalculateMacroGoals } from '../soulfuel/personalizedMacroGoals.ts';
 
 const targets = { calories: 2231, protein: 105, carbs: 294, fat: 72, fiber: 31 };
 const memoryStorage = () => { const values = new Map(); return { values, async getItem(key) { return values.has(key) ? values.get(key) : null; }, async setItem(key, value) { values.set(key, value); } }; };
@@ -16,6 +16,11 @@ test('recommendations replace all five targets together only when explicitly app
 });
 test('editing calories keeps protein and recalculates dependent carbohydrate and fat values', () => {
   const values = recalculateMacroGoals(2231, 105, 31); assert.ok(values); assert.equal(values.calories, 2231); assert.equal(values.protein, 105); assert.equal(values.fiber, 31); assert.ok(values.carbs > 0 && values.fat > 0); assert.equal(recalculateMacroGoals(10, 105), null);
+});
+test('a calorie goal alone generates editable adult macro and fiber targets', () => {
+  assert.deepEqual(calculateCalorieBasedGoals(1700), { calories: 1700, protein: 85, carbs: 213, fat: 57, fiber: 24 });
+  assert.deepEqual(calculateCalorieBasedGoals(2000), { calories: 2000, protein: 100, carbs: 250, fat: 67, fiber: 28 });
+  for (const input of [NaN, Infinity, 0, 170, 50001]) assert.equal(calculateCalorieBasedGoals(input), null);
 });
 test('custom macro difference is informative, not a validation error for reasonable member values', () => {
   const custom = { calories: 2000, protein: 120, carbs: 210, fat: 72, fiber: 28 };
