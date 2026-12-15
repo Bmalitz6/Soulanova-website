@@ -103,7 +103,7 @@
         "expo-image-picker",
         {
           "photosPermission": "Soulanova accesses a photo only when you choose it for a local SoulFuel meal review.",
-          "cameraPermission": false,
+          "cameraPermission": "Soulanova uses your camera only when you choose to scan a food barcode or take a meal photo.",
           "microphonePermission": false
         }
       ],
