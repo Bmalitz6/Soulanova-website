@@ -40,7 +40,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     const pairClubNames = pair ? [...new Set([pair.facility,
       pair.facility.replace(/ Golf Club$/i, ' Country Club')])] : [];
     const identities = pair
-      ? [...pairClubNames.map(name => ({clubName: name, layout: pair.names.join('/')})),
+      ? [...pairClubNames.flatMap(clubName => [pair.names.join('/'),pair.names.join(' ')].map(layout => ({clubName,layout}))),
         {clubName: course.name, layout: course.name}]
       : [{clubName, layout}];
     const localities = [...new Set([city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]

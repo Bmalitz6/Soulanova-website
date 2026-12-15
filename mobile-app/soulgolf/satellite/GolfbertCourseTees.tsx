@@ -80,7 +80,8 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
           requiresSelection: namedLayouts || records.length > 1,
           mapsOnly: namedLayouts,
           pairedComponent: components.length > 0,
-          teeOffset: components.length === 2 ? index * 9 : undefined,
+          teeOffset: pair && components.length ? pair.names.findIndex(name =>
+            identityName(name) === identityName(golfbertNamedLayout(match.label)?.name ?? '')) * 9 : undefined,
           fetchingCard: namedLayouts && !pair && cards === null,
           cards: cards ?? [],
         }));

@@ -276,6 +276,26 @@ test('Great Gorge can show the verified components of a selected pair without co
  assert.deepEqual(golfbertPairComponents(course,[layout(2,'Rail'),layout(4,'Rail')],pair).map(row=>row.id),[]);
 });
 
+test('Apple Greens rotations resolve in their published order and reuse only their own mapped nines',()=>{
+ const src=source();
+ const {golfbertPairSearch,golfbertPairComponents,matchGolfbertCourse,pairMapForHole}=src.load('soulgolf/satellite/golfbertPreview.ts');
+ const {courseLayoutName}=src.load('soulgolf/memberCourses/courseSearchGroups.ts');
+ const course={name:'One East Course At Apple Greens Golf Course',city:'Highland',state:'NY',zip:'12528'};
+ const layout=(id,name)=>({id,label:'Apple Greens Golf Course ('+name+')',city:'Highland',state:'NY',zip:'12528'});
+ const east=layout(1,'East'),one=layout(2,'One'),two=layout(3,'Two');
+ const pair=golfbertPairSearch(course.name);
+ assert.deepEqual(pair,{facility:'Apple Greens Golf Course',names:['One','East']});
+ assert.deepEqual(courseLayoutName(course.name),pair);
+ assert.deepEqual(courseLayoutName('One Two Course At Apple Greens Golf Course')?.names,['One','Two']);
+ assert.deepEqual(courseLayoutName('Pine Hills Course At Example Golf Club')?.names,['Pine Hills']);
+ assert.deepEqual(golfbertPairComponents(course,[east,two,one],pair),[one,east]);
+ assert.deepEqual(golfbertPairComponents(course,[east,two],pair),[east]);
+ assert.equal(matchGolfbertCourse(course,[layout(4,'East / One'),layout(5,'One / East')])?.id,5);
+ const eastSource={id:east.id,label:east.label,teeOffset:9};
+ assert.equal(pairMapForHole([eastSource],1),undefined);
+ assert.deepEqual(pairMapForHole([eastSource],10),{...eastSource,hole:1});
+});
+
 test('identical Golfbert records use the only complete tee-card listing',()=>{
  const {preferGolfbertRecordWithTeeCards}=source().load('soulgolf/satellite/golfbertPreview.ts');
  const course={id:13084,label:'Otterkill Golf & Country Club',city:'Campbell Hall',state:'NY',zip:'10916'};

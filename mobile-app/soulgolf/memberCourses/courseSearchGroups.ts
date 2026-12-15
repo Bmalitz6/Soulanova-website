@@ -31,8 +31,9 @@ const sameLocality = (a: DiscoveryCourse, b: DiscoveryCourse) => {
 };
 
 export function courseLayoutName(name: string): {facility: string; names: string[]} | undefined {
+  const pair = coursePairName(name);
   const prefix = /^(.+?)\s+(?:golf\s+)?course\s+at\s+(.+)$/i.exec(name);
-  if (prefix) return {facility:prefix[2].trim(),names:[prefix[1].trim()]};
+  if (prefix) return pair ?? {facility:prefix[2].trim(),names:[prefix[1].trim()]};
   const namedAt = /^(.+?)\s+at\s+(.+)$/i.exec(name);
   if (namedAt && facilityName(namedAt[2]) !== namedAt[2].trim() &&
       facilityName(namedAt[1]) === namedAt[1].trim() && !/^(?:the\s+)?(?:club|links|course)$/i.test(namedAt[1])) {
@@ -42,7 +43,6 @@ export function courseLayoutName(name: string): {facility: string; names: string
   if (suffix && (facilityName(suffix[1]) !== suffix[1].trim() || /\s+course$/i.test(suffix[3]??''))) {
     return {facility:suffix[1].trim(),names:[(suffix[2]??suffix[3]).replace(/\s+course$/i,'').trim()]};
   }
-  const pair = coursePairName(name);
   if (pair) return pair;
   const trailing = /^(.+?\b(?:golf club|golf course|country club))\s+([^\s]+)\s+course$/i.exec(name);
   if (trailing) return {facility:trailing[1].trim(),names:[trailing[2].trim()]};
