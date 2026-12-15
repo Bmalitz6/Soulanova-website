@@ -33,6 +33,23 @@ export function foodCaloriesBasisLabel(perServingKcal: number | null, per100gKca
   return 'Calories unavailable';
 }
 
+export function estimateServingNutrition(product: FoodDataProduct): FoodDataProduct['perServing'] | null {
+  const size = product.servingSize?.trim() ?? '';
+  const grams = Number((size.match(/^(\d+(?:\.\d+)?)\s*g$/i) ?? size.match(/\(\s*(\d+(?:\.\d+)?)\s*g\s*\)$/i))?.[1]);
+  if (product.provider !== 'Open Food Facts' || !(grams > 0) ||
+      Object.values(product.perServing).some(value => value !== null) ||
+      Object.values(product.per100g).every(value => value === null)) return null;
+  const ratio = grams / 100;
+  const values = product.per100g;
+  const scale = (value: number | null) => value === null ? null : value * ratio;
+  return {
+    caloriesKcal: scale(values.caloriesKcal), proteinG: scale(values.proteinG),
+    carbohydratesG: scale(values.carbohydratesG), sugarsG: scale(values.sugarsG),
+    fiberG: scale(values.fiberG), fatG: scale(values.fatG),
+    saturatedFatG: scale(values.saturatedFatG), sodiumMg: scale(values.sodiumMg),
+  };
+}
+
 export function nutritionDataAvailabilityMessage(status: FoodDataProduct['nutritionDataStatus'], hasAnyReportedValues = false): string | null {
   if (status === 'not-reported') return 'USDA has no usable nutrient values for this record. Use the package label to enter them manually.';
   if (status === 'unmapped') return 'USDA returned nutrient fields this app cannot interpret yet. Values are withheld rather than guessed.';

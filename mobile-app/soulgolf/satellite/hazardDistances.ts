@@ -43,7 +43,7 @@ export function hazardMapLabels(hole:CompleteHoleView|null,origin:MapPoint|null,
  return selected.map(r=>r.label);
 }
 
-/** Straight-line distance to the closest point on a closed, mapped bunker boundary. */
+/** Straight-line distance to the closest point on a closed, mapped hazard boundary. */
 export function nearestMappedEdge(origin:MapPoint,ring:readonly MapPoint[]) {
  if(!validTouchPoint(origin)||ring.length<3||ring.length>1024||!ring.every(validTouchPoint))return null;
  const sx=111195*Math.cos(origin.latitude*Math.PI/180),sy=111195;

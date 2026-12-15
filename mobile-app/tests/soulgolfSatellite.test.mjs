@@ -2,7 +2,16 @@ import test from 'node:test';import assert from 'node:assert/strict';import fs f
 import {programVisualSource} from './support/programVisualSource.mjs';
 const require=createRequire(import.meta.url);
 function load(file){const m={exports:{}};new Function('require','module','exports',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(require,m,m.exports);return m.exports;}
-const {fitSatelliteCamera,discoveryCamera,satelliteHole}=load('soulgolf/satellite/model.ts'),{satelliteAvailability}=load('soulgolf/satellite/availability.ts');
+const {fitSatelliteCamera,discoveryCamera,satelliteHole}=load('soulgolf/satellite/model.ts'),{hasSatelliteMapView,satelliteAvailability}=load('soulgolf/satellite/availability.ts');
+test('satellite view recognizes the Fabric Google map on each mobile platform',()=>{
+ const registered=new Set(['RNMapsMapView','RNMapsGoogleMapView']);
+ assert.equal(hasSatelliteMapView('android',name=>registered.has(name)),true);
+ assert.equal(hasSatelliteMapView('ios',name=>registered.has(name)),true);
+ assert.equal(hasSatelliteMapView('android',name=>name==='AIRMap'),true);
+ assert.equal(hasSatelliteMapView('ios',name=>name==='AIRGoogleMap'),true);
+ assert.equal(hasSatelliteMapView('ios',name=>name==='RNMapsMapView'),false);
+ assert.equal(hasSatelliteMapView('android',()=>false),false);
+});
 const now=100000;
 // Internal, original, non-course-specific schema coordinates. Never shipped as an owner demo.
 const dto=()=>({sourceClass:'STRACKA_INTERNAL',source:{displayUntil:now+1000},coordinateReview:{fieldOrder:'named-latitude-longitude',crs:'EPSG:4326',evidenceRef:'LOCAL-REVIEW',bounds:{west:1,east:2,south:1,north:2}},review:{state:'outline-development-reviewed',licenseEvidenceRef:'LOCAL-LICENSE',selectionEvidenceRef:'LOCAL-HOLE'},outlines:[{sourceItemIndex:0,sourceShapeIndex:0,sourceType:'GreenTrace',points:[{latitude:1.2,longitude:1.2},{latitude:1.3,longitude:1.3}]}]});

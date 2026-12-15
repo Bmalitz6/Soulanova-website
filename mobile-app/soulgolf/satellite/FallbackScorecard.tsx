@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
-import { colors, spacing, typography } from '../../design/tokens';
+import { colors, minimumTouch, spacing, typography } from '../../design/tokens';
+import {RoundStartButton,TeeBoxInstruction,TeeBoxPicker,TeeBoxesLoading,roundSetupStyle} from './TeeRoundControls';
+import {golfbertPairSearch} from './golfbertPreview';
+import {courseLayoutName} from '../memberCourses/courseSearchGroups';
+import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
 import type { LocalCourseCard } from '../fieldRound';
+import type { Coordinate } from '../canonical/src/domain/types';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 
 type Tee = {
@@ -11,73 +16,111 @@ type Tee = {
   name: string;
   courseRating: number | null;
   slopeRating: number | null;
-  holes: { number: number; par: number; yards: number }[];
+  holes: { number: number; par: number; yards: number; handicap?: number | null }[];
 };
-type Scorecard = { tees: Tee[] };
+type Scorecard = { tees: Tee[]; location?: Coordinate };
+export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, showHoleList = true }: { course: DiscoveryCourse; memberId?: string; unavailable: string; showHoleList?: boolean; onCard?: (card:LocalCourseCard) => void; onPlay?: (card:LocalCourseCard) => void }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, confirmedTeeName, showHoleList = true }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
-  const [selected, setSelected] = useState(0);
+  const [selected, setSelected] = useState<Tee>();
+  const [showTees, setShowTees] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<'unavailable'|'missing'>();
+  // Directory results may carry only a country hint. The server verifies the
+  // returned club, layout and locality before using its scorecard.
+  const city = course.city.trim() || course.course?.city.trim();
+  const region = course.state.trim() || course.course?.state.trim();
+  const countryCode = (course.countryCode ?? course.course?.countryCode ??
+    course.discoveryCountryCode ?? (region && normalizeUSStateCode(region) ? 'US' : ''))?.trim().toUpperCase();
+  const lookupAvailable = !!(supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co' &&
+    supabase && memberId && city && region && countryCode === 'US');
   useEffect(() => {
-    // Directory results may carry only a country search hint. The server
-    // verifies the returned club, layout, city, state and country before use.
-    const countryCode = (course.countryCode ?? course.course?.countryCode ??
-      course.discoveryCountryCode)?.trim().toUpperCase();
-    const city = course.city.trim() || course.course?.city.trim();
-    const region = course.state.trim() || course.course?.state.trim();
-    if (supabaseProjectUrl !== 'https://rhkaerduobytsmezllpe.supabase.co' ||
-        !supabase || !memberId || !city || !region || countryCode !== 'US') return;
-    const parenthesized = /^(.+?)\s*\(([^()]+)\)$/.exec(course.name);
-    const alternate = /^(.+?)\s+at\s+(.+)$/i.exec(course.name);
-    const clubName = parenthesized?.[1] ?? alternate?.[2] ?? course.name;
-    const layout = parenthesized?.[2] ?? alternate?.[1].trim().split(/\s+/).join('/') ?? course.name;
+    if (!lookupAvailable || !supabase) return;
+    const named = courseLayoutName(course.name);
+    const clubName = named?.facility ?? course.name;
+    const layout = named?.names.join('/') ?? course.name;
+    const pair = golfbertPairSearch(course.name);
+    const pairClubNames = pair ? [...new Set([pair.facility,
+      pair.facility.replace(/ Golf Club$/i, ' Country Club')])] : [];
+    const identities = pair
+      ? [...pairClubNames.flatMap(clubName => [pair.names.join('/'),pair.names.join(' ')].map(layout => ({clubName,layout}))),
+        {clubName: course.name, layout: course.name}]
+      : [{clubName, layout}];
     const localities = [...new Set([city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
       .filter((value): value is string => !!value))];
     const controller = new AbortController();
     const client = supabase;
     void (async () => {
       const session = await client.auth.getSession();
-      for (const locality of localities) {
+      if (controller.signal.aborted) return;
+      if (session.error || session.data.session?.user.id !== memberId) {setStatus('missing');return;}
+      for (const identity of identities) for (const locality of localities) {
         if (controller.signal.aborted || session.data.session?.user.id !== memberId) return;
         const result = await client.functions.invoke<{ scorecard: Scorecard | null }>('soulgolf-scorecard', {
-          body: { clubName, layout, city: locality, region, country: countryCode },
+          body: { ...identity, city: locality, region, country: countryCode },
           signal: controller.signal,
         });
-        if (result.error || controller.signal.aborted) return;
+        if (controller.signal.aborted) return;
+        if (result.error) {
+          setStatus('unavailable');
+          return;
+        }
         if (!result.data?.scorecard?.tees.length) continue;
         const latest = await client.auth.getSession();
-        if (!controller.signal.aborted && latest.data.session?.user.id === memberId) setScorecard(result.data.scorecard);
+        if (!controller.signal.aborted) {
+          if (!latest.error && latest.data.session?.user.id === memberId) setScorecard(result.data.scorecard);
+          else setStatus('missing');
+        }
         return;
       }
-    })().catch(() => {});
+      if (!controller.signal.aborted) setStatus('missing');
+    })().catch(() => { if (!controller.signal.aborted) setStatus('unavailable'); });
     return () => controller.abort();
-  }, [course, memberId]);
+  }, [course, memberId, city, region, countryCode, lookupAvailable, attempt]);
 
-  const tee = scorecard?.tees[selected];
+  const confirmedTee = selected && scorecard?.tees.includes(selected)
+    ? selected
+    : scorecard?.tees.find(card=>card.name+' · '+card.group===confirmedTeeName);
+  const tee = confirmedTee ?? scorecard?.tees[0];
   const courseId = scorecardRoundCourseId(course);
   useEffect(() => {
-    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes});
-  }, [tee,onCard,courseId,course.name]);
-  if (!scorecard || !tee) return unavailable ? <Text style={{ ...typography.body, color: colors.muted }}>{unavailable}</Text> : null;
-  return <View style={{ gap: spacing.sm, paddingVertical: spacing.md }}>
-    <Text style={typography.section}>Scorecard</Text>
-    <Text style={typography.caption}>GolfCourseAPI</Text>
-    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
-      {scorecard.tees.map((card, index) =>
-        <Pressable key={index} accessibilityRole="button" accessibilityState={{ selected: index === selected }}
-          accessibilityLabel={card.name + ' ' + card.group} onPress={() => setSelected(index)}
-          style={{ padding: spacing.sm, borderWidth: 1, borderRadius: 8, borderColor: colors.forest,
-            backgroundColor: index === selected ? colors.forest : colors.surface }}>
-          <Text style={{ color: index === selected ? colors.surface : colors.forest }}>{card.name} · {card.group}</Text>
+    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes}, scorecard?.location,!!confirmedTee);
+  }, [tee,onCard,courseId,course.name,scorecard?.location,confirmedTee]);
+  if (!scorecard || !tee) {
+    if (lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
+    if (status === 'unavailable') return <Pressable accessibilityRole="button" onPress={() => {
+      setStatus(undefined);
+      setAttempt(value => value + 1);
+    }}>
+      <Text style={{...typography.caption,color:colors.muted}}>Scorecard service unavailable · Retry</Text>
+    </Pressable>;
+    return unavailable ? <Text style={{ ...typography.body, color: colors.muted }}>{unavailable}</Text> : null;
+  }
+  const teeLabel = (card: Tee) => [card.name,
+    card.group === 'female' ? 'Women' : card.group === 'male' ? 'Men' : card.group].filter(Boolean).join(' · ');
+  const details = [
+    tee.holes.reduce((total,hole)=>total+hole.yards,0).toLocaleString('en-US') + ' yd',
+    tee.courseRating != null ? 'Rating ' + tee.courseRating : null,
+    tee.slopeRating != null ? 'Slope ' + tee.slopeRating : null,
+  ].filter(Boolean).join(' · ');
+  return <View style={roundSetupStyle}>
+    <TeeBoxPicker selected={confirmedTee?teeLabel(confirmedTee)+' tees':undefined}
+      expanded={showTees} onPress={()=>setShowTees(value=>!value)}/>
+    {showTees && <View style={{gap:spacing.xs}}>
+      {scorecard.tees.map((card,index)=>
+        <Pressable key={index} accessibilityRole="button" accessibilityState={{selected:card===confirmedTee}}
+          onPress={()=>{setSelected(card);setShowTees(false);}}
+          style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm,borderRadius:8,
+            backgroundColor:card===confirmedTee?colors.forest:colors.mist}}>
+          <Text style={{...typography.body,color:card===confirmedTee?colors.surface:colors.forest}}>{teeLabel(card)}</Text>
         </Pressable>)}
-    </View>
-    <Text style={typography.caption}>Rating {tee.courseRating ?? '—'} · Slope {tee.slopeRating ?? '—'}</Text>
-    {onPlay && <Pressable accessibilityRole="button"
-      onPress={() => onPlay({courseId:scorecardRoundCourseId(course),courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes})}
-      style={{minHeight:48,padding:spacing.md,borderRadius:8,backgroundColor:colors.forest}}>
-      <Text style={{...typography.action,color:colors.surface}}>Play this tee</Text>
-    </Pressable>}
-    {showHoleList && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
+    </View>}
+    {confirmedTee?<Text style={{...typography.caption,color:colors.muted}}>{details} · GolfCourseAPI</Text>:<TeeBoxInstruction/>}
+    {onPlay&&<RoundStartButton onPress={confirmedTee?()=>onPlay({
+      courseId,courseName:course.name,teeName:confirmedTee.name+' · '+confirmedTee.group,holes:confirmedTee.holes,
+    }):undefined}/>}
+    {showHoleList && confirmedTee && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
       Hole {hole.number} · Par {hole.par} · {hole.yards} yd
     </Text>)}
   </View>;

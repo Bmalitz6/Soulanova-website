@@ -29,12 +29,14 @@ test('logged-out program selection opens the shared sign-in gate and does not mo
  h.app.dispose();
 });
 
-test('full-width preview gives maps priority and all18 actual hole-selection handlers remain navigable',()=>{
+test('preview keeps room for map artwork and puts hole controls beside it and all18 actual hole-selection handlers remain navigable',()=>{
  for(const width of [320,390,440]){
   const v=golfVisualSource(width,844);let tree=v.explorer();const map=find(tree,'map-viewport');
   assert.ok(map.props.style.height>=440);assert.equal(find(tree,'hole-selector').props.horizontal,true);
   const buttons=nodes(tree).filter(n=>/^hole-\d+$/.test(n.props?.testID??''));assert.equal(buttons.length,18);
-  assert.ok(find(tree,'hole-artwork').props.style.width>=(width-44)*.95);
+  const actions=find(tree,'hole-map-actions');
+  assert.ok(find(actions,'next-hole'));
+  assert.ok(find(tree,'hole-artwork').props.style.width>=(width-44-actions.props.style.width)*.95);
   for(let hole=1;hole<=18;hole++){
    find(tree,`hole-${hole}`).props.onPress();tree=v.explorer();
    assert.equal(find(tree,`hole-${hole}`).props.accessibilityState.selected,true);

@@ -10,14 +10,14 @@ import type {MappedHighlightSet} from './mappedHighlights';
 import type {MapPoint,SatelliteCamera} from './model';
 import {createProjectionClock} from './annotationProjection';
 import {createMeasuredCameraSync} from './cameraSync';
-import {createMapControls,type SatelliteControls,type MapPort} from './mapControls';
+import {createMapControls,type NativeSatelliteControls,type MapPort} from './mapControls';
 import {placeCallouts,stableCallouts,type ScreenPoint} from './calloutLayout';
 import {CompactYardageCard,yardageCardSize,yardageRows} from './CompactYardageCard';
 export type ShotGeometry={start:MapPoint;target:MapPoint;green:MapPoint|null;toTargetYards:number|null;toGreenYards:number|null};
 export type MapLabel={side?:'Left'|'Right';calculated?:boolean;variant?:'position';key:string;point:MapPoint;label:string;yards?:number;rows?:readonly {label:string;yards?:number}[]};
 type AnchoredCallout=ReturnType<typeof placeCallouts>[number]&{coordinate:MapPoint};
 const noLabels:MapLabel[]=[];
-export function NativeSatelliteSurface({camera,focusRings,chains=[],polygons=[],landmarks=[],mappedHighlights=null,height,width,onReady=()=>{},onMapLayout=()=>{},onImageryReady,interactive=true,lockedTargetAxis=false,labels=noLabels,position=null,target=null,onTarget,onControls,shot=null}:{shot?:ShotGeometry|null;camera:SatelliteCamera;focusRings?:readonly (readonly MapPoint[])[];landmarks?:readonly {key:string;point:MapPoint;label:string}[];polygons?:readonly {key:string;points:readonly MapPoint[];fill:string}[];mappedHighlights?:MappedHighlightSet|null;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;onImageryReady?:()=>void;interactive?:boolean;lockedTargetAxis?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:SatelliteControls|null)=>void}){
+export function NativeSatelliteSurface({camera,focusRings,chains=[],polygons=[],landmarks=[],mappedHighlights=null,height,width,onReady=()=>{},onMapLayout=()=>{},onImageryReady,interactive=true,cameraLocked=true,lockedTargetAxis=false,labels=noLabels,position=null,target=null,onTarget,onControls,shot=null}:{shot?:ShotGeometry|null;camera:SatelliteCamera;focusRings?:readonly (readonly MapPoint[])[];landmarks?:readonly {key:string;point:MapPoint;label:string}[];polygons?:readonly {key:string;points:readonly MapPoint[];fill:string}[];mappedHighlights?:MappedHighlightSet|null;chains?:readonly {key:string;kind:string;points:readonly MapPoint[]}[];height:number;width:number;onReady?:()=>void;onMapLayout?:()=>void;onImageryReady?:()=>void;interactive?:boolean;cameraLocked?:boolean;lockedTargetAxis?:boolean;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:NativeSatelliteControls|null)=>void}){
  // Official installed SDK imagery only. No snapshots, downloaded tiles or custom imagery cache.
  // eslint-disable-next-line @typescript-eslint/no-require-imports
  const sdk=useMemo(()=>require('react-native-maps') as typeof import('react-native-maps'),[]),MapView=sdk.default,Polyline=sdk.Polyline,Polygon=sdk.Polygon,Marker=sdk.Marker;
@@ -53,10 +53,12 @@ export function NativeSatelliteSurface({camera,focusRings,chains=[],polygons=[],
   } catch { /* A map region change will retry projection. */ }
  },[tee,green]);
  useEffect(()=>{if(mapReady)void projectAxis();return()=>{axisRequest.current++;};},[projectAxis,mapReady,width,height]);
+ const cameraGestures=interactive&&!cameraLocked&&!dragging;
  const visibleAnchors=anchors.filter(a=>{const p=labels.find(label=>label.key===a.key)?.point;return p&&p.latitude===a.coordinate?.latitude&&p.longitude===a.coordinate?.longitude;});
- return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onPress={event=>{if(interactive&&event.nativeEvent.action!=='marker-press'&&validTouchPoint(event.nativeEvent.coordinate))onTarget?.(event.nativeEvent.coordinate);}} onMapReady={()=>{setMapReady(true);onReady();void updateCallouts();}} onLayout={onMapLayout} onMapLoaded={onImageryReady} onPanDrag={beginMotion} onRegionChange={beginMotion} onRegionChangeComplete={()=>{targetCameraMoving.current=false;projection.settle();void updateCallouts();void projectTarget();void projectAxis();}}
-  showsUserLocation={false} showsMyLocationButton={false} showsCompass={interactive} showsScale={interactive} toolbarEnabled={false}
-  pitchEnabled={false} rotateEnabled={interactive&&!dragging} scrollEnabled={interactive&&!dragging} zoomEnabled={interactive&&!dragging} mapPadding={{top:12,left:12,right:12,bottom:12}}>
+ return <View style={{width,height}}><MapView ref={instance=>{view.current=instance;}} provider={sdk.PROVIDER_GOOGLE} mapType="satellite" initialCamera={camera} style={{width,height}} onPress={event=>{if(interactive&&event.nativeEvent.action!=='marker-press'&&validTouchPoint(event.nativeEvent.coordinate))onTarget?.(event.nativeEvent.coordinate);}} onMapReady={()=>{setMapReady(true);onReady();void updateCallouts();}} onLayout={onMapLayout} onMapLoaded={onImageryReady} onPanDrag={cameraLocked?undefined:beginMotion} onRegionChange={beginMotion} onRegionChangeComplete={()=>{targetCameraMoving.current=false;projection.settle();void updateCallouts();void projectTarget();void projectAxis();}}
+  showsUserLocation={false} showsMyLocationButton={false} showsCompass={interactive&&!cameraLocked} showsScale={interactive} toolbarEnabled={false}
+  pitchEnabled={false} rotateEnabled={cameraGestures} scrollEnabled={cameraGestures}
+  zoomEnabled={cameraGestures} zoomTapEnabled={cameraGestures} zoomControlEnabled={cameraGestures} mapPadding={{top:12,left:12,right:12,bottom:12}}>
   {focusRings?.map((ring,index)=><Polygon key={index} coordinates={[
     {latitude:camera.center.latitude-.03,longitude:camera.center.longitude-.03},
     {latitude:camera.center.latitude-.03,longitude:camera.center.longitude+.03},
@@ -65,7 +67,11 @@ export function NativeSatelliteSurface({camera,focusRings,chains=[],polygons=[],
   ]} holes={[[...ring].reverse()]} fillColor={index===0?"#FBF8F0F0":"#FBF8F045"} strokeWidth={0}/>)}
   {mappedHighlights&&<MappedSurfaceHighlight source={mappedHighlights}/>}
   {polygons.map(p=><Polygon key={p.key} coordinates={[...p.points]} strokeWidth={1} strokeColor="#F9F5DFB0" fillColor={p.fill}/>)}
-  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={1} strokeColor={c.kind==='WaterTrace'?'#9AD8FF70':c.kind==='BunkerTrace'?'#FFF0B070':'#EDFAEC60'}/>)}
+  {chains.filter(chain=>chain.kind==='PlayingPath').map(chain=><React.Fragment key={chain.key}>
+    <Polyline coordinates={[...chain.points]} strokeColor="#16392F" strokeWidth={4}/>
+    <Polyline coordinates={[...chain.points]} strokeColor="#FFFDF4" strokeWidth={2}/>
+  </React.Fragment>)}
+  {chains.filter(chain=>chain.kind!=='PlayingPath').map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={1} strokeColor={c.kind==='WaterTrace'?'#9AD8FF70':c.kind==='BunkerTrace'?'#FFF0B070':'#EDFAEC60'}/>)}
   {shot&&[...[{key:'shot-start',a:shot.start,b:shot.target,yards:shot.toTargetYards}],...(shot.green?[{key:'shot-green',a:shot.target,b:shot.green,yards:shot.toGreenYards}]:[])].map(leg=><React.Fragment key={leg.key}><Polyline coordinates={[leg.a,leg.b]} strokeColor="#16392F" strokeWidth={2.5}/><Polyline coordinates={[leg.a,leg.b]} strokeColor="#FFFDF4" strokeWidth={1.15}/>{leg.yards!==null&&<Marker coordinate={{latitude:(leg.a.latitude+leg.b.latitude)/2,longitude:(leg.a.longitude+leg.b.longitude)/2}} anchor={{x:.5,y:.5}} tracksViewChanges><View accessible accessibilityLabel={Math.round(leg.yards)+' yards'} style={{padding:3}}>{[[0,-1],[-1,0],[1,0],[0,1]].map(([x,y],i)=><Text key={i} accessible={false} style={{position:'absolute',left:3+x,top:3+y,fontFamily:editorialFont,fontSize:24,lineHeight:29,fontWeight:'600',color:'#17352C'}}>{Math.round(leg.yards!)}</Text>)}<Text accessible={false} style={{fontFamily:editorialFont,fontSize:24,lineHeight:29,fontWeight:'600',color:'#FFFFFF'}}>{Math.round(leg.yards)}</Text></View></Marker>}</React.Fragment>)}
   {landmarks.map(landmark=><Marker key={landmark.key} coordinate={landmark.point}
    accessibilityLabel={landmark.label} anchor={{x:.5,y:1}} tracksViewChanges={false}>
@@ -75,7 +81,7 @@ export function NativeSatelliteSurface({camera,focusRings,chains=[],polygons=[],
    </View>
   </Marker>)}
   {!lockedTargetAxis&&target&&onTarget&&<Marker key="touch-target-marker" coordinate={{...target}} draggable={interactive} anchor={{x:.5,y:.5}} onDragStart={()=>{targetSequence.current++;setDragging(true);}} accessibilityLabel="Selected touch target; drag to reposition" onDrag={event=>{if(validTouchPoint(event.nativeEvent.coordinate))onTarget(event.nativeEvent.coordinate);}} onDragEnd={event=>{setDragging(false);projection.settle();if(validTouchPoint(event.nativeEvent.coordinate))onTarget(event.nativeEvent.coordinate);else void updateCallouts();}}><View style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}><View style={{width:20,height:20,borderRadius:10,borderWidth:1.5,borderColor:'#C5A568',backgroundColor:'#F8F5ED',alignItems:'center',justifyContent:'center'}}><View style={{width:4,height:4,borderRadius:2,backgroundColor:'#123D32'}}/></View></View></Marker>}
-  {position&&<Marker key="golfer" coordinate={{...position}} title="Your GPS position" accessibilityLabel="Your GPS position"><View style={{width:18,height:18,borderRadius:9,backgroundColor:'#2779D6',borderColor:'#FFFFFF',borderWidth:3}}/></Marker>}
+  {position&&<Marker key="golfer" coordinate={{...position}} anchor={{x:.5,y:.5}} title="Your GPS position" accessibilityLabel="Your GPS position"><View style={{width:18,height:18,borderRadius:9,backgroundColor:'#2779D6',borderColor:'#FFFFFF',borderWidth:3}}/></Marker>}
  </MapView>
  {axis&&tee&&green&&target&&onTarget&&<LockedTargetTrack width={width} height={height} axis={axis} tee={tee} green={green} target={target} onTarget={onTarget}/>}
  {!lockedTargetAxis&&targetAnchor&&target&&onTarget&&<View {...(responder?.panHandlers??{})} accessibilityLabel="Move shot target" style={{position:'absolute',left:targetAnchor.x-26,top:targetAnchor.y-26,width:52,height:52,backgroundColor:'transparent'}}/>}

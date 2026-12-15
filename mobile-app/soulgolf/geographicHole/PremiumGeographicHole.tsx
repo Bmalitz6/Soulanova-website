@@ -15,7 +15,7 @@ const emptyLabels:readonly MapLabel[]=[];
 export function PremiumGeographicHole({layout,hole,width,height,labels=emptyLabels,position=null,target=null,onTarget,onControls,shot=null}:{shot?:ShotGeometry|null;layout:OwnerExportLayout;hole:number;width:number;height:number;labels?:readonly MapLabel[];position?:MapPoint|null;target?:MapPoint|null;onTarget?:(point:MapPoint)=>void;onControls?:(controls:SatelliteControls|null)=>void}){
  const model=useMemo(()=>geographicHoleModel(layout,hole,width,height),[layout,hole,width,height]),{fontScale}=useWindowDimensions();
  const [transform,setTransform]=useState<MapTransform>(fittedTransform);
- const interaction=useMemo(()=>createGeographicInteraction(width,height,setTransform),[width,height]);
+ const interaction=useMemo(()=>createGeographicInteraction(width,height,setTransform,true),[width,height]);
  const responder=useMemo(()=>PanResponder.create({onStartShouldSetPanResponder:()=>true,onMoveShouldSetPanResponder:()=>true,onPanResponderGrant:event=>interaction.begin(event.nativeEvent.touches),onPanResponderMove:(event,state)=>interaction.move(event.nativeEvent.touches,state.dx,state.dy),onPanResponderRelease:()=>interaction.end(),onPanResponderTerminate:()=>interaction.cancel(),onPanResponderTerminationRequest:()=>true}),[interaction]);
  useEffect(()=>{onControls?.({fit:()=>interaction.fit(),zoom:async delta=>interaction.zoom(delta)});return()=>onControls?.(null);},[onControls,interaction]);
  useEffect(()=>{interaction.configureTarget(onTarget&&model?{current:()=>target?model.project(target,interaction.read()):null,select:pixel=>{const point=model.unproject(pixel,interaction.read());if(point)onTarget(point);}}:null);return()=>interaction.configureTarget(null);},[interaction,model,target,onTarget]);

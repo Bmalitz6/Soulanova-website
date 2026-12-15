@@ -29,7 +29,20 @@ Deno.serve(async request => {
     const fields = ['clubName', 'layout', 'city', 'region', 'country'] as const;
     if (!body || fields.some(field => typeof body[field] !== 'string' ||
       !body[field].trim() || body[field].length > 150)) return respond(400, { error: 'INVALID_COURSE' });
-    const scorecard = await createGolfCourseScorecardLookup({ apiKey: key })(body);
+    const scorecard = await createGolfCourseScorecardLookup({
+      apiKey: key,
+      fetcher: async (input, init) => {
+        try {
+          const response = await fetch(input, init);
+          if (!response.ok) console.info(JSON.stringify({component:'soulgolf-scorecard',outcome:'provider_http_error',status:response.status}));
+          return response;
+        } catch (error) {
+          console.info(JSON.stringify({component:'soulgolf-scorecard',outcome:error instanceof DOMException && error.name==='TimeoutError'?'provider_timeout':'provider_request_failed'}));
+          throw error;
+        }
+      },
+    })(body);
+    console.info(JSON.stringify({component:'soulgolf-scorecard',outcome:scorecard?'matched':'no_usable_scorecard'}));
     return respond(200, { scorecard });
   } catch {
     return respond(503, { error: 'SCORECARD_UNAVAILABLE' });

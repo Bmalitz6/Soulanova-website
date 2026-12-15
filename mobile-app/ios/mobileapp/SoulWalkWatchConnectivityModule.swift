@@ -272,25 +272,37 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             if WCSession.isSupported() {
                 if session.delegate !== self { session.delegate = self }
                 if session.activationState != .activated { session.activate() }
-                self.publishManualGolfCard(to: session)
+                self.publishManualGolfCard(to: session) { status in resolve(status) }
+            } else {
+                resolve("disconnected")
             }
-            resolve(session.activationState == .activated && session.isPaired && session.isWatchAppInstalled && session.isReachable)
         }
     }
 
-    private func publishManualGolfCard(to session: WCSession) {
+    private func publishManualGolfCard(to session: WCSession, completion: ((String) -> Void)? = nil) {
         guard UIApplication.shared.applicationState == .active,
               session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable,
               let card = manualGolfCard, let expires = card["expiresAt"] as? Int64,
-              expires > Int64(Date().timeIntervalSince1970 * 1000) else { return }
-        session.sendMessage(card, replyHandler: nil, errorHandler: { [weak self] error in
+              expires > Int64(Date().timeIntervalSince1970 * 1000) else {
+            completion?("disconnected")
+            return
+        }
+        let reply: (([String: Any]) -> Void)? = completion.map { complete in
+            { response in complete(response["accepted"] as? Bool == true ? "received" : "reachable") }
+        }
+        session.sendMessage(card, replyHandler: reply, errorHandler: { [weak self] error in
             self?.syncLogger.error("Manual Golf card delivery failed, code=\((error as NSError).code)")
+            completion?("reachable")
         })
     }
 
-    @objc(completeManualGolfScore:accepted:)
-    func completeManualGolfScore(_ requestId: String, accepted: Bool) {
-        DispatchQueue.main.async { self.manualGolfReplies.removeValue(forKey:requestId)?(["accepted":accepted]) }
+    @objc(completeManualGolfScore:accepted:roundComplete:)
+    func completeManualGolfScore(_ requestId: String, accepted: Bool, roundComplete: Bool) {
+        DispatchQueue.main.async {
+            self.manualGolfReplies.removeValue(forKey: requestId)?([
+                "accepted": accepted, "roundComplete": accepted && roundComplete,
+            ])
+        }
     }
 
     private func receiveManualGolf(_ message:[String:Any], session:WCSession, reply:@escaping ([String:Any])->Void) {
@@ -355,10 +367,12 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         return try SoulGolfWatchVault(directory: root, service: "com.soulanova.golf.phone-rounds.\(suffix)", prepareStorage: createDirectory)
     }
 
+    private static let phoneRoundSnapshotMaxBytes = 1_900_000
+
     private func phoneRoundExists(memberScope: String, roundId: String, publicId: String? = nil, manualOnly: Bool = false) throws -> Bool {
         let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: false)
         let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
-        guard let data = try vault.get(key), data.count <= 1_900_000,
+        guard let data = try vault.get(key), data.count <= Self.phoneRoundSnapshotMaxBytes,
               let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               value["schemaVersion"] as? String == "soulanova.phone-field-rounds.v1",
               value["memberScope"] as? String == memberScope,
@@ -446,11 +460,11 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                 resolve(["schemaVersion": "soulanova.phone-field-rounds.v1", "memberScope": memberScope, "rounds": []])
                 return
             }
-            guard data.count <= 1_900_000,
+            guard data.count <= Self.phoneRoundSnapshotMaxBytes,
                   let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   value["schemaVersion"] as? String == "soulanova.phone-field-rounds.v1",
                   value["memberScope"] as? String == memberScope,
-                  let rounds = value["rounds"] as? [[String: Any]], rounds.count <= 100,
+                  let rounds = value["rounds"] as? [[String: Any]],
                   rounds.allSatisfy({ ($0["memberId"] as? String) == memberScope }) else { throw SoulGolfRoundEvent.Failure.invalid }
             resolve(value)
         } catch { reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "This member's encrypted phone scorecards are unavailable.", nil) }
@@ -460,20 +474,35 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     @objc(writePhoneFieldRounds:resolver:rejecter:)
-    func writePhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    func writePhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
-            guard let memberScope = config["memberScope"] as? String,
-                  let rounds = config["rounds"] as? [[String: Any]], rounds.count <= 100,
-                  rounds.allSatisfy({ ($0["memberId"] as? String) == memberScope }) else { throw SoulGolfRoundEvent.Failure.invalid }
+            guard let memberScope = config["memberScope"] as? String, UUID(uuidString: memberScope) != nil,
+                  let rounds = config["rounds"] as? [[String: Any]],
+                  rounds.allSatisfy({ ($0["memberId"] as? String) == memberScope }),
+                  JSONSerialization.isValidJSONObject(rounds) else {
+                reject("GOLF_PHONE_ROUNDS_INVALID", "The scorecard data could not be verified for this account.", nil)
+                return
+            }
             let value: [String: Any] = ["schemaVersion": "soulanova.phone-field-rounds.v1", "memberScope": memberScope, "rounds": rounds]
             let data = try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .fragmentsAllowed])
-            guard data.count <= 1_900_000 else { throw SoulGolfRoundEvent.Failure.invalid }
+            guard data.count <= Self.phoneRoundSnapshotMaxBytes else {
+                reject("GOLF_PHONE_ROUNDS_CAPACITY", "The iPhone’s encrypted scorecard storage limit was reached. Your existing rounds are still saved.", nil)
+                return
+            }
             let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: true)
             let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
             try vault.put(data, id: key)
             resolve(["saved": true, "memberScope": memberScope, "roundCount": rounds.count])
-        } catch { reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Encrypted phone scorecards could not be saved.", nil) }
+        } catch {
+            DispatchQueue.main.async {
+                if UIApplication.shared.isProtectedDataAvailable {
+                    reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "The iPhone could not write this scorecard to encrypted storage. Try again with SoulGolf open.", nil)
+                } else {
+                    reject("GOLF_PHONE_ROUNDS_DEVICE_LOCKED", "Unlock this iPhone and try starting the round again.", nil)
+                }
+            }
+        }
         #else
         reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Encrypted phone scorecard storage is unavailable.", nil)
         #endif

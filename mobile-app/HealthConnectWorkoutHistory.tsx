@@ -37,7 +37,7 @@ export default function HealthConnectWorkoutHistory({memberId}:{memberId:string|
  if(Platform.OS!=='android'||!memberId)return null;
  return <View style={styles.card}>
   <Text style={styles.title}>Health Connect workouts</Text>
-  <Text style={styles.note}>Third-party workouts are device health history, not saved Soulanova sessions. They are not uploaded or added to daily totals. Source apps may sync later.</Text>
+  <Text style={styles.note}>Health Connect workouts stay on this device. They contribute to the Workout time ring and appear separately from your saved Soulanova sessions. Source apps may sync later.</Text>
   <Text style={styles.note}>{available?message:'Health Connect is unavailable on this device.'}</Text>
   {items.map(item=><View key={item.uuid} style={styles.entry}>
    <Text style={styles.entryTitle}>{new Date(item.startDate).toLocaleDateString()} · {Math.max(1,Math.round(item.duration/60))} min</Text>

@@ -14,6 +14,22 @@ export interface ImportedWorkout {
   totalEnergyBurnedUnit?:string;
 }
 
+/** Total time covered by recorded sessions today, counting overlapping sessions once. */
+export function recordedWorkoutMinutes(items:readonly Pick<ImportedWorkout,'startDate'|'endDate'>[],from:Date,to:Date):number|null{
+ const intervals=items.flatMap(item=>{
+  const start=Math.max(new Date(item.startDate).getTime(),from.getTime());
+  const end=Math.min(new Date(item.endDate).getTime(),to.getTime());
+  return end>start?[[start,end]]:[];
+ }).sort((a,b)=>a[0]-b[0]);
+ if(!intervals.length)return null;
+ let total=0,coveredTo=from.getTime();
+ for(const [start,end] of intervals){
+  total+=Math.max(0,end-Math.max(start,coveredTo));
+  coveredTo=Math.max(coveredTo,end);
+ }
+ return total/60_000;
+}
+
 /** Keep Health Connect history device-local and separate from Soulanova history. */
 export function uniqueImportedWorkouts<T extends ImportedWorkout>(items:readonly T[],limit=50):T[]{
   const unique=new Map<string,T>(),fingerprints=new Set<string>();

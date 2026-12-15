@@ -89,6 +89,12 @@ export function createMemberDiscoveryProvider(base:TeeCourseDiscoveryProvider,co
    return {...listed,courses};
   },
   async search(filters,signal,offset){
+   // The signed directory has no pagination. Only the public directory advances.
+   if(offset){
+    const page=await base.search(filters,signal,offset);
+    if(signal?.aborted)throw Error('Course search cancelled.');
+    return {...page,courses:merge(page.courses,[],filters.countryCode)};
+   }
    const [listed,dynamic]=await Promise.allSettled([base.search(filters,signal,offset),searchSigned(filters,signal)]);
    if(signal?.aborted)throw Error('Course search cancelled.');
    const primary=listed.status==='fulfilled'?listed.value.courses:[],courses=dynamic.status==='fulfilled'?dynamic.value:[];

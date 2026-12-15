@@ -4,20 +4,61 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {programVisualSource} from './support/programVisualSource.mjs';
 
+test('loading tee boxes shows elapsed time and keeps Start Round disabled',()=>{
+ const preview=programVisualSource(390,844,undefined,{initialStates:{TeeBoxesLoading:{1:7}}});
+ const {TeeBoxesLoading}=preview.load('soulgolf/satellite/TeeRoundControls.tsx');
+ const walk=node=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==='object'
+  ?[node,...walk(node.props?.children)]:[];
+ const nodes=walk(preview.expand({type:TeeBoxesLoading,props:{showStart:true}}));
+ assert.ok(nodes.some(node=>node.type==='ActivityIndicator'));
+ const copy=nodes.filter(node=>node.type==='Text').map(node=>node.props.children.join('')).join(' ');
+ assert.match(copy,/Loading tee boxes…/);
+ assert.match(copy,/7s elapsed/);
+ assert.match(copy,/5–10 seconds/);
+ assert.equal(nodes.find(node=>node.props?.accessibilityLabel==='Start Round').props.disabled,true);
+});
+
+test('fallback scorecards keep an explicit tee choice when returning to the hole list',()=>{
+ const tees=[{name:'Gold',group:'female',holes:[{number:1,par:4,yards:341}]}];
+ const render=(confirmedTeeName,onPlay)=>{
+  const preview=programVisualSource(390,844,undefined,{initialStates:{FallbackScorecard:{0:{tees}}}});
+  const {FallbackScorecard}=preview.load('soulgolf/satellite/FallbackScorecard.tsx');
+  const collect=node=>Array.isArray(node)?node.flatMap(collect):node&&typeof node==='object'
+   ?[node,...collect(node.props?.children)]:[];
+  return collect(preview.expand({type:FallbackScorecard,props:{
+   course:{key:'example',name:'Example Golf Course',city:'Example',state:'NY'},
+   confirmedTeeName,onPlay,showHoleList:false,unavailable:'',
+  }})).find(node=>node.props?.accessibilityLabel==='Start Round').props;
+ };
+ assert.equal(render(undefined,()=>{}).disabled,true);
+ let played;
+ const button=render('Gold · female',card=>{played=card;});
+ assert.equal(button.disabled,false);
+ button.onPress();
+ assert.equal(played.teeName,'Gold · female');
+ assert.deepEqual(played.holes,tees[0].holes);
+});
+
 test('selected verified tee can start from the course screen and opens Hole 1 map',()=>{
  const source=programVisualSource(390,844),{CourseExperience}=source.load('soulgolf/satellite/CourseExperience.tsx');
  let hole=7;
  const current={publicId:'2XS4FGGP',courseName:'Stony Ford Golf Course',courseId:3182,teeId:497961,holeNumber:1,
    holeNumbers:[1,2],courseChoices:[{id:3182,name:'Stony Ford Golf Course'}],teeChoices:[{id:497961,name:'White',rating:71.2,slope:128,cardDistance:6400}],
    selectedTee:{rating:71.2,slope:128,cardDistance:6400,declaredRows:18,associatedRows:18},targets:[],chains:[],displayUntil:Date.now()+60_000};
- const complete={read:()=>current,readHole:n=>n===1?current:null,subscribe:()=>()=>{},selectHole:n=>{hole=n;return n>=1&&n<=18;},diagnostic:()=>({associatedHoles:18,holesWithOutlines:18})};
+ const complete={read:()=>current,readHole:n=>n===1?current:null,subscribe:()=>()=>{},selectTee:id=>id===current.teeId,selectHole:n=>{hole=n;return n>=1&&n<=18;},diagnostic:()=>({associatedHoles:18,holesWithOutlines:18})};
  const map={complete,session:{read:()=>null,subscribe:()=>()=>{}},holes:()=>[1,2],selectHole:n=>complete.selectHole(n),fieldRoundOptions:()=>[{publicId:'2XS4FGGP',courseId:3182,courseName:'Stony Ford Golf Course',teeId:497961,teeName:'White',pars:Array(18).fill(4)}],classification:'STRACKA_INTERNAL',courseName:current.courseName,clear(){},dispose(){}};
  const props={course:{key:'stony',name:current.courseName,city:'Campbell Hall',state:'NY',source:'course-api'},map,onBack(){},targetMemberScope:'member-1',currentMember:()=> 'member-1',memberSessionCurrent:()=>true,
    startPhoneRound:async()=>({ok:true,revision:1}),initialPanel:'list'};
  const render=()=>source.expand({type:CourseExperience,props});
  let tree=render(),walk=n=>Array.isArray(n)?n.flatMap(walk):n&&typeof n==='object'?[n,...walk(n.props?.children)]:[];
+ const before=walk(tree).find(n=>n.props?.testID==='start-round-from-course');
+ assert.equal(before.props.disabled,true,'provider defaults do not confirm a tee box');
+ walk(tree).find(n=>n.props?.accessibilityLabel==='Choose a tee box').props.onPress();
+ tree=render();
+ walk(tree).find(n=>n.props?.accessibilityLabel==='Select tee White').props.onPress();
+ tree=render();
  const start=walk(tree).find(n=>n.props?.testID==='start-round-from-course');
- assert.ok(start,'prominent round action is available for the selected tee');
+ assert.equal(start.props.disabled,false,'choosing a verified tee unlocks Start Round');
  const ids=walk(tree).map(n=>n.props?.testID).filter(Boolean);
  assert.ok(ids.indexOf('unified-tee-selector')<ids.indexOf('start-round-from-course'),'Start Round follows tee selection');
  assert.ok(ids.indexOf('start-round-from-course')<ids.indexOf('selected-tee-facts'),'Start Round is directly beneath tee selection');
@@ -70,7 +111,7 @@ test('dashboard New Round enters the same course-selection flow used by course-l
  const raw=fs.readFileSync('soulgolf/SoulGolfClubhouse.tsx','utf8');
  assert.match(raw,/onNewRound=\{\(\)=>choose\('courses'\)\}/);
  const experience=fs.readFileSync('soulgolf/satellite/CourseExperience.tsx','utf8');
- assert.match(experience,/onStartRound=\{\(\)=>\{if\(map\?\.selectHole\(1\)\)\{setStartRoundRequest/);
+ assert.match(experience,/onStartRound=\{\(\)=>\{if\(sourceTeeConfirmed&&map\?\.selectHole\(1\)\)\{setStartRoundRequest/);
  assert.match(experience,/startRoundRequest=\{panel==='hole'\?startRoundRequest:0\}/);
 });
 
@@ -78,9 +119,11 @@ test('dashboard New Round enters the same course-selection flow used by course-l
 test('active-hole score fields render directly under the map with no Enter Score mode',()=>{
  const source=fs.readFileSync(path.resolve('soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');
  assert.doesNotMatch(source,/scoreEntry|setScoreEntry|Enter Score/);
- const map=source.indexOf('<View testID="hole-map-row"');const scoring=source.indexOf('<View testID="hole-score-card"');
- assert.ok(map>=0&&scoring>map,'score controls follow the rendered map');
- assert.ok(scoring-source.indexOf('</View></View>',map)<800,'score controls are immediately below the map row');
+ const map=source.indexOf('testID="hole-map-row"');
+ const rail=source.indexOf('<HoleMapActions actions={holeActions}/>',map);
+ const scoring=source.indexOf('testID="hole-score-card"');
+ assert.ok(map>=0&&rail>map&&scoring>rail,'score controls follow the map and action rail');
+ assert.ok(scoring-rail<250,'score controls are immediately below the map row');
  assert.equal((source.match(/testID="save-hole-score-next"/g)||[]).length,1);
  assert.match(source,/Save & Next Hole/);
 });

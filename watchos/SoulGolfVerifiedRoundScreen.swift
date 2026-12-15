@@ -44,6 +44,7 @@ struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
     }
     let courseName: String?
     let teeName: String?
+    let approximate: Bool?
     let yards: Int
     let par: Int?
     let front, reference, back, bunker: Int?
@@ -119,7 +120,7 @@ private struct SoulGolfRiverbendWatchMap: View {
         }
         .frame(height: 122)
         .background(SoulGolfWatchPalette.green, in: RoundedRectangle(cornerRadius: 12))
-        .accessibilityLabel("Golfbert outline from tee to green")
+        .accessibilityLabel(preview.approximate == true ? "Golfbert hole reference outline" : "Golfbert outline from tee to green")
     }
 }
 
@@ -162,6 +163,7 @@ struct SoulGolfManualWatchCard: Sendable {
 struct SoulGolfManualWatchScreen: View {
     let card:SoulGolfManualWatchCard
     let onSoulWalk:()->Void
+    let onRoundSaved:()->Void
     var body: some View {
         SoulGolfRoundPages(gps:VStack(spacing:7){
             if let preview = card.riverbend {
@@ -184,7 +186,7 @@ struct SoulGolfManualWatchScreen: View {
                     .fixedSize(horizontal: true, vertical: false)
                     SoulGolfRiverbendWatchMap(preview: preview)
                 }
-                Text(preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
+                Text(preview.approximate == true ? "Map reference · Golfbert" : preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text(card.courseName ?? "Manual round").font(.headline).lineLimit(2).minimumScaleFactor(0.75)
                 Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
@@ -200,7 +202,7 @@ struct SoulGolfManualWatchScreen: View {
         }.padding(.horizontal, 7),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
            par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
            initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
-           manual:true,saveAndNext:save)
+           manual:true,manualLastHole:card.hole == card.count,saveAndNext:save)
     }
     private func yardage(_ label: String, _ value: Int, color: Color = .white) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -209,7 +211,7 @@ struct SoulGolfManualWatchScreen: View {
             Text(label).font(.system(size: 9)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label), \(value) yards from tee")
+        .accessibilityLabel("\(label), \(value) yards \(card.riverbend?.approximate == true ? "from map reference" : "from tee")")
     }
 
     private func save(_ score:SoulGolfHoleScore) async throws {
@@ -219,11 +221,13 @@ struct SoulGolfManualWatchScreen: View {
               (0...min(10,strokes)).contains(score.penalties) else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
         let payload:[String:Any]=["type":"soulgolf-manual-score-v1","requestId":UUID().uuidString,
             "token":card.token,"hole":card.hole,"strokes":strokes,"putts":score.putts ?? 0,"penalties":score.penalties]
-        let accepted=await withCheckedContinuation { continuation in
-            session.sendMessage(payload,replyHandler:{ reply in continuation.resume(returning:reply["accepted"] as? Bool == true) },
-                errorHandler:{ _ in continuation.resume(returning:false) })
+        let result: (accepted: Bool, completed: Bool) = await withCheckedContinuation { continuation in
+            session.sendMessage(payload, replyHandler: { reply in
+                continuation.resume(returning: (reply["accepted"] as? Bool == true, reply["roundComplete"] as? Bool == true))
+            }, errorHandler: { _ in continuation.resume(returning: (false, false)) })
         }
-        guard accepted else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
+        guard result.accepted else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
+        if result.completed { onRoundSaved() }
     }
 }
 

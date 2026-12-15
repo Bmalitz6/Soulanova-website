@@ -19,6 +19,70 @@ function fixture({holesToPlay=18,readbackMismatch=false}={}){
 }
 const selection={publicId:'2XS4FGGP',courseId:'stony-course',teeId:'blue',hole:1};
 
+test('Android round storage restores a saved score and current hole, with separate snapshots per member',async()=>{
+ const {createAndroidPhoneRoundStorage}=load('soulgolf/androidPhoneRoundStorage.ts');
+ const {writeAndVerifyPhoneFieldRounds}=load('soulgolf/phoneRoundStorage.ts');
+ const {replaceFieldHole,newUnmappedCourseRound}=load('soulgolf/fieldRound.ts');
+ const snapshots=new Map();
+ const vault={
+  readSnapshot:async scope=>snapshots.get(scope)??null,
+  replaceSnapshot:async(scope,expected,next)=>{
+   if((snapshots.get(scope)??null)!==expected)return false;
+   snapshots.set(scope,next);return true;
+  },
+ };
+ const storage=createAndroidPhoneRoundStorage(vault);
+ const context={memberId:member,currentMember:()=>member,sessionCurrent:()=>true};
+ const initial=newUnmappedCourseRound(member,9,'Samsung test');
+ const active=await writeAndVerifyPhoneFieldRounds(storage,member,[initial],()=>true,[]);
+ const updated={...replaceFieldHole(active[0],0,{strokes:5,putts:2}),currentHole:2};
+ await writeAndVerifyPhoneFieldRounds(storage,member,[updated],()=>true,active);
+ const reopened=createAndroidPhoneRoundStorage(vault);
+ const restored=await readMemberPhoneRounds(reopened,context);
+ assert.equal(restored[0].holes[0].strokes,5);
+ assert.equal(restored[0].holes[0].putts,2);
+ assert.equal(fieldRoundCurrentHole(restored[0]),2);
+ const other='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ assert.deepEqual(await readMemberPhoneRounds(reopened,{...context,memberId:other,currentMember:()=>other}),[]);
+ await assert.rejects(writeAndVerifyPhoneFieldRounds(storage,member,[initial],()=>true,active),/changed before it could be saved/);
+ assert.deepEqual(await readMemberPhoneRounds(storage,context),restored);
+});
+
+test('manual round account upload mirrors scores and excludes licensed course metadata',()=>{
+ const {manualRoundAccountPayload}=load('soulgolf/manualRoundAccount.ts');
+ const {newManualFieldRound,replaceFieldHole}=load('soulgolf/fieldRound.ts');
+ const round=newManualFieldRound(member,9,'2026-11-24T13:00:00.000Z','cloudtest');
+ assert.equal(manualRoundAccountPayload(round),null);
+ assert.equal(manualRoundAccountPayload(fixture().rounds()[0]),null);
+ const scoring=replaceFieldHole(round,3,{strokes:5,putts:2},'2026-11-24T13:02:00.000Z');
+ const payload=manualRoundAccountPayload(scoring);
+ assert.deepEqual(payload.p_scorecard.scores.map(({hole,strokes,putts})=>({hole,strokes,putts})),[{hole:4,strokes:5,putts:2}]);
+ assert.ok(!JSON.stringify(payload).includes(member));
+ assert.ok(!JSON.stringify(payload).includes('courseId'));
+ assert.ok(!JSON.stringify(payload).includes('pars'));
+ assert.deepEqual(manualRoundAccountPayload({...scoring,deletion:{status:'pending',requestedAt:scoring.updatedAt}}).p_scorecard,{scores:[]});
+});
+
+test('Android course scoring commits strokes, resume hole and offline event together through compare-and-write',async()=>{
+ const {createAndroidPhoneRoundStorage}=load('soulgolf/androidPhoneRoundStorage.ts');
+ const f=fixture();
+ let raw=JSON.stringify({schemaVersion:'soulanova.phone-field-rounds.v1',memberScope:member,rounds:f.rounds()});
+ let writes=0;
+ const storage=createAndroidPhoneRoundStorage({
+  readSnapshot:async()=>raw,
+  replaceSnapshot:async(_scope,expected,next)=>{
+   assert.equal(expected,raw);
+   writes++;raw=next;return true;
+  },
+ });
+ await saveIndividualHoleScore(storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection,strokes:6,putts:2});
+ const [saved]=JSON.parse(raw).rounds;
+ assert.equal(writes,1);
+ assert.equal(saved.holes[0].strokes,6);
+ assert.equal(saved.currentHole,2);
+ assert.equal(saved.pendingEvents[0].strokes,6);
+});
+
 test('individual-hole score saves par-less strokes and putts through encrypted round and event journal before returning',async()=>{
  const f=fixture();let syncPayload=null;
  const saved=await saveIndividualHoleScore(f.storage,{memberId:member,currentMember:()=>member,sessionCurrent:()=>true,selection,strokes:5,putts:2,sync:async(round,hole)=>{syncPayload={round,hole};return{ok:true,revision:1,acceptedEvents:1};}});
@@ -179,15 +243,15 @@ test('hole screen exposes compact score inputs, verified-save action, and keeps 
  assert.match(source,/testID="hole-score-entry"/);assert.match(source,/\['Strokes','Putts'\]/);assert.match(source,/Penalty strokes/);assert.match(source,/Sand shots/);assert.match(source,/Fairway/);assert.match(source,/hole-score-tee-club/);assert.match(source,/accessibilityLabel=\{label\}/);assert.match(source,/saveIndividualHoleScore\(phoneRoundsStorage/);assert.match(source,/testID="save-hole-score-next"/);
  const courseStart=source.indexOf('const startCourseRound=useCallback(async function startCourseRound'),readActive=source.indexOf('readActivePhoneCourseRound(phoneRoundsStorage',courseStart),startExisting=source.indexOf('startOrResumePhoneCourseRound(phoneRoundsStorage',courseStart),confirm=source.indexOf('Start separate round',courseStart);
  assert.ok(courseStart>=0&&readActive>courseStart&&startExisting>readActive&&confirm>readActive,'an active course round must be read before a different-tee round can replace the selected Watch identity');
- const courseList=fs.readFileSync(path.join(root,'soulgolf/memberCourses/CourseSelectionView.tsx'),'utf8');assert.match(courseList,/accessibilityLabel=\{'View course map: '\+course\.name\}[\s\S]*?onPress=\{\(\)=>\{void flow\.preview\(course\);\}\}/,'opening a course is a preview action, never a round start');
- assert.match(source,/testID="hole-map-mode-controls"[\s\S]*?testID="hole-map-row"/);assert.match(source,/Save & Next Hole/);assert.match(source,/testID="hole-map-canvas"/);assert.match(source,/Previous Hole/);assert.match(source,/Next Hole/);assert.match(source,/scoreDraftCache\.current\.set\(scoreScope/);
+ const courseList=fs.readFileSync(path.join(root,'soulgolf/memberCourses/CourseSelectionView.tsx'),'utf8');assert.match(courseList,/const preview=\(course:DiscoveryCourse\)=>\{Keyboard\.dismiss\(\);void flow\.preview\(course\);\}[\s\S]*?onPress=\{\(\)=>group\?setExpanded\(open\?undefined:course\.key\):openCourse\(course\)\}/,'opening a course is a preview action, never a round start');
+ assert.match(source,/testID="hole-map-mode-controls"[\s\S]*?testID="hole-map-row"/);assert.match(source,/Save & Next Hole/);assert.match(source,/testID="hole-map-canvas"/);assert.match(source,/Previous hole/);assert.match(source,/Next hole/);assert.match(source,/scoreDraftCache\.current\.set\(scoreScope/);
  assert.match(source,/readIndividualHoleScore\(phoneRoundsStorage/);assert.match(source,/value\.strokes===null\?'':String\(value\.strokes\)/);assert.match(source,/value\.putts===null\?'':String\(value\.putts\)/);
  const saveStart=source.indexOf('const saveHoleScore=async()=>'),persist=source.indexOf('saveIndividualHoleScore(phoneRoundsStorage',saveStart),advance=source.indexOf('if(allScored){setScoreMessage(',persist),navigate=source.indexOf('map?.selectHole(nextHole)',persist);
  assert.ok(saveStart>=0&&persist>saveStart&&advance>persist&&navigate>persist,'the score writer resolves before all-scored completion state or next-hole navigation');
  assert.match(source,/testID="finish-course-round"[\s\S]*?Finish Round · Save to History/,'complete scorecards expose an explicit Finish Round action');
  assert.match(source,/catch\(error\)\{setScoreMessage\(error instanceof Error\?error\.message/);assert.ok(source.includes("accessibilityRole={/(failed|unavailable|could not|changed|start or resume|invalid)/i.test(scoreMessage)?'alert':'text'}"));
  const storage=fs.readFileSync(path.join(root,'soulgolf/phoneRoundStorage.ts'),'utf8');assert.match(storage,/writeAndVerifyPhoneFieldRounds\(storage/);assert.doesNotMatch(source,/GIR[\s\S]{0,120}saveIndividualHoleScore/);
- const overview=fs.readFileSync(path.join(root,'soulgolf/SoulGolfRoundOverview.tsx'),'utf8');assert.match(overview,/readMemberPhoneRounds\(phoneRoundsStorage/);assert.match(overview,/phoneRoundPersistenceLabel\(activeLocal\)/);assert.match(overview,/Resume Phone Scorecard/);assert.match(overview,/orderedRounds\.length\?orderedRounds\.map\(renderRoundCard\)/,'Rounds must display the readable local round history before its empty state');assert.doesNotMatch(overview,/No active round selected\./);
+ const overview=fs.readFileSync(path.join(root,'soulgolf/SoulGolfRoundOverview.tsx'),'utf8');assert.match(overview,/readMemberPhoneRounds\(phoneRoundsStorage/);assert.match(overview,/phoneRoundPersistenceLabel\(round,scoreStorageDevice\)/);assert.match(overview,/title="Edit Round" onPress=\{\(\)=>restoreRound\(selected.id\)\}/);assert.match(overview,/orderedRounds\.length\?orderedRounds\.map\(renderRoundCard\)/,'Rounds must display the readable local round history before its empty state');assert.doesNotMatch(overview,/No active round selected\./);
  const host=fs.readFileSync(path.join(root,'soulgolf/SoulGolfHostScreen.tsx'),'utf8');assert.match(host,/RoundOverview:[\s\S]*?memberSessionCurrent=\{phoneScoreSessionCurrent\}/);assert.doesNotMatch(host,/RoundOverview:[\s\S]*?memberSessionCurrent=\{\(\)=>runtime\.auth\.isCurrent\(\)/);
  assert.match(host,/NearbyCourses:[\s\S]*?startPhoneRound=\{startPhoneRound\}/);const courses=fs.readFileSync(path.join(root,'soulgolf/memberCourses/MemberCoursesScreen.tsx'),'utf8');assert.match(courses,/startPhoneRound=\{startPhoneRound\}/);
  assert.match(source,/testID="start-resume-course-round"/);assert.match(source,/startOrResumePhoneCourseRound\(phoneRoundsStorage/);assert.match(source,/registerPhoneCourseRoundForWatch\(phoneRoundsStorage/);assert.match(source,/startRound:startPhoneRound/);assert.match(source,/testID="soulgolf-hole-keyboard-safe"/);assert.match(source,/testID="soulgolf-hole-scroll"/);assert.match(source,/keyboardShouldPersistTaps="handled"/);assert.match(source,/paddingBottom:132/);assert.match(source,/height:holeCanvasHeight/);

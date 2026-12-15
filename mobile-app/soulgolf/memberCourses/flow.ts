@@ -1,3 +1,4 @@
+import {discoveryCourseForFavorite,type FavoriteCourse} from './favoriteCourses';
 import type {DiscoveryCourse,DiscoveryResult,TeeCourseDiscoveryProvider,TeeFilters} from '../canonical/src/domain/teeTimes/types';
 import {initialFilters} from '../canonical/src/domain/teeTimes/types';
 import type {CompleteCourseSession} from '../completeCourse/session';
@@ -56,6 +57,8 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
  const nearbyOrigin=async(signal:AbortSignal,timing:LocationTiming)=>{const preceding=locationPending;if(preceding)try{await preceding;}catch{/* prior request releases its lease in finally */}if(signal.aborted||!current())throw Error('Nearby search cancelled.');const pending=options.nearby(signal,timing);locationPending=pending;try{return await pending;}finally{if(locationPending===pending)locationPending=null;}};
  let visibilityRevision=0;
  let disposed=false,generation=0,request:AbortController|null=null;const used=new Set<string>(),listeners=new Set<()=>void>();
+ let selectedFavorite:DiscoveryCourse|undefined;
+ const isSelectable=(course:DiscoveryCourse)=>state.results.includes(course)||course===selectedFavorite;
  let state:CourseFlowSnapshot=Object.freeze({view:'results',hidden:false,radiusAvailable:options.provider.id!=='STRACKA-free-discovery',filters:initialFilters(),results:options.provider.id==='course-discovery-official-links'?options.provider.directory().courses:[],busy:false,searching:false,discoveryFallback:options.provider.id==='course-discovery-official-links',searched:false,message:'',searchError:'',selected:null,map:null,courseOutcomes:{}});
  const current=()=>!disposed&&options.currentMember()===options.member;
  const update=(patch:Partial<CourseFlowSnapshot>)=>{state=Object.freeze({...state,...patch});for(const fn of listeners)fn();};
@@ -116,8 +119,14 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
     }catch{return false;}
     finally{opened?.dispose();if(current()&&revision===generation)update({busy:false});}
    },
+   previewFavorite(favorite:FavoriteCourse){
+    if(!current()||(state.busy&&!state.searching))return Promise.resolve(false);
+    selectedFavorite=(!favorite.publicId&&state.results.find(course=>course.key===favorite.key))||
+      discoveryCourseForFavorite(favorite);
+    return this.preview(selectedFavorite);
+   },
    async preview(course:DiscoveryCourse){
-   if((state.busy&&!state.searching)||!current()||!state.results.includes(course))return false;
+   if((state.busy&&!state.searching)||!current()||!isSelectable(course))return false;
    options.onDiagnostic?.('course_selection_started',options.geometry.selectionIdentity?.(course)?'reviewed_course_selected':'directory_course_selected');
    if(state.searching){request?.abort();request=null;update({busy:false,searching:false});}
    const revision=++generation;try{await verify();if(revision!==generation)return false;
@@ -143,7 +152,7 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    }catch{options.onDiagnostic?.('course_selection_completed','course_selection_rejected');return false;}
   },
   async open(course:DiscoveryCourse){
-   if(state.busy||!current()||!state.results.includes(course))return false;
+   if(state.busy||!current()||!isSelectable(course))return false;
    options.onDiagnostic?.('course_selection_started',options.geometry.selectionIdentity?.(course)?'reviewed_course_selected':'directory_course_selected');
    const revision=++generation;update({busy:true,resumedSelection:null});
    try{await verify();if(revision!==generation)return false;}catch{if(current()&&revision===generation)update({busy:false});options.onDiagnostic?.('course_selection_completed','course_open_failed');return false;}
@@ -158,8 +167,10 @@ export function createMemberCourseFlow(options:{member:string;currentMember:()=>
    }catch(e){candidate?.dispose();if(current()&&revision===generation){const message=memberCourseRecoveryMessage(e);update({message,courseOutcomes:{...state.courseOutcomes,...(Object.hasOwn(state.courseOutcomes,course.key)?{[course.key]:message}:{})}});}options.onDiagnostic?.('course_selection_completed','course_open_failed');return false;}finally{if(current()&&revision===generation)update({busy:false});}
   },
   async chooseCourseCandidate(course:DiscoveryCourse,publicId:string){
-   if(state.busy||!current()||!state.results.includes(course)||state.candidateSelection?.courseKey!==course.key||!options.geometry.selectCandidate?.(course,publicId))return false;
-   return this.open(course);
+   if(state.busy||!current()||state.candidateSelection?.courseKey!==course.key)return false;
+   const selected=isSelectable(course)?course:selectedFavorite?.key===course.key?selectedFavorite:undefined;
+   if(!selected||!options.geometry.selectCandidate?.(selected,publicId))return false;
+   return this.open(selected);
   },
   async resumeRound(selection:ResumeCourseSelection){
    if(!current()||!Number.isInteger(selection.hole)||selection.hole<1||selection.hole>18)return false;

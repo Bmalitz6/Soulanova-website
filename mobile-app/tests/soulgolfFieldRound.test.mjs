@@ -64,3 +64,26 @@ test('phone lock keeps the manual Watch round visible and explicit exit still cl
   assert.doesNotMatch(watch, /withoutPreview\(\)/);
   assert.match(watch, /userInfo\["type"\] as\? String == "soulgolf-manual-clear-v1"/);
 });
+
+test('manual Watch delivery reports the receiver acknowledgement instead of reachability alone',()=>{
+ const phone=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
+ const watch=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
+ const ui=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');
+ assert.match(phone,/response\["accepted"\] as\? Bool == true \? "received" : "reachable"/);
+ assert.match(watch,/replyHandler\(\["accepted": self\.installManualGolfCard\(card\)\]\)/);
+ assert.match(ui,/delivery==='received'\?'Round received on Apple Watch'/);
+ assert.match(ui,/plausibleMapReference\(aerial\.tee,aerial\.green,hole\.yards\)/);
+});
+
+test('a round with verified hole geometry keeps the layout identity and saves scores without a tee card',()=>{
+ const {newUnmappedCourseRound,replaceFieldHole,validateFieldRound,fieldRoundTotals}=model();
+ const layoutKey='directory:example-east';
+ const round=newUnmappedCourseRound('member-a',9,'Example East',layoutKey);
+ const saved=validateFieldRound(JSON.parse(JSON.stringify(replaceFieldHole(round,0,{strokes:5,putts:2}))), 'member-a');
+ assert.equal(saved.courseId,layoutKey);
+ assert.equal(saved.teeId,'not-selected');
+ assert.equal(saved.publicId,undefined);
+ assert.ok(saved.holes.every(hole=>hole.par===null&&hole.yards===undefined));
+ assert.deepEqual(fieldRoundTotals(saved),{played:1,strokes:5,putts:2,relativeToPar:null});
+ assert.equal(newUnmappedCourseRound('member-a',9,'Example').courseId,'manual-entry');
+});

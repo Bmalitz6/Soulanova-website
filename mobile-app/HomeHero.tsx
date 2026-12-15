@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {AppState,ImageBackground,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
+import {AppState,ImageBackground,Platform,StyleSheet,Text,TouchableOpacity,View} from 'react-native';
 import {LinearGradient} from 'expo-linear-gradient';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ActivityRings from './ActivityRings';
@@ -31,18 +31,24 @@ export default function HomeHero({userId,onOpenDashboard,onOpenSoulFuel}:{userId
  },[available,requested,refresh]);
  const today=activityDateKey(new Date())??'';
  const summary=health.data.summaries.find(item=>activityDateKey(item.date)===today)??null;
- const goals=activityRingGoals(preferences.goals,summary),snapshot=activityRingReadings(today,health.data);
+ const android=Platform.OS==='android';
+ const provider=android?'Health Connect':'Apple Health';
+ const goals=activityRingGoals(preferences.goals,summary),snapshot=activityRingReadings(today,health.data,Platform.OS);
+ const showRings=!android||preferences.rings;
+ const source=health.loading?`Refreshing ${provider}…`
+  :android&&!available?`${provider} · ${userId?'unavailable on this device':'sign in to connect'}`
+  :`${provider} · ${health.requested?'today':'connect in Dashboard'}`;
  const calories=nutrition.totals?.calories??(nutrition.diaryReadAt?0:null);
  const protein=nutrition.totals?.protein??(nutrition.diaryReadAt?0:null);
  return <View style={styles.hero}>
   <ImageBackground source={{uri:HOME_HERO_PHOTO}} style={styles.image} imageStyle={styles.rounded}>
    <LinearGradient colors={['rgba(0,30,30,0.08)','rgba(0,35,32,0.50)','rgba(0,35,32,0.94)']} locations={[0,0.45,1]} style={styles.gradient}>
-    <TouchableOpacity accessibilityRole="button" accessibilityLabel={"Feel better. Live brighter. It's Good for Your Soul. Open My Dashboard. "+activityRingDescription(snapshot,goals)} accessibilityHint="Opens your full wellness Dashboard and health settings" activeOpacity={0.92} onPress={onOpenDashboard} style={styles.heroMain}>
+    <TouchableOpacity accessibilityRole="button" accessibilityLabel={"Feel better. Live brighter. It's Good for Your Soul. Open My Dashboard. "+(showRings?activityRingDescription(snapshot,goals):'')} accessibilityHint="Opens your full wellness Dashboard and health settings" activeOpacity={0.92} onPress={onOpenDashboard} style={styles.heroMain}>
      <Text style={styles.eyebrow}>YOUR WELLNESS JOURNEY</Text>
      <Text style={styles.title}>Feel better.{ '\n' }Live brighter.</Text>
      <Text style={styles.subtitle}>{"It's Good for Your Soul."}</Text>
-     <Text style={styles.source}>{health.loading?'Refreshing Apple Health…':health.requested?'Apple Health · today':'Apple Health · connect in Dashboard'} · Tap to explore</Text>
-     <ActivityRings snapshot={snapshot} goals={goals} dark compact dense/>
+     {showRings&&<><Text style={styles.source}>{source} · Tap to explore</Text>
+     <ActivityRings snapshot={snapshot} goals={goals} dark compact dense/></>}
     </TouchableOpacity>
     {userId&&nutrition.ready&&<TodaysNutritionSummary
      embedded dark compact

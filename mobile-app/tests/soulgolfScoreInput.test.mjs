@@ -64,3 +64,28 @@ test('both scoring screens keep numeric fields textual while typing and never wr
  assert.match(hole,/maxLength=\{2\}/);assert.match(hole,/sanitizeScoreDraft\(value\)/);assert.match(hole,/parseScoreDraft\(draft\.strokes,1,30,true\)/);
  assert.doesNotMatch(hole,/putts=scoreDraft\.scope===scoreScope&&\/\^\\d\{1,2\}\$\/\.test\(scoreDraft\.putts\)\?Number\(scoreDraft\.putts\):NaN/);
 });
+
+test('hole imagery keeps scoring and navigation available while loading or unavailable',()=>{
+ const visual=programVisualSource(390,844,undefined,{fontScale:2});
+ const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+ const calls=[];
+ const props={courseId:'golfbert-preview-1234',courseName:'Example Club',hole:4,par:4,yards:350,
+  teeName:'White',fitAvailableHeight:true,onRetryImagery:()=>calls.push('retry'),
+  holeActions:[
+   {label:'Previous hole',glyph:'‹',onPress:()=>calls.push('previous')},
+   {label:'Score',glyph:'Score',onPress:()=>calls.push('score')},
+   {label:'Next hole',glyph:'›',onPress:()=>calls.push('next')},
+  ]};
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'?[node,...all(node.props?.children)]:[];
+ for(const paidPreview of [undefined,{}]){
+  const nodes=all(visual.expand({type:ScorecardHoleAerial,props:{...props,paidPreview}}));
+  const actions=nodes.filter(node=>node.type==='Pressable');
+  for(const label of ['Previous hole','Score','Next hole']){
+   const action=actions.find(node=>node.props.accessibilityLabel===label);
+   assert.ok(action,label+' remains available');
+   action.props.onPress();
+  }
+  if(paidPreview)actions.find(action=>all(action).some(node=>node.props?.children?.includes('Retry imagery'))).props.onPress();
+ }
+ assert.deepEqual(calls,['previous','score','next','previous','score','next','retry']);
+});

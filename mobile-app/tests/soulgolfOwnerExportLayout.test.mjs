@@ -28,3 +28,30 @@ test('individual satellite navigation draws only the verified path for each numb
 });
 test('course thumbnail uses verified geometry or a labeled map-unavailable illustration, never unrelated satellite imagery',()=>{const src=programVisualSource(),{CourseThumbnail}=src.load('soulgolf/memberCourses/CourseThumbnail.tsx');const tree=src.expand({type:CourseThumbnail,props:{course,active:false}}),nodes=all(tree);assert.ok(nodes.some(n=>/map unavailable/.test(n.props?.accessibilityLabel??'')));assert.equal(nodes.some(n=>n.type==='Image'),false);assert.equal(nodes.some(n=>n.type==='NativeGoogleMap'),false);});
 test('discovery rows publish independently of thumbnails and limit visible native thumbnail views',async()=>{const {default:fs}=await import('node:fs');const view=fs.readFileSync('soulgolf/memberCourses/CourseSelectionView.tsx','utf8'),thumb=fs.readFileSync('soulgolf/memberCourses/CourseThumbnail.tsx','utf8');assert.match(view,/<FlatList/);assert.match(view,/slice\(0,3\)/);assert.match(view,/active=\{visible.includes\(course.key\)\}/);assert.doesNotMatch(view,/await|fetch\(|getCurrentPosition/);assert.doesNotMatch(thumb,/takeSnapshot|cacheEnabled|\/maps\/api\/|AsyncStorage|fetch\(/);});
+
+test('all eighteen hole maps fit the measured screen space and keep the camera locked',()=>{
+ const src=programVisualSource(390,844,undefined,{initialStates:{SatelliteCourseScreen:{0:{ready:true,reason:''}}}});
+ const {ownerExportLayout,ownerLayoutCamera}=src.load('soulgolf/satellite/ownerExportLayout.ts');
+ const Screen=src.load('soulgolf/satellite/SatelliteCourseScreen.tsx').SatelliteCourseScreen;
+ const layout=ownerExportLayout(course,true);
+ const props={course,map:null,layout,onBack(){}};
+ const render=()=>all(src.expand({type:Screen,props}));
+ const layoutEvent=(width,height,y=0)=>({nativeEvent:{layout:{width,height,x:0,y}}});
+
+ const initial=render();
+ initial.find(view=>view.props?.testID==='soulgolf-hole-scroll').props.onLayout(layoutEvent(390,684));
+ initial.find(view=>view.props?.testID==='hole-map-row').props.onLayout(layoutEvent(366,514,146));
+ const measured=render();
+ assert.equal(measured.find(view=>view.props?.testID==='hole-map-row').props.style.height,522);
+ measured.find(view=>view.props?.testID==='hole-map-canvas').props.onLayout(layoutEvent(320,522));
+
+ for(const number of layout.holeNumbers){
+  const nodes=render();
+  const map=nodes.find(view=>view.type==='NativeGoogleMap');
+  assert.equal(map.props.style.height,522);
+  assert.deepEqual(map.props.initialCamera,ownerLayoutCamera(layout,number,320,522));
+  assert.equal(map.props.scrollEnabled,false);
+  assert.equal(map.props.zoomEnabled,false);
+  if(number<layout.holeNumbers.length)nodes.find(view=>view.props?.accessibilityLabel==='Next hole').props.onPress();
+ }
+});

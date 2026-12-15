@@ -1,71 +1,205 @@
-import React, { useEffect, useState } from 'react';
+import {RoundStartButton,TeeBoxInstruction,TeeBoxesLoading} from './TeeRoundControls';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { colors, minimumTouch, radii, spacing, typography } from '../../design/tokens';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import type { LocalCourseCard } from '../fieldRound';
-import { matchingGolfbertCourses, readGolfbertTeeCards, searchGolfbertCourses } from './golfbertPreview';
+import { RefinedFlag } from '../canonical/src/components/GolfGraphics';
+import { golfPremium as premium } from './premiumTheme';
+import { GolfbertMappedHoles, type MappedHolePreview, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
+import { identityName } from '../canonical/src/data/courseIdentity';
+import { golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
-export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected, autoSelect = true }: {
+export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, retryToken = 0 }: {
   course: DiscoveryCourse;
   sessionCurrent: () => boolean;
-  onSelect: (card: LocalCourseCard) => void;
+  onSelect: (card: LocalCourseCard, confirmed?:boolean) => void;
+  onStart?:()=>void;
   selected?: LocalCourseCard;
+  pairCard?: LocalCourseCard;
+  pairTeeConfirmed?:boolean;
+  renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void) => React.ReactNode;
+  onMappedOptions?: (available: boolean) => void;
+  onPairMaps?: (maps: readonly PairMap[]) => void;
+  onDirectMap?: (map: {id: number; label: string} | undefined) => void;
   autoSelect?: boolean;
+  showControls?: boolean;
+  retryToken?: number;
 }) {
-  const [options, setOptions] = useState<{ id: number; label?: string; cards: LocalCourseCard[] }[]>([]);
+  const [options, setOptions] = useState<{ id: number; label?: string; requiresSelection?: boolean; mapsOnly?: boolean; pairedComponent?: boolean; teeOffset?: number; fetchingCard?: boolean; cards: LocalCourseCard[] }[]>([]);
   const [attempt,setAttempt]=useState(0);
+  const [showNines,setShowNines]=useState(false);
+  const canLookUpTees=!!(course.state&&(course.city||course.zip||course.course?.postalCode));
   const [unavailable,setUnavailable]=useState(false);
+  const thumbnailCache = useRef(new Map<number, Map<number, MappedHolePreview>>());
+  const [layout, setLayout] = useState<{ id: number; label: string; teeOffset?: number; previewCache: Map<number, MappedHolePreview> }>();
+  const openLayout = (option: {id: number; label?: string; teeOffset?: number}) => {
+    const previewCache = thumbnailCache.current.get(option.id) ?? new Map<number, MappedHolePreview>();
+    thumbnailCache.current.set(option.id, previewCache);
+    setLayout({id:option.id,label:option.label??course.name,teeOffset:option.teeOffset,previewCache});
+  };
   useEffect(() => {
-    if (!sessionCurrent() || !course.state || (!course.city && !course.zip && !course.course?.postalCode)) return;
+    if (!sessionCurrent()) return;
+    if (!canLookUpTees) {
+      onDirectMap?.(undefined);
+      return;
+    }
     const controller = new AbortController();
     void (async () => {
-      const candidates = await searchGolfbertCourses(course.name, controller.signal);
-      const matches = matchingGolfbertCourses(course, candidates).sort((left, right) => left.id - right.id);
+      const pair = golfbertPairSearch(course.name);
+      const named = !pair ? golfbertNamedLayout(course.name) : undefined;
+      let candidates = await searchGolfbertCourses(pair?.facility ?? named?.facility ?? course.name, controller.signal);
+      const hasCandidate = matchingGolfbertCourses(course, candidates).length > 0 ||
+        (named && golfbertFacilityLayouts({...course, name: named.facility}, candidates).some(row =>
+          identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))) ||
+        (pair && golfbertPairComponents(course, candidates, pair).length > 0);
+      if ((pair || named) && !hasCandidate && !controller.signal.aborted) {
+        candidates = await searchGolfbertCourses(course.name, controller.signal);
+      }
+      const directMatches = matchingGolfbertCourses(course, candidates);
+      const matchingNamed = named && !directMatches.length
+        ? golfbertFacilityLayouts({...course, name: named.facility}, candidates).filter(row =>
+          identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))
+        : [];
+      const facilityLayouts = directMatches.length || named ? [] : golfbertFacilityLayouts(course, candidates);
+      const components = pair && !directMatches.length && !facilityLayouts.length
+        ? golfbertPairComponents(course, candidates, pair) : [];
+      const matches = components.length ? components :
+        (directMatches.length ? directMatches : matchingNamed.length === 1 ? matchingNamed : facilityLayouts).sort((left, right) => left.id - right.id);
       if (controller.signal.aborted || !sessionCurrent()) return;
-      if (!matches.length || matches.length > 4) {setUnavailable(true);return;}
+      if (!matches.length || matches.length > 4) {setUnavailable(true);onDirectMap?.(undefined);return;}
       const postalCode = matches[0].zip.slice(0, 5);
       if (matches.length > 1 && (!/^\d{5}$/.test(postalCode) ||
-        !matches.every(match => match.zip.slice(0, 5) === postalCode))) {setUnavailable(true);return;}
+        !matches.every(match => match.zip.slice(0, 5) === postalCode))) {setUnavailable(true);onDirectMap?.(undefined);return;}
       const shortName = course.name
         .replace(/^(?:the )?golf (?:club|course) at /i, '')
         .replace(/,? the$/i, '').trim();
-      const rows = await Promise.allSettled(matches.map(async (match, index) => ({
-        id: match.id,
-        label: matches.length > 1 ? `${shortName} ${index + 1}` : undefined,
-        cards: await readGolfbertTeeCards(match.id, controller.signal),
-      })));
-      if (!controller.signal.aborted && sessionCurrent()) {
-        const available=rows.flatMap(row => row.status === 'fulfilled' && row.value.cards.length ? [row.value] : []);
-        setOptions(available);
-        setUnavailable(!available.length);
+      const namedLayouts = facilityLayouts.length > 0 || components.length > 0;
+      const matchedCourse = !namedLayouts && matches.length === 1 ? matches[0] : undefined;
+      onDirectMap?.(matchedCourse && {id:matchedCourse.id,label:matchedCourse.label});
+      const makeRows = (records: {course: typeof matches[number]; cards: LocalCourseCard[] | null}[]) =>
+        records.map(({course: match, cards}, index) => ({
+          id: match.id,
+          label: namedLayouts ? match.label : records.length > 1 ? `${shortName} ${index + 1}` : undefined,
+          requiresSelection: namedLayouts || records.length > 1,
+          mapsOnly: namedLayouts,
+          pairedComponent: components.length > 0,
+          teeOffset: pair && components.length ? pair.names.findIndex(name =>
+            identityName(name) === identityName(golfbertNamedLayout(match.label)?.name ?? '')) * 9 : undefined,
+          fetchingCard: namedLayouts && !pair && cards === null,
+          cards: cards ?? [],
+        }));
+      if (namedLayouts) {
+        // Make browsing available immediately and keep each verified card
+        // associated with its own course ID as the provider returns it.
+        setOptions(makeRows(matches.map(match => ({course: match, cards: null}))));
+        setUnavailable(false);
+        if (pair) return;
+        for (const match of matches) {
+          const cards = await readGolfbertTeeCards(match.id, controller.signal).catch(() => null);
+          if (controller.signal.aborted || !sessionCurrent()) return;
+          setOptions(current => current.map(option =>
+            option.id === match.id ? {...option, cards: cards ?? [], fetchingCard: false} : option));
+        }
+        return;
       }
-    })().catch(() => {if(!controller.signal.aborted&&sessionCurrent())setUnavailable(true);});
+      const records = await Promise.all(matches.map(async match => ({
+        course: match,
+        cards: await readGolfbertTeeCards(match.id, controller.signal).catch(() => null),
+      })));
+      const rows = makeRows(preferGolfbertRecordWithTeeCards(records));
+      if (!controller.signal.aborted && sessionCurrent()) {
+        setOptions(rows);
+        setUnavailable(false);
+      }
+    })().catch(() => {
+      if(!controller.signal.aborted&&sessionCurrent()) {
+        setUnavailable(true);
+        onDirectMap?.(undefined);
+      }
+    });
     return () => controller.abort();
-  }, [course, sessionCurrent, attempt]);
+  }, [course, sessionCurrent, attempt, retryToken, onDirectMap, canLookUpTees]);
 
   useEffect(() => {
     const option = options[0];
     const first = option?.cards[0];
-    if (autoSelect && first && !selected && sessionCurrent()) {
+    if (autoSelect && !option?.requiresSelection && first && !selected && sessionCurrent()) {
       onSelect(option.label ? {...first, courseName: option.label} : first);
     }
   }, [autoSelect, options, onSelect, selected, sessionCurrent]);
 
-  if (!sessionCurrent()) return null;
-  if (!options.length) return unavailable ? <Pressable accessibilityRole="button" onPress={()=>{setUnavailable(false);setAttempt(value=>value+1);}} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
+  const hasMappedOptions = options.some(option => option.mapsOnly || !option.cards.length);
+  useEffect(() => {
+    onMappedOptions?.(hasMappedOptions);
+    return () => onMappedOptions?.(false);
+  }, [hasMappedOptions, onMappedOptions]);
+
+  useEffect(() => {
+    if (options.length || unavailable) {
+      onPairMaps?.(options.flatMap(option => option.pairedComponent && option.label &&
+        option.teeOffset !== undefined ? [{id:option.id,label:option.label,teeOffset:option.teeOffset}] : []));
+    }
+  }, [options, unavailable, onPairMaps]);
+
+  if (!sessionCurrent() || !showControls) return null;
+  if (!options.length && !unavailable && !pairCard && canLookUpTees) {
+    return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
+  }
+  if (!options.length) return unavailable && !pairCard ? <Pressable accessibilityRole="button" onPress={()=>{setUnavailable(false);setAttempt(value=>value+1);}} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
     <Text style={{...typography.caption,color:colors.muted}}>Tee card unavailable · Retry</Text>
   </Pressable> : null;
+  const openedLayout = options.find(option => option.id === layout?.id);
+  const paired = options.some(option => option.pairedComponent);
+  if (paired) return <View style={{gap:spacing.xs}}>
+    {pairCard && <Pressable accessibilityRole="button" accessibilityState={{expanded:showNines}}
+      onPress={() => setShowNines(value => !value)} style={{minHeight:minimumTouch,justifyContent:'center'}}>
+      <Text style={{...typography.caption,color:colors.forest}}>{showNines ? 'Hide individual nines' : 'Browse individual nines'}</Text>
+    </Pressable>}
+    {(!pairCard || showNines) && options.map(option => {
+      const title=(golfbertNamedLayout(option.label ?? '')?.name ?? option.label ?? course.name) + ' Holes';
+      return <Pressable key={option.id} accessibilityRole="button" accessibilityLabel={title}
+        onPress={()=>openLayout(option)}
+        style={{minHeight:58,padding:spacing.sm,flexDirection:'row',alignItems:'center',gap:spacing.sm,
+          borderRadius:radii.control,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:premium.surface}}>
+        <View style={{padding:spacing.xs,backgroundColor:colors.mist,borderRadius:radii.control}}>
+          <RefinedFlag color={premium.forest}/>
+        </View>
+        <View style={{flex:1,minWidth:0}}>
+          <Text style={{...typography.action,color:premium.forest}}>{title}</Text>
+          {option.teeOffset!==undefined&&<Text style={{...typography.caption,color:colors.muted}}>
+            {option.teeOffset===0?'First nine':'Second nine'}
+          </Text>}
+        </View>
+        <Text accessible={false} style={{fontSize:24,color:premium.goldText}}>›</Text>
+      </Pressable>;
+    })}
+    {layout && <GolfbertMappedHoles key={layout.id} layout={layout} sessionCurrent={sessionCurrent}
+      previewCache={layout.previewCache} renderScoring={renderScoring}
+      teeCard={pairCard?.holes.length === 18 && layout.teeOffset !== undefined ? pairCard : undefined}
+      teeConfirmed={pairTeeConfirmed}
+      onClose={() => setLayout(undefined)}/>}
+  </View>;
   return <View style={{ gap: spacing.sm, padding: spacing.sm, borderRadius: radii.card,
     backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.gold }}>
-    <Text accessibilityRole="header" style={{ ...typography.section, color: colors.forest }}>Choose a Tee</Text>
+    <Text accessibilityRole="header" style={{ ...typography.section, color: colors.forest }}>{options.some(option => option.cards.length) ? 'Choose a Tee' : 'Explore mapped holes'}</Text>
     {options.map(option => <View key={option.id} style={{ gap: spacing.xs }}>
       {option.label && <Text style={{ ...typography.action, color: colors.forest }}>{option.label}</Text>}
+      {option.fetchingCard&&<TeeBoxesLoading/>}
+      {!option.fetchingCard&&(option.mapsOnly || !option.cards.length) && <>
+        {!option.mapsOnly && <Text style={{ ...typography.caption, color: colors.muted }}>Tee card unavailable</Text>}
+        <Pressable accessibilityRole="button" onPress={()=>openLayout(option)}
+          style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
+          <Text style={{...typography.action,color:colors.forest}}>View mapped holes</Text>
+        </Pressable>
+      </>}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
         {option.cards.map(card => <Pressable key={card.teeName} accessibilityRole="button"
           accessibilityState={{selected: selected?.courseId === card.courseId && selected.teeName === card.teeName}}
           accessibilityLabel={[option.label, 'Choose ' + card.teeName + ' tee'].filter(Boolean).join(' · ')}
           onPress={() => {
-            if (sessionCurrent()) onSelect(option.label ? { ...card, courseName: option.label } : card);
+            if (!sessionCurrent()) return;
+            onSelect(option.label ? {...card, courseName: option.label} : card,true);
           }}
           style={{ minHeight: minimumTouch, padding: spacing.sm, justifyContent: 'center',
             borderRadius: radii.control, backgroundColor: selected?.courseId === card.courseId && selected.teeName === card.teeName ? colors.forest : colors.mist }}>
@@ -73,5 +207,13 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, selected,
         </Pressable>)}
       </View>
     </View>)}
+    {options.some(option=>option.cards.length>0)&&<>
+      {!selected&&<TeeBoxInstruction/>}
+      <RoundStartButton onPress={onStart}/>
+    </>}
+    {layout && <GolfbertMappedHoles key={layout.id} layout={layout} sessionCurrent={sessionCurrent}
+      previewCache={layout.previewCache} renderScoring={renderScoring}
+      knownCards={openedLayout?.fetchingCard ? null : openedLayout?.cards}
+      onClose={() => setLayout(undefined)}/>}
   </View>;
 }

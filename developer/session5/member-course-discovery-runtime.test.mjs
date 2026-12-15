@@ -66,10 +66,14 @@ test('member discovery runtime mounts signed Monroe identity search with protect
   assert.doesNotMatch(ledgerText, /11111111|Monroe|SYNTHETIC|2UF4MD8X/);
 });
 
-test('member search reservation is cross-process atomic and rejects a second query in the minute', async t => {
-  const f = await fixture(t), limiter = createAtomicMemberSearchLimiter(join(f.root, 'rate'), { now: () => f.now });
+test('member search reservation is cross-process atomic and rejects a second query in the same 15-second window', async t => {
+  const f = await fixture(t);
+  let at = f.now;
+  const limiter = createAtomicMemberSearchLimiter(join(f.root, 'rate'), { now: () => at });
   const input = { memberId: member, querySHA256: 'a'.repeat(64), at: f.now };
   const results = await Promise.all(Array.from({ length: 12 }, () => limiter.reserveSearch(input)));
   assert.equal(results.filter(Boolean).length, 1);
   assert.equal(await limiter.reserveSearch({ ...input, querySHA256: 'b'.repeat(64) }), false);
+  at += 15_000;
+  assert.equal(await limiter.reserveSearch({ ...input, at, querySHA256: 'b'.repeat(64) }), true);
 });

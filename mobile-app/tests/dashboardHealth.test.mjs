@@ -206,6 +206,30 @@ test('Android consent requests only declared foreground Health Connect reads and
   assert.equal(await requestDashboardHealthAccess(backend(),'android'),false,'missing raw Android permission API fails closed');
 });
 
+test('Android workout time requires exercise access and counts only unique recorded minutes today',async()=>{
+  const {from}=dailyWindow(now);
+  const minutes=(date,offset)=>new Date(date.getTime()+offset*60_000);
+  let reads=0;
+  const queryWorkouts=async options=>{
+    reads++;
+    assert.ok(options.from<from);
+    assert.equal(options.to.getTime(),now.getTime());
+    return [
+      {startDate:minutes(from,-10),endDate:minutes(from,15)},
+      {startDate:minutes(from,10),endDate:minutes(from,25)},
+      {startDate:minutes(from,10),endDate:minutes(from,25)},
+      {startDate:minutes(now,-5),endDate:minutes(now,5)},
+    ];
+  };
+  const denied=await readDashboardHealth(backend({getGrantedPermissions:async()=>[],queryWorkouts}),'android',now);
+  assert.equal(denied.exercise,null);
+  assert.equal(reads,0);
+  const granted=await readDashboardHealth(backend({getGrantedPermissions:async()=>['android.permission.health.READ_EXERCISE'],queryWorkouts}),'android',now);
+  assert.equal(granted.exercise,30);
+  assert.deepEqual(granted.summaries,[]);
+  assert.equal(reads,1);
+});
+
 test('health connection preference is member scoped without storing health readings',()=>{
   assert.notEqual(dashboardHealthAccessKey('member-a'),dashboardHealthAccessKey('member-b'));
   assert.match(dashboardHealthAccessKey('member-a'),/member-a$/);

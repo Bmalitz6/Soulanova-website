@@ -58,3 +58,36 @@ test('a directory preview stays open during signed discovery cooldown',async()=>
   assert.equal(f.counts().receives,0);
  }finally{f.flow.dispose();}
 });
+
+test('opening a saved favorite skips directory search and requires a current member',async()=>{
+ const {favoriteCourse}=load('favoriteCourses.ts');
+ const f=setup();
+ try{
+  f.gateway.customerReceive=true;
+  const saved=favoriteCourse(courses[0],'TEST-PUBLIC-ID');
+  assert.equal(await f.flow.previewFavorite(saved),true);
+  assert.equal(f.flow.getSnapshot().selected.name,courses[0].name);
+  assert.equal(f.flow.getSnapshot().selected.course.id,'TEST-PUBLIC-ID');
+  assert.equal(f.flow.getSnapshot().results.length,0);
+  assert.equal(f.counts().search,0);
+  assert.equal(f.counts().gps,0);
+  assert.equal(f.counts().receives,1);
+  f.switchAccount();
+  assert.equal(await f.flow.previewFavorite(saved),false);
+ }finally{f.flow.dispose();}
+});
+
+test('favorites cap at 20, allow removal and round-trip only public course metadata',()=>{
+ const {favoriteCourse,readFavoriteCourses,toggleFavoriteCourse}=load('favoriteCourses.ts');
+ const make=i=>favoriteCourse({...courses[0],key:'fixture-'+i,course:{memberCourseDiscovery:{receipt:'never persist'}}});
+ const saved=Array.from({length:20},(_,i)=>make(i));
+ const raw=JSON.stringify(saved);
+ assert.doesNotMatch(raw,/receipt|never persist/);
+ const loaded=readFavoriteCourses(raw);
+ assert.equal(loaded.length,20);
+ assert.equal(toggleFavoriteCourse(loaded,make(20)),null);
+ const removed=toggleFavoriteCourse(loaded,make(5));
+ assert.equal(removed.length,19);
+ assert.equal(toggleFavoriteCourse(removed,make(20)).at(-1).key,'fixture-20');
+ assert.equal(readFavoriteCourses(JSON.stringify([make(0),make(0),...saved])).length,20);
+});

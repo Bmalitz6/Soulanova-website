@@ -2,11 +2,26 @@ import {classifyCourseAccess} from '../canonical/src/data/teeTimes/courseAccess'
 import type {CourseAccessReport} from '../canonical/src/data/teeTimes/courseAccess';
 import snapshot from './data/directory.json';
 import {distanceMeters,validCoordinate} from '../canonical/src/domain/golf';
-import type {Course,SearchInput,SearchResult} from '../canonical/src/domain/types';
+import type {Coordinate,Course,SearchInput,SearchResult} from '../canonical/src/domain/types';
 import {identityName} from '../canonical/src/data/courseIdentity';
 import {OpenGolfProvider} from '../canonical/src/data/openGolf';
-import {CourseDirectoryProvider,mergeCourseDirectoryResults} from '../canonical/src/data/courseDirectory';
+import {CourseDirectoryProvider,mergeCourseDirectoryResults,normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import type {OpenGolfProvider as OpenGolfProviderType} from '../canonical/src/data/openGolf';
+/** Keep the selected layout identity. Facility coordinates are evidence for the match, never hole coordinates. */
+export function directoryOsmRefForLocation(course: Course, location: Coordinate): Course['osmRef'] {
+ const name=identityName(course.name), state=normalizeUSStateCode(course.state);
+ if(course.demo||!name||!state||!validCoordinate(location))return undefined;
+ const matches=snapshot.courses.filter(row=>identityName(row.name)===name&&
+  (!row.state||normalizeUSStateCode(row.state)===state)&&
+  (!row.postalCode||!course.postalCode||row.postalCode.slice(0,5)===course.postalCode.slice(0,5))&&
+  distanceMeters(location,{latitude:row.latitude,longitude:row.longitude})<=1000);
+ if(matches.length!==1)return undefined;
+ const [row]=matches;
+ const type=row.osmType;
+ if(type!=='node'&&type!=='way'&&type!=='relation')return undefined;
+ return {type,id:row.osmId};
+}
+
 // No key, provider request or licensed STRACKA payload lives here. ODbL snapshot can be searched offline.
 export class MappedCourseDirectory {
  readonly publicDiscovery=true;

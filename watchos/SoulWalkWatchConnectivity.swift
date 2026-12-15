@@ -1401,11 +1401,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         session.sendMessage(["type":"soulgolf.member-course-watch-v2-refresh","schemaVersion":1],
                             replyHandler:{ _ in },errorHandler:{ _ in })
     }
-    private func installManualGolfCard(_ card:SoulGolfManualWatchCard) {
+    @discardableResult
+    private func installManualGolfCard(_ card:SoulGolfManualWatchCard) -> Bool {
         let now = Date()
         retiredManualGolfTokens = retiredManualGolfTokens.filter { $0.value > now }
         guard card.expiresAt > now, retiredManualGolfTokens[card.token] == nil,
-              manualGolfCard.map({$0.expiresAt <= card.expiresAt}) ?? true else { return }
+              manualGolfCard.map({$0.expiresAt <= card.expiresAt}) ?? true else { return false }
         manualGolfCard=card
         manualGolfExpiry?.cancel()
         let token = card.token
@@ -1418,6 +1419,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             if self?.manualGolfCard?.token == token,
                self?.manualGolfCard?.expiresAt == expiresAt { self?.manualGolfCard = nil }
         }
+        return true
     }
 
     private func clearManualGolfCard(token: String) {
@@ -1430,6 +1432,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         manualGolfCard = nil
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
+        if message["type"] as? String == "soulgolf-manual-card-v1" {
+            guard session === WCSession.default, session.activationState == .activated, session.isCompanionAppInstalled,
+                  let card = SoulGolfManualWatchCard(message) else { replyHandler(["accepted": false]); return }
+            Task { @MainActor in replyHandler(["accepted": self.installManualGolfCard(card)]) }
+            return
+        }
         if message["type"] as? String == "soulgolf.member-course-watch-v2-challenge" {
             guard session === WCSession.default,session.activationState == .activated,session.isCompanionAppInstalled,
                   Set(message.keys)==Set(["type","schemaVersion"]),message["schemaVersion"] as? Int==1 else {

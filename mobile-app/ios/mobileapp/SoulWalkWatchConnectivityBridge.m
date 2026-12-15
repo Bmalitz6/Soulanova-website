@@ -19,6 +19,6 @@ RCT_EXTERN_METHOD(readPhoneRoundEvents:(NSDictionary *)config resolver:(RCTPromi
 RCT_EXTERN_METHOD(readPhoneFieldRounds:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(writePhoneFieldRounds:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(setManualGolfCard:(NSDictionary *)config resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
-RCT_EXTERN_METHOD(completeManualGolfScore:(NSString *)requestId accepted:(BOOL)accepted)
+RCT_EXTERN_METHOD(completeManualGolfScore:(NSString *)requestId accepted:(BOOL)accepted roundComplete:(BOOL)roundComplete)
 RCT_EXTERN_METHOD(completeGolfNextHoleRequest:(NSString *)requestId accepted:(BOOL)accepted resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject)
 @end

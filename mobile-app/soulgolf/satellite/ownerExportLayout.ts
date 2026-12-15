@@ -6,7 +6,7 @@ import {fitTeeToGreenCamera} from './model';
 import {orientedHoleViewport} from './holeViewport';
 import {validatedLayoutContext,type LayoutContext} from './layoutContext';
 import type {MapPoint} from './model';
-export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;verifiedPublicId?:string;expiresAt?:number;directoryKey?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
+export type OwnerExportLayout=Readonly<{kind:'owner-osm-layout'|'fairwaymapper-osm';sourceHash:string;sourceURL:string;attribution:string;holeNumbers:readonly number[];ambiguousHoleNumbers?:readonly number[];paths:ReadonlyMap<number,readonly MapPoint[]>;facts?:ReadonlyMap<number,Readonly<{par?:number;allocation?:number}>>;fetchedAt?:string;verifiedPublicId?:string;expiresAt?:number;directoryKey?:string;context?:ReadonlyMap<number,readonly LayoutContext[]>}>;
 export type DisplayCourseChain=Readonly<{key:string;kind:string;points:readonly MapPoint[]}>;
 /** STRACKA facts and outlines are independent. Keep any provider geometry, but
  * use the receipt-bound FairwayMapper line when the selected hole has no
@@ -33,9 +33,13 @@ export function ownerExportLayout(course:DiscoveryCourse,developmentOwnerAllowed
  const numbers=[...paths.keys()].sort((a,b)=>a-b);if(numbers.length!==18||numbers.some((n,i)=>n!==i+1))return null;
  return{kind:'owner-osm-layout',sourceHash,sourceURL:'https://www.fairwaymapper.com/map/otterkill-country-club-us',attribution:'© OpenStreetMap contributors · ODbL 1.0 · owner FairwayMapper export',holeNumbers:numbers,paths,context:contexts};
 }
-export function ownerLayoutCamera(layout:OwnerExportLayout|null|undefined,hole:number,width:number,height:number,thumbnail=false){
+export function ownerLayoutCamera(layout:OwnerExportLayout|null|undefined,hole:number,width:number,height:number,thumbnail=false,extent?:readonly MapPoint[]){
  const p=layout?.paths.get(hole);if(!p||p.length<2)return null;
- if(layout?.kind==='owner-osm-layout'&&hole>3){const camera=fitTeeToGreenCamera(p,p[0],p[p.length-1],thumbnail?height*2:width,thumbnail?width*2:height);return camera&&thumbnail?{...camera,heading:(camera.heading+270)%360,zoom:Math.max(3,camera.zoom-1)}:camera;}
-
- return orientedHoleViewport(p,width,height,thumbnail?'horizontal':'vertical',thumbnail?{left:10,right:10,top:10,bottom:14}:{left:64,right:20,top:22,bottom:34})?.camera??null;
+ if(!thumbnail&&layout?.kind==='owner-osm-layout'&&hole>3){
+  return fitTeeToGreenCamera(p,p[0],p[p.length-1],width,height);
+ }
+ const orientation=thumbnail&&width>height?'horizontal':'vertical';
+ const padding=thumbnail?{left:10,right:10,top:10,bottom:14}:{left:22,right:22,top:18,bottom:24};
+ const fit=orientedHoleViewport(p,width,height,orientation,padding,extent);
+ return fit?.camera??(extent?orientedHoleViewport(p,width,height,orientation,padding)?.camera:null)??null;
 }

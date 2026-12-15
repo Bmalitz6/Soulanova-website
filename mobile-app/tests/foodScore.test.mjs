@@ -7,7 +7,7 @@ import { barcodeMatches, DEFAULT_FOOD_BARCODE_PROVIDERS, validateBarcodeLookupRe
 import { barcodeExactlyMatches, barcodeNeedsFormatChoice, hasValidGs1CheckDigit, isOffProductSuccessStatus, normalizeBarcode, normalizeFdcFood, normalizeOffFoodProduct, preferFoodProduct, withVerifiedFoodScore } from '../foodDataCore.ts';
 import { makeScannedFoodEntry, makeScannedFoodEntryForAmount, makeScannedFoodEntryForPortion, saveScannedFoodOnce, soulFuelDiaryStorageKey } from '../foodScoreDiary.ts';
 import { calculateFoodPortion, defaultFoodPortionChoice, foodPortionChoices } from '../foodPortionCore.ts';
-import { categorizeFoodFunctionFailure, filterMobileFoodProducts, foodDataSources, foodCaloriesBasisLabel, foodProviderSearchWarning, foodScoreUnavailableMessage, formatNutrientValue, nutritionDataAvailabilityMessage } from '../foodDataClientCore.ts';
+import { estimateServingNutrition, categorizeFoodFunctionFailure, filterMobileFoodProducts, foodDataSources, foodCaloriesBasisLabel, foodProviderSearchWarning, foodScoreUnavailableMessage, formatNutrientValue, nutritionDataAvailabilityMessage } from '../foodDataClientCore.ts';
 import { foodScoreBadgeFromDiaryEntry, foodScoreBadgeFromResult } from '../foodScorePresentation.ts';
 
 const full = (overrides={}) => ({
@@ -414,4 +414,18 @@ test('food provider handler authenticates members, rate-limits fail-closed, and 
   assert.match(handler,/providerStatus:\s*sources/);
   assert.match(handler,/partial:\s*\[off, fdc\]\.some\(result => !\['ok','not_found'\]\.includes\(result\.kind\)\)/);
   assert.doesNotMatch(handler,/SUPABASE_SERVICE_ROLE_KEY|service_role/i);
+});
+
+
+test('scanner estimates per-container nutrition only from explicit serving mass',()=>{
+ const product=normalizeOffFoodProduct(rawProduct({
+  serving_size:'1 container (150 g)',
+  nutriments:{'energy-kcal_100g':60,proteins_100g:10,carbohydrates_100g:4,fat_100g:0},
+ }));
+ const estimate=estimateServingNutrition(product);
+ assert.deepEqual([estimate.caloriesKcal,estimate.proteinG,estimate.carbohydratesG,estimate.fatG],[90,15,6,0]);
+ assert.equal(estimate.fiberG,null);
+ assert.equal(product.perServing.caloriesKcal,null);
+ assert.equal(estimateServingNutrition({...product,servingSize:'1 container'}),null);
+ assert.equal(estimateServingNutrition({...product,perServing:{...product.perServing,caloriesKcal:91}}),null);
 });

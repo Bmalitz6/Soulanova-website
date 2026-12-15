@@ -12,7 +12,7 @@ class FakeVideoPlayer{
  constructor(){this.status='idle';this.currentTime=0;this.timeUpdateEventInterval=0;this.muted=false;this.playing=false;this.listeners=new Map();this.sources=[];this.playCalls=0;}
  addListener(name,listener){const list=this.listeners.get(name)??new Set();list.add(listener);this.listeners.set(name,list);return{remove:()=>list.delete(listener)};}
  emit(name,event={}){for(const listener of this.listeners.get(name)??[])listener(event);}
- async replaceAsync(source){this.sources.push(source);this.status=source?'loading':'idle';this.emit('statusChange',{status:this.status});if(source){await new Promise(resolve=>setTimeout(resolve,4));this.status='readyToPlay';this.emit('statusChange',{status:this.status});}}
+ async replaceAsync(source){this.sources.push(source);this.currentTime=0;this.status=source?'loading':'idle';this.emit('statusChange',{status:this.status});if(source){await new Promise(resolve=>setTimeout(resolve,4));this.status='readyToPlay';this.emit('statusChange',{status:this.status});this.emit('sourceLoad',{videoSource:source});}}
  pause(){const oldIsPlaying=this.playing;this.playing=false;if(oldIsPlaying)this.emit('playingChange',{isPlaying:false,oldIsPlaying:true});}
  play(){assert.equal(this.status,'readyToPlay','video must not play before native readiness');this.playCalls++;const oldIsPlaying=this.playing;this.playing=true;if(!oldIsPlaying)this.emit('playingChange',{isPlaying:true,oldIsPlaying:false});}
 }
@@ -38,6 +38,34 @@ test('protected video replacement waits for readyToPlay before seeking or allowi
  assert.equal(videoPlayer.currentTime,6.333333);
  assert.equal(videoPlayer.muted,true);
  videoPlayer.play();
+ assert.equal(videoPlayer.playCalls,1);
+});
+
+test('iOS async replacement cannot start against a ready event from the prior clip',async()=>{
+ const videoPlayer=new FakeVideoPlayer(),audioPlayer=new FakeAudioPlayer();
+ const {video}=driversModule.createDrivers({videoPlayer,audioPlayer});
+ const url='https://media.invalid/opening';
+ videoPlayer.status='readyToPlay';
+ // replaceAsync resolves before the native item switches.
+ videoPlayer.replaceAsync=async()=>{};
+ let started=false;
+ const start=video.replace({url,position:0,muted:true,isCurrent:()=>true}).then(async()=>{
+  started=true;
+  await video.play();
+ });
+ await Promise.resolve();
+ videoPlayer.emit('statusChange',{status:'readyToPlay'});
+ videoPlayer.emit('sourceLoad',{videoSource:{uri:'https://media.invalid/prior'}});
+ await Promise.resolve();
+ assert.equal(started,false);
+ assert.equal(videoPlayer.playCalls,0);
+ videoPlayer.status='loading';
+ videoPlayer.emit('sourceLoad',{videoSource:{uri:url}});
+ await Promise.resolve();
+ assert.equal(started,false,'matching metadata alone cannot start playback');
+ videoPlayer.status='readyToPlay';
+ videoPlayer.emit('statusChange',{status:'readyToPlay'});
+ await start;
  assert.equal(videoPlayer.playCalls,1);
 });
 

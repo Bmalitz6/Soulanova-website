@@ -21,7 +21,7 @@ export async function markMemberRoundDeleted(storage:PhoneFieldRoundStorage|unde
  const now=input.now??new Date().toISOString();
  if(!Number.isFinite(Date.parse(now)))throw Error('Deletion time could not be verified. No round was deleted.');
  const deleted={...round,deletion:{requestedAt:now,status:'pending' as const},updatedAt:now};
- const result=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,rounds.map(value=>value.id===round.id?deleted:value),current);
+ const result=await writeAndVerifyPhoneFieldRounds(storage,input.memberId,rounds.map(value=>value.id===round.id?deleted:value),current,rounds);
  const verified=result.find(value=>value.id===round.id);
  if(!verified?.deletion||verified.deletion.status!=='pending')throw Error('The encrypted deletion marker could not be verified. The round remains visible.');
  return verified;
