@@ -42,9 +42,25 @@
         "EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_MOBILE_PREVIEW": "false",
         "EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_OWNER_AUDIO_PREVIEW": "false"
       }
+    },
+    "production-testflight": {
+      "extends": "production",
+      "env": {
+        "EXPO_PUBLIC_BUILD_ENVIRONMENT": "Production · TestFlight",
+        "EXPO_PUBLIC_SOULANOVA_CHANNEL": "production-testflight",
+        "EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED": "true",
+        "EXPO_PUBLIC_SOULGOLF_STRACKA_DISABLED": "true",
+        "EXPO_PUBLIC_SOULGOLF_INTERNAL_BETA": "false",
+        "EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW": "false"
+      }
     }
   },
   "submit": {
-    "production": {}
+    "production": {},
+    "production-testflight": {
+      "ios": {
+        "ascAppId": "6834852162"
+      }
+    }
   }
 }

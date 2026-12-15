@@ -247,6 +247,40 @@
       "blockedReason": "The Vercel Production source branch is unverified; Production release approval remains separate.",
       "requiredCommits": [],
       "requiredFiles": []
+    },
+    "production-testflight": {
+      "branch": "codex/friday-production-testflight",
+      "reconciliationStatus": "ready",
+      "requiredCommits": [
+        "dd768f9a14d0673e14f4c9051e1762d016b4e7fd",
+        "75358d55f189c16aa630a770ffb72a150c5c2326"
+      ],
+      "requiredFiles": [
+        {
+          "path": "mobile-app/eas.json",
+          "sha256": "8c498bdb97e5628af373f70845d7ff1e7fb16f5c594172ac5fda7eb55903a030"
+        },
+        {
+          "path": "mobile-app/App.tsx",
+          "sha256": "207c8a961b1794969a03ba6527d98dbfc5f167b2118ccaf710d0b66a5f57bd46"
+        },
+        {
+          "path": "mobile-app/supabase.ts",
+          "sha256": "0221edaad5c000b8d768a1f7bad5cdccd2734a3d210b642bc31a2e8e3b1a4873"
+        },
+        {
+          "path": "mobile-app/config/supabaseReleaseConfig.cjs",
+          "sha256": "1494e1251cb6b7d65bd9101f1b945fb1723bb52edc2b558ff1f5210b46e72fbe"
+        },
+        {
+          "path": "mobile-app/soulgolf/internalTestFlightPolicy.ts",
+          "sha256": "236e637c4535788524886dff545329ec47d522555c195d9f1cfab72091af9738"
+        },
+        {
+          "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
+          "sha256": "16ed884cf6a807f6082e4c0592d37b8f1e42734022c03c107552ce70807c3e73"
+        }
+      ]
     }
   }
 }

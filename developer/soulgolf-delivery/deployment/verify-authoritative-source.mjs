@@ -82,8 +82,8 @@ async function inspect(channel) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const channelArg = process.argv.find((arg) => arg.startsWith('--channel='));
   const channel = channelArg?.slice('--channel='.length);
-  if (!['development', 'production'].includes(channel)) {
-    console.error('Usage: node verify-authoritative-source.mjs --channel=development|production');
+  if (!['development', 'production', 'production-testflight'].includes(channel)) {
+    console.error('Usage: node verify-authoritative-source.mjs --channel=development|production|production-testflight');
     process.exitCode = 2;
   } else {
     try {
