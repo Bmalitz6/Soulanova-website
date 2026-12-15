@@ -443,12 +443,15 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         #endif
     }
 
+    // Member scorecard snapshots are available in release builds. The paired
+    // Watch event journal below retains its separate build checks.
     @objc(readPhoneFieldRounds:resolver:rejecter:)
     func readPhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
-        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
-            guard let memberScope = config["memberScope"] as? String else { throw SoulGolfRoundEvent.Failure.invalid }
-            let appSupport = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
+            guard let memberScope = config["memberScope"] as? String, UUID(uuidString: memberScope) != nil,
+                  let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+                throw SoulGolfRoundEvent.Failure.invalid
+            }
             let roundsRoot = appSupport.appendingPathComponent("SoulGolfPhoneRounds", isDirectory: true)
             guard FileManager.default.fileExists(atPath: roundsRoot.path) else {
                 resolve(["schemaVersion": "soulanova.phone-field-rounds.v1", "memberScope": memberScope, "rounds": []])
@@ -468,14 +471,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                   rounds.allSatisfy({ ($0["memberId"] as? String) == memberScope }) else { throw SoulGolfRoundEvent.Failure.invalid }
             resolve(value)
         } catch { reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "This member's encrypted phone scorecards are unavailable.", nil) }
-        #else
-        reject("GOLF_PHONE_ROUNDS_UNAVAILABLE", "Encrypted phone scorecard storage is unavailable.", nil)
-        #endif
     }
 
     @objc(writePhoneFieldRounds:resolver:rejecter:)
     func writePhoneFieldRounds(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
-        #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
         do {
             guard let memberScope = config["memberScope"] as? String, UUID(uuidString: memberScope) != nil,
                   let rounds = config["rounds"] as? [[String: Any]],
@@ -503,9 +502,6 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                 }
             }
         }
-        #else
-        reject("GOLF_PHONE_ROUNDS_SAVE_FAILED", "Encrypted phone scorecard storage is unavailable.", nil)
-        #endif
     }
 
     @objc(readGolfRoundEvents:resolver:rejecter:)

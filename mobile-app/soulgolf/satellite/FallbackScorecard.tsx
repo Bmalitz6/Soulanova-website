@@ -22,7 +22,7 @@ type Tee = {
 type Scorecard = { tees: Tee[]; location?: Coordinate };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, confirmedTeeName, showHoleList = true }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: React.ReactNode; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState<Tee>();
   const [showTees, setShowTees] = useState(false);
@@ -90,6 +90,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   }, [tee,onCard,courseId,course.name,scorecard?.location,confirmedTee]);
   if (!scorecard || !tee) {
     if (lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
+    if (alternateScorecard) return <>{alternateScorecard}</>;
     if (status === 'unavailable') return <Pressable accessibilityRole="button" onPress={() => {
       setStatus(undefined);
       setAttempt(value => value + 1);

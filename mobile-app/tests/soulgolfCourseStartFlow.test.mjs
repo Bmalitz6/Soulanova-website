@@ -39,6 +39,37 @@ test('fallback scorecards keep an explicit tee choice when returning to the hole
  assert.deepEqual(played.holes,tees[0].holes);
 });
 
+test('Production course list offers and starts a verified alternative tee when the primary scorecard has no tees',()=>{
+ const course={key:'example-park',name:'Example Park Golf Club',city:'Example',state:'NY',source:'course-api'};
+ const card={courseId:'golfbert-preview-42',courseName:course.name,teeName:'Blue',
+  holes:Array.from({length:18},(_,index)=>({number:index+1,par:4,yards:350}))};
+ const makePreview=(primary)=>{
+  const preview=programVisualSource(390,844,undefined,{
+   env:{EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED:'true',EXPO_PUBLIC_SUPABASE_URL:'https://dscbavbnlubfmfhudqwy.supabase.co'},
+   initialStates:{
+    FallbackScorecard:primary?{0:{tees:[{name:'White',group:'male',holes:card.holes}]}}:{4:'missing'},
+    GolfbertCourseTees:{0:[{id:42,cards:[card]}]},
+   },
+  });
+  const {CourseExperience}=preview.load('soulgolf/satellite/CourseExperience.tsx');
+  const walk=node=>Array.isArray(node)?node.flatMap(walk):node&&typeof node==='object'
+   ?[node,...walk(node.props?.children)]:[];
+  const props={course,map:null,onBack(){},targetMemberScope:'member-1',currentMember:()=> 'member-1',memberSessionCurrent:()=>true};
+  return ()=>walk(preview.expand({type:CourseExperience,props}));
+ };
+ const withPrimary=makePreview(true)();
+ assert.ok(withPrimary.some(node=>node.props?.accessibilityLabel==='Choose a tee box'));
+ assert.ok(!withPrimary.some(node=>node.props?.accessibilityLabel==='Choose Blue tee'));
+ const withoutPrimary=makePreview(false);
+ const choose=withoutPrimary().find(node=>node.props?.accessibilityLabel==='Choose Blue tee');
+ assert.ok(choose);
+ choose.props.onPress();
+ const start=withoutPrimary().find(node=>node.props?.accessibilityLabel==='Start Round');
+ assert.equal(start?.props.disabled,false);
+ start.props.onPress();
+ assert.ok(withoutPrimary().some(node=>node.type==='Text'&&node.props.children.join('').includes('Verifying your scorecards')));
+});
+
 test('selected verified tee can start from the course screen and opens Hole 1 map',()=>{
  const source=programVisualSource(390,844),{CourseExperience}=source.load('soulgolf/satellite/CourseExperience.tsx');
  let hole=7;

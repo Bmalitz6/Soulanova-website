@@ -70,7 +70,10 @@ test('physical Development diagnostic uses native readers and remains absent fro
   assert.match(component,/NativeModules\.SoulWalkWatchConnectivityModule/);assert.match(component,/readOwnerStonyFordReadiness\(native/);assert.match(component,/Refresh Readiness/);assert.doesNotMatch(component,/writePhoneFieldRounds|appendPhoneRoundEvent|\.sync\(/);
   assert.match(host,/ownerFieldTestEnabled&&ownerLayoutsAllowed&&<OwnerWatchReadinessDiagnostic/);assert.match(host,/selectedRoundId=/);
   assert.match(host,/selectedCourseId=\{phoneRoundIdentity[\s\S]{0,180}selectedTeeId=\{phoneRoundIdentity/,'readiness diagnostics receive the current round’s course and tee IDs');
-  assert.match(native,/@objc\(readPhoneFieldRounds:resolver:rejecter:\)[\s\S]*?#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/);assert.match(native,/@objc\(readPhoneRoundEvents:resolver:rejecter:\)[\s\S]*?#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/);
+  const scorecardStorage=native.slice(native.indexOf('func readPhoneFieldRounds'),native.indexOf('func readGolfRoundEvents'));
+  assert.match(scorecardStorage,/func readPhoneFieldRounds[\s\S]*func writePhoneFieldRounds/);
+  assert.doesNotMatch(scorecardStorage,/#if|Encrypted phone scorecard storage is unavailable/);
+  assert.match(native,/@objc\(readPhoneRoundEvents:resolver:rejecter:\)[\s\S]*?#if DEBUG \|\| SOULGOLF_OWNER_FIELD_TEST/);
   assert.match(native,/readPhoneFieldRounds[\s\S]*?phoneRoundVault\(memberScope: memberScope, createDirectory: false\)/);assert.match(native,/phoneRoundJournal\(memberScope: memberScope, readOnly: true\)/);assert.match(vault,/prepareStorage:Bool=true/);assert.match(journal,/readOnly: Bool = false/);
   assert.match(nav,/developmentAvailable\?renderers\.Development\?\.\(\):<Text>Development tools unavailable\.<\/Text>/);
 });
