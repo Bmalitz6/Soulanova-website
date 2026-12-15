@@ -135,6 +135,7 @@ const authBox=document.getElementById('auth-box');
 const memberApp=document.getElementById('member-app');
 const memberLabel=document.getElementById('member-label');
 const signOut=document.getElementById('sign-out');
+const memberManagerLink=document.getElementById('member-manager-link');
 const authMessage=document.getElementById('auth-message');
 const authForm=document.getElementById('auth-form');
 const authSubmit=document.getElementById('auth-submit');
@@ -149,7 +150,28 @@ function setMode(mode){authMode=mode;document.querySelectorAll('[data-auth-mode]
 document.querySelectorAll('[data-auth-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.authMode)));
 document.getElementById('existing-member-link').addEventListener('click',()=>setMode('signin'));
 const requestedMode=new URLSearchParams(window.location.search).get('mode');if(['signin','signup','reset'].includes(requestedMode))setMode(requestedMode);
-function setUser(user){if((currentUser?.id||null)!==(user?.id||null)){workoutRevision++;state.history=[];historyView=user?'loading':'idle';}currentUser=user;authBox.hidden=recoveryActive?false:!!user;memberApp.hidden=recoveryActive?true:!user;signOut.hidden=!user;memberLabel.textContent=user?.email||'Not signed in';const opt=document.getElementById('account-marketing');if(opt)opt.checked=user?.user_metadata?.marketing_opt_in===true;if(!user){state.history=[];historyView='idle';}renderStats();}
+function setUser(user){if((currentUser?.id||null)!==(user?.id||null)){workoutRevision++;state.history=[];historyView=user?'loading':'idle';}currentUser=user;authBox.hidden=recoveryActive?false:!!user;memberApp.hidden=recoveryActive?true:!user;signOut.hidden=!user;if(memberManagerLink&&(!user||recoveryActive))memberManagerLink.hidden=true;memberLabel.textContent=user?.email||'Not signed in';const opt=document.getElementById('account-marketing');if(opt)opt.checked=user?.user_metadata?.marketing_opt_in===true;if(!user){state.history=[];historyView='idle';}renderStats();}
+let memberManagerAccessCheck=0;
+async function updateMemberManagerLink(session) {
+  if (!memberManagerLink) return;
+  const check = ++memberManagerAccessCheck;
+  memberManagerLink.hidden = true;
+  if (!session || session.user.is_anonymous || recoveryActive) return;
+  try {
+    const url = new URL('/functions/v1/membership-admin-panel', cfg.url);
+    url.searchParams.set('view', 'access');
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${session.access_token}`, apikey: cfg.publishableKey },
+    });
+    if (!response.ok) return;
+    const { role } = await response.json();
+    if (check === memberManagerAccessCheck && currentUser?.id === session.user.id && !recoveryActive) {
+      memberManagerLink.hidden = role !== 'platform_admin';
+    }
+  } catch {
+    // Keep the link hidden when administrator access cannot be confirmed.
+  }
+}
 async function refreshWorkouts(){if(!currentUser)return;const owner=currentUser.id,revision=++workoutRevision;historyView='loading';renderStats();try{const {bounded}=await import('/app/member-data.mjs');const {data,error}=await bounded(signal=>client.from('workout_sessions').select('id,workout_name,category,duration_minutes,completed_at').eq('user_id',owner).order('completed_at',{ascending:true}).limit(1000).abortSignal(signal));if(currentUser?.id!==owner||revision!==workoutRevision)return;if(error)throw error;state.history=(data||[]).map(r=>({id:workouts.find(w=>w.title===r.workout_name&&w.category===r.category)?.id||'',at:r.completed_at,dbid:r.id,minutes:r.duration_minutes,name:r.workout_name,category:r.category}));historyView='ready';renderStats();}catch(error){if(currentUser?.id!==owner||revision!==workoutRevision)return;state.history=[];historyView='error';renderStats();throw error;}}
 async function requireProgressWrite(){const {assertWriteReady}=await import('/app/member-data.mjs');assertWriteReady('progress');}
 async function addWorkout(w){await requireProgressWrite();if(!currentUser)throw Error('Please sign in first');const {error}=await client.from('workout_sessions').insert({user_id:currentUser.id,workout_name:w.title,category:w.category,duration_minutes:w.minutes});if(error)throw error;await refreshWorkouts();}
@@ -159,7 +181,7 @@ async function clearWorkouts(){await requireProgressWrite();if(!currentUser)retu
 const cfg=window.SOULANOVA_SUPABASE||{};
 if(!cfg.url||!cfg.publishableKey||cfg.publishableKey.includes('PASTE_')||!window.supabase){message('Member login is not connected yet. Set the publishable key in app/config.js and refresh.',true);authSubmit.disabled=true}
 else{client=window.supabase.createClient(cfg.url,cfg.publishableKey,{auth:{flowType:'pkce',detectSessionInUrl:true,autoRefreshToken:true,persistSession:true}});
- client.auth.onAuthStateChange((event,session)=>{const user=session?.user||null;if(event==='PASSWORD_RECOVERY')recoveryActive=true;setUser(user);if(recoveryActive){showPasswordUpdate(!!user);return}if(user){setTimeout(()=>refreshWorkouts().catch(e=>message('Unable to load workouts: '+e.message,true)),0)}});
+ client.auth.onAuthStateChange((event,session)=>{const user=session?.user||null;if(event==='PASSWORD_RECOVERY')recoveryActive=true;setUser(user);void updateMemberManagerLink(session);if(recoveryActive){showPasswordUpdate(!!user);return}if(user){setTimeout(()=>refreshWorkouts().catch(e=>message('Unable to load workouts: '+e.message,true)),0)}});
  client.auth.getUser().then(({data,error})=>{if(error&&!error.message?.includes('session'))message(error.message,true);setUser(data?.user||null);if(recoveryActive)showPasswordUpdate(!!data?.user);else if(data?.user)refreshWorkouts().catch(e=>message(e.message,true))}).catch(e=>message(e.message,true));}
 authForm.addEventListener('submit',async e=>{e.preventDefault();if(!client)return;const email=document.getElementById('auth-email').value.trim(),password=document.getElementById('auth-password').value;authSubmit.disabled=true;message('Please wait…');try{let result;if(authMode==='signup'){if(password!==document.getElementById('auth-confirm').value)throw Error('Passwords do not match.');result=await client.auth.signUp({email,password,options:{emailRedirectTo:accountRedirectUrl,data:{full_name:document.getElementById('auth-name').value.trim(),marketing_opt_in:document.getElementById('marketing-consent').checked,marketing_consent_at:document.getElementById('marketing-consent').checked?new Date().toISOString():null}}});if(result.error)throw result.error;message('Check your email for a verification link, then return here to sign in.')}else if(authMode==='reset'){result=await client.auth.resetPasswordForEmail(email,{redirectTo:recoveryRedirectUrl});if(result.error)throw result.error;message('If an account exists for this address, a reset email will arrive shortly.')}else{result=await client.auth.signInWithPassword({email,password});if(result.error)throw result.error;message('Signed in successfully.')}}catch(err){message(err.message||'Something went wrong.',true)}finally{authSubmit.disabled=false}});
 signOut.addEventListener('click',async()=>{if(!client)return;const {error}=await client.auth.signOut();if(error)message(error.message,true);else{setUser(null);setMode('signin')}});
