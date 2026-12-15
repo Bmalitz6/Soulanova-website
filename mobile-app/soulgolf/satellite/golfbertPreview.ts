@@ -48,6 +48,7 @@ export async function searchGolfbertCourses(name: string, signal?: AbortSignal) 
 
 export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
   const name = (text: string, omitCourseTerms = false) => text.toLowerCase().replace(/['’]/g, '')
+    .replace(/\s+c\.?\s*c\.?$/i, ' country club')
     .match(/[a-z0-9]+/g)?.filter(word => word !== 'the' &&
       (!omitCourseTerms || !['at', 'golf', 'course', 'country', 'club'].includes(word))).sort().join(' ') ?? '';
   const state = normalizeUSStateCode(course.state);
@@ -128,11 +129,12 @@ export async function readGolfbertTeeCards(courseId: number, signal?: AbortSigna
 }
 
 export function golfbertNamedLayout(courseName: string) {
+  const normalizeLayout = (name:string) => name.trim().replace(/\s+(?:golf\s+)?course$/i, '');
   const result = courseLayoutName(courseName);
-  if (result?.names.length === 1) return {name: result.names[0], facility: result.facility};
+  if (result?.names.length === 1) return {name: normalizeLayout(result.names[0]), facility: result.facility};
   const parenthesized = /^(.+?)\s*\(([^()]+)\)$/.exec(courseName);
   return parenthesized?.[2].trim()
-    ? {name: parenthesized[2].trim(), facility: parenthesized[1].trim()} : undefined;
+    ? {name: normalizeLayout(parenthesized[2]), facility: parenthesized[1].trim()} : undefined;
 }
 
 export function golfbertPairComponents(course: DiscoveryCourse, candidates: GolfbertSearchCourse[], pair: NonNullable<ReturnType<typeof golfbertPairSearch>>) {

@@ -4,7 +4,7 @@ import Constants from 'expo-constants';
 import { spacing, typography } from '../../design/tokens';
 import { satelliteAvailability } from './availability';
 import { NativeSatelliteSurface } from './NativeSatelliteSurface';
-import type { SatelliteControls } from './mapControls';
+import type { NativeSatelliteControls } from './mapControls';
 import { fitSatelliteCamera, fitTeeToGreenCamera, type MapPoint } from './model';
 import { riverbendGolfbertAerial } from './riverbendGolfbertSandbox';
 import { golfbertPreviewCourse, plausibleMapReference, type readGolfbertPreviewHole } from './golfbertPreview';
@@ -42,16 +42,20 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const mappedTeeUsable = !!golfbert && (!mapOnly || plausibleMapReference(golfbert.tee, golfbert.green, yards));
   const referencePath = layoutAerial && (!golfbert || mapOnly &&
     distanceMeters(layoutAerial.green, golfbert.green) < 35) ? layoutPath : undefined;
-  const referenceShot = mapOnly && !referencePath && mappedTeeUsable && golfbert
-    ? {start:golfbert.tee,target:golfbert.green,green:null,toTargetYards:null,toGreenYards:null} : null;
+  const teeReference = referencePath?.[0] ?? (mappedTeeUsable ? golfbert?.tee : undefined);
+  const greenReference = teeReference ? aerial?.green : undefined;
   const playingPoints = useMemo(() => golfbert?.polygons.filter(polygon=>!polygon.key.startsWith('Water'))
     .flatMap(polygon=>polygon.points) ?? [], [golfbert]);
   const layoutHighlights = useMemo(() => layoutPath ? mappedHighlightSet(holeLayout, hole) : null, [holeLayout, hole, layoutPath]);
   const layoutFocusRings = useMemo(() => layoutHighlights ? mappedHoleFocusRings(holeLayout, hole, layoutHighlights) : undefined,
     [holeLayout, hole, layoutHighlights]);
-  const [targetSelection, setTargetSelection] = useState<{hole: number; courseId: string | number; point: MapPoint}>();
-  const target = golfbert && !mapOnly ? targetSelection?.hole === hole && targetSelection.courseId === courseId
-    ? targetSelection.point : holeTarget(golfbert.tee, golfbert.green) : undefined;
+  const [targetSelection, setTargetSelection] = useState<{scope: string; point: MapPoint}>();
+  const targetScope = JSON.stringify([courseId, hole, teeName, teeReference, greenReference]);
+  const target = teeReference && greenReference
+    ? targetSelection?.scope === targetScope ? targetSelection.point
+      : referencePath && referencePath.length > 2 ? referencePath[Math.floor(referencePath.length / 2)]
+        : holeTarget(teeReference, greenReference)
+    : undefined;
   const focusRings = useMemo(() => {
     if (!golfbert || !playingPoints.length) return undefined;
     const start = referencePath?.[0] ?? (mappedTeeUsable ? golfbert.tee : golfbert.green);
@@ -59,20 +63,21 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   }, [golfbert, mappedTeeUsable, playingPoints, referencePath]);
   const focusOutline = focusRings?.[0];
   const [ready, setReady] = useState(false);
-  const [controls, setControls] = useState<SatelliteControls | null>(null);
+  const [controls, setControls] = useState<NativeSatelliteControls | null>(null);
   const { width, height: windowHeight } = useWindowDimensions();
   const [measuredWidth, setMeasuredWidth] = useState(0);
   const [measuredHeight, setMeasuredHeight] = useState(0);
-  const canMeasure = mappedTeeUsable || !!referencePath;
+  const canMeasure = !!teeReference && !!greenReference;
   const yardageWidth = canMeasure ? Math.round(Math.min(84, width * 0.22)) : 0;
   const mapFrameInset = golfbert ? spacing.xs : 0;
   const rightRailWidth = holeActions ? 46 : 0;
   const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - rightRailWidth - 2 * mapFrameInset;
   const height = fitAvailableHeight ? Math.max(1, measuredHeight) : (golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320);
-  const gps=useHoleGPS(null,undefined,readFix,ready&&!!golfbert&&!mapOnly);
-  const fix=golfbert&&gps.live?gps.fix:null;
-  const nearHole=!!(fix&&golfbert&&Math.min(distanceMeters(fix,golfbert.tee),distanceMeters(fix,golfbert.green))<=500);
-  const distanceOrigin = canMeasure ? nearHole ? fix : referencePath?.[0] ?? aerial?.tee : undefined;
+  const gps = useHoleGPS(null, undefined, readFix, ready && canMeasure);
+  const fix = gps.live && canMeasure ? gps.fix : null;
+  const coursePosition = fix && teeReference && greenReference &&
+    Math.min(distanceMeters(fix, teeReference), distanceMeters(fix, greenReference)) <= 500 ? fix : null;
+  const distanceOrigin = coursePosition ?? teeReference;
   const yardages = useMemo(() => {
     if (!distanceOrigin || !aerial) return [];
     const hazards = (golfbert?.polygons ?? []).flatMap(polygon => {
@@ -116,8 +121,10 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
     return () => { active = false; };
   }, [aerial]);
 
+  const canUseGPS = ready && canMeasure && !!readFix;
+  const yardageHeading = coursePosition ? 'Live · yd' : mapOnly || !golfbert ? 'Map ref. · yd' : 'From tee · yd';
   const actionRail = holeActions&&<View style={{width:rightRailWidth,alignItems:'center',justifyContent:'center',gap:6}}>
-        {[...holeActions,...(golfbert && readFix && !mapOnly ? [{label:gps.live?'Turn off live GPS':'Enable live GPS',glyph:'GPS',
+        {[...holeActions,...(canUseGPS ? [{label:gps.live?'Turn off live GPS':'Enable live GPS',glyph:'GPS',
           onPress:()=>gps.setLive(!gps.live),selected:gps.live,disabled:false}] : [])].map(action=>
           <Pressable key={action.glyph} accessibilityRole="button" accessibilityLabel={action.label}
             accessibilityState={{disabled:action.disabled,selected:action.selected}}
@@ -125,7 +132,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
             style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
             <View style={{width:36,height:36,borderRadius:18,backgroundColor:
               action.disabled?premium.line:action.selected?premium.goldLight:premium.forest,alignItems:'center',justifyContent:'center'}}>
-              <Text style={{color:action.disabled||action.selected?premium.forest:premium.surface,
+              <Text maxFontSizeMultiplier={1.3} style={{color:action.disabled||action.selected?premium.forest:premium.surface,
                 fontSize:action.glyph.length===1||action.glyph==='Score'?23:10,fontWeight:'700'}} numberOfLines={1}>{action.glyph==='Score'?'✎':action.glyph}</Text>
             </View>
           </Pressable>)}
@@ -166,7 +173,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
       backgroundColor: golfbert ? premium.ivory : premium.surface }}>
       {!!yardages.length && <ScrollView style={{ width: yardageWidth, flexGrow: 0, flexShrink: 0, paddingVertical: spacing.sm,
         paddingRight: spacing.sm }} contentContainerStyle={{gap:3}}>
-        <Text style={{ ...typography.caption, color: premium.forest }}>{nearHole ? 'Live · yd' : mapOnly || !golfbert ? 'Map ref. · yd' : 'From tee · yd'}</Text>
+        <Text style={{ ...typography.caption, color: premium.forest }}>{yardageHeading}</Text>
         {yardages.map(item => <View key={item.key} accessibilityLabel={`${item.label}${item.key==='green'?'':' near edge'}, ${Math.round(item.yards)} yards`}
           style={{ borderTopWidth: 1, borderColor: premium.line, paddingTop: 3 }}>
           <Text style={{ ...typography.caption, color: premium.forest }}>{item.label}</Text>
@@ -186,25 +193,24 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
         }}>
           {camera && <NativeSatelliteSurface key={hole} camera={camera} width={mapWidth}
             height={height} polygons={golfbert?.polygons}
-            chains={referencePath?[{key:'mapped-playing-path',kind:'PlayingPath',points:referencePath}]:undefined}
             mappedHighlights={golfbert?undefined:layoutHighlights}
-            focusRings={golfbert?focusRings:layoutFocusRings}
-            interactive={!golfbert} lockedTargetAxis={!!golfbert}
-            target={target} onTarget={golfbert && !mapOnly ? point => setTargetSelection({hole, courseId,
-              point}) : undefined}
-            shot={golfbert && target ? {start: golfbert.tee, target, green: golfbert.green,
-              toTargetYards: distanceMeters(golfbert.tee, target) / .9144,
-              toGreenYards: distanceMeters(target, golfbert.green) / .9144} : referenceShot}
-            position={nearHole ? fix : null} onControls={setControls}/>}
+            focusRings={gps.live ? undefined : golfbert ? focusRings : layoutFocusRings}
+            interactive
+            target={target} onTarget={canMeasure ? point => setTargetSelection({scope: targetScope, point}) : undefined}
+            shot={distanceOrigin && target && greenReference ? {start: distanceOrigin, target, green: greenReference,
+              toTargetYards: distanceMeters(distanceOrigin, target) / .9144,
+              toGreenYards: distanceMeters(target, greenReference) / .9144} : null}
+            position={coursePosition} onControls={setControls}/>}
       </View>
       {actionRail}
     </View>
-    {(!golfbert||!holeActions||mapOnly&&!canMeasure||gps.live&&!nearHole)&&<View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, gap: spacing.xs }}>
-      {!golfbert && <View style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'center' }}>
+    {(!golfbert || canMeasure || !holeActions || mapOnly) && <View style={{ paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, gap: spacing.xs }}>
+      {(!golfbert || canMeasure) && <View style={{ flexDirection: 'row', gap: spacing.sm, justifyContent: 'center', flexWrap:'wrap' }}>
         {[
           { label: 'Zoom out', text: '−', onPress: () => void controls?.zoom(-1) },
           { label: 'Fit hole', text: 'Fit hole', onPress: () => controls?.fit() },
           { label: 'Zoom in', text: '+', onPress: () => void controls?.zoom(1) },
+          ...(coursePosition ? [{label: 'Center on my location', text: 'My location', onPress: () => controls?.center(coursePosition)}] : []),
         ].map(button => <Pressable key={button.label} accessibilityRole="button" accessibilityLabel={button.label}
           onPress={button.onPress} disabled={!controls} style={{ minWidth: 44, minHeight: 44,
             paddingHorizontal: spacing.sm, alignItems: 'center', justifyContent: 'center',
@@ -212,15 +218,15 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
           <Text style={{ ...typography.action, color: premium.forest }}>{button.text}</Text>
         </Pressable>)}
       </View>}
-      {!!golfbert&&!holeActions&&!!readFix&&<Pressable accessibilityRole="button" accessibilityState={{selected:gps.live}}
+      {canUseGPS&&!holeActions&&<Pressable accessibilityRole="button" accessibilityState={{selected:gps.live}}
         onPress={()=>gps.setLive(!gps.live)} style={{minHeight:44,justifyContent:'center',alignItems:'center'}}>
         <Text style={{...typography.action,color:premium.forest}}>{gps.live?'Turn off live GPS':'Enable live GPS'}</Text>
       </Pressable>}
-      {!!golfbert&&gps.live&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:premium.forest,textAlign:'center'}}>
-        {nearHole?'Live GPS · Green reference and nearest bunker edges':fix?'Live yardages are available near this hole.':gps.message||'Waiting for a fresh GPS fix…'}
+      {canUseGPS&&gps.live&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:premium.forest,textAlign:'center'}}>
+        {coursePosition?'Live GPS · Distances from your location':fix?'Live yardages are available near this hole.':gps.message||'Waiting for a fresh GPS fix…'}
       </Text>}
-      {(!golfbert||!holeActions||mapOnly&&!canMeasure)&&<Text style={{ ...typography.caption, color: premium.forest, textAlign: 'center' }}>
-        {mapOnly && golfbert ? canMeasure ? 'Approximate distances · Golfbert' : 'Tee position is unavailable · Golfbert' : golfbert ? focusOutline ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : 'Hole framing · © OpenStreetMap contributors'}
+      {(!golfbert||!holeActions||mapOnly)&&<Text style={{ ...typography.caption, color: premium.forest, textAlign: 'center' }}>
+        {mapOnly && golfbert ? canMeasure ? 'Drag the ball · Approximate distances · Golfbert' : 'Tee position is unavailable · Golfbert' : golfbert ? canMeasure ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : canMeasure ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors' : 'Hole framing · © OpenStreetMap contributors'}
       </Text>}
     </View>}
   </View>;

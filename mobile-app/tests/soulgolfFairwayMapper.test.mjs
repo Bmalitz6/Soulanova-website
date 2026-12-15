@@ -481,6 +481,19 @@ test('named scorecard lookup matches an exact layout across directory and provid
  assert.deepEqual(requested,[forest.id,forest.id,river.id]);
 });
 
+test('Fiddler’s Elbow thumbnail lookup keeps the provider River layout distinct from Forest',()=>{
+ const {golfbertNamedLayout,golfbertFacilityLayouts}=source().load('soulgolf/satellite/golfbertPreview.ts');
+ const river=golfbertNamedLayout('River Course At Fiddlers Elbow Country Club');
+ const {facility,name}=river;
+ const rows=['River Course','Forest Course'].map((label,index)=>({
+  id:index+1,label:`Fiddler's Elbow C.C. (${label})`,city:'Bedminster Township',state:'NJ',zip:'07921',
+ }));
+ const nearby=golfbertFacilityLayouts({name:facility,city:'Bedminster',state:'NJ',zip:'07921'},[
+  ...rows,{...rows[0],id:3,zip:'99999'},
+ ]);
+ assert.deepEqual(nearby.filter(row=>golfbertNamedLayout(row.label)?.name===name).map(row=>row.id),[1]);
+});
+
 test('detects multiple formats for Myrtlewood and Bethpage while keeping distant clubs separate',()=>{
  const {groupCourseSearchResults}=source().load('soulgolf/memberCourses/courseSearchGroups.ts');
  const pine={key:'pine',name:'PineHills At Myrtlewood Golf Club',city:'Myrtle Beach',state:'SC'};
@@ -519,6 +532,45 @@ test('Golfbert map references draw a line and show hazard distances only when co
  assert.ok(conflicting.some(node=>node.type==='Text'&&node.props.children.includes('Tee position is unavailable · Golfbert')));
 });
 
+test('a fallback hole uses the draggable tracker and switches its origin to nearby GPS',()=>{
+ const tee={latitude:41.2,longitude:-74.5};
+ const turn={latitude:41.2013,longitude:-74.4995};
+ const green={latitude:41.203,longitude:-74.5};
+ const moved={latitude:41.2016,longitude:-74.4991};
+ const fix={latitude:41.2006,longitude:-74.4999};
+ const src=programVisualSource(390,844,file=>file==='soulgolf/satellite/useHoleGPS.ts'
+  ? `import {useState} from 'react';
+    export function useHoleGPS(_map,_deadline,readFix,enabled){
+      const [live,setLive]=useState(false);
+      return {live,setLive,fix:enabled&&live&&readFix?readFix():null};
+    }`
+  : fs.readFileSync(file,'utf8'),{initialStates:{ScorecardHoleAerial:{1:true}}});
+ const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const render=()=>all(src.expand({type:ScorecardHoleAerial,props:{
+  courseId:'mapped-course',hole:2,courseName:'Test Course',par:4,yards:360,teeName:'Blue',mapOnly:true,
+  holeActions:[],readFix:()=>fix,
+  holeLayout:{paths:new Map([[2,[tee,turn,green]]])},
+  paidPreview:{data:{tee:{latitude:41.19,longitude:-74.5},green,polygons:[]}},
+ }}));
+ const marker=nodes=>nodes.find(node=>node.props?.accessibilityLabel==='Selected touch target; drag to reposition');
+ const lines=nodes=>nodes.filter(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4');
+ let nodes=render();
+ assert.equal(marker(nodes).props.draggable,true);
+ assert.deepEqual(marker(nodes).props.coordinate,turn);
+ assert.deepEqual(lines(nodes).map(line=>line.props.coordinates),[[tee,turn],[turn,green]]);
+ marker(nodes).props.onDragEnd({nativeEvent:{coordinate:moved}});
+ nodes=render();
+ assert.deepEqual(lines(nodes).map(line=>line.props.coordinates),[[tee,moved],[moved,green]]);
+ assert.equal(nodes.filter(node=>node.props?.accessibilityLabel==='Your GPS position').length,0);
+ nodes.find(node=>node.props?.accessibilityLabel==='Enable live GPS').props.onPress();
+ nodes=render();
+ assert.deepEqual(nodes.find(node=>node.props?.accessibilityLabel==='Your GPS position').props.coordinate,fix);
+ assert.deepEqual(lines(nodes).map(line=>line.props.coordinates),[[fix,moved],[moved,green]]);
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Center on my location'));
+});
+
 test('a matching Golfbert preview opens from the regular hole list with its GolfCourseAPI tee facts',()=>{
  const course={key:'course:pinehills',name:'Pinehills At Myrtlewood Golf Club',city:'Myrtle Beach',state:'SC',zip:'29577'};
  const card={courseId:'course-api-pinehills',courseName:course.name,teeName:'White',holes:[
@@ -531,7 +583,7 @@ test('a matching Golfbert preview opens from the regular hole list with its Golf
  const preview={tee,green,polygons:[{key:'Green0',points,fill:'#66aa44'}]};
  const entry={key:course.key,member:'member'};
  const src=programVisualSource(390,844,undefined,{initialStates:{CourseExperience:{
-  7:{...entry,card},10:{...entry,map:matchingMap},12:{id:123,member:'member',data:{1:preview}},
+  7:{...entry,card},10:{...entry,map:matchingMap},12:{...entry,data:{'123:1':{preview,teeSpecific:false}}},
  }}});
  const {CourseExperience}=src.load('soulgolf/satellite/CourseExperience.tsx');
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
@@ -544,4 +596,25 @@ test('a matching Golfbert preview opens from the regular hole list with its Golf
  rows.find(node=>node.props?.testID==='hole-row-1').props.onPress();
  const detail=render().filter(node=>node.type==='Text').map(node=>node.props.children.join('')).join(' ');
  assert.match(detail,/White tee · 358 yd from tee · Par 4 · Hcp 9/);
+});
+
+test('normal hole rows prefer the selected Golfbert layout’s thumbnails when a facility has no unique direct record',()=>{
+ const course={key:'club',name:'Example Golf Club',city:'Monroe',state:'NY',zip:'10950'};
+ const scope={key:course.key,member:'member'};
+ const card={courseId:'golfbert-preview-123',courseName:'Example Golf Club · Second layout',teeName:'White',
+  holes:[{number:1,yards:350,par:4},{number:2,yards:150,par:3}]};
+ const tee={latitude:41.2,longitude:-74.5},green={latitude:41.203,longitude:-74.5};
+ const preview={tee,green,polygons:[{key:'Green0',points:[green,
+  {latitude:41.2031,longitude:-74.5001},{latitude:41.2031,longitude:-74.4999}],fill:'#66aa44'}]};
+ const src=programVisualSource(390,844,undefined,{initialStates:{CourseExperience:{
+  6:{...scope,card},12:{...scope,data:{'123:1':{preview,teeSpecific:true},'456:2':{preview,teeSpecific:false}}},
+ }}});
+ const {CourseExperience}=src.load('soulgolf/satellite/CourseExperience.tsx');
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const nodes=all(src.expand({type:CourseExperience,props:{
+  course,map:null,targetMemberScope:'member',currentMember:()=> 'member',memberSessionCurrent:()=>true,onBack(){},
+ }}));
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
+ assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Hole 2 map thumbnail · Golfbert'));
 });
