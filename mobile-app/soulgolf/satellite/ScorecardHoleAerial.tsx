@@ -17,6 +17,7 @@ import { holeFocusOutline, holeTarget } from './holeFocus';
 import { mappedHighlightSet, mappedHoleFocusRings } from './mappedHighlights';
 import type { OwnerExportLayout } from './ownerExportLayout';
 import { PremiumCourseThumbnail } from './PremiumCourseThumbnail';
+import { HoleMapActions, holeMapActionsWidth, type HoleMapAction } from './HoleMapActions';
 import { PremiumGeographicHole } from '../geographicHole/PremiumGeographicHole';
 import { geographicHoleModel } from '../geographicHole/model';
 import { editorialFont } from '../canonical/src/components/ui';
@@ -29,7 +30,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   mapOnly?: boolean;
   scorecardCaption?: string;
   paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> };
-  holeActions?: readonly {label:string; glyph:string; disabled?:boolean; selected?:boolean; onPress:()=>void}[];
+  holeActions?: readonly HoleMapAction[];
 }) {
   const previewCourse = golfbertPreviewCourse(courseId);
   const sandboxAerial = useMemo(() => riverbendGolfbertAerial(courseId, hole), [courseId, hole]);
@@ -88,7 +89,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const selectTarget = canMeasure ? (point: MapPoint) => setTargetSelection({scope: targetScope, point}) : undefined;
   const yardageWidth = distanceOrigin ? Math.round(Math.min(84, width * 0.22)) : 0;
   const mapFrameInset = golfbert ? spacing.xs : 0;
-  const rightRailWidth = holeActions ? 46 : 0;
+  const rightRailWidth = holeActions ? holeMapActionsWidth : 0;
   const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - rightRailWidth - 2 * mapFrameInset;
   const height = fitAvailableHeight ? Math.max(1, measuredHeight) : (golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320);
   const yardages = useMemo(() => {
@@ -137,20 +138,11 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
 
   const canUseGPS = (ready || !!geographicFallback) && !!greenReference && !!readFix;
   const yardageHeading = coursePosition ? 'Live · yd' : mapOnly || !golfbert ? 'Map ref. · yd' : 'From tee · yd';
-  const actionRail = holeActions&&<View style={{width:rightRailWidth,alignItems:'center',justifyContent:'center',gap:6}}>
-        {[...holeActions,...(canUseGPS ? [{label:gps.live?'Turn off live GPS':'Enable live GPS',glyph:'GPS',
-          onPress:()=>gps.setLive(!gps.live),selected:gps.live,disabled:false}] : [])].map(action=>
-          <Pressable key={action.glyph} accessibilityRole="button" accessibilityLabel={action.label}
-            accessibilityState={{disabled:action.disabled,selected:action.selected}}
-            disabled={action.disabled} onPress={action.onPress}
-            style={{width:44,height:44,alignItems:'center',justifyContent:'center'}}>
-            <View style={{width:36,height:36,borderRadius:18,backgroundColor:
-              action.disabled?premium.line:action.selected?premium.goldLight:premium.forest,alignItems:'center',justifyContent:'center'}}>
-              <Text maxFontSizeMultiplier={1.3} style={{color:action.disabled||action.selected?premium.forest:premium.surface,
-                fontSize:action.glyph.length===1||action.glyph==='Score'?23:10,fontWeight:'700'}} numberOfLines={1}>{action.glyph==='Score'?'✎':action.glyph}</Text>
-            </View>
-          </Pressable>)}
-      </View>;
+  const actionRail = holeActions && <HoleMapActions actions={[
+    ...holeActions,
+    ...(canUseGPS ? [{label:gps.live?'Turn off live GPS':'Enable live GPS', glyph:'GPS',
+      onPress:()=>gps.setLive(!gps.live), selected:gps.live}] : []),
+  ]}/>;
   const header = <View style={{ backgroundColor: premium.forest, paddingHorizontal: spacing.md, paddingVertical: golfbert ? spacing.sm : spacing.md, gap: spacing.xs }}>
     <Text accessibilityRole="header" style={{ fontFamily: editorialFont, fontSize: 22, color: premium.surface }}>
       {aerial?.label ?? ((previewCourse?.label ?? courseName ?? 'Course') + ' · Hole ' + hole)}

@@ -3,6 +3,7 @@ import {PanResponder,Pressable,ScrollView,Text,View} from 'react-native';
 import Svg,{Defs,G,Image as Material,LinearGradient,Path,Pattern,Rect,Stop} from 'react-native-svg';
 import {Ionicons} from '@expo/vector-icons';
 import {colors} from '../../design/tokens';
+import {HoleMapActions} from '../satellite/HoleMapActions';
 import {fitMap,type MapInput,type Surface} from './geometry';
 
 const materials={
@@ -37,7 +38,7 @@ export function SoulGolfCourseMap({input,courseName,hole,holes,width,height,fact
  const [northUp,setNorthUp]=useState(false),[zoom,setZoom]=useState(1),[details,setDetails]=useState(false),[pan,setPan]=useState<readonly[number,number]>([0,0]);
  const [drag]=useState(()=>new MapDrag());const holeScroll=useRef<React.ComponentRef<typeof ScrollView>|null>(null);
  const demo=input.source==='offline-design-fixture',compact=height<520;
- const scene=useMemo(()=>fitMap(input,width,height,northUp,{top:compact?112:124,right:64,bottom:compact?172:188,left:24}),[input,width,height,northUp,compact]);
+ const scene=useMemo(()=>fitMap(input,width,height,northUp,{top:compact?112:124,right:64,bottom:compact?172:188,left:64}),[input,width,height,northUp,compact]);
  const paths=useMemo(()=>scene.features.map(f=>({...f,d:f.points.map((p,i)=>(i?'L':'M')+p[0].toFixed(3)+' '+p[1].toFixed(3)).join(' ')})),[scene]);
  const index=holes.indexOf(hole),offset=Math.max(0,index*48-width/2+28);
  const centerHole=useCallback(()=>holeScroll.current?.scrollTo({x:offset,y:0,animated:true}),[offset]);useEffect(centerHole,[centerHole]);
@@ -77,11 +78,17 @@ export function SoulGolfCourseMap({input,courseName,hole,holes,width,height,fact
    {compact&&onOptions?<Control name="options-outline" label="Choose course and tee" onPress={onOptions} dark/>:onBag&&<Control name="golf-outline" label="My Golf Bag" onPress={onBag} dark/>}
   </View>
   <View style={{position:'absolute',top:compact?74:90,left:14,backgroundColor:'#122C25E8',borderRadius:12,paddingHorizontal:10,paddingVertical:6}}><Text style={{fontSize:9,lineHeight:13,letterSpacing:.6,fontWeight:'700',color:demo?'#E8CB8A':'#E6EEE3'}}>{demo?'DEMO · FICTIONAL COURSE':'STRACKA · SOURCE OUTLINES'}</Text></View>
-  <View style={{position:'absolute',top:compact?116:126,right:12,gap:7}}>
+  <View style={{position:'absolute',top:compact?116:126,left:12,gap:7}}>
    {!compact&&<Pressable accessibilityRole="button" accessibilityLabel={northUp?'Fit hole orientation':'Show schematic north up'} onPress={()=>{setNorthUp(v=>!v);fit();}} style={{width:44,height:52,borderRadius:15,backgroundColor:'#FFFFFFF5',alignItems:'center',justifyContent:'center'}}><Text style={{fontSize:10,fontWeight:'700',color:'#183C31'}}>N</Text><View style={{transform:[{rotate:scene.northRotation+'deg'}]}}><Ionicons name="navigate" size={17} color={colors.teal}/></View></Pressable>}
    <Control name="add" label="Zoom in" onPress={()=>setZoom(v=>Math.min(3,v+.5))} disabled={zoom>=3}/>
    <Control name="remove" label="Zoom out" onPress={()=>{setZoom(v=>Math.max(1,v-.5));drag.reset();setPan([0,0]);}} disabled={zoom<=1}/>
    <Control name="scan-outline" label="Fit entire hole" onPress={fit}/>
+  </View>
+  <View style={{position:'absolute',top:compact?116:126,right:12}}>
+   <HoleMapActions actions={[
+    {label:'Previous hole',glyph:'‹',disabled:index<=0,onPress:()=>choose(holes[index-1])},
+    {label:'Next hole',glyph:'›',disabled:index<0||index>=holes.length-1,onPress:()=>choose(holes[index+1])},
+   ]}/>
   </View>
   {!scene.features.length&&<View style={{position:'absolute',left:28,right:74,top:height*.4,backgroundColor:'#FFFFFFED',borderRadius:18,padding:18,gap:6}}><Text style={{fontSize:20,fontWeight:'600',color:colors.ink}}>Map unavailable</Text><Text style={{fontSize:13,lineHeight:20,color:colors.muted}}>No verified geometry is available for this hole.</Text></View>}
   <View style={{position:'absolute',bottom:0,left:0,right:0,backgroundColor:'#FFFFFFF5',borderTopLeftRadius:24,borderTopRightRadius:24,paddingHorizontal:14,paddingTop:12,paddingBottom:8,shadowColor:'#071E15',shadowOpacity:.18,shadowRadius:18,shadowOffset:{width:0,height:-3}}}>
@@ -91,9 +98,7 @@ export function SoulGolfCourseMap({input,courseName,hole,holes,width,height,fact
     <View style={{alignItems:'flex-end',gap:2}}><Text style={{fontSize:12,lineHeight:18,fontWeight:'600',color:'#183C31'}}>PAR {par??'—'}</Text>{teeName&&(compact?<Text style={{fontSize:10,color:colors.teal}}>{teeName}</Text>:<Pressable accessibilityRole="button" accessibilityLabel="Choose course and tee" onPress={onOptions} disabled={!onOptions} style={{minHeight:44,justifyContent:'center'}}><Text style={{fontSize:11,color:colors.teal}}>{teeName}⌄</Text></Pressable>)}</View>
    </View>
    <View style={{flexDirection:'row',alignItems:'center',gap:4}}>
-    <Control name="chevron-back" label="Previous hole" disabled={index<=0} onPress={()=>choose(holes[index-1])}/>
     <ScrollView ref={holeScroll} horizontal showsHorizontalScrollIndicator={false} contentOffset={{x:offset,y:0}} onContentSizeChange={centerHole} accessibilityLabel="Select a hole" style={{flex:1}} contentContainerStyle={{gap:4}}>{holes.map(n=><Pressable key={n} accessibilityRole="button" accessibilityLabel={'Hole '+n} accessibilityState={{selected:n===hole}} onPress={()=>choose(n)} style={{minWidth:44,minHeight:44,borderRadius:13,alignItems:'center',justifyContent:'center',backgroundColor:n===hole?'#1D5846':'transparent'}}><Text style={{fontSize:13,fontWeight:n===hole?'700':'500',color:n===hole?'#FFFFFF':colors.muted}}>{n}</Text></Pressable>)}</ScrollView>
-    <Control name="chevron-forward" label="Next hole" disabled={index<0||index>=holes.length-1} onPress={()=>choose(holes[index+1])}/>
    </View>
    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:8}}>
     <Pressable accessibilityRole="button" accessibilityLabel="About this course map" onPress={()=>setDetails(v=>!v)} style={{minHeight:44,flex:1,justifyContent:'center'}}><Text style={{fontSize:10,lineHeight:15,color:colors.muted}}>{demo?'Fictional layout · not phone GPS':'No verified live distances'}</Text></Pressable>

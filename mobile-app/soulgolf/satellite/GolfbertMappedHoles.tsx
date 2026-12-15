@@ -162,6 +162,9 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
     .map(row => row.number - (teeCard ? layout.teeOffset ?? 0 : 0));
   const displayedHoles = [...new Set([...(holes ?? []), ...(cardHoles ?? [])])].sort((a, b) => a - b);
   const selectedRow = selectedHole===undefined?undefined:rowForHole(selectedHole);
+  const selectedIndex = selectedHole===undefined ? -1 : displayedHoles.indexOf(selectedHole);
+  const previousHole = displayedHoles[selectedIndex-1];
+  const followingHole = selectedIndex<0 ? undefined : displayedHoles[selectedIndex+1];
   const openScoring = (hole: number) => {
     const row = rowForHole(hole);
     setScoring({card:row?card:undefined,courseName:layout.label,hole:row?.number??hole,
@@ -240,22 +243,21 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
             <Text style={{width: 10, fontSize: 24, color: premium.gold}}>›</Text>
           </Pressable>}/>
       </View>
-      {scoring&&renderScoring ? renderScoring(scoring,back) : selectedHole !== undefined && <>
-        {renderScoring && !cardPending && <Pressable accessibilityRole="button" onPress={()=>openScoring(selectedHole)}
-          style={{minHeight:minimumTouch,marginHorizontal:spacing.md,marginBottom:spacing.sm,
-            paddingHorizontal:spacing.sm,justifyContent:'center',alignItems:'center',
-            backgroundColor:premium.forest,borderRadius:radii.control}}>
-          <Text style={{...typography.action,color:premium.surface}}>
-            {selectedRow?'Score Hole '+selectedRow.number:'Score manually'}
-          </Text>
-        </Pressable>}
+      {scoring&&renderScoring ? renderScoring(scoring,back) : selectedHole !== undefined &&
         <ScorecardHoleAerial courseId={courseId} hole={selectedHole}
           par={selectedRow?.par??null} yards={selectedRow?.yards??0} teeName={card?.teeName??''}
           courseName={layout.label} fitAvailableHeight mapOnly
+          holeActions={[
+            {label:'Previous hole', glyph:'‹', disabled:previousHole===undefined, onPress:()=>{if(previousHole!==undefined)openHole(previousHole);}},
+            ...(renderScoring && !cardPending ? [{
+              label:selectedRow?'Score Hole '+selectedRow.number:'Score manually', glyph:'Score',
+              onPress:()=>openScoring(selectedHole),
+            }] : []),
+            {label:'Next hole', glyph:'›', disabled:followingHole===undefined, onPress:()=>{if(followingHole!==undefined)openHole(followingHole);}},
+          ]}
           scorecardCaption={selectedRow?card?.teeName+' tee · '+holeFacts(selectedHole):cardPending?'Loading tee card…':'Par and tee yardage unavailable'}
           paidPreview={selectedHole in previews ? {data: previews[selectedHole] ?? undefined} : undefined}
-          onRetryImagery={()=>openHole(selectedHole)}/>
-      </>}
+          onRetryImagery={()=>openHole(selectedHole)}/>}
     </SafeAreaView>
   </Modal>;
 }

@@ -7,6 +7,7 @@ import type {GolfFixReader} from './satellite/useHoleGPS';
 import {distanceMeters} from './canonical/src/domain/golf';
 import {nearestMappedEdge} from './satellite/hazardDistances';
 import {ScorecardHoleAerial} from './satellite/ScorecardHoleAerial';
+import {reviewedRoundAerial} from './satellite/reviewedRoundAerials';
 import type {DeliveredGroup} from './realCourseOutline';
 import type {FieldRoundTeeOption} from './memberCourses/flow';
 import {fieldRoundHoleCount,fieldRoundIsFullyScored,fieldRoundTotals,isGreenInRegulation,newFieldRound,newUnmappedCourseRound,newLocalCourseRound,type LocalCourseCard,completeLocalFieldRound,mergeRoundEvents,replaceFieldHole,upsertFieldRound,type FieldHole,type FieldRound} from './fieldRound';
@@ -299,8 +300,10 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   round.teeId === 'not-selected' && round.courseId === mappedManualCourseKey) ? visibleLayout : undefined;
  const hasLayoutHole = !!hole && roundLayout?.paths.has(hole.number) === true;
  const canShowHoleMap = !!hole && (hole.yards !== undefined || !!fallbackMapCourseId || hasLayoutHole);
+ const hasReviewedAerial = !!round && !round.publicId && !!hole && hole.yards !== undefined &&
+  !!reviewedRoundAerial(round.courseId,hole.number);
  const mappedRound = !!round && (round.courseId === riverbendGolfbertCourseId ||
-  !!golfbertPreviewCourse(round.courseId) || !!fallbackMapCourseId || hasLayoutHole);
+  !!golfbertPreviewCourse(round.courseId) || !!fallbackMapCourseId || hasLayoutHole || hasReviewedAerial);
  const mapFocused = ready && mappedRound && !showRoundScore && canShowHoleMap;
  const awakeBridge = NativeModules.SoulGolfTransientModule as {
   setKeepScreenAwake?: (config:{enabled:boolean})=>Promise<boolean>;

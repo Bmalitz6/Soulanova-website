@@ -366,7 +366,12 @@ test('mapped fallback renders a hole row with a real thumbnail and stays tappabl
  assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Open Hole 2 to view its map'));
  rows.find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
  assert.ok(render().some(node=>node.type==='Text'&&node.props.children.includes('Par and tee yardage unavailable')));
- render().find(node=>node.type==='Pressable'&&all(node).some(child=>child.type==='Text'&&child.props.children.includes('Score manually'))).props.onPress();
+ const actions=()=>all(render().find(node=>node.props?.testID==='hole-map-actions'));
+ assert.equal(actions().find(node=>node.props?.accessibilityLabel==='Previous hole').props.disabled,true);
+ actions().find(node=>node.props?.accessibilityLabel==='Next hole').props.onPress();
+ assert.equal(actions().find(node=>node.props?.accessibilityLabel==='Next hole').props.disabled,true);
+ actions().find(node=>node.props?.accessibilityLabel==='Previous hole').props.onPress();
+ actions().find(node=>node.props?.accessibilityLabel==='Score manually').props.onPress();
  render();
  assert.deepEqual(scoreRequest,{card:undefined,courseName:layout.label,hole:1,holeCount:9});
 });
@@ -401,7 +406,7 @@ test('a mapped component uses its own nine-hole tee card and preserves the order
  const pairCard=makeCard('Gold',18,450);
  assert.ok(hasText(render(pairCard),'Par 4 · 459 yd · Hcp 10'));
  render(pairCard).find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
- render(pairCard).find(node=>node.type==='Pressable'&&hasText(all(node),'Score Hole 10')).props.onPress();
+ render(pairCard).find(node=>node.props?.accessibilityLabel==='Score Hole 10').props.onPress();
  render(pairCard);
  assert.deepEqual(scoreRequest,{card:pairCard,courseName:layout.label,hole:10,holeCount:18});
 
@@ -716,4 +721,29 @@ test('a mapped manual round opens the hole map with GPS and can switch to scorin
  const otherLayout=render({...layout,directoryKey:'directory:other'});
  assert.ok(otherLayout.some(node=>node.props?.accessibilityLabel==='Strokes'));
  assert.ok(!otherLayout.some(node=>node.props?.children?.includes('‹ Map · Hole 1')));
+});
+
+test('satellite hole preview puts scoring and hole navigation in the map row',()=>{
+ const src=programVisualSource();
+ const {SatelliteCourseScreen}=src.load('soulgolf/satellite/SatelliteCourseScreen.tsx');
+ const course={key:'directory:example',name:'Example Course',city:'Example',state:'NY'};
+ const selected=[];
+ const first={latitude:41.2,longitude:-74.4},last={latitude:41.203,longitude:-74.401};
+ const props={course,map:null,layout:{directoryKey:course.key,holeNumbers:[1,2],
+  paths:new Map([[1,[first,last]],[2,[last,first]]])},onBack(){},onManualScoring:hole=>selected.push(hole)};
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const render=()=>all(src.expand({type:SatelliteCourseScreen,props}));
+ const controls=nodes=>all(nodes.find(node=>node.props?.testID==='hole-map-row'))
+  .find(node=>node.props?.testID==='hole-map-actions');
+ let nodes=render();
+ const manual=all(controls(nodes)).find(node=>node.props?.accessibilityLabel==='Manual Scoring');
+ assert.equal(nodes.filter(node=>node.props?.accessibilityLabel==='Manual Scoring').length,1);
+ manual.props.onPress();
+ assert.deepEqual(selected,[1]);
+ all(controls(nodes)).find(node=>node.props?.accessibilityLabel==='Next hole').props.onPress();
+ nodes=render();
+ assert.equal(all(controls(nodes)).find(node=>node.props?.accessibilityLabel==='Next hole').props.disabled,true);
+ all(controls(nodes)).find(node=>node.props?.accessibilityLabel==='Manual Scoring').props.onPress();
+ assert.deepEqual(selected,[1,2]);
 });
