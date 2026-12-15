@@ -272,19 +272,27 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             if WCSession.isSupported() {
                 if session.delegate !== self { session.delegate = self }
                 if session.activationState != .activated { session.activate() }
-                self.publishManualGolfCard(to: session)
+                self.publishManualGolfCard(to: session) { status in resolve(status) }
+            } else {
+                resolve("disconnected")
             }
-            resolve(session.activationState == .activated && session.isPaired && session.isWatchAppInstalled && session.isReachable)
         }
     }
 
-    private func publishManualGolfCard(to session: WCSession) {
+    private func publishManualGolfCard(to session: WCSession, completion: ((String) -> Void)? = nil) {
         guard UIApplication.shared.applicationState == .active,
               session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable,
               let card = manualGolfCard, let expires = card["expiresAt"] as? Int64,
-              expires > Int64(Date().timeIntervalSince1970 * 1000) else { return }
-        session.sendMessage(card, replyHandler: nil, errorHandler: { [weak self] error in
+              expires > Int64(Date().timeIntervalSince1970 * 1000) else {
+            completion?("disconnected")
+            return
+        }
+        let reply: (([String: Any]) -> Void)? = completion.map { complete in
+            { response in complete(response["accepted"] as? Bool == true ? "received" : "reachable") }
+        }
+        session.sendMessage(card, replyHandler: reply, errorHandler: { [weak self] error in
             self?.syncLogger.error("Manual Golf card delivery failed, code=\((error as NSError).code)")
+            completion?("reachable")
         })
     }
 

@@ -64,3 +64,13 @@ test('phone lock keeps the manual Watch round visible and explicit exit still cl
   assert.doesNotMatch(watch, /withoutPreview\(\)/);
   assert.match(watch, /userInfo\["type"\] as\? String == "soulgolf-manual-clear-v1"/);
 });
+
+test('manual Watch delivery reports the receiver acknowledgement instead of reachability alone',()=>{
+ const phone=fs.readFileSync(new URL('../ios/mobileapp/SoulWalkWatchConnectivityModule.swift',import.meta.url),'utf8');
+ const watch=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
+ const ui=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');
+ assert.match(phone,/response\["accepted"\] as\? Bool == true \? "received" : "reachable"/);
+ assert.match(watch,/replyHandler\(\["accepted": self\.installManualGolfCard\(card\)\]\)/);
+ assert.match(ui,/delivery==='received'\?'Round received on Apple Watch'/);
+ assert.match(ui,/plausibleMapReference\(aerial\.tee,aerial\.green,hole\.yards\)/);
+});

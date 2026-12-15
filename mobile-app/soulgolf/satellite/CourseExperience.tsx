@@ -124,7 +124,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const localHoleLayout=layout?.directoryKey===course.key?layout:undefined;
  const renderMappedScoring=targetMemberScope&&currentMember&&memberSessionCurrent&&sessionCurrent()
   ? (request:MappedHoleScoreRequest,onExit:()=>void)=><PhoneFieldScoring manualOnly
-    requestedLocalHoleCount={request.holeCount} requestedLocalStartHole={request.hole}
+    requestedLocalHoleCount={request.holeCount} requestedLocalStartHole={request.hole} startOnMap={request.hole===undefined} localMapCourseId={request.mapCourseId}
     localCourseCard={request.card} localHoleLayout={localHoleLayout} initialManualCourseName={request.courseName}
     readFix={targetReadFix} memberId={targetMemberScope} currentMember={currentMember}
     memberSessionCurrent={memberSessionCurrent} group={null} onExit={onExit}/>

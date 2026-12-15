@@ -10,7 +10,7 @@ import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {PremiumHoleThumbnailArtwork} from './PremiumCourseThumbnail';
 import {golfPremium as premium} from './premiumTheme';
 
-export type MappedHoleScoreRequest = { card?: LocalCourseCard; courseName: string; hole: number; holeCount: 9 | 18 };
+export type MappedHoleScoreRequest = { card?: LocalCourseCard; courseName: string; hole?: number; holeCount: 9 | 18; mapCourseId?: string };
 
 export type MappedHolePreview = Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
 type Preview = MappedHolePreview;
@@ -165,13 +165,23 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
     setScoring({card:row?card:undefined,courseName:layout.label,hole:row?.number??hole,
       holeCount:card?.holes.length===18||(!teeCard&&displayedHoles?.some(number=>number>9))?18:9});
   };
+  const startRound = () => {
+    const offset = teeCard ? layout.teeOffset ?? 0 : 0;
+    const nineCard = teeCard ? {
+      ...teeCard, courseId: courseId + '-nine', courseName: layout.label,
+      holes: teeCard.holes.slice(offset,offset+9).map((row,index)=>({...row,number:index+1})),
+    } : card;
+    setScoring({card:nineCard,courseName:layout.label,
+      holeCount:nineCard?.holes.length===18||!nineCard&&displayedHoles.some(number=>number>9)?18:9,
+      mapCourseId:courseId});
+  };
   const back = scoring ? () => setScoring(undefined) : selectedHole === undefined ? onClose : () => setSelectedHole(undefined);
   return <Modal visible onRequestClose={back}>
     <SafeAreaView style={{flex: 1, backgroundColor: premium.ivory}}>
       <Pressable accessibilityRole="button" onPress={back}
         style={{minHeight: minimumTouch, justifyContent: 'center', paddingHorizontal: spacing.md}}>
         <Text style={{...typography.action, color: colors.forest}}>
-          {scoring ? 'Back to hole map' : selectedHole === undefined ? 'Back to Course' : 'Back to mapped holes'}
+          {scoring ? selectedHole===undefined?'Back to mapped holes':'Back to hole map' : selectedHole === undefined ? 'Back to Course' : 'Back to mapped holes'}
         </Text>
       </Pressable>
       <View style={{flex: 1, display: selectedHole === undefined && !scoring ? 'flex' : 'none'}}>
@@ -195,6 +205,12 @@ export function GolfbertMappedHoles({layout, teeCard, knownCards, previewCache, 
               </View>
             </>}
             {teeCard && <Text style={typography.caption}>{teeCard.teeName} tee</Text>}
+            {renderScoring && (card || (!cardPending && displayedHoles.length>0)) &&
+              <Pressable accessibilityRole="button" onPress={startRound}
+                style={{minHeight:minimumTouch,paddingHorizontal:spacing.sm,justifyContent:'center',
+                  alignItems:'center',backgroundColor:premium.forest,borderRadius:radii.control}}>
+                <Text style={{...typography.action,color:premium.surface}}>Start Round</Text>
+              </Pressable>}
           </View>}
           ListEmptyComponent={indexFailed
             ? <Pressable accessibilityRole="button" onPress={() => { setIndexFailed(false); setAttempt(value => value + 1); }}>

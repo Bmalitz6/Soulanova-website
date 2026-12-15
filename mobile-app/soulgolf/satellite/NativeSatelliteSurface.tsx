@@ -65,7 +65,11 @@ export function NativeSatelliteSurface({camera,focusRings,chains=[],polygons=[],
   ]} holes={[[...ring].reverse()]} fillColor={index===0?"#FBF8F0F0":"#FBF8F045"} strokeWidth={0}/>)}
   {mappedHighlights&&<MappedSurfaceHighlight source={mappedHighlights}/>}
   {polygons.map(p=><Polygon key={p.key} coordinates={[...p.points]} strokeWidth={1} strokeColor="#F9F5DFB0" fillColor={p.fill}/>)}
-  {chains.map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={1} strokeColor={c.kind==='WaterTrace'?'#9AD8FF70':c.kind==='BunkerTrace'?'#FFF0B070':'#EDFAEC60'}/>)}
+  {chains.filter(chain=>chain.kind==='PlayingPath').map(chain=><React.Fragment key={chain.key}>
+    <Polyline coordinates={[...chain.points]} strokeColor="#16392F" strokeWidth={4}/>
+    <Polyline coordinates={[...chain.points]} strokeColor="#FFFDF4" strokeWidth={2}/>
+  </React.Fragment>)}
+  {chains.filter(chain=>chain.kind!=='PlayingPath').map(c=><Polyline key={c.key} coordinates={c.points.map(p=>({...p}))} strokeWidth={1} strokeColor={c.kind==='WaterTrace'?'#9AD8FF70':c.kind==='BunkerTrace'?'#FFF0B070':'#EDFAEC60'}/>)}
   {shot&&[...[{key:'shot-start',a:shot.start,b:shot.target,yards:shot.toTargetYards}],...(shot.green?[{key:'shot-green',a:shot.target,b:shot.green,yards:shot.toGreenYards}]:[])].map(leg=><React.Fragment key={leg.key}><Polyline coordinates={[leg.a,leg.b]} strokeColor="#16392F" strokeWidth={2.5}/><Polyline coordinates={[leg.a,leg.b]} strokeColor="#FFFDF4" strokeWidth={1.15}/>{leg.yards!==null&&<Marker coordinate={{latitude:(leg.a.latitude+leg.b.latitude)/2,longitude:(leg.a.longitude+leg.b.longitude)/2}} anchor={{x:.5,y:.5}} tracksViewChanges><View accessible accessibilityLabel={Math.round(leg.yards)+' yards'} style={{padding:3}}>{[[0,-1],[-1,0],[1,0],[0,1]].map(([x,y],i)=><Text key={i} accessible={false} style={{position:'absolute',left:3+x,top:3+y,fontFamily:editorialFont,fontSize:24,lineHeight:29,fontWeight:'600',color:'#17352C'}}>{Math.round(leg.yards!)}</Text>)}<Text accessible={false} style={{fontFamily:editorialFont,fontSize:24,lineHeight:29,fontWeight:'600',color:'#FFFFFF'}}>{Math.round(leg.yards)}</Text></View></Marker>}</React.Fragment>)}
   {landmarks.map(landmark=><Marker key={landmark.key} coordinate={landmark.point}
    accessibilityLabel={landmark.label} anchor={{x:.5,y:1}} tracksViewChanges={false}>

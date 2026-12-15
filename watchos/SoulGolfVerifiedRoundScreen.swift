@@ -44,6 +44,7 @@ struct SoulGolfRiverbendWatchPreview: Decodable, Sendable {
     }
     let courseName: String?
     let teeName: String?
+    let approximate: Bool?
     let yards: Int
     let par: Int?
     let front, reference, back, bunker: Int?
@@ -119,7 +120,7 @@ private struct SoulGolfRiverbendWatchMap: View {
         }
         .frame(height: 122)
         .background(SoulGolfWatchPalette.green, in: RoundedRectangle(cornerRadius: 12))
-        .accessibilityLabel("Golfbert outline from tee to green")
+        .accessibilityLabel(preview.approximate == true ? "Golfbert hole reference outline" : "Golfbert outline from tee to green")
     }
 }
 
@@ -185,7 +186,7 @@ struct SoulGolfManualWatchScreen: View {
                     .fixedSize(horizontal: true, vertical: false)
                     SoulGolfRiverbendWatchMap(preview: preview)
                 }
-                Text(preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
+                Text(preview.approximate == true ? "Map reference · Golfbert" : preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
             } else {
                 Text(card.courseName ?? "Manual round").font(.headline).lineLimit(2).minimumScaleFactor(0.75)
                 Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
@@ -210,7 +211,7 @@ struct SoulGolfManualWatchScreen: View {
             Text(label).font(.system(size: 9)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label), \(value) yards from tee")
+        .accessibilityLabel("\(label), \(value) yards \(card.riverbend?.approximate == true ? "from map reference" : "from tee")")
     }
 
     private func save(_ score:SoulGolfHoleScore) async throws {

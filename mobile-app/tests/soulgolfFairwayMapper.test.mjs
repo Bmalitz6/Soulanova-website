@@ -384,6 +384,23 @@ test('a mapped component uses its own nine-hole tee card and preserves the order
  render(pairCard).find(node=>node.type==='Pressable'&&hasText(all(node),'Score Hole 10')).props.onPress();
  render(pairCard);
  assert.deepEqual(scoreRequest,{card:pairCard,courseName:layout.label,hole:10,holeCount:18});
+
+ const start = startCard => {
+  const nodes = render(startCard);
+  const back = nodes.find(node=>node.type==='Pressable'&&hasText(all(node),'Back to hole map'));
+  if(back)back.props.onPress();
+  const listBack = render(startCard).find(node=>node.type==='Pressable'&&hasText(all(node),'Back to mapped holes'));
+  if(listBack)listBack.props.onPress();
+  render(startCard).find(node=>node.type==='Pressable'&&hasText(all(node),'Start Round')).props.onPress();
+  render(startCard);
+  return scoreRequest;
+ };
+ assert.deepEqual(start(undefined),{card:standalone[1],courseName:layout.label,holeCount:9,mapCourseId:'golfbert-preview-201'});
+ const slice=start(pairCard);
+ assert.equal(slice.holeCount,9);
+ assert.equal(slice.mapCourseId,'golfbert-preview-201');
+ assert.notEqual(slice.card.courseId,pairCard.courseId);
+ assert.deepEqual(slice.card.holes.map(row=>[row.number,row.yards]),Array.from({length:9},(_,i)=>[i+1,459+i]));
 });
 
 test('Great Gorge search shows one club while opening the original ordered layout records',()=>{
