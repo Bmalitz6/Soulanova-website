@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Platform,
   SafeAreaView,
   ScrollView,
   StatusBar,
@@ -502,6 +503,9 @@ function NarratedVideoSegment({
   const player = useVideoPlayer(video, instance => {
     instance.allowsExternalPlayback = true;
     instance.loop = false;
+    // The warm-up and cooldown videos are silent. On Android the video would
+    // still compete for audio focus and pause when the narration starts.
+    if (Platform.OS === 'android') instance.muted = true;
     instance.timeUpdateEventInterval = 0.1;
     instance.keepScreenOnWhilePlaying = true;
   });
