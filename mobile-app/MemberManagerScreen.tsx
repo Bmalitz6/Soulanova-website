@@ -4,12 +4,13 @@ import {newCourseRequestId} from './soulgolf/completeCourse/memberCourseDiscover
 import {supabase, supabaseProjectUrl} from './supabase';
 
 const developmentProject = 'https://rhkaerduobytsmezllpe.supabase.co';
+const productionProject = 'https://dscbavbnlubfmfhudqwy.supabase.co';
 
 export async function memberManagerRequest<T>(memberId: string, query: string, action?: object): Promise<T> {
-  if (!supabase || supabaseProjectUrl !== developmentProject) throw Error('Member Manager is unavailable.');
+  if (!supabase || (supabaseProjectUrl !== developmentProject && supabaseProjectUrl !== productionProject)) throw Error('Member Manager is unavailable.');
   const {data:{session}} = await supabase.auth.getSession();
   if (!session || session.user.id !== memberId || session.user.is_anonymous) throw Error('Sign in again to continue.');
-  const response = await fetch(`${developmentProject}/functions/v1/membership-admin-panel${query}`, {
+  const response = await fetch(`${supabaseProjectUrl}/functions/v1/membership-admin-panel${query}`, {
     method: action ? 'POST' : 'GET',
     headers: {
       Authorization: `Bearer ${session.access_token}`,
@@ -44,6 +45,7 @@ export default function MemberManagerScreen({memberId}:{memberId:string}) {
   const [more,setMore] = useState(false);
   const [selected,setSelected] = useState<MemberRow|null>(null);
   const [invitations,setInvitations] = useState<VipInvitation[]>([]);
+  const [friendsApproved,setFriendsApproved] = useState<boolean|null>(null);
   const [error,setError] = useState('');
   const [loading,setLoading] = useState(false);
   const [saving,setSaving] = useState(false);
@@ -76,10 +78,13 @@ export default function MemberManagerScreen({memberId}:{memberId:string}) {
 
   async function open(row:MemberRow) {
     const request = ++profileRequest.current;
-    setSelected(row);setInvitations([]);setError('');
+    setSelected(row);setInvitations([]);setFriendsApproved(null);setError('');
     try {
-      const result = await memberManagerRequest<{vipInvitations:VipInvitation[]}>(memberId,`?view=member&id=${encodeURIComponent(row.member_id)}`);
-      if (request === profileRequest.current) setInvitations(result.vipInvitations);
+      const result = await memberManagerRequest<{vipInvitations:VipInvitation[]; member:{friendsEligible:boolean}}>(memberId,`?view=member&id=${encodeURIComponent(row.member_id)}`);
+      if (request === profileRequest.current) {
+        setInvitations(result.vipInvitations);
+        setFriendsApproved(result.member.friendsEligible === true);
+      }
     } catch (e) {
       if (request === profileRequest.current) setError((e as Error).message);
     }
@@ -105,7 +110,17 @@ export default function MemberManagerScreen({memberId}:{memberId:string}) {
       <Text>{selected.phone || 'Phone unavailable'}</Text>
       <Text>{selected.enrollments.map(key=>enrollmentLabels[key]).filter(Boolean).join(' · ') || 'No active enrollment'}</Text>
       {selected.access_until ? <Text>Access through {date(selected.access_until)}</Text> : null}
-      {invitations.filter(item=>item.accepted_at&&!item.revoked_at).map(item=>
+      {friendsApproved !== null ? <>
+        <Text>{friendsApproved ? 'Friends & Family approved' : 'Friends & Family approval required'}</Text>
+        <Pressable accessibilityRole="button" disabled={saving} onPress={()=>
+          Alert.alert(friendsApproved ? 'Remove Friends & Family approval?' : 'Approve Friends & Family?',
+            selected.email || selected.name || 'Selected member', [
+              {text:'Cancel',style:'cancel'},
+              {text:friendsApproved ? 'Remove approval' : 'Approve 30% discount',onPress:()=>void manage({action:friendsApproved?'friends_revoke':'friends_approve'})},
+            ])
+        }><Text style={styles.link}>{friendsApproved ? 'Remove approval' : 'Approve 30% discount'}</Text></Pressable>
+      </> : null}
+      {supabaseProjectUrl === developmentProject && invitations.filter(item=>item.accepted_at&&!item.revoked_at).map(item=>
         <Pressable key={item.id} accessibilityRole="button" disabled={saving} onPress={()=>
           Alert.prompt('Extend VIP access','Enter the number of days to add (1–365).',[
             {text:'Cancel',style:'cancel'},
@@ -117,7 +132,7 @@ export default function MemberManagerScreen({memberId}:{memberId:string}) {
           ],'plain-text','30','number-pad')}>
           <Text style={styles.link}>Extend VIP{item.expires_at?` · ${date(item.expires_at)}`:''}</Text>
         </Pressable>)}
-      {selected.member_id !== memberId ? <Pressable accessibilityRole="button" disabled={saving} onPress={()=>
+      {supabaseProjectUrl === developmentProject && selected.member_id !== memberId ? <Pressable accessibilityRole="button" disabled={saving} onPress={()=>
         Alert.prompt('Delete member',`Type DELETE to remove the sign-in for ${selected.email || selected.name || 'this member'}.`,[
           {text:'Cancel',style:'cancel'},
           {text:'Delete',style:'destructive',onPress:value=>{

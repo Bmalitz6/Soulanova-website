@@ -1,3 +1,5 @@
+import {productionOrigin} from './production-member-access.mjs';
+
 const DEV_REF = 'rhkaerduobytsmezllpe';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const noStore = { 'cache-control': 'no-store', 'content-type': 'application/json' };
@@ -11,7 +13,15 @@ export function createMembershipAdminPanelHandler({ env = {}, fetchImpl = fetch,
   const service = env?.SUPABASE_SERVICE_ROLE_KEY || env?.SUPABASE_SECRET_KEY || '';
   const anon = env?.SUPABASE_ANON_KEY || env?.SUPABASE_PUBLISHABLE_KEY || '';
   const allowedOrigin = env?.SOULANOVA_CHECKOUT_ORIGIN || '';
-  const validConfig = (() => { try { const origin = new URL(allowedOrigin); return new URL(base).origin === `https://${DEV_REF}.supabase.co` && service.length > 20 && anon.length > 15 && env?.SOULANOVA_MEMBERSHIP_MODE === 'sandbox' && origin.protocol === 'https:' && origin.origin === allowedOrigin && !origin.username && !origin.password && !origin.search && !origin.hash && origin.pathname === '/'; } catch { return false; } })();
+  const live = base === productionOrigin && env.SOULANOVA_MEMBERSHIP_MODE === 'live';
+  const sandbox = base === `https://${DEV_REF}.supabase.co` && env.SOULANOVA_MEMBERSHIP_MODE === 'sandbox';
+  const validConfig = (() => {
+    try {
+      const origin = new URL(allowedOrigin);
+      return (live || sandbox) && service.length > 20 && anon.length > 15 && origin.protocol === 'https:'
+        && origin.origin === allowedOrigin && (!live || allowedOrigin === 'https://www.soulanova.com');
+    } catch { return false; }
+  })();
   async function supa(path, { method = 'GET', body, headers = {}, auth = service } = {}) {
     const response = await fetchImpl(`${base}${path}`, { method, redirect: 'error', headers: { apikey: auth, authorization: `Bearer ${auth}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const raw = await response.text();
@@ -38,7 +48,7 @@ export function createMembershipAdminPanelHandler({ env = {}, fetchImpl = fetch,
     const authResponse = await fetchImpl(`${base}/auth/v1/user`, { headers: { apikey: anon, authorization: `Bearer ${bearer}` }, redirect: 'error' });
     if (!authResponse.ok) return { error: json(401, { error: { code: 'INVALID_SESSION' } }) };
     const user = await authResponse.json();
-    if (!UUID.test(user?.id || '') || !(user.email_confirmed_at || user.confirmed_at)) return { error: json(403, { error: { code: 'EMAIL_CONFIRMATION_REQUIRED' } }) };
+    if (!UUID.test(user?.id || '') || user.is_anonymous === true || !(user.email_confirmed_at || user.confirmed_at)) return { error: json(403, { error: { code: 'EMAIL_CONFIRMATION_REQUIRED' } }) };
     const { data: roles } = await supa(`/rest/v1/membership_admin_roles?member_id=eq.${user.id}&role_key=eq.platform_admin&revoked_at=is.null&select=member_id&limit=2`);
     if (!Array.isArray(roles) || roles.length !== 1 || roles[0].member_id !== user.id) return { error: json(403, { error: { code: 'ADMIN_REQUIRED' } }) };
     return { actor: user, bearer };
@@ -124,6 +134,7 @@ export function createMembershipAdminPanelHandler({ env = {}, fetchImpl = fetch,
       try {
         const url=new URL(request.url); const view=url.searchParams.get('view') || 'members';
         if (view === 'access') return json(200, {version:1, role:'platform_admin'});
+        if (live && !['directory','member'].includes(view)) return json(400,{error:{code:'INVALID_REQUEST'}});
         if (view === 'directory') {
           const q = safeText(url.searchParams.get('q'));
           const enrollment = url.searchParams.get('enrollment');
@@ -157,6 +168,7 @@ export function createMembershipAdminPanelHandler({ env = {}, fetchImpl = fetch,
     let body; try { const raw=await request.text(); if(raw.length>8192)return json(413,{error:{code:'INVALID_REQUEST'}}); body=JSON.parse(raw); } catch { return json(400,{error:{code:'INVALID_REQUEST'}}); }
     if (!body || !UUID.test(body.requestId||'') || !UUID.test(body.memberId||'') || typeof body.action!=='string') return json(400,{error:{code:'INVALID_REQUEST'}});
     const action=body.action; const memberId=body.memberId;
+    if (live && !['friends_approve','friends_revoke'].includes(action)) return json(400,{error:{code:'INVALID_REQUEST'}});
     if (['vip_revoke','vip_extend'].includes(action) && !UUID.test(body.invitationId||'')) return json(400,{error:{code:'INVALID_REQUEST'}});
     if (memberId===actor && ['suspend','unsuspend'].includes(action)) return json(409,{error:{code:'SELF_SUSPENSION_FORBIDDEN'}});
     if (action === 'vip_extend') {
