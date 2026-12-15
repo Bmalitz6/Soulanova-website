@@ -73,7 +73,7 @@ import {OwnerWatchV3RequestDiagnostic} from './OwnerWatchV3RequestDiagnostic';
 import {OwnerCourseSnapshotDiagnostic} from './OwnerCourseSnapshotDiagnostic';
 import {currentMemberPhoneRound,fieldRoundCurrentHole,readMemberPhoneRounds} from './phoneRoundStorage';
 import {createWatchRoundDeliveryIntent,watchCourseMapMismatch,type WatchCourseMapContext} from './watchRoundIntent';
-import type {PhoneFieldRoundStorage} from './phoneRoundStorage';
+import {devicePhoneRoundStorage} from './phoneRoundNativeStorage';
 import type {GolfWatchObservation,WatchDeliveryResult} from './watchDemo';
 import type {GolfOwnerContext} from './ownerPreview';
 import type { SnapshotListener } from './canonical/src/domain/explorerSnapshot';
@@ -412,7 +412,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     try{
       await activeRuntime.auth.verify();
       if(!activeRuntime.auth.isCurrent()||currentMemberId()!==memberId){recordWatchV3Diagnostic(memberId,'round_state_restore_rejected','authenticated_member_context_invalid');return;}
-      const storage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
+      const storage=devicePhoneRoundStorage;
       const rounds=await readMemberPhoneRounds(storage,{memberId,currentMember:currentMemberId,sessionCurrent:()=>runtime?.auth.isCurrent()===true});
       const round=currentMemberPhoneRound(rounds,current?.roundId);
       if(AppState.currentState!=='active'||currentMemberId()!==memberId||!runtime?.auth.isCurrent()){
@@ -490,7 +490,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     void (async()=>{
       try{
         await runtime.auth.verify();
-        const storage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
+        const storage=devicePhoneRoundStorage;
         const rounds=await readMemberPhoneRounds(storage,{memberId,currentMember:currentMemberId,sessionCurrent:()=>runtimeRef.current?.auth.isCurrent()===true});
         const activeRound=currentMemberPhoneRound(rounds);
         const round=activeRound&&!activeRound.completedAt&&!activeRound.deletion?activeRound:null;

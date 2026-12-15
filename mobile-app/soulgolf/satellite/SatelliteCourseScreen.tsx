@@ -35,14 +35,15 @@ import {useHoleGPS} from './useHoleGPS';
 import {golfPremium} from './premiumTheme';
 import {editorialFont} from '../canonical/src/components/ui';
 import {hasSatelliteMapView,satelliteAvailability,type SatelliteAvailability} from './availability';
-import {completePhoneCourseRound,readActivePhoneCourseRound,readIndividualHoleScore,registerPhoneCourseRoundForWatch,saveIndividualHoleScore,startOrResumePhoneCourseRound,type PhoneFieldRoundStorage,persistCurrentMemberPhoneRoundPosition} from '../phoneRoundStorage';
+import {devicePhoneRoundStorage as phoneRoundsStorage} from '../phoneRoundNativeStorage';
+import {completePhoneCourseRound,readActivePhoneCourseRound,readIndividualHoleScore,registerPhoneCourseRoundForWatch,saveIndividualHoleScore,startOrResumePhoneCourseRound,persistCurrentMemberPhoneRoundPosition} from '../phoneRoundStorage';
 import {localHoleStrokeIndex,type FieldRound,type LocalCourseCard} from '../fieldRound';
 import type {RoundSyncResult} from '../roundSync';
 import type {PhoneRoundIntentIdentity,WatchCourseMapContext} from '../watchRoundIntent';
 import {parseScoreDraft,sanitizeScoreDraft} from '../scoreInput';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const emptyRead=()=>null,emptySubscribe=()=>()=>{};
-const phoneRoundsStorage=NativeModules.SoulWalkWatchConnectivityModule as PhoneFieldRoundStorage|undefined;
+
 export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,watchDeliveryStatus,onManualScoring,listSelectedWatchRound,resumedSelection,resumeScoreIdentity,resumeAttemptId,resumeRecoveryRevision=0,expectedScoreRoundId,geometryDiagnostic,geometryAttemptId,course,map,onBack,loading=false,message='',backLabel='Back to Courses',initialMode='hole',initialHoleNumber=1,startRoundRequest=0,onStartRoundRequestHandled,onPhoneRoundSaved,onStartRoundWatchDelivery,watchNextHoleRequest,onWatchNextHoleApplied,layout=null,targetMemberScope,currentMember,targetReadFix,targetClubs=[],memberSessionCurrent,syncPhoneRound,startPhoneRound}:{requireTeeConfirmation?:boolean;localTee?:LocalCourseCard;watchDeliveryStatus?:string;onManualScoring?:(hole?:number)=>void;listSelectedWatchRound?:PhoneRoundIntentIdentity|null;resumedSelection?:ResumeCourseSelection;resumeScoreIdentity?:ResumeScoreIdentity;resumeAttemptId?:string;resumeRecoveryRevision?:number;expectedScoreRoundId?:string;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;watchNextHoleRequest?:Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null;onWatchNextHoleApplied?:(requestId:string,accepted:boolean)=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRoundRequest?:number;onStartRoundRequestHandled?:()=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;initialHoleNumber?:number;backLabel?:string;initialMode?:'hole'|'overview';course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
  const {width,height}=useWindowDimensions();
  const selectedComplete=useSyncExternalStore(map?.complete?.subscribe??emptySubscribe,map?.complete?.read??emptyRead,emptyRead);
