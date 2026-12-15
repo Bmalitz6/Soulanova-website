@@ -68,12 +68,12 @@ a:focus-visible,summary:focus-visible,button:focus-visible{outline:3px solid #b5
   font-size: 0.81rem;
 }
 
-a.app-download-option:hover {
+a.app-download-option[href]:hover {
   border-color: #285c4a;
   background: #e5f0e7;
 }
 
-a.app-download-option:focus-visible {
+a.app-download-option[href]:focus-visible {
   outline: 2px solid #1a5240;
   outline-offset: 3px;
 }
