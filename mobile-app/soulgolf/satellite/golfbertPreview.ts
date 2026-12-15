@@ -28,8 +28,14 @@ async function readPreview<T>(body: Record<string, unknown>, signal?: AbortSigna
   const { data, error } = await supabase.functions.invoke<T>('soulgolf-golfbert-preview', {
     body, signal,
   });
-  if (error || !data) throw new Error('Golfbert preview is unavailable for this account.');
+  if (error || !data) throw new GolfbertPreviewError(error?.context?.status);
   return data;
+}
+
+class GolfbertPreviewError extends Error {
+  constructor(readonly status?: number) {
+    super('Golfbert preview is unavailable for this account.');
+  }
 }
 
 export async function readGolfbertPreviewCard(courseId: number, teeName?: string) {
@@ -193,10 +199,33 @@ export async function readGolfbertPreviewBatch(courseId: number, holes: readonly
   const identity = 'golfbert-preview-' + courseId;
   if (result.courseId !== identity || !Array.isArray(result.previews) || result.previews.length === 0 ||
       result.previews.some((preview, index) => preview.number !== holes[index])) {
-    throw new Error('Course identity changed.');
+    if (result.courseId !== identity) throw new Error('Course identity changed.');
+    throw new GolfbertPreviewError(501);
   }
   return Object.fromEntries(result.previews.map(({number, map}) =>
     [number, map && normalizeHoleMap(map, identity, number, undefined, label)]));
+}
+
+/** A mapped fairway can orient the picture without supplying a tee coordinate. */
+export function golfbertFramingStart(map: Pick<Awaited<ReturnType<typeof readGolfbertPreviewHole>>, 'green'|'polygons'>) {
+  let start: MapPoint | undefined;
+  let extent = 0;
+  for (const polygon of map.polygons) {
+    if (!polygon.key.startsWith('Fairway')) continue;
+    for (const point of polygon.points) {
+      if (!validCoordinate(point)) continue;
+      const distance = distanceMeters(point,map.green);
+      if (distance > extent && distance <= 750) {
+        extent = distance;
+        start = point;
+      }
+    }
+  }
+  return extent >= 15 ? start : undefined;
+}
+
+export function canFallbackToSingleGolfbertPreview(error:unknown) {
+  return error instanceof GolfbertPreviewError && [400,404,405,501].includes(error.status??0);
 }
 
 export async function readGolfbertPreviewHole(courseId: string | number, hole: number, teeName: string | undefined, courseName: string, signal?: AbortSignal) {

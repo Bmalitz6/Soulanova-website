@@ -4,7 +4,8 @@ import {colors, minimumTouch, radii, spacing, typography} from '../../design/tok
 import {localHoleStrokeIndex, type LocalCourseCard} from '../fieldRound';
 import {editorialFont} from '../canonical/src/components/ui';
 import {RefinedFlag} from '../canonical/src/components/GolfGraphics';
-import {plausibleMapReference, readGolfbertMappedHoles, readGolfbertPreviewBatch, readGolfbertPreviewHole, readGolfbertTeeCards} from './golfbertPreview';
+import {distanceMeters} from '../canonical/src/domain/golf';
+import {golfbertFramingStart, plausibleMapReference, readGolfbertMappedHoles, readGolfbertPreviewBatch, readGolfbertPreviewHole, readGolfbertTeeCards} from './golfbertPreview';
 import {orientedHoleViewport} from './holeViewport';
 import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {PremiumHoleThumbnailArtwork} from './PremiumCourseThumbnail';
@@ -20,9 +21,10 @@ export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, widt
   data?: Preview | null; hole: number; loading: boolean; publishedYards?: number; width?: number; height?: number;
 }) {
   const playingPoints = data?.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points) ?? [];
-  const bounds = [...playingPoints].sort((a,b)=>a.latitude-b.latitude || a.longitude-b.longitude);
-  const anchors = data && (!publishedYards || plausibleMapReference(data.tee,data.green,publishedYards))
-    ? [data.tee,data.green] : bounds.length ? [bounds[0],bounds[bounds.length-1]] : [];
+  const start = data && (!publishedYards || plausibleMapReference(data.tee,data.green,publishedYards)
+    ? data.tee : golfbertFramingStart(data));
+  const anchors = data ? [start ?? playingPoints.reduce((far,point)=>
+    distanceMeters(point,data.green)>distanceMeters(far,data.green)?point:far,data.green),data.green] : [];
   const viewport = playingPoints.length ? orientedHoleViewport(anchors, width, height,
     'vertical', {top: 8, right: 7, bottom: 8, left: 7}, playingPoints) : null;
   if (data && viewport) {

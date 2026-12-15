@@ -532,6 +532,33 @@ test('Golfbert map references draw a line and show hazard distances only when co
  assert.ok(conflicting.some(node=>node.type==='Text'&&node.props.children.includes('Tee position is unavailable · Golfbert')));
 });
 
+test('an unusable map tee leaves the green up and preserves target-to-green yardage',()=>{
+ const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
+ const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+ const green={latitude:33.74,longitude:-78.88};
+ const northFairway={latitude:33.742,longitude:-78.88};
+ const wrongTee={latitude:33.74,longitude:-78.87};
+ const data={tee:wrongTee,green,polygons:[{key:'Fairway0',fill:'#559955',points:[
+  northFairway,{latitude:33.7418,longitude:-78.8801},{latitude:33.7403,longitude:-78.8801},
+ ]}]};
+ const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
+  ?[node,...all(node.props?.children)]:[];
+ const nodes=all(src.expand({type:ScorecardHoleAerial,props:{
+  courseId:'golfbert-preview-123',hole:1,par:4,yards:341,teeName:'Gold',mapOnly:true,
+  holeActions:[],readFix:()=>Promise.reject(Error('GPS is opt-in')),paidPreview:{data},
+ }}));
+ const map=nodes.find(node=>node.type==='NativeGoogleMap');
+ assert.ok(Math.abs(map.props.initialCamera.heading-180)<1);
+ const target=nodes.find(node=>node.props?.accessibilityLabel==='Selected touch target; drag to reposition');
+ assert.equal(target.props.draggable,true);
+ assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Enable live GPS'));
+ const lines=nodes.filter(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4');
+ assert.ok(lines.some(line=>line.props.coordinates[0].latitude===target.props.coordinate.latitude&&
+  line.props.coordinates[1]===green));
+ assert.ok(lines.every(line=>!line.props.coordinates.includes(wrongTee)));
+ assert.equal(nodes.filter(node=>/^[0-9]+ yards$/.test(node.props?.accessibilityLabel??'')).length,1);
+});
+
 test('a fallback hole uses the draggable tracker and switches its origin to nearby GPS',()=>{
  const tee={latitude:41.2,longitude:-74.5};
  const turn={latitude:41.2013,longitude:-74.4995};

@@ -20,7 +20,7 @@ import type {RoundSyncResult} from '../roundSync';
 import type {PhoneRoundIntentIdentity,WatchCourseMapContext} from '../watchRoundIntent';
 import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {reviewedRoundAerial} from './reviewedRoundAerials';
-import {golfbertPairSearch,golfbertPreviewCourse,pairMapForHole,readGolfbertPreviewBatch,readGolfbertPreviewHole,type PairMap} from './golfbertPreview';
+import {canFallbackToSingleGolfbertPreview,golfbertPairSearch,golfbertPreviewCourse,pairMapForHole,readGolfbertPreviewBatch,readGolfbertPreviewHole,type PairMap} from './golfbertPreview';
 import {SatelliteCourseScreen} from './SatelliteCourseScreen';
 const emptySubscribe=()=>()=>{};
 const emptySnapshot=()=>null;
@@ -72,6 +72,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
    });
  },[course.key,targetMemberScope,sessionCurrent]);
  const thumbnailRequest=useRef<AbortController|null>(null);
+ const singlePreviewOnly=useRef(new Set<number>());
  const [aerialAttempt,setAerialAttempt]=useState(0);
  const [previewScoring,setPreviewScoring]=useState(false);
  const [mappedOptionsKey,setMappedOptionsKey]=useState<string|null>(null);
@@ -100,7 +101,8 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
    [course.key,targetMemberScope,thumbnailActive,sourceForHole]);
  useEffect(()=>{
    if(!thumbnailActive||hasPrimaryTees||thumbnailRequest.current||!sessionCurrent())return;
-   const missing=visibleHoles.flatMap(number=>{
+   const candidates=visibleHoles.length?visibleHoles:teeCard?.holes.slice(0,2).map(row=>row.number)??[];
+   const missing=candidates.flatMap(number=>{
      if(!teeCard?.holes.some(hole=>hole.number===number))return [];
      if(layout?.directoryKey===course.key&&layout.paths.has(number))return [];
      const source=sourceForHole(number);
@@ -111,7 +113,15 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
    const holes=missing.filter(source=>source.id===first.id).slice(0,3).map(source=>source.hole);
    const controller=new AbortController();
    thumbnailRequest.current=controller;
-   void readGolfbertPreviewBatch(first.id,holes,first.label,controller.signal).then(data=>{
+   const readSingle=()=>readGolfbertPreviewHole('golfbert-preview-'+first.id,first.hole,undefined,first.label,controller.signal)
+     .then(preview=>({[first.hole]:preview}));
+   const request=singlePreviewOnly.current.has(first.id) ? readSingle()
+     : readGolfbertPreviewBatch(first.id,holes,first.label,controller.signal).catch(error=>{
+       if(controller.signal.aborted||!sessionCurrent()||!canFallbackToSingleGolfbertPreview(error))throw error;
+       singlePreviewOnly.current.add(first.id);
+       return readSingle();
+     });
+   void request.then(data=>{
      if(thumbnailRequest.current!==controller)return;
      thumbnailRequest.current=null;
      if(!controller.signal.aborted)storeThumbnails(first.id,data);
@@ -203,7 +213,14 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
      paidPreview={currentAerial?.data?{data:currentAerial.data}:cachedPreview?{data:cachedPreview}:currentAerial?{}:undefined}
      lookingUpImagery={!imageryCourse&&!reviewedRoundAerial(teeCard.courseId,previewRow.number)&&!!alternateTees&&
        (pairedFallback?activePairMaps===undefined:(directMap?.key!==course.key||directMap.member!==targetMemberScope))}
-     onRetryImagery={()=>imageryCourse?setAerialAttempt(value=>value+1):setMapLookupRetry(value=>value+1)}/>
+     onRetryImagery={()=>{
+       if(imageryCourse)setAerialAttempt(value=>value+1);
+       else{
+         setDirectMap(undefined);
+         setPairMaps(undefined);
+         setMapLookupRetry(value=>value+1);
+       }
+     }}/>
     </>}
    </SafeAreaView>
   </Modal>}{manualCourseKey===course.key&&targetMemberScope&&currentMember&&memberSessionCurrent&&currentMember()===targetMemberScope&&memberSessionCurrent()&&
