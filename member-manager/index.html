@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="same-origin">
+  <title>Member Manager | Soulanova</title>
+  <link rel="icon" href="/assets/soulanova-logo.png">
+  <link rel="stylesheet" href="/member-manager/member-manager.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js" defer></script>
+  <script src="/app/config.js" defer></script>
+  <script src="/member-manager/member-manager.js" defer></script>
+</head>
+<body>
+  <header>
+    <a href="/">Soulanova</a>
+    <button id="sign-out" type="button" hidden>Sign out</button>
+  </header>
+  <main>
+    <h1>Member Manager</h1>
+    <p id="status" role="status" aria-live="polite">Checking your sign-in…</p>
+    <form id="login" class="login" hidden>
+      <label>Administrator email<input name="email" type="email" autocomplete="username" required></label>
+      <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">Sign in</button>
+    </form>
+    <section id="directory" aria-label="Member directory" hidden>
+      <form id="search" class="search">
+        <label class="query">Find a member<input name="query" type="search" placeholder="Name, email or phone" maxlength="120"></label>
+        <label>Membership
+          <select name="enrollment">
+            <option value="">All members</option>
+            <option value="monthly">Monthly</option>
+            <option value="annual">Annual</option>
+            <option value="friends">Friends &amp; Family approved</option>
+            <option value="vip">VIP</option>
+            <option value="none">No active enrollment</option>
+          </select>
+        </label>
+        <button type="submit">Search</button>
+      </form>
+      <div id="members"></div>
+      <nav aria-label="Member pages">
+        <button type="button" id="previous" hidden>Previous</button>
+        <button type="button" id="next" hidden>Next</button>
+      </nav>
+    </section>
+  </main>
+</body>
+</html>
