@@ -828,6 +828,23 @@ test('the GolfCourseAPI scorecard forwards verified course coordinates but rejec
 });
 
 
+test('course lists report every visible hole on a tablet for thumbnail loading',()=>{
+ const preview=programVisualSource(800,1280);
+ const {CourseHoleList}=preview.load('soulgolf/satellite/CourseHoleList.tsx');
+ const course={key:'mapped-course',name:'Mapped Course',city:'Hamburg',state:'NJ',course:{id:'mapped-course',name:'Mapped Course',holes:[],tees:[]}};
+ const holeNumbers=Array.from({length:9},(_,index)=>index+1);
+ let reported;
+ const tree=preview.expand({type:CourseHoleList,props:{
+  course,map:null,layout:null,onBack(){},onHole(){},onOverview(){},
+  localTee:{holes:holeNumbers.map(number=>({number,par:4,yards:380}))},
+  onVisibleHoles:numbers=>{reported=numbers;},
+ }});
+ const list=node=>Array.isArray(node)?node.map(list).find(Boolean):node?.type==='FlatList'?node:list(node?.props?.children??[]);
+ list(tree).props.onViewableItemsChanged({viewableItems:holeNumbers.map(item=>({item}))});
+ assert.deepEqual(reported,holeNumbers);
+});
+
+
 test('a facility with duplicate hole numbers offers layout selection without inventing maps',()=>{
  const s=source(),{fairwayMapperMemberGeometryLayout}=s.load('soulgolf/fairwaymapper/layout.ts');
  const {CourseHoleList}=s.load('soulgolf/satellite/CourseHoleList.tsx');

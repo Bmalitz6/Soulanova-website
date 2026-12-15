@@ -80,7 +80,7 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
   const roundTeeConfirmed = teeCard ? teeConfirmed===true : cards?.some(option=>option.teeName===standaloneTee)===true;
   const courseId = 'golfbert-preview-' + layout.id;
   const onViewableItemsChanged = useCallback(({viewableItems}: {viewableItems: {item: number}[]}) => {
-    const next = viewableItems.slice(0, 4).map(item => item.item);
+    const next = viewableItems.map(item => item.item);
     setVisibleHoles(current => current.join(',') === next.join(',') ? current : next);
   }, []);
 
@@ -90,7 +90,7 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
       if (controller.signal.aborted || !sessionCurrent()) return;
       setHoles(numbers);
       setBatchEnabled(supportsMapBatch);
-      setVisibleHoles(numbers.slice(0, 3));
+      setVisibleHoles(current => current.length ? current : numbers.slice(0, 3));
     }).catch(() => {
       if (!controller.signal.aborted && sessionCurrent()) {
         setIndexFailed(true);

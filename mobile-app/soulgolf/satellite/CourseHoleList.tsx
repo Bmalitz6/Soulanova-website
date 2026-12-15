@@ -26,7 +26,7 @@ export type FavoriteAction={saved:boolean;disabled:boolean;message:string;retry?
 export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOverview,onStartRound,confirmedSourceTee,onSourceTeeConfirmed,onManualScoring,onPlayFallback,alternateTees,mappedOptionsAvailable,allowFallbackWhileLoading,localTee,confirmedFallbackTeeName,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId,golfbertThumbnails,onVisibleHoles}:{golfbertThumbnails?:Readonly<Partial<Record<number,MappedHolePreview|null>>>;onVisibleHoles?:(holes:number[])=>void;favoriteAction?:FavoriteAction;alternateTees?:React.ReactNode;mappedOptionsAvailable?:boolean;allowFallbackWhileLoading?:boolean;localTee?:LocalCourseCard;confirmedFallbackTeeName?:string;onFallbackCard?:ScorecardSelection;confirmedSourceTee?:boolean;onSourceTeeConfirmed?:(courseId:string|number,teeId:string|number)=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
  const {width}=useWindowDimensions();
  const reportVisibleHoles=useCallback(({viewableItems}:{viewableItems:{item:number}[]})=>{
-  onVisibleHoles?.(viewableItems.slice(0,4).map(row=>row.item));
+  onVisibleHoles?.(viewableItems.map(row=>row.item));
  },[onVisibleHoles]);
  const miniWidth=Math.max(56,Math.min(76,Math.round(width*.19)));
  const miniHeight=Math.round(miniWidth*1.3);
