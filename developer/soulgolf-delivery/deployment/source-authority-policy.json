@@ -279,6 +279,10 @@
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
           "sha256": "16ed884cf6a807f6082e4c0592d37b8f1e42734022c03c107552ce70807c3e73"
+        },
+        {
+          "path": "mobile-app/MemberManagerScreen.tsx",
+          "sha256": "f4b6d88612da8a7da2ffc8748ab7fd19e5a3f67c8dab93dd215bfde3d0f0f584"
         }
       ]
     }
