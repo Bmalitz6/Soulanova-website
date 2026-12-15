@@ -1,5 +1,6 @@
 import {MapModeControls} from './MapModeControls';
 import {HoleMapActions,holeMapActionsWidth} from '../../../satellite/HoleMapActions';
+import {holeImageHeight} from '../../../satellite/holeViewport';
 import {mapMeasurement} from '../domain/mapMeasurement';
 import type {MeasurementMode} from '../domain/mapMeasurement';
 import React,{useState,useMemo,useEffect,useRef} from 'react';
@@ -35,7 +36,7 @@ function OtterkillExplorerView({previewOnly=false,onPreviewMeasurement,mode:cont
  const imageKey=`${course.id}:${holeNumber}`,selectionKey=`${imageKey}:${teeIndex}`;
  const[loaded,setLoaded]=useState<{key:string;hole:number}|null>(null),[targetState,setTargetState]=useState<{key:string;point:Point;shape:Shape|null}|null>(null),[bounds,setBounds]=useState({width:0,height:0}),[details,setDetails]=useState(false);
  const imageHole=loaded?.key===imageKey?loaded.hole:null,point=targetState?.key===selectionKey?targetState.point:null,shape=targetState?.key===selectionKey?targetState.shape:null;
- const window=useWindowDimensions(),available=availableHeight||window.height-140,height=previewOnly?Math.max(280,Math.min(580,window.height*.54)):Math.max(180,Math.min(mapHeight(available),available-360)),mapWidth=Math.max(1,(bounds.width||window.width-28-holeMapActionsWidth)-(previewOnly?0:64)),fit=imageFit(mapWidth,bounds.height||height,v),display=displayedMap(fit,zoom,pan);
+ const window=useWindowDimensions(),available=availableHeight||window.height-140,height=previewOnly?holeImageHeight(Math.max(280,window.height*.61)):Math.max(180,Math.min(mapHeight(available),available-360)),mapWidth=Math.max(1,(bounds.width||window.width-28-holeMapActionsWidth)-(previewOnly?0:64)),fit=imageFit(mapWidth,bounds.height||height,v),display=displayedMap(fit,zoom,pan);
  const usableFix=!previewOnly&&gpsActive&&!gpsError?fix:null;
  const gps={fix:usableFix,active:gpsActive,error:gpsError,start:onGPS};
  const facts=holeFacts(course,holeNumber,course.tees[teeIndex]?.name??'');

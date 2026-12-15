@@ -33,12 +33,13 @@ export function ownerExportLayout(course:DiscoveryCourse,developmentOwnerAllowed
  const numbers=[...paths.keys()].sort((a,b)=>a-b);if(numbers.length!==18||numbers.some((n,i)=>n!==i+1))return null;
  return{kind:'owner-osm-layout',sourceHash,sourceURL:'https://www.fairwaymapper.com/map/otterkill-country-club-us',attribution:'© OpenStreetMap contributors · ODbL 1.0 · owner FairwayMapper export',holeNumbers:numbers,paths,context:contexts};
 }
-export function ownerLayoutCamera(layout:OwnerExportLayout|null|undefined,hole:number,width:number,height:number,thumbnail=false){
+export function ownerLayoutCamera(layout:OwnerExportLayout|null|undefined,hole:number,width:number,height:number,thumbnail=false,extent?:readonly MapPoint[]){
  const p=layout?.paths.get(hole);if(!p||p.length<2)return null;
  if(!thumbnail&&layout?.kind==='owner-osm-layout'&&hole>3){
   return fitTeeToGreenCamera(p,p[0],p[p.length-1],width,height);
  }
  const orientation=thumbnail&&width>height?'horizontal':'vertical';
- const padding=thumbnail?{left:10,right:10,top:10,bottom:14}:{left:64,right:20,top:22,bottom:34};
- return orientedHoleViewport(p,width,height,orientation,padding)?.camera??null;
+ const padding=thumbnail?{left:10,right:10,top:10,bottom:14}:{left:22,right:22,top:18,bottom:24};
+ const fit=orientedHoleViewport(p,width,height,orientation,padding,extent);
+ return fit?.camera??(extent?orientedHoleViewport(p,width,height,orientation,padding)?.camera:null)??null;
 }

@@ -14,6 +14,7 @@ import { distanceMeters } from '../canonical/src/domain/golf';
 import { nearestMappedEdge } from './hazardDistances';
 import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
+import { holeImageHeight } from './holeViewport';
 import { mappedHighlightSet, mappedHoleFocusRings } from './mappedHighlights';
 import type { OwnerExportLayout } from './ownerExportLayout';
 import { PremiumCourseThumbnail } from './PremiumCourseThumbnail';
@@ -91,7 +92,8 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const mapFrameInset = golfbert ? spacing.xs : 0;
   const rightRailWidth = holeActions ? holeMapActionsWidth : 0;
   const mapWidth = measuredWidth || width - 2 * spacing.md - yardageWidth - rightRailWidth - 2 * mapFrameInset;
-  const height = fitAvailableHeight ? Math.max(1, measuredHeight) : (golfbert ? Math.round(Math.max(390, Math.min(540, windowHeight * 0.59))) : 320);
+  const height = fitAvailableHeight ? Math.max(1, measuredHeight)
+    : holeImageHeight(Math.max(windowHeight * 0.61, golfbert ? 390 : 320));
   const yardages = useMemo(() => {
     if (!distanceOrigin || !aerial) return [];
     const hazards = (golfbert?.polygons ?? []).flatMap(polygon => {
@@ -119,13 +121,13 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
       }
       return fitSatelliteCamera(bounds, mapWidth, height);
     }
-    if (layoutPath) return fit(layoutPath);
+    if (layoutPath) return fit(layoutFocusRings?.[0] ?? layoutPath);
     if (!reviewedAerial) return null;
     const [sw, ne] = reviewedAerial.bounds;
     const bounds = [sw, ne, { latitude: sw.latitude, longitude: ne.longitude },
       { latitude: ne.latitude, longitude: sw.longitude }];
     return fit(bounds);
-  }, [aerial, golfbert, mappedTeeUsable, playingPoints, referencePath, focusOutline, framingStart, mapWidth, height, layoutPath, reviewedAerial]);
+  }, [aerial, golfbert, mappedTeeUsable, playingPoints, referencePath, focusOutline, framingStart, mapWidth, height, layoutPath, layoutFocusRings, reviewedAerial]);
   useEffect(() => {
     if (!aerial) return;
     let active = true;

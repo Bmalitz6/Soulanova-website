@@ -213,7 +213,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-          "sha256": "448626579c3c476fb9818d3a7250e824f37a9254b2ef0cf9bd8885ebdfe1eb90"
+          "sha256": "df61f17b4d842d4a89145969dd2a58cc58c1e7ca74cf4776c582061684a2e6fb"
         },
         {
           "path": "mobile-app/tests/native-read-only-round-storage/main.swift",

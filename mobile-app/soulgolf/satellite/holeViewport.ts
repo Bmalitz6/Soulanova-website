@@ -1,5 +1,10 @@
 import type {MapPoint,SatelliteCamera} from './model';
 export type Insets=Readonly<{top:number;right:number;bottom:number;left:number}>;
+
+// Keep individual holes tall enough to read on compact screens, with room to scroll.
+export function holeImageHeight(availableHeight:number){
+ return Math.max(250,Math.min(600,Math.floor(availableHeight)));
+}
 const rad=Math.PI/180,merc=(p:MapPoint)=>({x:p.longitude/360,y:Math.log(Math.tan(Math.PI/4+p.latitude*rad/2))/(2*Math.PI)});
 const valid=(p:MapPoint)=>Number.isFinite(p.latitude)&&Math.abs(p.latitude)<85&&Number.isFinite(p.longitude)&&Math.abs(p.longitude)<=180;
 // Full source path, never a synthetic curve or straight tee/green replacement. Camera/layout math conveys no target authority.
