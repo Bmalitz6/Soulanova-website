@@ -36,6 +36,13 @@ type VipInvitation = {id:string; accepted_at:string|null; revoked_at:string|null
 const enrollmentLabels: Record<string,string> = {vip:'VIP', friends:'Friends', monthly:'Regular monthly', annual:'Regular yearly', none:'No active enrollment'};
 const date = (value:string) => new Date(value).toLocaleDateString();
 
+function describeBuilds(builds: MemberRow['builds']) {
+  return builds.map(({platform,version,build,seenAt}) => {
+    const platformName = platform === 'ios' ? 'iOS' : platform === 'android' ? 'Android' : platform;
+    return `${platformName} ${version} (${build}) · ${date(seenAt)}`;
+  }).join(' / ') || 'Build unreported';
+}
+
 export default function MemberManagerScreen({memberId}:{memberId:string}) {
   const [search,setSearch] = useState('');
   const [query,setQuery] = useState('');
@@ -106,9 +113,10 @@ export default function MemberManagerScreen({memberId}:{memberId:string}) {
     {selected ? <>
       <Pressable accessibilityRole="button" onPress={()=>{profileRequest.current++;setSelected(null);setError('');}}><Text style={styles.link}>‹ All members</Text></Pressable>
       <Text accessibilityRole="header" style={styles.title}>{selected.name || selected.email || 'Member'}</Text>
-      <Text>{selected.email || 'Email unavailable'}</Text>
-      <Text>{selected.phone || 'Phone unavailable'}</Text>
-      <Text>{selected.enrollments.map(key=>enrollmentLabels[key]).filter(Boolean).join(' · ') || 'No active enrollment'}</Text>
+      <Text>Email · {selected.email || 'No email on file'}</Text>
+      <Text>Phone · {selected.phone || 'No number on file'}</Text>
+      <Text>Membership · {selected.enrollments.map(key=>enrollmentLabels[key]).filter(Boolean).join(' · ') || 'No active enrollment'}</Text>
+      <Text>Last reported app builds · {describeBuilds(selected.builds)}</Text>
       {selected.access_until ? <Text>Access through {date(selected.access_until)}</Text> : null}
       {friendsApproved !== null ? <>
         <Text>{friendsApproved ? 'Friends & Family approved' : 'Friends & Family approval required'}</Text>
@@ -155,7 +163,7 @@ export default function MemberManagerScreen({memberId}:{memberId:string}) {
         {row.email ? <Text>{row.email}</Text> : null}
         {row.phone ? <Text>{row.phone}</Text> : null}
         <Text>{row.enrollments.map(key=>enrollmentLabels[key]).filter(Boolean).join(' · ')||'No active enrollment'}</Text>
-        <Text>{row.builds.map(build=>`${build.platform==='ios'?'iOS':'Android'} ${build.version} (${build.build}) · ${date(build.seenAt)}`).join(' / ')||'Build unreported'}</Text>
+        <Text>{describeBuilds(row.builds)}</Text>
       </Pressable>)}
       <View style={styles.filters}>
         {offset>0&&!loading?<Pressable accessibilityRole="button" onPress={()=>setOffset(Math.max(0,offset-25))}><Text style={styles.link}>Previous</Text></Pressable>:null}
