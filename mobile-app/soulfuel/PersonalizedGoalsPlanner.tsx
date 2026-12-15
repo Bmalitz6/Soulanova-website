@@ -25,6 +25,8 @@ type Props = {
   onClear: () => void;
 };
 type EditableGoal = 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber';
+// The FDA Nutrition Facts label uses 2,000 kcal/day as a general reference.
+const DEFAULT_CALORIE_GOAL_KCAL = 2000;
 const calorieBasedNutrients = ['protein', 'carbs', 'fat', 'fiber'] as const;
 const editableGoals: readonly EditableGoal[] = ['calories', ...calorieBasedNutrients];
 const labels: Record<EditableGoal, string> = { calories: 'Calories · kcal/day', protein: 'Protein · g/day', carbs: 'Carbohydrates · g/day', fat: 'Fat · g/day', fiber: 'Fiber · g/day' };
@@ -72,14 +74,15 @@ export function PersonalizedGoalsPlanner({ memberReady, initialProfile, savedGoa
   const [showProfile, setShowProfile] = useState(!initialProfile);
   const [showAssumptions, setShowAssumptions] = useState(false);
   const [showHealth, setShowHealth] = useState(false);
-  const [editing, setEditing] = useState(() => !editableGoals.some(key => savedGoals[key] !== undefined));
+  const [editing, setEditing] = useState(true);
   const [result, setResult] = useState(() => initialProfile ? calculatePersonalizedMacroGoals(initialProfile) : null);
   const ageForDefaults = toNumber(draft.age);
   const allowCalorieDefaults = !draft.needsGuidance && (ageForDefaults === null || (ageForDefaults >= 19 && ageForDefaults <= 78));
   const prepareGoalDraft = (source: SavedTargets): GoalDraft => {
-    const defaults = allowCalorieDefaults ? calculateCalorieBasedGoals(source.calories ?? NaN) : null;
+    const defaults = allowCalorieDefaults ? calculateCalorieBasedGoals(source.calories ?? DEFAULT_CALORIE_GOAL_KCAL) : null;
     const prepared = targetDraft(source);
     if (defaults) {
+      if (prepared.calories === '') prepared.calories = String(defaults.calories);
       for (const key of calorieBasedNutrients) {
         if (prepared[key] === '') prepared[key] = String(defaults[key]);
       }
@@ -182,7 +185,7 @@ export function PersonalizedGoalsPlanner({ memberReady, initialProfile, savedGoa
     {!editing && <View style={actionRow}><Action label="Edit Goals" onPress={beginEdit}/></View>}
     {editing && <View style={editBox}>
       <View style={styles.sectionRow}><View style={{ flex: 1 }}><Text style={styles.tileTitle}>Edit or override goals</Text><Text style={muted}>{goalDraftTouched ? 'UNSAVED CUSTOM EDITS' : current && recommendationDraftAvailable ? 'Prefilled from the new recommendation' : savedPresent ? 'Review your daily targets' : 'Set your daily targets'}</Text></View><TouchableOpacity accessibilityRole="button" onPress={Keyboard.dismiss}><Text style={styles.goldLink}>Done</Text></TouchableOpacity></View>
-      {allowCalorieDefaults && <Text style={muted}>Enter a daily calorie goal of 1,200 or more to fill in starting targets for protein, carbs, fat and fiber. You can edit any amount before saving. The starting values use adult Dietary Reference Intake ranges.</Text>}
+      {allowCalorieDefaults && <Text style={muted}>Starting values use a 2,000-calorie reference and adult dietary reference ranges. Change the calories to recalculate protein, carbs, fat and fiber, or edit any amount before saving.</Text>}
       {editableGoals.map(key => <View key={key}><Text style={styles.label}>{labels[key]}</Text><TextInput {...inputProps} accessibilityLabel={labels[key]} placeholder={`Enter ${labels[key].toLowerCase()}`} style={styles.input} value={goalDraft[key]} onChangeText={value => changeGoal(key, value)}/></View>)}
       <Text style={styles.label}>Water · ml/day · optional, manually selected</Text><TextInput {...inputProps} accessibilityLabel="Water daily goal in milliliters, optional" placeholder="No recommendation" style={styles.input} value={goalDraft.water} onChangeText={value => changeGoal('water', value)}/>
       {difference !== null && <Text style={difference === 0 ? muted : styles.note}>4/4/9 macro energy is {Math.abs(difference)} kcal {difference < 0 ? 'below' : 'above'} the calorie target. This is shown for transparency; whole-gram values and personal choices can differ.</Text>}
