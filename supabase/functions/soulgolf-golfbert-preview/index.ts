@@ -1,3 +1,5 @@
+import {productionOrigin, requireProductionMember} from '../_shared/production-member-access.mjs';
+
 const development = 'https://rhkaerduobytsmezllpe.supabase.co';
 const golfbertOrigin = 'https://api.golfbert.com';
 const courses = new Map([
@@ -184,8 +186,9 @@ Deno.serve(async request=>{
   if(request.method!=='POST')return respond(405,{error:'METHOD_NOT_ALLOWED'});
   const anon=Deno.env.get('SUPABASE_ANON_KEY');
   const api=Deno.env.get('GOLFBERT_API_KEY'),access=Deno.env.get('GOLFBERT_ACCESS_KEY'),secret=Deno.env.get('GOLFBERT_SECRET_KEY');
-  const serviceRole=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if(Deno.env.get('SUPABASE_URL')!==development||!anon||!api||!access||!secret||!serviceRole) {
+  const origin=Deno.env.get('SUPABASE_URL');
+  const production=origin===productionOrigin;
+  if(!anon||!api||!access||!secret||(!production&&origin!==development)) {
     diagnostic('configuration','unavailable');
     return respond(503,{error:'PREVIEW_UNAVAILABLE'});
   }
@@ -193,23 +196,33 @@ Deno.serve(async request=>{
   if(!authorization?.startsWith('Bearer '))return respond(401,{error:'SIGN_IN_REQUIRED'});
   let stage='authentication';
   try {
-    const auth=await fetch(development+'/auth/v1/user',{headers:{authorization,apikey:anon},redirect:'error',signal:AbortSignal.timeout(5000)});
-    if(!auth.ok)return respond(401,{error:'SIGN_IN_REQUIRED'});
-    const member=await auth.json();
-    if(member.is_anonymous||typeof member.id!=='string'||
-       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(member.id))
-      return respond(401,{error:'SIGN_IN_REQUIRED'});
-    stage='membership';
-    const membership=await fetch(development+'/rest/v1/rpc/soulgolf_watch_member_has_access',{
-      method:'POST',headers:{apikey:serviceRole,Authorization:'Bearer '+serviceRole,'Content-Type':'application/json'},
-      body:JSON.stringify({p_member_id:member.id,p_now:new Date().toISOString()}),
-      redirect:'error',signal:AbortSignal.timeout(5000),
-    });
-    if(!membership.ok) {
-      diagnostic(stage,'http_error',membership.status);
-      return respond(503,{error:'MEMBERSHIP_UNAVAILABLE'});
+    if(production) {
+      const member = await requireProductionMember(request, {origin, publishableKey:anon});
+      if(member.status!==200)return respond(member.status,{error:member.code});
+    } else {
+      const serviceRole=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if(!serviceRole) {
+        diagnostic('configuration','unavailable');
+        return respond(503,{error:'PREVIEW_UNAVAILABLE'});
+      }
+      const auth=await fetch(development+'/auth/v1/user',{headers:{authorization,apikey:anon},redirect:'error',signal:AbortSignal.timeout(5000)});
+      if(!auth.ok)return respond(401,{error:'SIGN_IN_REQUIRED'});
+      const member=await auth.json();
+      if(member.is_anonymous||typeof member.id!=='string'||
+         !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(member.id))
+        return respond(401,{error:'SIGN_IN_REQUIRED'});
+      stage='membership';
+      const membership=await fetch(development+'/rest/v1/rpc/soulgolf_watch_member_has_access',{
+        method:'POST',headers:{apikey:serviceRole,Authorization:'Bearer '+serviceRole,'Content-Type':'application/json'},
+        body:JSON.stringify({p_member_id:member.id,p_now:new Date().toISOString()}),
+        redirect:'error',signal:AbortSignal.timeout(5000),
+      });
+      if(!membership.ok) {
+        diagnostic(stage,'http_error',membership.status);
+        return respond(503,{error:'MEMBERSHIP_UNAVAILABLE'});
+      }
+      if(await membership.json()!==true)return respond(403,{error:'GOLF_ACCESS_REQUIRED'});
     }
-    if(await membership.json()!==true)return respond(403,{error:'GOLF_ACCESS_REQUIRED'});
     stage='request';
     const raw=await request.text();
     if(raw.length>256)return respond(400,{error:'INVALID_REQUEST'});
