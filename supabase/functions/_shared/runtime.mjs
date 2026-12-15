@@ -2,12 +2,11 @@ import {Buffer} from "node:buffer";
 import process from "node:process";
 import contract from "./contract.mjs";
 import promotionPolicy from "./promotion-policy.mjs";
+import {productionOrigin} from "./production-member-access.mjs";
 'use strict';
 
-// Test-mode launch adapters. These routes remain unavailable unless explicitly
-// configured for a non-Production deployment with Stripe test credentials.
-// Stripe records payment facts; only the RevenueCat-normalized webhook may
-// project entitlements into Supabase.
+// Stripe records payment facts. RevenueCat is the only payment provider
+// allowed to project an entitlement into Supabase.
 import {
   createHash,
   createHmac,
@@ -33,7 +32,15 @@ function isSandboxSupabaseOrigin(origin, target) {
   return !target && origin === `https://${DEVELOPMENT_PROJECT_REF}.supabase.co`;
 }
 
-const STRIPE_TEST_ACCOUNT = 'acct_1UbpnZFCUvUKGbhs';
+const STRIPE_ACCOUNT = 'acct_1UbpnZFCUvUKGbhs';
+const LIVE_PRICES = Object.freeze({
+  soulanova_monthly: 'price_1Uduh2FCUvUKGbhs9sxpIaYj',
+  soulanova_annual: 'price_1UdujjFCUvUKGbhswqiQEVX4'
+});
+const LIVE_COUPON = 'soulanova_friends30';
+const LIVE_CHECKOUT_ORIGIN = 'https://www.soulanova.com';
+const isLiveStripeKey = value => typeof value === 'string' && /^(?:rk|sk)_live_[A-Za-z0-9]+$/.test(value);
+const stripeModeMatches = (item, live) => live ? item?.livemode === true : item?.livemode !== true;
 const MAX_BODY_BYTES = 64 * 1024;
 const SIGNATURE_TOLERANCE_SECONDS = 300;
 const PLAN_PRICES = Object.freeze({
@@ -136,6 +143,41 @@ function readSandboxConfig(env = process.env, purpose = 'all') {
   });
 }
 
+function readProductionConfig(env, purpose) {
+  if (!['checkout', 'stripe-webhook', 'revenuecat-webhook'].includes(purpose)) return null;
+  if (env.SUPABASE_URL !== productionOrigin || env.SOULANOVA_MEMBERSHIP_MODE !== 'live'
+    || env.SOULANOVA_CHECKOUT_ORIGIN !== LIVE_CHECKOUT_ORIGIN
+    || !isLiveStripeKey(env.STRIPE_SECRET_KEY)
+    || !/^sb_secret_[A-Za-z0-9_-]+$/.test(env.SUPABASE_SECRET_KEY || '')
+    || !/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_PUBLISHABLE_KEY || '')) return null;
+  if (purpose === 'checkout' && (env.SOULANOVA_LIVE_CHECKOUT_ENABLED !== 'true'
+    || env.REVENUECAT_STRIPE_S2S_CONFIGURED !== 'true'
+    || !/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET || '')
+    || !env.REVENUECAT_SECRET_API_KEY || (env.REVENUECAT_WEBHOOK_HMAC_SECRET || '').length < 24
+    || !['true', 'false'].includes(env.STRIPE_AUTOMATIC_TAX_ENABLED))) return null;
+  if (purpose === 'stripe-webhook' && !/^whsec_[A-Za-z0-9]+$/.test(env.STRIPE_WEBHOOK_SECRET || '')) return null;
+  if (purpose === 'revenuecat-webhook' && (!env.REVENUECAT_SECRET_API_KEY
+    || (env.REVENUECAT_WEBHOOK_HMAC_SECRET || '').length < 24)) return null;
+  return Object.freeze({
+    mode: 'live',
+    appOrigin: LIVE_CHECKOUT_ORIGIN,
+    supabaseOrigin: productionOrigin,
+    supabaseAnonKey: env.SUPABASE_PUBLISHABLE_KEY,
+    supabaseServiceRoleKey: env.SUPABASE_SECRET_KEY,
+    stripeSecretKey: env.STRIPE_SECRET_KEY,
+    stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET,
+    stripePriceIds: LIVE_PRICES,
+    stripeFriendsCouponId: LIVE_COUPON,
+    stripeAutomaticTaxEnabled: env.STRIPE_AUTOMATIC_TAX_ENABLED === 'true',
+    revenueCatStripeImportMode: 'server_notifications',
+    revenueCatServerNotificationsConfigured: true,
+    revenueCatMetadataKey: 'soulanova_auth_uuid',
+    revenueCatPurchaseRecognition: 'paid_invoice',
+    revenueCatSecretApiKey: env.REVENUECAT_SECRET_API_KEY,
+    revenueCatWebhookHmacSecret: env.REVENUECAT_WEBHOOK_HMAC_SECRET
+  });
+}
+
 function constantTimeHexEquals(expected, supplied) {
   if (typeof expected !== 'string' || typeof supplied !== 'string'
     || !/^[0-9a-f]{64}$/i.test(expected) || !/^[0-9a-f]{64}$/i.test(supplied)) return false;
@@ -177,13 +219,13 @@ function verifyRevenueCatSignature(rawBody, signatureHeader, secret, nowSeconds 
   return constantTimeHexEquals(expected, parts.v1);
 }
 
-function assertApprovedStripePrice(price, planKey) {
+function assertApprovedStripePrice(price, planKey, live = false) {
   const plan = PLAN_PRICES[planKey];
   return !!plan && price?.active === true && price?.type === 'recurring'
     && price?.currency === 'usd' && price?.unit_amount === plan.amount
     && price?.recurring?.interval === plan.interval
     && price?.recurring?.interval_count === 1
-    && !(price?.recurring?.trial_period_days > 0) && price?.livemode !== true && !price?.tiers && !price?.transform_quantity;
+    && !(price?.recurring?.trial_period_days > 0) && stripeModeMatches(price, live) && !price?.tiers && !price?.transform_quantity;
 }
 
 function friendsDiscount(baseAmount) {
@@ -210,11 +252,11 @@ function mapRevenueCatStore(value) {
   return null;
 }
 
-function normalizeRevenueCatEvent(payload, productMap, nowMs = Date.now()) {
+function normalizeRevenueCatEvent(payload, productMap, nowMs = Date.now(), providerEnvironment = 'SANDBOX') {
   const event = payload?.event;
   if (!event || typeof event !== 'object' || !SUPPORTED_REVENUECAT_EVENTS.has(event.type)
     || !isUuid(event.app_user_id) || typeof event.id !== 'string' || !event.id
-    || event.environment !== 'SANDBOX' || !Array.isArray(event.entitlement_ids)
+    || event.environment !== providerEnvironment || !Array.isArray(event.entitlement_ids)
     || !event.entitlement_ids.includes(ENTITLEMENT_KEY)) return { accepted: false, reason: 'unverified_or_unmapped_event' };
   // Initial launch has no trial or family-sharing entitlement. Fail closed if
   // provider metadata identifies either state rather than granting access.
@@ -295,10 +337,10 @@ function normalizeRevenueCatEvent(payload, productMap, nowMs = Date.now()) {
   };
 }
 
-function reconcileRevenueCatRefund(payload, subscriberResponse, productMap, nowMs = Date.now()) {
+function reconcileRevenueCatRefund(payload, subscriberResponse, productMap, nowMs = Date.now(), providerEnvironment = 'SANDBOX') {
   const event = payload?.event;
   if (!event || event.type !== 'CANCELLATION' || event.cancel_reason !== 'CUSTOMER_SUPPORT'
-    || event.environment !== 'SANDBOX' || !isUuid(event.app_user_id)
+    || event.environment !== providerEnvironment || !isUuid(event.app_user_id)
     || !Array.isArray(event.entitlement_ids) || !event.entitlement_ids.includes(ENTITLEMENT_KEY)) {
     return { accepted: false, reason: 'refund_reconciliation_input_invalid' };
   }
@@ -320,7 +362,8 @@ function reconcileRevenueCatRefund(payload, subscriberResponse, productMap, nowM
   const entitlement = subscriber.entitlements?.[ENTITLEMENT_KEY];
   const expiry = Date.parse(subscription?.expires_date || '');
   const entitlementExpiry = entitlement?.expires_date == null ? Infinity : Date.parse(entitlement.expires_date);
-  const exactSubscription = subscription && mapRevenueCatStore(subscription.store) === underlyingStore
+  const exactSubscription = subscription && (providerEnvironment !== 'PRODUCTION' || subscription.is_sandbox === false)
+    && mapRevenueCatStore(subscription.store) === underlyingStore
     && String(subscription.store_transaction_id || '') === providerSubscriptionId;
   if (!providerSubscriptionId || !Number.isFinite(Number(event.event_timestamp_ms))
     || Number(event.event_timestamp_ms) <= 0 || !exactSubscription) {
@@ -390,10 +433,9 @@ function safeStripeDiagnostic(error) {
   return Object.freeze({...(removedPaymentMethods || error?.category === 'REMOVED_PAYMENT_METHOD_TYPES' ? {stripeCategory:'REMOVED_PAYMENT_METHOD_TYPES'} : {}),...(codes.has(error?.code)?{stripeCode:error.code}:{}),...(params.has(error?.param)?{stripeParam:error.param}:{}),...(error?.type==='invalid_request_error'?{stripeType:'invalid_request_error'}:{})});
 }
 
-function createStripeRestClient({ secretKey, fetchImpl = globalThis.fetch } = {}) {
-  if (typeof secretKey !== 'string' || !secretKey.startsWith('sk_test_') || typeof fetchImpl !== 'function') {
-    throw new Error('sandbox_stripe_credentials_required');
-  }
+function createStripeRestClient({ secretKey, live = false, fetchImpl = globalThis.fetch } = {}) {
+  const validKey = live ? isLiveStripeKey(secretKey) : typeof secretKey === 'string' && secretKey.startsWith('sk_test_');
+  if (!validKey || typeof fetchImpl !== 'function') throw new Error('stripe_credentials_required');
   async function request(method, path, data, idempotencyKey) {
     const url = new URL(path.replace(/^\//, ''), 'https://api.stripe.com/v1/');
     let body;
@@ -426,7 +468,7 @@ function createStripeRestClient({ secretKey, fetchImpl = globalThis.fetch } = {}
   async function verifyAccount() {
     if (accountVerified) return;
     const account = await request('GET', '/account');
-    if (account?.id !== STRIPE_TEST_ACCOUNT) throw Error('stripe_test_account_mismatch');
+    if (account?.id !== STRIPE_ACCOUNT) throw Error('stripe_account_mismatch');
     accountVerified = true;
   }
   return Object.freeze({ request, verifyAccount });
@@ -452,7 +494,10 @@ function createSupabaseMembershipStore({ config, fetchImpl = globalThis.fetch } 
   }
   async function verifiedUser(token) {
     const user = await request('/auth/v1/user', { bearerToken: token });
-    if (!isUuid(user?.id) || user.is_anonymous === true) throw new Error('verified_member_required');
+    if (!isUuid(user?.id) || user.is_anonymous === true
+      || (config.mode === 'live' && !(user.email_confirmed_at || user.confirmed_at))) {
+      throw new Error('verified_member_required');
+    }
     return user.id;
   }
   async function verifiedUserProfile(token) {
@@ -655,7 +700,7 @@ function createSupabaseMembershipStore({ config, fetchImpl = globalThis.fetch } 
 }
 
 function createProviderClients(config, fetchImpl = globalThis.fetch) {
-  const stripe = config.stripeSecretKey ? createStripeRestClient({ secretKey: config.stripeSecretKey, fetchImpl }) : null;
+  const stripe = config.stripeSecretKey ? createStripeRestClient({ secretKey: config.stripeSecretKey, live: config.mode === 'live', fetchImpl }) : null;
   async function revenueCatRequest(path, { body, stripeReceipt = false } = {}) {
     if (stripeReceipt && !isRevenueCatStripeAppKey(config.revenueCatStripePublicApiKey)) throw Error('revenuecat_external_stripe_app_key_required');
     const url = new URL(path.replace(/^\//, ''), 'https://api.revenuecat.com/v1/');
@@ -706,6 +751,7 @@ function checkoutFailure(stage, error) {
 }
 
 function createCheckoutHandler({ config, store, stripe, now = () => Date.now() } = {}) {
+  const live = config?.mode === 'live';
   return async request => {
     if (!config || !store || !stripe) return noStore(503, { version: 1, error: { code: 'CHECKOUT_UNAVAILABLE', message: 'Checkout is not configured.' } });
     if (request.method !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST to start checkout.', { allow: 'POST' });
@@ -738,7 +784,7 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
         const existing = await store.getCheckoutClaim(memberId, requestHash);
         if (existing?.request_key_sha256 === requestHash && existing.stripe_checkout_session_id) {
           const session = await stripe.request('GET', `/checkout/sessions/${encodeURIComponent(existing.stripe_checkout_session_id)}`);
-          if (typeof session.url === 'string' && session.expires_at * 1000 > now()) {
+          if (session.status !== 'expired' && stripeModeMatches(session, live) && typeof session.url === 'string' && session.expires_at * 1000 > now()) {
             return noStore(200, { version: 1, checkoutUrl: session.url, expiresAt: new Date(session.expires_at * 1000).toISOString(), reused: true });
           }
         }
@@ -770,7 +816,7 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
       checkoutStage = 'price_validation';
       const priceId = config.stripePriceIds[body.planKey];
       const price = await stripe.request('GET', `/prices/${encodeURIComponent(priceId)}`);
-      if (price.id !== priceId || !assertApprovedStripePrice(price, body.planKey)) throw new Error('stripe_price_mismatch');
+      if (price.id !== priceId || !assertApprovedStripePrice(price, body.planKey, live)) throw new Error('stripe_price_mismatch');
       checkoutStage = 'plan_mapping';
       const plan = await store.getEnabledPlan(priceId);
       if (!plan || plan.plan_key !== body.planKey) throw new Error('membership_price_not_enabled');
@@ -785,8 +831,9 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
       const fields = {
         mode: 'subscription', customer: customerId, client_reference_id: memberId,
         'line_items[0][price]': priceId, 'line_items[0][quantity]': 1,
-        success_url: `${config.appOrigin}/membership-development/?membership=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${config.appOrigin}/membership-development/?membership=cancelled`,
+        success_url: live ? `${config.appOrigin}/?membership=success`
+          : `${config.appOrigin}/membership-development/?membership=success&session_id={CHECKOUT_SESSION_ID}`,
+        cancel_url: `${config.appOrigin}${live ? '/' : '/membership-development/'}?membership=cancelled`,
         'metadata[soulanova_auth_uuid]': memberId,
         'metadata[soulanova_plan_key]': body.planKey,
         'subscription_data[metadata][soulanova_auth_uuid]': memberId,
@@ -814,7 +861,7 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
       const idempotency = `soulanova-checkout-${createHash('sha256').update(`${memberId}:${body.planKey}:${requestHash}`).digest('hex')}`;
       checkoutStage = 'session_create';
       const session = await stripe.request('POST', '/checkout/sessions', fields, idempotency);
-      if (typeof session.id !== 'string' || !session.id.startsWith('cs_test_')
+      if (!stripeModeMatches(session, live) || typeof session.id !== 'string' || !session.id.startsWith(live ? 'cs_live_' : 'cs_test_')
         || typeof session.url !== 'string' || !session.url.startsWith('https://checkout.stripe.com/')) throw new Error('stripe_checkout_response_invalid');
       checkoutStage = 'session_save';
       await store.setCheckoutSession(memberId, requestHash, session);
@@ -1045,6 +1092,7 @@ function createMembershipInvitationAcceptanceHandler({ config, store } = {}) {
 }
 
 function createStripeCheckoutWebhookHandler({ config, store, stripe, revenueCatRequest, now = () => Date.now() } = {}) {
+  const live = config?.mode === 'live';
   const serverNotifications = config?.revenueCatStripeImportMode === 'server_notifications';
   const serverNotificationsReady = serverNotifications && config.revenueCatServerNotificationsConfigured === true
     && config.revenueCatMetadataKey === 'soulanova_auth_uuid' && config.revenueCatPurchaseRecognition === 'paid_invoice';
@@ -1058,7 +1106,7 @@ function createStripeCheckoutWebhookHandler({ config, store, stripe, revenueCatR
     }
     let event;
     try { event = JSON.parse(rawBody.toString('utf8')); } catch { return errorResponse(400, 'INVALID_PROVIDER_EVENT', 'The provider notification is malformed.'); }
-    if (event?.livemode === true) return errorResponse(400, 'LIVE_EVENT_FORBIDDEN', 'Only sandbox events are accepted.');
+    if (!stripeModeMatches(event, live)) return errorResponse(400, live ? 'TEST_EVENT_FORBIDDEN' : 'LIVE_EVENT_FORBIDDEN', 'The Stripe event belongs to a different environment.');
     if (typeof event?.id !== 'string' || !event.id.startsWith('evt_') || !SUPPORTED_STRIPE_PURCHASE_EVENTS.has(event.type)) {
       return noStore(200, { received: true, ignored: true });
     }
@@ -1085,7 +1133,9 @@ function createStripeCheckoutWebhookHandler({ config, store, stripe, revenueCatR
       const subscriptionId = checkout ? object.subscription : event.type.startsWith('customer.subscription.')
         ? object?.id : object?.subscription || object?.parent?.subscription_details?.subscription;
       if (typeof subscriptionId !== 'string' || !subscriptionId.startsWith('sub_') || typeof object?.customer !== 'string') throw new Error('stripe_subscription_identity_missing');
+      if (live) await stripe.verifyAccount();
       const subscription = await stripe.request('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`);
+      if (!stripeModeMatches(subscription, live)) throw Error('stripe_subscription_mode_mismatch');
       const memberId = await store.getStripeOwner(object.customer);
       if (!isUuid(memberId) || subscription.customer !== object.customer
         || (checkout && (memberId !== object.client_reference_id || memberId !== object.metadata?.soulanova_auth_uuid))
@@ -1096,7 +1146,7 @@ function createStripeCheckoutWebhookHandler({ config, store, stripe, revenueCatR
       const priceId = item?.price?.id;
       const plan = priceId ? await store.getEnabledPlan(priceId) : null;
       const expectedPlan = checkout ? object.metadata?.soulanova_plan_key : plan?.plan_key;
-      if (!plan || plan.plan_key !== expectedPlan || !PLAN_KEYS.includes(expectedPlan) || item.price?.livemode === true) throw new Error('stripe_subscription_product_mismatch');
+      if (!plan || plan.plan_key !== expectedPlan || !PLAN_KEYS.includes(expectedPlan) || !stripeModeMatches(item.price, live) || (live && priceId !== config.stripePriceIds[expectedPlan])) throw new Error('stripe_subscription_product_mismatch');
       if (checkout) {
         const invoiceId = typeof subscription.latest_invoice === 'string' ? subscription.latest_invoice : subscription.latest_invoice?.id;
         if (!invoiceId) throw new Error('stripe_invoice_missing');
@@ -1104,6 +1154,8 @@ function createStripeCheckoutWebhookHandler({ config, store, stripe, revenueCatR
         const baseAmount = PLAN_PRICES[expectedPlan].amount;
         const checkoutOffer = object.metadata?.soulanova_offer ?? null;
         if (checkoutOffer !== (subscription.metadata?.soulanova_offer ?? null)
+          || !stripeModeMatches(invoice, live)
+          || (live && invoice.customer !== subscription.customer)
           || !paidStripeInvoiceMatchesOffer(invoice, baseAmount, checkoutOffer)
           || (checkoutOffer === 'friends_30' && object.total_details?.amount_discount !== friendsDiscount(baseAmount))) {
           throw new Error('stripe_checkout_invoice_mismatch');
@@ -1134,10 +1186,13 @@ function createStripeCheckoutWebhookHandler({ config, store, stripe, revenueCatR
 // Resolve legacy parent-product RevenueCat identifiers per signed event, never as
 // a global product-to-plan alias (one parent can contain both approved prices).
 function createStripeRevenueCatProductResolver({config, store, stripe} = {}) {
+  const live = config?.mode === 'live';
+  const correctOrigin = live ? config?.supabaseOrigin === productionOrigin
+    : isSandboxSupabaseOrigin(config?.supabaseOrigin, config?.sandboxTarget);
   return async event => {
-    if (!config || !isSandboxSupabaseOrigin(config.supabaseOrigin, config.sandboxTarget) || !stripe || !store || event?.environment !== 'SANDBOX'
+    if (!correctOrigin || !stripe || !store || event?.environment !== (live ? 'PRODUCTION' : 'SANDBOX')
       || event.store !== 'STRIPE' || !isUuid(event.app_user_id)
-      || !/^prod_[A-Za-z0-9]+$/.test(event.product_id || '')
+      || !(live ? /^(prod|price)_/ : /^prod_/).test(event.product_id || '')
       || !/^(?:sub|si)_[A-Za-z0-9]+$/.test(event.original_transaction_id || '')) throw Error('stripe_product_resolution_identity_required');
     await stripe.verifyAccount();
     let subscriptionId = event.original_transaction_id;
@@ -1150,7 +1205,7 @@ function createStripeRevenueCatProductResolver({config, store, stripe} = {}) {
         || !/^sub_[A-Za-z0-9]+$/.test(subscriptionId || '')) throw Error('stripe_product_resolution_identity_required');
     }
     const subscription = await stripe.request('GET', `/subscriptions/${encodeURIComponent(subscriptionId)}`);
-    if (subscription.id !== subscriptionId || subscription.livemode !== false
+    if (subscription.id !== subscriptionId || subscription.livemode !== live
       || typeof subscription.customer !== 'string' || !/^cus_[A-Za-z0-9]+$/.test(subscription.customer)
       || subscription.metadata?.soulanova_auth_uuid !== event.app_user_id
       || await store.getStripeOwner(subscription.customer) !== event.app_user_id
@@ -1163,7 +1218,7 @@ function createStripeRevenueCatProductResolver({config, store, stripe} = {}) {
     // Existing RevenueCat Edge secrets predate price-specific resolution and do
     // not include price IDs. These are the owner's already-approved TEST prices;
     // still require the exact enabled DB mapping and verify amount/interval below.
-    const priceIds = {
+    const priceIds = live ? config.stripePriceIds : {
       soulanova_monthly: config.stripePriceIds?.soulanova_monthly || 'price_1UbqNpFCUvUKGbhsxyRl4tCk',
       soulanova_annual: config.stripePriceIds?.soulanova_annual || 'price_1UbqNsFCUvUKGbhsqrjMJq58'
     };
@@ -1172,13 +1227,14 @@ function createStripeRevenueCatProductResolver({config, store, stripe} = {}) {
     const price = await stripe.request('GET', `/prices/${encodeURIComponent(item.price.id)}`);
     const parentId = typeof price.product === 'string' ? price.product : price.product?.id;
     const mapped = await store.getEnabledPlan(item.price.id);
-    if (price.id !== item.price.id || price.livemode !== false || parentId !== event.product_id
-      || !assertApprovedStripePrice(price, planKey) || mapped?.plan_key !== planKey) throw Error('stripe_product_resolution_mapping_mismatch');
+    if (price.id !== item.price.id || price.livemode !== live
+      || (parentId !== event.product_id && !(live && price.id === event.product_id))
+      || !assertApprovedStripePrice(price, planKey, live) || mapped?.plan_key !== planKey) throw Error('stripe_product_resolution_mapping_mismatch');
     if (event.type === 'INITIAL_PURCHASE') {
       const invoiceId = typeof subscription.latest_invoice === 'string' ? subscription.latest_invoice : subscription.latest_invoice?.id;
       if (subscription.status !== 'active' || !/^in_[A-Za-z0-9]+$/.test(invoiceId || '')) throw Error('stripe_product_resolution_paid_invoice_required');
       const invoice = await stripe.request('GET', `/invoices/${encodeURIComponent(invoiceId)}`);
-      if (invoice.customer !== subscription.customer || invoice.livemode !== false
+      if (invoice.customer !== subscription.customer || invoice.livemode !== live
         || !paidStripeInvoiceMatchesOffer(invoice, PLAN_PRICES[planKey].amount, subscription.metadata?.soulanova_offer ?? null)) {
         throw new Error('stripe_product_resolution_invoice_not_paid');
       }
@@ -1188,6 +1244,8 @@ function createStripeRevenueCatProductResolver({config, store, stripe} = {}) {
 }
 
 function createRevenueCatWebhookHandler({ config, store, getRevenueCatSubscriber, resolveStripeProduct, now = () => Date.now() } = {}) {
+  const live = config?.mode === 'live';
+  const providerEnvironment = live ? 'PRODUCTION' : 'SANDBOX';
   return async request => {
     if (!config || !store) return noStore(503, { received: false });
     if (request.method !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST for provider notifications.', { allow: 'POST' });
@@ -1201,13 +1259,16 @@ function createRevenueCatWebhookHandler({ config, store, getRevenueCatSubscriber
     const eventId = payload?.event?.id;
     if (typeof eventId !== 'string' || !eventId) return errorResponse(400, 'INVALID_PROVIDER_EVENT', 'The provider notification has no event ID.');
     let productMap = await store.listEnabledProducts();
-    let normalized = normalizeRevenueCatEvent(payload, productMap, now());
-    if (normalized.reason === 'product_not_mapped' && payload.event.store === 'STRIPE'
-      && /^prod_[A-Za-z0-9]+$/.test(payload.event.product_id || '') && typeof resolveStripeProduct === 'function') {
+    let normalized = normalizeRevenueCatEvent(payload, productMap, now(), providerEnvironment);
+    const resolveLiveStripe = live && (normalized.accepted
+      || ['product_not_mapped','refund_requires_authoritative_reconciliation'].includes(normalized.reason));
+    if ((resolveLiveStripe || normalized.reason === 'product_not_mapped') && payload.event.store === 'STRIPE'
+      && (live ? /^(prod|price)_[A-Za-z0-9]+$/ : /^prod_[A-Za-z0-9]+$/).test(payload.event.product_id || '')
+      && typeof resolveStripeProduct === 'function') {
       try {
         const resolved = await resolveStripeProduct(payload.event);
         productMap = {...productMap, [`stripe:${payload.event.product_id}`]:resolved};
-        normalized = normalizeRevenueCatEvent(payload, productMap, now());
+        normalized = normalizeRevenueCatEvent(payload, productMap, now(), providerEnvironment);
       } catch { return noStore(503, {received:false, error:'stripe_product_resolution_unavailable'}); }
     }
     const requiresRefundReconciliation = normalized.reason === 'refund_requires_authoritative_reconciliation';
@@ -1236,7 +1297,7 @@ function createRevenueCatWebhookHandler({ config, store, getRevenueCatSubscriber
       let record = normalized.record;
       if (requiresRefundReconciliation) {
         const subscriber = await getRevenueCatSubscriber(payload.event.app_user_id);
-        const reconciled = reconcileRevenueCatRefund(payload, subscriber, productMap, now());
+        const reconciled = reconcileRevenueCatRefund(payload, subscriber, productMap, now(), providerEnvironment);
         if (!reconciled.accepted) {
           await store.finishRevenueCatEvent(eventId, 'rejected', reconciled.reason);
           return noStore(409, { received: false, error: reconciled.reason });
@@ -1296,6 +1357,7 @@ export default Object.freeze({
   mapRevenueCatStore,
   normalizeRevenueCatEvent,
   reconcileRevenueCatRefund,
+  readProductionConfig,
   readSandboxConfig,
   isRevenueCatStripeAppKey,
   verifyRevenueCatSignature,
