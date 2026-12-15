@@ -759,3 +759,29 @@ test('an unscored hole uses a plausible reference beyond a short fairway patch t
  assert.equal(golfbertFramingStart({tee:{...tee,latitude:41.1983},green,polygons},0),fairwayEnd);
  assert.equal(golfbertFramingStart({tee,green,polygons:[]},0),tee);
 });
+
+
+test('a located scorecard can bind a same-name mapped course without attaching a mixed facility to a named layout',()=>{
+ const {directoryOsmRefForLocation}=source().load('soulgolf/fairwaymapper/directory.ts');
+ const patriot={name:'Patriot Hills Golf Club',city:'Stony Point',state:'NY',postalCode:'10980'};
+ const newYork={latitude:41.22464,longitude:-74.03099};
+ assert.deepEqual(directoryOsmRefForLocation(patriot,newYork),{type:'way',id:135578549});
+ assert.equal(directoryOsmRefForLocation(patriot,{latitude:36.12,longitude:-83.49}),undefined);
+ const fiddlers={name:'River Course At Fiddlers Elbow Country Club',city:'Bedminster',state:'NJ',postalCode:'07921'};
+ assert.equal(directoryOsmRefForLocation(fiddlers,{latitude:40.64117,longitude:-74.73222}),undefined);
+});
+
+test('the GolfCourseAPI scorecard forwards verified course coordinates but rejects invalid or mismatched records',async()=>{
+ const {createGolfCourseScorecardLookup}=await import('../../supabase/functions/_shared/golfcourseapi-scorecard.mjs');
+ const input={clubName:'Example Golf Club',layout:'Example Golf Club',city:'Stony Point',region:'NY',country:'US'};
+ const course={id:'ab123456',club_name:input.clubName,course_name:input.layout,
+  location:{city:input.city,state:input.region,country:'United States',latitude:41.22464,longitude:-74.03099},
+  tees:{male:[{tee_name:'White',number_of_holes:18,holes:Array.from({length:18},()=>({par:4,yardage:350}))}]},
+ };
+ const lookup=createGolfCourseScorecardLookup({apiKey:'test',fetcher:async url=>new URL(url).pathname==='/v1/search'
+  ?Response.json({courses:[course]}):Response.json({course})});
+ assert.deepEqual((await lookup(input)).location,{latitude:41.22464,longitude:-74.03099});
+ course.location.latitude=220;
+ assert.equal((await lookup(input)).location,undefined);
+ assert.equal(await lookup({...input,region:'TN'}),null);
+});

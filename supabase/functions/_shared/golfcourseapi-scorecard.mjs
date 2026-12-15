@@ -70,6 +70,12 @@ export function createGolfCourseScorecardLookup({ apiKey, fetcher = fetch }) {
         }];
       }) : []
     );
-    return tees.length ? { provider: 'GolfCourseAPI', id, clubName: course.club_name, layout: course.course_name, tees } : null;
+    const { latitude, longitude } = course.location ?? {};
+    const location = Number.isFinite(latitude) && Math.abs(latitude) <= 85 &&
+      Number.isFinite(longitude) && Math.abs(longitude) <= 180 ? { latitude, longitude } : undefined;
+    return tees.length ? {
+      provider: 'GolfCourseAPI', id, clubName: course.club_name, layout: course.course_name, tees,
+      ...(location ? { location } : {}),
+    } : null;
   };
 }

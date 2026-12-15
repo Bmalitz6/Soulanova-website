@@ -1,6 +1,6 @@
 import {localHoleStrokeIndex} from '../fieldRound';
 import type {LocalCourseCard} from '../fieldRound';
-import {FallbackScorecard} from './FallbackScorecard';
+import {FallbackScorecard,type ScorecardSelection} from './FallbackScorecard';
 import type {GeometryDiagnostic} from '../fairwaymapper/memberGeometry';
 import {readNines} from '../courseCache/nines';
 import {inspectTeeCoverage,teeCardLabel,type TeeCoverage} from '../presentation/teeCards';
@@ -23,7 +23,7 @@ import {editorialFont} from '../canonical/src/components/ui';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const none=()=>null,noop=()=>()=>{},ivory=premium.ivory;
 export type FavoriteAction={saved:boolean;disabled:boolean;message:string;retry?:()=>void;toggle:()=>void};
-export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,alternateTees,mappedOptionsAvailable,allowFallbackWhileLoading,localTee,onStartLocal,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId,golfbertThumbnails,onVisibleHoles}:{golfbertThumbnails?:Readonly<Partial<Record<number,MappedHolePreview|null>>>;onVisibleHoles?:(holes:number[])=>void;favoriteAction?:FavoriteAction;alternateTees?:React.ReactNode;mappedOptionsAvailable?:boolean;allowFallbackWhileLoading?:boolean;localTee?:LocalCourseCard;onFallbackCard?:(card:LocalCourseCard)=>void;onStartLocal?:()=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
+export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOverview,onStartRound,onManualScoring,onPlayFallback,alternateTees,mappedOptionsAvailable,allowFallbackWhileLoading,localTee,onStartLocal,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId,golfbertThumbnails,onVisibleHoles}:{golfbertThumbnails?:Readonly<Partial<Record<number,MappedHolePreview|null>>>;onVisibleHoles?:(holes:number[])=>void;favoriteAction?:FavoriteAction;alternateTees?:React.ReactNode;mappedOptionsAvailable?:boolean;allowFallbackWhileLoading?:boolean;localTee?:LocalCourseCard;onFallbackCard?:ScorecardSelection;onStartLocal?:()=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
  const {width}=useWindowDimensions();
  const reportVisibleHoles=useCallback(({viewableItems}:{viewableItems:{item:number}[]})=>{
   onVisibleHoles?.(viewableItems.slice(0,4).map(row=>row.item));

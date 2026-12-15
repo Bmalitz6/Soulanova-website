@@ -7,6 +7,7 @@ import {courseLayoutName} from '../memberCourses/courseSearchGroups';
 import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
 import type { LocalCourseCard } from '../fieldRound';
+import type { Coordinate } from '../canonical/src/domain/types';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 
 type Tee = {
@@ -16,9 +17,10 @@ type Tee = {
   slopeRating: number | null;
   holes: { number: number; par: number; yards: number; handicap?: number | null }[];
 };
-type Scorecard = { tees: Tee[] };
+type Scorecard = { tees: Tee[]; location?: Coordinate };
+export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, showHoleList = true }: { course: DiscoveryCourse; memberId?: string; unavailable: string; showHoleList?: boolean; onCard?: (card:LocalCourseCard) => void; onPlay?: (card:LocalCourseCard) => void }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, showHoleList = true }: { course: DiscoveryCourse; memberId?: string; unavailable: string; showHoleList?: boolean; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState(0);
   const [showTees, setShowTees] = useState(false);
@@ -75,8 +77,8 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const tee = scorecard?.tees[selected];
   const courseId = scorecardRoundCourseId(course);
   useEffect(() => {
-    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes});
-  }, [tee,onCard,courseId,course.name]);
+    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes}, scorecard?.location);
+  }, [tee,onCard,courseId,course.name,scorecard?.location]);
   if (!scorecard || !tee) {
     if (status === 'loading') return <Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>
       Checking for a tee card…

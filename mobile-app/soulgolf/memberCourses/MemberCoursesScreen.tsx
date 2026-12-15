@@ -1,6 +1,7 @@
 import {preferGeographicCourseLayout} from '../geographicHole/model';
 import type {ResumeScoreIdentity} from '../phoneRoundStorage';
-import type {Club} from '../canonical/src/domain/types';
+import type {Club,Coordinate,Course} from '../canonical/src/domain/types';
+import {directoryOsmRefForLocation} from '../fairwaymapper/directory';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {GolfFixReader} from '../satellite/useHoleGPS';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
@@ -71,6 +72,19 @@ export function MemberCoursesScreen({startOnFavorites=false,watchDeliveryStatus,
  useEffect(()=>{const view=flow.getSnapshot().view;if(initialNearbyDiscovery.current(flow,startOnFavorites||!!resumeRoundRequest||view==='map'||view==='satellite'))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest,startOnFavorites]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
  const selectedCourse=state.selected;
+ const [scorecardMapBinding,setScorecardMapBinding]=useState<{
+  course:NonNullable<typeof selectedCourse>;member:string|undefined;osmRef:NonNullable<Course['osmRef']>;
+ }>();
+ const recordScorecardLocation=useCallback((location:Coordinate)=>{
+  const listed=selectedCourse?.course;
+  if(!selectedCourse||!listed||listed.osmRef||!targetMemberScope||currentMember?.()!==targetMemberScope||!memberSessionCurrent?.())return;
+  const osmRef=directoryOsmRefForLocation(listed,location);
+  if(!osmRef)return;
+  setScorecardMapBinding(previous=>previous?.course===selectedCourse&&previous.member===targetMemberScope&&
+   previous.osmRef.id===osmRef.id&&previous.osmRef.type===osmRef.type?previous:{course:selectedCourse,member:targetMemberScope,osmRef});
+ },[selectedCourse,targetMemberScope,currentMember,memberSessionCurrent]);
+ const scorecardOsmRef=scorecardMapBinding?.course===selectedCourse&&scorecardMapBinding?.member===targetMemberScope
+  ?scorecardMapBinding?.osmRef:undefined;
  const publicId=state.map?.complete?.read()?.publicId??(selectedCourse?flow.discoveryCandidate(selectedCourse)?.publicId:undefined);
  const selectedFavorite=selectedCourse?favoriteCourse(selectedCourse,publicId??(
    selectedCourse.course?.source==='STRACKA-free-discovery'&&typeof selectedCourse.course.id==='string'
@@ -106,17 +120,19 @@ export function MemberCoursesScreen({startOnFavorites=false,watchDeliveryStatus,
  const selectedMemberGeometry=retainedGeometry&&(retainedGeometry.directoryBound||!selectedPublicId||retainedGeometry.courseId===selectedPublicId)?retainedGeometry:null;
  useEffect(()=>{
   const course=state.selected;
-  if(!course||state.hidden||state.busy||(!selectedPublicId&&!course.course?.osmRef))return;
+  if(!course||state.hidden||state.busy||(!selectedPublicId&&!course.course?.osmRef&&!scorecardOsmRef))return;
   if(selectedMemberGeometry){
    const expiry=setTimeout(()=>setSelectedGeometry(current=>current?.value===selectedMemberGeometry?null:current),Math.max(1,selectedMemberGeometry.expiresAt-Date.now()));
    return()=>clearTimeout(expiry);
   }
   let active=true;
-  void loadGeometry(course,selectedPublicId).then(value=>{
+  const geometryCourse=course.course&&scorecardOsmRef&&!course.course.osmRef
+   ?{...course,course:{...course.course,osmRef:scorecardOsmRef}}:course;
+  void loadGeometry(geometryCourse,selectedPublicId).then(value=>{
    if(active&&value&&(value.directoryBound||!selectedPublicId||value.courseId===selectedPublicId))setSelectedGeometry({course,member:targetMemberScope,value});
   });
   return()=>{active=false;};
- },[state.selected,state.hidden,state.busy,selectedPublicId,loadGeometry,selectedMemberGeometry,targetMemberScope]);
+ },[state.selected,state.hidden,state.busy,selectedPublicId,loadGeometry,selectedMemberGeometry,targetMemberScope,scorecardOsmRef]);
  useEffect(()=>{onFairwayMapperGeometry?.(!state.hidden&&selectedMemberGeometry&&!selectedMemberGeometry.directoryBound&&selectedMemberGeometry.expiresAt>Date.now()&&selectedMemberGeometry.courseId===selectedPublicId?selectedMemberGeometry:null);return()=>onFairwayMapperGeometry?.(null);},[state.hidden,selectedPublicId,selectedMemberGeometry,onFairwayMapperGeometry]);
  useEffect(()=>{const module=NativeModules.SoulWalkWatchConnectivityModule;if(!module||!targetMemberScope||!currentMember)return;const emitter=new NativeEventEmitter(module);
   const sub=emitter.addListener('onSoulGolfRoundNextHole',(raw:unknown)=>{
@@ -181,7 +197,7 @@ useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='backgrou
     currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null}
     onExit={()=>setRiverbendOpen(false)}/>
   </View>;
- if((state.view==='satellite'||state.view==='map')&&state.selected&&(!resumeRoundRequest||(!resumeNotice&&state.resumedSelection===resumeRoundRequest.selection)))return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience favoriteAction={favoriteAction} watchDeliveryStatus={watchDeliveryStatus} activeWatchRound={activeWatchRound} resumedSelection={state.resumedSelection??undefined} resumeScoreIdentity={state.resumedSelection?resumeScoreIdentity:undefined} resumeAttemptId={resumeAttemptId} resumeRecoveryRevision={resumeRecoveryRevision} expectedScoreRoundId={state.resumedSelection?watchRoundIdentity?.roundId:undefined} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={selectedMemberGeometry?.diagnosticAttemptId} targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} onWatchNextHoleRequest={watchNextHoleRequest} onWatchNextHoleApplied={completeWatchNextHoleRequest} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={selectedLayout} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''} initialPanel={state.resumedSelection?'hole':'list'} initialHoleNumber={state.resumedSelection?.hole??1}/>;
+ if((state.view==='satellite'||state.view==='map')&&state.selected&&(!resumeRoundRequest||(!resumeNotice&&state.resumedSelection===resumeRoundRequest.selection)))return state.hidden?<View><Pressable accessibilityRole="button" onPress={flow.back} style={{minHeight:44}}><Text>‹ Courses</Text></Pressable><Text>Course view paused.</Text></View>:<CourseExperience onScorecardLocation={recordScorecardLocation} favoriteAction={favoriteAction} watchDeliveryStatus={watchDeliveryStatus} activeWatchRound={activeWatchRound} resumedSelection={state.resumedSelection??undefined} resumeScoreIdentity={state.resumedSelection?resumeScoreIdentity:undefined} resumeAttemptId={resumeAttemptId} resumeRecoveryRevision={resumeRecoveryRevision} expectedScoreRoundId={state.resumedSelection?watchRoundIdentity?.roundId:undefined} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={selectedMemberGeometry?.diagnosticAttemptId} targetMemberScope={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} onPhoneRoundSaved={onPhoneRoundSaved} onStartRoundWatchDelivery={onStartRoundWatchDelivery} onWatchNextHoleRequest={watchNextHoleRequest} onWatchNextHoleApplied={completeWatchNextHoleRequest} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={targetClubs} layout={selectedLayout} course={state.selected} map={state.map} onBack={flow.back} loading={state.busy} message={state.message?courseFeedback(state.message):''} initialPanel={state.resumedSelection?'hole':'list'} initialHoleNumber={state.resumedSelection?.hole??1}/>;
  const {busy,searching,discoveryFallback,filters,results,searched,message,searchError,radiusAvailable,courseOutcomes,candidateSelection}=state;
  if(resumeRoundRequest&&resumeNotice)return <View testID="resume-round-error" accessibilityRole="alert" style={{flex:1,justifyContent:'center',padding:24,gap:12}}><Text accessibilityRole="header">Round not opened</Text><Text>{resumeNotice}</Text><Pressable accessibilityRole="button" onPress={onRetryResumeRoundRequest} style={{minHeight:48,justifyContent:'center',alignItems:'center',padding:10}}><Text>Try Resume Again</Text></Pressable><Pressable accessibilityRole="button" onPress={onBack} style={{minHeight:44,justifyContent:'center',alignItems:'center',padding:10}}><Text>Back to Golf</Text></Pressable></View>;
  if(resumeRoundRequest)return <View testID="resume-round-opening" accessibilityLiveRegion="polite" style={{flex:1,justifyContent:'center',alignItems:'center',padding:24,gap:10}}><Text accessibilityRole="header">Opening your saved round…</Text><Text>Restoring your saved hole and scores.</Text></View>;
