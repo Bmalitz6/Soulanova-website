@@ -6,7 +6,7 @@ import {createPersistentMemberBag} from './touchTarget/persistentMemberBag';
 import {createCompleteGateway,type CompleteNativeBridge} from './completeCourse/nativeGateway';
 import type {MemberCourseV2Bridge} from './completeCourse/memberV2Gateway';
 import {withDeviceCourseCache} from './courseCache/gateway';
-import {golfMemberBetaEnabled} from './internalTestFlightPolicy';
+import {golfMemberBetaEnabled,productionGolfEnabled} from './internalTestFlightPolicy';
 import {ownerFieldCacheOnlyGeometry,ownerFieldCacheReplacementEnabled,ownerFieldTestEnabled} from './ownerFieldTest';
 import {createCacheReplacementTransaction} from './courseCache/replacementTransaction.mjs';
 import type {NativeDiscoveryBridge} from './memberCourses/discovery';
@@ -176,7 +176,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const publishPhoneHoleScore=useCallback((round:FieldRound,nextHole:number)=>{if(round.memberId!==memberId||currentMemberId()!==memberId||!round.publicId)return;const hole=Math.max(1,Math.min(round.holesToPlay===9?9:18,nextHole));publishPhoneRoundIdentity({memberId,roundId:round.id,publicId:round.publicId,courseId:round.courseId,teeId:round.teeId,backTeeId:round.backTeeId,courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:isPhoneRoundServerReady(round),serverRevision:round.serverRevision});},[memberId,currentMemberId,publishPhoneRoundIdentity]);
   const [teeSession,setTeeSession]=useState(initialTeeSession);
   const teeDiscoveryBase=useMemo(()=>new CourseBookingDiscovery(new MappedCourseDirectory(),new ZippopotamusProvider()),[]);
-  const directoryOnly=golfMemberBetaEnabled&&process.env.EXPO_PUBLIC_SOULGOLF_STRACKA_DISABLED==='true';
+  const directoryOnly=productionGolfEnabled||(golfMemberBetaEnabled&&process.env.EXPO_PUBLIC_SOULGOLF_STRACKA_DISABLED==='true');
   const teeDiscovery=useMemo(()=>directoryOnly?teeDiscoveryBase:createMemberDiscoveryProvider(teeDiscoveryBase,{
     memberId,currentMember:currentMemberId,
     verifyMember:async()=>{if(!runtime)throw Error('Sign in to search supported courses.');await runtime.auth.verify();},
@@ -250,7 +250,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const markView=useCallback(()=>delivered.mark('view-mounted'),[delivered]);
   const markMap=useCallback(()=>delivered.mark('map-laid-out'),[delivered]);
   useEffect(()=>{if(diagnosticOnly)return;const sub=AppState.addEventListener('change',s=>{if(s!=='active'){delivered.background();return;}const activeRuntime=runtimeRef.current;if(!activeRuntime)return;void activeRuntime.auth.verify().then(()=>{const context=ownerContextRef.current?.();if(AppState.currentState==='active'&&currentMemberId()===memberId&&activeRuntime.auth.isCurrent()&&context&&canOpenGolfDevelopmentMember(context)){delivered.foreground();return;}if(currentMemberId()!==memberId||!context||!canOpenGolfDevelopmentMember(context))delivered.clear('auth-invalidated');}).catch(()=>{if(currentMemberId()!==memberId)delivered.clear('account-change');});});return()=>{sub.remove();delivered.clear('host-exit');};},[delivered,memberId,currentMemberId,diagnosticOnly]);
-  const [error, setError] = useState('Verifying your Development membership…');
+  const [error, setError] = useState('Verifying your Soulanova membership…');
   const ownerContextRef=useRef(ownerContext);
   // Keep authorization callbacks pointed at the latest signed-in owner context without rebuilding the native runtime.
   // eslint-disable-next-line react-hooks/immutability

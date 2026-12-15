@@ -29,3 +29,15 @@ export const golfMemberBetaEnabled = golfMemberBetaBuildAllowed({
   projectUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
   projectRef: process.env.EXPO_PUBLIC_SOULGOLF_DEVELOPMENT_PROJECT_REF,
 });
+
+/** Production course discovery is separate from Development diagnostics. */
+export function productionGolfBuildAllowed(input:{enabled?:string;projectUrl?:string}) {
+  if(input.enabled!=='true')return false;
+  try{return new URL(input.projectUrl??'').href==='https://dscbavbnlubfmfhudqwy.supabase.co/';}
+  catch{return false;}
+}
+
+export const productionGolfEnabled=productionGolfBuildAllowed({
+  enabled:process.env.EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED,
+  projectUrl:process.env.EXPO_PUBLIC_SUPABASE_URL,
+});

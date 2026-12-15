@@ -1,7 +1,7 @@
 import {endSyntheticRound} from './soulgolf/roundWatch';
 import SoulGolfHostScreen from './soulgolf/SoulGolfHostScreen';
 import { canOpenGolfOwnerPreview, canOpenGolfDevelopmentMember, requestGolfOwnerEntry, requestGolfDevelopmentMemberEntry } from './soulgolf/ownerPreview';
-import { golfMemberBetaEnabled } from './soulgolf/internalTestFlightPolicy';
+import { golfMemberBetaEnabled, productionGolfEnabled } from './soulgolf/internalTestFlightPolicy';
 import { ownerFieldTestEnabled } from './soulgolf/ownerFieldTest';
 import { prepareSoulGolfProgramOrder } from './soulgolf/programOrder';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -133,7 +133,9 @@ export default function App() {
   const currentGolfMember = useCallback(() => memberId.current, []);
   const closeGolf = useCallback(() => setScreen('programs'), []);
   const ownerContextFor = (member: string | null, anonymous: boolean, revision: number) => ({ development: (typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled || golfMemberBetaEnabled, enabled: golfPreviewEnabled || golfMemberBetaEnabled, ownerId: golfPreviewEnabled ? golfOwnerId : null, projectUrl: supabaseProjectUrl, developmentProjectRef: golfDevelopmentProjectRef, memberId: member, anonymous, revision });
-  const golfMemberAccess = canOpenGolfDevelopmentMember(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
+  const signedInProductionGolfMember=productionGolfEnabled && !!supabase && !!session?.user.id &&
+    session.user.is_anonymous!==true && memberAccess?.memberId===session.user.id && memberAccess.status==='active';
+  const golfMemberAccess = signedInProductionGolfMember || canOpenGolfDevelopmentMember(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const ownerGolfPreview = canOpenGolfOwnerPreview(ownerContextFor(session?.user.id ?? null, session?.user.is_anonymous === true, golfMemberRevision));
   const processedNotificationResponses = useRef(new Set<string>());
   const [chairYogaWorkoutId,setChairYogaWorkoutId]=useState<string>();
@@ -257,6 +259,31 @@ export default function App() {
   const openProgram=(title:string)=>{
     golfOpenSequence.current++;
     if (title === 'SoulGolf') {
+      if(productionGolfEnabled){
+        const id=session?.user.id, client=supabase, attempt=golfOpenSequence.current;
+        if(!id||!client||session?.user.is_anonymous){setScreen('account');return;}
+        void (async()=>{
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 12000);
+          try{
+            const {data,error}=await client.rpc('soulanova_get_my_all_access').abortSignal(controller.signal);
+            if(golfOpenSequence.current!==attempt||memberId.current!==id)return;
+            const decision=error?{status:'invalid' as const}:parseAllAccessDecision(data,id);
+            if(decision.status==='active'){
+              setMemberAccess({memberId:id,status:'active'});
+              setScreen('golf');
+            }else{
+              setMemberAccess({memberId:id,status:decision.status==='inactive'?'inactive':'unavailable'});
+              Alert.alert('SoulGolf unavailable',decision.status==='inactive'?'An active Soulanova membership is required.':'Member access could not be verified. Try again.');
+            }
+          }catch{
+            if(golfOpenSequence.current===attempt&&memberId.current===id)Alert.alert('SoulGolf unavailable','Member access could not be verified. Try again.');
+          }finally{
+            clearTimeout(timeout);
+          }
+        })();
+        return;
+      }
       if(!hasAuthenticatedMember({clientConfigured:!!supabase,memberId:session?.user.id,anonymous:session?.user.is_anonymous===true})) {setScreen('golf');return;}
       if(!golfMemberAccess){Alert.alert('SoulGolf unavailable','Sign in to an eligible Soulanova Development account to continue.');return;}
       void requestGolfDevelopmentMemberEntry(supabase, () => ownerContextFor(memberId.current, session?.user.is_anonymous === true, golfOpenSequence.current), () => setScreen('golf')).then(opened=>{

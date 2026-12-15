@@ -1,3 +1,4 @@
+import {productionOrigin, requireProductionMember} from '../_shared/production-member-access.mjs';
 import { createGolfCourseScorecardLookup } from '../_shared/golfcourseapi-scorecard.mjs';
 
 const development = 'https://rhkaerduobytsmezllpe.supabase.co';
@@ -9,18 +10,25 @@ Deno.serve(async request => {
   const url = Deno.env.get('SUPABASE_URL');
   const anon = Deno.env.get('SUPABASE_ANON_KEY');
   const key = Deno.env.get('GOLFCOURSEAPI_API_KEY');
-  if (url !== development || !anon || !key) return respond(503, { error: 'SCORECARD_UNAVAILABLE' });
+  const production = url === productionOrigin;
+  if ((!production && url !== development) || !anon) return respond(503, { error: 'SCORECARD_UNAVAILABLE' });
 
   const authorization = request.headers.get('Authorization');
   if (!authorization?.startsWith('Bearer ')) return respond(401, { error: 'SIGN_IN_REQUIRED' });
   try {
-    const user = await fetch(development + '/auth/v1/user', {
-      headers: { authorization, apikey: anon },
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!user.ok) return respond(401, { error: 'SIGN_IN_REQUIRED' });
-    const member = await user.json();
-    if (!member.id || member.is_anonymous) return respond(401, { error: 'SIGN_IN_REQUIRED' });
+    if (production) {
+      const member = await requireProductionMember(request, { origin: url, publishableKey: anon });
+      if (member.status !== 200) return respond(member.status, { error: member.code });
+    } else {
+      const user = await fetch(development + '/auth/v1/user', {
+        headers: { authorization, apikey: anon },
+        signal: AbortSignal.timeout(5000),
+      });
+      if (!user.ok) return respond(401, { error: 'SIGN_IN_REQUIRED' });
+      const member = await user.json();
+      if (!member.id || member.is_anonymous) return respond(401, { error: 'SIGN_IN_REQUIRED' });
+    }
+    if (!key) return respond(503, { error: 'SCORECARD_UNAVAILABLE' });
 
     const raw = await request.text();
     if (raw.length > 2048) return respond(400, { error: 'INVALID_COURSE' });

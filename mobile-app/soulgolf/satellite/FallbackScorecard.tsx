@@ -1,3 +1,4 @@
+import {productionGolfEnabled} from '../internalTestFlightPolicy';
 import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
@@ -33,7 +34,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const region = course.state.trim() || course.course?.state.trim();
   const countryCode = (course.countryCode ?? course.course?.countryCode ??
     course.discoveryCountryCode ?? (region && normalizeUSStateCode(region) ? 'US' : ''))?.trim().toUpperCase();
-  const lookupAvailable = !!(supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co' &&
+  const lookupAvailable = !!((productionGolfEnabled || supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co') &&
     supabase && memberId && city && region && countryCode === 'US');
   useEffect(() => {
     if (!lookupAvailable || !supabase) return;

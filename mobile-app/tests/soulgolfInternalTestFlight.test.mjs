@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {golfMemberBetaBuildAllowed,internalGolfTestFlightAllowed} from '../soulgolf/internalTestFlightPolicy.ts';
+import {golfMemberBetaBuildAllowed,internalGolfTestFlightAllowed,productionGolfBuildAllowed} from '../soulgolf/internalTestFlightPolicy.ts';
 const A='11111111-1111-4111-8111-111111111111';
 const good={channel:'internal-beta',enabled:'true',projectUrl:'https://rhkaerduobytsmezllpe.supabase.co',projectRef:'rhkaerduobytsmezllpe',ownerId:A,verifiedMemberId:A,anonymous:false};
 test('prepared internal policy accepts exact verified owner and approved nonProduction project without __DEV__',()=>assert.equal(internalGolfTestFlightAllowed(good),true));
@@ -11,5 +11,14 @@ test('member beta enables only the explicit Development artifact without an owne
   assert.equal(golfMemberBetaBuildAllowed({channel,enabled,projectRef,projectUrl}),true);
   for(const patch of [{channel:'production'},{enabled:'false'},{projectRef:''},{projectUrl:'https://dscbavbnlubfmfhudqwy.supabase.co'}]){
     assert.equal(golfMemberBetaBuildAllowed({channel,enabled,projectRef,projectUrl,...patch}),false);
+  }
+});
+
+test('Production golf requires an explicit flag and the exact Production project',()=>{
+  const projectUrl='https://dscbavbnlubfmfhudqwy.supabase.co';
+  assert.equal(productionGolfBuildAllowed({enabled:'true',projectUrl}),true);
+  assert.equal(productionGolfBuildAllowed({projectUrl}),false);
+  for(const other of [good.projectUrl,projectUrl+'/?mode=test',projectUrl+'/auth/v1','http://dscbavbnlubfmfhudqwy.supabase.co']){
+    assert.equal(productionGolfBuildAllowed({enabled:'true',projectUrl:other}),false);
   }
 });
