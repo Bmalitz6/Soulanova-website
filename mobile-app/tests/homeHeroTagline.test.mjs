@@ -1,8 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {HomeHero,nodes,text,setNutritionFixture} from './support/homeHeroPreview.mjs';
+import {HomeHero,expanded,nodes,text,setHealthFixture,setNutritionFixture} from './support/homeHeroPreview.mjs';
 const props=(userId=null,onOpenDashboard=()=>{},onOpenSoulFuel=()=>{})=>({userId,onOpenDashboard,onOpenSoulFuel});
+test('Android home renders Health Connect steps and workout time with unavailable readings left blank',()=>{
+ const data={dayKey:'2026-11-14',summaries:[],calories:null,exercise:24,stand:null,steps:4200};
+ setHealthFixture('android',{available:true,requested:true,loading:false,data});
+ try{
+  const tree=expanded(HomeHero(props('member-a')));
+  const labels=nodes(tree).map(node=>node.props?.accessibilityLabel).filter(Boolean).join(' ');
+  assert.match(text(tree),/Health Connect · today/);
+  assert.match(labels,/Movement: unavailable, goal 500 kcal/);
+  assert.match(labels,/Workout time: 24 minutes, goal 30 minutes/);
+  assert.match(labels,/Steps: 4200 steps, goal 8000 steps/);
+  assert.doesNotMatch(labels,/Stand/);
+  assert.doesNotMatch(text(tree),/Apple Health/);
+ }finally{setHealthFixture('ios');}
+});
 test('approved headline, tagline, photograph and dashboard navigation remain intact in compact layout',()=>{let opens=0;const tree=HomeHero(props(null,()=>{opens++;}));const all=nodes(tree);const title=all.find(n=>text(n)==='Feel better.\nLive brighter.'&&n.type==='Text');const subtitle=all.find(n=>n.type==='Text'&&text(n)==="It's Good for Your Soul.");assert.ok(title&&subtitle);const main=all.find(n=>n.type==='TouchableOpacity'&&/Open My Dashboard/.test(n.props.accessibilityLabel));assert.ok(main);assert.equal(main.props.children[1],title);assert.equal(main.props.children[2],subtitle);assert.equal(title.props.style.fontSize,27);assert.equal(title.props.style.lineHeight,31);assert.ok(subtitle.props.style.fontSize<title.props.style.fontSize);assert.equal(subtitle.props.style.color,'#FFFFFF');main.props.onPress();assert.equal(opens,1);});
 test('hero preserves existing photo, gradient and Health rings, with summary ordered directly after rings',()=>{setNutritionFixture({ready:true,totals:{calories:480,protein:32},diaryReadAt:'2026-11-25T12:00:00Z',goals:{calories:1900,protein:105},goalLabel:'Saved active goal · Lose Weight',visible:true,toggleVisibility:async()=>{}});const tree=HomeHero(props('member-a'));const all=nodes(tree);assert.ok(all.some(n=>typeof n.type==='function'&&n.type.name==='ActivityRings'));const image=all.find(n=>n.type==='ImageBackground');assert.match(image.props.source.uri,/photo-1470252649378-9c29740c9fa8/);assert.deepEqual(all.find(n=>n.type==='LinearGradient').props.colors,['rgba(0,30,30,0.08)','rgba(0,35,32,0.50)','rgba(0,35,32,0.94)']);const gradient=all.find(n=>n.type==='LinearGradient');const nutrition=gradient.props.children[1];assert.equal(nutrition.type.name,'NutritionSummaryFixture');assert.equal(nutrition.props.caloriesLogged,480);assert.equal(nutrition.props.proteinLogged,32);assert.equal(nutrition.props.calorieGoal,1900);assert.equal(nutrition.props.proteinGoal,105);assert.equal(nutrition.props.selectedGoalLabel,'Saved active goal · Lose Weight');assert.equal(nutrition.props.embedded,true);assert.equal(nutrition.props.dark,true);assert.ok(nutrition.props.visible);assert.ok(all.some(n=>text(n).includes('Apple Health · connect in Dashboard')));});
 test('hidden nutrition still exposes Show and SoulFuel navigation, and Home uses the shared member hook',()=>{let opened='';setNutritionFixture({ready:true,totals:null,diaryReadAt:null,goals:{},goalLabel:'No saved active goal',visible:false,toggleVisibility:async()=>{}});const tree=HomeHero(props('member-a',()=>{},()=>{opened='fuel';}));const summary=nodes(tree).find(n=>n.type?.name==='NutritionSummaryFixture');assert.equal(summary.props.visible,false);assert.equal(typeof summary.props.onToggleVisibility,'function');summary.props.onOpenSoulFuel();assert.equal(opened,'fuel');const source=fs.readFileSync(new URL('../HomeHero.tsx',import.meta.url),'utf8');assert.match(source,/useMemberNutritionSummary\(userId\)/);const app=fs.readFileSync(new URL('../App.tsx',import.meta.url),'utf8');assert.match(app,/onOpenSoulFuel=\{\(\)=>setScreen\('fuel'\)\}/);});

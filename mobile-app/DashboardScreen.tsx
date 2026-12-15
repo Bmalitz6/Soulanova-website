@@ -167,7 +167,8 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
   const memberNutritionSummaryVisible=memberNutritionSummary.visible;
   const memberDiaryReadAt=memberNutritionSummary.diaryReadAt;
   const memberMeasurements=memberScopedValue(localMeasurements,measurementsOwner,userId)??emptyLocalMeasurements();
-  const snapshot=activityRingReadings(todayKey,health.data);
+  const android=Platform.OS==='android';
+  const snapshot=activityRingReadings(todayKey,health.data,Platform.OS);
   const goals:Goals=activityRingGoals(customGoals,todaySummary);
   const trend=useMemo(()=>buildSevenDayTrend(new Date(),healthSummaries,[],false),[healthSummaries]);
 
@@ -201,13 +202,13 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
     const next={
       movement:safeGoal(goalDraft.movement,100,3000),
       exercise:safeGoal(goalDraft.exercise,5,300),
-      stand:safeGoal(goalDraft.stand,1,24),
+      stand:android?goals.stand:safeGoal(goalDraft.stand,1,24),
       steps:safeGoal(goalDraft.steps,1,100000),
     };
     if(next.movement===null||next.exercise===null||next.stand===null||next.steps===null){
-      setGoalMessage('Enter whole-number goals: 100–3,000 kcal, 5–300 minutes, 1–24 hours, and 1–100,000 steps.');return;
+      setGoalMessage(android?'Enter whole-number goals: 100–3,000 kcal, 5–300 minutes, and 1–100,000 steps.':'Enter whole-number goals: 100–3,000 kcal, 5–300 minutes, 1–24 hours, and 1–100,000 steps.');return;
     }
-    const saved={movement:next.movement,exercise:next.exercise,stand:next.stand,steps:next.steps};
+    const saved={...preferences.goals,movement:next.movement,exercise:next.exercise,steps:next.steps,...(android?{}:{stand:next.stand})};
     try{
       await persistPreferences({...preferences,goals:saved});
       setGoalMessage('Goals saved on this device for this member.');setGoalEditorOpen(false);
@@ -232,7 +233,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
     {id:'foodCalories',label:'Calories eaten',value:memberNutrition?.calories??null,unit:'kcal',source:diarySource},
     {id:'protein',label:'Protein',value:memberNutrition?.protein??null,unit:'g',source:diarySource},
     {id:'carbs',label:'Carbs',value:memberNutrition?.carbs??null,unit:'g',source:diarySource},
-    {id:'exercise',label:'Exercise minutes',value:snapshot.exerciseMinutes,unit:'min',source:dailyHealthSource},
+    {id:'exercise',label:android?'Workout time':'Exercise minutes',value:snapshot.exerciseMinutes,unit:'min',source:dailyHealthSource},
     {id:'fat',label:'Fat',value:memberNutrition?.fat??null,unit:'g',source:diarySource},
     {id:'distance',label:'Distance',value:fresh&&health.data.distance!==null?(units==='us'?health.data.distance:health.data.distance*1.609344):null,unit:units==='us'?'mi':'km',source:dailyHealthSource},
     {id:'weight',label:'Weight',value:displayWeight(weightKg,units),unit:units==='us'?'lb':'kg',source:weightSource},
@@ -265,26 +266,24 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
         <Text style={styles.subtitle}>{formatDate(new Date())+' · Your daily wellbeing, at a glance.'}</Text>
       </View>
 
-      {((Platform.OS==='ios'&&preferences.rings)||(Platform.OS==='android')||(userId&&memberNutritionSummary.ready))&&<View style={styles.dailyWellnessCard}>
+      {(preferences.rings||(userId&&memberNutritionSummary.ready))&&<View style={styles.dailyWellnessCard}>
         <View style={styles.cardHeader}>
           <View style={styles.flex}><Text style={styles.eyebrow}>YOUR DAY</Text><Text style={styles.cardTitle}>Daily Wellness</Text></View>
-          {Platform.OS==='ios'&&preferences.rings&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={goalEditorOpen?'Close Activity Rings goal editor':'Edit Activity Rings goals'} accessibilityState={{expanded:goalEditorOpen}} onPress={editGoals} style={styles.smallButton}><Text style={styles.smallButtonText}>{goalEditorOpen?'Close':'Edit Goals'}</Text></TouchableOpacity>}
+          {preferences.rings&&<TouchableOpacity accessibilityRole="button" accessibilityLabel={goalEditorOpen?'Close Activity Rings goal editor':'Edit Activity Rings goals'} accessibilityState={{expanded:goalEditorOpen}} onPress={editGoals} style={styles.smallButton}><Text style={styles.smallButtonText}>{goalEditorOpen?'Close':'Edit Goals'}</Text></TouchableOpacity>}
         </View>
-        {Platform.OS==='ios'&&preferences.rings&&<ActivityRings snapshot={snapshot} goals={goals}/>}
-        {Platform.OS==='android'&&<View style={styles.androidActivityCard}>
-          <Text style={styles.cardTitle}>Today’s activity · Health Connect</Text>
-          <Text style={styles.metricSource}>Steps {health.data.steps===null?'—':Math.round(health.data.steps)} · Distance {health.data.distance===null?'—':health.data.distance.toFixed(2)+' mi'} · Active calories {health.data.calories===null?'—':Math.round(health.data.calories)+' kcal'}</Text>
-          <Text style={styles.metricSource}>Health Connect does not provide Apple Move or Stand rings.</Text>
-        </View>}
-        {goalEditorOpen&&<View style={styles.goalEditor}>
+        {android&&preferences.rings&&<Text style={styles.metricSource}>
+          {health.requested?'Today’s activity · Health Connect':'Connect Health Connect below to fill your rings.'}
+        </Text>}
+        {preferences.rings&&<ActivityRings snapshot={snapshot} goals={goals}/>}
+        {preferences.rings&&goalEditorOpen&&<View style={styles.goalEditor}>
           <Text style={styles.goalEditorTitle}>Daily goals</Text>
           <Text style={styles.goalEditorNote}>Goals are saved locally for this member; they are not sent to Supabase.</Text>
           {([
             ['movement','Movement · kcal',100,3000],
-            ['exercise','Exercise · minutes',5,300],
+            ['exercise',android?'Workout time · minutes':'Exercise · minutes',5,300],
             ['stand','Stand · hours',1,24],
             ['steps','Steps · daily goal',1,100000],
-          ] as const).map(([key,label])=><View key={key} style={styles.goalInputRow}>
+          ] as const).filter(([key])=>!android||key!=='stand').map(([key,label])=><View key={key} style={styles.goalInputRow}>
             <Text style={styles.goalLabel}>{label}</Text>
             <TextInput value={goalDraft[key]} onChangeText={value=>setGoalDraft(previous=>({...previous,[key]:value}))}
               keyboardType="number-pad" accessibilityLabel={label} style={styles.goalInput} maxLength={6} placeholder="Set a goal"/>
@@ -391,7 +390,7 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
 
 const styles=StyleSheet.create(premiumStyles({
   measurementEditButton:{alignSelf:'flex-start'},
-  measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},androidActivityCard:{backgroundColor:'#F0F5EF',borderRadius:12,padding:11,borderWidth:1,borderColor:'#DCE8DD',gap:5},
+  measurementCard:{backgroundColor:COLORS.card,borderRadius:18,padding:16,borderWidth:1,borderColor:COLORS.line,gap:9},measurementInputRow:{flexDirection:'row',alignItems:'center',gap:8},
   quickPrograms:{flexDirection:'row',flexWrap:'wrap',gap:8},
   metricGrid:{flexDirection:'row',flexWrap:'wrap',justifyContent:'space-between',rowGap:10},
   metricCard:{width:'48.5%',padding:13,borderRadius:16,backgroundColor:COLORS.card,borderWidth:1,borderColor:COLORS.line},

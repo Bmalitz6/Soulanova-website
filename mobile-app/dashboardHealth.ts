@@ -1,3 +1,5 @@
+import {HEALTH_CONNECT_EXERCISE_PERMISSION,recordedWorkoutMinutes,type ImportedWorkout} from './healthConnectWorkouts.ts';
+
 // HealthKit identifiers/units match the installed @appeeky/expo-healthkit 0.4.2 API.
 // Pure, injected query layer: no storage, networking, logging or health-data uploads.
 export const HEALTH_TYPES = {
@@ -13,7 +15,7 @@ export const HEALTH_TYPES = {
 } as const;
 export const DASHBOARD_READ_TYPES = Object.values(HEALTH_TYPES);
 export const HEALTH_PERMISSION_EXPLANATION = 'Read steps, walking/running distance, active energy, exercise time, standing hours, heart rate, resting heart rate, sleep and weight for this Dashboard. Choose which categories to allow. Readings stay on this iPhone and are not uploaded. You can change access in Apple Health settings.';
-export const HEALTH_CONNECT_PERMISSION_EXPLANATION = 'Choose which Health Connect data Soulanova may read: steps, distance, active calories, heart rate, resting heart rate, sleep and weight. Readings are queried on this device when you open or refresh the Dashboard; Soulanova does not upload them.';
+export const HEALTH_CONNECT_PERMISSION_EXPLANATION = 'Choose which Health Connect data Soulanova may read for Home and Dashboard: steps, distance, active calories, workouts, heart rate, resting heart rate, sleep and weight. Readings stay on this device.';
 export const dashboardHealthAccessKey=(memberId:string)=>`soulanova-dashboard-health-read-v3:${memberId}`;
 export const LEGACY_DASHBOARD_HEALTH_ACCESS_KEYS=['soulanova-dashboard-health-read-v2','soulanova-activity-summary-requested-v1'] as const;
 export async function restoreDashboardHealthAccess(storage:{getItem(key:string):Promise<string|null>;setItem(key:string,value:string):Promise<void>},memberId:string|null,legacyOwnerId:string|null):Promise<boolean>{
@@ -30,6 +32,7 @@ export const HEALTH_CONNECT_PERMISSION_NAMES = [
   'android.permission.health.READ_STEPS',
   'android.permission.health.READ_DISTANCE',
   'android.permission.health.READ_ACTIVE_CALORIES_BURNED',
+  HEALTH_CONNECT_EXERCISE_PERMISSION,
   'android.permission.health.READ_HEART_RATE',
   'android.permission.health.READ_RESTING_HEART_RATE',
   'android.permission.health.READ_WEIGHT',
@@ -50,6 +53,8 @@ export interface HealthBackend {
   queryCategorySamples(options: {type: string; from: Date; to: Date; limit: number}): Promise<HealthSample[]>;
   queryActivitySummaries(options: {from: Date; to: Date}): Promise<HealthSummary[]>;
   requestPermissions?(permissions: readonly string[]): Promise<readonly string[]>;
+  getGrantedPermissions?():Promise<readonly string[]>;
+  queryWorkouts?(options:{from:Date;to:Date;limit:number}):Promise<Pick<ImportedWorkout,'startDate'|'endDate'>[]>;
 }
 export interface Reading {value: number; date: string}
 export type SleepStatus = 'unavailable' | 'available' | 'query-error' | 'no-samples' | 'no-asleep-samples' | 'outside-window';
@@ -169,9 +174,18 @@ export async function readDashboardHealth(api: HealthBackend, platform: string, 
   const daily = (type: string, unit: string) => safely(type,()=>api.queryStatistics({type,unit,from,to,options:8})); // cumulativeSum
   const latest = (type: string,unit: string) => safely(type,()=>api.queryQuantitySamples({type,unit,to,limit:10,ascending:false}));
   const isAndroid=platform==='android';
+  const androidExercise=async()=>{
+    if(!api.getGrantedPermissions||!api.queryWorkouts)return null;
+    const granted=await api.getGrantedPermissions();
+    if(!granted.includes(HEALTH_CONNECT_EXERCISE_PERMISSION))return null;
+    // Include sessions beginning before midnight and count only the time within today.
+    const workoutFrom=new Date(from);
+    workoutFrom.setDate(from.getDate()-1);
+    return {sum:recordedWorkoutMinutes(await api.queryWorkouts({from:workoutFrom,to,limit:0}),from,to)};
+  };
   const [steps,distance,calories,exercise,heart,resting,weight,sleep,summaries] = await Promise.all([
     daily(HEALTH_TYPES.steps,'count'),daily(HEALTH_TYPES.distance,'m'),daily(HEALTH_TYPES.calories,'kcal'),
-    isAndroid?Promise.resolve(null):daily(HEALTH_TYPES.exercise,'min'),
+    isAndroid?safely('workouts',androidExercise):daily(HEALTH_TYPES.exercise,'min'),
     latest(HEALTH_TYPES.heartRate,'count/min'),latest(HEALTH_TYPES.restingHeartRate,'count/min'),latest(HEALTH_TYPES.weight,'kg'),
     safely(HEALTH_TYPES.sleep,()=>api.queryCategorySamples({type:HEALTH_TYPES.sleep,from:sleepQueryFrom,to,limit:0})),
     isAndroid?Promise.resolve(null):safely(HEALTH_TYPES.summary,()=>api.queryActivitySummaries({from:weekStart,to})),
@@ -191,7 +205,7 @@ export async function readDashboardHealth(api: HealthBackend, platform: string, 
   result.sleepStatus = sleepResult.status;
   result.summaries = (summaries ?? []).map(summary=>summary.date===result.dayKey
     ? {...summary,appleExerciseTime:result.exercise ?? undefined} : summary);
-  if (!today && result.exercise !== null) {
+  if (!isAndroid && !today && result.exercise !== null) {
     result.summaries.push({date:result.dayKey,appleExerciseTime:result.exercise});
   }
   return result;
