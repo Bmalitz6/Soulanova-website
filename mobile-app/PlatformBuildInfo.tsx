@@ -8,11 +8,16 @@ import {formatBuildDate} from './buildInfoDate.mjs';
 type EmbeddedBuildMetadata={environment?:string|null;sourceCommit?:string|null;buildDate?:string|null};
 type Props={programName:string;style?:StyleProp<ViewStyle>};
 
-function metadataValue(value:string|null|undefined){return value?.trim()||'Unavailable in this build';}
+function metadataValue(value:unknown){
+  if(typeof value==='number'&&Number.isFinite(value))return String(value);
+  const label=typeof value==='string'?value.trim():'';
+  return label||'Unavailable in this build';
+}
 
 export function PlatformBuildInfoButton({programName,style}:Props){
   const [visible,setVisible]=useState(false);
   const metadata=useMemo(()=>{
+    if(!visible)return [];
     const extra=Constants.expoConfig?.extra as {soulanovaBuildMetadata?:EmbeddedBuildMetadata}|undefined;
     const build=extra?.soulanovaBuildMetadata;
     return [
@@ -23,7 +28,7 @@ export function PlatformBuildInfoButton({programName,style}:Props){
       ['Source commit',metadataValue(build?.sourceCommit)],
       ['Build date',formatBuildDate(build?.buildDate)],
     ] as const;
-  },[programName]);
+  },[programName,visible]);
 
   return <>
     <TouchableOpacity
