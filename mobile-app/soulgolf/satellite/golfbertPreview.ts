@@ -29,14 +29,26 @@ async function readPreview<T>(body: Record<string, unknown>, signal?: AbortSigna
   const { data, error } = await supabase.functions.invoke<T>('soulgolf-golfbert-preview', {
     body, signal, timeout: 12_000,
   });
-  if (error || !data) throw new GolfbertPreviewError(error?.context?.status);
+  if (error || !data) {
+    // The backend can explicitly return a coverage gap with a 502. Keep it
+    // separate from gateway failures, which the player can retry.
+    const context=error?.context;
+    const body=await context?.clone?.().json().catch(()=>null);
+    throw new GolfbertPreviewError(context?.status,body?.error);
+  }
   return data;
 }
 
 class GolfbertPreviewError extends Error {
-  constructor(readonly status?: number) {
+  constructor(readonly status?: number,readonly code?:string) {
     super('Golfbert preview is unavailable for this account.');
   }
+}
+
+export function retryableGolfbertMapError(error:unknown) {
+  if(!(error instanceof GolfbertPreviewError))return false;
+  if(error.code==='INCOMPLETE_HOLE'||error.code==='HOLE_UNAVAILABLE')return false;
+  return error.status===undefined||error.status===408||error.status===429||error.status>=500;
 }
 
 export async function readGolfbertPreviewCard(courseId: number, teeName?: string) {

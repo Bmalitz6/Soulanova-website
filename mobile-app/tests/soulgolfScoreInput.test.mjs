@@ -77,7 +77,7 @@ test('hole imagery keeps scoring and navigation available while loading or unava
    {label:'Next hole',glyph:'›',onPress:()=>calls.push('next')},
   ]};
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'?[node,...all(node.props?.children)]:[];
- for(const paidPreview of [undefined,{}]){
+ for(const paidPreview of [undefined,{},{retryable:true}]){
   const nodes=all(visual.expand({type:ScorecardHoleAerial,props:{...props,paidPreview}}));
   const actions=nodes.filter(node=>node.type==='Pressable');
   for(const label of ['Previous hole','Score','Next hole']){
@@ -85,7 +85,9 @@ test('hole imagery keeps scoring and navigation available while loading or unava
    assert.ok(action,label+' remains available');
    action.props.onPress();
   }
-  if(paidPreview)actions.find(action=>all(action).some(node=>node.props?.children?.includes('Retry imagery'))).props.onPress();
+  const retry=actions.find(action=>all(action).some(node=>node.props?.children?.includes('Retry map')));
+  if(paidPreview?.retryable)retry.props.onPress();
+  else assert.equal(retry,undefined);
  }
- assert.deepEqual(calls,['previous','score','next','previous','score','next','retry']);
+ assert.deepEqual(calls,['previous','score','next','previous','score','next','previous','score','next','retry']);
 });

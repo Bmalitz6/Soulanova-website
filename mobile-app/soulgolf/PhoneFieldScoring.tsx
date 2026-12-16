@@ -1,4 +1,4 @@
-import { pairMapForHole, type PairMap, golfbertPreviewCourse, golfbertTeeLabel, plausibleMapReference, readGolfbertHoleWithMapFallback, type readGolfbertPreviewHole } from './satellite/golfbertPreview';
+import { pairMapForHole, type PairMap, golfbertPreviewCourse, golfbertTeeLabel, plausibleMapReference, readGolfbertHoleWithMapFallback, type readGolfbertPreviewHole, retryableGolfbertMapError } from './satellite/golfbertPreview';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {Alert,AppState,Keyboard,NativeEventEmitter,NativeModules,Pressable,ScrollView,Text,TextInput,View} from 'react-native';
 import {riverbendGolfbertAerial,riverbendGolfbertCourseId} from './satellite/riverbendGolfbertSandbox';
@@ -170,20 +170,20 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const previewHoleNumber = mappedRoute?.hole??roundHoleNumber;
  const [imageryAttempt,setImageryAttempt]=useState(0);
  const [paidHoleMap,setPaidHoleMap]=useState<{
-  roundId:string; courseId:string|number; hole:number; teeName:string; attempt:number; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
+  roundId:string; courseId:string|number; hole:number; teeName:string; attempt:number; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>; retryable?:boolean;
  }>();
  useEffect(()=>{
   if(!previewRoundId||previewCourseId===undefined||!previewCourseName||!previewTeeName||!previewHoleNumber||!golfbertPreviewCourse(previewCourseId)||
    currentMember()!==memberId||!memberSessionCurrent())return;
   const controller=new AbortController();
-  const update=(data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>)=>{
+  const update=(data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>,retryable?:boolean)=>{
    if(!controller.signal.aborted&&currentMember()===memberId&&memberSessionCurrent()){
-    setPaidHoleMap({roundId:previewRoundId,courseId:previewCourseId,hole:previewHoleNumber,teeName:previewTeeName,attempt:imageryAttempt,data});
+    setPaidHoleMap({roundId:previewRoundId,courseId:previewCourseId,hole:previewHoleNumber,teeName:previewTeeName,attempt:imageryAttempt,data,retryable});
     if(data)onHolePreview?.(previewCourseId,previewHoleNumber,data,data.teeName!==undefined);
    }
   };
   const selectedTee=round?.teeId==='not-selected'||mappedRoute?.holeOrder?undefined:golfbertTeeLabel(previewTeeName);
-  void readGolfbertHoleWithMapFallback(previewCourseId,previewHoleNumber,selectedTee,previewCourseName,controller.signal).then(update,()=>update());
+  void readGolfbertHoleWithMapFallback(previewCourseId,previewHoleNumber,selectedTee,previewCourseName,controller.signal).then(data=>update(data),error=>update(undefined,retryableGolfbertMapError(error)));
   return ()=>controller.abort();
  },[fallbackMapCourseId,previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,previewCourseName,mappedRoute?.holeOrder,round?.teeId,memberId,currentMember,memberSessionCurrent,imageryAttempt,onHolePreview]);
  const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.courseId===previewCourseId&&paidHoleMap?.hole===previewHoleNumber&&paidHoleMap?.teeName===previewTeeName&&paidHoleMap?.attempt===imageryAttempt?paidHoleMap:undefined;

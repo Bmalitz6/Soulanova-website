@@ -14,7 +14,7 @@ const walk = tree => Array.isArray(tree) ? tree.flatMap(walk)
 const copy = nodes => nodes.filter(node => node.type === 'Text')
   .map(node => node.props.children.join('')).join(' ');
 
-function fixture(course, providers, id, { mapInitiallyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true } = {}) {
+function fixture(course, providers, id, { mapInitiallyUnavailable = false, searchTemporarilyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true } = {}) {
   const calls = [];
   let ready = !mapInitiallyUnavailable;
   let rounds = [], keyboardDismissals = 0;
@@ -42,7 +42,8 @@ function fixture(course, providers, id, { mapInitiallyUnavailable = false, parti
       calls.push({ endpoint, body: request.body, timeout: request.timeout });
       const { body } = request;
       if (endpoint === 'soulgolf-scorecard') return { data: { scorecard } };
-      if (body.action === 'search') return { data: { courses: ready ? providers : [] } };
+      if (body.action === 'search') return !ready&&searchTemporarilyUnavailable
+        ? {error:{context:{status:503}}} : {data:{courses:ready?providers:[]}};
       assert.equal(body.courseId, id, 'must request the selected provider layout, including when siblings exist');
       if (body.action === 'hole-map') return { data: mapFor(body.hole) };
       if (body.teeName!==undefined) {
@@ -114,18 +115,35 @@ test('every verified scorecard can resolve hole imagery independently of tee-car
   }
 });
 
-test('missing imagery finishes loading and a retry can find the exact course', async () => {
+test('a coverage gap shows a scorecard and scoring without a retry',async()=>{
+  const course={key:'mesa',name:'Silver Mesa Golf Club',city:'Mesa',state:'AZ',zip:'85201'};
+  const check=fixture(course,[],75862,{mapInitiallyUnavailable:true});
+  const list=await check.settle();
+  list.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+  const detail=await check.settle();
+  assert.match(copy(detail),/Scorecard view/);
+  assert.match(copy(detail),/380 yd from tee/);
+  assert.doesNotMatch(copy(detail),/Retry map|Loading hole map/);
+  assert.ok(detail.some(node=>node.props?.accessibilityLabel==='Next hole'));
+  const enter=detail.find(node=>node.props?.accessibilityLabel==='Score Hole 1');
+  assert.match(copy(walk(enter)),/Enter score/);
+  enter.props.onPress();
+  const scoring=await check.settle();
+  assert.ok(scoring.some(node=>node.props?.accessibilityLabel==='Strokes'));
+});
+
+test('a temporary map lookup failure keeps scoring and retries the exact course', async () => {
   const course = { key: 'mesa', name: 'Silver Mesa Golf Club', city: 'Mesa', state: 'AZ', zip: '85201' };
   const providers = [{ id: 75862, label: course.name, city: course.city, state: course.state, zip: course.zip }];
-  const check = fixture(course, providers, 75862, { mapInitiallyUnavailable: true });
+  const check = fixture(course, providers, 75862, {mapInitiallyUnavailable:true,searchTemporarilyUnavailable:true});
   const list = await check.settle();
   list.find(node => node.props?.testID === 'hole-row-1').props.onPress();
   const detail = await check.settle();
-  assert.match(copy(detail), /Hole imagery is unavailable/);
-  assert.doesNotMatch(copy(detail), /Loading hole imagery/);
+  assert.match(copy(detail), /Hole map couldn’t load/);
+  assert.doesNotMatch(copy(detail), /Loading hole map/);
   assert.match(copy(detail), /380 yd from tee/);
   check.enableMaps();
-  detail.find(node => node.type === 'Pressable' && copy(walk(node)) === 'Retry imagery').props.onPress();
+  detail.find(node => node.type === 'Pressable' && copy(walk(node)) === 'Retry map').props.onPress();
   const refreshed = await check.settle();
   assert.ok(refreshed.some(node => node.props?.testID === 'golfbert-hole-diagram'));
   assert.ok(check.calls.some(({ body }) => body.action === 'hole-map'));
@@ -484,4 +502,42 @@ test('the main hole list and preview use the verified provider number while disp
   assert.match(copy(detail),/Juniper Golf Club · Hole 1/);
   assert.ok(calls.some(body=>body.action==='hole-map'&&body.hole===9));
   assert.ok(!calls.some(body=>body.teeName),'published tee colors did not select a legacy provider tee');
+});
+
+test('an unavailable public map stays scorecard-only while a server outage can be retried',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  let responseStatus=503;
+  let requests=0;
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    nativeOverrides:{UIManager:{hasViewManagerConfig:()=>false}},
+    fetcher:async input=>{
+      const url=new URL(input);
+      assert.equal(url.searchParams.get('course'),id);
+      assert.equal(url.searchParams.get('hole'),'2');
+      requests++;
+      return Response.json({features:[]},{status:responseStatus});
+    },
+  });
+  const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+  const props={courseId:'course:'+id,courseName:'Example Course',hole:2,par:3,yards:190,
+    teeName:'Black',publicGeometryCourseId:id,holeActions:[{label:'Score',glyph:'Score',onPress(){}}]};
+  async function settle(){
+    let nodes;
+    for(let tick=0;tick<8;tick++){
+      nodes=walk(visual.expand({type:ScorecardHoleAerial,props}));
+      visual.flushEffects();
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+    return nodes;
+  }
+  let detail=await settle();
+  assert.match(copy(detail),/Hole map couldn’t load/);
+  responseStatus=200;
+  detail.find(node=>node.type==='Pressable'&&copy(walk(node))==='Retry map').props.onPress();
+  detail=await settle();
+  assert.match(copy(detail),/Scorecard view/);
+  assert.doesNotMatch(copy(detail),/Retry map/);
+  assert.ok(detail.some(node=>node.props?.accessibilityLabel==='Score'));
+  assert.equal(requests,2);
 });

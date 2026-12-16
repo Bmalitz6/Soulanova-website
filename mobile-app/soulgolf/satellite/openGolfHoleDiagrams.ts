@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {OpenGolfProvider,openGolfAttribution,publicCourseId} from '../canonical/src/data/openGolf';
+import {OpenGolfProvider,ProviderError,openGolfAttribution,publicCourseId} from '../canonical/src/data/openGolf';
 import {distanceMeters} from '../canonical/src/domain/golf';
 import type {Feature} from '../canonical/src/domain/types';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
@@ -37,11 +37,12 @@ export function openGolfHoleDiagram(id:string,hole:number,features:readonly Feat
 export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly number[],retry=0) {
  const requested=[...new Set(holes)].filter(hole=>Number.isInteger(hole)&&hole>=1&&hole<=36).slice(0,5).join(',');
  const [result,setResult]=useState<{courseId:string;diagrams:Readonly<Record<number,OwnerExportLayout|null>>}>();
- const [finished,setFinished]=useState<string>();
+ const [finished,setFinished]=useState<{key:string;retryable:boolean}>();
  const requestKey=JSON.stringify([courseId,requested,retry]);
  useEffect(()=>{
   if(!courseId||!publicCourseId.test(courseId)||!requested)return;
   const controller=new AbortController();
+  let retryable=false;
   void (async()=>{
    for(const hole of requested.split(',').map(Number)){
     const key=courseId+':'+hole;
@@ -49,9 +50,15 @@ export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly
     let layout:OwnerExportLayout|null;
     if(hit&&hit.expires>Date.now()&&(hit.layout||!retry))layout=hit.layout;
     else{
-     const features=await provider.holeFeatures(courseId,hole,controller.signal);
-     if(controller.signal.aborted)return;
-     layout=openGolfHoleDiagram(courseId,hole,features);
+     try{
+      const features=await provider.holeFeatures(courseId,hole,controller.signal);
+      if(controller.signal.aborted)return;
+      layout=openGolfHoleDiagram(courseId,hole,features);
+     }catch(error){
+      if(controller.signal.aborted)return;
+      if(error instanceof ProviderError&&![401,403,404].includes(error.status))retryable=true;
+      continue;
+     }
      cache.delete(key);
      cache.set(key,{layout,expires:Date.now()+(layout?600000:60000)});
      if(cache.size>240)cache.delete(cache.keys().next().value!);
@@ -60,9 +67,10 @@ export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly
      ...(previous?.courseId===courseId?previous.diagrams:empty),[hole]:layout,
     }}));
    }
-  })().catch(()=>{}).finally(()=>{if(!controller.signal.aborted)setFinished(requestKey);});
+  })().finally(()=>{if(!controller.signal.aborted)setFinished({key:requestKey,retryable});});
   return()=>controller.abort();
  },[courseId,requested,retry,requestKey]);
  return {diagrams:result?.courseId===courseId?result?.diagrams??empty:empty,
-  loading:!!courseId&&!!requested&&finished!==requestKey};
+  loading:!!courseId&&!!requested&&finished?.key!==requestKey,
+  retryable:!!courseId&&!!requested&&finished?.key===requestKey&&finished.retryable};
 }

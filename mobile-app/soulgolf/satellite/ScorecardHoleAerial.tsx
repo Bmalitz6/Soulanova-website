@@ -23,14 +23,16 @@ import { GolfbertHoleThumbnail } from './GolfbertHoleThumbnail';
 import { HoleMapActions, holeMapActionsWidth, type HoleMapAction } from './HoleMapActions';
 import { PremiumGeographicHole } from '../geographicHole/PremiumGeographicHole';
 import { geographicHoleModel } from '../geographicHole/model';
+import {HoleMapNotice} from './HoleMapNotice';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false, publicGeometryCourseId, publicGeometryHole = hole }: {
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
   courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   lookingUpImagery?: boolean;
+  imageryRetryable?: boolean;
   publicGeometryCourseId?: string;
   publicGeometryHole?: number;
   reviewedImage?: ImageSourcePropType;
@@ -39,7 +41,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   mapOnly?: boolean;
   scorecardCaption?: string;
   scorecardAttribution?: string;
-  paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> };
+  paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>>;retryable?:boolean };
   holeActions?: readonly HoleMapAction[];
 }) {
   const previewCourse = golfbertPreviewCourse(courseId);
@@ -159,9 +161,16 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       <Text style={typography.caption}>Hole map · Golfbert</Text>
     </View>;
   const [diagramRetry,setDiagramRetry]=useState(0);
-  const {diagrams,loading:diagramLoading}=useOpenGolfHoleDiagrams(!aerial&&!reviewedImage?publicGeometryCourseId:undefined,
+  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(!aerial&&!reviewedImage?publicGeometryCourseId:undefined,
     [publicGeometryHole],diagramRetry);
   const diagram=!aerial&&!reviewedImage?diagrams[publicGeometryHole]:undefined;
+  const loadingMap=!!(lookingUpImagery||diagramLoading||previewCourse&&!paidPreview);
+  const retryMap=diagramRetryable||((imageryRetryable||paidPreview?.retryable)&&onRetryImagery)
+    ?()=>{if(diagramRetryable)setDiagramRetry(value=>value+1);if(imageryRetryable||paidPreview?.retryable)onRetryImagery?.();}
+    :undefined;
+  const scoreAction=holeActions?.find(action=>action.glyph==='Score');
+  const otherActions=holeActions?.filter(action=>action!==scoreAction);
+  const showScorecard=!reviewedImage&&!golfbert&&!layoutPath&&!diagram;
   const header = <View style={{ backgroundColor: premium.forest, paddingHorizontal: spacing.md, paddingVertical: golfbert ? spacing.sm : spacing.md, gap: spacing.xs }}>
     <Text accessibilityRole="header" style={{ fontFamily: editorialFont, fontSize: 22, color: premium.surface }}>
       {displayHole!==undefined?(courseName??'Course')+' · Hole '+displayHole:aerial?.label ?? ((previewCourse?.label ?? courseName ?? 'Course') + ' · Hole ' + hole)}
@@ -177,7 +186,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   if (!aerial && !previewCourse && !holeActions && !reviewedImage && !publicGeometryCourseId) return null;
   if (!aerial || (!ready && !geographicFallback)) return <View style={{flex:fitAvailableHeight?1:undefined,minHeight:0}}>
     {header}
-    <View style={{flexDirection:'row',flex:fitAvailableHeight?1:undefined,minHeight:0}}>
+    <View style={{flexDirection:'row',flex:fitAvailableHeight&&!showScorecard?1:undefined,minHeight:0}}>
       {(layoutPath || yardages.length>0)&&<HoleDistancePanel rows={yardages} width={yardageWidth}
         mode={yardages.length?'reference':'unavailable'}/>}
       <View style={{flex:1,padding:spacing.md,gap:spacing.sm}}>
@@ -194,15 +203,9 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
           diagram ? <PublicHoleSatellite layout={diagram} hole={publicGeometryHole} satelliteReady={ready}
             width={Math.max(1,width-2*spacing.md-rightRailWidth)}
             height={Math.min(380,windowHeight*.48)}/> :
-          <Text accessibilityLiveRegion="polite">{(lookingUpImagery || diagramLoading || previewCourse && !paidPreview) && !aerial ?
-            'Loading hole imagery…' : 'Hole imagery is unavailable.'}</Text>}
-        {!lookingUpImagery && !diagramLoading && (!previewCourse || !!paidPreview) &&
-          !aerial && !reviewedImage && !diagram && (onRetryImagery||publicGeometryCourseId) &&
-          <Pressable accessibilityRole="button" onPress={()=>{setDiagramRetry(value=>value+1);onRetryImagery?.();}} style={{minHeight:44,justifyContent:'center'}}>
-            <Text style={{...typography.action,color:premium.forest}}>Retry imagery</Text>
-          </Pressable>}
+          <HoleMapNotice loading={loadingMap} onRetry={retryMap} scoreAction={scoreAction}/>}
       </View>
-      {actionRail}
+      {showScorecard?(otherActions?.length?<HoleMapActions actions={otherActions}/>:null):actionRail}
     </View>
   </View>;
   if (!fitAvailableHeight && !camera && !geographicFallback) return null;

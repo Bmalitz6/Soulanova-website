@@ -9,7 +9,7 @@ import { golfPremium as premium } from './premiumTheme';
 import { GolfbertMappedHoles, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
 import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
-import { golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
+import { retryableGolfbertMapError,golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
 export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
   course: DiscoveryCourse;
@@ -22,7 +22,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void, onSavedHoleAdvance?: (hole: number) => void) => React.ReactNode;
   onMappedOptions?: (available: boolean) => void;
   onPairMaps?: (maps: readonly PairMap[]) => void;
-  onDirectMap?: (map: {id: number; label: string} | undefined) => void;
+  onDirectMap?: (map: {id: number; label: string} | undefined,retryable?:boolean) => void;
   autoSelect?: boolean;
   showControls?: boolean;
   imageryOnly?: boolean;
@@ -120,10 +120,11 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
         setOptions(rows);
         setUnavailable(false);
       }
-    })().catch(() => {
+    })().catch(error => {
       if(!controller.signal.aborted&&sessionCurrent()) {
-        setUnavailable('failed');
-        onDirectMap?.(undefined);
+        const retryable=retryableGolfbertMapError(error);
+        setUnavailable(retryable?'failed':'missing');
+        onDirectMap?.(undefined,retryable);
       }
     });
     return () => controller.abort();
@@ -154,9 +155,14 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   if (!options.length && !unavailable && !pairCard && canLookUpTees) {
     return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
   }
-  if (!options.length) return unavailable && !pairCard ? <Pressable accessibilityRole="button" onPress={onRetry??(()=>{setUnavailable(false);setAttempt(value=>value+1);})} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
-    <Text style={{...typography.caption,color:colors.muted}}>{unavailable==='missing'?'No matching Golfbert record · Retry':'Golfbert lookup unavailable · Retry'}</Text>
-  </Pressable> : null;
+  if (!options.length) {
+    if(pairCard||!unavailable)return null;
+    if(unavailable==='missing')return <Text style={{...typography.caption,color:colors.muted}}>Tee boxes aren’t listed for this course.</Text>;
+    return <Pressable accessibilityRole="button" onPress={onRetry??(()=>{setUnavailable(false);setAttempt(value=>value+1);})}
+      style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
+      <Text style={{...typography.caption,color:colors.muted}}>Retry loading tee boxes</Text>
+    </Pressable>;
+  }
   const openedLayout = options.find(option => option.id === layout?.id);
   const paired = options.some(option => option.pairedComponent);
   if (paired) return <View style={{gap:spacing.xs}}>
