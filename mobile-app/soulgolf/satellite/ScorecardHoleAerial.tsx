@@ -59,7 +59,8 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     (!yards || plausibleMapReference(golfbert.tee, golfbert.green, yards));
   const referencePath = layoutAerial && (!golfbert || mapOnly &&
     distanceMeters(layoutAerial.green, golfbert.green) < 35) ? layoutPath : undefined;
-  const teeReference = mappedTeeUsable ? golfbert?.tee : referencePath?.[0];
+  const pathMatchesYardage=!!layoutAerial&&(!yards||plausibleMapReference(layoutAerial.tee,layoutAerial.green,yards));
+  const teeReference = mappedTeeUsable ? golfbert?.tee : pathMatchesYardage ? referencePath?.[0] : undefined;
   const golfbertAttribution = referencePath && golfbert
     ? 'Golfbert · © OpenStreetMap contributors via FairwayMapper'
     : 'Golfbert';
@@ -229,7 +230,6 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
             onImageryReady={()=>setLoadedSatelliteScope(satelliteScope)}
             height={height} polygons={golfbert?.polygons}
             mappedHighlights={golfbert?undefined:layoutHighlights}
-            focusRings={golfbert ? undefined : layoutFocusRings}
             interactive
             target={target} onTarget={selectTarget} shot={shot}
             position={coursePosition} onControls={setControls}/>}

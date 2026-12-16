@@ -82,6 +82,7 @@ export class OpenGolfProvider implements CourseProvider {
   private cooldown = 0;
   private fetcher: typeof fetch;
   private base: string;
+  private searches = new Map<string, {result: SearchResult; expiresAt: number}>();
   private facts = new Map<string,{course:Course;at:number}>();
   constructor(fetcher: typeof fetch = fetch, base = 'https://api.opengolfapi.org') { this.fetcher = fetcher; this.base = base; }
   private async get(path: string, signal?: AbortSignal, timeoutMs=12000): Promise<unknown> {
@@ -94,7 +95,7 @@ export class OpenGolfProvider implements CourseProvider {
     try {
       const response = await this.fetcher(this.base + path, { cache:'no-store', signal: controller.signal, headers: { Accept: 'application/json' } });
       if (response.status === 429) {
-        const retry = response.headers.get('retry-after');
+        const retry = response.headers.get('retry-after') ?? response.headers.get('x-ratelimit-reset');
         const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? (Date.parse(retry) - Date.now()) / 1000 : 60;
         this.cooldown = Date.now() + Math.max(1000, Number.isFinite(seconds) ? seconds * 1000 : 60000);
         throw new ProviderError('OpenGolfAPI rate limit. Please wait and retry.', 429, this.cooldown);
@@ -112,7 +113,7 @@ export class OpenGolfProvider implements CourseProvider {
   async search(input: SearchInput & {radiusMiles?:5|10|25|50}, signal?: AbortSignal): Promise<SearchResult> {
     if (input.state && !/^[A-Z]{2}$/i.test(input.state.trim())) throw new ProviderError('State must be a two-letter US code.');
     if (!input.name?.trim() && !input.city?.trim() && !input.state?.trim() && !input.near) throw new ProviderError('Enter a course name, city and state, or use nearby.');
-    if(Date.now()<this.searchRetryAt)throw new ProviderError('OpenGolfAPI live discovery is temporarily unavailable. Known courses remain accessible.',503,this.searchRetryAt);
+    if (signal?.aborted) throw new ProviderError('Search cancelled.');
     const params = new URLSearchParams({ limit: '100', offset: String(input.offset ?? 0) });
     const name = input.name?.trim();
     if (name) params.set('q', name);
@@ -127,6 +128,11 @@ export class OpenGolfProvider implements CourseProvider {
       if (![5,10,25,50].includes(radius)) throw new ProviderError('Choose a supported search radius.');
       params.set('radius_mi', String(radius));
     }
+    const searchKey = JSON.stringify([name, input.city?.trim(), params.toString()]);
+    const cached = this.searches.get(searchKey);
+    if (cached && Date.now() < cached.expiresAt) return cached.result;
+    if (Date.now() < this.cooldown) throw new ProviderError('OpenGolfAPI is at its request limit. Try again after the provider resets.',429,this.cooldown);
+    if (Date.now() < this.searchRetryAt) throw new ProviderError('OpenGolfAPI live discovery is temporarily unavailable.',503,this.searchRetryAt);
     const normalizedName = name?.normalize('NFKD').replace(/\p{M}/gu, '');
     const abbreviatedName = normalizedName?.replace(/\s+(?:golf(?:\s+(?:and|&))?\s+country club|golf(?: club| course)?|country club)$/i, '');
     const alias = abbreviatedName && abbreviatedName.split(/\s+/).length > 1 ? abbreviatedName : normalizedName;
@@ -143,7 +149,8 @@ export class OpenGolfProvider implements CourseProvider {
         usedAlias=alias;
       }
     } catch(error) {
-      if(!signal?.aborted&&error instanceof ProviderError&&(error.status>=500||error.status===408||error.status===0))this.searchRetryAt=Date.now()+30000;
+      if (!signal?.aborted && error instanceof ProviderError &&
+          (error.status >= 500 || error.status === 408 || error.status === 0)) this.searchRetryAt = Date.now() + 30000;
       throw error;
     }
     if (!Array.isArray(raw.courses)) throw new ProviderError('Search returned an unsupported format.');
@@ -155,7 +162,13 @@ export class OpenGolfProvider implements CourseProvider {
       (!(city || requiredName) || !region || c.state.toUpperCase()===region) &&
       (!requiredName || identityName(c.name).includes(requiredName)));
     const total = num(raw.total) ?? parsed.length, offset = input.offset ?? 0;
-    return { courses, total, nextOffset: parsed.length && offset + parsed.length < total ? offset + parsed.length : undefined, note: input.city?.trim() ? 'Showing courses listed in the selected city. Load more to check the next page.' : undefined };
+    const result = { courses, total, nextOffset: parsed.length && offset + parsed.length < total ? offset + parsed.length : undefined, note: input.city?.trim() ? 'Showing courses listed in the selected city. Load more to check the next page.' : undefined };
+    if (courses.length) {
+      this.searches.delete(searchKey);
+      this.searches.set(searchKey, {result, expiresAt: Date.now()+300_000});
+      if (this.searches.size > 30) this.searches.delete(this.searches.keys().next().value!);
+    }
+    return result;
   }
   async detail(id: string, signal?: AbortSignal) {
     const raw = object(await this.get('/api/v1/courses/' + encodeURIComponent(id), signal));

@@ -156,7 +156,8 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  useEffect(()=>{manualPhoneDraft.current=busy||!!scoreDraft.scope||!!puttFeetDraft;},[busy,scoreDraft.scope,puttFeetDraft]);
  const manualWatchRoundId=round&&!round.publicId&&!round.completedAt&&!round.deletion?round.id:null;
  const previewRoundId=round&&!round.publicId&&!round.deletion?round.id:null;
- const roundHoleNumber=round?.holes[currentIndex]?.number;
+ const roundHoleFacts=round?.holes[currentIndex];
+ const roundHoleNumber=roundHoleFacts?.number;
  const mappedRoute=roundHoleNumber&&round?.courseId===localCourseCard?.courseId
    ?pairMapForHole(localMapRoutes??[],roundHoleNumber):undefined;
  const directMapCourseId = round && (localCourseCard?.courseId === round.courseId ||
@@ -184,15 +185,19 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   };
   const selectedTee=round?.teeId==='not-selected'||mappedRoute?.holeOrder?undefined:golfbertTeeLabel(previewTeeName);
   const recent=readRecentHolePreview?.(previewCourseId,previewHoleNumber,selectedTee);
-  if(recent){update(recent,undefined,true);return ()=>controller.abort();}
-  void readGolfbertHoleWithMapFallback(previewCourseId,previewHoleNumber,selectedTee,previewCourseName,controller.signal)
+  if(recent&&(!fallbackMapCourseId||!selectedTee||
+    recent.verifiedTeeFacts?.par===roundHoleFacts?.par&&recent.verifiedTeeFacts?.yards===roundHoleFacts?.yards)){
+   update(recent,undefined,true);
+   return ()=>controller.abort();
+  }
+  void readGolfbertHoleWithMapFallback(previewCourseId,previewHoleNumber,selectedTee,previewCourseName,controller.signal,fallbackMapCourseId?roundHoleFacts:undefined)
    .then(data=>update(data),error=>{
     const retryable=retryableGolfbertMapError(error);
     const mapOnly=retryable?readRecentHolePreview?.(previewCourseId,previewHoleNumber):undefined;
     update(mapOnly,retryable,!!mapOnly);
    });
   return ()=>controller.abort();
- },[fallbackMapCourseId,previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,previewCourseName,mappedRoute?.holeOrder,round?.teeId,memberId,currentMember,memberSessionCurrent,imageryAttempt,onHolePreview,readRecentHolePreview]);
+ },[fallbackMapCourseId,previewRoundId,previewCourseId,previewHoleNumber,previewTeeName,previewCourseName,roundHoleFacts,mappedRoute?.holeOrder,round?.teeId,memberId,currentMember,memberSessionCurrent,imageryAttempt,onHolePreview,readRecentHolePreview]);
  const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.courseId===previewCourseId&&paidHoleMap?.hole===previewHoleNumber&&paidHoleMap?.teeName===previewTeeName&&paidHoleMap?.attempt===imageryAttempt?paidHoleMap:undefined;
  const manualWatchClear=useRef<ReturnType<typeof setTimeout>|null>(null);
  const publishManualWatch=useRef<(()=>void)|null>(null);

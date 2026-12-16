@@ -9,7 +9,7 @@ import { golfPremium as premium } from './premiumTheme';
 import { GolfbertMappedHoles, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
 import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
-import { retryableGolfbertMapError,golfbertNamedLayout, golfbertFacilityLayouts, golfbertFacilitySearchName, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
+import { retryableGolfbertMapError,golfbertNamedLayout, readMappedDirectoryGolfbertLayouts, golfbertFacilityLayouts, golfbertFacilitySearchName, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
 export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
   course: DiscoveryCourse;
@@ -33,6 +33,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   const [attempt,setAttempt]=useState(0);
   const [showNines,setShowNines]=useState(false);
   const canLookUpTees=!!(course.state&&(course.city||course.zip||course.course?.postalCode));
+  const mappedDirectoryRow=!!course.course?.osmRef&&!!course.course.location;
   const [unavailable,setUnavailable]=useState<'missing'|'failed'|false>(false);
   const thumbnailCache = useRef(new Map<number, Map<number, MappedHolePreview>>());
   const [layout, setLayout] = useState<{ id: number; label: string; teeOffset?: number; previewCache: Map<number, MappedHolePreview> }>();
@@ -43,12 +44,22 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   };
   useEffect(() => {
     if (!sessionCurrent()) return;
-    if (!canLookUpTees) {
+    if (!canLookUpTees && !mappedDirectoryRow) {
       onDirectMap?.(undefined);
       return;
     }
     const controller = new AbortController();
     void (async () => {
+      if (!canLookUpTees) {
+        const matches = await readMappedDirectoryGolfbertLayouts(course, controller.signal);
+        if (controller.signal.aborted || !sessionCurrent()) return;
+        setOptions(matches.map(match => ({
+          id:match.id,label:match.label,mapsOnly:true,cards:[],
+        })));
+        setUnavailable(matches.length ? false : 'missing');
+        onDirectMap?.(matches.length === 1 ? {id:matches[0].id,label:matches[0].label} : undefined);
+        return;
+      }
       const pair = golfbertPairSearch(course.name);
       const named = !pair ? golfbertNamedLayout(course.name) : undefined;
       const initialQuery = pair?.facility ?? named?.facility ?? course.name;
@@ -60,8 +71,8 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
         matchingGolfbertCourses(course, rows).length > 0 || matchesNamedLayout(rows).length > 0 ||
         (pair && golfbertPairComponents(course, rows, pair).length > 0);
       let candidates = await searchGolfbertCourses(initialQuery, controller.signal);
-      const facilityQuery = named && golfbertFacilitySearchName(named.facility);
-      if (facilityQuery && facilityQuery !== initialQuery && facilityQuery !== course.name &&
+      const facilityQuery = golfbertFacilitySearchName(named?.facility ?? course.name);
+      if (facilityQuery && facilityQuery !== initialQuery &&
         !hasCandidate(candidates) && !controller.signal.aborted) {
         candidates = await searchGolfbertCourses(facilityQuery, controller.signal);
       }
@@ -121,8 +132,13 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
         course: match,
         cards: await readGolfbertTeeCards(match.id, controller.signal).catch(() => null),
       })));
-      const rows = makeRows(preferGolfbertRecordWithTeeCards(records));
+      const verifiedRecords = preferGolfbertRecordWithTeeCards(records);
+      const rows = makeRows(verifiedRecords);
       if (!controller.signal.aborted && sessionCurrent()) {
+        if (!matchedCourse && verifiedRecords.length === 1) {
+          const [record] = verifiedRecords;
+          onDirectMap?.({id:record.course.id,label:record.course.label});
+        }
         setOptions(rows);
         setUnavailable(false);
       }
@@ -134,7 +150,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       }
     });
     return () => controller.abort();
-  }, [course, sessionCurrent, attempt, retryToken, onDirectMap, canLookUpTees, imageryOnly]);
+  }, [course, sessionCurrent, attempt, retryToken, onDirectMap, canLookUpTees, mappedDirectoryRow, imageryOnly]);
 
   useEffect(() => {
     const option = options[0];
@@ -158,7 +174,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   }, [options, unavailable, canLookUpTees, onPairMaps]);
 
   if (imageryOnly || !sessionCurrent() || !showControls) return null;
-  if (!options.length && !unavailable && !pairCard && canLookUpTees) {
+  if (!options.length && !unavailable && !pairCard && (canLookUpTees||mappedDirectoryRow)) {
     return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
   }
   if (!options.length) {
@@ -208,7 +224,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       {option.fetchingCard&&<TeeBoxesLoading/>}
       {!option.fetchingCard&&(option.mapsOnly || !option.cards.length) && <>
         {!option.mapsOnly && <Text style={{ ...typography.caption, color: colors.muted }}>Tee card unavailable</Text>}
-        <Pressable accessibilityRole="button" onPress={()=>openLayout(option)}
+        <Pressable accessibilityRole="button" accessibilityLabel={option.label ? 'View mapped holes · '+option.label : undefined} onPress={()=>openLayout(option)}
           style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
           <Text style={{...typography.action,color:colors.forest}}>View mapped holes</Text>
         </Pressable>

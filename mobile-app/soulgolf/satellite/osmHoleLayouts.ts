@@ -1,6 +1,7 @@
+import {memberOpenGolf as provider} from '../memberOpenGolf';
 import {identityName} from '../canonical/src/data/courseIdentity';
 import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
-import {OpenGolfProvider,ProviderError} from '../canonical/src/data/openGolf';
+import {ProviderError} from '../canonical/src/data/openGolf';
 import {distanceMeters,validCoordinate} from '../canonical/src/domain/golf';
 import {pointInRing} from '../canonical/src/domain/holeGeometry';
 import type {Course} from '../canonical/src/domain/types';
@@ -71,7 +72,6 @@ export function osmHoleLayouts(course:Course,payload:unknown):ReadonlyMap<number
  return paths;
 }
 
-const provider=new OpenGolfProvider();
 const cache=new Map<string,{expires:number;pending:Promise<ReadonlyMap<number,OwnerExportLayout>>}>();
 
 export function readOsmHoleLayouts(courseId:string) {

@@ -1,8 +1,8 @@
+import {memberOpenGolf as publicProvider} from '../memberOpenGolf';
 import type {Coordinate} from '../canonical/src/domain/types';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import {distanceMeters,validCoordinate} from '../canonical/src/domain/golf';
 import {identityName} from '../canonical/src/data/courseIdentity';
-import {OpenGolfProvider} from '../canonical/src/data/openGolf';
 import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import type {LocalCourseCard} from '../fieldRound';
 import {
@@ -16,7 +16,6 @@ export type ScorecardRouteEvidence={provider:string;id:string;tees:readonly {hol
 const courseWords=(name:string)=>name.replace(/['’]/g,'').toLowerCase().match(/[a-z0-9]+/g)
  ?.filter(word=>!['the','of','at','golf','course','country','club'].includes(word))??[];
 const facilityKey=(name:string)=>courseWords(name).join(' ');
-const publicProvider=new OpenGolfProvider();
 
 export function verifiedNineOrder(current:readonly CardHoles[],candidate:readonly CardHoles[]) {
  const registered=candidate.filter(card=>[9,18].includes(card.length)&&card.every((hole,i)=>hole.number===i+1));

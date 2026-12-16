@@ -61,7 +61,10 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  };
  const [teeSelection,setTeeSelection]=useState<{key:string;member:string|undefined;card:LocalCourseCard;confirmed?:boolean}>();
  const [fallbackSelection,setFallbackSelection]=useState<(NonNullable<typeof teeSelection>&{thumbnails?:ReviewedHoleThumbnails;scorecard?:ScorecardRouteEvidence})>();
- const [previewHole,setPreviewHole]=useState<{key:string;member?:string;number:number}>();
+ const [previewHole,setPreviewHole]=useState<{
+  key:string;member?:string;number:number;selection:NonNullable<typeof teeSelection>;
+  thumbnails?:ReviewedHoleThumbnails;
+ }>();
  const [pairMaps,setPairMaps]=useState<{key:string;member?:string;maps:readonly PairMap[]}>();
  const onPairMaps=useCallback((maps:readonly PairMap[])=>setPairMaps({key:course.key,member:targetMemberScope,maps}),[course.key,targetMemberScope]);
  const [directMap,setDirectMap]=useState<{key:string;member?:string;map?:{id:number;label:string};retryable?:boolean}>();
@@ -177,17 +180,22 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
      if(thumbnailRequest.current===controller)thumbnailRequest.current=null;
    });
  },[course.key,hasPrimaryTees,layout,reviewedThumbnails,sessionCurrent,sourceForHole,storeThumbnails,teeCard,thumbnailActive,thumbnailCache,visibleHoles]);
- const previewRow=previewHole?.key===course.key&&previewHole.member===targetMemberScope
-   ? teeCard?.holes.find(row=>row.number===previewHole.number) : undefined;
- const previewNine=previewRow&&pairedFallback ? pairMapForHole(scorecardRoutes??[],previewRow.number) : undefined;
+ const previewSelection=previewHole?.key===course.key&&previewHole.member===targetMemberScope&&sessionCurrent()
+   ?previewHole:undefined;
+ const previewCard=previewSelection?.selection.card;
+ const previewRow=previewCard?.holes.find(row=>row.number===previewSelection?.number);
+ const previewGolfbertTee=previewCard&&golfbertPreviewCourse(previewCard.courseId)?previewCard:undefined;
+ const previewNine=previewRow&&!previewGolfbertTee&&pairedFallback
+   ?pairMapForHole(scorecardRoutes??[],previewRow.number):undefined;
  const alternateMap=previewNine??direct;
- const imageryCourse=golfbertTee?.courseId??(alternateMap?'golfbert-preview-'+alternateMap.id:undefined);
- const imageryLabel=golfbertTee?.courseName??alternateMap?.label;
+ const imageryCourse=previewGolfbertTee?.courseId??(alternateMap?'golfbert-preview-'+alternateMap.id:undefined);
+ const imageryLabel=previewGolfbertTee?.courseName??alternateMap?.label;
  const imageryHole=previewNine?.hole??previewRow?.number;
- const imageryTee=golfbertTee?.teeName??(!previewNine?.holeOrder&&alternateMap&&activeSelection?.confirmed&&teeCard
-   ?golfbertTeeLabel(teeCard.teeName):undefined);
+ const imageryTee=previewGolfbertTee?.teeName??(!previewNine?.holeOrder&&alternateMap&&previewSelection?.selection.confirmed&&previewCard
+   ?golfbertTeeLabel(previewCard.teeName):undefined);
+ const verifyAlternateTee=!!alternateMap&&!previewGolfbertTee;
  const cachedEntry=alternateMap&&imageryHole!==undefined?thumbnailCache?.[alternateMap.id+':'+imageryHole]:undefined;
- const cachedPreview=!golfbertTee&&!cachedEntry?.teeSpecific?cachedEntry?.preview:undefined;
+ const cachedPreview=!previewGolfbertTee&&!cachedEntry?.teeSpecific?cachedEntry?.preview:undefined;
  const loadPreviewFromProvider=!cachedPreview||!!imageryTee;
  const rememberHolePreview=useCallback((courseId:string|number,hole:number,data:MappedHolePreview,teeSpecific:boolean)=>{
    const provider=golfbertPreviewCourse(courseId);
@@ -206,20 +214,20 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  },[course.key,targetMemberScope,sessionCurrent]);
  const [aerial,setAerial]=useState<{selection:typeof previewHole;courseId:string|number;card:LocalCourseCard;attempt:number;data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>;retryable?:boolean}>();
  useEffect(()=>{
-  if(!loadPreviewFromProvider||!teeCard||!imageryCourse||!imageryLabel||imageryHole===undefined)return;
+  if(!loadPreviewFromProvider||!previewCard||!imageryCourse||!imageryLabel||imageryHole===undefined)return;
   const controller=new AbortController();
   const update=(data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>,retryable?:boolean)=>{
     if(!controller.signal.aborted&&sessionCurrent()){
-      setAerial({selection:previewHole,courseId:imageryCourse,card:teeCard,attempt:aerialAttempt,data,retryable});
+      setAerial({selection:previewHole,courseId:imageryCourse,card:previewCard,attempt:aerialAttempt,data,retryable});
       if(data)rememberHolePreview(imageryCourse,imageryHole,data,data.teeName!==undefined);
     }
   };
-  void readGolfbertHoleWithMapFallback(imageryCourse,imageryHole,imageryTee,imageryLabel,controller.signal)
+  void readGolfbertHoleWithMapFallback(imageryCourse,imageryHole,imageryTee,imageryLabel,controller.signal,verifyAlternateTee?previewRow:undefined)
     .then(data=>update(data),error=>update(undefined,retryableGolfbertMapError(error)));
   return()=>controller.abort();
- },[teeCard,previewHole,imageryCourse,imageryHole,imageryLabel,imageryTee,aerialAttempt,sessionCurrent,loadPreviewFromProvider,rememberHolePreview]);
+ },[previewCard,previewHole,previewRow,verifyAlternateTee,imageryCourse,imageryHole,imageryLabel,imageryTee,aerialAttempt,sessionCurrent,loadPreviewFromProvider,rememberHolePreview]);
  const [mapLookupRetry,setMapLookupRetry]=useState(0);
- const currentAerial=aerial?.selection===previewHole&&aerial?.courseId===imageryCourse&&aerial?.card===teeCard&&aerial?.attempt===aerialAttempt?aerial:undefined;
+ const currentAerial=aerial?.selection===previewHole&&aerial?.courseId===imageryCourse&&aerial?.card===previewCard&&aerial?.attempt===aerialAttempt?aerial:undefined;
  const [publicFacts,setPublicFacts]=useState<{key:string;member?:string;holes:readonly Hole[]}>();
  const publicHoles=publicFacts?.key===course.key&&publicFacts.member===targetMemberScope?publicFacts.holes:undefined;
  const onPublicHoles=useCallback((holes:readonly Hole[])=>{
@@ -228,8 +236,8 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const openHole=(number:number)=>{
   const hasLayoutPath=layout?.paths.has(number);
   const hasScorecardHole=teeCard?.holes.some(row=>row.number===number);
-  if(teeCard&&hasScorecardHole&&(golfbertTee||!hasPrimaryTees&&(sourceForHole(number)||!hasLayoutPath))){
-    setPreviewHole({key:course.key,member:targetMemberScope,number});
+  if(teeCard&&activeSelection&&hasScorecardHole&&(golfbertTee||!hasPrimaryTees&&(sourceForHole(number)||!hasLayoutPath))){
+    setPreviewHole({key:course.key,member:targetMemberScope,number,selection:activeSelection,thumbnails:reviewedThumbnails});
     return;
   }
   if(map?.selectHole(number)||hasLayoutPath||hasScorecardHole||publicHoles?.some(hole=>hole.number===number))choose('hole',number,true);
@@ -262,36 +270,36 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   if(previewScoring)setPreviewScoring(false);
   else setPreviewHole(undefined);
  };
- return <View style={{flex:1}}>{screen}{teeCard&&previewRow&&
+ return <View style={{flex:1}}>{screen}{previewSelection&&previewCard&&previewRow&&
   <Modal visible animationType="slide" onRequestClose={backFromPreview}>
    <SafeAreaView style={{flex:1,backgroundColor:colors.surface}}>
     <Pressable accessibilityRole="button" onPress={backFromPreview} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
      <Text style={{...typography.action,color:colors.forest}}>{previewScoring?'Back to hole map':'Back to Course'}</Text>
     </Pressable>
     {previewScoring&&renderMappedScoring ? renderMappedScoring({
-      card:teeCard,courseName:teeCard.courseName,hole:previewRow.number,holeCount:teeCard.holes.length===18?18:9
+      card:previewCard,courseName:previewCard.courseName,hole:previewRow.number,holeCount:previewCard.holes.length===18?18:9
     },backFromPreview,nextHole=>{
       if(!sessionCurrent())return;
-      setPreviewHole({key:course.key,member:targetMemberScope,number:nextHole});
+      setPreviewHole({...previewSelection,number:nextHole});
       setPreviewScoring(false);
     }) : <>
-    <ScorecardHoleAerial courseId={imageryCourse??teeCard.courseId} hole={imageryHole??previewRow.number}
-     mapOnly={!!previewNine||!!direct&&!golfbertTee} scorecardCaption={previewNine?
-       ['Round hole '+previewRow.number,teeCard.teeName,'Par '+previewRow.par,previewRow.yards===undefined?undefined:previewRow.yards+' yd',
+    <ScorecardHoleAerial courseId={imageryCourse??previewCard.courseId} hole={imageryHole??previewRow.number}
+     mapOnly={!!previewNine||!!direct&&!previewGolfbertTee} scorecardCaption={previewNine?
+       ['Round hole '+previewRow.number,previewCard.teeName,'Par '+previewRow.par,previewRow.yards===undefined?undefined:previewRow.yards+' yd',
          localHoleStrokeIndex(previewRow)?'Hcp '+localHoleStrokeIndex(previewRow):undefined].filter(Boolean).join(' · '):undefined} par={previewRow.par} yards={previewRow.yards??0} strokeIndex={localHoleStrokeIndex(previewRow)??map?.complete?.readHole?.(previewRow.number)?.allocation??layout?.facts?.get(previewRow.number)?.allocation}
-     teeName={teeCard.teeName} scorecardAttribution={teeCard.provider==='OpenGolfAPI'?openGolfAttribution:undefined} courseName={previewNine?.holeOrder?teeCard.courseName:imageryLabel??teeCard.courseName}
-     displayHole={previewNine?.holeOrder?previewRow.number:undefined} fitAvailableHeight
+     teeName={previewCard.teeName} scorecardAttribution={previewCard.provider==='OpenGolfAPI'?openGolfAttribution:undefined} courseName={previewNine&&!previewNine.holeOrder?imageryLabel??previewCard.courseName:previewCard.courseName}
+     displayHole={previewNine&&!previewNine.holeOrder?undefined:previewRow.number} fitAvailableHeight
      holeLayout={previewNine?undefined:localHoleLayout} readFix={targetReadFix}
      publicGeometryCourseId={openGolfCourseId(course)} publicGeometryHole={previewRow.number}
-     reviewedImage={reviewedThumbnails?.images[previewRow.number]} reviewedAttribution={reviewedThumbnails?.attribution}
+     reviewedImage={previewSelection.thumbnails?.images[previewRow.number]} reviewedAttribution={previewSelection.thumbnails?.attribution}
      holeActions={[
-      {label:'Previous hole',glyph:'‹',disabled:!teeCard.holes.some(row=>row.number===previewRow.number-1),onPress:()=>openHole(previewRow.number-1)},
+      {label:'Previous hole',glyph:'‹',disabled:!previewCard.holes.some(row=>row.number===previewRow.number-1),onPress:()=>setPreviewHole({...previewSelection,number:previewRow.number-1})},
       ...(renderMappedScoring?[{label:'Score Hole '+previewRow.number,glyph:'Score',onPress:()=>setPreviewScoring(true)}]:[]),
-      {label:'Next hole',glyph:'›',disabled:!teeCard.holes.some(row=>row.number===previewRow.number+1),onPress:()=>openHole(previewRow.number+1)},
+      {label:'Next hole',glyph:'›',disabled:!previewCard.holes.some(row=>row.number===previewRow.number+1),onPress:()=>setPreviewHole({...previewSelection,number:previewRow.number+1})},
      ]}
      paidPreview={currentAerial?.data?currentAerial:cachedPreview?{data:cachedPreview}:currentAerial}
      imageryRetryable={!imageryCourse&&directMap?.key===course.key&&directMap.member===targetMemberScope&&directMap.retryable}
-     lookingUpImagery={!imageryCourse&&!reviewedRoundAerial(teeCard.courseId,previewRow.number)&&canLookUpAlternate&&
+     lookingUpImagery={!imageryCourse&&!reviewedRoundAerial(previewCard.courseId,previewRow.number)&&canLookUpAlternate&&
        (canVerifyRoutes&&fallbackRoutes===undefined|| (pairedFallback?scorecardRoutes===undefined:
         (directMap?.key!==course.key||directMap.member!==targetMemberScope)))}
      onRetryImagery={()=>{

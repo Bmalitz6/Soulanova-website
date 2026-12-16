@@ -9,7 +9,7 @@ export type CourseSearchRow = {
   group?: { name: string; layouts: Layout[]; overview?: DiscoveryCourse };
 };
 
-const facilityName = (name: string) => name.replace(/\s+(?:golf (?:club|course)|(?:golf )?country club)$/i, '').trim();
+const facilityName = (name: string) => name.replace(/\s+(?:golf (?:club|courses?)|(?:golf )?country club)$/i, '').trim();
 const facilityKey = (name: string) => identityName(facilityName(name));
 const state = (course: DiscoveryCourse) => normalizeUSStateCode(course.state) || identityName(course.state);
 const country = (course: DiscoveryCourse) => (course.countryCode ?? course.course?.countryCode ??
@@ -44,7 +44,8 @@ export function courseLayoutName(name: string): {facility: string; names: string
     return {facility:suffix[1].trim(),names:[(suffix[2]??suffix[3]).replace(/\s+course$/i,'').trim()]};
   }
   if (pair) return pair;
-  const trailing = /^(.+?\b(?:golf club|golf course|country club))\s+([^\s]+)\s+course$/i.exec(name);
+  // Some directories append a named layout after an ordinary club name.
+  const trailing = /^(.+?\b(?:golf course|club))\s+(?!golf\s+course$)([\p{L}\p{N}][\p{L}\p{N}’' -]*)\s+course$/iu.exec(name);
   if (trailing) return {facility:trailing[1].trim(),names:[trailing[2].trim()]};
 }
 

@@ -4,3 +4,7 @@ verify_jwt = false
 
 [functions.membership-revenuecat-webhook]
 verify_jwt = false
+
+# The handler verifies the authenticated member and entitlement.
+[functions.soulgolf-open-golf]
+verify_jwt = false

@@ -23,13 +23,15 @@ export function directoryOsmRefForLocation(course: Course, location: Coordinate)
 }
 
 // No key, provider request or licensed STRACKA payload lives here. ODbL snapshot can be searched offline.
+type DirectoryQuery = SearchInput & {radiusMiles?:5|10|25|50};
+type DirectoryFallback = (query:DirectoryQuery,signal?:AbortSignal)=>Promise<readonly Course[]>;
 export class MappedCourseDirectory {
  readonly publicDiscovery=true;
  private nationwide:CourseDirectoryProvider|null;
- constructor(private backup:Pick<OpenGolfProviderType,'search'>|null=new OpenGolfProvider(),private fetcher:typeof fetch=fetch){
+ constructor(private backup:Pick<OpenGolfProviderType,'search'>|null=new OpenGolfProvider(),private fetcher:typeof fetch=fetch,private searchFallback?:DirectoryFallback){
   this.nationwide=this.backup instanceof OpenGolfProvider?new CourseDirectoryProvider(this.backup,this.fetcher):this.backup?new CourseDirectoryProvider(this.backup as OpenGolfProvider,this.fetcher):null;
  }
- async search(query:SearchInput&{radiusMiles?:5|10|25|50},signal?:AbortSignal):Promise<SearchResult>{
+ async search(query:DirectoryQuery,signal?:AbortSignal):Promise<SearchResult>{
   if(signal?.aborted)throw Error('Search cancelled.');
   const origin=query.near,b=snapshot.coverageBounds,covered=origin&&validCoordinate(origin)&&origin.latitude>=b.south&&origin.latitude<=b.north&&origin.longitude>=b.west&&origin.longitude<=b.east;
   let rows=snapshot.courses.map(row=>{const reviewed=row.osmType==='way'&&row.osmId===296970960?{city:'Campbell Hall',state:'NY',postalCode:'10916'}:row.osmType==='way'&&row.osmId===382389545?{city:'Campbell Hall',state:'NY',postalCode:'10916'}:null;
@@ -47,15 +49,33 @@ export class MappedCourseDirectory {
    if(local.length||covered){const offset=query.offset??0;return{courses:local.slice(offset,offset+100),total:local.length,nextOffset:local.length>offset+100?offset+100:undefined,note:'Regional mapped course directory · © OpenStreetMap contributors · ODbL. Snapshot '+snapshot.fetchedAt.slice(0,10)+'. Locations are approximate; booking eligibility is separately verified.'};}
    throw Error('Mapped directory coverage is not available in this area. This is not a verified empty nationwide search.');
   }
+  const secondary = async () => {
+   if (!this.searchFallback || query.offset) return [];
+   return this.searchFallback(query,signal).catch(error=>{
+    if(signal?.aborted)throw error;
+    return [];
+   });
+  };
+  let publicResult:SearchResult;
   try{
-   const publicResult=await this.nationwide.search(query,signal);
-   const merged=mergeCourseDirectoryResults(publicResult.courses,local);
-   const result=origin?merged.filter(course=>!course.location||distanceMeters(origin,course.location)<=((query.radiusMiles??25)*1609.344)):merged;
-   return{...publicResult,courses:result,total:Math.max(publicResult.total,result.length),nextOffset:publicResult.nextOffset??(result.length>100?100:undefined),note:[publicResult.note,local.length?'Regional OpenStreetMap snapshot included · © OpenStreetMap contributors · ODbL.':''].filter(Boolean).join(' ')};
+   publicResult=await this.nationwide.search(query,signal,query.near&&this.searchFallback?secondary:undefined);
   }catch(error){
    if(signal?.aborted)throw Error('Search cancelled.');
-   if(local.length||covered){const offset=query.offset??0;return{courses:local.slice(offset,offset+100),total:local.length,nextOffset:local.length>offset+100?offset+100:undefined,note:'Live public course discovery is unavailable. Showing the limited regional OpenStreetMap directory; this is not a verified nationwide empty result.'};}
+   const backup=query.near?[]:await secondary();
+   if (signal?.aborted) throw Error('Search cancelled.');
+   if (backup.length) return {courses:[...backup],total:backup.length,
+    note:'OpenGolfAPI search is unavailable. Showing course listings from Golfbert.'};
+   if(local.length||covered){const offset=query.offset??0;return{courses:local.slice(offset,offset+100),total:local.length,nextOffset:local.length>offset+100?offset+100:undefined,note:'Live course search is unavailable. Showing the regional FairwayMapper directory · © OpenStreetMap contributors · ODbL.'};}
    throw error;
   }
+  if (!publicResult.courses.length && publicResult.total === 0) {
+   const backup=query.near?[]:await secondary();
+   if (signal?.aborted) throw Error('Search cancelled.');
+   if (backup.length) return {courses:[...backup],total:backup.length,note:'Showing course listings from Golfbert.'};
+  }
+
+  const merged=mergeCourseDirectoryResults(publicResult.courses,local);
+  const result=origin?merged.filter(course=>!course.location||distanceMeters(origin,course.location)<=((query.radiusMiles??25)*1609.344)):merged;
+  return{...publicResult,courses:result,total:Math.max(publicResult.total,result.length),nextOffset:publicResult.nextOffset??(result.length>100?100:undefined),note:[publicResult.note,local.length?'Regional OpenStreetMap snapshot included · © OpenStreetMap contributors · ODbL.':''].filter(Boolean).join(' ')};
  }
 }

@@ -116,6 +116,69 @@ test('course-name discovery stays on OpenGolf public search and OSM-only identit
  await assert.rejects(p.detail('osm:way/321'),/has no OpenGolfAPI scorecard/);assert.deepEqual(await p.holeFeatures('osm:way/321',1),[]);
 });
 
+test('member discovery uses Golfbert before mapped results when OpenGolf is limited', async () => {
+ const events=[];
+ let primaryAvailable=false,secondaryAvailable=true;
+ const mappedOrigin={latitude:41.47,longitude:-74.27};
+ const fetcher=async(url,options)=>{
+  events.push(String(url));
+  if(String(url).startsWith('https://api.opengolfapi.org/')) {
+   return primaryAvailable
+    ? response({courses:[openGolfCourse('open-stony','Stony Ford Golf Course',382389545,'Campbell Hall','NY',41.47,-74.27)],total:1})
+    : new Response('{}',{status:429,headers:{'Retry-After':'60'}});
+  }
+  assert.equal(String(url),'https://overpass-api.de/api/interpreter');
+  assert.equal(options.method,'POST');
+  return response({elements:[]});
+ };
+ const {load}=programVisualSource(390,844,undefined,{fetcher,timers:{setTimeout,setInterval}});
+ const {OpenGolfProvider}=load('soulgolf/canonical/src/data/openGolf.ts');
+ const {MappedCourseDirectory}=load('soulgolf/fairwaymapper/directory.ts');
+ const secondary=async(query)=>{
+  events.push('golfbert');
+  assert.equal(query.name,'Stony Ford');
+  if(!secondaryAvailable)throw Error('Golfbert unavailable');
+  return [{id:'golfbert-preview-9',name:'Stony Ford',city:'Campbell Hall',state:'NY',
+   location:mappedOrigin,tees:[],holes:[],source:'Golfbert',demo:false}];
+ };
+ const make=()=>new MappedCourseDirectory(new OpenGolfProvider(fetcher),fetcher,secondary);
+ const search={name:'Stony Ford',near:mappedOrigin,radiusMiles:10};
+ const directory=make();
+ assert.equal((await directory.search(search)).courses[0].id,'golfbert-preview-9');
+ assert.equal(events.length,2);
+ assert.equal(events[1],'golfbert');
+ secondaryAvailable=false;
+ const fallback=await directory.search(search);
+ assert.match(fallback.courses[0].id,/^osm:/);
+ assert.deepEqual(events.slice(2),['golfbert','https://overpass-api.de/api/interpreter']);
+ primaryAvailable=true;
+ events.length=0;
+ assert.equal((await make().search({name:'Stony Ford'})).courses[0].id,'open-stony');
+ assert.equal(events.length,1,'a healthy primary name search does not call another provider');
+});
+
+test('Golfbert directory keeps locality and verifies proximity against returned course coordinates', async () => {
+ const request=[];
+ const {load}=programVisualSource(390,844,undefined,{supabaseBoundary:{supabase:{functions:{
+  invoke:async(endpoint,{body})=>{
+   request.push({endpoint,body});
+   return {data:{courses:[
+    {id:1,label:'Local Golf',city:'Albany',state:'NY',zip:'12203',location:origin},
+    {id:2,label:'Outside Radius Golf',city:'Albany',state:'NY',zip:'12203',location:{...origin,latitude:44}},
+    {id:3,label:'Unknown Coordinates',city:'Albany',state:'NY',zip:'12203'},
+    {id:4,label:'Out of State',city:'Albany',state:'OR',zip:'97321',location:origin},
+   ]}};
+  },
+ }}}});
+ const {searchGolfbertDirectory}=load('soulgolf/satellite/golfbertPreview.ts');
+ assert.deepEqual((await searchGolfbertDirectory({city:'Albany',state:'NY',near:origin,radiusMiles:10})).map(row=>row.id),['golfbert-preview-1']);
+ assert.equal(request[0].endpoint,'soulgolf-golfbert-preview');
+ assert.deepEqual(request[0].body.near,origin);
+ assert.equal(request[0].body.city,'Albany');
+ assert.deepEqual((await searchGolfbertDirectory({city:'Albany',state:'NY'})).map(row=>row.id),
+   ['golfbert-preview-1','golfbert-preview-2','golfbert-preview-3']);
+});
+
 test('mobile source manifest pins Session 4 commits and keeps licensed association policy unchanged',async()=>{
  const manifest=JSON.parse(await import('node:fs/promises').then(fs=>fs.readFile('soulgolf/courseExplorer/SOURCE_MANIFEST.json','utf8')));
  assert.deepEqual(manifest.upstreamCommits.map(item=>item.commit),[

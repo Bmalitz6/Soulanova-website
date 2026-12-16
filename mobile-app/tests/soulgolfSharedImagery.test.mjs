@@ -14,7 +14,7 @@ const walk = tree => Array.isArray(tree) ? tree.flatMap(walk)
 const copy = nodes => nodes.filter(node => node.type === 'Text')
   .map(node => node.props.children.join('')).join(' ');
 
-function fixture(course, providers, id, { mapInitiallyUnavailable = false, searchTemporarilyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true, searchByName } = {}) {
+function fixture(course, providers, id, { mapInitiallyUnavailable = false, searchTemporarilyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true, providerTeeYards = 380, searchByName } = {}) {
   const calls = [];
   let ready = !mapInitiallyUnavailable;
   let rounds = [], keyboardDismissals = 0;
@@ -45,6 +45,10 @@ function fixture(course, providers, id, { mapInitiallyUnavailable = false, searc
       if (body.action === 'search') return !ready&&searchTemporarilyUnavailable
         ? {error:{context:{status:503}}} : {data:{courses:ready?(searchByName?.(body.name)??providers):[]}};
       assert.equal(body.courseId, id, 'must request the selected provider layout, including when siblings exist');
+      if (body.action === 'tees') return {data:{courseId:'golfbert-preview-'+id,cards:[{
+        courseId:'golfbert-preview-'+id,courseName:course.name,teeName:'White',
+        holes:scorecard.tees[0].holes.map(h=>({...h,yards:providerTeeYards})),
+      }]}};
       if (body.action === 'hole-map') return { data: mapFor(body.hole) };
       if (body.teeName!==undefined) {
         assert.equal(body.teeName,'White');
@@ -254,6 +258,22 @@ test('an explicitly selected scorecard tee requests its own map and can fall bac
     const detail=check.calls.filter(({body})=>body.teeName==='White'||body.action==='hole-map');
     assert.deepEqual(detail.map(({body})=>[body.hole,body.teeName??null]),teePositionAvailable?[[2,'White']]:[[2,'White'],[2,null]]);
   }
+});
+
+test('a mismatched Golfbert tee does not replace the selected scorecard or add a tee reference',async()=>{
+  const course={key:'fixture',name:'Fixture Country Club',city:'Hometown',state:'NY',zip:'10900'};
+  const id=1650;
+  const f=fixture(course,[{id,label:course.name,city:course.city,state:course.state,zip:course.zip}],id,{providerTeeYards:340});
+  let nodes=await f.settle();
+  nodes.find(node=>node.props?.accessibilityLabel==='Choose a tee box').props.onPress();
+  nodes=await f.settle();
+  nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='White · Men').props.onPress();
+  nodes=await f.settle();
+  nodes.find(node=>node.props?.testID==='hole-row-4').props.onPress();
+  nodes=await f.settle();
+  assert.match(copy(nodes),/White · male.*380 yd from tee/);
+  assert.ok(f.calls.some(call=>call.body.action==='hole-map'&&call.body.hole===4));
+  assert.ok(!f.calls.some(call=>call.body.teeName&&call.body.hole===4));
 });
 
 test('starting a round reuses the same authorized tee map already shown in the preview',async()=>{

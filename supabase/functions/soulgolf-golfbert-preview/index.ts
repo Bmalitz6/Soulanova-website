@@ -150,8 +150,8 @@ async function holeMap(hole: ProviderHole, courseId: number, keys: Credentials, 
 }
 
 type SearchRecord = {
-  id?: number; name?: string;
-  address?: { city?: string; state?: string; zip?: string };
+  id?: number; name?: string; coordinates?: RawPoint;
+  address?: { city?: string; state?: string; zip?: string; country?: string };
 };
 type ScorecardRow = { color: string; holenumber: number; par: number; length: number; handicap: number };
 function text(value: unknown, max: number): string {
@@ -160,8 +160,10 @@ function text(value: unknown, max: number): string {
 const identity = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g,'');
 const courseWords = (value: string): string[] => value.toLowerCase().replace(/['’]/g,'').match(/[a-z0-9]+/g) ?? [];
 const searchWords = (value: string) => courseWords(value).filter(word=>!['at','of','the','town','golf','course','club','country'].includes(word));
-const queryFor = (name: string) => `limit=20&name=${encodeURIComponent(name)
-  .replace(/[!'()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase())}`;
+const queryFor = (params: Record<string,string>) => Object.entries({limit:'20',...params})
+  .sort(([left],[right])=>left<right?-1:left>right?1:0)
+  .map(([key,value])=>key+'='+encodeURIComponent(value)
+    .replace(/[!'()*]/g,char=>'%'+char.charCodeAt(0).toString(16).toUpperCase())).join('&');
 function completeTeeCards(result: { courseid?:number; coursename?:string; holeteeboxes?:ScorecardRow[] }, id: number) {
   if (result.courseid !== id || !Array.isArray(result.holeteeboxes)) return [];
   const grouped = new Map<string,ScorecardRow[]>();
@@ -225,28 +227,38 @@ Deno.serve(async request=>{
     }
     stage='request';
     const raw=await request.text();
-    if(raw.length>256)return respond(400,{error:'INVALID_REQUEST'});
+    if(raw.length>512)return respond(400,{error:'INVALID_REQUEST'});
     let body;
     try {body=JSON.parse(raw);} catch {return respond(400,{error:'INVALID_REQUEST'});}
     const keys={api,access,secret};
     if(body?.action==='search') {
       stage='provider_search';
       const name=text(body.name,100);
-      if(!identity(name)||name.length<3)return respond(400,{error:'INVALID_SEARCH'});
+      const city = text(body.city,80);
+      const state = text(body.state,2).toUpperCase();
+      const near = body.near ? point({lat:body.near.latitude,long:body.near.longitude}) : null;
+      if ((name && (!identity(name)||name.length<3)) || (body.near && !near) ||
+          (state && !/^[A-Z]{2}$/.test(state)) || (!name && !city && !state && !near)) {
+        return respond(400,{error:'INVALID_SEARCH'});
+      }
+      const filters: Record<string,string> = {};
+      if(city) filters.city=city;
+      if(state) filters.state=state;
+      if(near){filters.lat=String(near.latitude);filters.long=String(near.longitude);}
       const words=searchWords(name);
       const collect=(result:{resources?:SearchRecord[]})=>(Array.isArray(result.resources)?result.resources:[]).flatMap(item=>{
         const label=text(item?.name,120);
         const labelWords=courseWords(label);
-        const matches=identity(label).includes(identity(name))||words.length>0&&words.every(word=>labelWords.includes(word));
+        const matches=!!label&&(!name||identity(label).includes(identity(name))||words.length>0&&words.every(word=>labelWords.includes(word)));
         return typeof item?.id==='number'&&Number.isSafeInteger(item.id)&&item.id>0&&matches
-          ? [{id:item.id,label,city:text(item.address?.city,80),state:text(item.address?.state,40),zip:text(item.address?.zip,12)}] : [];
+          ? [{id:item.id,label,city:text(item.address?.city,80),state:text(item.address?.state,40),zip:text(item.address?.zip,12),location:point(item.coordinates)??undefined}] : [];
       });
       const simplified=words.join(' ');
       const distinctiveWord=[...words].reverse().find(word=>word.length>=4);
       const queries=[...new Set([name,simplified,distinctiveWord].filter((query):query is string=>!!query&&query.length>=3))];
       let matches:ReturnType<typeof collect>=[];
-      for(const query of queries){
-        matches=collect(await golfbert('/v1/courses/',keys,queryFor(query)));
+      for(const query of name?queries:['']){
+        matches=collect(await golfbert('/v1/courses/',keys,queryFor(query ? {...filters,name:query} : filters)));
         if(matches.length)break;
       }
       const courses=[...new Map(matches.map(match=>[match.id,match])).values()].slice(0,20);

@@ -1,12 +1,12 @@
+import {memberOpenGolf as provider} from '../memberOpenGolf';
 import {useEffect,useState} from 'react';
-import {OpenGolfProvider,ProviderError,openGolfAttribution,publicCourseId} from '../canonical/src/data/openGolf';
+import {ProviderError,openGolfAttribution,publicCourseId} from '../canonical/src/data/openGolf';
 import {distanceMeters} from '../canonical/src/domain/golf';
 import type {Feature} from '../canonical/src/domain/types';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {readOsmHoleLayouts} from './osmHoleLayouts';
 
-const provider=new OpenGolfProvider();
 const empty:Readonly<Record<number,OwnerExportLayout|null>>={};
 const cache=new Map<string,{layout:OwnerExportLayout|null;expires:number}>();
 

@@ -1,10 +1,12 @@
 import React,{useEffect,useState} from 'react';
-import {Text,View,useWindowDimensions} from 'react-native';
+import {View,useWindowDimensions} from 'react-native';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
-import {fairwayMapperCourseThumbnailLayout,fairwayMapperMemberGeometryLayout,fairwayMapperSampleThumbnailLayout} from '../fairwaymapper/layout';
+import {fairwayMapperCourseThumbnailLayout,fairwayMapperMemberGeometryLayout} from '../fairwaymapper/layout';
 import type {FairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
 import {CourseThumbnail as GeometryCourseThumbnail} from '../courseExplorer/courseExplorer';
 import {directoryCourseGeometry} from '../courseExplorer/adapters';
+import {RefinedFlag} from '../canonical/src/components/GolfGraphics';
+import {golfPremium as premium} from '../satellite/premiumTheme';
 import {PremiumCourseThumbnail} from '../satellite/PremiumCourseThumbnail';
 export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeometry}:{course:DiscoveryCourse;active:boolean;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>}){
   const {width:screenWidth}=useWindowDimensions();
@@ -31,18 +33,8 @@ export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeo
     const candidate=directoryCourseGeometry(course,layout)??{id:course.course?.id??course.key,name:course.name,city:course.city,state:course.state,holes:[],tees:[],source:course.source,demo:false};
     return <GeometryCourseThumbnail course={{...candidate,holes:[{number:1,features:[...geometry.features]}]}} width={width} height={height} holeNumber={1}/>;
   }
-  return <SampleMapThumbnail width={width} height={height}/>;
-}
-
-export function SampleMapThumbnail({width,height}:{width:number;height:number}){
-  const sample=fairwayMapperSampleThumbnailLayout();
-  if(!sample)return <View accessibilityRole="image" accessibilityLabel="Course map unavailable" style={{width,height,alignItems:'center',justifyContent:'center'}}><Text>Map unavailable</Text></View>;
-  return <View style={{width,height,overflow:'hidden',borderRadius:11}} accessible accessibilityRole="image"
-    testID="sample-course-thumbnail" accessibilityLabel="Course map unavailable. Sample map artwork from FairwayMapper and OpenStreetMap contributors.">
-    <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <PremiumCourseThumbnail layout={sample} hole={1} width={width} height={height}/>
-    </View>
-    <Text accessible={false} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={{position:'absolute',bottom:3,left:3,right:3,textAlign:'right',fontSize:8,lineHeight:10,
-      paddingHorizontal:3,borderRadius:2,color:'#FFF9E8',backgroundColor:'#153F35D9'}}>Sample map · © OSM</Text>
+  return <View accessible accessibilityRole="image" accessibilityLabel={course.name+' · course map unavailable'}
+    style={{width,height,borderRadius:11,alignItems:'center',justifyContent:'center',backgroundColor:premium.surface}}>
+    <RefinedFlag size={Math.round(width*.42)} color={premium.goldText}/>
   </View>;
 }

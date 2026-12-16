@@ -5,6 +5,7 @@ import { normalizeUSStateCode } from '../canonical/src/data/courseDirectory';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import { courseLayoutName } from '../memberCourses/courseSearchGroups';
 import { supabase } from '../../supabase';
+import type {Coordinate, Course, SearchInput} from '../canonical/src/domain/types';
 import type { LocalCourseCard } from '../fieldRound';
 import type { MapPoint } from './model';
 import type {MappedHolePreview} from './GolfbertHoleThumbnail';
@@ -57,7 +58,7 @@ export async function readGolfbertPreviewCard(courseId: number, teeName?: string
   return card;
 }
 
-export type GolfbertSearchCourse = { id: number; label: string; city: string; state: string; zip: string };
+export type GolfbertSearchCourse = { id: number; label: string; city: string; state: string; zip: string; location?: Coordinate };
 const localityKey = (city: string) => identityName(city.replace(/\s+township$/i, ''));
 
 export async function searchGolfbertCourses(name: string, signal?: AbortSignal) {
@@ -65,12 +66,42 @@ export async function searchGolfbertCourses(name: string, signal?: AbortSignal) 
   return result.courses;
 }
 
+export async function searchGolfbertDirectory(
+  query: SearchInput & {radiusMiles?: 5|10|25|50}, signal?: AbortSignal,
+): Promise<Course[]> {
+  const trimmed = query.name?.trim();
+  const name = trimmed && trimmed.length >= 3 ? trimmed : undefined;
+  const state = query.state ? normalizeUSStateCode(query.state) : '';
+  const city = query.city?.trim();
+  if (query.offset || (trimmed && !name) || (!name && !city && !state && !query.near)) return [];
+  const {courses:rows} = await readPreview<{courses:GolfbertSearchCourse[]}>({
+    action:'search',name,city,state:state||undefined,near:query.near,
+  }, signal);
+  const matches = new Map<string, Course>();
+  for (const row of rows) {
+    const region = normalizeUSStateCode(row.state);
+    const location = row.location && validCoordinate(row.location) ? row.location : undefined;
+    if (!row.label || !row.city || !region || (state && state !== region) ||
+        (city && localityKey(city) !== localityKey(row.city)) ||
+        (query.near && (!location || distanceMeters(query.near,location) > (query.radiusMiles??25)*1609.344))) continue;
+    const zip = /^\d{5}/.exec(row.zip)?.[0];
+    const identity = JSON.stringify([identityName(row.label), localityKey(row.city), region, zip]);
+    const match:Course = {
+      id:'golfbert-preview-'+row.id,name:row.label,city:row.city,state:region,postalCode:zip,
+      countryCode:'US',location,locationSource:location?'Golfbert course coordinates':undefined,
+      source:'Golfbert',demo:false,holes:[],tees:[],
+    };
+    if (!matches.has(identity) || (!matches.get(identity)?.location && location)) matches.set(identity,match);
+  }
+  return [...matches.values()];
+}
+
 export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
   const name = (text: string, omitCourseTerms = false) => text.toLowerCase().replace(/['’]/g, '')
     .replace(/\s+c\.?\s*c\.?$/i, ' country club')
     .replace(/\s+country club estates$/i, ' country club')
     .match(/[a-z0-9]+/g)?.filter(word => word !== 'the' &&
-      (!omitCourseTerms || !['at', 'golf', 'course', 'country', 'club'].includes(word))).sort().join(' ') ?? '';
+      (!omitCourseTerms || !['at', 'golf', 'course', 'country', 'club', 'municipal'].includes(word))).sort().join(' ') ?? '';
   const state = normalizeUSStateCode(course.state);
   const cities = new Set([course.city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
     .flatMap(value => value ? [localityKey(value)] : []).filter(Boolean));
@@ -105,7 +136,7 @@ export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: Gol
 }
 
 export function golfbertFacilitySearchName(name: string) {
-  return name.replace(/\s+(?:municipal\s+)?(?:golf (?:club|course)|(?:golf )?country club)$/i, '').trim();
+  return name.replace(/\s+(?:municipal\s+)?(?:golf (?:club|courses?)|(?:golf )?country club)$/i, '').trim();
 }
 
 export function golfbertFacilityLayouts(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
@@ -141,7 +172,18 @@ export function preferGolfbertRecordWithTeeCards<T extends {
   if (!sameIdentity) return records;
 
   const withCards = records.filter(({ cards }) => cards?.length);
-  return withCards.length === 1 ? withCards : records;
+  if (withCards.length === 1) return withCards;
+  const sameTee = (left: LocalCourseCard, right: LocalCourseCard) =>
+    identityName(left.teeName) === identityName(right.teeName) &&
+    left.holes.length === right.holes.length && left.holes.every((hole, index) => {
+      const other = right.holes[index];
+      return hole.number === other.number && hole.par === other.par && hole.yards === other.yards &&
+        (hole.strokeIndex ?? hole.handicap) === (other.strokeIndex ?? other.handicap);
+    });
+  const complete = withCards.filter(record => withCards.every(other =>
+    other === record || (record.cards!.length > other.cards!.length &&
+      other.cards!.every(card => record.cards!.some(candidate => sameTee(card, candidate))))));
+  return complete.length === 1 ? complete : records;
 }
 
 export function isConsistentGolfbertTee(card: LocalCourseCard) {
@@ -166,6 +208,48 @@ export function golfbertNamedLayout(courseName: string) {
   const parenthesized = /^(.+?)\s*\(([^()]+)\)$/.exec(courseName);
   return parenthesized?.[2].trim()
     ? {name: normalizeLayout(parenthesized[2]), facility: parenthesized[1].trim()} : undefined;
+}
+
+// A mapped directory row can lack postal tags. Confirm the provider layout's
+// location using its real Hole 1 geometry before exposing map-only browsing.
+export async function readMappedDirectoryGolfbertLayouts(course: DiscoveryCourse, signal: AbortSignal) {
+  const origin = course.course?.location;
+  if (!course.course?.osmRef || !origin || !validCoordinate(origin) || course.course.demo) return [];
+  const name = golfbertFacilitySearchName(course.name);
+  const parts = name.split(/\s+(?:&|and)\s+/i).map(part => part.trim());
+  const components = parts.length === 2 && parts.every(part => identityName(part).length >= 4) ? parts : [];
+  const query = components[0] ?? name;
+  const aliases = (value:string) => golfbertFacilitySearchName(value).toLowerCase().trim();
+  const rows = (await searchGolfbertCourses(query, signal)).filter(row => {
+    if (course.state && normalizeUSStateCode(course.state) !== normalizeUSStateCode(row.state)) return false;
+    const layout = golfbertNamedLayout(row.label);
+    if (components.length) return !!layout && components.some(part => identityName(part) === identityName(layout.name));
+    const short = aliases(row.label), selected = aliases(name);
+    return !layout && (short === selected || short.startsWith(selected + ' '));
+  });
+  if (!rows.length || rows.length > 4) return [];
+
+  const nearby: {row:GolfbertSearchCourse; green:MapPoint}[] = [];
+  for (const row of rows) {
+    if (signal.aborted) return [];
+    const map = await readGolfbertPreviewHole('golfbert-preview-' + row.id, 1, undefined, row.label, signal)
+      .catch(error => { if (retryableGolfbertMapError(error)) throw error; return null; });
+    if (map && validCoordinate(map.tee) && validCoordinate(map.green) &&
+        distanceMeters(origin,map.tee) <= 1000 && distanceMeters(origin,map.green) <= 1000) {
+      nearby.push({row,green:map.green});
+    }
+  }
+  if (components.length) {
+    const ordered = components.map(part => nearby.filter(({row}) =>
+      identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(part)));
+    return ordered.every(matches => matches.length === 1) ? ordered.map(matches => matches[0].row) : [];
+  }
+  const first = nearby[0];
+  if (!first) return [];
+  if (nearby.length === 1) return [first.row];
+  return nearby.every(({row,green}) => identityName(row.label) === identityName(first.row.label) &&
+    localityKey(row.city) === localityKey(first.row.city) && !!row.zip && row.zip === first.row.zip &&
+    distanceMeters(green,first.green) < 15) ? [first.row] : [];
 }
 
 export function golfbertPairComponents(course: DiscoveryCourse, candidates: GolfbertSearchCourse[], pair: NonNullable<ReturnType<typeof golfbertPairSearch>>) {
@@ -211,6 +295,7 @@ function normalizeHoleMap(map: GolfbertHoleMap, courseId: string, hole: number, 
     label: `${label} · Hole ${hole}`,
     tee: map.tee,
     teeName: map.teeName,
+    verifiedTeeFacts: undefined as {par:number|null;yards?:number}|undefined,
     green: map.green,
     slope: undefined,
     strokeIndex: undefined,
@@ -271,9 +356,24 @@ export function golfbertTeeLabel(teeName:string) {
   return teeName.replace(/ · (?:male|female)$/i,'').trim();
 }
 
-export async function readGolfbertHoleWithMapFallback(courseId:string|number,hole:number,teeName:string|undefined,courseName:string,signal:AbortSignal) {
+export async function readGolfbertHoleWithMapFallback(
+  courseId:string|number,hole:number,teeName:string|undefined,courseName:string,signal:AbortSignal,
+  publishedHole?:{par:number|null;yards?:number},
+) {
+  if(teeName&&publishedHole){
+    const provider=golfbertPreviewCourse(courseId);
+    const cards=provider?await readGolfbertTeeCards(provider.id,signal).catch(()=>[]):[];
+    const publishedYards=publishedHole.yards;
+    const candidates=cards.filter(card=>golfbertTeeLabel(card.teeName).toLowerCase()===teeName?.toLowerCase());
+    const teeHole=candidates.length===1?candidates[0].holes.find(row=>row.number===hole):undefined;
+    if(!teeHole||teeHole.yards===undefined||publishedYards===undefined||teeHole.par!==publishedHole.par||
+      Math.abs(teeHole.yards-publishedYards)>5)teeName=undefined;
+  }
   if(teeName){
-    try{return await readGolfbertPreviewHole(courseId,hole,teeName,courseName,signal);}
+    try{
+      const map=await readGolfbertPreviewHole(courseId,hole,teeName,courseName,signal);
+      return publishedHole?{...map,verifiedTeeFacts:publishedHole}:map;
+    }
     catch(error){
       if(signal.aborted || error instanceof GolfbertPreviewError && [401,403,429].includes(error.status??0))throw error;
     }

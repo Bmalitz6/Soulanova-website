@@ -243,25 +243,34 @@ export class CourseDirectoryProvider implements CourseProvider {
       return { courses: [], note: error instanceof Error ? `${error.message} OpenGolfAPI results remain available.` : 'OSM nearby search failed; OpenGolfAPI results remain available.' };
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', abort); }
   }
-  async search(input: DirectorySearchInput, signal?: AbortSignal): Promise<SearchResult> {
+  async search(input: DirectorySearchInput, signal?: AbortSignal,
+    fallback?: () => Promise<readonly Course[]>): Promise<SearchResult> {
     // Nearby discovery needs both verified public sources, but neither depends
     // on the other. Start OSM enrichment alongside OpenGolf; do not make the
     // member wait on a slow enrichment response after the primary results are
     // already usable and have provider-supplied coordinates.
     if (input.near) {
-      const osmPromise = this.nearby(input, signal);
+      const osmPromise = fallback ? undefined : this.nearby(input, signal);
       let primary: SearchResult;
       try { primary = await this.primary.search(input, signal); }
       catch (error) {
         if (signal?.aborted) throw error;
-        const osm = await osmPromise;
-        if (osm.courses.length) return { courses: osm.courses, total: osm.courses.length, note: `OpenGolfAPI search unavailable. Showing OpenStreetMap course identities only; scorecard, tee and hole data remain unverified. ${osm.note}` };
+        const backup = await fallback?.();
+        if (signal?.aborted) throw error;
+        if (backup?.length) return {courses:[...backup],total:backup.length,note:'OpenGolfAPI search is unavailable. Showing nearby courses from Golfbert.'};
+        const osm = await (osmPromise ?? this.nearby(input, signal));
+        if (osm.courses.length) return { courses: osm.courses, total: osm.courses.length, note: `Live provider search unavailable. Showing OpenStreetMap course identities. ${osm.note}` };
         throw error;
       }
       if (signal?.aborted) throw new ProviderError('Nearby course search cancelled.');
+      if (primary.total === 0 && !primary.courses.length) {
+        const backup = await fallback?.();
+        if (signal?.aborted) throw new ProviderError('Nearby course search cancelled.');
+        if (backup?.length) return {courses:[...backup],total:backup.length,note:'Showing nearby courses from Golfbert.'};
+      }
       let enrichmentTimer: ReturnType<typeof setTimeout> | undefined;
       const osm = await Promise.race([
-        osmPromise,
+        osmPromise ?? this.nearby(input,signal),
         new Promise<null>(resolve => { enrichmentTimer = setTimeout(() => resolve(null), 600); }),
       ]);
       if (enrichmentTimer !== undefined) clearTimeout(enrichmentTimer);

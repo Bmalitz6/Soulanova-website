@@ -1,3 +1,5 @@
+import {searchGolfbertDirectory} from './satellite/golfbertPreview';
+import {memberOpenGolf} from './memberOpenGolf';
 import {CourseThumbnail} from './memberCourses/CourseThumbnail';
 import {fairwayMapperActiveHoleThumbnail,fairwayMapperMemberGeometryLayout,fairwayMapperVerifiedCourseLayout} from './fairwaymapper/layout';
 import {newCourseRequestId} from './completeCourse/memberCourseDiscovery';
@@ -175,7 +177,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const publishPhoneRoundIdentity=useCallback((value:PhoneRoundIdentity|null)=>{phoneRoundIdentityRef.current=value;setPhoneRoundIdentity(value);if(!value)setActiveRound(null);setWatchRoundDeliveryStatus(!value?'No active phone round.':!value.serverReady?'Your round is saved on this iPhone. Sync it to your account before Watch scoring can sync.':'Your round is synced to your account. Direct paired-Watch delivery has not yet been confirmed.');},[]);
   const publishPhoneHoleScore=useCallback((round:FieldRound,nextHole:number)=>{if(round.memberId!==memberId||currentMemberId()!==memberId||!round.publicId)return;const hole=Math.max(1,Math.min(round.holesToPlay===9?9:18,nextHole));publishPhoneRoundIdentity({memberId,roundId:round.id,publicId:round.publicId,courseId:round.courseId,teeId:round.teeId,backTeeId:round.backTeeId,courseName:round.courseName,hole,par:round.holes[hole-1]?.par??null,serverReady:isPhoneRoundServerReady(round),serverRevision:round.serverRevision});},[memberId,currentMemberId,publishPhoneRoundIdentity]);
   const [teeSession,setTeeSession]=useState(initialTeeSession);
-  const teeDiscoveryBase=useMemo(()=>new CourseBookingDiscovery(new MappedCourseDirectory(),new ZippopotamusProvider()),[]);
+  const teeDiscoveryBase=useMemo(()=>new CourseBookingDiscovery(new MappedCourseDirectory(memberOpenGolf,fetch,searchGolfbertDirectory),new ZippopotamusProvider()),[]);
   const directoryOnly=productionGolfEnabled||(golfMemberBetaEnabled&&process.env.EXPO_PUBLIC_SOULGOLF_STRACKA_DISABLED==='true');
   const teeDiscovery=useMemo(()=>directoryOnly?teeDiscoveryBase:createMemberDiscoveryProvider(teeDiscoveryBase,{
     memberId,currentMember:currentMemberId,
