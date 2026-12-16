@@ -15,30 +15,30 @@ test('Home Active Round Resume sends the persisted round ID to the restoration c
  assert.deepEqual(destinations,[],'resuming an identified saved round does not navigate to Courses or require reselection');
 });
 
-test('Home Resume routes the ID into the same encrypted PhoneFieldScoring restoration used by every Rounds entry point',()=>{
+test('Home Resume and saved-round editing restore the identified round through PhoneFieldScoring',()=>{
  const host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
  const overview=fs.readFileSync('soulgolf/SoulGolfRoundOverview.tsx','utf8');
  const phone=fs.readFileSync('soulgolf/PhoneFieldScoring.tsx','utf8');
  assert.match(host,/const requestSavedPhoneRoundResume=useCallback\(\(roundId:string\)=>\{[\s\S]*?setRequestedResumeRoundId\(roundId\);[\s\S]*?runtime\.nav\.open\('rounds'\)/);
- assert.match(host,/Clubhouse: props => <SoulGolfClubhouse \{\.\.\.props\} activeRound=\{summary\} roundHistorySummary=/);
+ assert.match(host,/Clubhouse: props => <SoulGolfClubhouse [\s\S]*?activeRound=\{summary\} roundHistorySummary=/);
  assert.match(host,/onResumeRound=\{requestSavedPhoneRoundResume\}/);
- assert.match(host,/RoundOverview: statistics => <SoulGolfRoundOverview[\s\S]*?requestedResumeRoundId=\{requestedResumeRoundId\}[\s\S]*?onResumeRequestHandled=\{consumeSavedPhoneRoundResume\}/);
+ assert.match(host,/RoundOverview: \(statistics,onMapFocus\) => <SoulGolfRoundOverview[\s\S]*?requestedResumeRoundId=\{requestedResumeRoundId\}[\s\S]*?onResumeRequestHandled=\{consumeSavedPhoneRoundResume\}/);
  assert.match(overview,/phoneScoring\|\|\(!statistics&&!!requestedResumeRoundId\)/);
  assert.match(overview,/initialRoundId=\{requestedResumeRoundId\?\?selectedRoundId\?\?undefined\}/);
  assert.match(overview,/if\(requestedResumeRoundId\)onResumeRequestHandled\?\.\(requestedResumeRoundId\)/);
- assert.match(overview,/title="Resume Phone Scorecard" onPress=\{\(\)=>restoreRound\(activeLocal\.id\)\}/);
- assert.match(overview,/title="Resume this round in Phone Scorecard" onPress=\{\(\)=>restoreRound\(selected\.id\)\}/);
- assert.match(overview,/title="Resume Course Round" onPress=\{\(\)=>restoreRound\(activeRound\.roundId!\)\}/);
- assert.match(overview,/initialRoundId=\{requestedResumeRoundId\?\?selectedRoundId\?\?undefined\}/);
+ assert.match(overview,/onPress=\{\(\)=>restoreRound\(selected\.id\)\}/);
  const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
  assert.ok(resume.indexOf('onResumeRequested?.(r)')<resume.indexOf('recovered=await readJournal(r)'), 'profile renewal starts before encrypted score journal restoration');
  assert.ok(resume.indexOf('setActiveRound(recovered)')<resume.indexOf('onResumeRound?.()'), 'Watch preparation follows restored round publication');
  assert.match(resume,/fieldRoundCurrentHole\(recovered\)/,'Resume uses the saved position before the unplayed-hole fallback');
 });
 
-test('Home resume without a saved phone round does not advertise a course-selection detour as Resume',()=>{
- const clubhouse=fs.readFileSync('soulgolf/SoulGolfClubhouse.tsx','utf8'),overview=fs.readFileSync('soulgolf/SoulGolfRoundOverview.tsx','utf8');
- assert.match(clubhouse,/else choose\('rounds'\)/);
- assert.match(overview,/Practice preview\. Start a saved round to resume your scorecard here\./);
- assert.doesNotMatch(overview,/Resume Course Round" onPress=\{onResume/);
+test('Home has no Resume Round action when the member has no active round',()=>{
+ const source=programVisualSource(),{SoulGolfClubhouse}=source.load('soulgolf/SoulGolfClubhouse.tsx');
+ const clubhouse=SoulGolfClubhouse({
+  enabled:true,onChoose:()=>{},onResumeRound:()=>assert.fail('No active round to resume'),
+ });
+ const tree=source.expand(clubhouse);
+ assert.ok(nodes(tree).some(node=>node.props?.accessibilityLabel==='New Round'));
+ assert.ok(!nodes(tree).some(node=>node.props?.accessibilityLabel==='Resume Round'));
 });

@@ -51,6 +51,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint .",
+    "test:soulgolf:course": "node --test --test-force-exit tests/soulgolfMemberCourseFlow.test.mjs tests/soulgolfNationwideCourseDirectory.test.mjs tests/soulgolfSharedImagery.test.mjs tests/soulgolfFairwayMapper.test.mjs tests/soulgolfForestPreview.test.mjs tests/soulgolfCourseStartFlow.test.mjs tests/soulgolfFieldRound.test.mjs tests/soulgolfPhoneRoundStorage.test.mjs tests/soulgolfResumeEntryPoints.test.mjs tests/soulgolfMemberCourseWatchV2.test.mjs tests/soulgolfWatchContinuity.test.mjs",
     "build:development": "npm run source:check:development && eas build --profile internal-testflight --platform ios",
     "build:production": "npm run source:check:production && eas build --profile production --platform ios",
     "native-review:sign": "node tools/native-review/sign-review.mjs"

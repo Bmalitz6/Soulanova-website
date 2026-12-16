@@ -32,6 +32,7 @@ export function mountedGolfHarness({development=true,enabled=true,restoredScreen
   if(request==='react')return{__esModule:true,default:react,...react};
   if(request==='react-native')return native;
   if(request==='react-native-svg')return{__esModule:true,default:'svg',Image:'image',LinearGradient:'linearGradient',Stop:'stop',Defs:'defs',G:'g',Path:'path',Pattern:'pattern',Rect:'rect',Polyline:'polyline'};
+  if(request==='expo-application')return{nativeApplicationVersion:'1.0.0',nativeBuildVersion:'1'};
   if(request==='expo-notifications')return{getLastNotificationResponseAsync:async()=>null,addNotificationResponseReceivedListener:()=>({remove(){}})};
   if(request==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
   if(request==='@expo/vector-icons')return{Ionicons:'Ionicons'};

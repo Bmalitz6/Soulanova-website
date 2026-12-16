@@ -90,7 +90,11 @@ test('licensed V3 receiver remains volatile and does not write course facts to s
  assert.match(v3,/licensedScorecardV2=value/);
  assert.match(v3,/licensedScorecardV2Expiry=Task/);
  assert.doesNotMatch(v3,/syntheticVault|persistSyntheticScorecard|SoulGolfWatchVault/);
- assert.match(receiver,/self\.clearLicensedScorecardV2\("Authorized Stony Ford scorecard expired/);
+ assert.match(v3,/Task\.sleep\([^\n]*validUntil/);
+ assert.match(v3,/guard !Task\.isCancelled,let self,self\.licensedScorecardV2\?\.digest==value\.digest else\{return\}/);
+ assert.match(v3,/self\.clearLicensedScorecardV2\(/);
+ const clear=method(receiver,'private func clearLicensedScorecardV2','private func clearMemberCourseV2');
+ assert.match(clear,/licensedScorecardV2 = nil/);
  const phoneAuthorization=fs.readFileSync(new URL('../native/SoulGolfDeviceCacheAccess.swift',import.meta.url),'utf8');
  assert.match(phoneAuthorization,/guard UIApplication\.shared\.applicationState == \.active/);
  assert.match(phoneAuthorization,/SoulGolfReachableWatchTransport\.send\(/);
