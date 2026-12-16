@@ -278,7 +278,7 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "16ed884cf6a807f6082e4c0592d37b8f1e42734022c03c107552ce70807c3e73"
+          "sha256": "df9852113c3bc85149836198ec95e081e9d6383da175d0efec33f6b2a617800e"
         },
         {
           "path": "mobile-app/MemberManagerScreen.tsx",
@@ -290,15 +290,15 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "3c4b61b84a63a4ddab1013fe2bb3ee0be413f4e08f7448fd5b0a95df61ae02e6"
+          "sha256": "21237378cc826309c18413801a825d7030bce408c76e131398c694ca246972d2"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-          "sha256": "013e2ccb22bb9e0bcfa903fe43c860fd3ba2b6814baa9cec739e3f8610d38a8d"
+          "sha256": "fc2bb73aa364117a46780c27bdd6c3c65ae03cec3f01ae165d004d397b40f1ea"
         },
         {
           "path": "mobile-app/soulgolf/satellite/FallbackScorecard.tsx",
-          "sha256": "fefe40556088ee8c52d0712f39f3aa0943254baf7915bbf1ff08677b4904a732"
+          "sha256": "ff8342c926aff95bee41ee04ed9c63a23494dcdf7ee5a0160e5369608ff165b3"
         }
       ]
     }
