@@ -342,6 +342,29 @@ test('Golfbert may use an estate suffix alias within the correct locality and ne
   assert.deepEqual(matchingGolfbertCourses(row,[candidate,{...candidate,id:23516}]),[]);
 });
 
+test('Browse retries a short course name with the same search filters when the full name has no matches',async()=>{
+  const {OpenGolfProvider}=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}}).load('soulgolf/canonical/src/data/openGolf.ts');
+  const requests=[];
+  const courses=[
+    {id:'11111111-1111-4111-8111-111111111111',course_name:'East West At Arroyo Loma Golf Country Club',city:'Example',state:'TX'},
+    {id:'22222222-2222-4222-8222-222222222222',course_name:'North East At Arroyo Loma Golf Country Club',city:'Example',state:'TX'},
+    {id:'33333333-3333-4333-8333-333333333333',course_name:'Arroyo Loma Golf Club',city:'Example',state:'CA'},
+    {id:'44444444-4444-4444-8444-444444444444',course_name:'Arroyo Oeste Golf Club',city:'Example',state:'TX'},
+  ];
+  const provider=new OpenGolfProvider(async input=>{
+    const params=new URL(input).searchParams;
+    requests.push(Object.fromEntries(params));
+    return Response.json(params.get('q')==='Arroyo Loma'?{total:courses.length,courses}:{total:0,courses:[]});
+  });
+  const result=await provider.search({name:'Arróyo Loma Country Club',state:'TX',near:{latitude:30,longitude:-97},radiusMiles:10});
+  assert.deepEqual(result.courses.map(course=>course.id),courses.slice(0,2).map(course=>course.id));
+  assert.deepEqual(requests.map(request=>request.q),['Arróyo Loma Country Club','Arroyo Loma']);
+  assert.deepEqual(requests.map(({state,lat,lng,radius_mi})=>[state,lat,lng,radius_mi]),[['TX','30','-97','10'],['TX','30','-97','10']]);
+  const exact=await provider.search({name:'Arroyo Loma'});
+  assert.equal(exact.courses.length,courses.length);
+  assert.equal(requests.length,3,'a successful search should not request an alias');
+});
+
 test('Browse resolves a city without the state field and searches the national directory',async()=>{
   const requests=[];
   const visual=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}});

@@ -114,7 +114,8 @@ export class OpenGolfProvider implements CourseProvider {
     if (!input.name?.trim() && !input.city?.trim() && !input.state?.trim() && !input.near) throw new ProviderError('Enter a course name, city and state, or use nearby.');
     if(Date.now()<this.searchRetryAt)throw new ProviderError('OpenGolfAPI live discovery is temporarily unavailable. Known courses remain accessible.',503,this.searchRetryAt);
     const params = new URLSearchParams({ limit: '100', offset: String(input.offset ?? 0) });
-    if (input.name?.trim()) params.set('q', input.name.trim());
+    const name = input.name?.trim();
+    if (name) params.set('q', name);
     const state=input.state?.trim().toUpperCase()||undefined;
     const place=input.city?.trim()&&!input.near?await locateUSCity(input.city,state,this.fetcher,signal):undefined;
     const region=place?.state??state;
@@ -126,12 +127,33 @@ export class OpenGolfProvider implements CourseProvider {
       if (![5,10,25,50].includes(radius)) throw new ProviderError('Choose a supported search radius.');
       params.set('radius_mi', String(radius));
     }
-    // Search around a verified city center and filter the results by city name.
-    let raw:Obj;try{raw=object(await this.get('/api/v1/courses/search?' + params,signal,4000));}catch(error){if(!signal?.aborted&&error instanceof ProviderError&&(error.status>=500||error.status===408||error.status===0))this.searchRetryAt=Date.now()+30000;throw error;}
+    const normalizedName = name?.normalize('NFKD').replace(/\p{M}/gu, '');
+    const abbreviatedName = normalizedName?.replace(/\s+(?:golf(?:\s+(?:and|&))?\s+country club|golf(?: club| course)?|country club)$/i, '');
+    const alias = abbreviatedName && abbreviatedName.split(/\s+/).length > 1 ? abbreviatedName : normalizedName;
+    let raw:Obj;
+    let usedAlias:string|undefined;
+    try {
+      raw=object(await this.get('/api/v1/courses/search?' + params,signal,4000));
+      if (alias && alias!==name && Array.isArray(raw.courses) && raw.courses.length===0 &&
+        (num(raw.total)??0)===0 && !signal?.aborted) {
+        // The directory can match a short club name even when its full name
+        // contains an extra facility word or excludes a diacritic.
+        params.set('q', alias);
+        raw=object(await this.get('/api/v1/courses/search?' + params,signal,4000));
+        usedAlias=alias;
+      }
+    } catch(error) {
+      if(!signal?.aborted&&error instanceof ProviderError&&(error.status>=500||error.status===408||error.status===0))this.searchRetryAt=Date.now()+30000;
+      throw error;
+    }
     if (!Array.isArray(raw.courses)) throw new ProviderError('Search returned an unsupported format.');
     const parsed = raw.courses.map(normalizeCourse).map(c => input.near ? { ...c, discoveryOrigin: input.near } : c);
-    const courses = input.city?.trim() ? parsed.filter(c => identityName(c.city)===identityName(input.city!)&&
-      (!region||c.state.toUpperCase()===region)) : parsed;
+    const city = input.city?.trim();
+    const requiredName = usedAlias ? identityName(usedAlias) : '';
+    const courses = parsed.filter(c =>
+      (!city || identityName(c.city)===identityName(city)) &&
+      (!(city || requiredName) || !region || c.state.toUpperCase()===region) &&
+      (!requiredName || identityName(c.name).includes(requiredName)));
     const total = num(raw.total) ?? parsed.length, offset = input.offset ?? 0;
     return { courses, total, nextOffset: parsed.length && offset + parsed.length < total ? offset + parsed.length : undefined, note: input.city?.trim() ? 'Showing courses listed in the selected city. Load more to check the next page.' : undefined };
   }
