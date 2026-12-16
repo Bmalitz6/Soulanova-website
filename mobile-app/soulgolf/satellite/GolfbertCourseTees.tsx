@@ -9,7 +9,7 @@ import { golfPremium as premium } from './premiumTheme';
 import { GolfbertMappedHoles, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
 import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
-import { retryableGolfbertMapError,golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
+import { retryableGolfbertMapError,golfbertNamedLayout, golfbertFacilityLayouts, golfbertFacilitySearchName, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
 export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
   course: DiscoveryCourse;
@@ -51,19 +51,25 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
     void (async () => {
       const pair = golfbertPairSearch(course.name);
       const named = !pair ? golfbertNamedLayout(course.name) : undefined;
-      let candidates = await searchGolfbertCourses(pair?.facility ?? named?.facility ?? course.name, controller.signal);
-      const hasCandidate = matchingGolfbertCourses(course, candidates).length > 0 ||
-        (named && golfbertFacilityLayouts({...course, name: named.facility}, candidates).some(row =>
-          identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))) ||
-        (pair && golfbertPairComponents(course, candidates, pair).length > 0);
-      if ((pair || named) && !hasCandidate && !controller.signal.aborted) {
+      const initialQuery = pair?.facility ?? named?.facility ?? course.name;
+      const matchesNamedLayout = (rows: Awaited<ReturnType<typeof searchGolfbertCourses>>) => named
+        ? golfbertFacilityLayouts({...course, name: named.facility}, rows).filter(row =>
+          identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))
+        : [];
+      const hasCandidate = (rows: Awaited<ReturnType<typeof searchGolfbertCourses>>) =>
+        matchingGolfbertCourses(course, rows).length > 0 || matchesNamedLayout(rows).length > 0 ||
+        (pair && golfbertPairComponents(course, rows, pair).length > 0);
+      let candidates = await searchGolfbertCourses(initialQuery, controller.signal);
+      const facilityQuery = named && golfbertFacilitySearchName(named.facility);
+      if (facilityQuery && facilityQuery !== initialQuery && facilityQuery !== course.name &&
+        !hasCandidate(candidates) && !controller.signal.aborted) {
+        candidates = await searchGolfbertCourses(facilityQuery, controller.signal);
+      }
+      if ((pair || named) && !hasCandidate(candidates) && !controller.signal.aborted) {
         candidates = await searchGolfbertCourses(course.name, controller.signal);
       }
       const directMatches = matchingGolfbertCourses(course, candidates);
-      const matchingNamed = named && !directMatches.length
-        ? golfbertFacilityLayouts({...course, name: named.facility}, candidates).filter(row =>
-          identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))
-        : [];
+      const matchingNamed = directMatches.length ? [] : matchesNamedLayout(candidates);
       const facilityLayouts = directMatches.length || named ? [] : golfbertFacilityLayouts(course, candidates);
       const components = pair && !directMatches.length && !facilityLayouts.length
         ? golfbertPairComponents(course, candidates, pair) : [];

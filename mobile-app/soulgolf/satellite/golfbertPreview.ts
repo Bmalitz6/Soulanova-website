@@ -104,10 +104,19 @@ export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: Gol
   return shortNameMatches.length === 1 ? shortNameMatches : [];
 }
 
+export function golfbertFacilitySearchName(name: string) {
+  return name.replace(/\s+(?:municipal\s+)?(?:golf (?:club|course)|(?:golf )?country club)$/i, '').trim();
+}
+
 export function golfbertFacilityLayouts(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
+  const facility = golfbertFacilitySearchName(course.name);
   return candidates.filter(candidate => {
     const layout = golfbertNamedLayout(candidate.label);
-    return !!layout && matchGolfbertCourse(course, [{ ...candidate, label: layout.facility }]) !== undefined;
+    if (!layout) return false;
+    if (matchGolfbertCourse(course, [{ ...candidate, label: layout.facility }])) return true;
+    const providerFacility = golfbertFacilitySearchName(layout.facility);
+    return !!facility && identityName(providerFacility) === identityName(facility) &&
+      !!matchGolfbertCourse({ ...course, name: facility }, [{ ...candidate, label: providerFacility }]);
   });
 }
 
@@ -152,6 +161,8 @@ export function golfbertNamedLayout(courseName: string) {
   const normalizeLayout = (name:string) => name.trim().replace(/\s+(?:golf\s+)?course$/i, '');
   const result = courseLayoutName(courseName);
   if (result?.names.length === 1) return {name: normalizeLayout(result.names[0]), facility: result.facility};
+  const quoted = /^(.+?\b(?:golf club|golf course|country club))\s+['"‘“]\s*([^'"’”]+?)\s*['"’”]$/i.exec(courseName);
+  if (quoted) return {name: normalizeLayout(quoted[2]), facility: quoted[1].trim()};
   const parenthesized = /^(.+?)\s*\(([^()]+)\)$/.exec(courseName);
   return parenthesized?.[2].trim()
     ? {name: normalizeLayout(parenthesized[2]), facility: parenthesized[1].trim()} : undefined;

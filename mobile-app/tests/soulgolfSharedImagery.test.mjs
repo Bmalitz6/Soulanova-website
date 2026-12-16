@@ -14,7 +14,7 @@ const walk = tree => Array.isArray(tree) ? tree.flatMap(walk)
 const copy = nodes => nodes.filter(node => node.type === 'Text')
   .map(node => node.props.children.join('')).join(' ');
 
-function fixture(course, providers, id, { mapInitiallyUnavailable = false, searchTemporarilyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true } = {}) {
+function fixture(course, providers, id, { mapInitiallyUnavailable = false, searchTemporarilyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true, searchByName } = {}) {
   const calls = [];
   let ready = !mapInitiallyUnavailable;
   let rounds = [], keyboardDismissals = 0;
@@ -43,7 +43,7 @@ function fixture(course, providers, id, { mapInitiallyUnavailable = false, searc
       const { body } = request;
       if (endpoint === 'soulgolf-scorecard') return { data: { scorecard } };
       if (body.action === 'search') return !ready&&searchTemporarilyUnavailable
-        ? {error:{context:{status:503}}} : {data:{courses:ready?providers:[]}};
+        ? {error:{context:{status:503}}} : {data:{courses:ready?(searchByName?.(body.name)??providers):[]}};
       assert.equal(body.courseId, id, 'must request the selected provider layout, including when siblings exist');
       if (body.action === 'hole-map') return { data: mapFor(body.hole) };
       if (body.teeName!==undefined) {
@@ -113,6 +113,26 @@ test('every verified scorecard can resolve hole imagery independently of tee-car
     assert.doesNotMatch(copy(detail), /Loading hole imagery|Hole imagery is unavailable/);
     assert.ok(!calls.some(({ body }) => body.action === 'hole-map'), 'detail reuses the thumbnail preview');
   }
+});
+
+test('a named municipal layout resolves its quoted provider alias without selecting a sibling or another locality',async()=>{
+  const course={key:'harbor-south',name:'South At Harbor Ridge Municipal Golf Course',city:'Bend',state:'OR',zip:'97701'};
+  const id=86917;
+  const providers=[
+    {id:86915,label:"Harbor Ridge Golf Club ' North Course '",city:'Bend',state:'OR',zip:'97701'},
+    {id,label:"Harbor Ridge Golf Club ' South Course '",city:'Bend',state:'OR',zip:'97701'},
+    {id:86920,label:"Harbor Ridge Golf Club ' South Course '",city:'Redmond',state:'OR',zip:'97756'},
+  ];
+  const check=fixture(course,providers,id,{searchByName:name=>name==='Harbor Ridge'?providers:[]});
+  const list=await check.settle();
+  list.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+  const detail=await check.settle();
+  assert.ok(detail.some(node=>node.props?.testID==='golfbert-hole-diagram'));
+  const searches=check.calls.filter(({body})=>body.action==='search').map(({body})=>body.name);
+  assert.deepEqual(searches,['Harbor Ridge Municipal Golf Course','Harbor Ridge']);
+  const mapCalls=check.calls.filter(({body})=>body.courseId);
+  assert.ok(mapCalls.length);
+  assert.ok(mapCalls.every(({body})=>body.courseId===id));
 });
 
 test('a coverage gap shows a scorecard and scoring without a retry',async()=>{
