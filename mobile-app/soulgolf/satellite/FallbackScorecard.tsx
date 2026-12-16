@@ -23,7 +23,7 @@ type Tee = {
 type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:ScorecardIdentity) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: React.ReactNode; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean) => React.ReactNode; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState<Tee>();
   const [showTees, setShowTees] = useState(false);
@@ -61,7 +61,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
         if (controller.signal.aborted || session.data.session?.user.id !== memberId) return;
         const result = await client.functions.invoke<{ scorecard: Scorecard | null }>('soulgolf-scorecard', {
           body: { ...identity, city: locality, region, country: countryCode },
-          signal: controller.signal,
+          signal: controller.signal, timeout: 12_000,
         });
         if (controller.signal.aborted) return;
         if (result.error) {
@@ -91,7 +91,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   }, [tee,onCard,courseId,course.name,scorecard,confirmedTee]);
   if (!scorecard || !tee) {
     if (lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
-    if (alternateScorecard) return <>{alternateScorecard}</>;
+    if (alternateScorecard) return <>{alternateScorecard(false)}</>;
     if (status === 'unavailable') return <Pressable accessibilityRole="button" onPress={() => {
       setStatus(undefined);
       setAttempt(value => value + 1);
@@ -107,7 +107,8 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     tee.courseRating != null ? 'Rating ' + tee.courseRating : null,
     tee.slopeRating != null ? 'Slope ' + tee.slopeRating : null,
   ].filter(Boolean).join(' · ');
-  return <View style={roundSetupStyle}>
+  return <>
+  <View style={roundSetupStyle}>
     <TeeBoxPicker selected={confirmedTee?teeLabel(confirmedTee)+' tees':undefined}
       expanded={showTees} onPress={()=>setShowTees(value=>!value)}/>
     {showTees && <View style={{gap:spacing.xs}}>
@@ -126,5 +127,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     {showHoleList && confirmedTee && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
       Hole {hole.number} · Par {hole.par} · {hole.yards} yd
     </Text>)}
-  </View>;
+  </View>
+  {alternateScorecard?.(true)}
+  </>;
 }

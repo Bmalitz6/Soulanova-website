@@ -24,9 +24,9 @@ export function golfbertPreviewCourse(courseId: string | number) {
 }
 
 async function readPreview<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
-  if (!supabase) throw new Error('Golfbert preview is unavailable.');
+  if (!supabase || signal?.aborted) throw new Error('Golfbert preview is unavailable.');
   const { data, error } = await supabase.functions.invoke<T>('soulgolf-golfbert-preview', {
-    body, signal,
+    body, signal, timeout: 12_000,
   });
   if (error || !data) throw new GolfbertPreviewError(error?.context?.status);
   return data;
@@ -197,7 +197,7 @@ export async function readGolfbertPreviewBatch(courseId: number, holes: readonly
     action: 'mapped-hole-previews', courseId, holes,
   }, signal);
   const identity = 'golfbert-preview-' + courseId;
-  if (result.courseId !== identity || !Array.isArray(result.previews) || result.previews.length === 0 ||
+  if (result.courseId !== identity || !Array.isArray(result.previews) || result.previews.length === 0 || result.previews.length > holes.length ||
       result.previews.some((preview, index) => preview.number !== holes[index])) {
     if (result.courseId !== identity) throw new Error('Course identity changed.');
     throw new GolfbertPreviewError(501);

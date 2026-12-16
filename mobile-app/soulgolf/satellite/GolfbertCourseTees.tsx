@@ -6,11 +6,12 @@ import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import type { LocalCourseCard } from '../fieldRound';
 import { RefinedFlag } from '../canonical/src/components/GolfGraphics';
 import { golfPremium as premium } from './premiumTheme';
-import { GolfbertMappedHoles, type MappedHolePreview, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
+import { GolfbertMappedHoles, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
+import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
-export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, retryToken = 0 }: {
+export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0 }: {
   course: DiscoveryCourse;
   sessionCurrent: () => boolean;
   onSelect: (card: LocalCourseCard, confirmed?:boolean) => void;
@@ -24,6 +25,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   onDirectMap?: (map: {id: number; label: string} | undefined) => void;
   autoSelect?: boolean;
   showControls?: boolean;
+  imageryOnly?: boolean;
   retryToken?: number;
 }) {
   const [options, setOptions] = useState<{ id: number; label?: string; requiresSelection?: boolean; mapsOnly?: boolean; pairedComponent?: boolean; teeOffset?: number; fetchingCard?: boolean; cards: LocalCourseCard[] }[]>([]);
@@ -94,13 +96,18 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
         // associated with its own course ID as the provider returns it.
         setOptions(makeRows(matches.map(match => ({course: match, cards: null}))));
         setUnavailable(false);
-        if (pair) return;
+        if (pair || imageryOnly) return;
         for (const match of matches) {
           const cards = await readGolfbertTeeCards(match.id, controller.signal).catch(() => null);
           if (controller.signal.aborted || !sessionCurrent()) return;
           setOptions(current => current.map(option =>
             option.id === match.id ? {...option, cards: cards ?? [], fetchingCard: false} : option));
         }
+        return;
+      }
+      if (imageryOnly) {
+        setOptions(makeRows(matches.map(match => ({course: match, cards: null}))));
+        setUnavailable(false);
         return;
       }
       const records = await Promise.all(matches.map(async match => ({
@@ -119,30 +126,30 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       }
     });
     return () => controller.abort();
-  }, [course, sessionCurrent, attempt, retryToken, onDirectMap, canLookUpTees]);
+  }, [course, sessionCurrent, attempt, retryToken, onDirectMap, canLookUpTees, imageryOnly]);
 
   useEffect(() => {
     const option = options[0];
     const first = option?.cards[0];
-    if (autoSelect && !option?.requiresSelection && first && !selected && sessionCurrent()) {
+    if (!imageryOnly && autoSelect && !option?.requiresSelection && first && !selected && sessionCurrent()) {
       onSelect(option.label ? {...first, courseName: option.label} : first);
     }
-  }, [autoSelect, options, onSelect, selected, sessionCurrent]);
+  }, [imageryOnly, autoSelect, options, onSelect, selected, sessionCurrent]);
 
-  const hasMappedOptions = options.some(option => option.mapsOnly || !option.cards.length);
+  const hasMappedOptions = !imageryOnly && options.some(option => option.mapsOnly || !option.cards.length);
   useEffect(() => {
     onMappedOptions?.(hasMappedOptions);
     return () => onMappedOptions?.(false);
   }, [hasMappedOptions, onMappedOptions]);
 
   useEffect(() => {
-    if (options.length || unavailable) {
+    if (options.length || unavailable || !canLookUpTees) {
       onPairMaps?.(options.flatMap(option => option.pairedComponent && option.label &&
         option.teeOffset !== undefined ? [{id:option.id,label:option.label,teeOffset:option.teeOffset}] : []));
     }
-  }, [options, unavailable, onPairMaps]);
+  }, [options, unavailable, canLookUpTees, onPairMaps]);
 
-  if (!sessionCurrent() || !showControls) return null;
+  if (imageryOnly || !sessionCurrent() || !showControls) return null;
   if (!options.length && !unavailable && !pairCard && canLookUpTees) {
     return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
   }
