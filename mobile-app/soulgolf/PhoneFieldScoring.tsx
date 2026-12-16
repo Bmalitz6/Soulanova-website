@@ -8,6 +8,7 @@ import {distanceMeters} from './canonical/src/domain/golf';
 import {openGolfAttribution} from './canonical/src/data/openGolf';
 import {nearestMappedEdge} from './satellite/hazardDistances';
 import {ScorecardHoleAerial} from './satellite/ScorecardHoleAerial';
+import {openGolfCourseIdFromKey} from './satellite/openGolfHoleDiagrams';
 import {reviewedRoundAerial} from './satellite/reviewedRoundAerials';
 import type {ReviewedHoleThumbnails} from './satellite/reviewedHoleThumbnails';
 import type {DeliveredGroup} from './realCourseOutline';
@@ -312,11 +313,13 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const hasLayoutHole = !!hole && roundLayout?.paths.has(hole.number) === true;
  const reviewedHoleImage = hole && round?.courseId === localCourseCard?.courseId &&
   round?.teeName === localCourseCard?.teeName ? reviewedHoleImages?.images[hole.number] : undefined;
- const canShowHoleMap = !!hole && (hole.yards !== undefined || !!fallbackMapCourseId || hasLayoutHole || !!reviewedHoleImage);
+ const publicGeometryCourseId=round?.teeId==='opengolfapi'?openGolfCourseIdFromKey(String(round.courseId)):undefined;
+ const canShowHoleMap = !!hole && (!!publicGeometryCourseId || hole.yards !== undefined || !!fallbackMapCourseId || hasLayoutHole || !!reviewedHoleImage);
  const hasReviewedAerial = !!round && !round.publicId && !!hole && hole.yards !== undefined &&
   !!reviewedRoundAerial(round.courseId,hole.number);
  const mappedRound = !!round && (round.courseId === riverbendGolfbertCourseId ||
-  !!golfbertPreviewCourse(round.courseId) || !!fallbackMapCourseId || hasLayoutHole || hasReviewedAerial || !!reviewedHoleImage);
+  !!golfbertPreviewCourse(round.courseId) || !!fallbackMapCourseId || hasLayoutHole || hasReviewedAerial ||
+  !!reviewedHoleImage || !!publicGeometryCourseId);
  const mapFocused = ready && mappedRound && !showRoundScore && canShowHoleMap;
  const awakeBridge = NativeModules.SoulGolfTransientModule as {
   setKeepScreenAwake?: (config:{enabled:boolean})=>Promise<boolean>;
@@ -345,7 +348,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const holeMap = round && !round.publicId && hole && canShowHoleMap
   ? <ScorecardHoleAerial paidPreview={paidPreview} courseName={round.courseName} readFix={readFix} courseId={previewCourseId??round.courseId} mapOnly={!!fallbackMapCourseId || (hasLayoutHole && hole.yards === undefined)} hole={hole.number}
       par={hole.par} yards={hole.yards??0} strokeIndex={hole.strokeIndex} teeName={round.teeName}
-      fitAvailableHeight={mappedRound} holeLayout={roundLayout} reviewedImage={reviewedHoleImage}
+      fitAvailableHeight={mappedRound} holeLayout={roundLayout} reviewedImage={reviewedHoleImage} publicGeometryCourseId={publicGeometryCourseId}
       reviewedAttribution={reviewedHoleImages?.attribution} scorecardAttribution={round.teeId==='opengolfapi'?openGolfAttribution:undefined} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [
         {label:'Previous hole', glyph:'‹', disabled:index===0||busy, onPress:()=>void selectHole(index-1)},
         {label:'Score', glyph:'Score', onPress:()=>setShowRoundScore(true)},
@@ -385,7 +388,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  </>}
  {!manualOnly&&<> <Text style={{...typography.section,color:colors.ink}}>Round history</Text>{cloudHistory?.memberId===memberId?<><Text accessibilityLiveRegion="polite" style={{color:colors.forest}}>{cloudHistory.value.statistics.completedRounds} synced rounds · {cloudHistory.value.statistics.totalStrokes} strokes · {cloudHistory.value.statistics.totalPutts} putts · {cloudHistory.value.statistics.totalPenalties} penalties</Text>{visibleCloudHistory.map(item=><Text key={item.round.roundId} style={{paddingVertical:6,color:colors.ink}}>Course {item.round.selection.publicId} · {item.round.selection.courseId} · {item.round.status==='completed'?'Complete':`In progress · Hole ${item.round.currentHole}`} · {item.statistics.totalStrokes} strokes · {item.statistics.totalPutts} putts</Text>)}</>:<Text style={{color:colors.muted}}>Account-synced history is unavailable until a verified server read succeeds.</Text>}{history.completed.length?<><Text style={{...typography.caption,color:colors.muted}}>Saved on this device</Text>{history.completed.map(r=><Text key={r.id} style={{paddingVertical:6,color:colors.ink}}>{r.courseName} · {r.teeName} · {fieldRoundTotals(r).strokes} strokes · {completedDate(r.completedAt!)}</Text>)}</>:null}<Action title="Back" onPress={onExit}/></>}
  </>:<>
-  {!mappedRound&&<><Text style={{...typography.section,color:colors.ink}}>{round.courseName} · {round.teeName}</Text>{!round.publicId&&hole?.yards===undefined?<Text style={{color:colors.muted}}>Manual entry · no verified course, tee, par or yardage. Keep this scorecard open to save from your paired Watch.</Text>:null}<Text style={{color:colors.ink}}>Hole {index+1} of {fieldRoundHoleCount(round)} · {hole?.par?`Par ${hole.par}`:'Par unavailable'}{hole?.yards!==undefined?` · ${hole.yards} yd from tee`:''} · {totals?.strokes} strokes{totals?.relativeToPar===null?'':` · ${totals!.relativeToPar!>0?'+':''}${totals!.relativeToPar} to par`}</Text></>}
+  {!mappedRound&&<><Text style={{...typography.section,color:colors.ink}}>{round.courseName} · {round.teeName}</Text>{!round.publicId&&hole?.yards===undefined?<Text style={{color:colors.muted}}>{round.teeId==='opengolfapi'?'Hole yardage unavailable. Use the listed par to score.':'Manual entry · no verified course, tee, par or yardage. Keep this scorecard open to save from your paired Watch.'}</Text>:null}<Text style={{color:colors.ink}}>Hole {index+1} of {fieldRoundHoleCount(round)} · {hole?.par?`Par ${hole.par}`:'Par unavailable'}{hole?.yards!==undefined?` · ${hole.yards} yd from tee`:''} · {totals?.strokes} strokes{totals?.relativeToPar===null?'':` · ${totals!.relativeToPar!>0?'+':''}${totals!.relativeToPar} to par`}</Text></>}
  {!mappedRound&&holeMap}
  {round.teeId==='opengolfapi'&&<Text style={{...typography.caption,color:colors.muted}}>{openGolfAttribution}</Text>}
  {hole?<><View style={{flexDirection:'row',flexWrap:'wrap'}}><Field label="Strokes" value={scoreInputs.strokes} onChange={v=>setScoreDraft({...scoreInputs,strokes:sanitizeScoreDraft(v)})}/><Field label="Putts" value={scoreInputs.putts} onChange={v=>setScoreDraft({...scoreInputs,putts:sanitizeScoreDraft(v)})}/></View><View style={{flex:1,minWidth:90,margin:4}}><Text style={{...typography.caption,color:colors.muted}}>Ordered putt distances (ft)</Text><TextInput accessibilityLabel="Ordered putt distances in feet" keyboardType="default" value={puttFeetDraft} placeholder="Example: 12, 3.5" onChangeText={setPuttFeetDraft} style={{minHeight:46,borderWidth:1,borderColor:colors.controlBorder,borderRadius:10,paddingHorizontal:10,color:colors.ink,backgroundColor:colors.onDark}}/></View><Field label="Tee club" keyboardType="default" value={hole.teeClubId} onChange={v=>update({teeClubId:v})}/><Text style={{color:colors.ink}}>Fairway</Text><ButtonGroup values={['Hit','Left','Right','N/A']} selected={{hit:'Hit',left:'Left',right:'Right',na:'N/A'}[hole.fairway]} onSelect={v=>update({fairway:({Hit:'hit',Left:'left',Right:'right','N/A':'na'} as const)[v]})}/><View style={{flexDirection:'row',flexWrap:'wrap'}}><Field label="Penalty strokes" value={scoreInputs.penalties} onChange={v=>setScoreDraft({...scoreInputs,penalties:sanitizeScoreDraft(v)})}/><Field label="Sand shots" value={scoreInputs.bunkerShots} onChange={v=>setScoreDraft({...scoreInputs,bunkerShots:sanitizeScoreDraft(v)})}/></View>{isGreenInRegulation(hole)?<Text style={{color:colors.forest}}>Green in regulation</Text>:hole.strokes!==null&&hole.putts!==null&&hole.par!==null?<Text style={{color:colors.muted}}>Not a green in regulation</Text>:<Text style={{color:colors.muted}}>{hole.par===null?'GIR not calculated because par is unverified. You can still save the score.':hole.strokes===null||hole.putts===null?'GIR unavailable until strokes and putts are entered.':'Not a green in regulation'}</Text>}</>:null}

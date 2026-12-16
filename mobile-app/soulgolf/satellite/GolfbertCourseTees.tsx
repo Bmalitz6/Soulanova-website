@@ -11,7 +11,7 @@ import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { golfbertNamedLayout, golfbertFacilityLayouts, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
 
-export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0 }: {
+export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
   course: DiscoveryCourse;
   sessionCurrent: () => boolean;
   onSelect: (card: LocalCourseCard, confirmed?:boolean) => void;
@@ -27,6 +27,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   showControls?: boolean;
   imageryOnly?: boolean;
   retryToken?: number;
+  onRetry?:()=>void;
 }) {
   const [options, setOptions] = useState<{ id: number; label?: string; requiresSelection?: boolean; mapsOnly?: boolean; pairedComponent?: boolean; teeOffset?: number; fetchingCard?: boolean; cards: LocalCourseCard[] }[]>([]);
   const [attempt,setAttempt]=useState(0);
@@ -153,7 +154,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   if (!options.length && !unavailable && !pairCard && canLookUpTees) {
     return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
   }
-  if (!options.length) return unavailable && !pairCard ? <Pressable accessibilityRole="button" onPress={()=>{setUnavailable(false);setAttempt(value=>value+1);}} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
+  if (!options.length) return unavailable && !pairCard ? <Pressable accessibilityRole="button" onPress={onRetry??(()=>{setUnavailable(false);setAttempt(value=>value+1);})} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
     <Text style={{...typography.caption,color:colors.muted}}>{unavailable==='missing'?'No matching Golfbert record · Retry':'Golfbert lookup unavailable · Retry'}</Text>
   </Pressable> : null;
   const openedLayout = options.find(option => option.id === layout?.id);

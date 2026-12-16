@@ -9,8 +9,9 @@ export function PremiumCourseThumbnail({layout,hole,width,height}:{layout:OwnerE
  const model=useMemo(()=>premiumThumbnailModel(layout,hole,width,height),[layout,hole,width,height]);
  if(!model)return <Text>Layout unavailable</Text>;
  return <PremiumHoleThumbnailArtwork {...model} width={width} height={height}
-  testID={'fairwaymapper-hole-thumbnail-'+hole}
-  accessibilityLabel={'Hole '+hole+' · approximate OSM vector layout via FairwayMapper, not aerial photography'}/>;
+  testID={(layout.kind==='opengolf-osm'?'opengolf-hole-diagram-':'fairwaymapper-hole-thumbnail-')+hole}
+  accessibilityLabel={layout.kind==='opengolf-osm'?'Hole '+hole+' · approximate playing path via OpenGolfAPI':
+   'Hole '+hole+' · approximate OSM vector layout via FairwayMapper, not aerial photography'}/>;
 }
 
 export function PremiumHoleThumbnailArtwork({width,height,shapes,viewport,accessibilityLabel,testID}:{

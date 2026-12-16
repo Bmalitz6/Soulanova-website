@@ -35,7 +35,7 @@ export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllow
   if (state.busy) return;
   Keyboard.dismiss();
   const countryCode = country.trim().toUpperCase();
-  const location = zip.trim() || (city.trim() ? [city.trim(), region.trim()].filter(Boolean).join(', ') : '');
+  const location = zip.trim() || (city.trim() ? [city.trim(), region.trim()].filter(Boolean).join(', ') : region.trim());
   if (!/^[A-Z]{2}$/.test(countryCode)) {
    setBrowseError('Enter the two-letter country code for this course.');
    return;

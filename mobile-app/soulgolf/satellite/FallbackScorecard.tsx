@@ -11,7 +11,7 @@ import {OpenGolfProvider,openGolfAttribution} from '../canonical/src/data/openGo
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
 import type { ScorecardIdentity } from './reviewedHoleThumbnails';
 import type { LocalCourseCard } from '../fieldRound';
-import type { Coordinate } from '../canonical/src/domain/types';
+import type { Coordinate,Hole } from '../canonical/src/domain/types';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 
 type Tee = {
@@ -19,13 +19,14 @@ type Tee = {
   name: string;
   courseRating: number | null;
   slopeRating: number | null;
-  holes: { number: number; par: number; yards: number; handicap?: number | null }[];
+  totalYards?:number;
+  holes: { number: number; par: number; yards?: number; handicap?: number | null }[];
 };
 const openGolf = new OpenGolfProvider();
 type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:ScorecardIdentity) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean) => React.ReactNode; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
   const [selected, setSelected] = useState<Tee>();
   const [showTees, setShowTees] = useState(false);
@@ -84,8 +85,11 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
         return;
       }
       if(controller.signal.aborted)return;
-      const publicCard=course.course&&await openGolf.completeScorecard(course.course,controller.signal)
-        .catch(()=>null);
+      const directoryCourse=course.course??(course.source==='course-api'
+        ?await openGolf.detailForSavedCourse(course,controller.signal).catch(()=>null):null);
+      const publicCard=directoryCourse&&await openGolf.playableScorecard(directoryCourse,controller.signal,holes=>{
+        if(!controller.signal.aborted)onPublicHoles?.(holes);
+      }).catch(()=>null);
       if(controller.signal.aborted)return;
       if(publicCard){
         const latest=await client.auth.getSession();
@@ -95,7 +99,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
       setStatus(primaryUnavailable?'unavailable':'missing');
     })().catch(() => { if (!controller.signal.aborted) setStatus('unavailable'); });
     return () => controller.abort();
-  }, [course, memberId, city, region, countryCode, lookupAvailable, attempt]);
+  }, [course, memberId, city, region, countryCode, lookupAvailable, attempt, onPublicHoles]);
 
   const confirmedTee = selected && scorecard?.tees.includes(selected)
     ? selected
@@ -107,7 +111,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   }, [tee,onCard,courseId,course.name,scorecard,confirmedTee]);
   if (!scorecard || !tee) {
     if (lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
-    if (alternateScorecard) return <>{alternateScorecard(false)}</>;
+    if (alternateScorecard) return <>{alternateScorecard(false,()=>{setStatus(undefined);setAttempt(value=>value+1);})}</>;
     if (status === 'unavailable') return <Pressable accessibilityRole="button" onPress={() => {
       setStatus(undefined);
       setAttempt(value => value + 1);
@@ -119,7 +123,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const teeLabel = (card: Tee) => [card.name,
     card.group === 'female' ? 'Women' : card.group === 'male' ? 'Men' : card.group].filter(Boolean).join(' · ');
   const details = [
-    tee.holes.reduce((total,hole)=>total+hole.yards,0).toLocaleString('en-US') + ' yd',
+    (tee.totalYards??tee.holes.reduce((total,hole)=>total+(hole.yards??0),0)).toLocaleString('en-US') + ' yd',
     tee.courseRating != null ? 'Rating ' + tee.courseRating : null,
     tee.slopeRating != null ? 'Slope ' + tee.slopeRating : null,
   ].filter(Boolean).join(' · ');
@@ -136,6 +140,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
           <Text style={{...typography.body,color:card===confirmedTee?colors.surface:colors.forest}}>{teeLabel(card)}</Text>
         </Pressable>)}
     </View>}
+    {confirmedTee?.holes.every(hole=>hole.yards===undefined)&&<Text style={{...typography.caption,color:colors.muted}}>Hole yardages are unavailable.</Text>}
     {confirmedTee?<Text style={{...typography.caption,color:colors.muted}}>{details} · {scorecard.provider}</Text>:<TeeBoxInstruction/>}
     {scorecard.provider==='OpenGolfAPI'&&<Text style={{...typography.caption,color:colors.muted}}>{openGolfAttribution}</Text>}
     {onPlay&&<RoundStartButton onPress={confirmedTee?()=>onPlay({
@@ -143,7 +148,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
       provider:scorecard.provider==='OpenGolfAPI'?'OpenGolfAPI':undefined,
     }):undefined}/>}
     {showHoleList && confirmedTee && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
-      Hole {hole.number} · Par {hole.par} · {hole.yards} yd
+      Hole {hole.number} · Par {hole.par}{hole.yards===undefined?'':` · ${hole.yards} yd`}
     </Text>)}
   </View>
   {alternateScorecard?.(true)}

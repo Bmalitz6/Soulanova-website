@@ -119,7 +119,7 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
     const row = rowForHole(hole);
     if (!row) return cardPending?'Loading tee card…':'Tee data unavailable';
     const handicap = localHoleStrokeIndex(row);
-    return `Par ${row.par} · ${row.yards} yd${handicap ? ` · Hcp ${handicap}` : ''}`;
+    return `Par ${row.par}${row.yards===undefined?'':` · ${row.yards} yd`}${handicap ? ` · Hcp ${handicap}` : ''}`;
   };
   const cardHoles = card?.holes
     .slice(teeCard ? layout.teeOffset ?? 0 : 0, teeCard ? (layout.teeOffset ?? 0) + 9 : undefined)

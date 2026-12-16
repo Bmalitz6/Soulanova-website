@@ -37,7 +37,7 @@ export class MappedCourseDirectory {
   }).filter(row=>(!query.name||identityName(row.name).includes(identityName(query.name)))&&(!query.city||identityName(row.city)===identityName(query.city))&&(!query.state||identityName(row.state)===identityName(query.state))&&(!origin||distanceMeters(origin,row.location)<=((query.radiusMiles??50)*1609.344)));
   if(origin)rows=rows.sort((a,b)=>distanceMeters(origin,a.location)-distanceMeters(origin,b.location));
   const local=rows as Course[];
-  if(query.city&&!query.state&&!origin){
+  if(query.city&&!query.state&&!origin&&!this.nationwide){
    const offset=query.offset??0;
    return {courses:local.slice(offset,offset+100),total:local.length,
     nextOffset:local.length>offset+100?offset+100:undefined,

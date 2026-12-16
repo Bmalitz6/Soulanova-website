@@ -268,10 +268,10 @@ test('a verified public scorecard is usable when the licensed lookup has no card
   const {OpenGolfProvider}=visual.load('soulgolf/canonical/src/data/openGolf.ts');
   const invalid=new OpenGolfProvider(async url=>Response.json(
     url.endsWith('/holes')?{holes:holeRows}:{tees:[{...teeRows[0],yardage:1200}]}));
-  assert.equal(await invalid.completeScorecard(provider),null,'conflicting tee and hole totals must stay unavailable');
+  assert.equal(await invalid.playableScorecard(provider),null,'conflicting tee and hole totals must stay unavailable');
   const mismatched=new OpenGolfProvider(async url=>Response.json(
     url.endsWith('/holes')?{holes:holeRows,course_id:'another-course'}:{tees:teeRows}));
-  await assert.rejects(mismatched.completeScorecard(provider),/course identity mismatch/i);
+  await assert.rejects(mismatched.playableScorecard(provider),/course identity mismatch/i);
 });
 
 test('Golfbert may use an estate suffix alias within the correct locality and never across cities',()=>{
@@ -281,4 +281,126 @@ test('Golfbert may use an estate suffix alias within the correct locality and ne
   assert.deepEqual(matchingGolfbertCourses(row,[candidate]),[candidate]);
   assert.deepEqual(matchingGolfbertCourses(row,[{...candidate,city:'Portland',zip:'97201'}]),[]);
   assert.deepEqual(matchingGolfbertCourses(row,[candidate,{...candidate,id:23516}]),[]);
+});
+
+test('Browse resolves a city without the state field and searches the national directory',async()=>{
+  const requests=[];
+  const visual=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}});
+  const {MappedCourseDirectory}=visual.load('soulgolf/fairwaymapper/directory.ts');
+  const {OpenGolfProvider}=visual.load('soulgolf/canonical/src/data/openGolf.ts');
+  const lookup=async value=>{
+    const url=new URL(value);
+    requests.push(url);
+    if(url.hostname==='tigerweb.geo.census.gov'){
+      assert.match(url.searchParams.get('where'),/UPPER\(BASENAME\) = 'THE VILLAGES'/);
+      return Response.json({features:url.pathname.includes('/5/query')?[{attributes:{
+        BASENAME:'The Villages',STATE:'12',CENTLAT:'28.9033643',CENTLON:'-81.9887395',GEOID:'1271625',
+      }}]:[]});
+    }
+    assert.equal(url.hostname,'api.opengolfapi.org');
+    assert.equal(url.searchParams.get('state'),'FL');
+    assert.equal(url.searchParams.get('lat'),'28.9033643');
+    assert.equal(url.searchParams.get('radius_mi'),'25');
+    return Response.json({total:2,courses:[
+      {id:'local-layout',course_name:'Saddlebrook Executive',city:'The Villages',state:'FL'},
+      {id:'same-name-elsewhere',course_name:'Saddlebrook Resort',city:'Zephyrhills',state:'FL'},
+    ]});
+  };
+  const result=await new MappedCourseDirectory(new OpenGolfProvider(lookup),lookup).search({city:'THE VILLAGES'});
+  assert.deepEqual(result.courses.map(course=>course.id),['local-layout']);
+  assert.equal(requests.length,3);
+  const ambiguous=async value=>{
+    const url=new URL(value);
+    assert.equal(url.hostname,'tigerweb.geo.census.gov');
+    return Response.json({features:url.pathname.includes('/4/query')?['17','29'].map(STATE=>({attributes:{
+      BASENAME:'Springfield',STATE,CENTLAT:'39.78',CENTLON:'-89.65',GEOID:STATE+'001',
+    }})):[]});
+  };
+  await assert.rejects(new OpenGolfProvider(ambiguous).search({city:'Springfield'}),/add a state or ZIP code/i);
+});
+
+test('a saved public course restores against live identity and can score with pars alone',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  const saved={key:'course:'+id,name:'Hill Top',city:'The Villages',state:'FL',zip:'32159',source:'course-api'};
+  const requests=[];
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout,setInterval},
+    env:{EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED:'true',EXPO_PUBLIC_SUPABASE_URL:project},
+    supabaseBoundary:{supabaseProjectUrl:project,supabase:{
+      auth:{getSession:async()=>({data:{session:{user:{id:memberId}}}})},
+      functions:{invoke:async()=>({data:{scorecard:null}})},
+    }},
+    fetcher:async input=>{
+      const url=new URL(input);
+      requests.push(url.pathname);
+      assert.ok(url.pathname.startsWith('/api/v1/courses/'+id)||url.pathname.startsWith('/v1/courses/'+id));
+      if(url.pathname.endsWith('/holes'))return Response.json({holes:Array.from({length:9},(_,i)=>({number:i+1,par:i===7?4:3,yardages:null}))});
+      if(url.pathname.endsWith('/tees'))return Response.json({tees:[{tee_name:'White',gender:'Male',par:28,yardage:1347}]});
+      return Response.json({course:{id,course_name:saved.name,city:saved.city,state:saved.state,postal_code:saved.zip}});
+    },
+  });
+  const {discoveryCourseForFavorite}=visual.load('soulgolf/memberCourses/favoriteCourses.ts');
+  const course=discoveryCourseForFavorite(saved);
+  assert.equal(course.course,undefined,'legacy favorites retain the public key without a full course record');
+  const {FallbackScorecard}=visual.load('soulgolf/satellite/FallbackScorecard.tsx');
+  let card;
+  const props={course,memberId,unavailable:'No scorecard',onCard:value=>{card=value;}};
+  const render=()=>walk(visual.expand({type:FallbackScorecard,props}));
+  for(let tick=0;tick<10;tick++){
+    render();
+    visual.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.deepEqual(requests,[`/api/v1/courses/${id}`,`/v1/courses/${id}/holes`,`/v1/courses/${id}/tees`]);
+  assert.equal(card.holes.length,9);
+  assert.equal(card.holes[7].par,4);
+  assert.ok(card.holes.every(hole=>hole.yards===undefined));
+  const {newLocalCourseRound}=visual.load('soulgolf/fieldRound.ts');
+  const round=newLocalCourseRound(memberId,card,9);
+  assert.equal(round.holes[7].par,4);
+  assert.equal(round.holes[7].yards,undefined);
+  assert.equal(round.teeId,'opengolfapi');
+  const {OpenGolfProvider}=visual.load('soulgolf/canonical/src/data/openGolf.ts');
+  const conflicting=new OpenGolfProvider(async ()=>Response.json({course:{
+    id,course_name:saved.name,city:'Another City',state:saved.state,
+  }}));
+  assert.equal(await conflicting.detailForSavedCourse(saved),null);
+});
+
+test('public OSM path requires the exact course, hole number, license, and a unique line',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  const different='33333333-3333-4333-8333-333333333333';
+  const visual=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}});
+  const {OpenGolfProvider}=visual.load('soulgolf/canonical/src/data/openGolf.ts');
+  const {openGolfHoleDiagram,openGolfCourseIdFromKey}=visual.load('soulgolf/satellite/openGolfHoleDiagrams.ts');
+  const line={id:'verified-osm-line',course_id:id,hole_number:2,feature_type:'hole_line',source:'osm',license:'odbl',
+    geometry:{type:'LineString',coordinates:[[-81.98,28.91],[-81.978,28.913]]}};
+  const normalize=async entries=>new OpenGolfProvider(async input=>{
+    const url=new URL(input);
+    assert.equal(url.searchParams.get('course'),id);
+    assert.equal(url.searchParams.get('hole'),'2');
+    return Response.json({attribution:'© OpenStreetMap contributors',features:entries});
+  }).holeFeatures(id,2);
+  const diagram=openGolfHoleDiagram(id,2,await normalize([line]));
+  assert.deepEqual(diagram.paths.get(2),[{latitude:28.91,longitude:-81.98},{latitude:28.913,longitude:-81.978}]);
+  assert.equal(diagram.kind,'opengolf-osm');
+  assert.equal(openGolfCourseIdFromKey('course:'+id),id);
+  assert.equal(openGolfHoleDiagram(id,2,await normalize([line,{...line,id:'second-layout'}])),null);
+  assert.deepEqual(await normalize([
+    {...line,course_id:different}, {...line,hole_number:3}, {...line,license:'proprietary'},
+    {...line,properties:{hole:3}}, {...line,source:'unknown'},
+  ]),[]);
+});
+
+test('public hole list survives an unavailable tee card',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  const visual=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}});
+  const {OpenGolfProvider,normalizeCourse}=visual.load('soulgolf/canonical/src/data/openGolf.ts');
+  const provider=new OpenGolfProvider(async input=>Response.json(new URL(input).pathname.endsWith('/holes')
+    ?{course_id:id,holes:Array.from({length:9},(_,index)=>({hole_number:index+1,par:3}))}
+    :{tees:[]}));
+  const course=normalizeCourse({id,course_name:'Test Short Course'});
+  let availableHoles;
+  assert.equal(await provider.playableScorecard(course,undefined,holes=>{availableHoles=holes;}),null);
+  assert.deepEqual(availableHoles.map(hole=>hole.number),[1,2,3,4,5,6,7,8,9]);
 });

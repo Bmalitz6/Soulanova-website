@@ -32,7 +32,7 @@ export type LocalCourseCard = {
  courseName: string;
  teeName: string;
  provider?: 'OpenGolfAPI';
- holes: readonly { number: number; par: number; yards: number; strokeIndex?: number | null; handicap?: number | null }[];
+ holes: readonly { number: number; par: number; yards?: number; strokeIndex?: number | null; handicap?: number | null }[];
 };
 export function localHoleStrokeIndex(hole?: LocalCourseCard["holes"][number]): number | undefined {
  return [hole?.strokeIndex, hole?.handicap].find(value => typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 18) ?? undefined;
@@ -40,7 +40,8 @@ export function localHoleStrokeIndex(hole?: LocalCourseCard["holes"][number]): n
 export function newLocalCourseRound(memberId:string, card:LocalCourseCard, holesToPlay:9|18, currentHole=1):FieldRound {
  if ((card.holes.length !== 9 && card.holes.length !== 18) || holesToPlay > card.holes.length ||
      card.holes.some((hole,index)=>hole.number!==index+1 || !Number.isInteger(hole.par) || hole.par<3 ||
-      hole.par>6 || !Number.isInteger(hole.yards) || hole.yards<1 || hole.yards>1500)) {
+      hole.par>6 || (hole.yards===undefined?card.provider!=='OpenGolfAPI':
+        !Number.isInteger(hole.yards)||hole.yards<1||hole.yards>1500))) {
   throw Error('This tee does not have a complete scorecard for the selected round.');
  }
  const manual = newManualFieldRound(memberId,holesToPlay);

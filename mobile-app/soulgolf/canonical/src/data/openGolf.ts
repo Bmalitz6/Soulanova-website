@@ -3,12 +3,15 @@ import type {AccessClassifiedCourse} from './teeTimes/courseAccess';
 import { mergeCourseFacts, teeKey } from './courseFacts.ts';
 import type { Course, CourseProvider, Feature, Geometry, Hole, SearchInput, SearchResult, Tee } from '../domain/types.ts';
 import { validCoordinate } from '../domain/golf.ts';
+import { identityName } from './courseIdentity.ts';
+import { locateUSCity } from './place.ts';
 type Obj = Record<string, unknown>;
 const object = (v: unknown): Obj => v && typeof v === 'object' && !Array.isArray(v) ? v as Obj : {};
 const text = (v: unknown) => typeof v === 'string' ? v : '';
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 const array = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const holeNumber = (v: unknown) => num(v) ?? (typeof v === 'string' && /^(?:[1-9]|[12]\d|3[0-6])$/.test(v) ? Number(v) : undefined);
+export const publicCourseId=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const openGolfAttribution='© OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI';
 export class ProviderError extends Error {
   status: number;
@@ -55,13 +58,22 @@ export function normalizeFeatures(raw: unknown, hole: number, courseId?: string)
   if (root.crs) { const crs = typeof root.crs === 'string' ? root.crs : text(object(object(root.crs).properties).name); if (!['EPSG:4326', 'OGC:CRS84', 'urn:ogc:def:crs:OGC:1.3:CRS84', 'urn:ogc:def:crs:EPSG::4326'].includes(crs)) return []; }
   return array(root.features).flatMap(v => {
     const f = object(v), p = object(f.properties), g = object(f.geometry);
-    if (courseId && p.course_id !== undefined && String(p.course_id) !== courseId) return [];
-    const n = holeNumber(p.hole) ?? holeNumber(p.hole_number) ?? holeNumber(p.ref);
-    // Require a hole anchor, even on an endpoint filtered by hole; unanchored geometry must not be presented as that hole.
-    if (n !== hole || !geometryValid(g)) return [];
+    const declaredCourseIds = [f.course_id, p.course_id].filter(value => value !== undefined);
+    if (courseId && declaredCourseIds.some(value => value !== courseId)) return [];
+    const anchors = [f.hole_number, p.hole, p.hole_number, p.ref].filter(value => value != null);
+    if (!anchors.length || anchors.some(value => holeNumber(value) !== hole) || !geometryValid(g)) return [];
     const layer = text(p.layer);
     if (layer && !['osm', 'coarse', 'free'].includes(layer.toLowerCase())) return [];
-    return [{ type: 'Feature' as const, geometry: g as Geometry, properties: { sourceId: (typeof f.id === 'string' || (typeof f.id === 'number' && Number.isSafeInteger(f.id))) ? `OpenGolfAPI feature/${f.id}` : undefined, kind: text(p.golf) || text(p.feature_type) || text(p.type) || 'mapped feature', hole, source: 'OpenGolfAPI / OpenStreetMap (coarse)', license: 'ODbL-1.0' } }];
+    // The public endpoint returns OSM records with identity and licensing at the top level.
+    const flat = f.feature_type !== undefined;
+    if (flat && (!courseId || f.course_id !== courseId || f.source !== 'osm' ||
+      !['odbl', 'odbl-1.0'].includes(text(f.license).toLowerCase()))) return [];
+    const kind = flat ? text(f.feature_type) : text(p.golf) || text(p.feature_type) || text(p.type);
+    return [{type:'Feature' as const, geometry:g as Geometry, properties:{
+      sourceId: (typeof f.id === 'string' || (typeof f.id === 'number' && Number.isSafeInteger(f.id))) ? `OpenGolfAPI feature/${f.id}` : undefined,
+      kind: kind === 'hole_line' ? 'hole' : kind || 'mapped feature', hole,
+      source:'OpenGolfAPI / OpenStreetMap (coarse)', license:'ODbL-1.0',
+    }}];
   });
 }
 export class OpenGolfProvider implements CourseProvider {
@@ -98,30 +110,42 @@ export class OpenGolfProvider implements CourseProvider {
     } finally { clearTimeout(timer); signal?.removeEventListener('abort', onAbort); }
   }
   async search(input: SearchInput & {radiusMiles?:5|10|25|50}, signal?: AbortSignal): Promise<SearchResult> {
-    if (input.city?.trim() && !/^[A-Z]{2}$/i.test(input.state?.trim() || '')) throw new ProviderError('Choose a two-letter US state to search by city.');
     if (input.state && !/^[A-Z]{2}$/i.test(input.state.trim())) throw new ProviderError('State must be a two-letter US code.');
     if (!input.name?.trim() && !input.city?.trim() && !input.state?.trim() && !input.near) throw new ProviderError('Enter a course name, city and state, or use nearby.');
+    if(Date.now()<this.searchRetryAt)throw new ProviderError('OpenGolfAPI live discovery is temporarily unavailable. Known courses remain accessible.',503,this.searchRetryAt);
     const params = new URLSearchParams({ limit: '100', offset: String(input.offset ?? 0) });
     if (input.name?.trim()) params.set('q', input.name.trim());
-    if (input.state?.trim()) params.set('state', input.state.trim().toUpperCase());
-    if (input.near) {
-      if (!validCoordinate(input.near)) throw new ProviderError('Invalid nearby location.');
-      params.set('lat', String(input.near.latitude)); params.set('lng', String(input.near.longitude)); const radius = input.radiusMiles ?? 25;
+    const state=input.state?.trim().toUpperCase()||undefined;
+    const place=input.city?.trim()&&!input.near?await locateUSCity(input.city,state,this.fetcher,signal):undefined;
+    const region=place?.state??state;
+    const center=input.near??place?.location;
+    if(region)params.set('state',region);
+    if (center) {
+      if (!validCoordinate(center)) throw new ProviderError('Invalid nearby location.');
+      params.set('lat', String(center.latitude)); params.set('lng', String(center.longitude)); const radius = input.radiusMiles ?? 25;
       if (![5,10,25,50].includes(radius)) throw new ProviderError('Choose a supported search radius.');
       params.set('radius_mi', String(radius));
     }
-    // City is not a documented API query. Filter each state/name page honestly, with an explicit Load More affordance.
-    if(Date.now()<this.searchRetryAt)throw new ProviderError('OpenGolfAPI live discovery is temporarily unavailable. Known courses remain accessible.',503,this.searchRetryAt);
+    // Search around a verified city center and filter the results by city name.
     let raw:Obj;try{raw=object(await this.get('/api/v1/courses/search?' + params,signal,4000));}catch(error){if(!signal?.aborted&&error instanceof ProviderError&&(error.status>=500||error.status===408||error.status===0))this.searchRetryAt=Date.now()+30000;throw error;}
     if (!Array.isArray(raw.courses)) throw new ProviderError('Search returned an unsupported format.');
     const parsed = raw.courses.map(normalizeCourse).map(c => input.near ? { ...c, discoveryOrigin: input.near } : c);
-    const courses = input.city?.trim() ? parsed.filter(c => c.city.toLowerCase().includes(input.city!.trim().toLowerCase())) : parsed;
+    const courses = input.city?.trim() ? parsed.filter(c => identityName(c.city)===identityName(input.city!)&&
+      (!region||c.state.toUpperCase()===region)) : parsed;
     const total = num(raw.total) ?? parsed.length, offset = input.offset ?? 0;
-    return { courses, total, nextOffset: parsed.length && offset + parsed.length < total ? offset + parsed.length : undefined, note: input.city?.trim() ? 'City filter applies to each page of state results. Load more to search the remaining courses.' : undefined };
+    return { courses, total, nextOffset: parsed.length && offset + parsed.length < total ? offset + parsed.length : undefined, note: input.city?.trim() ? 'Showing courses listed in the selected city. Load more to check the next page.' : undefined };
   }
   async detail(id: string, signal?: AbortSignal) {
     const raw = object(await this.get('/api/v1/courses/' + encodeURIComponent(id), signal));
     return normalizeCourse(raw.course ? { ...raw, ...object(raw.course) } : raw);
+  }
+  async detailForSavedCourse(saved:Pick<Course,'name'|'city'|'state'>&{key:string;zip?:string},signal?:AbortSignal) {
+    const id=saved.key.startsWith('course:')?saved.key.slice(7):'';
+    if(!publicCourseId.test(id)||!saved.city.trim()||!saved.state.trim())return null;
+    const result=await this.detail(id,signal);
+    return result.id===id&&identityName(result.name)===identityName(saved.name)&&
+      identityName(result.city)===identityName(saved.city)&&identityName(result.state)===identityName(saved.state)&&
+      (!saved.zip||!result.postalCode||saved.zip.slice(0,5)===result.postalCode.slice(0,5))?result:null;
   }
   async scorecard(course: Course, signal?: AbortSignal): Promise<Course> {
     const cached=this.facts.get(course.id);
@@ -144,14 +168,18 @@ export class OpenGolfProvider implements CourseProvider {
     }
     return {holes,tees};
   }
-  /** Use the exact selected public record, with contiguous holes and tee totals that reconcile. */
-  async completeScorecard(course:Course,signal?:AbortSignal) {
+  /** Use the exact public record and retain published pars when hole yardage is absent. */
+  async playableScorecard(course:Course,signal?:AbortSignal,onHoles?:(holes:readonly Hole[])=>void) {
     if(course.demo||!course.source.startsWith('OpenGolfAPI / ')||
-      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(course.id))return null;
+      !publicCourseId.test(course.id))return null;
     const {holes:rawHoles,tees}=await this.scorecardRows(course.id,signal);
-    if(![9,18].includes(rawHoles.length)||!tees.length)return null;
+    if(![9,18].includes(rawHoles.length))return null;
     const {holes}=normalizeCourse({id:course.id,course_name:course.name,holes:rawHoles});
-    if(holes.length!==rawHoles.length||holes.some((hole,index)=>hole.number!==index+1||hole.par===undefined))return null;
+    if(holes.length!==rawHoles.length||holes.some((hole,index)=>hole.number!==index+1))return null;
+    onHoles?.(holes);
+    if(!tees.length||holes.some(hole=>hole.par===undefined))return null;
+    const hasHoleYardage=holes.some(hole=>Object.keys(hole.teeYardages??{}).length>0);
+    const totalPar=holes.reduce((sum,hole)=>sum+hole.par!,0);
     const cards=tees.flatMap(value=>{
       const row=object(value),name=text(row.tee_name).trim(),group=text(row.gender).toLowerCase().trim();
       const total=num(row.yardage??row.total_yardage);
@@ -170,9 +198,10 @@ export class OpenGolfProvider implements CourseProvider {
         return yards.every(yard=>yard>0)&&yards.reduce((sum,yard)=>sum+yard,0)===total?[yards]:[];
       });
       const [yards]=options;
-      if(!yards||options.some(option=>option.some((yard,index)=>yard!==yards[index])))return [];
-      return [{name,group,courseRating:num(row.course_rating)??null,slopeRating:num(row.slope)??null,
-        holes:holes.map((hole,index)=>({number:hole.number,par:hole.par!,yards:yards[index],
+      if(yards?options.some(option=>option.some((yard,index)=>yard!==yards[index])):
+        hasHoleYardage||num(row.par)!==totalPar)return [];
+      return [{name,group,totalYards:total,courseRating:num(row.course_rating)??null,slopeRating:num(row.slope)??null,
+        holes:holes.map((hole,index)=>({number:hole.number,par:hole.par!,yards:yards?.[index],
           handicap:hole.strokeIndex??null}))}];
     });
     const uniqueCards=cards.filter(card=>cards.filter(other=>teeKey(other.name)===teeKey(card.name)&&
@@ -181,6 +210,6 @@ export class OpenGolfProvider implements CourseProvider {
   }
   async holeFeatures(courseId: string, hole: number, signal?: AbortSignal) {
     const params = new URLSearchParams({ course: courseId, hole: String(hole) });
-    return normalizeFeatures(await this.get('/api/v1/features?' + params, signal), hole, courseId);
+    return normalizeFeatures(await this.get('/api/v1/features?' + params, signal, 6500), hole, courseId);
   }
 }

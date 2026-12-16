@@ -126,7 +126,7 @@ export function isConsistentGolfbertTee(card: LocalCourseCard) {
   // Golfbert can populate every par with 3 on a regulation layout.
   // Preserve genuine par-three cards and isolated unusual yardages.
   return !(card.holes.every(hole => hole.par === 3) &&
-    card.holes.filter(hole => hole.yards >= 400).length >= 2);
+    card.holes.filter(hole => (hole.yards??0) >= 400).length >= 2);
 }
 
 export async function readGolfbertTeeCards(courseId: number, signal?: AbortSignal) {
