@@ -18,7 +18,7 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
   teeConfirmed?:boolean;
   knownCards?: readonly LocalCourseCard[] | null;
   previewCache: Map<number, Preview>;
-  renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void) => React.ReactNode;
+  renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void, onSavedHoleAdvance?: (hole: number) => void) => React.ReactNode;
   sessionCurrent: () => boolean;
   onClose: () => void;
 }) {
@@ -207,7 +207,13 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
             <Text style={{width: 10, fontSize: 24, color: premium.gold}}>›</Text>
           </Pressable>}/>
       </View>
-      {scoring&&renderScoring ? renderScoring(scoring,back) : selectedHole !== undefined &&
+      {scoring&&renderScoring ? renderScoring(scoring,back,scoring.hole===undefined ? undefined : nextRoundHole=>{
+        if(!sessionCurrent())return;
+        const nextMappedHole=nextRoundHole-(scoring.card&&teeCard ? layout.teeOffset??0 : 0);
+        if(displayedHoles.includes(nextMappedHole))openHole(nextMappedHole);
+        else setSelectedHole(undefined);
+        setScoring(undefined);
+      }) : selectedHole !== undefined &&
         <ScorecardHoleAerial courseId={courseId} hole={selectedHole}
           par={selectedRow?.par??null} yards={selectedRow?.yards??0} teeName={card?.teeName??''}
           courseName={layout.label} fitAvailableHeight mapOnly

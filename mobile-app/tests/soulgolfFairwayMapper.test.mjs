@@ -564,7 +564,7 @@ test('Golfbert map references draw a line and show hazard distances only when co
  const render=(yards)=>src.expand({type:ScorecardHoleAerial,props:{
   courseId:'golfbert-preview-123',hole:1,courseName:'Test Course',par:4,yards,teeName:'Gold',
   mapOnly:true,
-  paidPreview:{data:{tee,green,polygons:[{key:'Sand0',points,fill:'#ddaa88'},{key:'Water1',points,fill:'#446688'}]}},
+  paidPreview:{data:{tee,teeName:'Gold',green,polygons:[{key:'Sand0',points,fill:'#ddaa88'},{key:'Water1',points,fill:'#446688'}]}},
  }});
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];

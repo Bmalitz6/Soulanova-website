@@ -19,7 +19,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   selected?: LocalCourseCard;
   pairCard?: LocalCourseCard;
   pairTeeConfirmed?:boolean;
-  renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void) => React.ReactNode;
+  renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void, onSavedHoleAdvance?: (hole: number) => void) => React.ReactNode;
   onMappedOptions?: (available: boolean) => void;
   onPairMaps?: (maps: readonly PairMap[]) => void;
   onDirectMap?: (map: {id: number; label: string} | undefined) => void;

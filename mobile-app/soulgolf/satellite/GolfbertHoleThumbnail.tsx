@@ -2,7 +2,7 @@ import React from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { RefinedFlag } from '../canonical/src/components/GolfGraphics';
 import { distanceMeters } from '../canonical/src/domain/golf';
-import { golfbertFramingStart, plausibleMapReference, type readGolfbertPreviewHole } from './golfbertPreview';
+import { golfbertFramingStart, type readGolfbertPreviewHole } from './golfbertPreview';
 import { orientedHoleViewport } from './holeViewport';
 import { PremiumHoleThumbnailArtwork } from './PremiumCourseThumbnail';
 import { golfPremium as premium } from './premiumTheme';
@@ -12,11 +12,10 @@ export type MappedHolePreview = Awaited<ReturnType<typeof readGolfbertPreviewHol
 const previewWidth = 62;
 const previewHeight = 80;
 export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, width = previewWidth, height = previewHeight}: {
-  data?: Pick<MappedHolePreview, 'tee' | 'green' | 'polygons'> | null; hole: number; loading: boolean; publishedYards?: number; width?: number; height?: number;
+  data?: Pick<MappedHolePreview, 'tee' | 'green' | 'polygons'> & {teeName?:string} | null; hole: number; loading: boolean; publishedYards?: number; width?: number; height?: number;
 }) {
   const playingPoints = data?.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points) ?? [];
-  const start = data && (publishedYards && plausibleMapReference(data.tee,data.green,publishedYards)
-    ? data.tee : golfbertFramingStart(data,publishedYards??0));
+  const start = data && golfbertFramingStart(data,publishedYards??0,!!data.teeName);
   const anchors = data ? [start ?? playingPoints.reduce((far,point)=>
     distanceMeters(point,data.green)>distanceMeters(far,data.green)?point:far,data.green),data.green] : [];
   const viewport = start || playingPoints.length ? orientedHoleViewport(anchors, width, height,

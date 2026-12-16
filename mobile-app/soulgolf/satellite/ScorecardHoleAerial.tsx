@@ -47,12 +47,17 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   } : undefined, [courseName, hole, layoutPath]);
   const reviewedAerial = reviewedRoundAerial(courseId, hole);
   const aerial = golfbert ?? layoutAerial ?? reviewedAerial;
-  const mappedTeeUsable = !!golfbert && (!mapOnly || plausibleMapReference(golfbert.tee, golfbert.green, yards));
+  const hasGolfbertTee = !!sandboxAerial || !!paidPreview?.data?.teeName;
+  const mappedTeeUsable = !!golfbert && hasGolfbertTee &&
+    (!yards || plausibleMapReference(golfbert.tee, golfbert.green, yards));
   const referencePath = layoutAerial && (!golfbert || mapOnly &&
     distanceMeters(layoutAerial.green, golfbert.green) < 35) ? layoutPath : undefined;
-  const teeReference = referencePath?.[0] ?? (mappedTeeUsable ? golfbert?.tee : undefined);
+  const teeReference = mappedTeeUsable ? golfbert?.tee : referencePath?.[0];
+  const golfbertAttribution = referencePath && golfbert
+    ? 'Golfbert · © OpenStreetMap contributors via FairwayMapper'
+    : 'Golfbert';
   const greenReference = golfbert?.green ?? (teeReference ? aerial?.green : undefined);
-  const framingStart = useMemo(() => golfbert && golfbertFramingStart(golfbert, yards), [golfbert, yards]);
+  const framingStart = useMemo(() => golfbert && golfbertFramingStart(golfbert, yards, mappedTeeUsable), [golfbert, mappedTeeUsable, yards]);
   const playingPoints = useMemo(() => golfbert?.polygons.filter(polygon=>!polygon.key.startsWith('Water'))
     .flatMap(polygon=>polygon.points) ?? [], [golfbert]);
   const layoutHighlights = useMemo(() => layoutPath ? mappedHighlightSet(holeLayout, hole) : null, [holeLayout, hole, layoutPath]);
@@ -60,12 +65,9 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
     [holeLayout, hole, layoutHighlights]);
   const [targetSelection, setTargetSelection] = useState<{scope: string; point: MapPoint}>();
   const targetScope = JSON.stringify([courseId, hole, teeName, teeReference, greenReference]);
-  const focusRings = useMemo(() => {
-    if (!golfbert || !playingPoints.length) return undefined;
-    const start = teeReference ?? framingStart ?? golfbert.green;
-    return Array.from({length:9}, (_, step) => holeFocusOutline(playingPoints, start, golfbert.green, 24 - step * .625));
-  }, [golfbert, teeReference, framingStart, playingPoints]);
-  const focusOutline = focusRings?.[0];
+  const focusOutline = useMemo(() => golfbert
+    ? holeFocusOutline(playingPoints, teeReference ?? framingStart ?? golfbert.green, golfbert.green, 18)
+    : undefined, [golfbert, teeReference, framingStart, playingPoints]);
   const [ready, setReady] = useState(false);
   const [loadedSatelliteScope, setLoadedSatelliteScope] = useState<string>();
   const satelliteScope = JSON.stringify([courseId, hole, teeName]);
@@ -116,7 +118,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
     if (golfbert) {
       if (mappedTeeUsable && !referencePath) return fit(focusOutline ?? [golfbert.tee, golfbert.green]);
       const bounds = [...(focusOutline ?? playingPoints), ...(referencePath ?? [])];
-      const start = referencePath?.[0] ?? framingStart;
+      const start = teeReference ?? framingStart;
       if (start) {
         return fitTeeToGreenCamera(bounds, start, golfbert.green, mapWidth, height) ??
           fitSatelliteCamera(bounds, mapWidth, height);
@@ -129,7 +131,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
     const bounds = [sw, ne, { latitude: sw.latitude, longitude: ne.longitude },
       { latitude: ne.latitude, longitude: sw.longitude }];
     return fit(bounds);
-  }, [aerial, golfbert, mappedTeeUsable, playingPoints, referencePath, focusOutline, framingStart, mapWidth, height, layoutPath, layoutFocusRings, reviewedAerial]);
+  }, [aerial, golfbert, mappedTeeUsable, playingPoints, referencePath, focusOutline, framingStart, teeReference, mapWidth, height, layoutPath, layoutFocusRings, reviewedAerial]);
   useEffect(() => {
     if (!aerial) return;
     let active = true;
@@ -208,7 +210,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
             onImageryReady={()=>setLoadedSatelliteScope(satelliteScope)}
             height={height} polygons={golfbert?.polygons}
             mappedHighlights={golfbert?undefined:layoutHighlights}
-            focusRings={golfbert ? focusRings : layoutFocusRings}
+            focusRings={golfbert ? undefined : layoutFocusRings}
             interactive
             target={target} onTarget={selectTarget} shot={shot}
             position={coursePosition} onControls={setControls}/>}
@@ -244,7 +246,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
         {coursePosition?'Live GPS · Distances from your location':fix?'Live yardages are available near this hole.':gps.message||'Waiting for a fresh GPS fix…'}
       </Text>}
       {(!golfbert||!holeActions||mapOnly)&&<Text style={{ ...typography.caption, color: premium.forest, textAlign: 'center' }}>
-        {geographicFallback ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors via FairwayMapper' : mapOnly && golfbert ? teeReference || coursePosition ? 'Drag the ball · Approximate distances · Golfbert' : canMeasure ? 'Drag the ball for target-to-green yardage · Golfbert' : 'Tee position is unavailable · Golfbert' : golfbert ? canMeasure ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : canMeasure ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors' : 'Hole framing · © OpenStreetMap contributors'}
+        {geographicFallback ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors via FairwayMapper' : mapOnly && golfbert ? teeReference || coursePosition ? `Drag the ball · Approximate distances · ${golfbertAttribution}` : canMeasure ? `Drag the ball for target-to-green yardage · ${golfbertAttribution}` : 'Tee position is unavailable · Golfbert' : golfbert ? canMeasure ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : canMeasure ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors' : 'Hole framing · © OpenStreetMap contributors'}
       </Text>}
     </View>}
   </View>;

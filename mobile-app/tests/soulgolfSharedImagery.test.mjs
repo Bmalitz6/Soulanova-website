@@ -14,15 +14,26 @@ const walk = tree => Array.isArray(tree) ? tree.flatMap(walk)
 const copy = nodes => nodes.filter(node => node.type === 'Text')
   .map(node => node.props.children.join('')).join(' ');
 
-function fixture(course, providers, id, { mapInitiallyUnavailable = false, partialBatch = false } = {}) {
+function fixture(course, providers, id, { mapInitiallyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true } = {}) {
   const calls = [];
   let ready = !mapInitiallyUnavailable;
+  let rounds = [], keyboardDismissals = 0;
+  const storage = {
+    async readPhoneFieldRounds({memberScope}) {
+      return {schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds};
+    },
+    async writePhoneFieldRounds({memberScope,rounds:next}) {
+      if(rejectScoreWrite&&next.some(round=>round.holes.some(hole=>hole.strokes!==null)))return {saved:false};
+      rounds=structuredClone(next);
+      return {saved:true,memberScope,roundCount:rounds.length};
+    },
+  };
   const mapFor = hole => ({ courseId: 'golfbert-preview-' + id, hole, tee, green, surfaces: shapes });
   const scorecard = {
     id: 'fixture-card', provider: 'GolfCourseAPI',
     tees: [{
       group: 'male', name: 'White',
-      holes: [1, 2, 3].map(number => ({ number, par: 4, yards: 380, handicap: number })),
+      holes: Array.from({length:9},(_,index)=>index+1).map(number => ({ number, par: 4, yards: 380, handicap: number })),
     }],
   };
   const supabase = {
@@ -34,6 +45,11 @@ function fixture(course, providers, id, { mapInitiallyUnavailable = false, parti
       if (body.action === 'search') return { data: { courses: ready ? providers : [] } };
       assert.equal(body.courseId, id, 'must request the selected provider layout, including when siblings exist');
       if (body.action === 'hole-map') return { data: mapFor(body.hole) };
+      if (body.teeName!==undefined) {
+        assert.equal(body.teeName,'White');
+        if(teePositionAvailable)return {data:{...mapFor(body.hole),teeName:'White'}};
+        return {error:{context:{status:502}}};
+      }
       assert.equal(body.action, 'mapped-hole-previews', 'primary scorecard must suppress extra tee-card acquisition');
       const holes = partialBatch ? body.holes.slice(0, 1) : body.holes;
       return { data: {
@@ -45,6 +61,7 @@ function fixture(course, providers, id, { mapInitiallyUnavailable = false, parti
     effects: true, timers: { setInterval: () => 0, setTimeout: () => 0 },
     env: { EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED: 'true', EXPO_PUBLIC_SUPABASE_URL: project },
     supabaseBoundary: { supabase, supabaseProjectUrl: project },
+    nativeOverrides: {NativeModules:{SoulWalkWatchConnectivityModule:storage},Keyboard:{dismiss(){keyboardDismissals++;}}},
   });
   const { CourseExperience } = visual.load('soulgolf/satellite/CourseExperience.tsx');
   const props = {
@@ -61,7 +78,7 @@ function fixture(course, providers, id, { mapInitiallyUnavailable = false, parti
     }
     return nodes;
   }
-  return { calls, settle, enableMaps() { ready = true; } };
+  return { calls, settle, enableMaps() { ready = true; }, readRounds:()=>rounds, keyboardDismissals:()=>keyboardDismissals };
 }
 
 test('every verified scorecard can resolve hole imagery independently of tee-card fallback', async () => {
@@ -112,4 +129,91 @@ test('missing imagery finishes loading and a retry can find the exact course', a
   const refreshed = await check.settle();
   assert.ok(refreshed.some(node => node.props?.testID === 'golfbert-hole-diagram'));
   assert.ok(check.calls.some(({ body }) => body.action === 'hole-map'));
+});
+
+test('saving a hole from the map returns to the next map after score readback', async () => {
+  const course = {key:'pine',name:'Pine Ridge Golf Club',city:'Bend',state:'OR',zip:'97701'};
+  const id = 76423;
+  for(const rejectScoreWrite of [false,true]){
+    const check = fixture(course,[{...course,label:course.name,id}],id,{rejectScoreWrite});
+    let nodes = await check.settle();
+    nodes.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+    nodes = await check.settle();
+    nodes.find(node=>node.props?.accessibilityLabel==='Score Hole 1').props.onPress();
+    nodes = await check.settle();
+    nodes.find(node=>node.type==='TextInput'&&node.props.accessibilityLabel==='Strokes').props.onChangeText('4');
+    nodes = await check.settle();
+    nodes.find(node=>node.type==='TextInput'&&node.props.accessibilityLabel==='Putts').props.onChangeText('2');
+    nodes = await check.settle();
+    nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Save & Next Hole').props.onPress();
+    nodes = await check.settle();
+    const [round]=check.readRounds();
+    if(rejectScoreWrite){
+      assert.equal(round.currentHole,1);
+      assert.equal(round.holes[0].strokes,null);
+      assert.match(copy(nodes),/hole did not advance/i);
+      assert.ok(nodes.some(node=>node.type==='TextInput'&&node.props.accessibilityLabel==='Strokes'));
+      assert.equal(check.keyboardDismissals(),0);
+    }else{
+      assert.equal(round.currentHole,2);
+      assert.equal(round.holes[0].strokes,4);
+      assert.equal(round.holes[0].putts,2);
+      assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Score Hole 2'));
+      assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
+      assert.ok(!nodes.some(node=>node.type==='TextInput'&&node.props.accessibilityLabel==='Strokes'));
+      assert.equal(check.keyboardDismissals(),1);
+    }
+  }
+});
+
+test('the shared hole map uses the selected physical tee and full imagery for a matched scorecard', async () => {
+  const specificTee = {latitude:37.4524,longitude:-120.1776};
+  const unverifiedAnchor = {latitude:37.45,longitude:-120.179};
+  const providerId = 'golfbert-preview-84421';
+  const polygons = [{key:'Green0',points:shapes[0].points,fill:'#fff'},{
+    key:'Fairway1',fill:'#fff',points:[green,specificTee,{...specificTee,longitude:-120.178}],
+  }];
+  const sample={label:'Fixture · Hole 2',tee:unverifiedAnchor,green,polygons};
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+  });
+  const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+  const props={courseId:providerId,hole:2,par:4,yards:326,teeName:'White · male',mapOnly:true,paidPreview:{data:sample}};
+  const render=()=>walk(visual.expand({type:ScorecardHoleAerial,props}));
+  render();
+  visual.flushEffects();
+  await new Promise(resolve=>setImmediate(resolve));
+  let nodes=render();
+  assert.ok(nodes.some(node=>node.type==='NativeGoogleMap'));
+  assert.ok(!nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.coordinates.includes(unverifiedAnchor)));
+  assert.match(copy(nodes),/Distances unavailable/);
+  assert.ok(!nodes.some(node=>node.type==='NativeGooglePolygon'&&node.props.holes?.length));
+
+  props.paidPreview={data:{...sample,tee:specificTee,teeName:'White'}};
+  nodes=render();
+  assert.ok(nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.coordinates.includes(specificTee)));
+  assert.ok(!nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.coordinates.includes(unverifiedAnchor)));
+  assert.ok(!nodes.some(node=>node.type==='NativeGooglePolygon'&&node.props.holes?.length));
+});
+
+test('an explicitly selected scorecard tee requests its own map and can fall back to imagery',async()=>{
+  const course={key:'valley',name:'Cedar Valley Golf Club',city:'Bend',state:'OR',zip:'97701'};
+  const id=98942;
+  for(const teePositionAvailable of [true,false]){
+    const check=fixture(course,[{...course,label:course.name,id}],id,{teePositionAvailable});
+    let nodes=await check.settle();
+    nodes.find(node=>node.props?.accessibilityLabel==='Choose a tee box').props.onPress();
+    nodes=await check.settle();
+    nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='White · Men').props.onPress();
+    nodes=await check.settle();
+    nodes.find(node=>node.props?.testID==='hole-row-2').props.onPress();
+    nodes=await check.settle();
+    assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
+    const detail=check.calls.filter(({body})=>body.teeName==='White'||body.action==='hole-map');
+    assert.deepEqual(detail.map(({body})=>[body.hole,body.teeName??null]),teePositionAvailable?[[2,'White']]:[[2,'White'],[2,null]]);
+  }
 });

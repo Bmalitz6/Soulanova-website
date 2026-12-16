@@ -1,7 +1,7 @@
 // Source-only renderer. Effects are opt-in for tests with injected dependencies.
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import ts from 'typescript';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null,env={},effects=false,supabaseBoundary=null}={}){
+export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null,env={},effects=false,supabaseBoundary=null,nativeOverrides={}}={}){
  const cache=new Map(),instances=new Map();
  const pendingEffects=[];
  let current;
@@ -29,6 +29,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
  const React={createContext:value=>({defaultValue:value,Provider:'ContextProvider'}),useContext:context=>context.defaultValue,Fragment:'Fragment',createElement:(type,props,...children)=>({type,props:{...props,children:children.length===1?children[0]:children}}),useState,useRef:v=>useState(()=>({current:v}))[0],useEffect,useMemo:memo,useCallback:(fn,deps)=>memo(()=>fn,deps),useSyncExternalStore:(_subscribe,read)=>read()};
  const native={StyleSheet:{create:x=>x,absoluteFill:{position:'absolute',inset:0}},Platform:{OS:'ios',select:items=>items.ios??items.default},useWindowDimensions:()=>({width,height,fontScale,scale:2}),PanResponder:{create:()=>({panHandlers:{}})},AppState:{currentState:'active',addEventListener:effects?()=>({remove(){}}):deny},Alert:{alert:deny},Linking:{openURL:deny},Share:{share:deny},Keyboard:{dismiss:deny},NativeModules:{},NativeEventEmitter:class{addListener(){return{remove(){}}}}};
  for(const n of ['FlatList','View','Text','Image','ImageBackground','Pressable','TouchableOpacity','ScrollView','SafeAreaView','TextInput','Switch','Modal','KeyboardAvoidingView','ActivityIndicator','StatusBar'])native[n]=n;
+ Object.assign(native,nativeOverrides);
  const player={currentTime:0,duration:0,playing:false,status:'idle',pause:deny,play:deny,replace:deny,setActiveForLockScreen:deny,addListener:deny};
  const health={available:false,requested:false,loading:false,refresh:deny,request:deny,data:{summaries:[],workouts:[],steps:[],heartRates:[],latestHeartRate:null,sleep:[],bloodPressure:[],weights:[]},error:null};
  const actualBoundary={supabase:supabaseBoundary??{supabase:null,supabaseProjectUrl:''},useDashboardHealth:{useDashboardHealth:()=>health},workoutAppLifecycle:{usePauseWorkoutOnAppExit:()=>{}},ownedLocation:{},freestyleGps:{},soulsafeBackground:{},watchWorkoutBridge:{},notificationReminders:{}};

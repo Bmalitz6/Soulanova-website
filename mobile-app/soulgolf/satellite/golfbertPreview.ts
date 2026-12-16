@@ -184,6 +184,7 @@ function normalizeHoleMap(map: GolfbertHoleMap, courseId: string, hole: number, 
   return {
     label: `${label} · Hole ${hole}`,
     tee: map.tee,
+    teeName: map.teeName,
     green: map.green,
     slope: undefined,
     strokeIndex: undefined,
@@ -207,14 +208,14 @@ export async function readGolfbertPreviewBatch(courseId: number, holes: readonly
 }
 
 /** Orientation and framing only. An unverified reference never becomes a tee distance. */
-export function golfbertFramingStart(map: Pick<Awaited<ReturnType<typeof readGolfbertPreviewHole>>, 'tee'|'green'|'polygons'>, publishedYards: number) {
+export function golfbertFramingStart(map: Pick<Awaited<ReturnType<typeof readGolfbertPreviewHole>>, 'tee'|'green'|'polygons'>, publishedYards: number, useProviderTee = true) {
   if (!validCoordinate(map.green)) return undefined;
   const referenceDistance = validCoordinate(map.tee) ? distanceMeters(map.tee,map.green) : 0;
   // A map-only record can carry the provider’s first vector. Favor it only if
   // it covers a plausible length and agrees with the fairway when one exists.
-  const plausibleReference = publishedYards > 0
+  const plausibleReference = useProviderTee && (publishedYards > 0
     ? plausibleMapReference(map.tee,map.green,publishedYards)
-    : referenceDistance >= 65 && referenceDistance <= 650;
+    : referenceDistance >= 65 && referenceDistance <= 650);
   let start: MapPoint | undefined;
   let extent = 0;
   for (const polygon of map.polygons) {
@@ -237,6 +238,21 @@ export function golfbertFramingStart(map: Pick<Awaited<ReturnType<typeof readGol
     if (sameSide && referenceDistance >= extent*.75) return map.tee;
   }
   return start;
+}
+
+// GolfCourseAPI appends the rating group to the physical tee label.
+export function golfbertTeeLabel(teeName:string) {
+  return teeName.replace(/ · (?:male|female)$/i,'').trim();
+}
+
+export async function readGolfbertHoleWithMapFallback(courseId:string|number,hole:number,teeName:string|undefined,courseName:string,signal:AbortSignal) {
+  if(teeName){
+    try{return await readGolfbertPreviewHole(courseId,hole,teeName,courseName,signal);}
+    catch(error){
+      if(signal.aborted || error instanceof GolfbertPreviewError && [401,403,429].includes(error.status??0))throw error;
+    }
+  }
+  return readGolfbertPreviewHole(courseId,hole,undefined,courseName,signal);
 }
 
 export function canFallbackToSingleGolfbertPreview(error:unknown) {
