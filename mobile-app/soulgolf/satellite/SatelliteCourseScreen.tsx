@@ -1,5 +1,6 @@
 import {openGolfCourseId,useOpenGolfHoleDiagrams} from './openGolfHoleDiagrams';
 import {HoleMapNotice} from './HoleMapNotice';
+import {PremiumCourseThumbnail} from './PremiumCourseThumbnail';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
 import {GarminHoleControls} from './GarminHoleControls';
 import {readNines} from '../courseCache/nines';
@@ -88,7 +89,7 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  const completeCamera=useMemo(()=>holeCamera(complete,mapWidth,mapHeight),[complete,mapWidth,mapHeight]);
  const highlights=useMemo(()=>mappedHighlightSet(layout,number),[layout,number]);
  const focusRings=useMemo(()=>mappedHoleFocusRings(layout,number,highlights),[layout,number,highlights]);
- const individualCamera=(complete?completeCamera:hole.camera)??ownerLayoutCamera(layout,number,mapWidth,mapHeight,false,focusRings?.[0]);
+ const individualCamera=(complete?completeCamera:hole.camera)??(layout?.kind==='opengolf-osm'?null:ownerLayoutCamera(layout,number,mapWidth,mapHeight,false,focusRings?.[0]));
  const overview=useMemo(()=>{
   if(mode==='hole'&&individualCamera)return {camera:null,source:'unavailable'};
   const directory=discoveryCamera(course,mapWidth,mapHeight);
@@ -124,7 +125,7 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  };
  // Google course imagery is independent. Missing supplemental hole data must never remove a verified basemap.
  const showingHole=mode==='hole'&&!!individualCamera,camera=mode==='hole'?individualCamera:overview.camera;
- const mappedPath=!complete&&showingHole&&(!layout?.expiresAt||layout.expiresAt>clock)?layout?.paths.get(number):undefined;
+ const mappedPath=!complete&&layout?.kind!=='opengolf-osm'&&showingHole&&(!layout?.expiresAt||layout.expiresAt>clock)?layout?.paths.get(number):undefined;
  const mappedStart=mappedPath&&mappedPath.length>=2?mappedPath[0]:undefined;
  const mappedGreen=mappedStart?mappedPath?.at(-1):undefined;
  const touch=useTouchTarget(JSON.stringify([targetMemberScope,course.key,number,complete?.fetchedAt??null,complete?.displayUntil??null]),!!targetMemberScope&&!!targetReadFix&&showingHole);
@@ -167,11 +168,12 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  const [mapChoice,setMapChoice]=useState<{mode:'geographic'|'satellite'}|null>(null);
  const satelliteReady=availability.ready&&showingHole;
  const geographic=mode==='hole'&&geographicReady&&(!satelliteReady||mapChoice?.mode==='geographic');
- const publicGeometryCourseId=mode==='hole'&&!loading&&!geographic&&!satelliteReady?openGolfCourseId(course):undefined;
+ const directoryDiagram=mode==='hole'&&layout?.kind==='opengolf-osm'&&layout.directoryKey===course.key&&layout.paths.has(number)?layout:null;
+ const publicGeometryCourseId=mode==='hole'&&!loading&&!geographic&&!satelliteReady&&!directoryDiagram?openGolfCourseId(course):undefined;
  const [diagramRetry,setDiagramRetry]=useState(0);
  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(publicGeometryCourseId,[number],diagramRetry);
- const publicDiagram=publicGeometryCourseId?diagrams[number]:undefined;
- const showScorecardMapState=mode==='hole'&&!geographic&&(!availability.ready||!camera&&!publicDiagram);
+ const publicDiagram=directoryDiagram??(publicGeometryCourseId?diagrams[number]:undefined);
+ const showScorecardMapState=mode==='hole'&&!geographic&&(!directoryDiagram&&(!availability.ready||!camera&&!publicDiagram));
  useEffect(()=>{
   if(mode==='hole'&&!loading){
    const code=layout?.kind==='fairwaymapper-osm'&&geographic
@@ -180,7 +182,7 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
   }
  },[mode,loading,layout,geographic,showingHole,geometryDiagnostic,geometryAttemptId]);
 
- const holes=localTee?.holes.map(row=>row.number)??complete?.holeNumbers??(map?.holes().length?map.holes():publicHoles?.map(hole=>hole.number)??layout?.holeNumbers??[]);
+ const holes=localTee?.holes.map(row=>row.number)??complete?.holeNumbers??(map?.holes().length?map.holes():(publicHoles?.length?publicHoles.map(hole=>hole.number):layout?.holeNumbers??[]));
  const localHole=localTee?.holes.find(row=>row.number===number);
  const selectHole=(n:number,onApplied?:(accepted:boolean)=>void)=>{const selected=!!map?.selectHole(n)||!!layout?.paths.has(n)||!!localTee?.holes.some(row=>row.number===n)||!!publicHoles?.some(hole=>hole.number===n);if(!selected){onApplied?.(false);return false;}setRequestedHole(n);setMode('hole');if(targetMemberScope&&currentMember&&memberSessionCurrent&&typeof complete?.publicId==='string'&&complete.courseId!==null&&complete.teeId!==null){void persistCurrentMemberPhoneRoundPosition(phoneRoundsStorage,{memberId:targetMemberScope,publicId:complete.publicId,courseId:complete.courseId,teeId:scoreSelection?.teeId??complete.teeId,currentHole:n,currentMember,sessionCurrent:memberSessionCurrent}).then(round=>{if(round){onPhoneRoundSaved?.(round,n);onApplied?.(true);}else{setScoreMessage('The selected hole could not be saved securely. Your round and scores remain unchanged.');onApplied?.(false);}}).catch(()=>{setScoreMessage('The selected hole could not be saved securely. Your round and scores remain unchanged.');onApplied?.(false);});}else onApplied?.(true);return true;};
  const displayedHole=complete?.holeNumber,displayDeadline=complete?.displayUntil,hasIndividualCamera=!!individualCamera;
@@ -346,7 +348,7 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
   <View testID="hole-map-mode-controls" style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,paddingVertical:2}}>{mode==='hole'&&geographicReady&&compactControl('Course','Show verified FairwayMapper and OpenStreetMap hole geometry',()=>setMapChoice({mode:'geographic'}),geographic)}{mode==='hole'&&satelliteReady&&compactControl('Satellite','Show Google satellite imagery',()=>setMapChoice({mode:'satellite'}),!geographic)}{mappedStart&&targetReadFix&&compactControl(gps.live?'GPS on':'Live GPS',gps.live?'Turn off live GPS':'Use live GPS for mapped hole',()=>gps.setLive(!gps.live),gps.live)}{complete&&compactControl(play.mode==='live'?'Preview':'Live GPS',play.mode==='live'?'Use verified tee preview':'Use live GPS for touch target',()=>gps.setLive(play.mode!=='live'))}</View>
   <View testID="hole-map-row" onLayout={event=>setMapTop(event.nativeEvent.layout.y)} style={{height:showScorecardMapState?undefined:holeCanvasHeight,flexDirection:'row',minHeight:showScorecardMapState?undefined:240,flexShrink:0}}>{showingHole&&(availability.ready||geographic)&&<HoleDistancePanel rows={panelRows} width={panelWidth} mode={distancePanelMode}/>}<View testID="hole-map-canvas" onLayout={event=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});const {width:w,height:h}=event.nativeEvent.layout;if(!showScorecardMapState&&w>=100&&h>=100)setSize(old=>old.width===w&&old.height===h?old:{width:w,height:h});}} style={{flex:1,minHeight:showScorecardMapState?undefined:240,overflow:'hidden',borderRadius:radii.card,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:colors.surface}}>
    {geographic&&layout?<PremiumGeographicHole key={[course.key,number,mapWidth,mapHeight,layout.sourceHash].join(':')} layout={layout} hole={number} width={mapWidth} height={mapHeight} labels={labels} shot={shot} target={target} onTarget={targetMemberScope&&targetReadFix?chooseTarget:undefined} position={position}/>:availability.ready&&camera?<NativeSatelliteSurface key={[course.key,showingHole?'hole':'overview',complete?.publicId??dto?.publicId??'no-hole',number].join(':')} camera={camera} cameraLocked={mode==='hole'} focusRings={showingHole?focusRings:undefined} mappedHighlights={showingHole?highlights:null} labels={showingHole?labels:[]} shot={showingHole?shot:null} target={showingHole?target:null} onTarget={targetMemberScope&&targetReadFix&&showingHole?chooseTarget:undefined} position={showingHole?position:null} onReady={()=>map?.recordEvent?.({stage:'render-ready',reason:'none'})} onMapLayout={()=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});reportOverviewSurface('mount');}} onImageryReady={()=>reportOverviewSurface('imagery')} chains={showingHole&&!(mappedStart&&shot)?displayChains:[]} width={mapWidth} height={mapHeight}/>:publicDiagram?<PublicHoleSatellite layout={publicDiagram} hole={number} satelliteReady={availability.ready}
-    width={mapWidth} height={Math.max(160,mapHeight-50)} fallback={<HoleMapNotice/>}/>:<View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>
+    width={mapWidth} height={Math.max(160,mapHeight-50)} fallback={directoryDiagram?<PremiumCourseThumbnail layout={directoryDiagram} hole={number} width={mapWidth} height={Math.max(160,mapHeight-50)}/>:<HoleMapNotice/>}/>:<View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>
     <Text accessibilityRole="header" style={typography.section}>{mode==='hole'?'Hole '+String(number).padStart(2,'0'):'Course overview'}</Text>
     {mode==='hole'?<>
      <HoleMapNotice loading={loading||diagramLoading}

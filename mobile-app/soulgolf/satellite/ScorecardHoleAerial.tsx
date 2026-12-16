@@ -57,9 +57,9 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const hasGolfbertTee = !!sandboxAerial || !!paidPreview?.data?.teeName;
   const mappedTeeUsable = !!golfbert && hasGolfbertTee &&
     (!yards || plausibleMapReference(golfbert.tee, golfbert.green, yards));
-  const referencePath = layoutAerial && (!golfbert || mapOnly &&
+  const referencePath = holeLayout?.kind!=='opengolf-osm' && layoutAerial && (!golfbert || mapOnly &&
     distanceMeters(layoutAerial.green, golfbert.green) < 35) ? layoutPath : undefined;
-  const pathMatchesYardage=!!layoutAerial&&(!yards||plausibleMapReference(layoutAerial.tee,layoutAerial.green,yards));
+  const pathMatchesYardage=!!referencePath&&!!layoutAerial&&(!yards||plausibleMapReference(layoutAerial.tee,layoutAerial.green,yards));
   const teeReference = mappedTeeUsable ? golfbert?.tee : pathMatchesYardage ? referencePath?.[0] : undefined;
   const golfbertAttribution = referencePath && golfbert
     ? 'Golfbert · © OpenStreetMap contributors via FairwayMapper'
@@ -163,7 +163,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       <Text style={typography.caption}>Hole map · Golfbert</Text>
     </View>;
   const [diagramRetry,setDiagramRetry]=useState(0);
-  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(!aerial&&!reviewedImage?publicGeometryCourseId:undefined,
+  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(!aerial&&!reviewedImage&&!layoutPath?publicGeometryCourseId:undefined,
     [publicGeometryHole],diagramRetry);
   const diagram=!aerial&&!reviewedImage?diagrams[publicGeometryHole]:undefined;
   const loadingMap=!!(lookingUpImagery||diagramLoading||previewCourse&&!paidPreview);
@@ -183,7 +183,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
         golfbert.slope == null ? null : `Slope ${golfbert.slope}`, (strokeIndex ?? golfbert.strokeIndex) ? `Hcp ${strokeIndex ?? golfbert.strokeIndex}` : null,
       ].filter(Boolean).join(' · ') : `${teeName} tee · ${par ? `Par ${par} · ` : ''}${yards ? yards+' yd from tee' : 'Hole yardage unavailable'}${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
     </Text>
-    {scorecardAttribution&&<Text style={{...typography.caption,color:premium.surface}}>{scorecardAttribution}</Text>}
+    {(scorecardAttribution||holeLayout?.kind==='opengolf-osm'&&layoutPath)&&<Text style={{...typography.caption,color:premium.surface}}>{scorecardAttribution??holeLayout?.attribution}</Text>}
   </View>;
   if (!aerial && !previewCourse && !holeActions && !reviewedImage && !publicGeometryCourseId) return null;
   if (!aerial || (!ready && !geographicFallback)) return <View style={{flex:fitAvailableHeight?1:undefined,minHeight:0}}>

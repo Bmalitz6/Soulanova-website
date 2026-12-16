@@ -5,9 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
 import { colors, minimumTouch, spacing, typography } from '../../design/tokens';
 import {RoundStartButton,TeeBoxInstruction,TeeBoxPicker,TeeBoxesLoading,roundSetupStyle} from './TeeRoundControls';
-import {golfbertPairSearch} from './golfbertPreview';
-import {courseLayoutName} from '../memberCourses/courseSearchGroups';
-import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
+import {scorecardQueries} from './scorecardQueries';
 import {openGolfAttribution} from '../canonical/src/data/openGolf';
 import {teeKey} from '../canonical/src/data/courseFacts';
 import {openGolfCourseId} from './openGolfHoleDiagrams';
@@ -37,26 +35,11 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const [status, setStatus] = useState<'unavailable'|'missing'>();
   // Directory results may carry only a country hint. The server verifies the
   // returned club, layout and locality before using its scorecard.
-  const city = course.city.trim() || course.course?.city.trim();
-  const region = course.state.trim() || course.course?.state.trim();
-  const countryCode = (course.countryCode ?? course.course?.countryCode ??
-    course.discoveryCountryCode ?? (region && normalizeUSStateCode(region) ? 'US' : ''))?.trim().toUpperCase();
+  const queries = React.useMemo(() => scorecardQueries(course), [course]);
   const lookupAvailable = !!((productionGolfEnabled || supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co') &&
-    supabase && memberId && city && region && countryCode === 'US');
+    supabase && memberId && queries.length);
   useEffect(() => {
     if (!lookupAvailable || !supabase) return;
-    const named = courseLayoutName(course.name);
-    const clubName = named?.facility ?? course.name;
-    const layout = named?.names.join('/') ?? course.name;
-    const pair = golfbertPairSearch(course.name);
-    const pairClubNames = pair ? [...new Set([pair.facility,
-      pair.facility.replace(/ Golf Club$/i, ' Country Club')])] : [];
-    const identities = pair
-      ? [...pairClubNames.flatMap(clubName => [pair.names.join('/'),pair.names.join(' ')].map(layout => ({clubName,layout}))),
-        {clubName: course.name, layout: course.name}]
-      : [{clubName, layout}];
-    const localities = [...new Set([city, course.booking?.city, ...(course.booking?.searchLocalities ?? [])]
-      .filter((value): value is string => !!value))];
     const controller = new AbortController();
     const client = supabase;
     const readPublicCard=async()=>{
@@ -71,10 +54,10 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
       if (controller.signal.aborted) return;
       if (session.error || session.data.session?.user.id !== memberId) {setStatus('missing');return;}
       let primaryUnavailable=false;
-      primaryLookup: for (const identity of identities) for (const locality of localities) {
+      for (const body of queries) {
         if (controller.signal.aborted || session.data.session?.user.id !== memberId) return;
         const result = await client.functions.invoke<{ scorecard: Scorecard | null }>('soulgolf-scorecard', {
-          body: { ...identity, city: locality, region, country: countryCode },
+          body,
           signal: controller.signal, timeout: 12_000,
         });
         if (controller.signal.aborted) return;
@@ -84,7 +67,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
             return;
           }
           primaryUnavailable=true;
-          break primaryLookup;
+          break;
         }
         if (!result.data?.scorecard?.tees.length) continue;
         const primary=result.data.scorecard;
@@ -117,7 +100,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
       setStatus(primaryUnavailable?'unavailable':'missing');
     })().catch(() => { if (!controller.signal.aborted) setStatus('unavailable'); });
     return () => controller.abort();
-  }, [course, memberId, city, region, countryCode, lookupAvailable, attempt, onPublicHoles]);
+  }, [course, memberId, queries, lookupAvailable, attempt, onPublicHoles]);
 
   const confirmedTee = selected && scorecard?.tees.includes(selected)
     ? selected

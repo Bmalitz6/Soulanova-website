@@ -725,3 +725,94 @@ test('a course boundary recovers missing public hole paths and excludes adjacent
   assert.equal(osmHoleLayouts(course,{elements:[boundary,correct,duplicate]}).size,0);
   assert.equal(osmHoleLayouts({...course,name:'Other club'},{elements:[boundary,correct]}).size,0);
 });
+
+
+test('restored Favorites load the first three previews using the exact saved layout',async()=>{
+  const calls=[];
+  const pinehills={key:'legacy-pinehills',name:'Pinehills At Myrtlewood Golf Club',city:'Myrtle Beach',state:'SC',source:'course-api'};
+  const forest={key:'legacy-forest',name:'Forest Course At Fiddlers Elbow Country Club',city:'Bedminster',state:'NJ',source:'course-api'};
+  const wrongCity={...forest,key:'legacy-forest-other',city:'Newark'};
+  const beyondViewport={...pinehills,key:'offscreen'};
+  const supabase={
+    auth:{getSession:async()=>({data:{session:{user:{id:memberId}}}})},
+    functions:{invoke:async(endpoint,{body})=>{
+      calls.push({endpoint,body});
+      if(endpoint==='soulgolf-scorecard')return {data:{scorecard:body.city==='Bedminster'?
+        {provider:'GolfCourseAPI',id:'vvg9vsa7'}:null}};
+      if(body.action==='search')return {data:{courses:body.name==='Myrtlewood Golf Club'?[
+        {id:10060,label:'Myrtlewood Golf Club (Palmetto Course)',city:'Myrtle Beach',state:'SC',zip:'29577'},
+        {id:9950,label:'Myrtlewood Golf Club (Pinehills Course)',city:'Myrtle Beach',state:'SC',zip:'29577'},
+      ]:[]}};
+      assert.equal(body.action,'hole-map');
+      assert.equal(body.courseId,9950);
+      assert.equal(body.hole,1);
+      return {data:{courseId:'golfbert-preview-9950',hole:1,tee,green,surfaces:shapes}};
+    }},
+  };
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout},supabaseBoundary:{supabase,supabaseProjectUrl:project},
+    fetcher:async()=>new Response(JSON.stringify({elements:[]})),
+  });
+  const {CourseSelectionView}=visual.load('soulgolf/memberCourses/CourseSelectionView.tsx');
+  const {readFavoriteCourseArtwork}=visual.load('soulgolf/memberCourses/favoriteCourseArtwork.ts');
+  const {readFavoriteCourses,discoveryCourseForFavorite}=visual.load('soulgolf/memberCourses/favoriteCourses.ts');
+  const props={
+    state:{results:[],filters:{courseName:''}},actions:{},initialTab:'favorites',
+    favorites:{courses:[],ready:false},loadFavoriteArtwork:(course,signal)=>readFavoriteCourseArtwork(course,memberId,()=>true,signal),
+  };
+  visual.expand({type:CourseSelectionView,props});
+  visual.flushEffects();
+  props.favorites={ready:true,courses:readFavoriteCourses(JSON.stringify([pinehills,forest,wrongCity,beyondViewport])).map(discoveryCourseForFavorite)};
+  let nodes;
+  for(let tick=0;tick<10;tick++){
+    nodes=walk(visual.expand({type:CourseSelectionView,props}));
+    visual.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
+  assert.ok(nodes.some(node=>node.type==='Image'&&node.props.accessibilityLabel?.includes('NJ Office of Information Technology')));
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===wrongCity.name+' · course map unavailable'));
+  assert.equal(calls.filter(({endpoint})=>endpoint==='soulgolf-scorecard').length,3);
+  assert.equal(calls.filter(({body})=>body.action==='hole-map').length,1);
+});
+
+test('a saved directory course restores its exact nine numbered holes without OpenGolfAPI',async()=>{
+  const key='course:1ee54fbb-55a5-4cf8-a8f4-3e4d9ec1751b';
+  const course={key,name:'Hill Top At The Villages Executive Golf Trail',city:'The Villages',state:'FL',source:'course-api'};
+  const way=(id,tags,points)=>({id,type:'way',tags,geometry:points.map(([lat,lon])=>({lat,lon}))});
+  const boundary=way(1,{leisure:'golf_course',name:'Hilltop Golf Course (The Villages)','addr:city':'The Villages','addr:state':'FL'},
+    [[28.94,-81.96],[28.94,-81.95],[28.95,-81.95],[28.95,-81.96],[28.94,-81.96]]);
+  const holes=Array.from({length:9},(_,i)=>way(i+2,{golf:'hole',ref:String(i+1),par:i===3?'4':'3'},
+    [[28.941+i*.0002,-81.956],[28.942+i*.0002,-81.954]]));
+  const neighbor=way(11,{golf:'hole',ref:'1'},[[28.943,-81.961],[28.943,-81.962]]);
+  const requests=[];
+  const visual=programVisualSource(390,844,undefined,{effects:true,timers:{setTimeout,setInterval},
+    fetcher:async url=>{
+      const query=new URL(url).searchParams.get('data');
+      assert.ok(query,'no OpenGolfAPI detail request is needed');
+      requests.push(query);
+      return new Response(JSON.stringify({elements:query.includes('leisure')?[{...boundary,
+        bounds:{minlat:28.94,minlon:-81.96,maxlat:28.95,maxlon:-81.95}}]:[boundary,...holes,neighbor]}));
+    },
+  });
+  const {readDirectoryOsmCourseLayout}=visual.load('soulgolf/satellite/osmHoleLayouts.ts');
+  const layout=await readDirectoryOsmCourseLayout(course);
+  assert.equal(layout.directoryKey,key);
+  assert.deepEqual(layout.holeNumbers,[1,2,3,4,5,6,7,8,9]);
+  assert.equal(layout.facts.get(4).par,4);
+  assert.match(requests[0],/out tags bb/);
+  assert.match(requests[0],/\["addr:state"="FL"\]/);
+  assert.ok(requests[1].includes('(28.94,-81.96,28.95,-81.95)'));
+  assert.equal(await readDirectoryOsmCourseLayout(course),layout,'course detail and Favorites share a cached public lookup');
+  assert.equal(requests.length,2);
+  assert.equal(await readDirectoryOsmCourseLayout({...course,city:'Other city'}),null,'wrong locality cannot attach the map');
+  const {CourseExperience}=visual.load('soulgolf/satellite/CourseExperience.tsx');
+  const props={course,layout,map:null,onBack(){}};
+  const render=()=>walk(visual.expand({type:CourseExperience,props}));
+  const rows=render().filter(node=>/^hole-row-/.test(node.props?.testID??''));
+  assert.equal(rows.length,9);
+  rows[1].props.onPress();
+  const detail=render();
+  assert.ok(detail.some(node=>node.props?.testID==='opengolf-hole-diagram-2'));
+  assert.doesNotMatch(copy(detail),/This hole doesn’t have a map yet/);
+});

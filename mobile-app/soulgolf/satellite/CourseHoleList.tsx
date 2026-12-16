@@ -50,7 +50,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
  const thumbnailCourse=directoryCourseGeometry(course,layout);
  const selectedPair=nines?.pairs?.find(p=>nines.fullTeeId===undefined&&p.frontTeeId===nines.selected.frontTeeId&&p.backTeeId===nines.selected.backTeeId),frontFacts=nines?.front.find(t=>t.id===nines.selected.frontTeeId),backFacts=nines?.back.find(t=>t.id===nines.selected.backTeeId);
  useEffect(()=>{if(map&&displayedSource!==undefined)map.recordEvent?.({stage:'display',reason:'none'});},[map,displayedSource,displayedTee]);
- const sourceHoles=current?.holeNumbers??map?.holes()??[],holes=localTee?.holes.map(row=>row.number)??(sourceHoles.length?sourceHoles:publicHoles?.map(hole=>hole.number)??layout?.holeNumbers??[]),selected=current?.selectedTee;
+ const sourceHoles=current?.holeNumbers??map?.holes()??[],holes=localTee?.holes.map(row=>row.number)??(sourceHoles.length?sourceHoles:(publicHoles?.length?publicHoles.map(hole=>hole.number):layout?.holeNumbers??[])),selected=current?.selectedTee;
  const sourceTees=current?.teeChoices??[];
  const selectedSourceLabel=confirmedSourceTee?sourceTees.find(tee=>tee.id===current?.teeId)?.name:undefined;
  const selectSourceTee=(id:string|number)=>{
@@ -58,7 +58,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
   onSourceTeeConfirmed?.(current.courseId,id);
   setTeePicker(false);
  };
- const mappedHolesOnly=holes.length>0&&sourceHoles.length===0&&layout?.kind==='fairwaymapper-osm';
+ const mappedHolesOnly=holes.length>0&&sourceHoles.length===0&&!localTee&&!publicHoles?.length&&!!layout;
  const layoutChoiceHoles=!localTee&&!current&&layout?.directoryKey===course.key?layout.ambiguousHoleNumbers??[]:[];
  const listedHoles=layoutChoiceHoles.length?[...new Set([...holes,...layoutChoiceHoles])].sort((a,b)=>a-b):holes;
  const publicCourseId=openGolfCourseId(course);
@@ -153,7 +153,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
     <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text>{layoutRequired?<Text style={{fontSize:11,color:colors.muted}}>Choose a course layout for this hole</Text>:<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??publicFacts?.par??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?.yards===undefined?row?.cardDistance??'—':local.yards+' yd from tee'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??publicFacts?.strokeIndex??'—'}</Text></View>}</View>
     <View pointerEvents="none" style={{width:miniWidth,height:miniHeight,borderRadius:10,borderWidth:1.2,borderColor:premium.gold,overflow:'hidden',backgroundColor:colors.mist,justifyContent:'center',alignItems:'center'}}>{thumbnail}</View><Text style={{width:10,color:premium.gold,fontSize:24}}>›</Text>
    </Pressable>;}}/>
-  {layout&&<Text maxFontSizeMultiplier={1.2} style={{fontSize:9,lineHeight:12,color:colors.muted,textAlign:'center'}}>© OpenStreetMap contributors · via FairwayMapper · ODbL</Text>}
+  {layout&&<Text maxFontSizeMultiplier={1.2} style={{fontSize:9,lineHeight:12,color:colors.muted,textAlign:'center'}}>{layout.attribution}</Text>}
   {reviewedThumbnails&&<Text maxFontSizeMultiplier={1.2} style={{fontSize:9,lineHeight:12,color:colors.muted,textAlign:'center'}}>{reviewedThumbnails.attribution}</Text>}
   <Pressable accessibilityRole="button" onPress={()=>setLegal(true)} style={{minHeight:minimumTouch,justifyContent:'center',alignItems:'center'}}><Text style={{...typography.caption,color:colors.muted}}>Map information</Text></Pressable>
   <Modal visible={selector} transparent animationType="none" onRequestClose={()=>setSelector(false)}><View style={{flex:1,justifyContent:'center',backgroundColor:'#00000066',padding:24}}><View style={{backgroundColor:ivory,padding:20,borderRadius:radii.card,maxHeight:'80%',gap:8}}><Text accessibilityRole="header" style={typography.section}>Choose tee box</Text><ScrollView>{(current?.courseChoices.length??0)>1&&current?.courseChoices.map(c=><React.Fragment key={String(c.id)}>{button(c.name,()=>{map?.complete?.selectCourse(c.id);})}</React.Fragment>)}{current?.teeChoices.map(t=><Pressable key={String(t.id)} accessibilityRole="button" accessibilityState={{selected:t.id===current.teeId}} onPress={()=>{map?.complete?.selectTee(t.id);setSelector(false);}} style={{minHeight:minimumTouch,padding:12,borderRadius:12,backgroundColor:t.id===current.teeId?colors.mist:colors.surface,marginVertical:3}}><Text style={{...typography.body,color:colors.forest}}>{t.name}</Text></Pressable>)}</ScrollView>{button('Done',()=>setSelector(false))}</View></View></Modal>

@@ -13,6 +13,10 @@ import {colors,minimumTouch,spacing,typography} from '../../design/tokens';
 import {CourseExperience} from '../satellite/CourseExperience';
 import {discoveryCourseForFavorite,favoriteCourse} from './favoriteCourses';
 import {useFavoriteCourses} from './useFavoriteCourses';
+import {readFavoriteCourseArtwork,type FavoriteArtworkLoader} from './favoriteCourseArtwork';
+import {readDirectoryOsmCourseLayout} from '../satellite/osmHoleLayouts';
+import {openGolfCourseId} from '../satellite/openGolfHoleDiagrams';
+import type {OwnerExportLayout} from '../satellite/ownerExportLayout';
 import {CourseSelectionView,type CourseListTab} from './CourseSelectionView';
 import {IgolfTrialPreview} from './IgolfTrialPreview';
 import {fairwayMapperLayout,fairwayMapperMemberGeometryLayout,fairwayMapperVerifiedCourseLayout} from '../fairwaymapper/layout';
@@ -37,6 +41,9 @@ export function createInitialNearbyDiscoveryGate(){
 }
 export function MemberCoursesScreen({startOnFavorites=false,watchDeliveryStatus,resumeScoreIdentity,resumeAttemptId,resumeRecoveryRevision=0,flow,onBack,ownerLayoutsAllowed=false,targetMemberScope,currentMember,targetReadFix,targetClubs,memberSessionCurrent,onPhoneRoundSaved,onStartRoundWatchDelivery,onFairwayMapperGeometry,watchRoundIdentity,syncPhoneRound,startPhoneRound,resumeRoundRequest,resumeNotice,onRetryResumeRoundRequest,onResumeRoundRequestHandled}:{startOnFavorites?:boolean;resumeScoreIdentity?:ResumeScoreIdentity;watchDeliveryStatus?:string;resumeAttemptId?:string;resumeRecoveryRevision?:number;targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;onFairwayMapperGeometry?:(geometry:FairwayMapperThumbnail|null)=>void;watchRoundIdentity?:Readonly<{memberId:string;roundId:string;hole:number;publicId?:string;courseId?:string|number;teeId?:string|number;backTeeId?:string|number}>|null;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;resumeRoundRequest?:Readonly<{requestId:string;selection:ResumeCourseSelection}>|null;resumeNotice?:string|null;onRetryResumeRoundRequest?:()=>void;onResumeRoundRequestHandled?:(requestId:string,opened:boolean)=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];ownerLayoutsAllowed?:boolean;flow:ReturnType<typeof createMemberCourseFlow>;onBack?:()=>void}){
  const igolfSessionCurrent=useCallback(()=>!!targetMemberScope&&currentMember?.()===targetMemberScope&&memberSessionCurrent?.()===true,[targetMemberScope,currentMember,memberSessionCurrent]);
+ const loadFavoriteArtwork=useCallback<FavoriteArtworkLoader>((course,signal)=>
+  targetMemberScope?readFavoriteCourseArtwork(course,targetMemberScope,igolfSessionCurrent,signal):Promise.resolve(null),
+ [targetMemberScope,igolfSessionCurrent]);
  const [courseTab,setCourseTab]=useState<CourseListTab>(startOnFavorites?'favorites':'near');
  const favorites=useFavoriteCourses(targetMemberScope,memberSessionCurrent);
  const [riverbendOpen,setRiverbendOpen]=useState(false);
@@ -147,7 +154,7 @@ export function MemberCoursesScreen({startOnFavorites=false,watchDeliveryStatus,
    setWatchNextHoleRequest({requestId,roundId,publicId,courseId,teeId,currentHole,nextHole});
   });return()=>sub.remove();
  },[targetMemberScope,currentMember,watchRoundIdentity,flow,completeWatchNextHoleRequest]);
- const selectedLayout=useMemo(()=>{
+ const verifiedLayout=useMemo(()=>{
   const course=state.selected;if(!course)return null;
   const dynamic=fairwayMapperMemberGeometryLayout(course,selectedMemberGeometry,undefined,selectedMemberGeometry?.directoryBound?undefined:selectedPublicId??selectedMemberGeometry?.courseId);
   const verifiedPublicId=state.map?.complete?.read()?.publicId;
@@ -156,6 +163,20 @@ export function MemberCoursesScreen({startOnFavorites=false,watchDeliveryStatus,
    :fairwayMapperLayout(course,ownerLayoutsAllowed);
   return preferGeographicCourseLayout(dynamic,reviewed)??ownerExportLayout(course,ownerLayoutsAllowed);
  },[state.selected,state.map,selectedMemberGeometry,selectedPublicId,ownerLayoutsAllowed]);
+ const [mappedFallback,setMappedFallback]=useState<{course:DiscoveryCourse;member:string;layout:OwnerExportLayout}>();
+ useEffect(()=>{
+  const course=state.selected;
+  if(!course||state.hidden||state.busy||state.map||verifiedLayout||!openGolfCourseId(course)||
+     !targetMemberScope||!igolfSessionCurrent())return;
+  let active=true;
+  void readDirectoryOsmCourseLayout(course).then(layout=>{
+   if(active&&layout&&igolfSessionCurrent())setMappedFallback({course,member:targetMemberScope,layout});
+  }).catch(()=>{});
+  return()=>{active=false;};
+ },[state.selected,state.hidden,state.busy,state.map,verifiedLayout,targetMemberScope,igolfSessionCurrent]);
+ const selectedLayout=verifiedLayout??(
+  mappedFallback?.course===state.selected&&mappedFallback?.member===targetMemberScope&&igolfSessionCurrent()
+   ?mappedFallback?.layout??null:null);
  // An active round can be recovered before its authorized map is ready. Retry
  // only a pending Watch intent once matching signed course/tee data is attached.
  useEffect(()=>{
@@ -208,5 +229,5 @@ useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='backgrou
     remove:course=>{const saved=favorites.courses.find(item=>item.key===course.key);if(saved)favorites.toggle(saved);}}:undefined}
   state={{busy,searching,discoveryFallback,filters,results,searched,message:resumeNotice??message,searchError,radiusAvailable,courseOutcomes,candidateSelection}} actions={{...flow,preview:previewCourse,chooseCourseCandidate:(course,publicId)=>{
     return flow.chooseCourseCandidate(course,publicId);
-  }}} onBack={onBack} ownerLayoutsAllowed={ownerLayoutsAllowed} loadGeometry={loadGeometry}/>;
+  }}} onBack={onBack} ownerLayoutsAllowed={ownerLayoutsAllowed} loadGeometry={loadGeometry} loadFavoriteArtwork={loadFavoriteArtwork}/>;
 }

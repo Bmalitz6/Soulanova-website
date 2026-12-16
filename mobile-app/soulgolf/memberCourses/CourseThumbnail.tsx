@@ -1,5 +1,5 @@
 import React,{useEffect,useState} from 'react';
-import {View,useWindowDimensions} from 'react-native';
+import {Image,View,useWindowDimensions} from 'react-native';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import {fairwayMapperCourseThumbnailLayout,fairwayMapperMemberGeometryLayout} from '../fairwaymapper/layout';
 import type {FairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
@@ -8,7 +8,9 @@ import {directoryCourseGeometry} from '../courseExplorer/adapters';
 import {RefinedFlag} from '../canonical/src/components/GolfGraphics';
 import {golfPremium as premium} from '../satellite/premiumTheme';
 import {PremiumCourseThumbnail} from '../satellite/PremiumCourseThumbnail';
-export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeometry}:{course:DiscoveryCourse;active:boolean;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>}){
+import {GolfbertHoleThumbnail} from '../satellite/GolfbertHoleThumbnail';
+import type {FavoriteArtworkLoader} from './favoriteCourseArtwork';
+export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeometry,loadFavoriteArtwork}:{course:DiscoveryCourse;active:boolean;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;loadFavoriteArtwork?:FavoriteArtworkLoader}){
   const {width:screenWidth}=useWindowDimensions();
   const width=Math.max(68,Math.min(90,Math.round(screenWidth*.22)));
   const height=Math.round(width*1.3);
@@ -22,6 +24,17 @@ export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeo
     return()=>{current=false;};
   },[active,course,identity,layout,loadGeometry]);
   const geometry=remote?.identity===identity?remote.value:null;
+  const [favorite,setFavorite]=useState<{course:DiscoveryCourse;loader:FavoriteArtworkLoader;artwork:Awaited<ReturnType<FavoriteArtworkLoader>>}>();
+  const artwork=favorite?.course===course&&favorite.loader===loadFavoriteArtwork?favorite.artwork:null;
+  const hasReviewedLayout=layout?.kind==='fairwaymapper-osm'&&layout.paths.has(1);
+  useEffect(()=>{
+    if(!active||!loadFavoriteArtwork||hasReviewedLayout||geometry?.scope==='hole-one'||artwork)return;
+    const controller=new AbortController();
+    void loadFavoriteArtwork(course,controller.signal).then(artwork=>{
+      if(artwork&&!controller.signal.aborted)setFavorite({course,loader:loadFavoriteArtwork,artwork});
+    }).catch(()=>{});
+    return()=>controller.abort();
+  },[active,course,loadFavoriteArtwork,hasReviewedLayout,geometry,artwork]);
   // Use the same FairwayMapper perspective renderer as the Hole List. The old
   // course illustrator drew only OSM centerlines at directory-card size, which
   // appeared as a gold sketch or a generic flag even though surface geometry
@@ -33,6 +46,10 @@ export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeo
     const candidate=directoryCourseGeometry(course,layout)??{id:course.course?.id??course.key,name:course.name,city:course.city,state:course.state,holes:[],tees:[],source:course.source,demo:false};
     return <GeometryCourseThumbnail course={{...candidate,holes:[{number:1,features:[...geometry.features]}]}} width={width} height={height} holeNumber={1}/>;
   }
+  if(artwork?.kind==='reviewed')return <Image source={artwork.image} resizeMode="cover" accessibilityRole="image"
+    accessibilityLabel={course.name+' · Hole 1 · '+artwork.attribution} style={{width,height,borderRadius:11}}/>;
+  if(artwork?.kind==='golfbert')return <GolfbertHoleThumbnail data={artwork.preview} hole={1} loading={false} width={width} height={height}/>;
+  if(artwork?.kind==='osm')return <PremiumCourseThumbnail layout={artwork.layout} hole={1} width={width} height={height}/>;
   return <View accessible accessibilityRole="image" accessibilityLabel={course.name+' · course map unavailable'}
     style={{width,height,borderRadius:11,alignItems:'center',justifyContent:'center',backgroundColor:premium.surface}}>
     <RefinedFlag size={Math.round(width*.42)} color={premium.goldText}/>
