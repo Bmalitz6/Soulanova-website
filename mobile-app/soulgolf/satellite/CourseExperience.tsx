@@ -21,6 +21,7 @@ import type {RoundSyncResult} from '../roundSync';
 import type {PhoneRoundIntentIdentity,WatchCourseMapContext} from '../watchRoundIntent';
 import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {reviewedRoundAerial} from './reviewedRoundAerials';
+import {findReviewedHoleThumbnails,type ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
 import {canFallbackToSingleGolfbertPreview,golfbertPairSearch,golfbertPreviewCourse,pairMapForHole,readGolfbertPreviewBatch,readGolfbertPreviewHole,type PairMap} from './golfbertPreview';
 import {SatelliteCourseScreen} from './SatelliteCourseScreen';
 const emptySubscribe=()=>()=>{};
@@ -54,7 +55,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   setConfirmedSourceTee({map,key:course.key,member:targetMemberScope,courseId,teeId});
  };
  const [teeSelection,setTeeSelection]=useState<{key:string;member:string|undefined;card:LocalCourseCard;confirmed?:boolean}>();
- const [fallbackSelection,setFallbackSelection]=useState<typeof teeSelection>();
+ const [fallbackSelection,setFallbackSelection]=useState<(NonNullable<typeof teeSelection>&{thumbnails?:ReviewedHoleThumbnails})>();
  const [previewHole,setPreviewHole]=useState<{key:string;member?:string;number:number}>();
  const [pairMaps,setPairMaps]=useState<{key:string;member?:string;maps:readonly PairMap[]}>();
  const onPairMaps=useCallback((maps:readonly PairMap[])=>setPairMaps({key:course.key,member:targetMemberScope,maps}),[course.key,targetMemberScope]);
@@ -87,9 +88,9 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const [mappedOptionsKey,setMappedOptionsKey]=useState<string|null>(null);
  const onMappedOptions=useCallback((available:boolean)=>setMappedOptionsKey(available?course.key:null),[course.key]);
  const selectTee=useCallback((card:LocalCourseCard,confirmed=false)=>setTeeSelection({key:course.key,member:targetMemberScope,card,confirmed}),[course.key,targetMemberScope]);
- const selectFallback=useCallback<ScorecardSelection>((card,location,confirmed)=>{
+ const selectFallback=useCallback<ScorecardSelection>((card,location,confirmed,identity)=>{
   if(!sessionCurrent())return;
-  setFallbackSelection({key:course.key,member:targetMemberScope,card,confirmed});
+  setFallbackSelection({key:course.key,member:targetMemberScope,card,confirmed,thumbnails:findReviewedHoleThumbnails(identity)});
   if(confirmed)setTeeSelection(undefined);
   if(location)onScorecardLocation?.(location);
  },[course.key,targetMemberScope,sessionCurrent,onScorecardLocation]);
@@ -197,7 +198,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
     (ownerFieldTestEnabled||golfMemberBetaEnabled)&&(pairedCourse||(!loading&&!hasPrimaryTees)))
   ? <GolfbertCourseTees key={course.key} course={course} retryToken={mapLookupRetry} renderScoring={renderMappedScoring} sessionCurrent={sessionCurrent} onSelect={selectTee} onStart={renderMappedScoring&&golfbertTee&&activeSelection?.confirmed?()=>playLocal(golfbertTee):undefined} selected={activeSelection?.confirmed?golfbertTee:undefined} pairCard={pairedCourse&&!golfbertTee?teeCard:undefined} pairTeeConfirmed={!!activeSelection?.confirmed} onMappedOptions={onMappedOptions} onDirectMap={onDirectMap} onPairMaps={pairedCourse?onPairMaps:undefined} autoSelect={!hasPrimaryTees&&!teeCard} showControls={pairedCourse||!teeCard||!!golfbertTee}/> : undefined;
  const screen=panel==='list'?
-  <CourseHoleList golfbertThumbnails={thumbnails} onVisibleHoles={onVisibleHoles} favoriteAction={favoriteAction} allowFallbackWhileLoading={pairedCourse} mappedOptionsAvailable={!!alternateTees&&mappedOptionsKey===course.key} onFallbackCard={selectFallback} localTee={teeCard}
+  <CourseHoleList reviewedThumbnails={teeCard&&activeSelection===fallbackSelection?fallbackSelection?.thumbnails:undefined} golfbertThumbnails={thumbnails} onVisibleHoles={onVisibleHoles} favoriteAction={favoriteAction} allowFallbackWhileLoading={pairedCourse} mappedOptionsAvailable={!!alternateTees&&mappedOptionsKey===course.key} onFallbackCard={selectFallback} localTee={teeCard}
    confirmedFallbackTeeName={activeSelection===fallbackSelection&&activeSelection?.confirmed?teeCard?.teeName:undefined}
    confirmedSourceTee={sourceTeeConfirmed} onSourceTeeConfirmed={confirmSourceTee} alternateTees={productionGolfEnabled?undefined:alternateTees}
    alternateScorecard={productionGolfEnabled?alternateTees:undefined} onPlayFallback={openManualScorecard?playLocal:undefined} memberId={targetMemberScope} onManualScoring={openManualScorecard?()=>openManualScorecard():undefined} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} layout={layout} course={course} map={map} loading={loading} message={message} onBack={onBack} onOverview={()=>choose('overview')} onHole={openHole} onStartRound={()=>{if(sourceTeeConfirmed&&map?.selectHole(1)){setStartRoundRequest(value=>value+1);choose('hole',1);}}}/>:

@@ -8,6 +8,7 @@ import {golfbertPairSearch} from './golfbertPreview';
 import {courseLayoutName} from '../memberCourses/courseSearchGroups';
 import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
+import type { ScorecardIdentity } from './reviewedHoleThumbnails';
 import type { LocalCourseCard } from '../fieldRound';
 import type { Coordinate } from '../canonical/src/domain/types';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
@@ -19,8 +20,8 @@ type Tee = {
   slopeRating: number | null;
   holes: { number: number; par: number; yards: number; handicap?: number | null }[];
 };
-type Scorecard = { tees: Tee[]; location?: Coordinate };
-export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean) => void;
+type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate };
+export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:ScorecardIdentity) => void;
 
 export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: React.ReactNode; onCard?: ScorecardSelection; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);
@@ -86,8 +87,8 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const tee = confirmedTee ?? scorecard?.tees[0];
   const courseId = scorecardRoundCourseId(course);
   useEffect(() => {
-    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes}, scorecard?.location,!!confirmedTee);
-  }, [tee,onCard,courseId,course.name,scorecard?.location,confirmedTee]);
+    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes}, scorecard?.location,!!confirmedTee,scorecard ?? undefined);
+  }, [tee,onCard,courseId,course.name,scorecard,confirmedTee]);
   if (!scorecard || !tee) {
     if (lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
     if (alternateScorecard) return <>{alternateScorecard}</>;
