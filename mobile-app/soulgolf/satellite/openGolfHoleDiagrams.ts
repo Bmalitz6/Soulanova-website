@@ -4,6 +4,7 @@ import {distanceMeters} from '../canonical/src/domain/golf';
 import type {Feature} from '../canonical/src/domain/types';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {OwnerExportLayout} from './ownerExportLayout';
+import {readOsmHoleLayouts} from './osmHoleLayouts';
 
 const provider=new OpenGolfProvider();
 const empty:Readonly<Record<number,OwnerExportLayout|null>>={};
@@ -54,6 +55,8 @@ export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly
       const features=await provider.holeFeatures(courseId,hole,controller.signal);
       if(controller.signal.aborted)return;
       layout=openGolfHoleDiagram(courseId,hole,features);
+      if(!layout)layout=(await readOsmHoleLayouts(courseId)).get(hole)??null;
+      if(controller.signal.aborted)return;
      }catch(error){
       if(controller.signal.aborted)return;
       if(error instanceof ProviderError&&![401,403,404].includes(error.status))retryable=true;

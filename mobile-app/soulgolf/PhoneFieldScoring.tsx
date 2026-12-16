@@ -324,7 +324,10 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const hasLayoutHole = !!hole && roundLayout?.paths.has(hole.number) === true;
  const reviewedHoleImage = hole && round?.courseId === localCourseCard?.courseId &&
   round?.teeName === localCourseCard?.teeName ? reviewedHoleImages?.images[hole.number] : undefined;
- const publicGeometryCourseId=round?.teeId==='opengolfapi'?openGolfCourseIdFromKey(String(round.courseId)):undefined;
+ const usesPublicDirectory=round?.teeId==='opengolfapi'||
+  round?.teeId==='golfcourseapi'&&String(round.courseId).startsWith('course:');
+ const publicGeometryCourseId=round&&!round.publicId&&usesPublicDirectory
+  ?openGolfCourseIdFromKey(String(round.courseId)):undefined;
  const canShowHoleMap = !!hole && (!!publicGeometryCourseId || hole.yards !== undefined || !!fallbackMapCourseId || hasLayoutHole || !!reviewedHoleImage);
  const hasReviewedAerial = !!round && !round.publicId && !!hole && hole.yards !== undefined &&
   !!reviewedRoundAerial(round.courseId,hole.number);

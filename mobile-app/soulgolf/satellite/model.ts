@@ -37,7 +37,10 @@ export function satelliteHole(dto:HoleOutlinesV1|null,now:number,width:number,he
 // No trace centroid/first/last fallback. This function grants no native target or GPS authority.
 export function fitTeeToGreenCamera(points:readonly MapPoint[],tee:MapPoint,green:MapPoint,width:number,height:number,padding={horizontal:48,vertical:64}):SatelliteCamera|null{
  if(!valid(tee)||!valid(green)||tee.latitude===green.latitude&&tee.longitude===green.longitude)return null;
- const all=[...points,tee,green],north=fitSatelliteCamera(all,width,height);if(!north)return null;
+ if(!Number.isFinite(width)||!Number.isFinite(height)||width<=padding.horizontal||height<=padding.vertical)return null;
+ const all=[...points,tee,green];
+ const north=fitSatelliteCamera(all,Math.max(100,width),Math.max(100,height));
+ if(!north)return null;
  const rad=Math.PI/180,merc=(lat:number)=>Math.log(Math.tan(Math.PI/4+lat*rad/2))/(2*Math.PI);
  // Display rotation in the basemap projection, not a surveyed bearing or a measured range.
  const heading=(Math.atan2((green.longitude-tee.longitude)/360,merc(green.latitude)-merc(tee.latitude))/rad+360)%360;

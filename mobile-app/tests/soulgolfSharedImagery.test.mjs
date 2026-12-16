@@ -577,6 +577,7 @@ test('an unavailable public map stays scorecard-only while a server outage can b
     nativeOverrides:{UIManager:{hasViewManagerConfig:()=>false}},
     fetcher:async input=>{
       const url=new URL(input);
+      if(url.pathname.endsWith('/courses/'+id))return Response.json({id,name:'Example Course'});
       assert.equal(url.searchParams.get('course'),id);
       assert.equal(url.searchParams.get('hole'),'2');
       requests++;
@@ -636,10 +637,71 @@ test('a public path opens the scorecard and only becomes a map when satellite ti
     const satellite=nodes.find(node=>node.type==='NativeGoogleMap');
     assert.equal(!!satellite,configured);
     if(satellite){
+      assert.ok(satellite.props.initialCamera.heading<90||satellite.props.initialCamera.heading>270);
       satellite.props.onMapLoaded();
       nodes=render();
       assert.match(copy(nodes),/Satellite view · Approximate playing path/);
       assert.doesNotMatch(copy(nodes),/Scorecard view/);
     }
   }
+});
+
+test('the course list shows bounded satellite thumbnails after imagery loads, with flags for uncovered holes',async()=>{
+  const id='88888888-8888-4888-8888-888888888888';
+  const course={key:'course:'+id,source:'course-api',name:'Fixture Club',city:'Stony Point',state:'NY'};
+  const card={courseId:course.key,courseName:course.name,teeName:'White · male',
+    holes:[1,2,3,4].map(number=>({number,par:3,yards:140}))};
+  const requested=[];
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+    fetcher:async url=>{
+      const target=new URL(url);
+      if(target.pathname.endsWith('/courses/'+id))return Response.json({id,name:'Fixture Club'});
+      const number=Number(target.searchParams.get('hole'));
+      requested.push(number);
+      return Response.json({features:number===2?[]:[{
+        id:'path-'+number,course_id:id,hole_number:number,feature_type:'hole_line',source:'osm',license:'odbl',
+        geometry:{type:'LineString',coordinates:[[-82.001,28.931],[-82.001,28.93]]},
+      }]});
+    },
+  });
+  const {CourseHoleList}=visual.load('soulgolf/satellite/CourseHoleList.tsx');
+  const props={course,map:null,localTee:card,onBack(){},onHole(){},onOverview(){}};
+  const render=()=>walk(visual.expand({type:CourseHoleList,props}));
+  let nodes;
+  for(let tick=0;tick<10;tick++){
+    nodes=render();
+    visual.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.deepEqual(requested,[1,2,3]);
+  const thumb=nodes.find(node=>node.props?.testID==='public-hole-thumbnail-1');
+  assert.equal(thumb.props.accessibilityElementsHidden,true);
+  const satellite=walk(thumb).find(node=>node.type==='NativeGoogleMap');
+  assert.equal(satellite.props.initialCamera.heading,180);
+  satellite.props.onMapLoaded();
+  nodes=render();
+  assert.equal(nodes.find(node=>node.props?.testID==='public-hole-thumbnail-1').props.accessibilityElementsHidden,false);
+  assert.equal(nodes.some(node=>node.props?.testID==='public-hole-thumbnail-2'),false);
+  assert.equal(nodes.some(node=>node.props?.testID==='public-hole-thumbnail-4'),false);
+  assert.doesNotMatch(copy(nodes),/Approximate playing path/);
+});
+
+test('a course boundary recovers missing public hole paths and excludes adjacent or duplicate holes',()=>{
+  const {osmHoleLayouts}=programVisualSource(390,844).load('soulgolf/satellite/osmHoleLayouts.ts');
+  const course={name:'Boundary Fixture Golf Club',city:'Stony Point',state:'NY',holeCount:9,
+    location:{latitude:41.225,longitude:-74.025}};
+  const way=(id,tags,points)=>({id,type:'way',tags,geometry:points.map(([lat,lon])=>({lat,lon}))});
+  const boundary=way(1,{leisure:'golf_course',name:course.name},
+    [[41.22,-74.03],[41.22,-74.02],[41.23,-74.02],[41.23,-74.03],[41.22,-74.03]]);
+  const correct=way(2,{golf:'hole',ref:'2'},[[41.224,-74.025],[41.222,-74.025]]);
+  const neighbor=way(3,{golf:'hole',ref:'2'},[[41.224,-74.031],[41.222,-74.031]]);
+  const duplicate=way(4,{golf:'hole',ref:'2'},[[41.224,-74.026],[41.222,-74.026]]);
+  assert.equal(osmHoleLayouts(course,{elements:[boundary,correct,neighbor]}).get(2)?.sourceHash,'osm:way:2');
+  assert.equal(osmHoleLayouts(course,{elements:[boundary,correct,duplicate]}).size,0);
+  assert.equal(osmHoleLayouts({...course,name:'Other club'},{elements:[boundary,correct]}).size,0);
 });
