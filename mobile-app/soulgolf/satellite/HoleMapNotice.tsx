@@ -7,14 +7,15 @@ import type {HoleMapAction} from './HoleMapActions';
 export function HoleMapNotice({loading=false,onRetry,scoreAction}:{
  loading?:boolean;onRetry?:()=>void;scoreAction?:HoleMapAction;
 }){
- const title=loading?'Loading hole map…':onRetry?'Hole map couldn’t load':'Scorecard view';
  return <View testID="hole-map-notice" style={{
   padding:spacing.md,gap:spacing.sm,borderRadius:radii.control,
   backgroundColor:premium.ivory,borderColor:premium.goldBorder,borderWidth:1,
  }}>
   <View accessibilityLiveRegion="polite" style={{gap:spacing.xs}}>
-   <Text style={{...typography.action,color:premium.forest}}>{title}</Text>
-   {!loading&&!onRetry&&<Text style={{...typography.caption,color:premium.forest}}>This hole doesn’t have a map yet.</Text>}
+   <Text style={{...typography.action,color:premium.forest}}>Scorecard view</Text>
+   <Text style={{...typography.caption,color:premium.forest}}>
+    {loading?'Checking map availability…':onRetry?'Map temporarily unavailable.':'This hole doesn’t have a map yet.'}
+   </Text>
   </View>
   {scoreAction&&<Pressable accessibilityRole="button" accessibilityLabel={scoreAction.label}
    accessibilityState={{disabled:scoreAction.disabled}} disabled={scoreAction.disabled} onPress={scoreAction.onPress}

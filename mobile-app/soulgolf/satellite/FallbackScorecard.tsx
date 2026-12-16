@@ -123,7 +123,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const teeLabel = (card: Tee) => [card.name,
     card.group === 'female' ? 'Women' : card.group === 'male' ? 'Men' : card.group].filter(Boolean).join(' · ');
   const details = [
-    (tee.totalYards??tee.holes.reduce((total,hole)=>total+(hole.yards??0),0)).toLocaleString('en-US') + ' yd',
+    (tee.totalYards??tee.holes.reduce((total,hole)=>total+(hole.yards??0),0)).toLocaleString('en-US') + ' yd total',
     tee.courseRating != null ? 'Rating ' + tee.courseRating : null,
     tee.slopeRating != null ? 'Slope ' + tee.slopeRating : null,
   ].filter(Boolean).join(' · ');
@@ -141,8 +141,9 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
         </Pressable>)}
     </View>}
     {confirmedTee?.holes.every(hole=>hole.yards===undefined)&&<Text style={{...typography.caption,color:colors.muted}}>Hole yardages are unavailable.</Text>}
-    {confirmedTee?<Text style={{...typography.caption,color:colors.muted}}>{details} · {scorecard.provider}</Text>:<TeeBoxInstruction/>}
+    {confirmedTee&&<Text style={{...typography.caption,color:colors.muted}}>{details} · {scorecard.provider}</Text>}
     {scorecard.provider==='OpenGolfAPI'&&<Text style={{...typography.caption,color:colors.muted}}>{openGolfAttribution}</Text>}
+    {!confirmedTee&&<TeeBoxInstruction/>}
     {onPlay&&<RoundStartButton onPress={confirmedTee?()=>onPlay({
       courseId,courseName:course.name,teeName:confirmedTee.name+' · '+confirmedTee.group,holes:confirmedTee.holes,
       provider:scorecard.provider==='OpenGolfAPI'?'OpenGolfAPI':undefined,

@@ -123,7 +123,7 @@ test('a coverage gap shows a scorecard and scoring without a retry',async()=>{
   const detail=await check.settle();
   assert.match(copy(detail),/Scorecard view/);
   assert.match(copy(detail),/380 yd from tee/);
-  assert.doesNotMatch(copy(detail),/Retry map|Loading hole map/);
+  assert.doesNotMatch(copy(detail),/Retry map|Checking map availability/);
   assert.ok(detail.some(node=>node.props?.accessibilityLabel==='Next hole'));
   const enter=detail.find(node=>node.props?.accessibilityLabel==='Score Hole 1');
   assert.match(copy(walk(enter)),/Enter score/);
@@ -139,8 +139,8 @@ test('a temporary map lookup failure keeps scoring and retries the exact course'
   const list = await check.settle();
   list.find(node => node.props?.testID === 'hole-row-1').props.onPress();
   const detail = await check.settle();
-  assert.match(copy(detail), /Hole map couldn’t load/);
-  assert.doesNotMatch(copy(detail), /Loading hole map/);
+  assert.match(copy(detail), /Scorecard view.*Map temporarily unavailable/);
+  assert.doesNotMatch(copy(detail), /Checking map availability/);
   assert.match(copy(detail), /380 yd from tee/);
   check.enableMaps();
   detail.find(node => node.type === 'Pressable' && copy(walk(node)) === 'Retry map').props.onPress();
@@ -234,6 +234,27 @@ test('an explicitly selected scorecard tee requests its own map and can fall bac
     const detail=check.calls.filter(({body})=>body.teeName==='White'||body.action==='hole-map');
     assert.deepEqual(detail.map(({body})=>[body.hole,body.teeName??null]),teePositionAvailable?[[2,'White']]:[[2,'White'],[2,null]]);
   }
+});
+
+test('starting a round reuses the same authorized tee map already shown in the preview',async()=>{
+  const course={key:'valley',name:'Cedar Valley Golf Club',city:'Bend',state:'OR',zip:'97701'};
+  const id=98942;
+  const check=fixture(course,[{...course,label:course.name,id}],id);
+  let nodes=await check.settle();
+  nodes.find(node=>node.props?.accessibilityLabel==='Choose a tee box').props.onPress();
+  nodes=await check.settle();
+  nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='White · Men').props.onPress();
+  nodes=await check.settle();
+  nodes.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+  nodes=await check.settle();
+  assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
+  nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Back to Course').props.onPress();
+  nodes=await check.settle();
+  nodes.find(node=>node.type==='Pressable'&&copy(walk(node)).startsWith('Start Round')).props.onPress();
+  nodes=await check.settle();
+  assert.equal(check.readRounds()[0]?.currentHole,1);
+  assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
+  assert.equal(check.calls.filter(({body})=>body.hole===1&&body.teeName==='White').length,1);
 });
 
 test('a verified public scorecard is usable when the licensed lookup has no card',async()=>{
@@ -532,7 +553,7 @@ test('an unavailable public map stays scorecard-only while a server outage can b
     return nodes;
   }
   let detail=await settle();
-  assert.match(copy(detail),/Hole map couldn’t load/);
+  assert.match(copy(detail),/Map temporarily unavailable/);
   responseStatus=200;
   detail.find(node=>node.type==='Pressable'&&copy(walk(node))==='Retry map').props.onPress();
   detail=await settle();
@@ -540,4 +561,42 @@ test('an unavailable public map stays scorecard-only while a server outage can b
   assert.doesNotMatch(copy(detail),/Retry map/);
   assert.ok(detail.some(node=>node.props?.accessibilityLabel==='Score'));
   assert.equal(requests,2);
+});
+
+
+test('a public path opens the scorecard and only becomes a map when satellite tiles load',async()=>{
+  const id='22222222-2222-4222-8222-222222222222';
+  const line={id:'verified-osm-line',course_id:id,hole_number:2,feature_type:'hole_line',source:'osm',license:'odbl',
+    geometry:{type:'LineString',coordinates:[[-81.98,28.91],[-81.978,28.913]]}};
+  for(const configured of [false,true]){
+    const visual=programVisualSource(390,844,undefined,{
+      effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+      nativeOverrides:{
+        NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured})}},
+        UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+      },
+      fetcher:async()=>Response.json({features:[line]}),
+    });
+    const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+    const props={courseId:'course:'+id,hole:2,par:3,yards:190,teeName:'Black',publicGeometryCourseId:id,
+      holeActions:[{label:'Score',glyph:'Score',onPress(){}},{label:'Next hole',glyph:'›',onPress(){}}]};
+    const render=()=>walk(visual.expand({type:ScorecardHoleAerial,props}));
+    let nodes;
+    for(let tick=0;tick<8;tick++){
+      nodes=render();
+      visual.flushEffects();
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+    assert.match(copy(nodes),/Scorecard view/);
+    assert.doesNotMatch(copy(nodes),/Approximate playing path/);
+    assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Score'));
+    const satellite=nodes.find(node=>node.type==='NativeGoogleMap');
+    assert.equal(!!satellite,configured);
+    if(satellite){
+      satellite.props.onMapLoaded();
+      nodes=render();
+      assert.match(copy(nodes),/Satellite view · Approximate playing path/);
+      assert.doesNotMatch(copy(nodes),/Scorecard view/);
+    }
+  }
 });

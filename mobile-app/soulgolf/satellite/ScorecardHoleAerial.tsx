@@ -139,14 +139,15 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       { latitude: ne.latitude, longitude: sw.longitude }];
     return fit(bounds);
   }, [aerial, golfbert, mappedTeeUsable, playingPoints, referencePath, focusOutline, framingStart, teeReference, mapWidth, height, layoutPath, layoutFocusRings, reviewedAerial]);
+  const mayUseSatellite=!!aerial||!!publicGeometryCourseId;
   useEffect(() => {
-    if (!aerial) return;
+    if (!mayUseSatellite) return;
     let active = true;
     void satelliteAvailability(Platform.OS, NativeModules.SoulGolfTransientModule,
       hasSatelliteMapView(Platform.OS, name => UIManager?.hasViewManagerConfig?.(name) === true), Constants.expoConfig?.extra?.soulGolfGoogleMaps?.androidConfigured === true)
       .then(status => { if (active) setReady(status.ready); });
     return () => { active = false; };
-  }, [aerial]);
+  }, [mayUseSatellite]);
 
   const canUseGPS = (ready || !!geographicFallback) && !!greenReference && !!readFix;
   const actionRail = holeActions && <HoleMapActions actions={[
@@ -170,7 +171,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     :undefined;
   const scoreAction=holeActions?.find(action=>action.glyph==='Score');
   const otherActions=holeActions?.filter(action=>action!==scoreAction);
-  const showScorecard=!reviewedImage&&!golfbert&&!layoutPath&&!diagram;
+  const showScorecard=!reviewedImage&&!golfbert&&!layoutPath&&(!diagram||!ready);
   const header = <View style={{ backgroundColor: premium.forest, paddingHorizontal: spacing.md, paddingVertical: golfbert ? spacing.sm : spacing.md, gap: spacing.xs }}>
     <Text accessibilityRole="header" style={{ fontFamily: editorialFont, fontSize: 22, color: premium.surface }}>
       {displayHole!==undefined?(courseName??'Course')+' · Hole '+displayHole:aerial?.label ?? ((previewCourse?.label ?? courseName ?? 'Course') + ' · Hole ' + hole)}
@@ -200,9 +201,10 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
         ) : holeLayout && layoutPath ? <PremiumCourseThumbnail layout={holeLayout} hole={hole}
           width={Math.max(1,width-2*spacing.md-yardageWidth-rightRailWidth)}
           height={Math.min(320,Math.round(windowHeight*.4))}/> :
-          diagram ? <PublicHoleSatellite layout={diagram} hole={publicGeometryHole} satelliteReady={ready}
+          diagram && ready ? <PublicHoleSatellite layout={diagram} hole={publicGeometryHole} satelliteReady={ready}
             width={Math.max(1,width-2*spacing.md-rightRailWidth)}
-            height={Math.min(380,windowHeight*.48)}/> :
+            height={Math.min(380,windowHeight*.48)}
+            fallback={<HoleMapNotice onRetry={retryMap}/>}/> :
           <HoleMapNotice loading={loadingMap} onRetry={retryMap} scoreAction={scoreAction}/>}
       </View>
       {showScorecard?(otherActions?.length?<HoleMapActions actions={otherActions}/>:null):actionRail}

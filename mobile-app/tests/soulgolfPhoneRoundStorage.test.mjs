@@ -248,6 +248,19 @@ test('Watch starts in a course-neutral state before any course is selected',()=>
 });
 
 
+test('release Watch can open the paired scorecard without exposing beta dashboards',()=>{
+ const watch=fs.readFileSync(path.resolve('../watchos/SoulWalkWatchView.swift'),'utf8');
+ assert.match(watch,/#else\s+if GolfWatchLanding\.showGolf\([\s\S]*?\{\s+pairedGolfScreen\s+\} else \{\s+walkingScreen/);
+ const paired=watch.split('private var pairedGolfScreen: some View {')[1].split('private var walkingScreen: some View {')[0];
+ assert.match(paired,/if let card = golf.manualGolfCard/);
+ assert.match(paired,/SoulGolfManualWatchScreen/);
+ assert.match(paired,/requestManualGolfCard/);
+ assert.doesNotMatch(paired,/synthetic|licensed|derivedGolf|publicHoleMap|golfDashboard/);
+ const ready=watch.split('struct SoulWalkReadyContent: View {')[1].split('struct SoulWatchModePicker: View {')[0];
+ assert.match(ready,/SoulWatchModePicker\(golfSelected:false,onGolf:onGolf,onWalk:/);
+ assert.doesNotMatch(ready,/#if/);
+});
+
 test('front/back tee cards remain one active 18-hole round across Hole 9 to Hole 10 and score save',async()=>{
  const{newFieldRound,fieldRoundTeeForHole}=model(),{startOrResumePhoneCourseRound,saveIndividualHoleScore,readMemberPhoneRounds,currentMemberPhoneRound}=api();
  const memberId='member-paired-nine',now='2026-12-06T16:00:00.000Z';
