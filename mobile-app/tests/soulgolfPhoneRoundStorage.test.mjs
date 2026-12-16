@@ -257,7 +257,7 @@ test('release Watch can open the paired scorecard without exposing beta dashboar
  assert.match(paired,/requestManualGolfCard/);
  assert.doesNotMatch(paired,/synthetic|licensed|derivedGolf|publicHoleMap|golfDashboard/);
  const ready=watch.split('struct SoulWalkReadyContent: View {')[1].split('struct SoulWatchModePicker: View {')[0];
- assert.match(ready,/SoulWatchModePicker\(golfSelected:false,onGolf:onGolf,onWalk:/);
+ assert.match(ready,/Button\(action: onGolf\)[\s\S]*?accessibilityLabel\("SoulGolf"\)/);
  assert.doesNotMatch(ready,/#if/);
 });
 

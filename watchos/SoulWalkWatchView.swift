@@ -2037,15 +2037,21 @@ struct SoulWalkReadyContent: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 9) {
-                HStack {
+                HStack(spacing: 2) {
                     Text("SOULWALK").font(.system(size: 12, weight: .bold)).tracking(1.4)
-                    Spacer()
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    Button(action: onGolf) {
+                        VStack(spacing: 2) {
+                            Image(systemName: "flag.fill").font(.system(size: 13))
+                            Text("Golf").font(.system(size: 9, weight: .semibold))
+                        }.frame(width: 44, height: 44)
+                    }.buttonStyle(.plain).accessibilityLabel("SoulGolf")
                     Button(action:onMusic) { Image(systemName:"music.note").font(.system(size:16)).frame(width:44,height:44) }.buttonStyle(.plain).accessibilityLabel("Music")
                 }
                 Text("Ready to walk?").font(.system(size: 20, weight: .semibold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
                 Text("Move at your own pace.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 SoulWatchAction(title:"Start Walk",symbol:"figure.walk",tint:accent,onPress:onStart)
-                SoulWatchModePicker(golfSelected:false,onGolf:onGolf,onWalk:{})
             }.padding(.horizontal, 10).padding(.bottom, 8)
         }.background(Color.black).foregroundStyle(.white)
     }
