@@ -228,22 +228,33 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
     healthReadLock.current=true;
     setHealthBusy(true);
     try{
-      if(!HealthKit.isAvailable())throw new Error('Health service unavailable on this device. Use the native development build.');
+      if(!HealthKit.isAvailable()){
+        setTodayHealth(null);
+        setHealthMessage(Platform.OS==='ios'?'Apple Health is unavailable on this device.':'Health Connect is unavailable on this device.');
+        return;
+      }
       await HealthKit.requestAuthorization({toRead:[
         HealthKit.QuantityType.stepCount,
         HealthKit.QuantityType.distanceWalkingRunning
       ],toShare:[]});
       const from=new Date();from.setHours(0,0,0,0);
       const to=new Date();
-      const [st,di]=await Promise.all([
+      const [st,di]=await Promise.allSettled([
         HealthKit.queryStatistics({type:HealthKit.QuantityType.stepCount,unit:HealthKit.Unit.count,from,to,options:HealthKit.StatisticsOption.cumulativeSum}),
         HealthKit.queryStatistics({type:HealthKit.QuantityType.distanceWalkingRunning,unit:HealthKit.Unit.meter,from,to,options:HealthKit.StatisticsOption.cumulativeSum})
       ]);
-      const steps=typeof st.sum==='number'&&Number.isFinite(st.sum)?Math.round(st.sum):null;
-      const miles=typeof di.sum==='number'&&Number.isFinite(di.sum)?di.sum/1609.344:null;
+      const stepSum=st.status==='fulfilled'?st.value.sum:undefined;
+      const distanceSum=di.status==='fulfilled'?di.value.sum:undefined;
+      const steps=typeof stepSum==='number'&&Number.isFinite(stepSum)?Math.round(stepSum):null;
+      const miles=typeof distanceSum==='number'&&Number.isFinite(distanceSum)?distanceSum/1609.344:null;
+      const provider=Platform.OS==='ios'?'Apple Health':'Health Connect';
       setTodayHealth({steps,miles});
-      setHealthMessage(steps===null&&miles===null?'No readable data returned. Check health permissions and sync sources.':'Today’s totals only — not an individual SoulWalk workout.');
-    }catch(e){setTodayHealth(null);setHealthMessage('Unable to read health data: '+(e instanceof Error?e.message:String(e)));}
+      setHealthMessage(steps===null&&miles===null?`No activity readings for today. Check for today’s samples in ${provider} and review Soulanova’s read access.`:
+        steps===null||miles===null?`Showing available activity. Check ${provider} for the missing reading.`:'Today’s activity totals.');
+    }catch{
+      setTodayHealth(null);
+      setHealthMessage(Platform.OS==='ios'?'Check Soulanova’s read access in Apple Health, then try again.':'Check Soulanova’s read access in Health Connect, then try again.');
+    }
     finally{healthReadLock.current=false;setHealthBusy(false);}
   },[]);
   const [workoutHealth,setWorkoutHealth]=useState<{steps:number|null;miles:number|null}|null>(null);
