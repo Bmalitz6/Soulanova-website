@@ -23,8 +23,8 @@ type Tee = {
   holes: { number: number; par: number; yards?: number; handicap?: number | null }[];
 };
 const openGolf = new OpenGolfProvider();
-type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate };
-export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:ScorecardIdentity) => void;
+type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate;mapTees?:readonly {holes:LocalCourseCard['holes']}[] };
+export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:Scorecard) => void;
 
 export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void }) {
   const [scorecard, setScorecard] = useState<Scorecard | null>(null);

@@ -23,11 +23,12 @@ import { GolfbertHoleThumbnail } from './GolfbertHoleThumbnail';
 import { HoleMapActions, holeMapActionsWidth, type HoleMapAction } from './HoleMapActions';
 import { PremiumGeographicHole } from '../geographicHole/PremiumGeographicHole';
 import { geographicHoleModel } from '../geographicHole/model';
+import {PublicHoleSatellite} from './PublicHoleSatellite';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false, publicGeometryCourseId, publicGeometryHole = hole }: {
-  courseId: string | number; hole: number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false, publicGeometryCourseId, publicGeometryHole = hole }: {
+  courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   lookingUpImagery?: boolean;
   publicGeometryCourseId?: string;
@@ -163,7 +164,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   const diagram=!aerial&&!reviewedImage?diagrams[publicGeometryHole]:undefined;
   const header = <View style={{ backgroundColor: premium.forest, paddingHorizontal: spacing.md, paddingVertical: golfbert ? spacing.sm : spacing.md, gap: spacing.xs }}>
     <Text accessibilityRole="header" style={{ fontFamily: editorialFont, fontSize: 22, color: premium.surface }}>
-      {aerial?.label ?? ((previewCourse?.label ?? courseName ?? 'Course') + ' · Hole ' + hole)}
+      {displayHole!==undefined?(courseName??'Course')+' · Hole '+displayHole:aerial?.label ?? ((previewCourse?.label ?? courseName ?? 'Course') + ' · Hole ' + hole)}
     </Text>
     <Text style={{ ...typography.caption, color: premium.surface }}>
       {scorecardCaption ?? (mapOnly && !yards ? 'Mapped hole' : golfbert ? [
@@ -190,12 +191,9 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
         ) : holeLayout && layoutPath ? <PremiumCourseThumbnail layout={holeLayout} hole={hole}
           width={Math.max(1,width-2*spacing.md-yardageWidth-rightRailWidth)}
           height={Math.min(320,Math.round(windowHeight*.4))}/> :
-          diagram ? <View style={{gap:spacing.xs}}>
-            <PremiumCourseThumbnail layout={diagram} hole={publicGeometryHole}
-              width={Math.max(1,width-2*spacing.md-rightRailWidth)}
-              height={Math.min(380,windowHeight*.48)}/>
-            <Text style={typography.caption}>Approximate playing path · {diagram.attribution}</Text>
-          </View> :
+          diagram ? <PublicHoleSatellite layout={diagram} hole={publicGeometryHole} satelliteReady={ready}
+            width={Math.max(1,width-2*spacing.md-rightRailWidth)}
+            height={Math.min(380,windowHeight*.48)}/> :
           <Text accessibilityLiveRegion="polite">{(lookingUpImagery || diagramLoading || previewCourse && !paidPreview) && !aerial ?
             'Loading hole imagery…' : 'Hole imagery is unavailable.'}</Text>}
         {!lookingUpImagery && !diagramLoading && (!previewCourse || !!paidPreview) &&

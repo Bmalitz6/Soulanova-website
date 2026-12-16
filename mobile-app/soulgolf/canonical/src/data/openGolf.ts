@@ -206,7 +206,13 @@ export class OpenGolfProvider implements CourseProvider {
     });
     const uniqueCards=cards.filter(card=>cards.filter(other=>teeKey(other.name)===teeKey(card.name)&&
       other.group===card.group).length===1);
-    return uniqueCards.length ? {provider:'OpenGolfAPI',id:course.id,tees:uniqueCards} : null;
+    if(!uniqueCards.length)return null;
+    // Independently published hole columns can corroborate map order even when
+    // a provider's tee total conflicts. Only the reconciled cards above score rounds.
+    const mapTees=Object.keys(holes[0].teeYardages??{}).slice(0,24).map(key=>({holes:holes.map(hole=>({
+      number:hole.number,par:hole.par!,yards:hole.teeYardages?.[key],
+    }))}));
+    return {provider:'OpenGolfAPI',id:course.id,tees:uniqueCards,location:course.location,mapTees:mapTees.length?mapTees:undefined};
   }
   async holeFeatures(courseId: string, hole: number, signal?: AbortSignal) {
     const params = new URLSearchParams({ course: courseId, hole: String(hole) });

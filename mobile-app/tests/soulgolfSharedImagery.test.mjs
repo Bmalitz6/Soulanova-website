@@ -404,3 +404,84 @@ test('public hole list survives an unavailable tee card',async()=>{
   assert.equal(await provider.playableScorecard(course,undefined,holes=>{availableHoles=holes;}),null);
   assert.deepEqual(availableHoles.map(hole=>hole.number),[1,2,3,4,5,6,7,8,9]);
 });
+
+test('alternate map routing verifies a rotated nine against two independent yardage columns',()=>{
+  const visual=programVisualSource();
+  const {verifiedNineOrder}=visual.load('soulgolf/satellite/golfbertCourseRoutes.ts');
+  const {pairMapForHole}=visual.load('soulgolf/satellite/golfbertPreview.ts');
+  const pars=[3,4,3,4,3,3,3,4,3,3,3,3,4,4,3,4,4,5];
+  const cards=[
+    [147,339,171,313,160,190,125,342,170,161,152,150,342,329,151,373,310,505],
+    [135,328,154,297,135,182,115,319,140,140,135,138,326,315,137,362,277,473],
+  ].map(yards=>yards.map((value,index)=>({number:index+1,par:pars[index],yards:value})));
+  const current=cards.map(card=>[card[8],...card.slice(0,8)].map((hole,index)=>({...hole,number:index+1})));
+  const verified=verifiedNineOrder(current,cards);
+  assert.deepEqual(verified,[9,1,2,3,4,5,6,7,8]);
+  assert.equal(verifiedNineOrder([current[0]],cards),undefined);
+  const chosen=[{id:123,label:'Test course',teeOffset:9,holeOrder:verified}];
+  assert.equal(pairMapForHole(chosen,10).hole,9);
+  assert.equal(pairMapForHole(chosen,11).hole,1);
+  const conflicting=current.map(card=>card.map(hole=>hole.number===4?{...hole,par:5}:hole));
+  assert.equal(verifiedNineOrder(conflicting,cards),undefined);
+});
+
+test('the main hole list and preview use the verified provider number while displaying current round numbering',async()=>{
+  const id='22222222-2222-4222-8222-222222222222',providerId=9287;
+  const name='Juniper Golf Club',city='Sample City',location={latitude:37.45,longitude:-120.18};
+  const key='course:'+id;
+  const pars=[3,4,3,4,3,3,3,4,3,4,5,4,3,4,3,4,4,5];
+  const columns=[
+    [147,339,171,313,160,190,125,342,170,316,502,355,164,368,149,337,314,512],
+    [135,328,154,297,135,182,115,319,140,307,475,339,139,340,135,315,298,470],
+  ];
+  const older=columns.map((column,index)=>({courseId:'golfbert-preview-'+providerId,teeName:index?'White':'Blue',
+    holes:column.map((yards,i)=>({number:i+1,par:pars[i],yards}))}));
+  const order=[8,0,1,2,3,4,5,6,7];
+  const current=order.map((old,i)=>({hole_number:i+1,par:pars[old],yardages:{Blue:columns[0][old],White:columns[1][old]}}));
+  const totals=['Blue','White'].map(tee_name=>({tee_name,gender:'Male',
+    yardage:current.reduce((total,hole)=>total+hole.yardages[tee_name],0)}));
+  const mapped=hole=>({courseId:'golfbert-preview-'+providerId,hole,tee,green,surfaces:shapes});
+  const calls=[];
+  const supabase={auth:{getSession:async()=>({data:{session:{user:{id:memberId}}}})},functions:{
+    invoke:async(endpoint,{body})=>{
+      calls.push(body);
+      if(endpoint==='soulgolf-scorecard')return {data:{scorecard:null}};
+      if(body.action==='search')return {data:{courses:body.name==='juniper of Sample City'?
+        [{id:providerId,label:'Juniper of Sample City Golf Club',city,state:'CA',zip:'95222'}]:[]}};
+      if(body.action==='tees')return {data:{courseId:'golfbert-preview-'+providerId,cards:older}};
+      if(body.action==='hole-map')return {data:mapped(body.hole)};
+      return {data:{courseId:'golfbert-preview-'+providerId,previews:body.holes.map(number=>({number,map:mapped(number)}))}};
+    },
+  }};
+  const visual=programVisualSource(390,844,undefined,{effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    env:{EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED:'true',EXPO_PUBLIC_SUPABASE_URL:project},
+    supabaseBoundary:{supabase,supabaseProjectUrl:project},fetcher:async input=>{
+      const p=new URL(input).pathname;
+      if(p.endsWith('/holes'))return Response.json({course_id:id,holes:current});
+      if(p.endsWith('/tees'))return Response.json({course_id:id,tees:totals});
+      if(p.endsWith('/features'))return Response.json({features:[]});
+      assert.equal(p,'/api/v1/courses/'+id);
+      return Response.json({id,course_name:name,city,state:'CA',postal_code:'95222',lat:location.latitude,lng:location.longitude});
+    },
+  });
+  const {CourseExperience}=visual.load('soulgolf/satellite/CourseExperience.tsx');
+  const props={course:{key,source:'course-api',name,city,state:'CA'},map:null,onBack(){},
+    targetMemberScope:memberId,currentMember:()=>memberId,memberSessionCurrent:()=>true};
+  async function settle(){
+    let nodes;
+    for(let i=0;i<22;i++){
+      nodes=walk(visual.expand({type:CourseExperience,props}));
+      visual.flushEffects();
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+    return nodes;
+  }
+  const list=await settle();
+  assert.ok(list.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
+  list.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+  const detail=await settle();
+  assert.ok(detail.some(node=>node.props?.testID==='golfbert-hole-diagram'));
+  assert.match(copy(detail),/Juniper Golf Club · Hole 1/);
+  assert.ok(calls.some(body=>body.action==='hole-map'&&body.hole===9));
+  assert.ok(!calls.some(body=>body.teeName),'published tee colors did not select a legacy provider tee');
+});

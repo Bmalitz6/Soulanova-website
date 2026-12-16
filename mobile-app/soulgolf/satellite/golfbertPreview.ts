@@ -7,6 +7,7 @@ import { courseLayoutName } from '../memberCourses/courseSearchGroups';
 import { supabase } from '../../supabase';
 import type { LocalCourseCard } from '../fieldRound';
 import type { MapPoint } from './model';
+import type {MappedHolePreview} from './GolfbertHoleThumbnail';
 
 export { coursePairName as golfbertPairSearch } from '../canonical/src/data/coursePairName';
 
@@ -161,11 +162,12 @@ export async function readGolfbertMappedHoles(courseId: number, signal?: AbortSi
   return {holes, supportsMapBatch: result.supportsMapBatch === true};
 }
 
-export type PairMap = { id: number; label: string; teeOffset: number };
+export type PairMap = { id: number; label: string; teeOffset: number; holeOrder?:readonly number[];previews?:Readonly<Record<number,MappedHolePreview>> };
 
 export function pairMapForHole(maps: readonly PairMap[], roundHole: number) {
   const nine = maps.find(map => roundHole > map.teeOffset && roundHole <= map.teeOffset + 9);
-  return nine && {...nine, hole: roundHole - nine.teeOffset};
+  const index=nine&&roundHole-nine.teeOffset;
+  return nine&&index!==undefined?{...nine,hole:nine.holeOrder?.[index-1]??index}:undefined;
 }
 
 const fills = { Green: '#64C85077', Fairway: '#A2D67B55', Sand: '#F5D389A0', Water: '#3687AE85' };
