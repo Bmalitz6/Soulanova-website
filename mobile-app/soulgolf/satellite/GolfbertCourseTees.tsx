@@ -32,7 +32,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
   const [attempt,setAttempt]=useState(0);
   const [showNines,setShowNines]=useState(false);
   const canLookUpTees=!!(course.state&&(course.city||course.zip||course.course?.postalCode));
-  const [unavailable,setUnavailable]=useState(false);
+  const [unavailable,setUnavailable]=useState<'missing'|'failed'|false>(false);
   const thumbnailCache = useRef(new Map<number, Map<number, MappedHolePreview>>());
   const [layout, setLayout] = useState<{ id: number; label: string; teeOffset?: number; previewCache: Map<number, MappedHolePreview> }>();
   const openLayout = (option: {id: number; label?: string; teeOffset?: number}) => {
@@ -69,10 +69,10 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       const matches = components.length ? components :
         (directMatches.length ? directMatches : matchingNamed.length === 1 ? matchingNamed : facilityLayouts).sort((left, right) => left.id - right.id);
       if (controller.signal.aborted || !sessionCurrent()) return;
-      if (!matches.length || matches.length > 4) {setUnavailable(true);onDirectMap?.(undefined);return;}
+      if (!matches.length || matches.length > 4) {setUnavailable('missing');onDirectMap?.(undefined);return;}
       const postalCode = matches[0].zip.slice(0, 5);
       if (matches.length > 1 && (!/^\d{5}$/.test(postalCode) ||
-        !matches.every(match => match.zip.slice(0, 5) === postalCode))) {setUnavailable(true);onDirectMap?.(undefined);return;}
+        !matches.every(match => match.zip.slice(0, 5) === postalCode))) {setUnavailable('missing');onDirectMap?.(undefined);return;}
       const shortName = course.name
         .replace(/^(?:the )?golf (?:club|course) at /i, '')
         .replace(/,? the$/i, '').trim();
@@ -121,7 +121,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       }
     })().catch(() => {
       if(!controller.signal.aborted&&sessionCurrent()) {
-        setUnavailable(true);
+        setUnavailable('failed');
         onDirectMap?.(undefined);
       }
     });
@@ -154,7 +154,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
     return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
   }
   if (!options.length) return unavailable && !pairCard ? <Pressable accessibilityRole="button" onPress={()=>{setUnavailable(false);setAttempt(value=>value+1);}} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
-    <Text style={{...typography.caption,color:colors.muted}}>Tee card unavailable · Retry</Text>
+    <Text style={{...typography.caption,color:colors.muted}}>{unavailable==='missing'?'No matching Golfbert record · Retry':'Golfbert lookup unavailable · Retry'}</Text>
   </Pressable> : null;
   const openedLayout = options.find(option => option.id === layout?.id);
   const paired = options.some(option => option.pairedComponent);
@@ -215,6 +215,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       </View>
     </View>)}
     {options.some(option=>option.cards.length>0)&&<>
+      <Text style={{...typography.caption,color:colors.muted}}>Tee cards · Golfbert</Text>
       {!selected&&<TeeBoxInstruction/>}
       <RoundStartButton onPress={onStart}/>
     </>}

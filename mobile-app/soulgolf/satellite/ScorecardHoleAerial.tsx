@@ -25,7 +25,7 @@ import { PremiumGeographicHole } from '../geographicHole/PremiumGeographicHole';
 import { geographicHoleModel } from '../geographicHole/model';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, reviewedImage, reviewedAttribution, lookingUpImagery = false }: {
+export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false }: {
   courseId: string | number; hole: number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   lookingUpImagery?: boolean;
@@ -34,6 +34,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
   holeLayout?: OwnerExportLayout;
   mapOnly?: boolean;
   scorecardCaption?: string;
+  scorecardAttribution?: string;
   paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>> };
   holeActions?: readonly HoleMapAction[];
 }) {
@@ -163,6 +164,7 @@ export function ScorecardHoleAerial({ courseId, hole, par, yards, strokeIndex, t
         golfbert.slope == null ? null : `Slope ${golfbert.slope}`, (strokeIndex ?? golfbert.strokeIndex) ? `Hcp ${strokeIndex ?? golfbert.strokeIndex}` : null,
       ].filter(Boolean).join(' · ') : `${teeName} tee · ${par ? `Par ${par} · ` : ''}${yards} yd from tee${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
     </Text>
+    {scorecardAttribution&&<Text style={{...typography.caption,color:premium.surface}}>{scorecardAttribution}</Text>}
   </View>;
   if (!aerial && !previewCourse && !holeActions && !reviewedImage) return null;
   if (!aerial || (!ready && !geographicFallback)) return <View style={{flex:fitAvailableHeight?1:undefined,minHeight:0}}>

@@ -290,7 +290,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "8201c03a2bee3a9f08cd512f1452a8255322d073ae73610e6288cc9762fd9d2f"
+          "sha256": "ee60a0248db4874a3ef459be9454a2af1002981db945a267babafc9ce376c47b"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
@@ -298,7 +298,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/FallbackScorecard.tsx",
-          "sha256": "2c87497bdad9c56ee699770705194354b1d1a6afd0ce4762987eb1b6816f66e6"
+          "sha256": "900576f40c27d5832c83f788f880f99240e33136019ba3dc29883ad2d2bc7a56"
         }
       ]
     }

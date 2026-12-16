@@ -25,6 +25,7 @@ import {reviewedRoundAerial} from './reviewedRoundAerials';
 import {findReviewedHoleThumbnails,type ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
 import {canFallbackToSingleGolfbertPreview,golfbertPairSearch,golfbertPreviewCourse,golfbertTeeLabel,pairMapForHole,readGolfbertHoleWithMapFallback,readGolfbertPreviewBatch,readGolfbertPreviewHole,type PairMap} from './golfbertPreview';
 import {SatelliteCourseScreen} from './SatelliteCourseScreen';
+import {openGolfAttribution} from '../canonical/src/data/openGolf';
 const emptySubscribe=()=>()=>{};
 const emptySnapshot=()=>null;
 type ThumbnailEntry={preview:MappedHolePreview;teeSpecific:boolean};
@@ -233,7 +234,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
      mapOnly={!!previewNine||!!direct&&!golfbertTee} scorecardCaption={previewNine?
        ['Round hole '+previewRow.number,teeCard.teeName,'Par '+previewRow.par,previewRow.yards+' yd',
          localHoleStrokeIndex(previewRow)?'Hcp '+localHoleStrokeIndex(previewRow):undefined].filter(Boolean).join(' · '):undefined} par={previewRow.par} yards={previewRow.yards} strokeIndex={localHoleStrokeIndex(previewRow)??map?.complete?.readHole?.(previewRow.number)?.allocation??layout?.facts?.get(previewRow.number)?.allocation}
-     teeName={teeCard.teeName} courseName={imageryLabel??teeCard.courseName} fitAvailableHeight
+     teeName={teeCard.teeName} scorecardAttribution={teeCard.provider==='OpenGolfAPI'?openGolfAttribution:undefined} courseName={imageryLabel??teeCard.courseName} fitAvailableHeight
      holeLayout={previewNine?undefined:localHoleLayout} readFix={targetReadFix}
      reviewedImage={reviewedThumbnails?.images[previewRow.number]} reviewedAttribution={reviewedThumbnails?.attribution}
      holeActions={[

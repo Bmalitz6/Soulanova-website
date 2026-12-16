@@ -1,6 +1,6 @@
 import {classifyCourseAccess} from './teeTimes/courseAccess';
 import type {AccessClassifiedCourse} from './teeTimes/courseAccess';
-import { mergeCourseFacts } from './courseFacts.ts';
+import { mergeCourseFacts, teeKey } from './courseFacts.ts';
 import type { Course, CourseProvider, Feature, Geometry, Hole, SearchInput, SearchResult, Tee } from '../domain/types.ts';
 import { validCoordinate } from '../domain/golf.ts';
 type Obj = Record<string, unknown>;
@@ -9,6 +9,7 @@ const text = (v: unknown) => typeof v === 'string' ? v : '';
 const num = (v: unknown) => typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 const array = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const holeNumber = (v: unknown) => num(v) ?? (typeof v === 'string' && /^(?:[1-9]|[12]\d|3[0-6])$/.test(v) ? Number(v) : undefined);
+export const openGolfAttribution='© OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI';
 export class ProviderError extends Error {
   status: number;
   retryAt?: number;
@@ -125,19 +126,58 @@ export class OpenGolfProvider implements CourseProvider {
   async scorecard(course: Course, signal?: AbortSignal): Promise<Course> {
     const cached=this.facts.get(course.id);
     if(cached&&Date.now()-cached.at<600000)return mergeCourseFacts(course,cached.course);
-    const id=encodeURIComponent(course.id);
-    const responses=await Promise.allSettled([this.get(`/v1/courses/${id}/holes`,signal),this.get(`/v1/courses/${id}/tees`,signal)]);
-    if(signal?.aborted)throw new ProviderError('Scorecard cancelled.');
-    let holes:unknown[]=[],tees:unknown[]=[];
-    for(let i=0;i<responses.length;i++){const response=responses[i];if(response.status!=='fulfilled')continue;const raw=object(response.value);
-      if(raw.course_id!==undefined&&String(raw.course_id)!==course.id)throw new ProviderError('Scorecard course identity mismatch.');
-      if(i===0&&Array.isArray(raw.holes)){const numbers=raw.holes.map(v=>holeNumber(object(v).hole_number??object(v).hole??object(v).number));if(new Set(numbers).size!==numbers.length)throw new ProviderError('Ambiguous duplicate scorecard hole records.');if(raw.holes.some(v=>object(v).course_id!==undefined&&String(object(v).course_id)!==course.id))throw new ProviderError('Scorecard course identity mismatch.');holes=raw.holes;}
-      if(i===1&&Array.isArray(raw.tees)){if(raw.tees.some(v=>object(v).course_id!==undefined&&String(object(v).course_id)!==course.id))throw new ProviderError('Tee course identity mismatch.');tees=raw.tees;}
-    }
+    const {holes,tees}=await this.scorecardRows(course.id,signal);
     if(!holes.length&&!tees.length)return {...course,factsNote:'Additional scorecard fields unavailable from provider. Existing facts preserved.'};
     const info=normalizeCourse({id:course.id,course_name:course.name,holes,tees});
     this.facts.delete(course.id);this.facts.set(course.id,{course:info,at:Date.now()});if(this.facts.size>20)this.facts.delete(this.facts.keys().next().value!);
     return mergeCourseFacts(course,info);
+  }
+  private async scorecardRows(courseId:string,signal?:AbortSignal) {
+    const id=encodeURIComponent(courseId);
+    const responses=await Promise.allSettled([this.get(`/v1/courses/${id}/holes`,signal),this.get(`/v1/courses/${id}/tees`,signal)]);
+    if(signal?.aborted)throw new ProviderError('Scorecard cancelled.');
+    let holes:unknown[]=[],tees:unknown[]=[];
+    for(let i=0;i<responses.length;i++){const response=responses[i];if(response.status!=='fulfilled')continue;const raw=object(response.value);
+      if(raw.course_id!==undefined&&String(raw.course_id)!==courseId)throw new ProviderError('Scorecard course identity mismatch.');
+      if(i===0&&Array.isArray(raw.holes)){const numbers=raw.holes.map(v=>holeNumber(object(v).hole_number??object(v).hole??object(v).number));if(new Set(numbers).size!==numbers.length)throw new ProviderError('Ambiguous duplicate scorecard hole records.');if(raw.holes.some(v=>object(v).course_id!==undefined&&String(object(v).course_id)!==courseId))throw new ProviderError('Scorecard course identity mismatch.');holes=raw.holes;}
+      if(i===1&&Array.isArray(raw.tees)){if(raw.tees.some(v=>object(v).course_id!==undefined&&String(object(v).course_id)!==courseId))throw new ProviderError('Tee course identity mismatch.');tees=raw.tees;}
+    }
+    return {holes,tees};
+  }
+  /** Use the exact selected public record, with contiguous holes and tee totals that reconcile. */
+  async completeScorecard(course:Course,signal?:AbortSignal) {
+    if(course.demo||!course.source.startsWith('OpenGolfAPI / ')||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(course.id))return null;
+    const {holes:rawHoles,tees}=await this.scorecardRows(course.id,signal);
+    if(![9,18].includes(rawHoles.length)||!tees.length)return null;
+    const {holes}=normalizeCourse({id:course.id,course_name:course.name,holes:rawHoles});
+    if(holes.length!==rawHoles.length||holes.some((hole,index)=>hole.number!==index+1||hole.par===undefined))return null;
+    const cards=tees.flatMap(value=>{
+      const row=object(value),name=text(row.tee_name).trim(),group=text(row.gender).toLowerCase().trim();
+      const total=num(row.yardage??row.total_yardage);
+      if(!name||!group||!total)return [];
+      const keys=new Set([row.tee_key,row.tee_name,row.tee_color].map(value=>teeKey(text(value))).filter(Boolean));
+      // Some one-tee cards publish a single unnamed yardage column.
+      const columns=Object.keys(holes[0].teeYardages??{});
+      if(tees.length===1&&columns.length===1&&holes.every(hole=>Object.keys(hole.teeYardages??{}).length===1)){
+        keys.add(teeKey(columns[0]));
+      }
+      const options=[...keys].flatMap(key=>{
+        const yards=holes.map(hole=>{
+          const exact=Object.entries(hole.teeYardages??{}).filter(([label])=>teeKey(label)===key);
+          return exact.length===1?exact[0][1]:0;
+        });
+        return yards.every(yard=>yard>0)&&yards.reduce((sum,yard)=>sum+yard,0)===total?[yards]:[];
+      });
+      const [yards]=options;
+      if(!yards||options.some(option=>option.some((yard,index)=>yard!==yards[index])))return [];
+      return [{name,group,courseRating:num(row.course_rating)??null,slopeRating:num(row.slope)??null,
+        holes:holes.map((hole,index)=>({number:hole.number,par:hole.par!,yards:yards[index],
+          handicap:hole.strokeIndex??null}))}];
+    });
+    const uniqueCards=cards.filter(card=>cards.filter(other=>teeKey(other.name)===teeKey(card.name)&&
+      other.group===card.group).length===1);
+    return uniqueCards.length ? {provider:'OpenGolfAPI',id:course.id,tees:uniqueCards} : null;
   }
   async holeFeatures(courseId: string, hole: number, signal?: AbortSignal) {
     const params = new URLSearchParams({ course: courseId, hole: String(hole) });

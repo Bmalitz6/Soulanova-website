@@ -217,3 +217,68 @@ test('an explicitly selected scorecard tee requests its own map and can fall bac
     assert.deepEqual(detail.map(({body})=>[body.hole,body.teeName??null]),teePositionAvailable?[[2,'White']]:[[2,'White'],[2,null]]);
   }
 });
+
+test('a verified public scorecard is usable when the licensed lookup has no card',async()=>{
+  const id='11111111-1111-4111-8111-111111111111';
+  const provider={id,name:'Cedar Pitch and Putt',city:'Bend',state:'OR',source:'OpenGolfAPI / © OpenStreetMap contributors',demo:false,holes:[],tees:[]};
+  const course={key:'course:'+id,name:provider.name,city:provider.city,state:provider.state,course:provider};
+  const holeRows=Array.from({length:9},(_,i)=>({number:i+1,par:3,yardages:{web:120+i}}));
+  const teeRows=[{tee_key:'forward-female',tee_name:'Forward',gender:'Female',yardage:1116}];
+  let licensedLookups=0,publicLookups=0;
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    env:{EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED:'true',EXPO_PUBLIC_SUPABASE_URL:project},
+    supabaseBoundary:{supabaseProjectUrl:project,supabase:{
+      auth:{getSession:async()=>({data:{session:{user:{id:memberId}}}})},
+      functions:{async invoke(endpoint){licensedLookups++;assert.equal(endpoint,'soulgolf-scorecard');return {data:{scorecard:null}};}},
+    }},
+    fetcher:async url=>{
+      publicLookups++;
+      assert.ok(url.startsWith('https://api.opengolfapi.org/v1/courses/'+id+'/'));
+      return Response.json(url.endsWith('/holes')?{holes:holeRows}:{tees:teeRows});
+    },
+  });
+  const {FallbackScorecard}=visual.load('soulgolf/satellite/FallbackScorecard.tsx');
+  let shownCard,started;
+  const props={course,memberId,unavailable:'No scorecard',onCard:card=>{shownCard=card;},
+    onPlay:card=>{started=card;},alternateScorecard:()=>null};
+  async function settle(){
+    let tree;
+    for(let tick=0;tick<8;tick++){
+      tree=walk(visual.expand({type:FallbackScorecard,props}));
+      visual.flushEffects();
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+    return tree;
+  }
+  let nodes=await settle();
+  assert.equal(licensedLookups,1);
+  assert.equal(publicLookups,2);
+  assert.match(copy(nodes),/© OpenStreetMap contributors/);
+  assert.equal(shownCard.provider,'OpenGolfAPI');
+  assert.equal(shownCard.holes.length,9);
+  nodes.find(node=>node.props?.accessibilityLabel==='Choose a tee box').props.onPress();
+  nodes=await settle();
+  nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Forward · Women').props.onPress();
+  nodes=await settle();
+  nodes.find(node=>node.type==='Pressable'&&node.props.accessibilityLabel==='Start Round').props.onPress();
+  assert.equal(started.holes[8].yards,128);
+  assert.equal(started.provider,'OpenGolfAPI');
+
+  const {OpenGolfProvider}=visual.load('soulgolf/canonical/src/data/openGolf.ts');
+  const invalid=new OpenGolfProvider(async url=>Response.json(
+    url.endsWith('/holes')?{holes:holeRows}:{tees:[{...teeRows[0],yardage:1200}]}));
+  assert.equal(await invalid.completeScorecard(provider),null,'conflicting tee and hole totals must stay unavailable');
+  const mismatched=new OpenGolfProvider(async url=>Response.json(
+    url.endsWith('/holes')?{holes:holeRows,course_id:'another-course'}:{tees:teeRows}));
+  await assert.rejects(mismatched.completeScorecard(provider),/course identity mismatch/i);
+});
+
+test('Golfbert may use an estate suffix alias within the correct locality and never across cities',()=>{
+  const {matchingGolfbertCourses}=programVisualSource().load('soulgolf/satellite/golfbertPreview.ts');
+  const row={name:'Silver Oak Golf Club',city:'Bend',state:'OR',zip:'97701'};
+  const candidate={id:23515,label:'Silver Oak Country Club Estates',city:'Bend',state:'OR',zip:'97701'};
+  assert.deepEqual(matchingGolfbertCourses(row,[candidate]),[candidate]);
+  assert.deepEqual(matchingGolfbertCourses(row,[{...candidate,city:'Portland',zip:'97201'}]),[]);
+  assert.deepEqual(matchingGolfbertCourses(row,[candidate,{...candidate,id:23516}]),[]);
+});

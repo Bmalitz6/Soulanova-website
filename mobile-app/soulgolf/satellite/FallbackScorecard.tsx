@@ -7,6 +7,7 @@ import {RoundStartButton,TeeBoxInstruction,TeeBoxPicker,TeeBoxesLoading,roundSet
 import {golfbertPairSearch} from './golfbertPreview';
 import {courseLayoutName} from '../memberCourses/courseSearchGroups';
 import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
+import {OpenGolfProvider,openGolfAttribution} from '../canonical/src/data/openGolf';
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
 import type { ScorecardIdentity } from './reviewedHoleThumbnails';
 import type { LocalCourseCard } from '../fieldRound';
@@ -20,6 +21,7 @@ type Tee = {
   slopeRating: number | null;
   holes: { number: number; par: number; yards: number; handicap?: number | null }[];
 };
+const openGolf = new OpenGolfProvider();
 type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:ScorecardIdentity) => void;
 
@@ -57,7 +59,8 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
       const session = await client.auth.getSession();
       if (controller.signal.aborted) return;
       if (session.error || session.data.session?.user.id !== memberId) {setStatus('missing');return;}
-      for (const identity of identities) for (const locality of localities) {
+      let primaryUnavailable=false;
+      primaryLookup: for (const identity of identities) for (const locality of localities) {
         if (controller.signal.aborted || session.data.session?.user.id !== memberId) return;
         const result = await client.functions.invoke<{ scorecard: Scorecard | null }>('soulgolf-scorecard', {
           body: { ...identity, city: locality, region, country: countryCode },
@@ -65,8 +68,12 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
         });
         if (controller.signal.aborted) return;
         if (result.error) {
-          setStatus('unavailable');
-          return;
+          if(result.error.context?.status===401||result.error.context?.status===403){
+            setStatus('unavailable');
+            return;
+          }
+          primaryUnavailable=true;
+          break primaryLookup;
         }
         if (!result.data?.scorecard?.tees.length) continue;
         const latest = await client.auth.getSession();
@@ -76,7 +83,16 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
         }
         return;
       }
-      if (!controller.signal.aborted) setStatus('missing');
+      if(controller.signal.aborted)return;
+      const publicCard=course.course&&await openGolf.completeScorecard(course.course,controller.signal)
+        .catch(()=>null);
+      if(controller.signal.aborted)return;
+      if(publicCard){
+        const latest=await client.auth.getSession();
+        if(controller.signal.aborted)return;
+        if(!latest.error&&latest.data.session?.user.id===memberId){setScorecard(publicCard);return;}
+      }
+      setStatus(primaryUnavailable?'unavailable':'missing');
     })().catch(() => { if (!controller.signal.aborted) setStatus('unavailable'); });
     return () => controller.abort();
   }, [course, memberId, city, region, countryCode, lookupAvailable, attempt]);
@@ -87,7 +103,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const tee = confirmedTee ?? scorecard?.tees[0];
   const courseId = scorecardRoundCourseId(course);
   useEffect(() => {
-    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes}, scorecard?.location,!!confirmedTee,scorecard ?? undefined);
+    if (tee) onCard?.({courseId,courseName:course.name,teeName:tee.name+' · '+tee.group,holes:tee.holes,provider:scorecard?.provider==='OpenGolfAPI'?'OpenGolfAPI':undefined}, scorecard?.location,!!confirmedTee,scorecard ?? undefined);
   }, [tee,onCard,courseId,course.name,scorecard,confirmedTee]);
   if (!scorecard || !tee) {
     if (lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
@@ -120,9 +136,11 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
           <Text style={{...typography.body,color:card===confirmedTee?colors.surface:colors.forest}}>{teeLabel(card)}</Text>
         </Pressable>)}
     </View>}
-    {confirmedTee?<Text style={{...typography.caption,color:colors.muted}}>{details} · GolfCourseAPI</Text>:<TeeBoxInstruction/>}
+    {confirmedTee?<Text style={{...typography.caption,color:colors.muted}}>{details} · {scorecard.provider}</Text>:<TeeBoxInstruction/>}
+    {scorecard.provider==='OpenGolfAPI'&&<Text style={{...typography.caption,color:colors.muted}}>{openGolfAttribution}</Text>}
     {onPlay&&<RoundStartButton onPress={confirmedTee?()=>onPlay({
       courseId,courseName:course.name,teeName:confirmedTee.name+' · '+confirmedTee.group,holes:confirmedTee.holes,
+      provider:scorecard.provider==='OpenGolfAPI'?'OpenGolfAPI':undefined,
     }):undefined}/>}
     {showHoleList && confirmedTee && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
       Hole {hole.number} · Par {hole.par} · {hole.yards} yd

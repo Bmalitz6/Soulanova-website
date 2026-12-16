@@ -55,6 +55,7 @@ export async function searchGolfbertCourses(name: string, signal?: AbortSignal) 
 export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: GolfbertSearchCourse[]) {
   const name = (text: string, omitCourseTerms = false) => text.toLowerCase().replace(/['’]/g, '')
     .replace(/\s+c\.?\s*c\.?$/i, ' country club')
+    .replace(/\s+country club estates$/i, ' country club')
     .match(/[a-z0-9]+/g)?.filter(word => word !== 'the' &&
       (!omitCourseTerms || !['at', 'golf', 'course', 'country', 'club'].includes(word))).sort().join(' ') ?? '';
   const state = normalizeUSStateCode(course.state);
