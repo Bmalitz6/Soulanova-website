@@ -4,7 +4,7 @@ const {assertReleaseSupabaseConfiguration}=require('./config/supabaseReleaseConf
 const {execFileSync}=require('node:child_process');
 
 function sourceCommit(){
- const injected=process.env.EXPO_PUBLIC_SOURCE_COMMIT||process.env.SOULGOLF_NATIVE_INTEGRATION_COMMIT;
+ const injected=process.env.EXPO_PUBLIC_SOURCE_COMMIT||process.env.SOULGOLF_NATIVE_INTEGRATION_COMMIT||process.env.EAS_BUILD_GIT_COMMIT_HASH;
  if(injected)return injected;
  try{
   const dirty=execFileSync('git',['status','--porcelain','--untracked-files=normal'],{cwd:__dirname,encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim();

@@ -25,6 +25,7 @@ function assertReleaseSupabaseConfiguration(env = process.env) {
     env.SOULGOLF_CACHE_SIGNER_ENV === 'development-owner-field-test' ||
     env.EXPO_PUBLIC_BUILD_ENVIRONMENT === 'Development · owner field' ||
     env.EAS_BUILD_PROFILE === 'development' || env.EAS_BUILD_PROFILE === 'preview' ||
+    env.EAS_BUILD_PROFILE === 'tablet-preview' ||
     env.EAS_BUILD_PROFILE === 'internal-testflight';
   const expectedUrl = ownerFieldDevelopment ? DEVELOPMENT_SUPABASE_URL : PRODUCTION_SUPABASE_URL;
   if (url !== expectedUrl) {

@@ -43,6 +43,32 @@
         "EXPO_PUBLIC_SOULANOVA_CHAIR_YOGA_OWNER_AUDIO_PREVIEW": "false"
       }
     },
+    "play-internal": {
+      "extends": "production",
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_BUILD_ENVIRONMENT": "Production · Google Play internal",
+        "EXPO_PUBLIC_SOULANOVA_CHANNEL": "play-internal",
+        "EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED": "true",
+        "EXPO_PUBLIC_SOULGOLF_STRACKA_DISABLED": "true",
+        "EXPO_PUBLIC_SOULGOLF_INTERNAL_BETA": "false",
+        "EXPO_PUBLIC_SOULGOLF_OWNER_PREVIEW": "false"
+      }
+    },
+    "tablet-preview": {
+      "extends": "preview",
+      "environment": "preview",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_BUILD_ENVIRONMENT": "Development · Android tablet preview",
+        "EXPO_PUBLIC_SOULANOVA_CHANNEL": "internal-beta"
+      }
+    },
     "production-testflight": {
       "extends": "production",
       "env": {
@@ -57,6 +83,12 @@
   },
   "submit": {
     "production": {},
+    "play-internal": {
+      "android": {
+        "track": "internal",
+        "releaseStatus": "completed"
+      }
+    },
     "production-testflight": {
       "ios": {
         "ascAppId": "6834852162"
