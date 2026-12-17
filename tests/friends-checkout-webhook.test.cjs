@@ -1,18 +1,22 @@
 const assert = require('node:assert/strict');
-const {createHmac} = require('node:crypto');
+const {createHash,createHmac} = require('node:crypto');
 const test = require('node:test');
 
 const memberId = '627153ee-16bf-4fe2-accd-dc4022f59f8f';
 const now = Date.parse('2026-12-15T20:00:00Z');
 const secret = 'whsec_test_fixture_never_used_outside_the_test';
 
-async function runWebhook(handler, {offer = 'friends_30', subscriptionOffer = offer, discount = 300, invoiceTotal = 699, tax = 0} = {}) {
-  const metadata = {soulanova_auth_uuid: memberId, soulanova_plan_key: 'soulanova_monthly'};
+async function runWebhook(handler, {
+  offer = 'friends_30', subscriptionOffer = offer, discount = 300, invoiceTotal = 699, tax = 0,
+  annual = false, ledger, legacy = false, pendingWebhooks = 3, simulateProviderFailure = false
+} = {}) {
+  const planKey = annual ? 'soulanova_annual' : 'soulanova_monthly';
+  const metadata = {soulanova_auth_uuid: memberId, soulanova_plan_key: planKey};
   const subscriptionMetadata = {...metadata};
   if (offer) metadata.soulanova_offer = offer;
   if (subscriptionOffer) subscriptionMetadata.soulanova_offer = subscriptionOffer;
   const event = {
-    id: 'evt_friends_fixture', livemode: false, type: 'checkout.session.completed',
+    id: 'evt_friends_fixture', livemode: false, pending_webhooks: pendingWebhooks, type: 'checkout.session.completed',
     data: {object: {
       id: 'cs_test_friends_fixture', mode: 'subscription', payment_status: 'paid',
       subscription: 'sub_friends_fixture', customer: 'cus_friends_fixture',
@@ -28,19 +32,34 @@ async function runWebhook(handler, {offer = 'friends_30', subscriptionOffer = of
     assert.equal(path, '/invoices/in_friends_fixture');
     return {
       status: 'paid', currency: 'usd', amount_paid: invoiceTotal, total: invoiceTotal,
-      subtotal_excluding_tax: 999, total_excluding_tax: invoiceTotal - tax,
+      subtotal_excluding_tax: annual ? 9900 : 999, total_excluding_tax: invoiceTotal - tax,
       total_discount_amounts: discount ? [{ amount: discount }] : []
     };
   }};
   const changes = [];
-  const store = {
-    async claimStripeEvent() { return true; },
-    async getStripeOwner() { return memberId; },
-    async getEnabledPlan() { return {plan_key: 'soulanova_monthly'}; },
-    async markCheckoutComplete() { changes.push('checkout-complete'); },
-    async finishStripeEvent(_id, status) { changes.push(status); }
-  };
   const payload = JSON.stringify(event);
+  if (ledger && legacy && !ledger.payload_sha256) {
+    ledger.payload_sha256 = createHash('sha256').update(payload).digest('hex');
+    ledger.status = 'retryable';
+  }
+  const store = {
+    async claimStripeEvent(_id, hash) {
+      if (!ledger) return true;
+      if ((ledger.payload_sha256 && ledger.payload_sha256 !== hash)
+        || (ledger.status && ledger.status !== 'retryable')) return false;
+      ledger.payload_sha256 = hash;
+      ledger.status = 'processing';
+      return true;
+    },
+    async getStripeEventHash() { return ledger; },
+    async getStripeOwner() { return memberId; },
+    async getEnabledPlan() { return {plan_key: planKey}; },
+    async markCheckoutComplete() { changes.push('checkout-complete'); },
+    async finishStripeEvent(_id, status) {
+      if (ledger) ledger.status = status;
+      changes.push(status);
+    }
+  };
   const timestamp = Math.floor(now / 1000);
   const mac = createHmac('sha256', secret).update(timestamp + '.' + payload).digest('hex');
   const response = await handler({
@@ -48,6 +67,7 @@ async function runWebhook(handler, {offer = 'friends_30', subscriptionOffer = of
     revenueCatRequest: async (path, options) => {
       assert.equal(path, '/receipts');
       assert.equal(options.body.app_user_id, memberId);
+      if (simulateProviderFailure) throw Error('Temporary provider failure');
       changes.push('purchase-forwarded');
     }
   })(new Request('https://membership.test/stripe-webhook', {
@@ -61,7 +81,8 @@ test('both Stripe handlers recognize exact Friends payments and preserve ordinar
   const edge = await import('../supabase/functions/_shared/runtime.mjs');
   for (const runtime of [site, edge.default]) {
     const handler = runtime.createStripeCheckoutWebhookHandler;
-    for (const options of [{}, {invoiceTotal: 748, tax:49}, {offer:null, discount:0, invoiceTotal:999}]) {
+    for (const options of [{}, {invoiceTotal: 748, tax:49}, {offer:null, discount:0, invoiceTotal:999},
+      {annual:true, discount:2970, invoiceTotal:6930}]) {
       assert.deepEqual(await runWebhook(handler, options), {
         status:200, changes:['purchase-forwarded','checkout-complete','processed']
       });
@@ -69,6 +90,29 @@ test('both Stripe handlers recognize exact Friends payments and preserve ordinar
     for (const options of [{discount:250, invoiceTotal:749}, {invoiceTotal:650}, {subscriptionOffer:null}]) {
       assert.deepEqual(await runWebhook(handler, options), {status:503, changes:['retryable']});
     }
+  }
+});
+
+test('Stripe retries accept a changed delivery count and retain payment identity checks', async () => {
+  const site = require('../lib/membership-launch-runtime.cjs');
+  const edge = await import('../supabase/functions/_shared/runtime.mjs');
+  for (const runtime of [site, edge.default]) {
+    const handler = runtime.createStripeCheckoutWebhookHandler;
+    const ledger = {};
+    const annualCheckout = {ledger, annual:true, discount:2970, invoiceTotal:6930};
+    assert.deepEqual(await runWebhook(handler, {...annualCheckout, simulateProviderFailure:true}), {
+      status:503, changes:['retryable']
+    });
+    assert.deepEqual(await runWebhook(handler, {...annualCheckout, pendingWebhooks:1, discount:2000}), {
+      status:400, changes:[]
+    });
+    assert.deepEqual(await runWebhook(handler, {...annualCheckout, pendingWebhooks:1}), {
+      status:200, changes:['purchase-forwarded','checkout-complete','processed']
+    });
+    assert.deepEqual(await runWebhook(handler, {...annualCheckout, pendingWebhooks:0}), {status:200, changes:[]});
+    assert.deepEqual(await runWebhook(handler, {ledger:{}, legacy:true}), {
+      status:200, changes:['purchase-forwarded','checkout-complete','processed']
+    });
   }
 });
 
