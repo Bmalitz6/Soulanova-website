@@ -516,6 +516,7 @@ struct SoulWalkWatchView: View {
     #endif
     @State private var showingGolfDetails = false
     @State private var showingManualRoundSaved = false
+    @State private var manualRoundSavedOnWatch = false
     @State private var restoredWalkingState = false
     @ObservedObject private var golf = SoulWalkWatchConnectivity.shared
     @ObservedObject private var derivedGolf = SoulGolfDerivedWatchReceiver.shared
@@ -554,7 +555,9 @@ struct SoulWalkWatchView: View {
         .alert("Round saved", isPresented: $showingManualRoundSaved) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Your completed scorecard is in Rounds on your iPhone.")
+            Text(manualRoundSavedOnWatch
+                 ? "Your scorecard is saved on this Watch and will sync when SoulGolf reconnects."
+                 : "Your completed scorecard is in Rounds on your iPhone.")
         }
         .onChange(of: workout.state) { _, state in
             if restoredWalkingState && state != .ready && state != .completed { showingGolf = false }
@@ -604,8 +607,7 @@ struct SoulWalkWatchView: View {
     @ViewBuilder private var golfDashboard: some View {
         Group {
         if let manual=golf.manualGolfCard {
-            SoulGolfManualWatchScreen(card:manual,onSoulWalk:{ showingGolf = false },
-                onRoundSaved:{ showingManualRoundSaved = true },onRefresh:{ golf.requestManualGolfCard() })
+            manualWatchRound(manual)
         } else if let memberHole = golf.memberCourseV2Hole,
            let memberScope = golf.memberCourseV2MemberScope {
             SoulGolfVerifiedRoundScreen(memberHole: memberHole, memberScope: memberScope,
@@ -679,11 +681,22 @@ struct SoulWalkWatchView: View {
         }.onAppear { golf.requestManualGolfCard() }
     }
 
+    private func manualWatchRound(_ card: SoulGolfManualWatchCard) -> some View {
+        let offlineReady = golf.manualGolfOfflineReady
+        return SoulGolfManualWatchScreen(card: card, onSoulWalk: { showingGolf = false },
+            onRoundSaved: {
+                manualRoundSavedOnWatch = offlineReady
+                showingManualRoundSaved = true
+            }, onRefresh: { golf.requestManualGolfCard() },
+            saveOnWatch: offlineReady ? { try golf.saveManualGolfScore($0, hole: card.hole, token: card.token) } : nil,
+            selectHole: offlineReady ? { golf.selectManualGolfHole($0) } : nil,
+            offlineRoundId: golf.manualGolfRoundId, mapsPreparing: golf.manualGolfMapsPreparing)
+    }
+
     private var pairedGolfScreen: some View {
         Group {
             if let card = golf.manualGolfCard {
-                SoulGolfManualWatchScreen(card:card,onSoulWalk:{ showingGolf = false },
-                    onRoundSaved:{ showingManualRoundSaved = true },onRefresh:{ golf.requestManualGolfCard() })
+                manualWatchRound(card)
             } else {
                 ScrollView {
                     VStack(spacing: 10) {

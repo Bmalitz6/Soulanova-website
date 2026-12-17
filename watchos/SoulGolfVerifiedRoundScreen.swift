@@ -157,6 +157,30 @@ struct SoulGolfManualWatchCard: Sendable {
     let riverbend: SoulGolfRiverbendWatchPreview?
     let holeImage: SoulGolfWatchHoleImage?
     let displayYardage: DisplayYardage?
+    let handicap: Int?
+
+    init(base: Self, row: SoulGolfManualWatchRound.Hole, score: SoulGolfManualWatchScore?, courseFactsCurrent: Bool = true) {
+        token = base.token
+        hole = row.hole
+        count = base.count
+        strokes = score?.strokes ?? row.strokes ?? 0
+        putts = score?.putts ?? row.putts ?? 0
+        penalties = score?.penalties ?? row.penalties
+        expiresAt = base.expiresAt
+        displayExpiresAt = base.displayExpiresAt
+        courseName = courseFactsCurrent ? base.courseName : nil
+        teeName = courseFactsCurrent ? base.teeName : nil
+        yards = courseFactsCurrent ? row.yards : nil
+        par = courseFactsCurrent ? row.par : nil
+        handicap = courseFactsCurrent ? row.handicap : nil
+        riverbend = courseFactsCurrent && row.hole == base.hole ? base.riverbend : nil
+        holeImage = courseFactsCurrent ? (
+            row.holeImage.flatMap { SoulGolfWatchHoleImage.read($0, forHole: row.hole) }
+                ?? (row.hole == base.hole ? base.holeImage : nil)
+        ) : nil
+        displayYardage = courseFactsCurrent && row.hole == base.hole ? base.displayYardage : nil
+    }
+
     init?(_ input:[String:Any]) {
         guard input["type"] as? String=="soulgolf-manual-card-v1",
               let token=input["token"] as? String, UUID(uuidString:token) != nil,
@@ -178,6 +202,7 @@ struct SoulGolfManualWatchCard: Sendable {
         teeName = (input["teeName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 320 ? $0 : nil }
         yards = (input["yards"] as? Int).flatMap { (1...1500).contains($0) ? $0 : nil }
         par = (input["par"] as? Int).flatMap { (3...6).contains($0) ? $0 : nil }
+        handicap = (input["handicap"] as? Int).flatMap { (1...18).contains($0) ? $0 : nil }
         riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
         holeImage = (input["holeImage"] as? String).flatMap { SoulGolfWatchHoleImage.read($0, forHole: hole) }
         displayYardage = (input["displayYardage"] as? [String: Any]).flatMap(DisplayYardage.init)
@@ -190,6 +215,57 @@ struct SoulGolfManualWatchCard: Sendable {
 
     func canReplace(_ other: Self) -> Bool {
         expiresAt > other.expiresAt || hasSameDelivery(as: other)
+    }
+}
+
+struct SoulGolfManualWatchRound: Sendable {
+    struct Hole: Decodable, Sendable {
+        let hole: Int
+        let strokes, putts, yards, par, handicap: Int?
+        let penalties: Int
+        let editedAt: Int64?
+        let holeImage: String?
+
+        var scoreOnly: Hole {
+            Hole(hole: hole, strokes: strokes, putts: putts, yards: nil, par: nil,
+                 handicap: nil, penalties: penalties, editedAt: editedAt, holeImage: nil)
+        }
+    }
+
+    let id: String
+    let memberScope: String
+    let holes: [Hole]
+    let mapsPreparing: Bool
+
+    var scoreOnly: SoulGolfManualWatchRound {
+        SoulGolfManualWatchRound(id: id, memberScope: memberScope, holes: holes.map(\.scoreOnly))
+    }
+
+    private init(id: String, memberScope: String, holes: [Hole]) {
+        self.id = id
+        self.memberScope = memberScope
+        self.holes = holes
+        mapsPreparing = false
+    }
+
+    init?(_ message: [String: Any], count: Int) {
+        guard let id = message["roundId"] as? String, SoulGolfManualWatchScorecard.validRoundId(id),
+              let member = message["memberScope"] as? String, UUID(uuidString: member) != nil,
+              let raw = message["scorecard"] as? String, raw.utf8.count <= 42_000,
+              let holes = try? JSONDecoder().decode([Hole].self, from: Data(raw.utf8)), holes.count == count,
+              holes.enumerated().allSatisfy({ index, row in
+                  row.hole == index + 1 &&
+                  (row.strokes.map { (1...30).contains($0) } ?? true) &&
+                  (row.putts.map { (0...10).contains($0) } ?? true) &&
+                  (row.yards.map { (1...1500).contains($0) } ?? true) &&
+                  (row.par.map { (3...6).contains($0) } ?? true) &&
+                  (row.handicap.map { (1...18).contains($0) } ?? true) &&
+                  (0...10).contains(row.penalties)
+              }) else { return nil }
+        self.id = id
+        memberScope = member
+        self.holes = holes
+        mapsPreparing = message["mapsPreparing"] as? Bool == true
     }
 }
 
@@ -238,6 +314,10 @@ struct SoulGolfManualWatchScreen: View {
     let onSoulWalk:()->Void
     let onRoundSaved:()->Void
     let onRefresh:()->Void
+    var saveOnWatch: ((SoulGolfHoleScore) throws -> Bool)? = nil
+    var selectHole: ((Int) -> Void)? = nil
+    var offlineRoundId: String? = nil
+    var mapsPreparing = false
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var location = SoulGolfWatchLocation()
     @ObservedObject private var walking = SoulWalkWorkout.shared
@@ -251,17 +331,19 @@ struct SoulGolfManualWatchScreen: View {
     var body: some View {
         GeometryReader { bounds in
             let mapHeight = max(76, bounds.size.height - 58)
-            SoulGolfRoundPages(gps:holePage(mapHeight:mapHeight),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
+            SoulGolfRoundPages(gps:holePage(mapHeight:mapHeight),roundId:offlineRoundId ?? card.token,
+               roundAvailable:saveOnWatch != nil || card.expiresAt > Date(),hole:card.hole,
                par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
                initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
-               manual:true,manualLastHole:card.hole == card.count,saveAndNext:save)
+               manual:true,manualLastHole:saveOnWatch == nil && card.hole == card.count,
+               saveOnScorePage:saveOnWatch != nil,saveAndNext:save)
         }
         .onChange(of: scenePhase == .active && canMeasure && !gpsPaused, initial: true) { _, active in
             if active { location.startIfAuthorized() } else { location.stop() }
         }
         .onDisappear { location.stop() }
         .task(id: scenePhase == .active ? card.expiresAt : nil) {
-            guard scenePhase == .active else { return }
+            guard scenePhase == .active, saveOnWatch == nil else { return }
             do {
                 try await Task.sleep(for: .seconds(max(0, card.expiresAt.timeIntervalSinceNow)))
                 // While the iPhone is delivering current cards this task restarts
@@ -296,6 +378,7 @@ struct SoulGolfManualWatchScreen: View {
                 HStack(spacing: 5) {
                     Text("Hole \(card.hole)").font(.headline).monospacedDigit()
                     if let par = card.par { Text("Par \(par)").font(.caption2).foregroundStyle(.secondary) }
+                    if let handicap = card.handicap { Text("Hcp \(handicap)").font(.caption2).foregroundStyle(.secondary) }
                     Spacer(minLength: 0)
                     if canMeasure {
                         Button {
@@ -328,7 +411,7 @@ struct SoulGolfManualWatchScreen: View {
                             }.foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 105)
                         }
                     }
-                    if card.expiresAt > now {
+                    if saveOnWatch != nil || card.expiresAt > now {
                         Text("Swipe for scoring.").font(.caption2).multilineTextAlignment(.center)
                     } else {
                         Button("Refresh from iPhone", action: onRefresh).font(.caption2)
@@ -340,6 +423,19 @@ struct SoulGolfManualWatchScreen: View {
                 if let courseName = card.courseName {
                     Text(courseName).font(.caption2).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
                 }
+                if mapsPreparing {
+                    Text("Preparing hole maps…").font(.caption2).foregroundStyle(.secondary)
+                }
+                if let selectHole {
+                    HStack {
+                        Button { selectHole(card.hole == 1 ? card.count : card.hole - 1) } label: {
+                            Image(systemName: "chevron.left").frame(maxWidth: .infinity, minHeight: 34)
+                        }.accessibilityLabel("Previous hole")
+                        Button { selectHole(card.hole == card.count ? 1 : card.hole + 1) } label: {
+                            Image(systemName: "chevron.right").frame(maxWidth: .infinity, minHeight: 34)
+                        }.accessibilityLabel("Next hole")
+                    }.buttonStyle(.bordered)
+                }
                 Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
             }
             .padding(.horizontal, card.holeImage == nil ? 7 : 3)
@@ -348,6 +444,10 @@ struct SoulGolfManualWatchScreen: View {
     }
 
     private func save(_ score:SoulGolfHoleScore) async throws {
+        if let saveOnWatch {
+            if try saveOnWatch(score) { onRoundSaved() }
+            return
+        }
         let session=WCSession.default
         guard card.expiresAt>Date(),session.activationState == .activated,session.isReachable,session.isCompanionAppInstalled,
               let strokes=score.strokes, (0...min(10,strokes)).contains(score.putts ?? 0),

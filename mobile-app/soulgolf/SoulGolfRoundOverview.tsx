@@ -1,12 +1,12 @@
 import React,{useCallback,useEffect,useMemo,useState} from 'react';
-import {Alert,Pressable,ScrollView,Text,View} from 'react-native';
+import {Alert,AppState,Pressable,ScrollView,Text,View} from 'react-native';
 import type {DeliveredGroup} from './realCourseOutline';
 import type {FieldRoundTeeOption} from './memberCourses/flow';
 import type {GolfFixReader} from './satellite/useHoleGPS';
 import {PhoneFieldScoring} from './PhoneFieldScoring';
 import type {FieldRound} from './fieldRound';
 import type {CloudRoundHistory,RoundSyncResult} from './roundSync';
-import {readMemberPhoneRounds,phoneRoundPersistenceLabel} from './phoneRoundStorage';
+import {readMemberPhoneRounds,phoneRoundPersistenceLabel,reconcileManualWatchHistory} from './phoneRoundStorage';
 import {devicePhoneRoundStorage as phoneRoundsStorage,scoreStorageDevice} from './phoneRoundNativeStorage';
 import {useManualRoundAccountSync} from './useManualRoundAccountSync';
 import {markMemberRoundDeleted,roundDeletionConfirmation,visibleMemberRounds} from './roundDeletion';
@@ -28,7 +28,28 @@ export function SoulGolfRoundOverview({statistics=false,readFix,onMapFocus,onRes
  const restoreRound=useCallback((roundId:string)=>{setSelectedRoundId(roundId);setPhoneScoring(true);},[]);
  const signedIn=!!memberId&&!!currentMember&&!!memberSessionCurrent&&currentMember()===memberId&&memberSessionCurrent();
  const refreshLocal=()=>{if(!memberId||!currentMember||!memberSessionCurrent||currentMember()!==memberId||!memberSessionCurrent())return;void readMemberPhoneRounds(phoneRoundsStorage,{memberId,currentMember,sessionCurrent:memberSessionCurrent}).then(rounds=>{if(currentMember()===memberId&&memberSessionCurrent()){setLocalRounds({memberId,rounds});setLocalRoundsStatus('ready');}}).catch(()=>setLocalRoundsStatus('unavailable'));};
- useEffect(()=>{let live=true;if(!signedIn||!memberId||!currentMember||!memberSessionCurrent)return()=>{live=false;};void readMemberPhoneRounds(phoneRoundsStorage,{memberId,currentMember,sessionCurrent:memberSessionCurrent}).then(rounds=>{if(live&&currentMember()===memberId&&memberSessionCurrent()){setLocalRounds({memberId,rounds});setLocalRoundsStatus('ready');}}).catch(()=>{if(live){setLocalRounds({memberId,rounds:[]});setLocalRoundsStatus('unavailable');}});return()=>{live=false;};},[memberId,currentMember,memberSessionCurrent,signedIn,phoneScoring]);
+ useEffect(()=>{
+  if(!signedIn||!memberId||!currentMember||!memberSessionCurrent||phoneScoring||(!statistics&&requestedResumeRoundId))return;
+  let live=true,pulling=false;
+  const identity={memberId,currentMember,sessionCurrent:()=>live&&memberSessionCurrent()};
+  const refresh=async()=>{
+   if(!live||pulling||AppState.currentState!=='active')return;
+   pulling=true;
+   try{
+    const rounds=await readMemberPhoneRounds(phoneRoundsStorage,identity);
+    if(!live)return;
+    setLocalRounds({memberId,rounds});setLocalRoundsStatus('ready');
+    const synced=await reconcileManualWatchHistory(phoneRoundsStorage,identity,rounds).catch(()=>null);
+    if(live&&synced&&synced!==rounds)setLocalRounds({memberId,rounds:synced});
+   }catch{
+    if(live)setLocalRoundsStatus('unavailable');
+   }finally{pulling=false;}
+  };
+  void refresh();
+  const listener=AppState.addEventListener('change',state=>{if(state==='active')void refresh();});
+  const poll=phoneRoundsStorage?.readManualWatchScorecards?setInterval(()=>void refresh(),12_000):undefined;
+  return()=>{live=false;listener.remove();if(poll!==undefined)clearInterval(poll);};
+ },[memberId,currentMember,memberSessionCurrent,signedIn,phoneScoring,statistics,requestedResumeRoundId]);
  // Authenticated read-only history refresh. A local sync acknowledgement alone never implies readback.
  useEffect(()=>{let live=true;if(!signedIn||!memberId||!loadRoundHistory)return()=>{live=false;};void loadRoundHistory().then(result=>{if(live&&result.ok&&currentMember?.()===memberId&&memberSessionCurrent?.())setCloudHistory({memberId,value:result.value});}).catch(()=>{});return()=>{live=false;};},[memberId,currentMember,memberSessionCurrent,signedIn,loadRoundHistory,phoneScoring]);
  const rounds=useMemo(()=>signedIn&&localRounds&&localRounds.memberId===memberId?(localRounds.rounds??[]):[],[localRounds,memberId,signedIn]);

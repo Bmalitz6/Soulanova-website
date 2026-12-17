@@ -31,6 +31,7 @@ struct SoulGolfRoundPages<GPS: View>: View {
     let initial: SoulGolfHoleScore
     var manual = false
     var manualLastHole = false
+    var saveOnScorePage = false
     let saveAndNext: (SoulGolfHoleScore) async throws -> Void
     @State private var page = 0
     @State private var draft = SoulGolfHoleScore()
@@ -46,7 +47,7 @@ struct SoulGolfRoundPages<GPS: View>: View {
                 if !manual && clubs.isEmpty { TextField("Club used (optional)", text: $draft.teeClubId).font(.caption) }
                 else if !manual { Picker("Tee club", selection: $draft.teeClubId) { Text("Club (optional)").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } } }
                 if !manual && par != 3 { Picker("Fairway", selection: Binding(get: { draft.fairway ?? "" }, set: { draft.fairway = $0.isEmpty ? nil : $0 })) { Text("Fairway (optional)").tag(""); Text("Hit").tag("hit"); Text("Missed left").tag("left"); Text("Missed right").tag("right"); Text("N/A").tag("na") } }
-                if manualLastHole { save }
+                if manualLastHole || saveOnScorePage { save }
             }.tag(1)
             sheet("Sand & Penalties", symbol: "exclamationmark.circle") {
                 if !manual { counter("Bunker shots", value: $draft.bunkerShots) }
@@ -68,6 +69,6 @@ struct SoulGolfRoundPages<GPS: View>: View {
         VStack(spacing: 3) { Text(title).font(.caption); HStack { Button { value.wrappedValue = max(0, value.wrappedValue - 1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }; Text("\(value.wrappedValue)").font(.system(size: 32, weight: .semibold, design: .serif)).monospacedDigit().frame(maxWidth: .infinity); Button { value.wrappedValue = min(30, value.wrappedValue + 1) } label: { Image(systemName: "plus").frame(width: 44, height: 44) } }.buttonStyle(.plain) }
     }
     private var save: some View {
-        Button { guard !saving else { return }; saving = true; Task { do { let score = try draft.validated(); notice = ""; try await saveAndNext(score); saving = false; page = 0 } catch { saving = false; notice = "Score was not saved. Your round remains available on this Watch." } } } label: { Label(saving ? "Saving…" : (manualLastHole ? "Save Final Hole" : hole == 18 ? "Save Hole 18" : "Save & Next Hole"), systemImage: "checkmark.circle.fill").font(.caption).frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Color(red: 0.12, green: 0.39, blue: 0.29)).disabled(!roundAvailable || saving)
+        Button { guard !saving else { return }; saving = true; Task { do { let score = try draft.validated(); notice = ""; try await saveAndNext(score); saving = false; page = 0 } catch { saving = false; notice = "Score was not saved. Your round remains available on this Watch." } } } label: { Label(saving ? "Saving…" : (manualLastHole ? "Save Final Hole" : hole == 18 && !saveOnScorePage ? "Save Hole 18" : "Save & Next Hole"), systemImage: "checkmark.circle.fill").font(.caption).frame(minHeight: 44) }.buttonStyle(.borderedProminent).tint(Color(red: 0.12, green: 0.39, blue: 0.29)).disabled(!roundAvailable || saving)
     }
 }

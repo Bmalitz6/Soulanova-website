@@ -67,3 +67,42 @@ enum SoulGolfRoundEventMerge {
         return values.sorted { ($0.roundId, $0.sequence, $0.id) < ($1.roundId, $1.sequence, $1.id) }
     }
 }
+
+
+/// Member-entered scores for a phone-started round. Course facts stay in the
+/// existing expiring Watch card and never enter this durable score record.
+struct SoulGolfManualWatchScore: Codable, Equatable, Sendable {
+    let hole, strokes, putts, penalties: Int
+    let editedAt: Int64
+
+    func isValid(holeCount: Int, now: Int64) -> Bool {
+        (1...holeCount).contains(hole) && (1...30).contains(strokes) &&
+        (0...min(10, strokes)).contains(putts) && (0...min(10, strokes)).contains(penalties) &&
+        editedAt > 0 && editedAt <= now + 300_000
+    }
+}
+
+struct SoulGolfManualWatchScorecard: Codable, Sendable {
+    let roundId: String
+    let holeCount: Int
+    var scores: [SoulGolfManualWatchScore]
+
+    static func validRoundId(_ id: String) -> Bool {
+        id.range(of: "^phone:[0-9]{10,16}:[a-z0-9]{1,12}$", options: .regularExpression) != nil
+    }
+
+    func isValid(now: Int64) -> Bool {
+        Self.validRoundId(roundId) && [9, 18].contains(holeCount) &&
+        scores.count <= holeCount && Set(scores.map(\.hole)).count == scores.count &&
+        scores.allSatisfy { $0.isValid(holeCount: holeCount, now: now) }
+    }
+
+    static func nextUnscored(after hole: Int, count: Int, scored: Set<Int>) -> Int? {
+        guard [9, 18].contains(count), (1...count).contains(hole) else { return nil }
+        for offset in 1...count {
+            let next = (hole - 1 + offset) % count + 1
+            if !scored.contains(next) { return next }
+        }
+        return nil
+    }
+}

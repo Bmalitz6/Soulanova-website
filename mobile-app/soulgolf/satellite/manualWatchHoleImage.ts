@@ -4,11 +4,12 @@ import type {OwnerExportLayout} from './ownerExportLayout';
 import {planPublicHoleAerial,publicPlayingPath} from './publicHoleAerial';
 import type {ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
 import type {HoleTrackPoint} from './HoleShotTrack';
-import {golfbertFramingStart,plausibleMapReference,type readGolfbertPreviewHole} from './golfbertPreview';
+import {canFallbackToSingleGolfbertPreview,golfbertFramingStart,golfbertPreviewCourse,pairMapForHole,plausibleMapReference,
+ readGolfbertPreviewBatch,readGolfbertPreviewHole,type PairMap} from './golfbertPreview';
 import {holeFocusOutline,holeTarget} from './holeFocus';
 import {distanceMeters,validCoordinate} from '../canonical/src/domain/golf';
 import {greenBoundaryTargets} from './greenDistances';
-import type {MappedHighlightSet} from './mappedHighlights';
+import {mappedHighlightSet,type MappedHighlightSet} from './mappedHighlights';
 
 export type ManualWatchYardage = Readonly<{
  greenYards:number;
@@ -93,4 +94,61 @@ export function manualWatchHoleImage(hole:number,layout:OwnerExportLayout|undefi
   photo:photo?{extent:photo.extent,pixelSize:photo.imageSize,
    frame:[photo.sourceWidth,photo.sourceHeight],rotation:photo.rotation}:undefined,
  });
+}
+
+export function manualWatchLayoutImage(hole: number, layout?: OwnerExportLayout, reviewed?: ReviewedHoleThumbnails) {
+ const path = publicPlayingPath(layout, hole);
+ const greenTargets = path && watchGreenTargets(path[path.length - 1], path[0], undefined, undefined, mappedHighlightSet(layout, hole));
+ return manualWatchHoleImage(hole, layout, reviewed, Date.now(), {greenTargets});
+}
+
+/** Prepares the same numbered, identity-checked geometry the phone already uses. */
+export async function prepareManualWatchGolfbertImages(input: {
+ courseId:string|number; courseName:string; routes:readonly PairMap[];
+ holes:readonly {number:number;yards?:number}[]; reviewed?:ReviewedHoleThumbnails;
+ signal:AbortSignal; onImage:(hole:number,image:string)=>void;
+}) {
+ const groups = new Map<number, {label:string; holes:{display:number; provider:number; yards?:number}[]}>();
+ for (const row of input.holes) {
+  const pair = pairMapForHole(input.routes, row.number);
+  const id = pair?.id ?? golfbertPreviewCourse(input.courseId)?.id;
+  if (!id || input.signal.aborted) continue;
+  const publish = (map:Awaited<ReturnType<typeof readGolfbertPreviewHole>>) => {
+   const descriptor = manualWatchHoleImage(row.number, undefined, input.reviewed, Date.now(), initialGolfbertWatchMap(map,row.yards));
+   if (descriptor) input.onImage(row.number, descriptor);
+  };
+  const available = pair?.previews?.[pair.hole];
+  if (available) { publish(available); continue; }
+  const group = groups.get(id) ?? {label:pair?.label ?? input.courseName,holes:[]};
+  group.holes.push({display:row.number, provider:pair?.hole ?? row.number, yards:row.yards});
+  groups.set(id, group);
+ }
+ for (const [id, group] of groups) {
+  for (let index = 0; index < group.holes.length && !input.signal.aborted; index += 3) {
+   const batch = group.holes.slice(index, index + 3);
+   let previews:Awaited<ReturnType<typeof readGolfbertPreviewBatch>>;
+   try {
+    previews = await readGolfbertPreviewBatch(id, batch.map(hole=>hole.provider), group.label, input.signal);
+   } catch (error) {
+    if (!input.signal.aborted && canFallbackToSingleGolfbertPreview(error)) {
+     previews = {};
+     for (const row of batch) {
+      try {
+       previews[row.provider] = await readGolfbertPreviewHole('golfbert-preview-'+id, row.provider, undefined, group.label, input.signal);
+      } catch { break; }
+     }
+    } else { break; }
+   }
+   if (input.signal.aborted) return;
+   for (const row of batch) {
+    const map = previews[row.provider];
+    if (!map) continue;
+    const descriptor = manualWatchHoleImage(row.display, undefined, input.reviewed, Date.now(), initialGolfbertWatchMap(map,row.yards));
+    if (descriptor) input.onImage(row.display, descriptor);
+   }
+   // A partial response can indicate the provider's cooldown. Keep the holes
+   // already delivered and use the existing map fallback for the other holes.
+   if (Object.keys(previews).length < batch.length) break;
+  }
+ }
 }

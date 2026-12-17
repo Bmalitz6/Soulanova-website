@@ -198,39 +198,63 @@ struct SoulGolfWatchHoleImageView: View {
             }
         }
         .task(id: imageURL) {
-            guard let url = imageURL, model.isCurrent(at: Date()), rendered?.url != url else { return }
-            if url.isFileURL {
-                if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = thumbnail(source) {
-                    rendered = (url, image)
-                }
-                return
+            guard let url = imageURL, rendered?.url != url,
+                  let image = await SoulGolfWatchAerials.shared.load(url, whileCurrent: model.isCurrent) else { return }
+            rendered = (url, image)
+        }
+    }
+}
+
+/// Cache only public imagery the current Watch round is allowed to display.
+@MainActor
+final class SoulGolfWatchAerials {
+    static let shared = SoulGolfWatchAerials()
+    private let cache = NSCache<NSURL, CGImage>()
+    private var generation = 0
+
+    private init() {
+        cache.countLimit = 20
+        cache.totalCostLimit = 18 * 1024 * 1024
+    }
+
+    func clear() {
+        generation += 1
+        cache.removeAllObjects()
+    }
+
+    func load(_ url: URL, whileCurrent current: (Date) -> Bool, retry: Bool = true) async -> CGImage? {
+        guard current(Date()), !Task.isCancelled else { return nil }
+        if let image = cache.object(forKey: url as NSURL) { return image }
+        if url.isFileURL {
+            return CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(thumbnail)
+        }
+        let generation = self.generation
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 5
+        configuration.timeoutIntervalForResource = 7
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+        for attempt in 0..<(retry ? 2 : 1) {
+            if attempt > 0 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return nil }
             }
-            let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 5
-            configuration.timeoutIntervalForResource = 7
-            let session = URLSession(configuration: configuration)
-            defer { session.finishTasksAndInvalidate() }
-            for attempt in 0..<2 {
-                guard !Task.isCancelled, model.isCurrent(at: Date()) else { return }
-                if attempt > 0 {
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                }
-                if let (data, response) = try? await session.data(from: url), !Task.isCancelled,
-                   model.isCurrent(at: Date()), let http = response as? HTTPURLResponse, http.statusCode == 200,
-                   http.url?.scheme == "https", http.url?.host == "imagery.nationalmap.gov",
-                   http.mimeType == "image/jpeg", (1...1_600_000).contains(data.count),
-                   let source = CGImageSourceCreateWithData(data as CFData, nil), let image = thumbnail(source) {
-                    rendered = (url, image)
-                    return
-                }
+            guard !Task.isCancelled, generation == self.generation, current(Date()) else { return nil }
+            if let (data, response) = try? await session.data(from: url), !Task.isCancelled,
+               generation == self.generation, current(Date()), let http = response as? HTTPURLResponse,
+               http.statusCode == 200, http.url?.scheme == "https", http.url?.host == "imagery.nationalmap.gov",
+               http.mimeType == "image/jpeg", (1...1_600_000).contains(data.count),
+               let source = CGImageSourceCreateWithData(data as CFData, nil), let image = thumbnail(source) {
+                cache.setObject(image, forKey: url as NSURL, cost: image.bytesPerRow * image.height)
+                return image
             }
         }
+        return nil
     }
 
     private func thumbnail(_ source: CGImageSource) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 768,
+            kCGImageSourceThumbnailMaxPixelSize: 640,
         ] as CFDictionary)
     }
 }

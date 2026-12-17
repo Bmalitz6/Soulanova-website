@@ -85,7 +85,7 @@ test('manual Watch delivery reports the receiver acknowledgement instead of reac
  const watch=fs.readFileSync(new URL('../../watchos/SoulWalkWatchConnectivity.swift',import.meta.url),'utf8');
  const ui=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');
  assert.match(phone,/response\["accepted"\] as\? Bool == true \? "received" : "reachable"/);
- assert.match(watch,/replyHandler\(\["accepted": self\.installManualGolfCard\(card\)\]\)/);
+ assert.match(watch,/let accepted = self\.installManualGolfCard\(message\)\s+replyHandler\(\["accepted": accepted, "roundReady": accepted && self\.manualGolfOfflineReady\]\)/);
  assert.match(ui,/delivery==='received'\?'Round received on Apple Watch'/);
  assert.match(ui,/plausibleMapReference\(aerial\.tee,aerial\.green,hole\.yards\)/);
 });

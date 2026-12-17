@@ -283,6 +283,16 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                 card["displayYardage"] = display
             }
             if let par=input["par"] as? Int, (3...6).contains(par) { card["par"]=par }
+            if let scorecard = input["scorecard"] as? String, scorecard.utf8.count <= 42_000,
+               SoulGolfManualWatchScorecard.validRoundId(round) {
+                card["scorecard"] = scorecard
+                card["roundId"] = round
+                card["memberScope"] = member
+                card["mapsPreparing"] = input["mapsPreparing"] as? Bool ?? false
+                // The full round carries each hole's image descriptor. The
+                // legacy outline is optional and can dwarf the whole scorecard.
+                card.removeValue(forKey: "riverbend")
+            }
             self.manualGolfMember=member
             self.manualGolfRound=round
             self.manualGolfCard=card
@@ -311,12 +321,43 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             return
         }
         let reply: (([String: Any]) -> Void)? = completion.map { complete in
-            { response in complete(response["accepted"] as? Bool == true ? "received" : "reachable") }
+            { response in
+                if response["roundReady"] as? Bool == true { complete("round-ready") }
+                else { complete(response["accepted"] as? Bool == true ? "received" : "reachable") }
+            }
         }
         session.sendMessage(card, replyHandler: reply, errorHandler: { [weak self] error in
             self?.syncLogger.error("Manual Golf card delivery failed, code=\((error as NSError).code)")
             completion?("reachable")
         })
+    }
+
+    @objc(readManualWatchScorecards:resolver:rejecter:)
+    func readManualWatchScorecards(_ input: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            guard UIApplication.shared.applicationState == .active, WCSession.isSupported(),
+                  let member = input["memberScope"] as? String, UUID(uuidString: member) != nil,
+                  let ids = input["roundIds"] as? [String], (1...12).contains(ids.count),
+                  Set(ids).count == ids.count, ids.allSatisfy(SoulGolfManualWatchScorecard.validRoundId) else {
+                resolve([]); return
+            }
+            let requestId = UUID().uuidString
+            SoulGolfReachableWatchTransport.send(
+                ["type": "soulgolf-manual-scorecards-v1", "requestId": requestId, "memberScope": member, "roundIds": ids],
+                on: WCSession.default, timeout: 3
+            ) { result in
+                let now = Int64(Date().timeIntervalSince1970 * 1000)
+                guard case let .success(reply) = result, reply["requestId"] as? String == requestId,
+                      let data = reply["data"] as? Data, data.count <= 36_000,
+                      let records = try? JSONDecoder().decode([SoulGolfManualWatchScorecard].self, from: data),
+                      records.count <= ids.count, Set(records.map(\.roundId)).count == records.count,
+                      records.allSatisfy({ ids.contains($0.roundId) && $0.isValid(now: now) }),
+                      let output = try? JSONSerialization.jsonObject(with: data) else {
+                    resolve([]); return
+                }
+                resolve(output)
+            }
+        }
     }
 
     @objc(completeManualGolfScore:accepted:roundComplete:)
@@ -518,6 +559,25 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             }
             let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: true)
             let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", memberScope])
+            if let expected = config["expectedRounds"] as? [[String: Any]] {
+                let rawRounds: [[String: Any]]
+                if let prior = try vault.get(key) {
+                    guard prior.count <= Self.phoneRoundSnapshotMaxBytes,
+                          let current = try JSONSerialization.jsonObject(with: prior) as? [String: Any],
+                          current["schemaVersion"] as? String == "soulanova.phone-field-rounds.v1",
+                          current["memberScope"] as? String == memberScope,
+                          let rounds = current["rounds"] as? [[String: Any]] else { throw SoulGolfRoundEvent.Failure.invalid }
+                    rawRounds = rounds
+                } else {
+                    rawRounds = []
+                }
+                let previousData = try JSONSerialization.data(withJSONObject: rawRounds, options: [.sortedKeys])
+                let expectedData = try JSONSerialization.data(withJSONObject: expected, options: [.sortedKeys])
+                guard previousData == expectedData else {
+                    reject("GOLF_PHONE_ROUNDS_CHANGED", "This scorecard changed while the Watch was syncing.", nil)
+                    return
+                }
+            }
             try vault.put(data, id: key)
             resolve(["saved": true, "memberScope": memberScope, "roundCount": rounds.count])
         } catch {
@@ -731,18 +791,27 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
 
     /// Best-effort logout invalidation. This sends only a clear command (no course,
     /// round, score, member, or authorization data) over the already paired session.
-    /// If the Watch is not reachable, its own background lifecycle clears RAM data.
+    /// Queue the same scoped invalidation if the paired Watch is temporarily unreachable.
     @objc(clearDerivedWatchCourse:rejecter:)
     func clearDerivedWatchCourse(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         guard WCSession.isSupported() else { resolve(false); return }
         let session = WCSession.default
-        guard session.activationState == .activated, session.isReachable else { resolve(false); return }
-        session.sendMessage(["type":"soulgolf-derived-watch-course-clear-v1","schemaVersion":1,"reason":"account-logout"], replyHandler: { reply in
-            resolve(reply["accepted"] as? Bool == true)
-        }, errorHandler: { _ in
-            // Logout is never blocked by best-effort volatile-data invalidation.
-            resolve(false)
-        })
+        DispatchQueue.main.async {
+            guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { resolve(false); return }
+            if let token = self.manualGolfCard?["token"] as? String {
+                self.manualGolfCard = nil; self.manualGolfMember = nil; self.manualGolfRound = nil
+                let clear: [String: Any] = ["type": "soulgolf-manual-clear-v1", "token": token]
+                if session.isReachable {
+                    session.sendMessage(clear, replyHandler: nil, errorHandler: { _ in session.transferUserInfo(clear) })
+                } else {
+                    session.transferUserInfo(clear)
+                }
+            }
+            guard session.isReachable else { resolve(false); return }
+            session.sendMessage(["type":"soulgolf-derived-watch-course-clear-v1","schemaVersion":1,"reason":"account-logout"], replyHandler: { reply in
+                resolve(reply["accepted"] as? Bool == true)
+            }, errorHandler: { _ in resolve(false) })
+        }
     }
 
     @objc(sendGolfScorecardV2:resolver:rejecter:)

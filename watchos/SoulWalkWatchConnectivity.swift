@@ -61,6 +61,14 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     @Published private(set) var licensedScorecardV2: GolfLicensedScorecardV2.Snapshot?
     @Published private(set) var manualGolfCard: SoulGolfManualWatchCard?
     private var manualGolfExpiry: Task<Void, Never>?
+    private var manualGolfSourceCard: SoulGolfManualWatchCard?
+    private var manualGolfRound: SoulGolfManualWatchRound?
+    private var manualGolfScores: [Int: SoulGolfManualWatchScore] = [:]
+    private var manualAerialPreload: Task<Void, Never>?
+    private var manualAerialURLs: Set<URL> = []
+    var manualGolfRoundId: String? { manualGolfRound?.id }
+    var manualGolfMapsPreparing: Bool { manualGolfRound?.mapsPreparing == true }
+    var manualGolfOfflineReady: Bool { manualGolfRound != nil }
     private var retiredManualGolfTokens: [String: Date] = [:]
     @Published private(set) var memberCourseV2Hole: SoulGolfMemberCourseWatchHole?
     @Published private(set) var memberCourseV2MemberScope: String?
@@ -1391,8 +1399,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         let session=WCSession.default
         guard session.activationState == .activated, session.isReachable, session.isCompanionAppInstalled else { return }
         session.sendMessage(["type":"soulgolf-manual-get-v1"],replyHandler:{ reply in
-            if let card=reply["card"] as? [String:Any],let parsed=SoulGolfManualWatchCard(card) {
-                Task { @MainActor in self.installManualGolfCard(parsed) }
+            if let card=reply["card"] as? [String:Any] {
+                Task { @MainActor in self.installManualGolfCard(card) }
             }
         },errorHandler:{ _ in })
     }
@@ -1402,25 +1410,134 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         session.sendMessage(["type":"soulgolf.member-course-watch-v2-refresh","schemaVersion":1],
                             replyHandler:{ _ in },errorHandler:{ _ in })
     }
+    private func manualGolfScoreVault(member: String) throws -> (SoulGolfWatchVault, String) {
+        guard let scope = SoulGolfWatchInstallation.scope(), UUID(uuidString: member) != nil else {
+            throw SoulGolfWatchVault.Failure.closed
+        }
+        let root = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("SoulGolfManualScores", isDirectory: true)
+        let id = SoulGolfWatchVault.subject([scope, member])
+        return (try SoulGolfWatchVault(directory: root, service: "com.soulanova.golf.watch.manual-scores.\(id.prefix(32))"), id)
+    }
+
+    private func readManualGolfScores(member: String) throws -> [String: SoulGolfManualWatchScorecard] {
+        let (vault, id) = try manualGolfScoreVault(member: member)
+        guard let data = try vault.get(id) else { return [:] }
+        return try JSONDecoder().decode([String: SoulGolfManualWatchScorecard].self, from: data)
+    }
+
+    private func showManualGolfHole(_ hole: Int) {
+        guard let base = manualGolfSourceCard, let round = manualGolfRound,
+              round.holes.indices.contains(hole - 1) else { return }
+        let row = round.holes[hole - 1]
+        let local = manualGolfScores[hole].flatMap { $0.editedAt >= (row.editedAt ?? 0) ? $0 : nil }
+        manualGolfCard = SoulGolfManualWatchCard(base: base, row: row, score: local,
+                                                courseFactsCurrent: base.displayExpiresAt > Date())
+    }
+
+    func selectManualGolfHole(_ hole: Int) {
+        showManualGolfHole(hole)
+    }
+
+    func saveManualGolfScore(_ score: SoulGolfHoleScore, hole: Int, token: String) throws -> Bool {
+        guard let round = manualGolfRound, let card = manualGolfCard, card.hole == hole,
+              card.token == token,
+              let strokes = score.strokes else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
+        let now = Int64(Date().timeIntervalSince1970 * 1000)
+        let priorTime = max(manualGolfScores[hole]?.editedAt ?? 0, round.holes[hole - 1].editedAt ?? 0)
+        let edit = SoulGolfManualWatchScore(hole: hole, strokes: strokes, putts: score.putts ?? 0,
+                                           penalties: score.penalties, editedAt: max(now, priorTime + 1))
+        guard edit.isValid(holeCount: card.count, now: now) else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
+        var stored = try readManualGolfScores(member: round.memberScope)
+        var scorecard = stored[round.id] ?? SoulGolfManualWatchScorecard(roundId: round.id, holeCount: card.count, scores: [])
+        scorecard.scores.removeAll { $0.hole == hole }
+        scorecard.scores.append(edit)
+        guard scorecard.isValid(now: now) else { throw SoulGolfHoleScore.GolfScoreFailure.invalid }
+        stored[round.id] = scorecard
+        let (vault, id) = try manualGolfScoreVault(member: round.memberScope)
+        try vault.put(JSONEncoder().encode(stored), id: id)
+        manualGolfScores[hole] = edit
+        let scored = Set(round.holes.compactMap { $0.strokes == nil ? nil : $0.hole }).union(manualGolfScores.keys)
+        let next = SoulGolfManualWatchScorecard.nextUnscored(after: hole, count: card.count, scored: scored)
+        showManualGolfHole(next ?? hole)
+        return next == nil
+    }
+
     @discardableResult
-    private func installManualGolfCard(_ card:SoulGolfManualWatchCard) -> Bool {
+    private func installManualGolfCard(_ input: [String: Any]) -> Bool {
         let now = Date()
         retiredManualGolfTokens = retiredManualGolfTokens.filter { $0.value > now }
-        guard card.expiresAt > now, retiredManualGolfTokens[card.token] == nil,
-              manualGolfCard.map({card.canReplace($0)}) ?? true else { return false }
-        manualGolfCard=card
+        guard let card = SoulGolfManualWatchCard(input), retiredManualGolfTokens[card.token] == nil,
+              manualGolfSourceCard.map({ card.canReplace($0) }) ?? true else { return false }
+        let previous = manualGolfSourceCard
+        let nextRound = SoulGolfManualWatchRound(input, count: card.count)
+        let sameRound = nextRound?.id == manualGolfRound?.id && nextRound?.memberScope == manualGolfRound?.memberScope
+        if !sameRound {
+            manualAerialPreload?.cancel()
+            manualAerialURLs = []
+            SoulGolfWatchAerials.shared.clear()
+            manualGolfScores = [:]
+            if let nextRound,
+               let stored = try? readManualGolfScores(member: nextRound.memberScope),
+               let saved = stored[nextRound.id],
+               saved.isValid(now: Int64(now.timeIntervalSince1970 * 1000)) {
+                manualGolfScores = Dictionary(uniqueKeysWithValues: saved.scores.map { ($0.hole, $0) })
+            }
+        }
+        manualGolfSourceCard = card
+        manualGolfRound = nextRound
+        if let nextRound {
+            let pending = nextRound.holes.contains { (manualGolfScores[$0.hole]?.editedAt ?? 0) > ($0.editedAt ?? 0) }
+            let selected = sameRound && (previous?.hole == card.hole || pending) ? manualGolfCard?.hole ?? card.hole : card.hole
+            showManualGolfHole(selected)
+            prepareManualGolfAerials(nextRound, startingAt: selected)
+        } else {
+            manualGolfCard = card
+        }
         manualGolfExpiry?.cancel()
         let token = card.token
         let expiresAt = card.expiresAt
         let displayExpiresAt = card.displayExpiresAt
-        manualGolfExpiry=Task { @MainActor [weak self] in
-            // The current hole map is already on the Watch. The phone's short
-            // scoring deadline does not end the in-memory round display.
+        manualGolfExpiry = Task { @MainActor [weak self] in
             do { try await Task.sleep(for:.seconds(max(0,displayExpiresAt.timeIntervalSinceNow))) } catch { return }
-            if self?.manualGolfCard?.token == token,
-               self?.manualGolfCard?.expiresAt == expiresAt { self?.manualGolfCard = nil }
+            if self?.manualGolfSourceCard?.token == token, self?.manualGolfSourceCard?.expiresAt == expiresAt {
+                self?.expireManualGolfCourseFacts(token: token)
+            }
         }
         return true
+    }
+
+    private func expireManualGolfCourseFacts(token: String) {
+        guard let round = manualGolfRound, let base = manualGolfSourceCard,
+              let hole = manualGolfCard?.hole else {
+            clearManualGolfCard(token: token)
+            return
+        }
+        let facts = round.scoreOnly
+        manualAerialPreload?.cancel()
+        manualAerialURLs = []
+        SoulGolfWatchAerials.shared.clear()
+        manualGolfRound = facts
+        manualGolfSourceCard = SoulGolfManualWatchCard(base: base, row: facts.holes[hole - 1],
+                                                      score: nil, courseFactsCurrent: false)
+        showManualGolfHole(hole)
+    }
+
+    private func prepareManualGolfAerials(_ round: SoulGolfManualWatchRound, startingAt hole: Int) {
+        let ordered = Array(round.holes.dropFirst(hole - 1)) + Array(round.holes.prefix(hole - 1))
+        let maps = ordered.compactMap { row in row.holeImage.flatMap { SoulGolfWatchHoleImage.read($0, forHole: row.hole) } }
+        let urls = Set(maps.compactMap { $0.photo?.url })
+        guard urls != manualAerialURLs else { return }
+        manualAerialURLs = urls
+        manualAerialPreload?.cancel()
+        manualAerialPreload = Task {
+            for map in maps {
+                guard !Task.isCancelled else { return }
+                if let url = map.photo?.url {
+                    _ = await SoulGolfWatchAerials.shared.load(url, whileCurrent: map.isCurrent, retry: false)
+                }
+            }
+        }
     }
 
     private func clearManualGolfCard(token: String) {
@@ -1428,15 +1545,41 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         let now = Date()
         retiredManualGolfTokens = retiredManualGolfTokens.filter { $0.value > now }
         retiredManualGolfTokens[token] = now.addingTimeInterval(30)
-        guard manualGolfCard?.token == token else { return }
+        guard manualGolfSourceCard?.token == token else { return }
         manualGolfExpiry?.cancel()
+        manualGolfSourceCard = nil
+        manualAerialPreload?.cancel()
+        manualAerialURLs = []
+        SoulGolfWatchAerials.shared.clear()
+        manualGolfRound = nil
+        manualGolfScores = [:]
         manualGolfCard = nil
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any], replyHandler: @escaping ([String : Any]) -> Void) {
         if message["type"] as? String == "soulgolf-manual-card-v1" {
+            guard session === WCSession.default, session.activationState == .activated,
+                  session.isCompanionAppInstalled else { replyHandler(["accepted": false]); return }
+            Task { @MainActor in
+                let accepted = self.installManualGolfCard(message)
+                replyHandler(["accepted": accepted, "roundReady": accepted && self.manualGolfOfflineReady])
+            }
+            return
+        }
+        if message["type"] as? String == "soulgolf-manual-scorecards-v1" {
             guard session === WCSession.default, session.activationState == .activated, session.isCompanionAppInstalled,
-                  let card = SoulGolfManualWatchCard(message) else { replyHandler(["accepted": false]); return }
-            Task { @MainActor in replyHandler(["accepted": self.installManualGolfCard(card)]) }
+                  let member = message["memberScope"] as? String, UUID(uuidString: member) != nil,
+                  let id = message["requestId"] as? String, UUID(uuidString: id) != nil,
+                  let ids = message["roundIds"] as? [String], (1...12).contains(ids.count),
+                  Set(ids).count == ids.count, ids.allSatisfy(SoulGolfManualWatchScorecard.validRoundId) else {
+                replyHandler(["accepted": false]); return
+            }
+            Task { @MainActor in
+                guard let scores = try? self.readManualGolfScores(member: member),
+                      let data = try? JSONEncoder().encode(ids.compactMap { scores[$0] }), data.count <= 36_000 else {
+                    replyHandler(["accepted": false]); return
+                }
+                replyHandler(["requestId": id, "data": data])
+            }
             return
         }
         if message["type"] as? String == "soulgolf.member-course-watch-v2-challenge" {
@@ -1575,8 +1718,8 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
     }
     func session(_ session: WCSession, didReceiveMessage message: [String : Any]) {
         guard session === WCSession.default, session.activationState == .activated, session.isCompanionAppInstalled else { return }
-        if message["type"] as? String=="soulgolf-manual-card-v1",let card=SoulGolfManualWatchCard(message) {
-            Task { @MainActor in self.installManualGolfCard(card) }
+        if message["type"] as? String=="soulgolf-manual-card-v1" {
+            Task { @MainActor in self.installManualGolfCard(message) }
         } else if message["type"] as? String=="soulgolf-manual-clear-v1",let token=message["token"] as? String {
             Task { @MainActor in self.clearManualGolfCard(token: token) }
         }

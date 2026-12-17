@@ -5,6 +5,7 @@ export type PhoneFieldRoundStorage = Readonly<{
   conditionalWrites?: true;
   readPhoneFieldRounds?: (config:{memberScope:string})=>Promise<{schemaVersion:string;memberScope:string;rounds:FieldRound[]}>;
   writePhoneFieldRounds?: (config:{memberScope:string;rounds:FieldRound[];expectedRounds?:readonly FieldRound[];isCurrent?:()=>boolean})=>Promise<{saved:boolean;memberScope:string;roundCount:number}>;
+  readManualWatchScorecards?: (config:{memberScope:string;roundIds:string[]})=>Promise<ManualWatchScorecard[]>;
   readPhoneRoundEvents?: (config:{memberScope:string;roundId:string})=>Promise<{roundId:string;events:import('./roundSync').PhoneRoundEvent[]}>;
   appendPhoneRoundEvent?: (config:{memberScope:string;event:import('./roundSync').PhoneRoundEvent})=>Promise<{saved:boolean;memberScope:string;roundId:string;events:import('./roundSync').PhoneRoundEvent[]}>;
 }>;
@@ -333,6 +334,82 @@ export function applyManualWatchScore(round:FieldRound,score:{hole:number;stroke
   const count=fieldRoundHoleCount(scored);
   const unscored=scored.holes.slice(0,count).filter(value=>value.strokes===null);
   return {...scored,currentHole:(unscored.find(value=>value.number>hole)??unscored[0]).number};
+}
+
+export type ManualWatchScorecard = Readonly<{
+  roundId: string;
+  holeCount: number;
+  scores: readonly Readonly<{hole:number;strokes:number;putts:number;penalties:number;editedAt:number}>[];
+}>;
+
+export async function readPairedManualWatchScorecards(storage:PhoneFieldRoundStorage|undefined,memberScope:string,rounds:readonly FieldRound[]) {
+  if (!storage?.readManualWatchScorecards) return [];
+  const roundIds = rounds.filter(round => !round.publicId && !round.deletion && round.id.startsWith('phone:'))
+    .sort((left, right) => Number(right.isActive === true) - Number(left.isActive === true) ||
+      Date.parse(right.updatedAt) - Date.parse(left.updatedAt))
+    .slice(0, 12).map(round => round.id);
+  return roundIds.length ? storage.readManualWatchScorecards({memberScope,roundIds}) : [];
+}
+
+/** Merge the Watch's durable scores by hole. Repeated pulls and late edits never replace newer scores. */
+export function mergeManualWatchScorecards(rounds: FieldRound[], cards: readonly ManualWatchScorecard[]): FieldRound[] {
+  const byRound = new Map(cards.map(card => [card.roundId, card]));
+  const merged = rounds.map(round => {
+    const count = fieldRoundHoleCount(round);
+    const card = byRound.get(round.id);
+    if (!card || round.publicId || round.deletion || count !== card.holeCount) return round;
+    let next = round;
+    let latestScore: ManualWatchScorecard['scores'][number] | undefined;
+    for (const score of card.scores) {
+      const {hole, strokes, putts, penalties, editedAt} = score;
+      if (!Number.isInteger(hole) || hole < 1 || hole > count || !Number.isInteger(strokes) || strokes < 1 || strokes > 30 ||
+          !Number.isInteger(putts) || putts < 0 || putts > Math.min(10, strokes) ||
+          !Number.isInteger(penalties) || penalties < 0 || penalties > Math.min(10, strokes) ||
+          !Number.isSafeInteger(editedAt) || editedAt <= (next.holes[hole - 1].editedAt ?? 0) ||
+          editedAt < Date.parse(round.startedAt) - 300_000 || editedAt > Date.now() + 300_000) continue;
+      next = replaceFieldHole(next, hole - 1, {strokes, putts, penalties}, new Date(editedAt).toISOString());
+      if (!latestScore || editedAt > latestScore.editedAt) latestScore = score;
+    }
+    if (!latestScore) return round;
+    const updatedAt = new Date(Math.max(Date.parse(round.updatedAt), latestScore.editedAt)).toISOString();
+    next = {...next, updatedAt};
+    if (!next.completedAt && fieldRoundIsFullyScored(next)) return completeLocalFieldRound(next, updatedAt);
+    if (next.completedAt) return next;
+    const unscored = next.holes.slice(0, count).filter(hole => hole.strokes === null);
+    const lastHole = latestScore.hole;
+    return {...next, currentHole: (unscored.find(hole => hole.number > lastHole) ?? unscored[0]).number};
+  });
+  return merged.some((round, index) => round !== rounds[index]) ? merged : rounds;
+}
+
+/** A history refresh can recover Watch scores even when the round itself is closed. */
+export async function reconcileManualWatchHistory(
+ storage:PhoneFieldRoundStorage|undefined,
+ identity:{memberId:string;currentMember:()=>string|null;sessionCurrent:()=>boolean},
+ rounds:FieldRound[],
+):Promise<FieldRound[]> {
+ if (!storage?.readManualWatchScorecards || !storage.writePhoneFieldRounds) return rounds;
+ const isCurrent = () => identity.currentMember() === identity.memberId && identity.sessionCurrent();
+ if (!isCurrent()) return rounds;
+ const cards = await readPairedManualWatchScorecards(storage, identity.memberId, rounds);
+ if (!cards.length || !isCurrent()) return rounds;
+ if (!storage.readPhoneFieldRounds) return rounds;
+ const snapshot = await storage.readPhoneFieldRounds({memberScope:identity.memberId});
+ if (!isCurrent() || snapshot.schemaVersion !== 'soulanova.phone-field-rounds.v1' ||
+     snapshot.memberScope !== identity.memberId || !Array.isArray(snapshot.rounds)) return rounds;
+ const latest = snapshot.rounds;
+ const merged = mergeManualWatchScorecards(latest, cards);
+ if (merged === latest || !isCurrent()) return rounds;
+ // Rebasing and comparing the encrypted set avoids overwriting a score
+ // entered on iPhone while the Watch was replying.
+ const conditionalStorage:PhoneFieldRoundStorage = {conditionalWrites:true,
+  readPhoneFieldRounds:config=>storage.readPhoneFieldRounds!(config),
+  writePhoneFieldRounds:({isCurrent:current,...input})=>{
+   if (current && !current()) throw Error('Round history changed.');
+   return storage.writePhoneFieldRounds!(input);
+  },
+ };
+ return writeAndVerifyPhoneFieldRounds(conditionalStorage,identity.memberId,merged,isCurrent,latest);
 }
 
 export async function saveManualHoleBeforeAdvance(round:FieldRound,index:number,puttFeet:readonly number[],persist:(round:FieldRound)=>Promise<boolean>):Promise<{round:FieldRound;nextIndex:number;completed:boolean}> {

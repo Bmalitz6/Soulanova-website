@@ -82,7 +82,7 @@ test('phone UI keeps GIR informational, saves before advancing and exposes the v
   assert.match(source,/saveManualHoleBeforeAdvance\(current,indexRef\.current,orderedPuttFeet,persistAndSet\)/);
   assert.ok(source.indexOf('await saveManualHoleBeforeAdvance')<source.indexOf('await selectHole(saved.nextIndex,saved.round)'));
   assert.match(source,/GIR not calculated because par is unverified\. You can still save the score\./);
-  assert.match(source,/writeAndVerifyPhoneFieldRounds\(encryptedRounds,memberId,next/);
+  assert.match(source,/writeAndVerifyPhoneFieldRounds\(encryptedRounds,memberId,rows/);
 });
 
 test('opening an existing round from Rounds uses the journal-read and account-registration resume path once',()=>{
@@ -253,7 +253,8 @@ test('release Watch can open the paired scorecard without exposing beta dashboar
  assert.match(watch,/#else\s+if GolfWatchLanding\.showGolf\([\s\S]*?\{\s+pairedGolfScreen\s+\} else \{\s+walkingScreen/);
  const paired=watch.split('private var pairedGolfScreen: some View {')[1].split('private var walkingScreen: some View {')[0];
  assert.match(paired,/if let card = golf.manualGolfCard/);
- assert.match(paired,/SoulGolfManualWatchScreen/);
+ assert.match(paired,/manualWatchRound\(card\)/);
+ assert.match(watch,/func manualWatchRound[\s\S]*?SoulGolfManualWatchScreen/);
  assert.match(paired,/requestManualGolfCard/);
  assert.doesNotMatch(paired,/synthetic|licensed|derivedGolf|publicHoleMap|golfDashboard/);
  const ready=watch.split('struct SoulWalkReadyContent: View {')[1].split('struct SoulWatchModePicker: View {')[0];
@@ -434,4 +435,25 @@ test('final Watch score completes an 18-hole card before successful encrypted re
  };
  const [restored]=await writeAndVerifyPhoneFieldRounds(store,memberId,[completed],()=>true);
  assert.deepEqual(restored,completed);
+});
+
+test('a full Watch round syncs in one pass after disconnect and duplicate pulls do not change it',()=>{
+ const {newManualFieldRound,replaceFieldHole}=model();
+ const {mergeManualWatchScorecards}=api();
+ const now=Date.now(), member='member-watch-offline';
+ for(const count of [9,18]){
+  const round={...newManualFieldRound(member,count,new Date(now-100_000).toISOString()),isActive:true,currentHole:count};
+  const scores=Array.from({length:count},(_,index)=>({hole:index+1,strokes:5,putts:2,penalties:0,editedAt:now-3_000+index}));
+  const card={roundId:round.id,holeCount:count,scores};
+  const rows=mergeManualWatchScorecards([round],[card]);
+  assert.ok(rows[0].completedAt);
+  assert.equal(rows[0].isActive,false);
+  assert.deepEqual(rows[0].holes.slice(0,count).map(hole=>hole.strokes),Array(count).fill(5));
+  assert.equal(mergeManualWatchScorecards(rows,[card]),rows);
+  const newer=replaceFieldHole(rows[0],0,{strokes:4},new Date(now).toISOString());
+  const withPhoneEdit=[newer];
+  assert.equal(mergeManualWatchScorecards(withPhoneEdit,[card]),withPhoneEdit);
+  const emptyRound=[round];
+  assert.equal(mergeManualWatchScorecards(emptyRound,[{...card,roundId:round.id+'other'}]),emptyRound);
+ }
 });

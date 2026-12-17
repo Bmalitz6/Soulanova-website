@@ -286,7 +286,7 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-          "sha256": "f320d0b5359bfd97bcc9f405446b5aff4779a86c053e40032990eae3cd3950e0"
+          "sha256": "be5634ba6a54262dea191de071b6e72195abaab0205c569f59b12e145f23311c"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
