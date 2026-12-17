@@ -33,7 +33,7 @@ export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fal
  const imageLoaded=canShowSatellite&&imageryScope===scope;
  const base=!thumbnail&&allowPublicAerial&&path&&layout.kind==='opengolf-osm'
   ? <PublicHoleAerialPhoto path={path} hole={hole} width={width} height={height}
-      attribution={showAttribution?layout.attribution:undefined} fallback={fallback} waitForSatellite={canShowSatellite}/>
+      attribution={showAttribution?layout.attribution:undefined} fallback={fallback} waitForSatellite={canShowSatellite} onTarget={onTarget}/>
   : fallback;
  if(!canShowSatellite)return <>{base}</>;
  return <View style={{gap:5}}>

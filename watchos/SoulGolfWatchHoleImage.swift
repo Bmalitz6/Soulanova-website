@@ -1,0 +1,170 @@
+import SwiftUI
+import ImageIO
+
+/// This payload describes public imagery and a numbered public route. It carries no licensed course pixels.
+struct SoulGolfWatchHoleImage: Decodable, Sendable {
+    enum Source: String, Decodable, Sendable {
+        case reviewed, fairwaymapper, opengolf
+    }
+
+    struct Photo: Decodable, Sendable {
+        let extent: [Double]
+        let pixelSize: [Int]
+        let frame: [Double]
+        let rotation: Double
+
+        var url: URL? {
+            guard extent.count == 4, extent.allSatisfy({ $0.isFinite && abs($0) <= 21_000_000 }),
+                  (0...3200).contains(extent[2] - extent[0]), extent[2] > extent[0],
+                  (0...3200).contains(extent[3] - extent[1]), extent[3] > extent[1],
+                  pixelSize.count == 2, pixelSize.allSatisfy({ (1...1280).contains($0) }),
+                  frame.count == 2, frame.allSatisfy({ $0.isFinite && (1...300).contains($0) }),
+                  rotation.isFinite, (-360...360).contains(rotation) else { return nil }
+            var components = URLComponents()
+            components.scheme = "https"
+            components.host = "imagery.nationalmap.gov"
+            components.path = "/arcgis/rest/services/USGSNAIPImagery/ImageServer/exportImage"
+            components.queryItems = [
+                .init(name: "bbox", value: extent.map { String($0) }.joined(separator: ",")),
+                .init(name: "size", value: pixelSize.map { String($0) }.joined(separator: ",")),
+                .init(name: "bboxSR", value: "3857"), .init(name: "imageSR", value: "3857"),
+                .init(name: "format", value: "jpg"), .init(name: "f", value: "image"),
+            ]
+            return components.url
+        }
+    }
+
+    let source: Source
+    let hole: Int
+    let track: [[Double]]?
+    let asset: String?
+    let expiresAt: Int64?
+    let photo: Photo?
+
+    static func read(_ text: String, forHole hole: Int) -> Self? {
+        guard (1...18).contains(hole), text.utf8.count <= 8_192,
+              let value = try? JSONDecoder().decode(Self.self, from: Data(text.utf8)),
+              value.hole == hole, value.isCurrent(at: Date()) else { return nil }
+        switch value.source {
+        case .reviewed:
+            guard value.asset == "forest-course" else { return nil }
+        case .fairwaymapper, .opengolf:
+            guard let track = value.track, (2...48).contains(track.count), track.first != track.last,
+                  track.allSatisfy({ point in
+                      point.count == 2 && point.allSatisfy { $0.isFinite && (0...1).contains($0) }
+                  }) else { return nil }
+        }
+        return value
+    }
+
+    func isCurrent(at date: Date) -> Bool {
+        expiresAt.map { $0 > Int64(date.timeIntervalSince1970 * 1000) } ?? true
+    }
+
+    var bundledImage: URL? {
+        guard source == .reviewed, asset == "forest-course" else { return nil }
+        return Bundle.main.url(forResource: String(format: "hole_%02d", hole), withExtension: "jpg", subdirectory: "forest-course")
+    }
+
+    var routeCredit: String {
+        switch source {
+        case .reviewed: return "NJ Office of GIS"
+        case .fairwaymapper: return "© OpenStreetMap contributors · ODbL · FairwayMapper"
+        case .opengolf: return "© OpenStreetMap contributors · ODbL"
+        }
+    }
+}
+
+struct SoulGolfWatchHoleImageView: View {
+    let model: SoulGolfWatchHoleImage
+    @State private var rendered: (url: URL, image: CGImage)?
+
+    private var remoteURL: URL? { model.source == .reviewed ? nil : model.photo?.url }
+    private var imageURL: URL? { model.bundledImage ?? remoteURL }
+    private var photo: CGImage? {
+        guard let url = imageURL, rendered?.url == url else { return nil }
+        return rendered?.image
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 5)) { timeline in
+            if model.isCurrent(at: timeline.date) {
+                VStack(spacing: 3) {
+                    GeometryReader { box in
+                        let width = box.size.width, height = box.size.height
+                        ZStack {
+                            Color(red: 0.08, green: 0.24, blue: 0.20)
+                            if let photo {
+                                if model.source == .reviewed {
+                                    Image(decorative: photo, scale: 1).resizable().scaledToFit()
+                                } else if let frame = model.photo?.frame, let angle = model.photo?.rotation, frame.count == 2 {
+                                    Image(decorative: photo, scale: 1).resizable()
+                                        .frame(width: frame[0] * width / 132, height: frame[1] * height / 155)
+                                        .rotationEffect(.degrees(angle))
+                                }
+                            }
+                            if let track = model.track {
+                                Canvas { context, size in
+                                    let points = track.map { CGPoint(x: $0[0] * size.width, y: $0[1] * size.height) }
+                                    let line = Path { $0.addLines(points) }
+                                    context.stroke(line, with: .color(Color(red: 0.08, green: 0.24, blue: 0.20)), lineWidth: 3.5)
+                                    context.stroke(line, with: .color(.white.opacity(0.9)), lineWidth: 1.3)
+                                    for (point, color) in zip([points.first, points.last], [Color.white, Color.yellow]) {
+                                        if let point {
+                                            context.fill(Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)),
+                                                         with: .color(color))
+                                        }
+                                    }
+                                }
+                            }
+                            if photo == nil && model.source == .reviewed {
+                                Image(systemName: "flag")
+                            }
+                        }
+                        .frame(width: width, height: height)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                    }
+                    .aspectRatio(132.0 / 155.0, contentMode: .fit)
+                    .accessibilityLabel(photo == nil ? "Mapped route, hole \(model.hole)" : "Aerial photo, hole \(model.hole)")
+                    Text((model.source != .reviewed && photo != nil ? "USGS / USDA NAIP · " : "") + model.routeCredit)
+                        .font(.system(size: 7))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+        }
+        .task(id: imageURL) {
+            guard let url = imageURL, model.isCurrent(at: Date()), rendered?.url != url else { return }
+            if url.isFileURL {
+                if let source = CGImageSourceCreateWithURL(url as CFURL, nil), let image = thumbnail(source) {
+                    rendered = (url, image)
+                }
+                return
+            }
+            let configuration = URLSessionConfiguration.ephemeral
+            configuration.timeoutIntervalForRequest = 12
+            configuration.timeoutIntervalForResource = 15
+            let session = URLSession(configuration: configuration)
+            defer { session.finishTasksAndInvalidate() }
+            do {
+                let (data, response) = try await session.data(from: url)
+                guard !Task.isCancelled, model.isCurrent(at: Date()),
+                      let http = response as? HTTPURLResponse, http.statusCode == 200,
+                      http.url?.scheme == "https", http.url?.host == "imagery.nationalmap.gov",
+                      http.mimeType == "image/jpeg", (1...1_600_000).contains(data.count),
+                      let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let image = thumbnail(source) else { return }
+                rendered = (url, image)
+            } catch {
+                // The publicly mapped route remains available when imagery does not load.
+            }
+        }
+    }
+
+    private func thumbnail(_ source: CGImageSource) -> CGImage? {
+        CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: 500,
+        ] as CFDictionary)
+    }
+}

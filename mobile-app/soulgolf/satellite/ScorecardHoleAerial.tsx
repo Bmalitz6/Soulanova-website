@@ -26,10 +26,12 @@ import { geographicHoleModel } from '../geographicHole/model';
 import {HoleMapNotice} from './HoleMapNotice';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
 import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
+import {publicPlayingPath} from './publicHoleAerial';
+import {HoleShotTrack,type HoleTrackPoint} from './HoleShotTrack';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
   courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   lookingUpImagery?: boolean;
@@ -37,6 +39,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   publicGeometryCourseId?: string;
   publicGeometryHole?: number;
   reviewedImage?: ImageSourcePropType;
+  reviewedTrack?: readonly HoleTrackPoint[];
   reviewedAttribution?: string;
   holeLayout?: OwnerExportLayout;
   mapOnly?: boolean;
@@ -71,20 +74,21 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     distanceMeters(layoutAerial.green, golfbert.green) < 35) ? layoutPath : undefined;
   const pathMatchesYardage=!!referencePath&&!!layoutAerial&&(!yards||plausibleMapReference(layoutAerial.tee,layoutAerial.green,yards));
   const teeReference = mappedTeeUsable ? golfbert?.tee : pathMatchesYardage ? referencePath?.[0] : undefined;
-  const publicPath = !golfbert && availableLayout?.kind==='opengolf-osm' && layoutAerial ? layoutPath : undefined;
-  const publicTee = publicPath?.[0];
-  const publicGreen = publicPath?.at(-1);
+  const mappedPath=publicPlayingPath(availableLayout,publicGeometryHole,clock);
+  const publicPath=!golfbert&&availableLayout?.kind==='opengolf-osm'?mappedPath:undefined;
+  const publicTee=publicPath?.[0];
   const [diagramRetry,setDiagramRetry]=useState(0);
   const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(!aerial?publicGeometryCourseId:undefined,
     [publicGeometryHole],diagramRetry);
   const diagram=!aerial?diagrams[publicGeometryHole]:undefined;
   const diagramPath=diagram?.paths.get(publicGeometryHole);
-  const mapTee=publicTee??diagramPath?.[0];
-  const mapGreen=publicGreen??diagramPath?.at(-1);
+  const estimatedRoute=!golfbert?mappedPath??diagramPath:undefined;
+  const mapTee=estimatedRoute?.[0];
+  const mapGreen=estimatedRoute?.at(-1);
   const golfbertAttribution = referencePath && golfbert
     ? 'Golfbert · © OpenStreetMap contributors via FairwayMapper'
     : 'Golfbert';
-  const greenReference = golfbert?.green ?? (teeReference ? aerial?.green : mapGreen);
+  const greenReference = golfbert?.green ?? mapGreen ?? (teeReference ? aerial?.green : undefined);
   const framingStart = useMemo(() => golfbert && golfbertFramingStart(golfbert, yards, mappedTeeUsable), [golfbert, mappedTeeUsable, yards]);
   const playingPoints = useMemo(() => golfbert?.polygons.filter(polygon=>!polygon.key.startsWith('Water'))
     .flatMap(polygon=>polygon.points) ?? [], [golfbert]);
@@ -114,7 +118,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const distanceOrigin = coursePosition ?? teeReference ?? mapTee;
   const targetAnchor = teeReference ?? mapTee ?? framingStart ?? coursePosition;
   const canMeasure = !!greenReference && !!targetAnchor;
-  const targetPath = referencePath ?? publicPath ?? diagramPath;
+  const targetPath = estimatedRoute ?? referencePath;
   const target = targetAnchor && greenReference
     ? selectedTarget ?? (targetPath && targetPath.length > 2 ? targetPath[Math.floor(targetPath.length / 2)]
       : holeTarget(targetAnchor, greenReference))
@@ -138,8 +142,8 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       return label ? [{key:polygon.key,label,points:polygon.points}] as const : [];
     });
   }, [golfbert,availableLayout,publicGeometryHole,layoutFocusRings,clock]);
-  const yardages = mapReferenceDistanceRows(distanceOrigin??target,greenReference,hazards);
-  const distanceMode = coursePosition ? 'live-reference' : distanceOrigin ? 'reference' : 'target-reference';
+  const yardages = mapReferenceDistanceRows(coursePosition??selectedTarget??distanceOrigin??target,greenReference,hazards);
+  const distanceMode = coursePosition ? 'live-reference' : selectedTarget||!distanceOrigin ? 'target-reference' : 'reference';
   const camera = useMemo(() => {
     if (!aerial) return null;
     const fit = (bounds: readonly MapPoint[]) =>
@@ -181,7 +185,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const renderGolfbertDiagram = (diagramWidth:number,diagramHeight:number) => golfbert &&
     <View testID="golfbert-hole-diagram" style={{gap:spacing.xs,alignItems:'center'}}>
       <GolfbertHoleThumbnail data={golfbert} hole={hole} publishedYards={yards} loading={false}
-        width={diagramWidth} height={diagramHeight}/>
+        width={diagramWidth} height={diagramHeight} showShotTrack/>
       <Text style={typography.caption}>Hole map · Golfbert</Text>
     </View>;
   const loadingMap=!!(lookingUpImagery||diagramLoading||previewCourse&&!paidPreview);
@@ -199,11 +203,19 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     ? measuredHeight : Math.min(380,windowHeight*.48);
   const sourceCredit = scorecardAttribution ?? (holeLayout?.kind==='opengolf-osm'&&layoutPath
     ? holeLayout.attribution : publicPreview?.attribution);
-  const publishedRows = !yardages.length&&yards>0
-    ? [{key:'published-tee',label:'From tee',yards,center:true}] : [];
+  const publishedRows = yards>0&&(!teeReference||!yardages.length)
+    ? [{key:'published-tee',label:yardages.length?'Card tee':'From tee',yards,center:!yardages.length,published:true}] : [];
+  const panelRows=[...yardages,...publishedRows];
+  const panelMode=yardages.length?distanceMode:publishedRows.length?'published':'unavailable';
+  const photoWidth=Math.min(previewWidth,Math.max(100,previewHeight-34)*.768);
+  const photoHeight=photoWidth/.768;
   const reviewedPhoto = reviewedImage && <View style={{gap:spacing.xs,alignItems:'center'}}>
-    <Image source={reviewedImage} style={{width:previewWidth,height:Math.min(Math.max(100,previewHeight-34),previewWidth*1.4)}}
-      resizeMode="contain" accessibilityLabel={`Aerial image of Hole ${publicGeometryHole}`}/>
+    <View style={{width:photoWidth,height:photoHeight}}>
+      <Image source={reviewedImage} style={{width:photoWidth,height:photoHeight}}
+        resizeMode="stretch" accessibilityLabel={`Aerial image of Hole ${publicGeometryHole}`}/>
+      {reviewedTrack&&<HoleShotTrack key={satelliteScope} points={reviewedTrack}
+        width={photoWidth} height={photoHeight} yards={yards>0?yards:undefined} drawLine={false} approximate/>}
+    </View>
     {reviewedAttribution&&<Text maxFontSizeMultiplier={1.3}
       style={{fontSize:10,lineHeight:14,color:premium.forest,textAlign:'center'}}>{reviewedAttribution}</Text>}
   </View>;
@@ -226,8 +238,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     {header}
     <View style={{flexDirection:'row',flex:fitAvailableHeight&&!showScorecard?1:undefined,minHeight:0}}>
       {!showScorecard&&(measurePreview || layoutPath || yardages.length>0 || publishedRows.length>0)&&
-        <HoleDistancePanel rows={yardages.length?yardages:publishedRows} width={yardageWidth}
-          mode={yardages.length?distanceMode:publishedRows.length?'published':'unavailable'}/>}
+        <HoleDistancePanel rows={panelRows} width={yardageWidth} mode={panelMode}/>}
       <View testID={measurePreview?'hole-preview-frame':undefined}
         onLayout={measurePreview?event=>{
           const {width,height}=event.nativeEvent.layout;
@@ -238,14 +249,16 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
         {publicPreview ? <PublicHoleSatellite layout={publicPreview} hole={publicGeometryHole} satelliteReady={ready}
           width={previewWidth} height={previewHeight} showAttribution={sourceCredit!==publicPreview.attribution}
           allowPublicAerial={!reviewedImage} position={coursePosition} selectedTarget={selectedTarget} onTarget={selectTarget}
-          fallback={reviewedPhoto||<HoleMapNotice onRetry={retryMap}/>}/> :
+          fallback={reviewedPhoto||<PremiumCourseThumbnail layout={publicPreview} hole={publicGeometryHole}
+            width={previewWidth} height={Math.max(100,previewHeight-34)} showShotTrack/>}/> :
          reviewedPhoto || (golfbert ? renderGolfbertDiagram(
           Math.max(1,width-2*spacing.md-yardageWidth-rightRailWidth),
           Math.min(380,windowHeight*.48),
         ) : availableLayout && layoutPath ? <PremiumCourseThumbnail layout={availableLayout} hole={publicGeometryHole}
           width={Math.max(1,width-2*spacing.md-yardageWidth-rightRailWidth)}
-          height={Math.min(320,Math.round(windowHeight*.4))}/> :
-          <HoleMapNotice loading={loadingMap} onRetry={retryMap} scoreAction={scoreAction}/>)}
+          height={Math.min(320,Math.round(windowHeight*.4))} showShotTrack/> :
+          <HoleMapNotice key={satelliteScope} loading={loadingMap} onRetry={retryMap}
+            scoreAction={scoreAction} allowPlanner publishedYards={yards||undefined}/>)}
       </View>
       {showScorecard?(otherActions?.length?<HoleMapActions actions={otherActions}/>:null):actionRail}
     </View>
@@ -256,7 +269,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     {header}
     <View style={{ flexDirection: 'row', flex: fitAvailableHeight ? 1 : undefined, minHeight: 0, padding: mapFrameInset,
       backgroundColor: golfbert ? premium.ivory : premium.surface }}>
-      <HoleDistancePanel rows={yardages} width={yardageWidth} mode={yardages.length?distanceMode:'unavailable'}/>
+      <HoleDistancePanel rows={panelRows} width={yardageWidth} mode={panelMode}/>
       <View onLayout={event => {
         const {width, height} = event.nativeEvent.layout;
         setMeasuredWidth(width - (golfbert ? 2 : 0));
@@ -309,7 +322,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
         {coursePosition?'Live GPS · Distances from your location':fix?'Live yardages are available near this hole.':gps.message||'Waiting for a fresh GPS fix…'}
       </Text>}
       {(!golfbert||!holeActions||mapOnly)&&<Text maxFontSizeMultiplier={1.3} style={{...mapText,textAlign:'center'}}>
-        {geographicFallback ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors via FairwayMapper' : mapOnly && golfbert ? teeReference || coursePosition ? `Drag the ball · Approximate distances · ${golfbertAttribution}` : canMeasure ? `Drag the ball for target-to-green yardage · ${golfbertAttribution}` : 'Tee position is unavailable · Golfbert' : golfbert ? canMeasure ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : canMeasure ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors' : 'Hole framing · © OpenStreetMap contributors'}
+        {geographicFallback ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors via FairwayMapper' : mapOnly && golfbert ? teeReference || coursePosition ? `Drag the ball · Approximate distances · ${golfbertAttribution}` : canMeasure ? `Drag the ball for target-to-green yardage · ${golfbertAttribution}` : 'Tee position is unavailable · Golfbert' : golfbert ? canMeasure ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : canMeasure ? 'Drag the ball · Map estimates · © OpenStreetMap contributors' : 'Hole framing · © OpenStreetMap contributors'}
       </Text>}
     </View>}
   </View>;

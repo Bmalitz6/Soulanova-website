@@ -1,4 +1,7 @@
 import type {MapPoint} from './model';
+import type {OwnerExportLayout} from './ownerExportLayout';
+import {distanceMeters} from '../canonical/src/domain/golf';
+import {validTouchPoint} from '../touchTarget/model';
 import {orientedHoleViewport} from './holeViewport';
 
 const service='https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPImagery/ImageServer';
@@ -9,6 +12,16 @@ function mercator({latitude,longitude}:MapPoint){
     x:earthRadius*longitude*Math.PI/180,
     y:earthRadius*Math.asinh(Math.tan(latitude*Math.PI/180)),
   };
+}
+
+/** Public numbered playing lines can anchor map estimates independently of a selected tee card. */
+export function publicPlayingPath(layout:OwnerExportLayout|null|undefined,hole:number,now=Date.now()){
+  if(!layout||(layout.kind!=='opengolf-osm'&&layout.kind!=='fairwaymapper-osm')||
+    layout.ambiguousHoleNumbers?.includes(hole)||(layout.expiresAt!==undefined&&layout.expiresAt<=now))return undefined;
+  const path=layout.paths.get(hole);
+  if(!path||path.length<2||path.length>4096||!path.every(validTouchPoint))return undefined;
+  const length=distanceMeters(path[0],path[path.length-1]);
+  return Number.isFinite(length)&&length>=10&&length<=1100?path:undefined;
 }
 
 export function planPublicHoleAerial(path:readonly MapPoint[],width:number,height:number){
@@ -46,7 +59,8 @@ export function planPublicHoleAerial(path:readonly MapPoint[],width:number,heigh
   return {
     uri:service+'/exportImage?'+imageQuery.toString(),
     coverageUrl:service+'/identify?'+centerQuery.toString(),
-    sourceWidth,sourceHeight,rotation:-frame.camera.heading,path:frame.path,
+    sourceWidth,sourceHeight,rotation:-frame.camera.heading,path:frame.path,unproject:frame.unproject,
+    extent,imageSize,
   };
 }
 

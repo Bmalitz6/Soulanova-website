@@ -254,6 +254,9 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                "strokes":strokes,"putts":putts,"penalties":penalties,
                "expiresAt":Int64(now.addingTimeInterval(25).timeIntervalSince1970*1000),
                "displayExpiresAt":Int64(now.addingTimeInterval(6 * 60 * 60).timeIntervalSince1970*1000)]
+            if let image = input["holeImage"] as? String, image.utf8.count <= 8_192 {
+                card["holeImage"] = image
+            }
             if let preview=input["riverbend"] as? String, preview.utf8.count <= 32_768 {
                 card["riverbend"]=preview
             }

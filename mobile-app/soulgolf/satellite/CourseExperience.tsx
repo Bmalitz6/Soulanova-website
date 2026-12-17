@@ -293,7 +293,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
      displayHole={previewNine&&!previewNine.holeOrder?undefined:previewRow.number} fitAvailableHeight
      holeLayout={previewNine?undefined:localHoleLayout} readFix={targetReadFix}
      publicGeometryCourseId={openGolfCourseId(course)} publicGeometryHole={previewRow.number}
-     reviewedImage={previewSelection.thumbnails?.images[previewRow.number]} reviewedAttribution={previewSelection.thumbnails?.attribution}
+     reviewedImage={previewSelection.thumbnails?.images[previewRow.number]} reviewedTrack={previewSelection.thumbnails?.tracks?.[previewRow.number]} reviewedAttribution={previewSelection.thumbnails?.attribution}
      holeActions={[
       {label:'Previous hole',glyph:'‹',disabled:!previewCard.holes.some(row=>row.number===previewRow.number-1),onPress:()=>setPreviewHole({...previewSelection,number:previewRow.number-1})},
       ...(renderMappedScoring?[{label:'Score Hole '+previewRow.number,glyph:'Score',onPress:()=>setPreviewScoring(true)}]:[]),

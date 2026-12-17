@@ -133,6 +133,7 @@ struct SoulGolfManualWatchCard: Sendable {
     let courseName, teeName: String?
     let yards, par: Int?
     let riverbend: SoulGolfRiverbendWatchPreview?
+    let holeImage: SoulGolfWatchHoleImage?
     init?(_ input:[String:Any]) {
         guard input["type"] as? String=="soulgolf-manual-card-v1",
               let token=input["token"] as? String, UUID(uuidString:token) != nil,
@@ -155,6 +156,7 @@ struct SoulGolfManualWatchCard: Sendable {
         yards = (input["yards"] as? Int).flatMap { (1...1500).contains($0) ? $0 : nil }
         par = (input["par"] as? Int).flatMap { (3...6).contains($0) ? $0 : nil }
         riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
+        holeImage = (input["holeImage"] as? String).flatMap { SoulGolfWatchHoleImage.read($0, forHole: hole) }
         self.token=token;self.hole=hole;self.count=count;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.expiresAt=expiry
     }
 
@@ -166,7 +168,21 @@ struct SoulGolfManualWatchScreen: View {
     let onRoundSaved:()->Void
     var body: some View {
         SoulGolfRoundPages(gps:VStack(spacing:7){
-            if let preview = card.riverbend {
+            if let image = card.holeImage {
+                Text("\(card.courseName ?? "Course") · Hole \(card.hole)")
+                    .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
+                HStack(alignment: .top, spacing: 8) {
+                    if let yards = card.yards {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(yards)").font(.system(size: 23, weight: .bold, design: .rounded))
+                                .monospacedDigit().foregroundStyle(SoulGolfWatchPalette.sage)
+                            Text("Tee · yd").font(.system(size: 9)).foregroundStyle(.secondary)
+                        }.accessibilityElement(children: .combine)
+                    }
+                    SoulGolfWatchHoleImageView(model: image)
+                        .id(card.token)
+                }
+            } else if let preview = card.riverbend {
                 Text("\(preview.courseName ?? "Riverbend") · Hole \(card.hole)")
                     .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
                 HStack(spacing: 8) {

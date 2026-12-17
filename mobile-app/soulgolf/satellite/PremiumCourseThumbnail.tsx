@@ -3,15 +3,28 @@ import {Text,View} from 'react-native';
 import Svg,{Defs,LinearGradient,Stop,Path,Polyline,Rect,Pattern,Line,ClipPath,G} from 'react-native-svg';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {premiumThumbnailModel} from './thumbnailModel';
+import {publicPlayingPath} from './publicHoleAerial';
+import {HoleShotTrack,normalizeHoleTrack} from './HoleShotTrack';
+import {distanceMeters} from '../canonical/src/domain/golf';
 const colors:Record<string,string>={fairway:'url(#fairway)',green:'url(#green)',bunker:'url(#sand)',water_hazard:'url(#water)',tee:'#9CB582'};
 // Cartographic inks/shading only: every feature outline is a validated source ring. No decorative hazards or trees.
-export function PremiumCourseThumbnail({layout,hole,width,height}:{layout:OwnerExportLayout;hole:number;width:number;height:number}){
+export function PremiumCourseThumbnail({layout,hole,width,height,showShotTrack=false}:{
+ layout:OwnerExportLayout;hole:number;width:number;height:number;showShotTrack?:boolean;
+}){
  const model=useMemo(()=>premiumThumbnailModel(layout,hole,width,height),[layout,hole,width,height]);
  if(!model)return <Text>Layout unavailable</Text>;
- return <PremiumHoleThumbnailArtwork {...model} width={width} height={height}
+ const artwork=<PremiumHoleThumbnailArtwork {...model} width={width} height={height}
   testID={(layout.kind==='opengolf-osm'?'opengolf-hole-diagram-':'fairwaymapper-hole-thumbnail-')+hole}
   accessibilityLabel={layout.kind==='opengolf-osm'?'Hole '+hole+' · approximate OpenStreetMap playing path':
    'Hole '+hole+' · approximate OSM vector layout via FairwayMapper, not aerial photography'}/>;
+ const route=showShotTrack?publicPlayingPath(layout,hole):undefined;
+ if(!route)return artwork;
+ const yards=route.slice(1).reduce((total,point,index)=>total+distanceMeters(route[index],point)/.9144,0);
+ return <View style={{width,height}}>
+   {artwork}
+   <HoleShotTrack key={layout.sourceHash+':'+hole} points={normalizeHoleTrack(model.viewport.path,width,height)}
+    width={width} height={height} yards={yards} approximate/>
+  </View>;
 }
 
 export function PremiumHoleThumbnailArtwork({width,height,shapes,viewport,accessibilityLabel,testID,canvas}:{
