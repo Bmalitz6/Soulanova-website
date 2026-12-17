@@ -252,8 +252,8 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                 reject("MANUAL_GOLF_INVALID","The manual round could not be verified.",nil); return
             }
             let now = Date()
-            let issuedAt = max(lastManualGolfIssuedAt + 1, Int64(now.timeIntervalSince1970 * 1000))
-            lastManualGolfIssuedAt = issuedAt
+            let issuedAt = max(self.lastManualGolfIssuedAt + 1, Int64(now.timeIntervalSince1970 * 1000))
+            self.lastManualGolfIssuedAt = issuedAt
             var card:[String:Any]=["type":"soulgolf-manual-card-v1","token":token,"hole":hole,"count":count,
                "strokes":strokes,"putts":putts,"penalties":penalties,
                "expiresAt":issuedAt + 25_000,
