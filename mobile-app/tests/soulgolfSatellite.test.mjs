@@ -69,3 +69,8 @@ test('Riverbend portrait framing uses only the selected hole playing surfaces an
   }
   assert.equal(riverbendGolfbertAerial(riverbendGolfbertCourseId, 19), null);
 });
+test('the native satellite capability check calls the Google Maps SDK on the main thread', () => {
+  const module = fs.readFileSync('ios/mobileapp/SoulGolfTransientModule.swift', 'utf8');
+  const satelliteConfiguration = module.slice(module.indexOf('func satelliteConfiguration'), module.indexOf('func setKeepScreenAwake'));
+  assert.match(satelliteConfiguration, /DispatchQueue\.main\.async\s*\{[^}]*GMSServices\.openSourceLicenseInfo\(\)/);
+});

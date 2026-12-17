@@ -193,104 +193,158 @@ struct SoulGolfManualWatchCard: Sendable {
     }
 }
 
+private struct SoulGolfWatchDistancePanel<Map: View>: View {
+    let readings: SoulGolfWatchGreenTargets.Distances
+    let source: String
+    @ViewBuilder let map: Map
+
+    var body: some View {
+        VStack(spacing: 3) {
+            HStack(alignment: .top, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
+                    metric("Back", readings.back)
+                    metric(readings.centerIsReference ? "Green ref." : "Center", readings.center, highlighted: true)
+                    metric("Front", readings.front)
+                }
+                .frame(minWidth: 57, idealWidth: 66, maxWidth: 72)
+                .accessibilityIdentifier("soulgolf-watch-green-yardages")
+                map.frame(maxWidth: .infinity)
+            }
+            .padding(5)
+            .background(SoulGolfWatchPalette.green.opacity(0.32), in: RoundedRectangle(cornerRadius: 12))
+            Text(source).font(.system(size: 9, weight: .medium)).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private func metric(_ label: String, _ yards: Int?, highlighted: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(label).font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(highlighted ? SoulGolfWatchPalette.gold : .secondary)
+            Text(yards.map(String.init) ?? "—")
+                .font(.system(size: highlighted ? 30 : 23, weight: highlighted ? .bold : .semibold, design: .rounded))
+                .monospacedDigit().minimumScaleFactor(0.65).lineLimit(1)
+                .foregroundStyle(highlighted ? SoulGolfWatchPalette.sage : SoulGolfWatchPalette.ivory)
+        }
+        .padding(.leading, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(yards.map { "\(label), \($0) yards" } ?? "\(label) unavailable")
+    }
+}
+
 struct SoulGolfManualWatchScreen: View {
     let card:SoulGolfManualWatchCard
     let onSoulWalk:()->Void
     let onRoundSaved:()->Void
     let onRefresh:()->Void
+    @Environment(\.scenePhase) private var scenePhase
+    @StateObject private var location = SoulGolfWatchLocation()
+    @ObservedObject private var walking = SoulWalkWorkout.shared
+    @State private var gpsPaused = false
+
+    private var canMeasure: Bool {
+        card.holeImage?.currentTargets(at: Date()) != nil && !walking.cleaningUp &&
+        (walking.state == .ready || walking.state == .completed)
+    }
+
     var body: some View {
         GeometryReader { bounds in
-            let mapHeight = max(76, bounds.size.height - (card.displayYardage == nil ? 58 : 78))
+            let mapHeight = max(76, bounds.size.height - 58)
             SoulGolfRoundPages(gps:holePage(mapHeight:mapHeight),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
                par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
                initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
                manual:true,manualLastHole:card.hole == card.count,saveAndNext:save)
         }
+        .onChange(of: scenePhase == .active && canMeasure && !gpsPaused, initial: true) { _, active in
+            if active { location.startIfAuthorized() } else { location.stop() }
+        }
+        .onDisappear { location.stop() }
+        .task(id: scenePhase == .active ? card.expiresAt : nil) {
+            guard scenePhase == .active else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0, card.expiresAt.timeIntervalSinceNow)))
+                // While the iPhone is delivering current cards this task restarts
+                // before it sends a request. Retry only a stale visible hole.
+                while !Task.isCancelled && Date() < card.displayExpiresAt {
+                    onRefresh()
+                    try await Task.sleep(for: .seconds(12))
+                }
+            } catch { /* The screen left the foreground or received a newer card. */ }
+        }
+    }
+
+    private func yardage(at date: Date) -> (values: SoulGolfWatchGreenTargets.Distances, source: String) {
+        if let targets = card.holeImage?.currentTargets(at: date) {
+            if let fix = location.currentFix(near: targets.reference.location, at: date) {
+                return (targets.distances(from: fix), "Watch GPS · yards")
+            }
+            if let tee = targets.tee {
+                return (targets.distances(from: tee.location), "From tee · estimated yards")
+            }
+        }
+        if let reading = card.displayYardage, reading.from != "gps" || card.expiresAt > date {
+            let source = reading.from == "gps" ? "iPhone GPS · yards" : reading.from == "ball" ? "From ball · estimated yards" : "Estimated yards"
+            return (.init(back: nil, center: reading.green, front: nil, centerIsReference: true), source)
+        }
+        return (.init(back: nil, center: nil, front: nil), location.enabled ? location.notice : "Green yardages unavailable")
     }
 
     private func holePage(mapHeight: CGFloat) -> some View {
         ScrollView {
             VStack(spacing: 7) {
-                if let image = card.holeImage {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("Hole \(card.hole)").font(.headline).monospacedDigit()
-                        Spacer(minLength: 6)
-                        if let yards = card.yards {
-                            Text("\(yards) yd tee").font(.caption.weight(.semibold)).monospacedDigit()
+                HStack(spacing: 5) {
+                    Text("Hole \(card.hole)").font(.headline).monospacedDigit()
+                    if let par = card.par { Text("Par \(par)").font(.caption2).foregroundStyle(.secondary) }
+                    Spacer(minLength: 0)
+                    if canMeasure {
+                        Button {
+                            if location.enabled { gpsPaused = true; location.stop() }
+                            else { gpsPaused = false; location.start() }
+                        } label: {
+                            Image(systemName: location.enabled ? "location.fill" : "location")
+                                .font(.system(size: 14, weight: .semibold))
                                 .foregroundStyle(SoulGolfWatchPalette.sage)
-                                .accessibilityLabel("\(yards) yards from the tee")
+                                .frame(width: 34, height: 32)
                         }
-                    }.padding(.horizontal, 3)
-                    if let reading = card.displayYardage {
-                        HStack(spacing: 4) {
-                            Text("\(reading.label) \(reading.from == "gps" ? "" : "≈")\(reading.green) yd").font(.caption.weight(.semibold))
-                            Spacer(minLength: 1)
-                            if let target = reading.target {
-                                Text("To ball \(target) yd").font(.caption2).foregroundStyle(.secondary)
-                            }
-                        }.monospacedDigit().padding(.horizontal, 3)
-                    }
-                    SoulGolfWatchHoleImageView(model: image)
-                        .frame(maxWidth: mapHeight * image.aspectRatio)
-                        .frame(maxWidth: .infinity)
-                        .accessibilityIdentifier("soulgolf-full-width-aerial")
-                        .id(card.token)
-                    if let courseName = card.courseName {
-                        Text(courseName).font(.caption2).foregroundStyle(.secondary)
-                            .lineLimit(2).multilineTextAlignment(.center)
-                    }
-                } else if let preview = card.riverbend {
-                    Text("\(preview.courseName ?? "Riverbend") · Hole \(card.hole)")
-                        .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            if let back = preview.back {
-                                yardage("Back", back)
-                            }
-                            yardage(preview.reference == nil ? "Published" : "Green ref.",
-                                    preview.reference ?? preview.yards, color: SoulGolfWatchPalette.sage)
-                            if let front = preview.front {
-                                yardage("Front", front)
-                            }
-                            if let bunker = preview.bunker {
-                                yardage("Near bunker", bunker, color: SoulGolfWatchPalette.gold)
-                            }
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        SoulGolfRiverbendWatchMap(preview: preview)
-                    }
-                    Text(preview.approximate == true ? "Map reference · Golfbert" : preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
-                } else {
-                    Text(card.courseName ?? "Manual round").font(.headline).lineLimit(2).minimumScaleFactor(0.75)
-                    Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
-                    if let tee = card.teeName, let yards = card.yards {
-                        Text("\(tee) · \(yards) yd").font(.caption2).multilineTextAlignment(.center)
-                    }
-                    if let reading = card.displayYardage {
-                        Text("\(reading.label) · \(reading.green) yd").font(.caption).monospacedDigit()
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(location.enabled ? "Stop Watch GPS" : "Enable Watch GPS")
                     }
                 }
-                TimelineView(.periodic(from: .now, by: 5)) { context in
-                    if card.expiresAt > context.date {
+                TimelineView(.periodic(from: .now, by: 5)) { _ in
+                    let now = Date()
+                    let reading = yardage(at: now)
+                    SoulGolfWatchDistancePanel(readings: reading.values, source: reading.source) {
+                        if let image = card.holeImage, image.isCurrent(at: now) {
+                            SoulGolfWatchHoleImageView(model: image)
+                                .frame(maxWidth: mapHeight * image.aspectRatio)
+                                .accessibilityIdentifier("soulgolf-full-width-aerial")
+                        } else if let preview = card.riverbend {
+                            SoulGolfRiverbendWatchMap(preview: preview)
+                        } else {
+                            VStack(spacing: 4) {
+                                Image(systemName: "flag").font(.title3)
+                                Text("Map unavailable").font(.caption2).multilineTextAlignment(.center)
+                            }.foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 105)
+                        }
+                    }
+                    if card.expiresAt > now {
                         Text("Swipe for scoring.").font(.caption2).multilineTextAlignment(.center)
                     } else {
                         Button("Refresh from iPhone", action: onRefresh).font(.caption2)
                     }
                 }
+                if let yards = card.yards {
+                    Text("\(yards) yd from tee").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                }
+                if let courseName = card.courseName {
+                    Text(courseName).font(.caption2).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)
+                }
                 Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
             }
             .padding(.horizontal, card.holeImage == nil ? 7 : 3)
             .padding(.bottom, 18)
-        }
-    }
-    private func yardage(_ label: String, _ value: Int, color: Color = .white) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text("\(value)").font(.system(size: 22, weight: .bold, design: .rounded))
-                .monospacedDigit().foregroundStyle(color)
-            Text(label).font(.system(size: 9)).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(label), \(value) yards \(card.riverbend?.approximate == true ? "from map reference" : "from tee")")
+        }.id(card.token)
     }
 
     private func save(_ score:SoulGolfHoleScore) async throws {
@@ -377,12 +431,24 @@ private final class SoulGolfWatchLocation: NSObject, ObservableObject, CLLocatio
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyBest
-        manager.distanceFilter = 3
+        manager.distanceFilter = kCLDistanceFilterNone
     }
     func start() {
         enabled = true
         notice = "Waiting for a good GPS fix…"
         updateAuthorization()
+    }
+    func startIfAuthorized() {
+        if !enabled && [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) {
+            start()
+        }
+    }
+    func currentFix(near reference: CLLocation, at now: Date) -> CLLocation? {
+        guard enabled, let fix, CLLocationCoordinate2DIsValid(fix.coordinate),
+              (0...15).contains(now.timeIntervalSince(fix.timestamp)),
+              (0...25).contains(fix.horizontalAccuracy),
+              (0...2_000).contains(fix.distance(from: reference)) else { return nil }
+        return fix
     }
     func stop() {
         manager.stopUpdatingLocation()
@@ -441,6 +507,7 @@ struct SoulGolfVerifiedRoundScreen: View {
     @StateObject private var location = SoulGolfWatchLocation()
     @ObservedObject private var walking = SoulWalkWorkout.shared
     @Environment(\.scenePhase) private var scenePhase
+    @State private var gpsPaused = false
     @State private var scoreNotice=""
     @State private var scoreEvents:[SoulGolfRoundEvent]=[]
     @State private var queuedScoreIDs=Set<String>()
@@ -449,31 +516,29 @@ struct SoulGolfVerifiedRoundScreen: View {
         guard let item=latest else{return SoulGolfHoleScore()}
         return SoulGolfHoleScore(strokes:item.strokes,putts:item.putts,puttFeet:item.puttFeet,teeClubId:item.teeClubId,fairway:item.fairway,bunkerShots:item.bunkerShots,penalties:item.penalties)
     }
-    private var teeToGreenYards: Int? {
-        guard let tee = hole.references["tee-reference"], let green = hole.references["green-reference"] else { return nil }
-        let origin = CLLocation(latitude: tee.latitude, longitude: tee.longitude)
-        let target = CLLocation(latitude: green.latitude, longitude: green.longitude)
-        let meters = origin.distance(from: target)
-        guard meters.isFinite, meters > 0 else { return nil }
-        return Int((meters / 0.9144).rounded())
-    }
-
-    private var greenPreview: (back: Int, center: Int, front: Int)? {
-        guard let tee = hole.references["tee-reference"] else { return nil }
+    private var greenTargets: SoulGolfWatchGreenTargets? {
+        guard let green = hole.references["green-reference"] else { return nil }
+        let reference = SoulGolfWatchGreenTargets.Point(latitude: green.latitude, longitude: green.longitude)
+        let tee = hole.references["tee-reference"].map {
+            SoulGolfWatchGreenTargets.Point(latitude: $0.latitude, longitude: $0.longitude)
+        }
+        let fallback = SoulGolfWatchGreenTargets(reference: reference, tee: tee)
+        guard fallback.valid else { return nil }
+        guard let tee else { return fallback }
         let rings = hole.chains.filter { $0.kind == "GreenTrace" && $0.points.count >= 4 && $0.points.first == $0.points.last }
-        guard rings.count == 1, let ring = rings.first else { return nil }
+        guard rings.count == 1, let ring = rings.first else { return fallback }
         let latitude0 = tee.latitude * .pi / 180
         let points = ring.points.dropLast().map { point -> (Double, Double) in
             let north = (point.latitude - tee.latitude) * 111_320
             let east = (point.longitude - tee.longitude) * 111_320 * cos(latitude0)
             return (east, north)
         }
-        guard points.count >= 3 else { return nil }
+        guard points.count >= 3 else { return fallback }
         let areaTwice = points.indices.reduce(0.0) { total, index in
             let a = points[index], b = points[(index + 1) % points.count]
             return total + a.0 * b.1 - b.0 * a.1
         }
-        guard areaTwice.isFinite, abs(areaTwice) > 0.01 else { return nil }
+        guard areaTwice.isFinite, abs(areaTwice) > 0.01 else { return fallback }
         var centroidX = 0.0, centroidY = 0.0
         for index in points.indices {
             let a = points[index], b = points[(index + 1) % points.count], cross = a.0 * b.1 - b.0 * a.1
@@ -483,7 +548,7 @@ struct SoulGolfVerifiedRoundScreen: View {
         centroidX /= 3 * areaTwice
         centroidY /= 3 * areaTwice
         let length = hypot(centroidX, centroidY)
-        guard length.isFinite, length > 1 else { return nil }
+        guard length.isFinite, length > 1 else { return fallback }
         let direction = (centroidX / length, centroidY / length)
         var intersections: [Double] = []
         for index in points.indices {
@@ -495,9 +560,14 @@ struct SoulGolfVerifiedRoundScreen: View {
             let u = (a.0 * direction.1 - a.1 * direction.0) / denominator
             if t >= 0, (0...1).contains(u), t.isFinite { intersections.append(t) }
         }
-        guard let near = intersections.min(), let far = intersections.max(), far - near >= 1 else { return nil }
-        let metersToYards = 1.093_613_298_3
-        return (Int((far * metersToYards).rounded()), Int((((near + far) / 2) * metersToYards).rounded()), Int((near * metersToYards).rounded()))
+        guard let near = intersections.min(), let far = intersections.max(), far - near >= 1 else { return fallback }
+        func point(at distance: Double) -> SoulGolfWatchGreenTargets.Point {
+            .init(latitude: tee.latitude + direction.1 * distance / 111_320,
+                  longitude: tee.longitude + direction.0 * distance / (111_320 * cos(latitude0)))
+        }
+        let targets = SoulGolfWatchGreenTargets(reference: reference, front: point(at: near),
+            center: point(at: (near + far) / 2), back: point(at: far), tee: tee)
+        return targets.valid ? targets : fallback
     }
     var body: some View {
         let relativeScore = latest.flatMap { score -> Int? in guard let strokes = score.strokes, let par = hole.par else { return nil }; return strokes - par }
@@ -510,28 +580,28 @@ struct SoulGolfVerifiedRoundScreen: View {
                 }
             }
             .onChange(of:hole.sequence){_,_ in load(queueSync:true)}
-            .onChange(of: walking.state) { _, _ in if !canMeasure { location.stop() } }
-            .onChange(of: walking.cleaningUp) { _, _ in if !canMeasure { location.stop() } }
-            .onChange(of: scenePhase) { _, phase in if phase != .active { location.stop() } }
+            .onChange(of: scenePhase == .active && canMeasure && !gpsPaused, initial: true) { _, active in
+                if active { location.startIfAuthorized() } else { location.stop() }
+            }
             .onDisappear { location.stop() }
     }
     private var canMeasure: Bool {
-        isMemberCourse && !walking.cleaningUp && (walking.state == .ready || walking.state == .completed)
-    }
-    private func liveDistance(at now: Date) -> (yards: Int, point: SoulGolfFairwayMapperThumbnail.Point)? {
-        guard canMeasure, location.enabled, let fix = location.fix, let green = hole.references["green-reference"],
-              CLLocationCoordinate2DIsValid(fix.coordinate),
-              now.timeIntervalSince(fix.timestamp) >= 0, now.timeIntervalSince(fix.timestamp) <= 15,
-              (0...25).contains(fix.horizontalAccuracy),
-              Int64(now.timeIntervalSince1970 * 1000) < hole.cacheExpiresAt else { return nil }
-        let meters = fix.distance(from: CLLocation(latitude:green.latitude,longitude:green.longitude))
-        guard meters.isFinite, (0...2_000).contains(meters) else { return nil }
-        return (Int((meters / 0.9144).rounded()),
-                .init(latitude:fix.coordinate.latitude,longitude:fix.coordinate.longitude))
+        isMemberCourse && hole.references["green-reference"] != nil &&
+        !walking.cleaningUp && (walking.state == .ready || walking.state == .completed)
     }
     private var gps:some View {
-        TimelineView(.periodic(from: .now, by: 2)) { context in
-        let live = liveDistance(at: context.date)
+        TimelineView(.periodic(from: .now, by: 5)) { _ in
+        let now = Date()
+        let nowMilliseconds = Int64(now.timeIntervalSince1970 * 1000)
+        let fresh = nowMilliseconds < hole.cacheExpiresAt
+        let thumbnail = displayThumbnail.flatMap { $0.expiresAt > nowMilliseconds ? $0 : nil }
+        let targets = fresh ? greenTargets : nil
+        let fix = targets.flatMap { canMeasure ? location.currentFix(near: $0.reference.location, at: now) : nil }
+        let origin = fix ?? targets?.tee?.location
+        let values = targets.flatMap { points in origin.map { points.distances(from: $0) } }
+            ?? .init(back: nil, center: nil, front: nil)
+        let source = fix != nil ? "Watch GPS · yards" : origin != nil ? "From tee · estimated yards" : "Green yardages unavailable"
+        let position = fix.map { SoulGolfFairwayMapperThumbnail.Point(latitude: $0.coordinate.latitude, longitude: $0.coordinate.longitude) }
         ScrollView { VStack(spacing:7) {
             HStack { Text("SOULGOLF").font(.system(size:11,weight:.bold)).tracking(1.3);Spacer();Text(isMemberCourse ? "COURSE" : "PREVIEW").font(.system(size:8,weight:.semibold)).foregroundStyle(SoulGolfWatchPalette.gold);Button(action:onSoulWalk){Label("Walk",systemImage:"figure.walk").font(.system(size:8,weight:.semibold))}.buttonStyle(.bordered).tint(SoulGolfWatchPalette.gold).accessibilityLabel("Return to SoulWalk") }
             Text(hole.courseName).font(.system(size:11,weight:.medium)).lineLimit(2).multilineTextAlignment(.center)
@@ -543,7 +613,8 @@ struct SoulGolfVerifiedRoundScreen: View {
             }
             if isMemberCourse {
                 Button {
-                    if location.enabled { location.stop() } else if canMeasure { location.start() }
+                    if location.enabled { gpsPaused = true; location.stop() }
+                    else if canMeasure { gpsPaused = false; location.start() }
                 } label: {
                     Text(location.enabled ? "Stop Live GPS" : "Live GPS")
                         .font(.caption2.weight(.semibold))
@@ -557,44 +628,31 @@ struct SoulGolfVerifiedRoundScreen: View {
                 .disabled(!canMeasure)
                 .opacity(canMeasure ? 1 : 0.5)
             }
-            if let live {
-                Text("≈\(live.yards) yd").font(.headline).monospacedDigit()
-                Text("Your position to green reference").font(.system(size:8)).foregroundStyle(.secondary)
-            } else if location.enabled {
-                Text(location.notice).font(.caption2).foregroundStyle(.secondary)
-            } else if let distance=greenPreview {
-                HStack(spacing:4) { greenMetric("BACK", distance.back, center:false); greenMetric("CENTER", distance.center, center:true); greenMetric("FRONT", distance.front, center:false) }
-                Text("Calculated preview · tee to mapped green boundary").font(.system(size:7)).foregroundStyle(.secondary)
-            } else if hole.publishedUnit=="yards-owner-reviewed",let distance=hole.publishedDistance{metric(distance)}
-            else if let yards = teeToGreenYards {
-                HStack(spacing: 5) {
-                    Text("≈\(yards) yd").font(.headline).monospacedDigit()
-                    Text("Tee to green · STRACKA").font(.system(size:8)).foregroundStyle(.secondary)
+            SoulGolfWatchDistancePanel(readings: values, source: source) {
+                if let thumbnail {
+                    SoulGolfFairwayMapperThumbnailView(thumbnail: thumbnail, tee: hole.references["tee-reference"],
+                        green: hole.references["green-reference"], position: position)
+                        .aspectRatio(0.68, contentMode: .fit).frame(maxHeight: 144)
+                } else {
+                    SoulGolfVerifiedMiniHole(hole: hole).frame(width: 72, height: 108)
                 }
+            }
+            if thumbnail != nil {
+                Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size: 7)).foregroundStyle(.secondary)
+            }
+            if location.enabled && fix == nil && origin == nil {
+                Text(location.notice).font(.caption2).foregroundStyle(.secondary)
+            }
+            if hole.publishedUnit == "yards-owner-reviewed", let distance = hole.publishedDistance {
+                Text("Tee card · \(distance, specifier: "%.0f") yd").font(.caption2).foregroundStyle(.secondary)
             } else if let distance = hole.publishedDistance {
-                Text("STRACKA distance \(distance, specifier: "%.0f") · unit unconfirmed")
-                    .font(.caption2)
-            } else {
-                Text("Green distance unavailable").font(.system(size:9)).foregroundStyle(.secondary)
+                Text("STRACKA distance \(distance, specifier: "%.0f") · unit unconfirmed").font(.caption2)
             }
-            if let thumbnail=displayThumbnail,thumbnail.expiresAt>Int64(Date().timeIntervalSince1970*1000) {
-                SoulGolfFairwayMapperThumbnailView(thumbnail:thumbnail,tee:hole.references["tee-reference"],green:hole.references["green-reference"],position:live?.point)
-                    .frame(width:144,height:176)
-                Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size:6)).foregroundStyle(.secondary)
-            }
-            if (displayThumbnail?.expiresAt ?? 0) <= Int64(Date().timeIntervalSince1970*1000) { SoulGolfVerifiedMiniHole(hole:hole).frame(width:72,height:108) }
             Text(status).font(.system(size:8)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text("Verified source outlines · no aerial imagery").font(.system(size:7)).foregroundStyle(.secondary)
             if !scoreNotice.isEmpty{Text(scoreNotice).font(.system(size:8)).foregroundStyle(SoulGolfWatchPalette.gold)}
         }.padding(.horizontal,7).padding(.bottom,4)}.background(Color.black).foregroundStyle(SoulGolfWatchPalette.ivory)
         }
-    }
-    private func metric(_ value:Double)->some View {
-        VStack(spacing:1){Text("TEE YARDAGE").font(.system(size:7)).foregroundStyle(.secondary);Text(String(format:"%.0f",value)).font(.system(size:17,weight:.medium,design:.serif)).monospacedDigit().foregroundStyle(SoulGolfWatchPalette.ivory);Text("Verified scorecard · yd").font(.system(size:6)).foregroundStyle(.secondary)}.frame(maxWidth:.infinity).padding(.vertical,3).background(SoulGolfWatchPalette.green.opacity(0.65),in:RoundedRectangle(cornerRadius:6))
-    }
-    private func greenMetric(_ title:String,_ value:Int,center:Bool)->some View {
-        VStack(spacing:1) { Text(title).font(.system(size:6,weight:.semibold)).foregroundStyle(center ? SoulGolfWatchPalette.green.opacity(0.8):.secondary); Text("\(value)").font(.system(size:center ? 16:13,weight:.medium,design:.serif)).monospacedDigit().foregroundStyle(center ? SoulGolfWatchPalette.green:SoulGolfWatchPalette.ivory); Text("yd").font(.system(size:6)).foregroundStyle(center ? SoulGolfWatchPalette.green.opacity(0.8):.secondary) }
-            .frame(maxWidth:.infinity).padding(.vertical,3).background(center ? SoulGolfWatchPalette.sage:SoulGolfWatchPalette.green.opacity(0.55),in:RoundedRectangle(cornerRadius:6))
     }
     private func load(queueSync:Bool=false){guard let journal=try? journal(),let events=try? journal.read(roundId:hole.roundId) else{scoreEvents=[];return};scoreEvents=events;if queueSync { for event in events where event.kind == .score { sendToPhone(event) } }}
     private func journal()throws->SoulGolfRoundJournal {
@@ -659,10 +717,12 @@ struct SoulGolfPublicHoleMapScreen: View {
         ScrollView {
             VStack(spacing: 6) {
                 Text("Hole \(holeNumber)").font(.headline)
-                SoulGolfFairwayMapperThumbnailView(thumbnail: thumbnail, tee: nil, green: nil, position: nil)
-                    .frame(height: 112)
+                SoulGolfWatchDistancePanel(readings: .init(back: nil, center: nil, front: nil),
+                                           source: "Waiting for iPhone course details") {
+                    SoulGolfFairwayMapperThumbnailView(thumbnail: thumbnail, tee: nil, green: nil, position: nil)
+                        .frame(height: 112)
+                }
                 Text("OpenStreetMap contributors · ODbL").font(.caption2)
-                Text("Waiting for iPhone course details").font(.caption2)
                 Button("SoulWalk", action: onSoulWalk).font(.caption2).buttonStyle(.plain)
             }
             .multilineTextAlignment(.center)

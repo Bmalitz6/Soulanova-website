@@ -27,7 +27,7 @@ import {HoleMapNotice} from './HoleMapNotice';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
 import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
 import {publicPlayingPath} from './publicHoleAerial';
-import type { ManualWatchMap } from './manualWatchHoleImage';
+import {watchGreenTargets,type ManualWatchMap} from './manualWatchHoleImage';
 import {HoleShotTrack,type HoleTrackPoint,type ShotTrackReading} from './HoleShotTrack';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
@@ -153,6 +153,9 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const watchGreen = golfbert?.green;
   const golfbertPhotoPath=useMemo(()=>golfbertWatchStart&&watchGreen
     ? referencePath??[golfbertWatchStart,watchGreen]:undefined,[golfbertWatchStart,watchGreen,referencePath]);
+  const watchTargets=useMemo(()=>onWatchMap
+    ? watchGreenTargets(greenReference,golfbertWatchStart??mapTee,teeReference,golfbert,layoutHighlights)
+    : undefined,[onWatchMap,greenReference,golfbertWatchStart,mapTee,teeReference,golfbert,layoutHighlights]);
   const watchTargetLatitude = target?.latitude;
   const watchTargetLongitude = target?.longitude;
   const watchGreenFrom = coursePosition ? 'gps' : shot?.toGreenYards != null || reviewedReading?.remainingYards!==undefined ? 'ball' : 'map';
@@ -167,13 +170,14 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       golfbert:golfbertPhotoPath ? {path:golfbertPhotoPath,outline:focusOutline} : undefined,
       target,
       reviewedTarget,
+      greenTargets:watchTargets,
       yardage:watchGreenYards === undefined ? undefined : {
         greenYards:Math.round(watchGreenYards),greenFrom:watchGreenFrom,
         targetYards:watchTargetYards===undefined?undefined:Math.round(watchTargetYards),
       },
     });
   }, [onWatchMap,golfbertPhotoPath,focusOutline,watchTargetLatitude,
-    watchTargetLongitude,watchGreenFrom,watchGreenYards,watchTargetYards,reviewedTarget]);
+    watchTargetLongitude,watchGreenFrom,watchGreenYards,watchTargetYards,reviewedTarget,watchTargets]);
   const camera = useMemo(() => {
     if (!aerial) return null;
     const fit = (bounds: readonly MapPoint[]) =>

@@ -307,7 +307,8 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
    const fallback=image?.roundId===current.id&&image.hole===hole.number?image:undefined;
    const displayed=watchMap.current;
    const confirmed=displayed?.roundId===current.id&&displayed.hole===hole.number&&displayed.tee===current.teeName?displayed.map:undefined;
-   const map=confirmed?.golfbert||confirmed?.yardage||confirmed?.reviewedTarget ? confirmed : initialMap;
+   const map=confirmed?.golfbert||confirmed?.yardage||confirmed?.reviewedTarget||confirmed?.greenTargets
+    ? {...confirmed,greenTargets:confirmed.greenTargets??initialMap?.greenTargets}:initialMap;
    const holeImage=manualWatchHoleImage(hole.number,fallback?.layout,fallback?.reviewed,Date.now(),map);
    void bridge.setManualGolfCard?.({...(riverbend?{riverbend}:{}),...(holeImage?{holeImage}:{}),
     ...(map?.yardage?{displayYardage:map.yardage}:{}),

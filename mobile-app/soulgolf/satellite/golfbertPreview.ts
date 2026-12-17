@@ -25,6 +25,12 @@ export function golfbertPreviewCourse(courseId: string | number) {
   return { id, label: golfbertPreviewCourses.find(course => course.id === id)?.label };
 }
 
+export function golfbertDirectoryMap(course: Pick<DiscoveryCourse, 'key' | 'name' | 'source'>) {
+  if (course.source !== 'course-api' || !course.key.startsWith('course:')) return;
+  const provider = golfbertPreviewCourse(course.key.slice('course:'.length));
+  if (provider) return { id: provider.id, label: course.name };
+}
+
 async function readPreview<T>(body: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
   if (!supabase || signal?.aborted) throw new Error('Golfbert preview is unavailable.');
   const { data, error } = await supabase.functions.invoke<T>('soulgolf-golfbert-preview', {
@@ -273,6 +279,12 @@ export function golfbertPairComponents(course: DiscoveryCourse, candidates: Golf
 
 /** Use the same address and named-layout rules for course selection and round resume. */
 export async function readGolfbertCourseMatches(course: DiscoveryCourse, signal: AbortSignal) {
+  const directoryMap = golfbertDirectoryMap(course);
+  if (directoryMap) {
+    const exact: GolfbertSearchCourse = {...directoryMap, city:course.city, state:course.state,
+      zip:course.zip ?? course.course?.postalCode ?? '', location:course.course?.location};
+    return {matches:[exact], components:[], pair:undefined, namedLayouts:false};
+  }
   const pair = golfbertPairSearch(course.name);
   const named = !pair ? golfbertNamedLayout(course.name) : undefined;
   const initialQuery = pair?.facility ?? named?.facility ?? course.name;

@@ -120,6 +120,26 @@ test('every verified scorecard can resolve hole imagery independently of tee-car
   }
 });
 
+test('a Golfbert directory favorite opens every numbered preview using its saved provider identity', async () => {
+  for (const [id, name, city, state] of [
+    [87034, 'Redwood Ridge Golf Club', 'Oakridge', 'OR'],
+    [39478, 'Harbor View At Bay Club', 'Rockport', 'ME'],
+  ]) {
+    const course = { key:'course:golfbert-preview-'+id, name, city, state, source:'course-api' };
+    const {calls, settle} = fixture(course, [], id, {mapInitiallyUnavailable:true, searchTemporarilyUnavailable:true});
+    const list = await settle();
+    list.find(node => node.props?.testID === 'hole-row-1').props.onPress();
+    for (let hole = 1; hole <= 9; hole++) {
+      const detail = await settle();
+      assert.match(copy(detail),new RegExp('Hole\\s+'+hole+'(?:\\D|$)'));
+      assert.ok(detail.some(node => node.props?.testID === 'golfbert-hole-diagram'));
+      assert.ok(calls.some(({body}) => body.hole === hole || body.holes?.includes(hole)));
+      if (hole < 9) detail.find(node => node.props?.accessibilityLabel === 'Next hole').props.onPress();
+    }
+    assert.ok(!calls.some(({body}) => body.action === 'search'));
+  }
+});
+
 test('a named municipal layout resolves its quoted provider alias without selecting a sibling or another locality',async()=>{
   const course={key:'harbor-south',name:'South At Harbor Ridge Municipal Golf Course',city:'Bend',state:'OR',zip:'97701'};
   const id=86917;
@@ -1614,4 +1634,32 @@ test('new saved rounds retain independent nine-hole route IDs without storing th
  assert.ok(saved.routes.every(route=>!('previews' in route)));
  const photoSource=saveRoundMapReferences('course:test',undefined,undefined,reviewed);
  assert.equal(findReviewedHoleThumbnails(photoSource.reviewedScorecard),reviewed);
+});
+
+test('Watch hole imagery carries ordered, separately mapped green points only when the boundary is verified',()=>{
+ const visual=programVisualSource(390,844);
+ const {initialGolfbertWatchMap,manualWatchHoleImage}=visual.load('soulgolf/satellite/manualWatchHoleImage.ts');
+ const tee={latitude:33.735,longitude:-78.87};
+ const green={latitude:33.738,longitude:-78.87};
+ const points=[
+  {latitude:33.73785,longitude:-78.8701},{latitude:33.73785,longitude:-78.8699},
+  {latitude:33.73815,longitude:-78.8699},{latitude:33.73815,longitude:-78.8701},
+ ];
+ const full={tee,green,teeName:'White',polygons:[{key:'Green1',points},{key:'Fairway2',points:[tee,green,points[0]]}]};
+ const mapped=initialGolfbertWatchMap(full,365);
+ for(let hole=1;hole<=18;hole++){
+  const descriptor=JSON.parse(manualWatchHoleImage(hole,undefined,undefined,Date.now(),mapped));
+  const targets=descriptor.greenTargets;
+  assert.equal(descriptor.hole,hole);
+  assert.equal(targets.reference.latitude,green.latitude);
+  assert.ok(targets.front.latitude<targets.center.latitude&&targets.center.latitude<targets.back.latitude);
+  assert.equal(targets.tee.latitude,tee.latitude);
+  assert.deepEqual(descriptor.viewport,[112,172]);
+ }
+ const partial=initialGolfbertWatchMap({...full,polygons:full.polygons.slice(1)},365);
+ const targets=JSON.parse(manualWatchHoleImage(1,undefined,undefined,Date.now(),partial)).greenTargets;
+ assert.equal(targets.reference.latitude,green.latitude);
+ assert.equal(targets.front,undefined);
+ assert.equal(targets.center,undefined);
+ assert.equal(targets.back,undefined);
 });
