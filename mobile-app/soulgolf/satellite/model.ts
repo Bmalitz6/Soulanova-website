@@ -15,9 +15,12 @@ export function fitSatelliteCamera(points:readonly MapPoint[],width:number,heigh
  const zoom=Math.max(3,Math.min(20,Math.log2(Math.min((width-48)/(256*x),(height-64)/(256*y)))));
  return{center:{longitude:cx,latitude:(2*Math.atan(Math.exp(cy))-Math.PI/2)*180/Math.PI},zoom,heading:0,pitch:0,altitude:1000};
 }
+export function courseAreaCamera(center:MapPoint):SatelliteCamera|null{
+ return valid(center)?{center,zoom:15,heading:0,pitch:0,altitude:1000}:null;
+}
 export function discoveryCamera(course:DiscoveryCourse,width:number,height:number):SatelliteCamera|null{
- const source=course.course;if(!source||source.demo||!source.location||!source.locationSource||!valid(source.location))return null;
- return{center:{...source.location},zoom:15,heading:0,pitch:0,altitude:1000};
+ const source=course.course;if(!source||source.demo||!source.location||!source.locationSource)return null;
+ return courseAreaCamera(source.location);
 }
 // Never convert unconfirmed geographic fields to Google/WGS84 by merely renaming coordinates.
 export function satelliteHole(dto:HoleOutlinesV1|null,now:number,width:number,height:number){

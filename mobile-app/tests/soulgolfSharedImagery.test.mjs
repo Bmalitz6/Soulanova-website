@@ -584,7 +584,7 @@ test('the main hole list and preview use the verified provider number while disp
   list.find(node=>node.props?.testID==='hole-row-1').props.onPress();
   const detail=await settle();
   assert.ok(detail.some(node=>node.props?.testID==='golfbert-hole-diagram'));
-  assert.match(copy(detail),/Juniper Golf Club · Hole 1/);
+  assert.match(copy(detail),/Juniper Golf Club · Hole\s1/);
   assert.ok(calls.some(body=>body.action==='hole-map'&&body.hole===9));
   assert.ok(!calls.some(body=>body.teeName),'published tee colors did not select a legacy provider tee');
 });
@@ -629,7 +629,7 @@ test('an unavailable public map stays scorecard-only while a server outage can b
 });
 
 
-test('a public path opens the scorecard and only becomes a map when satellite tiles load',async()=>{
+test('a public path fills the available hole view once satellite tiles load',async()=>{
   const id='22222222-2222-4222-8222-222222222222';
   const line={id:'verified-osm-line',course_id:id,hole_number:2,feature_type:'hole_line',source:'osm',license:'odbl',
     geometry:{type:'LineString',coordinates:[[-81.98,28.91],[-81.978,28.913]]}};
@@ -644,7 +644,7 @@ test('a public path opens the scorecard and only becomes a map when satellite ti
     });
     const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
     const props={courseId:'course:'+id,hole:2,par:3,yards:190,teeName:'Black',publicGeometryCourseId:id,
-      holeActions:[{label:'Score',glyph:'Score',onPress(){}},{label:'Next hole',glyph:'›',onPress(){}}]};
+      fitAvailableHeight:true,holeActions:[{label:'Score',glyph:'Score',onPress(){}},{label:'Next hole',glyph:'›',onPress(){}}]};
     const render=()=>walk(visual.expand({type:ScorecardHoleAerial,props}));
     let nodes;
     for(let tick=0;tick<8;tick++){
@@ -659,9 +659,15 @@ test('a public path opens the scorecard and only becomes a map when satellite ti
     assert.equal(!!satellite,configured);
     if(satellite){
       assert.ok(satellite.props.initialCamera.heading<90||satellite.props.initialCamera.heading>270);
-      satellite.props.onMapLoaded();
+      nodes.find(node=>node.props?.testID==='hole-preview-frame').props.onLayout({nativeEvent:{layout:{width:252,height:570}}});
       nodes=render();
-      assert.match(copy(nodes),/Satellite view · Approximate playing path/);
+      const fitted=nodes.find(node=>node.type==='NativeGoogleMap');
+      assert.ok(fitted.props.style.height>500);
+      assert.ok(fitted.props.style.width>230);
+      fitted.props.onMapLoaded();
+      nodes=render();
+      assert.match(copy(nodes),/Approximate playing path/);
+      assert.equal((copy(nodes).match(/© OpenStreetMap contributors/g)??[]).length,1);
       assert.doesNotMatch(copy(nodes),/Scorecard view/);
       const teeMarker=nodes.find(node=>node.type==='NativeGoogleMarker'&&
         node.props.accessibilityLabel==='Approximate tee position');
@@ -670,6 +676,40 @@ test('a public path opens the scorecard and only becomes a map when satellite ti
       assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Your GPS position'));
     }
   }
+});
+
+test('a static aerial uses published tee yardage and yields to a verified live hole map',async()=>{
+  const id='99222222-2222-4222-8222-222222222222';
+  const imageryCredit='State aerial imagery';
+  const line={id:'fixture-exact-hole',course_id:id,hole_number:5,feature_type:'hole_line',source:'osm',license:'odbl',
+    geometry:{type:'LineString',coordinates:[[-81.98,28.91],[-81.978,28.913]]}};
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+    fetcher:async()=>Response.json({features:[line]}),
+  });
+  const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+  const props={courseId:'course:'+id,hole:5,par:4,yards:335,teeName:'Blue',fitAvailableHeight:true,
+    reviewedImage:1,reviewedAttribution:imageryCredit};
+  const render=()=>walk(visual.expand({type:ScorecardHoleAerial,props}));
+  let nodes=render();
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='From tee 335 yards, published tee yardage'));
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Aerial image of Hole 5'));
+  assert.equal(nodes.some(node=>node.type==='NativeGoogleMap'),false);
+  props.publicGeometryCourseId=id;
+  for(let tick=0;tick<8;tick++){
+    nodes=render();
+    visual.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Aerial image of Hole 5'));
+  nodes.find(node=>node.type==='NativeGoogleMap').props.onMapLoaded();
+  nodes=render();
+  assert.equal(nodes.some(node=>node.props?.accessibilityLabel==='Aerial image of Hole 5'),false);
+  assert.ok(nodes.some(node=>node.type==='NativeGoogleMarker'&&node.props.draggable));
 });
 
 test('the course list shows bounded satellite thumbnails after imagery loads, with flags for uncovered holes',async()=>{
@@ -783,6 +823,54 @@ test('restored Favorites load the first three previews using the exact saved lay
   assert.ok(nodes.some(node=>node.props?.accessibilityLabel===wrongCity.name+' · course map unavailable'));
   assert.equal(calls.filter(({endpoint})=>endpoint==='soulgolf-scorecard').length,3);
   assert.equal(calls.filter(({body})=>body.action==='hole-map').length,1);
+});
+
+test('older Favorites show a verified course area even while scorecard artwork is pending',async()=>{
+  const clubs=[
+    {key:'legacy-hilltop',name:'Hill Top At The Villages Executive Golf Trail',city:'The Villages',state:'FL',source:'course-api'},
+    {key:'legacy-brooklawn',name:'Brooklawn Country Club',city:'Fairfield',state:'CT',source:'course-api'},
+    {key:'same-name-elsewhere',name:'Brooklawn Country Club',city:'Watertown',state:'CT',source:'course-api'},
+  ];
+  const requests=[];
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+    fetcher:async url=>{
+      const query=new URL(url).searchParams.get('data');
+      requests.push(query);
+      return Response.json({elements:query.includes('The Villages')?[{
+        id:1,type:'way',tags:{leisure:'golf_course',name:'Hilltop Golf Course (The Villages)',
+          'addr:city':'The Villages','addr:state':'FL'},
+        bounds:{minlat:28.94,maxlat:28.95,minlon:-81.96,maxlon:-81.95},
+      }]:[]});
+    },
+  });
+  const {discoveryCourseForFavorite}=visual.load('soulgolf/memberCourses/favoriteCourses.ts');
+  const {CourseSelectionView}=visual.load('soulgolf/memberCourses/CourseSelectionView.tsx');
+  const {readDirectoryOsmCourseCenter}=visual.load('soulgolf/satellite/osmHoleLayouts.ts');
+  const courses=clubs.map(discoveryCourseForFavorite);
+  const props={state:{results:[],filters:{courseName:''}},actions:{},initialTab:'favorites',
+    favorites:{courses,ready:true},loadFavoriteArtwork:()=>new Promise(()=>{})};
+  const render=()=>walk(visual.expand({type:CourseSelectionView,props}));
+  let nodes;
+  for(let tick=0;tick<8;tick++){
+    nodes=render();
+    visual.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  const maps=nodes.filter(node=>node.type==='NativeGoogleMap');
+  assert.equal(maps.length,2);
+  assert.deepEqual(maps[0].props.initialCamera.center,{latitude:(28.94+28.95)/2,longitude:(-81.96-81.95)/2});
+  assert.deepEqual(maps[1].props.initialCamera.center,{latitude:41.1885598,longitude:-73.2274263});
+  maps.forEach(map=>map.props.onMapLoaded());
+  nodes=render();
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Brooklawn Country Club · course map unavailable'));
+  await readDirectoryOsmCourseCenter(courses[0]);
+  assert.equal(requests.filter(query=>query.includes('The Villages')).length,1);
+  assert.ok(requests.every(query=>!query.includes('"Fairfield"')));
 });
 
 test('a saved directory course restores its exact nine numbered holes without OpenGolfAPI',async()=>{

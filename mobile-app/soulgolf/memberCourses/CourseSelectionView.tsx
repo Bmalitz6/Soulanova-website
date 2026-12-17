@@ -117,7 +117,7 @@ export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllow
      accessibilityState={{disabled,expanded:group?open:undefined}} disabled={disabled}
      onPress={()=>group?setExpanded(open?undefined:course.key):openCourse(course)}
      style={{flexDirection:'row',gap:12,alignItems:'center',minHeight:86}}>
-     <CourseThumbnail course={course} active={visible.includes(course.key)} satelliteVisible={visiblePreviews.includes(course.key)} ownerLayoutsAllowed={ownerLayoutsAllowed} loadGeometry={loadGeometry} loadFavoriteArtwork={loadFavoriteArtwork}/>
+     <CourseThumbnail course={course} savedFavorite={inFavorites} active={visible.includes(course.key)} satelliteVisible={visiblePreviews.includes(course.key)} ownerLayoutsAllowed={ownerLayoutsAllowed} loadGeometry={loadGeometry} loadFavoriteArtwork={loadFavoriteArtwork}/>
      <View style={{flex:1,minWidth:0,gap:3}}>
       <Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={{fontFamily:editorialFont,fontSize:18,lineHeight:23,fontWeight:'600',color:premium.forest}}>{group?.name??course.name}</Text>
       <Text style={{...typography.caption,color:colors.muted}}>{[course.city,course.state].filter(Boolean).join(', ')}{course.distanceMiles!==undefined?' · approx. '+course.distanceMiles.toFixed(1)+' mi':''}</Text>

@@ -89,7 +89,8 @@ function directoryBoundaryCandidate(course:{name:string;city:string;state:string
   const southwest={latitude:south,longitude:west},northeast={latitude:north,longitude:east};
   if(!validCoordinate(southwest)||!validCoordinate(northeast)||south>=north||west>=east||
     distanceMeters(southwest,northeast)>4500)return [];
-  return [{id:element.id,bbox:[south,west,north,east].join(',')}];
+  return [{id:element.id,bbox:[south,west,north,east].join(','),
+   center:{latitude:(south+north)/2,longitude:(west+east)/2}}];
  });
  return matches.length===1?matches[0]:null;
 }
@@ -160,26 +161,52 @@ async function readOverpass(query:string) {
 
 const directoryLayouts=new Map<string,{expires:number;pending:Promise<OwnerExportLayout|null>}>();
 
-/** Resolve a saved directory identity without depending on a scorecard provider. */
-export function readDirectoryOsmCourseLayout(course:DiscoveryCourse):Promise<OwnerExportLayout|null> {
+const directoryBoundaries=new Map<string,{expires:number;pending:Promise<ReturnType<typeof directoryBoundaryCandidate>>}>();
+const directoryQueryScope='[out:json][timeout:8][maxsize:8388608];';
+
+function directoryBoundaryLookup(course:DiscoveryCourse) {
  const state=normalizeUSStateCode(course.state);
  const city=course.city.trim();
+ const name=course.name.trim();
  const country=course.countryCode??course.course?.countryCode??course.discoveryCountryCode;
- if(!state||!city||!course.name.trim()||(country&&country.toUpperCase()!=='US'))return Promise.resolve(null);
- const postalCode=course.zip??course.course?.postalCode;
+ if(course.course?.demo||!state||!city||!name||(country&&country.trim().toUpperCase()!=='US'))return null;
+ return {name,city,state,postalCode:course.zip??course.course?.postalCode};
+}
+
+function readDirectoryBoundary(lookup:NonNullable<ReturnType<typeof directoryBoundaryLookup>>) {
+ const {name,city,state,postalCode}=lookup;
+ const key=JSON.stringify([name,city,state,postalCode]);
+ const cached=directoryBoundaries.get(key);
+ if(cached&&cached.expires>Date.now())return cached.pending;
+ // Match the named course within its saved locality before using its bounds
+ // for imagery or requesting any nearby hole geometry.
+ const query=directoryQueryScope+
+  `way["addr:city"=${JSON.stringify(city)}]["addr:state"=${JSON.stringify(state)}]["leisure"="golf_course"];out tags bb ${maxWays};`;
+ const pending=readOverpass(query).then(payload=>directoryBoundaryCandidate(lookup,payload));
+ const entry={expires:Date.now()+600000,pending};
+ directoryBoundaries.set(key,entry);
+ if(directoryBoundaries.size>40)directoryBoundaries.delete(directoryBoundaries.keys().next().value!);
+ void pending.then(boundary=>{if(!boundary)entry.expires=Date.now()+60000;},()=>{entry.expires=Date.now()+30000;});
+ return pending;
+}
+
+export async function readDirectoryOsmCourseCenter(course:DiscoveryCourse):Promise<MapPoint|null> {
+ const lookup=directoryBoundaryLookup(course);
+ return lookup?(await readDirectoryBoundary(lookup))?.center??null:null;
+}
+
+/** Resolve a saved directory identity without depending on a scorecard provider. */
+export function readDirectoryOsmCourseLayout(course:DiscoveryCourse):Promise<OwnerExportLayout|null> {
+ const lookup=directoryBoundaryLookup(course);
+ if(!lookup)return Promise.resolve(null);
  const holeCount=course.course?.holeCount;
- const identity=JSON.stringify([course.key,course.name,city,state,postalCode,holeCount]);
+ const identity=JSON.stringify([course.key,lookup,holeCount]);
  const cached=directoryLayouts.get(identity);
  if(cached&&cached.expires>Date.now())return cached.pending;
  const pending=(async():Promise<OwnerExportLayout|null>=>{
-  const scope='[out:json][timeout:8][maxsize:8388608];';
-  const lookup={name:course.name,city,state,postalCode};
-  // Read only names and bounds for the locality. Match the layout locally,
-  // then fetch its polygon and hole ways in a small bounding box.
-  const query=scope+`way["addr:city"=${JSON.stringify(city)}]["addr:state"=${JSON.stringify(state)}]["leisure"="golf_course"];out tags bb ${maxWays};`;
-  const candidate=directoryBoundaryCandidate(lookup,await readOverpass(query));
+  const candidate=await readDirectoryBoundary(lookup);
   if(!candidate)return null;
-  const ways=readWays(await readOverpass(scope+`(way(${candidate.id});way["golf"="hole"](${candidate.bbox}););out geom ${maxWays};`));
+  const ways=readWays(await readOverpass(directoryQueryScope+`(way(${candidate.id});way["golf"="hole"](${candidate.bbox}););out geom ${maxWays};`));
   const boundary=courseBoundary({...lookup,osmRef:{type:'way',id:candidate.id}},ways,true);
   if(!boundary)return null;
   const byHole=holesInside(boundary,ways,holeCount);

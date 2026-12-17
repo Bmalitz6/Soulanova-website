@@ -8,13 +8,13 @@ import type {OwnerExportLayout} from './ownerExportLayout';
 import {golfPremium as premium} from './premiumTheme';
 
 export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fallback,thumbnail=false,
- position=null,selectedTarget=null,onTarget}:{
+ position=null,selectedTarget=null,onTarget,showAttribution=true}:{
  layout:OwnerExportLayout;hole:number;width:number;height:number;satelliteReady:boolean;fallback:React.ReactNode;
- thumbnail?:boolean;position?:MapPoint|null;selectedTarget?:MapPoint|null;onTarget?:(point:MapPoint)=>void;
+ thumbnail?:boolean;showAttribution?:boolean;position?:MapPoint|null;selectedTarget?:MapPoint|null;onTarget?:(point:MapPoint)=>void;
 }){
  const path=layout.paths.get(hole);
  const tee=path?.[0]??null,green=path?.at(-1)??null;
- const [captionHeight,setCaptionHeight]=useState(44);
+ const [captionHeight,setCaptionHeight]=useState(showAttribution?44:14);
  const mapHeight=thumbnail?height:Math.max(100,height-captionHeight-5);
  const camera=useMemo(()=>{
   if(!satelliteReady||!path||path.length<2||!tee||!green)return null;
@@ -43,6 +43,6 @@ export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fal
   </View>
   {imageLoaded?(thumbnail?null:<Text maxFontSizeMultiplier={1.3}
     onLayout={event=>setCaptionHeight(Math.ceil(event.nativeEvent.layout.height))}
-    style={{fontSize:10,lineHeight:14,color:premium.forest}}>Satellite view · Approximate playing path · {layout.attribution}</Text>):fallback}
+    style={{fontSize:10,lineHeight:14,color:premium.forest}}>Approximate playing path{showAttribution?' · '+layout.attribution:''}</Text>):fallback}
  </View>;
 }
