@@ -1,7 +1,7 @@
 import {memberOpenGolf as openGolf} from '../memberOpenGolf';
 import {productionGolfEnabled} from '../internalTestFlightPolicy';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
 import { colors, minimumTouch, spacing, typography } from '../../design/tokens';
 import {RoundStartButton,TeeBoxInstruction,TeeBoxPicker,TeeBoxesLoading,roundSetupStyle} from './TeeRoundControls';
@@ -10,6 +10,7 @@ import {openGolfAttribution} from '../canonical/src/data/openGolf';
 import {teeKey} from '../canonical/src/data/courseFacts';
 import {openGolfCourseId} from './openGolfHoleDiagrams';
 import {scorecardRoundCourseId} from './reviewedRoundAerials';
+import {reviewedClubScorecard,clubScorecardAttribution} from './reviewedClubScorecards';
 import type { ScorecardIdentity } from './reviewedHoleThumbnails';
 import type { LocalCourseCard } from '../fieldRound';
 import type { Coordinate,Hole } from '../canonical/src/domain/types';
@@ -17,14 +18,14 @@ import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 
 type Tee = {
   group: string;
-  provider?:'OpenGolfAPI';
+  provider?:LocalCourseCard['provider'];
   name: string;
   courseRating: number | null;
   slopeRating: number | null;
   totalYards?:number;
   holes: { number: number; par: number; yards?: number; handicap?: number | null }[];
 };
-type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate;mapTees?:readonly {holes:LocalCourseCard['holes']}[] };
+type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate;attribution?:string;sourceURL?:string;mapTees?:readonly {holes:LocalCourseCard['holes']}[] };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:Scorecard) => void;
 
 export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void }) {
@@ -45,9 +46,11 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     const readPublicCard=async()=>{
       const directoryCourse=course.course??(course.source==='course-api'
         ?await openGolf.detailForSavedCourse(course,controller.signal).catch(()=>null):null);
-      return directoryCourse&&await openGolf.playableScorecard(directoryCourse,controller.signal,holes=>{
+      if(!directoryCourse||controller.signal.aborted)return null;
+      const scorecard=await openGolf.playableScorecard(directoryCourse,controller.signal,holes=>{
         if(!controller.signal.aborted)onPublicHoles?.(holes);
       }).catch(()=>null);
+      return controller.signal.aborted?null:scorecard??reviewedClubScorecard(directoryCourse);
     };
     void (async () => {
       const session = await client.auth.getSession();
@@ -78,7 +81,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
         if(openGolfCourseId(course)){
           const publicCard=await readPublicCard();
           const reference=primary.tees[0]?.holes;
-          if(controller.signal.aborted||!publicCard||!reference)return;
+          if(controller.signal.aborted||publicCard?.provider!=='OpenGolfAPI'||!reference)return;
           const active=await client.auth.getSession();
           if(controller.signal.aborted||active.error||active.data.session?.user.id!==memberId)return;
           const added=publicCard.tees.filter(tee=>tee.holes.length===reference.length&&
@@ -111,7 +114,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const publishTee=useCallback((card:Tee,confirmed:boolean)=>{
     const provider=card.provider??scorecard?.provider;
     onCard?.({courseId,courseName:course.name,teeName:card.name+' · '+card.group,holes:card.holes,
-      provider:provider==='OpenGolfAPI'?'OpenGolfAPI':undefined},scorecard?.location,confirmed,scorecard??undefined);
+      provider:provider==='OpenGolfAPI'||provider==='ClubScorecard'?provider:undefined},scorecard?.location,confirmed,scorecard??undefined);
   },[onCard,courseId,course.name,scorecard]);
   useEffect(()=>{
     if(tee)publishTee(tee,!!confirmedTee);
@@ -148,12 +151,16 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
         </Pressable>)}
     </View>}
     {confirmedTee?.holes.every(hole=>hole.yards===undefined)&&<Text style={{...typography.caption,color:colors.muted}}>Hole yardages are unavailable.</Text>}
-    {confirmedTee&&<Text style={{...typography.caption,color:colors.muted}}>{details} · {teeProvider}</Text>}
+    {confirmedTee&&<Text style={{...typography.caption,color:colors.muted}}>{details} · {teeProvider==='ClubScorecard'?clubScorecardAttribution:teeProvider}</Text>}
     {teeProvider==='OpenGolfAPI'&&<Text style={{...typography.caption,color:colors.muted}}>{openGolfAttribution}</Text>}
+    {teeProvider==='ClubScorecard'&&scorecard.sourceURL&&<Pressable accessibilityRole="link"
+     onPress={()=>{void Linking.openURL(scorecard.sourceURL!).catch(()=>{});}}>
+      <Text style={{...typography.caption,color:colors.forest}}>{scorecard.attribution??clubScorecardAttribution}</Text>
+    </Pressable>}
     {!confirmedTee&&<TeeBoxInstruction/>}
     {onPlay&&<RoundStartButton onPress={confirmedTee?()=>onPlay({
       courseId,courseName:course.name,teeName:confirmedTee.name+' · '+confirmedTee.group,holes:confirmedTee.holes,
-      provider:teeProvider==='OpenGolfAPI'?'OpenGolfAPI':undefined,
+      provider:teeProvider==='OpenGolfAPI'||teeProvider==='ClubScorecard'?teeProvider:undefined,
     }):undefined}/>}
     {showHoleList && confirmedTee && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
       Hole {hole.number} · Par {hole.par}{hole.yards===undefined?'':` · ${hole.yards} yd`}

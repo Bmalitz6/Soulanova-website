@@ -1,7 +1,7 @@
 // Source-only renderer. Effects are opt-in for tests with injected dependencies.
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import ts from 'typescript';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null,env={},effects=false,supabaseBoundary=null,nativeOverrides={}}={}){
+export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null,env={},effects=false,supabaseBoundary=null,nativeOverrides={},asyncStorage=null}={}){
  const cache=new Map(),instances=new Map();
  const pendingEffects=[];
  let current;
@@ -41,7 +41,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   if(id==='expo-constants')return{__esModule:true,default:{expoConfig:{extra:{}}}};
   if(id==='react-native-maps')return{__esModule:true,default:'NativeGoogleMap',Polygon:'NativeGooglePolygon',Polyline:'NativeGooglePolyline',Marker:'NativeGoogleMarker',PROVIDER_GOOGLE:'google'};
   if(id==='react-native-svg')return{__esModule:true,default:'svg',SvgXml:'SvgXml',Image:'image',RadialGradient:'radialGradient',LinearGradient:'linearGradient',Stop:'stop',Path:'path',Polyline:'polyline',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',Pattern:'pattern',ClipPath:'clipPath',G:'g'};
-  if(id==='@react-native-async-storage/async-storage')return{__esModule:true,default:{getItem:deny,setItem:deny,removeItem:deny}};
+  if(id==='@react-native-async-storage/async-storage')return{__esModule:true,default:asyncStorage??{getItem:deny,setItem:deny,removeItem:deny}};
   if(id==='expo-video')return{VideoView:'VideoView',VideoAirPlayButton:'VideoAirPlayButton',useVideoPlayer:(_src,configure)=>{const p={...player};configure?.(p);return p;}};
   if(id==='expo-audio')return{useAudioPlayer:()=>({...player}),useAudioPlayerStatus:()=>({currentTime:0,duration:0,isLoaded:false,isBuffering:false,playing:false}),setAudioModeAsync:deny};
   if(id==='expo-camera')return{CameraView:'CameraView',useCameraPermissions:()=>[null,deny]};

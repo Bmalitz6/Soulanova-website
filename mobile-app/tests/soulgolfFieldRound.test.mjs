@@ -65,6 +65,10 @@ test('phone lock keeps the manual Watch round visible and explicit exit still cl
   assert.match(visibility[1], /if\(state==='active'\)publish\(\)/);
   assert.doesNotMatch(visibility[1], /clear/);
   assert.match(phone, /setManualGolfCard\?\.\(\{clear:true,token\}\)/);
+  assert.match(phone, /if\(!ended&&AppState\.currentState!=='active'&&currentMember\(\)===memberId\)return;/);
+  const manualView = read('../../watchos/SoulGolfVerifiedRoundScreen.swift');
+  assert.match(manualView, /SoulGolfRoundPages\(gps:ScrollView/);
+  assert.match(manualView, /SoulGolfWatchHoleImageView\(model: image\)\s+\.frame\(maxWidth: \.infinity\)/);
   assert.match(native, /session.transferUserInfo\(clear\)/);
   assert.match(watch, /Task\.sleep\(for:\.seconds\(max\(0,displayExpiresAt\.timeIntervalSinceNow\)\)\)/);
   assert.doesNotMatch(watch, /withoutPreview\(\)/);

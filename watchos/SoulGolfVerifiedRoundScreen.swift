@@ -133,6 +133,7 @@ struct SoulGolfManualWatchCard: Sendable {
     let courseName, teeName: String?
     let yards, par: Int?
     let riverbend: SoulGolfRiverbendWatchPreview?
+    let holeImage: SoulGolfWatchHoleImage?
     init?(_ input:[String:Any]) {
         guard input["type"] as? String=="soulgolf-manual-card-v1",
               let token=input["token"] as? String, UUID(uuidString:token) != nil,
@@ -155,6 +156,7 @@ struct SoulGolfManualWatchCard: Sendable {
         yards = (input["yards"] as? Int).flatMap { (1...1500).contains($0) ? $0 : nil }
         par = (input["par"] as? Int).flatMap { (3...6).contains($0) ? $0 : nil }
         riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
+        holeImage = (input["holeImage"] as? String).flatMap { SoulGolfWatchHoleImage.read($0, forHole: hole) }
         self.token=token;self.hole=hole;self.count=count;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.expiresAt=expiry
     }
 
@@ -165,41 +167,63 @@ struct SoulGolfManualWatchScreen: View {
     let onSoulWalk:()->Void
     let onRoundSaved:()->Void
     var body: some View {
-        SoulGolfRoundPages(gps:VStack(spacing:7){
-            if let preview = card.riverbend {
-                Text("\(preview.courseName ?? "Riverbend") · Hole \(card.hole)")
-                    .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let back = preview.back {
-                            yardage("Back", back)
+        SoulGolfRoundPages(gps:ScrollView {
+            VStack(spacing: 7) {
+                if let image = card.holeImage {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Hole \(card.hole)").font(.headline).monospacedDigit()
+                        Spacer(minLength: 6)
+                        if let yards = card.yards {
+                            Text("\(yards) yd").font(.headline).monospacedDigit()
+                                .foregroundStyle(SoulGolfWatchPalette.sage)
+                                .accessibilityLabel("\(yards) yards from the tee")
                         }
-                        yardage(preview.reference == nil ? "Published" : "Green ref.",
-                                preview.reference ?? preview.yards, color: SoulGolfWatchPalette.sage)
-                        if let front = preview.front {
-                            yardage("Front", front)
-                        }
-                        if let bunker = preview.bunker {
-                            yardage("Near bunker", bunker, color: SoulGolfWatchPalette.gold)
-                        }
+                    }.padding(.horizontal, 3)
+                    SoulGolfWatchHoleImageView(model: image)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("soulgolf-full-width-aerial")
+                        .id(card.token)
+                    if let courseName = card.courseName {
+                        Text(courseName).font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(2).multilineTextAlignment(.center)
                     }
-                    .fixedSize(horizontal: true, vertical: false)
-                    SoulGolfRiverbendWatchMap(preview: preview)
+                } else if let preview = card.riverbend {
+                    Text("\(preview.courseName ?? "Riverbend") · Hole \(card.hole)")
+                        .font(.headline).lineLimit(2).minimumScaleFactor(0.75)
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let back = preview.back {
+                                yardage("Back", back)
+                            }
+                            yardage(preview.reference == nil ? "Published" : "Green ref.",
+                                    preview.reference ?? preview.yards, color: SoulGolfWatchPalette.sage)
+                            if let front = preview.front {
+                                yardage("Front", front)
+                            }
+                            if let bunker = preview.bunker {
+                                yardage("Near bunker", bunker, color: SoulGolfWatchPalette.gold)
+                            }
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        SoulGolfRiverbendWatchMap(preview: preview)
+                    }
+                    Text(preview.approximate == true ? "Map reference · Golfbert" : preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
+                } else {
+                    Text(card.courseName ?? "Manual round").font(.headline).lineLimit(2).minimumScaleFactor(0.75)
+                    Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
+                    if let tee = card.teeName, let yards = card.yards {
+                        Text("\(tee) · \(yards) yd").font(.caption2).multilineTextAlignment(.center)
+                    }
                 }
-                Text(preview.approximate == true ? "Map reference · Golfbert" : preview.teeName.map { "\($0) tee · Golfbert" } ?? "From tee · Golfbert").font(.caption2).foregroundStyle(.secondary)
-            } else {
-                Text(card.courseName ?? "Manual round").font(.headline).lineLimit(2).minimumScaleFactor(0.75)
-                Text("Hole \(card.hole) of \(card.count)").monospacedDigit()
-                if let tee = card.teeName, let yards = card.yards {
-                    Text("\(tee) · \(yards) yd").font(.caption2).multilineTextAlignment(.center)
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    Text(card.expiresAt > context.date ? "Swipe for scoring." : "Open the iPhone scorecard to refresh and sync scores.")
+                        .font(.caption2).multilineTextAlignment(.center)
                 }
+                Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
             }
-            TimelineView(.periodic(from: .now, by: 5)) { context in
-                Text(card.expiresAt > context.date ? "Swipe for scoring." : "Open the iPhone scorecard to refresh and sync scores.")
-                    .font(.caption2).multilineTextAlignment(.center)
-            }
-            Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
-        }.padding(.horizontal, 7),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
+            .padding(.horizontal, card.holeImage == nil ? 7 : 3)
+            .padding(.bottom, 18)
+        },roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
            par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
            initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
            manual:true,manualLastHole:card.hole == card.count,saveAndNext:save)

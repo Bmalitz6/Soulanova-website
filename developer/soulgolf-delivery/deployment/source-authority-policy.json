@@ -286,19 +286,19 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-          "sha256": "32d5c5fd128bd8627e2c2ffd8a774a94f1d5d5989452330ae7ace1ad749d9cb6"
+          "sha256": "1f36d5d940a6c2defac5026a4f79bcdc300ec23b5e0a191389ebbad27da281bf"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "21237378cc826309c18413801a825d7030bce408c76e131398c694ca246972d2"
+          "sha256": "a012dc891d3c2548df05a73f21e186be56e0a8a4f07f6b60cfdc3251f84068b5"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-          "sha256": "415c770865634a1f603736112b6fa7063eea15ac2d539fd06e7435f467817bb6"
+          "sha256": "fe010d9e85ddf536426d1cf0ad8af99298b355b66e5195663ad98e449310a25c"
         },
         {
           "path": "mobile-app/soulgolf/satellite/FallbackScorecard.tsx",
-          "sha256": "0b1b8d5bc07b37df7dce9cca370139c4fcf67f17d6c77bdbfea7e0c77aeff1d9"
+          "sha256": "359c9eec9b02d2227e443adcbce400cee08902b38aa505518d76721c693e913e"
         }
       ]
     }

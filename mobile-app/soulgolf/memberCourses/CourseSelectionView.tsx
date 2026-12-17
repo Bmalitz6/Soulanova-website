@@ -19,7 +19,7 @@ type FavoriteList={courses:readonly DiscoveryCourse[];ready:boolean;saving:boole
 type SelectionState=Pick<CourseFlowSnapshot,'busy'|'searching'|'discoveryFallback'|'filters'|'results'|'searched'|'message'|'radiusAvailable'|'courseOutcomes'|'searchError'|'candidateSelection'>;
 export type SelectionActions={edit:(patch:Partial<Pick<TeeFilters,'location'|'countryCode'|'courseName'|'radiusMiles'>>)=>void;searchNearby:()=>unknown;refreshNearby?:(radius?:5|10|25|50)=>unknown;searchPlace:()=>unknown;browseVerifiedDirectory?:()=>void;preview:(course:DiscoveryCourse)=>unknown;chooseCourseCandidate?:(course:DiscoveryCourse,publicId:string)=>unknown};
 // Presentation only. No credentials, licensed payload, provider, location or persistence implementation.
-export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllowed=false,loadGeometry,loadFavoriteArtwork,initialTab='near',onTabChange,favorites,trialPreview}:{state:SelectionState;actions:SelectionActions;onBack?:()=>void;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;loadFavoriteArtwork?:FavoriteArtworkLoader;initialTab?:CourseListTab;onTabChange?:(tab:CourseListTab)=>void;favorites?:FavoriteList;trialPreview?:React.ReactNode}){
+export function CourseSelectionView({state,actions:flow,onBack,loadGeometry,loadFavoriteArtwork,initialTab='near',onTabChange,favorites,trialPreview}:{state:SelectionState;actions:SelectionActions;onBack?:()=>void;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;loadFavoriteArtwork?:FavoriteArtworkLoader;initialTab?:CourseListTab;onTabChange?:(tab:CourseListTab)=>void;favorites?:FavoriteList;trialPreview?:React.ReactNode}){
  const results=useMemo(()=>groupCourseSearchResults(state.results),[state.results]);
  const [expanded,setExpanded]=useState<string>();
  const [details,setDetails]=useState(false);
@@ -116,7 +116,7 @@ export function CourseSelectionView({state,actions:flow,onBack,ownerLayoutsAllow
      accessibilityState={{disabled,expanded:group?open:undefined}} disabled={disabled}
      onPress={()=>group?setExpanded(open?undefined:course.key):openCourse(course)}
      style={{flexDirection:'row',gap:12,alignItems:'center',minHeight:86}}>
-     <CourseThumbnail course={course} active={visible.includes(course.key)} ownerLayoutsAllowed={ownerLayoutsAllowed} loadGeometry={loadGeometry} loadFavoriteArtwork={inFavorites?loadFavoriteArtwork:undefined}/>
+     <CourseThumbnail course={course} active={visible.includes(course.key)} loadGeometry={loadGeometry} loadFavoriteArtwork={loadFavoriteArtwork}/>
      <View style={{flex:1,minWidth:0,gap:3}}>
       <Text numberOfLines={2} maxFontSizeMultiplier={1.2} style={{fontFamily:editorialFont,fontSize:18,lineHeight:23,fontWeight:'600',color:premium.forest}}>{group?.name??course.name}</Text>
       <Text style={{...typography.caption,color:colors.muted}}>{[course.city,course.state].filter(Boolean).join(', ')}{course.distanceMiles!==undefined?' · approx. '+course.distanceMiles.toFixed(1)+' mi':''}</Text>

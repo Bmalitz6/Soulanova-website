@@ -5,14 +5,15 @@ import { distanceMeters } from '../canonical/src/domain/golf';
 import { golfbertFramingStart, type readGolfbertPreviewHole } from './golfbertPreview';
 import { orientedHoleViewport } from './holeViewport';
 import { PremiumHoleThumbnailArtwork } from './PremiumCourseThumbnail';
+import { HoleShotTrack, normalizeHoleTrack } from './HoleShotTrack';
 import { golfPremium as premium } from './premiumTheme';
 
 export type MappedHolePreview = Awaited<ReturnType<typeof readGolfbertPreviewHole>>;
 
 const previewWidth = 62;
 const previewHeight = 80;
-export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, width = previewWidth, height = previewHeight}: {
-  data?: Pick<MappedHolePreview, 'tee' | 'green' | 'polygons'> & {teeName?:string} | null; hole: number; loading: boolean; publishedYards?: number; width?: number; height?: number;
+export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, width = previewWidth, height = previewHeight, showShotTrack = false}: {
+  data?: Pick<MappedHolePreview, 'tee' | 'green' | 'polygons'> & {teeName?:string} | null; hole: number; loading: boolean; publishedYards?: number; width?: number; height?: number; showShotTrack?:boolean;
 }) {
   const playingPoints = data?.polygons.filter(polygon=>!polygon.key.startsWith('Water')).flatMap(polygon => polygon.points) ?? [];
   const start = data && golfbertFramingStart(data,publishedYards??0,!!data.teeName);
@@ -29,9 +30,15 @@ export function GolfbertHoleThumbnail({data, hole, loading, publishedYards, widt
         return (index ? 'L' : 'M') + x.toFixed(2) + ',' + y.toFixed(2);
       }).join(' ') + ' Z',
     }));
-    return <PremiumHoleThumbnailArtwork width={width} height={height} shapes={shapes}
+    const artwork=<PremiumHoleThumbnailArtwork width={width} height={height} shapes={shapes}
       viewport={shapes.length ? undefined : viewport}
       accessibilityLabel={`Hole ${hole} map thumbnail · Golfbert`}/>;
+    if(!showShotTrack)return artwork;
+    return <View style={{width,height}}>
+      {artwork}
+      <HoleShotTrack key={hole} points={normalizeHoleTrack(viewport.path,width,height)}
+        width={width} height={height} yards={distanceMeters(anchors[0],anchors[1])/.9144} approximate/>
+    </View>;
   }
   return <View style={{width, height, borderRadius: 11,
     borderWidth: 1.5, borderColor: premium.goldBorder, backgroundColor: premium.ivory,

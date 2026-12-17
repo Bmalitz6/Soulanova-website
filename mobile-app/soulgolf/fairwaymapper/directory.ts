@@ -7,6 +7,21 @@ import {identityName} from '../canonical/src/data/courseIdentity';
 import {OpenGolfProvider} from '../canonical/src/data/openGolf';
 import {CourseDirectoryProvider,mergeCourseDirectoryResults,normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import type {OpenGolfProvider as OpenGolfProviderType} from '../canonical/src/data/openGolf';
+import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
+
+/** Restore the location of an older Favorite using a unique name and locality. */
+export function directoryCoursePreviewLocation(course: DiscoveryCourse): Coordinate | undefined {
+ const name=identityName(course.name), city=identityName(course.city), state=normalizeUSStateCode(course.state);
+ const country=course.countryCode??course.course?.countryCode??course.discoveryCountryCode;
+ if(course.course?.demo||!name||!city||!state||(country&&country.trim().toUpperCase()!=='US'))return undefined;
+ const zip=(course.zip??course.course?.postalCode)?.slice(0,5);
+ const matches=snapshot.courses.filter(row=>identityName(row.name)===name&&identityName(row.city)===city&&
+  normalizeUSStateCode(row.state)===state&&(!zip||!row.postalCode||row.postalCode.slice(0,5)===zip));
+ if(matches.length!==1)return undefined;
+ const {latitude,longitude}=matches[0];
+ const location={latitude,longitude};
+ return validCoordinate(location)?location:undefined;
+}
 /** Keep the selected layout identity. Facility coordinates are evidence for the match, never hole coordinates. */
 export function directoryOsmRefForLocation(course: Course, location: Coordinate): Course['osmRef'] {
  const name=identityName(course.name), state=normalizeUSStateCode(course.state);

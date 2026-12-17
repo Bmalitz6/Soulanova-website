@@ -31,7 +31,7 @@ export type LocalCourseCard = {
  courseId: string;
  courseName: string;
  teeName: string;
- provider?: 'OpenGolfAPI';
+ provider?: 'OpenGolfAPI'|'ClubScorecard';
  holes: readonly { number: number; par: number; yards?: number; strokeIndex?: number | null; handicap?: number | null }[];
 };
 export function localHoleStrokeIndex(hole?: LocalCourseCard["holes"][number]): number | undefined {
@@ -47,7 +47,7 @@ export function newLocalCourseRound(memberId:string, card:LocalCourseCard, holes
  const manual = newManualFieldRound(memberId,holesToPlay);
  const round = newFieldRound({
   id:manual.id,memberId,courseId:card.courseId,courseName:card.courseName,
-  teeId:card.provider==='OpenGolfAPI'?'opengolfapi':'golfcourseapi',teeName:card.teeName,holesToPlay,currentHole,
+  teeId:card.provider==='OpenGolfAPI'?'opengolfapi':card.provider==='ClubScorecard'?'club-scorecard':'golfcourseapi',teeName:card.teeName,holesToPlay,currentHole,
   pars:Array.from({length:18},(_,index)=>card.holes[index]?.par??null),
  },manual.startedAt);
  return {...round,holes:round.holes.map((hole,index)=>card.holes[index]

@@ -1,57 +1,60 @@
-import React,{useEffect,useState} from 'react';
-import {Image,View,useWindowDimensions} from 'react-native';
+import React,{useEffect,useMemo,useState} from 'react';
+import {View,useWindowDimensions} from 'react-native';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import {fairwayMapperCourseThumbnailLayout,fairwayMapperMemberGeometryLayout} from '../fairwaymapper/layout';
 import type {FairwayMapperThumbnail} from '../fairwaymapper/memberGeometry';
-import {CourseThumbnail as GeometryCourseThumbnail} from '../courseExplorer/courseExplorer';
-import {directoryCourseGeometry} from '../courseExplorer/adapters';
-import {RefinedFlag} from '../canonical/src/components/GolfGraphics';
+import type {OwnerExportLayout} from '../satellite/ownerExportLayout';
 import {golfPremium as premium} from '../satellite/premiumTheme';
 import {PremiumCourseThumbnail} from '../satellite/PremiumCourseThumbnail';
 import {GolfbertHoleThumbnail} from '../satellite/GolfbertHoleThumbnail';
 import type {FavoriteArtworkLoader} from './favoriteCourseArtwork';
-export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeometry,loadFavoriteArtwork}:{course:DiscoveryCourse;active:boolean;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;loadFavoriteArtwork?:FavoriteArtworkLoader}){
+import {CourseCardIllustration} from './CourseCardIllustration';
+
+function hasHoleArtwork(layout:OwnerExportLayout|null):layout is OwnerExportLayout {
+  return !!layout?.paths.has(1)&&!!layout.context?.get(1)?.some(shape=>shape.kind==='fairway'||shape.kind==='green');
+}
+
+export function CourseThumbnail({course,active,loadGeometry,loadFavoriteArtwork}:{
+  course:DiscoveryCourse;active:boolean;
+  loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;
+  loadFavoriteArtwork?:FavoriteArtworkLoader;
+}){
   const {width:screenWidth}=useWindowDimensions();
   const width=Math.max(68,Math.min(90,Math.round(screenWidth*.22)));
   const height=Math.round(width*1.3);
-  // Normal course cards may show reviewed, attributed FairwayMapper artwork;
-  // this is independent of the owner-only detailed-map/diagnostic capability.
-  const layout=fairwayMapperCourseThumbnailLayout(course);
-  const identity=JSON.stringify([course.source,course.key,course.name,course.city,course.state,course.countryCode??course.course?.countryCode,course.course?.id,course.course?.osmRef]);
-  const [remote,setRemote]=useState<{identity:string;value:FairwayMapperThumbnail}|null>(null);
-  useEffect(()=>{let current=true;if(!active||!loadGeometry||(layout?.kind==='fairwaymapper-osm'&&layout.paths.has(1))){return()=>{current=false;};}
-    void loadGeometry(course).then(value=>{if(current&&value)setRemote({identity,value});}).catch(()=>{});
+  const layout=useMemo(()=>fairwayMapperCourseThumbnailLayout(course),[course]);
+  const identity=JSON.stringify([course.source,course.key,course.name,course.city,course.state,
+    course.zip,course.countryCode??course.course?.countryCode,course.course?.id,course.course?.osmRef]);
+  const [remote,setRemote]=useState<{course:DiscoveryCourse;identity:string;value:FairwayMapperThumbnail}|null>(null);
+  useEffect(()=>{
+    if(!active||!loadGeometry||hasHoleArtwork(layout))return;
+    let current=true;
+    void loadGeometry(course).then(value=>{
+      if(current&&value)setRemote({course,identity,value});
+    }).catch(()=>{});
     return()=>{current=false;};
   },[active,course,identity,layout,loadGeometry]);
-  const geometry=remote?.identity===identity?remote.value:null;
-  const [favorite,setFavorite]=useState<{course:DiscoveryCourse;loader:FavoriteArtworkLoader;artwork:Awaited<ReturnType<FavoriteArtworkLoader>>}>();
-  const artwork=favorite?.course===course&&favorite.loader===loadFavoriteArtwork?favorite.artwork:null;
-  const hasReviewedLayout=layout?.kind==='fairwaymapper-osm'&&layout.paths.has(1);
+  const geometry=remote?.course===course&&remote.identity===identity?remote.value:null;
+  const remoteLayout=geometry?.scope==='hole-one'
+    ? fairwayMapperMemberGeometryLayout(course,geometry,undefined,geometry.courseId) : null;
+  const knownLayout=hasHoleArtwork(layout)?layout:hasHoleArtwork(remoteLayout)?remoteLayout:null;
+
+  const [savedArt,setSavedArt]=useState<{course:DiscoveryCourse;loader:FavoriteArtworkLoader;art:Awaited<ReturnType<FavoriteArtworkLoader>>}>();
+  const art=savedArt?.course===course&&savedArt.loader===loadFavoriteArtwork?savedArt.art:null;
   useEffect(()=>{
-    if(!active||!loadFavoriteArtwork||hasReviewedLayout||geometry?.scope==='hole-one'||artwork)return;
+    if(!active||!loadFavoriteArtwork||art||hasHoleArtwork(layout)||geometry?.scope==='hole-one'||course.course?.location)return;
     const controller=new AbortController();
     void loadFavoriteArtwork(course,controller.signal).then(artwork=>{
-      if(artwork&&!controller.signal.aborted)setFavorite({course,loader:loadFavoriteArtwork,artwork});
+      if(artwork&&!controller.signal.aborted)setSavedArt({course,loader:loadFavoriteArtwork,art:artwork});
     }).catch(()=>{});
     return()=>controller.abort();
-  },[active,course,loadFavoriteArtwork,hasReviewedLayout,geometry,artwork]);
-  // Use the same FairwayMapper perspective renderer as the Hole List. The old
-  // course illustrator drew only OSM centerlines at directory-card size, which
-  // appeared as a gold sketch or a generic flag even though surface geometry
-  // was already available. Hole 1 is the reviewed representative card image.
-  if(layout?.kind==='fairwaymapper-osm'&&layout.paths.has(1))return <PremiumCourseThumbnail layout={layout} hole={1} width={width} height={height}/>;
-  if(geometry?.scope==='hole-one'){
-    const remoteLayout=fairwayMapperMemberGeometryLayout(course,geometry,undefined,geometry.courseId);
-    if(remoteLayout?.paths.has(1))return <PremiumCourseThumbnail layout={remoteLayout} hole={1} width={width} height={height}/>;
-    const candidate=directoryCourseGeometry(course,layout)??{id:course.course?.id??course.key,name:course.name,city:course.city,state:course.state,holes:[],tees:[],source:course.source,demo:false};
-    return <GeometryCourseThumbnail course={{...candidate,holes:[{number:1,features:[...geometry.features]}]}} width={width} height={height} holeNumber={1}/>;
-  }
-  if(artwork?.kind==='reviewed')return <Image source={artwork.image} resizeMode="cover" accessibilityRole="image"
-    accessibilityLabel={course.name+' · Hole 1 · '+artwork.attribution} style={{width,height,borderRadius:11}}/>;
-  if(artwork?.kind==='golfbert')return <GolfbertHoleThumbnail data={artwork.preview} hole={1} loading={false} width={width} height={height}/>;
-  if(artwork?.kind==='osm')return <PremiumCourseThumbnail layout={artwork.layout} hole={1} width={width} height={height}/>;
-  return <View accessible accessibilityRole="image" accessibilityLabel={course.name+' · course map unavailable'}
-    style={{width,height,borderRadius:11,alignItems:'center',justifyContent:'center',backgroundColor:premium.surface}}>
-    <RefinedFlag size={Math.round(width*.42)} color={premium.goldText}/>
+  },[active,course,loadFavoriteArtwork,layout,geometry,art]);
+  const golfbert=art?.kind==='golfbert'&&art.preview.polygons.some(shape=>shape.key.startsWith('Fairway'))?art.preview:null;
+
+  return <View testID="course-thumbnail-frame" style={{width,height,flexShrink:0,borderRadius:11,
+    overflow:'hidden',backgroundColor:premium.ivory}}>
+    {knownLayout?<PremiumCourseThumbnail layout={knownLayout} hole={1} width={width} height={height}/>:
+      golfbert?<GolfbertHoleThumbnail data={golfbert} hole={1} loading={false} width={width} height={height}/>:
+      <CourseCardIllustration courseKey={course.key} courseName={course.name} width={width} height={height}/>}
   </View>;
 }

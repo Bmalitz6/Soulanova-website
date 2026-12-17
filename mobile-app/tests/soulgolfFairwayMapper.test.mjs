@@ -29,8 +29,10 @@ test('actual course-card renderer rebinds cached FairwayMapper geometry to each 
  const layout=fairwayMapperCourseThumbnailLayout(providerRow);assert.equal(layout.directoryKey,providerRow.key,'a cache hit is rebound to the active provider row');
  const tree=s.expand({type:CourseThumbnail,props:{course:providerRow,active:true}});
  const hasType=(node,type)=>!!node&&typeof node==='object'&&(node.type===type||(Array.isArray(node.props?.children)?node.props.children:node.props?.children?[node.props.children]:[]).some(child=>hasType(child,type)));
- assert.match(tree.props.accessibilityLabel,/Hole 1 · approximate OSM vector layout via FairwayMapper/,'the actual member card renders the premium FairwayMapper Hole 1 perspective instead of a generic flag');
- assert.equal(tree.props.testID,'fairwaymapper-hole-thumbnail-1');
+ assert.equal(tree.props.testID,'course-thumbnail-frame');
+ const illustration=tree.props.children.find(node=>node?.props?.testID==='fairwaymapper-hole-thumbnail-1');
+ assert.match(illustration?.props.accessibilityLabel,/Hole 1 · approximate OSM vector layout via FairwayMapper/,
+  'the offline course frame contains the correct FairwayMapper Hole 1 perspective');
  assert.ok(hasType(tree,'svg'),'the member course card expands to the premium FairwayMapper shaded vector renderer');
 });
 test('source snapshots contain original OSM feature identities/points and no credential or invented distance targets',()=>{for(const key of ['otterkill','stony-ford']){const raw=fs.readFileSync('soulgolf/fairwaymapper/data/'+key+'.json','utf8'),v=JSON.parse(raw);assert.equal(v.license,'ODbL-1.0');assert.equal(v.sourceURL,'https://api.fairwaymapper.com/api/interpreter');assert.equal(v.features.filter(r=>r.tags.golf==='hole').length,18);assert.ok(v.features.every(r=>r.id>0&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))));assert.doesNotMatch(raw,/fm_[A-Za-z0-9]|AIza|STRACKA|green-front|carryYards/);}});
@@ -40,7 +42,12 @@ test('independent licensed directory returns geographically filtered real course
 
 test('empty or identical native projection results preserve React state identity rather than causing an update loop',()=>{const {stableCallouts}=source().load('soulgolf/satellite/calloutLayout.ts');let state=[];const original=state;for(let n=0;n<100;n++)state=stableCallouts(state,[]);assert.equal(state,original);const one=[{key:'green',point:{x:1,y:2}}],next=stableCallouts(state,one);assert.equal(next,one);assert.equal(stableCallouts(next,[{key:'green',point:{x:1,y:2}}]),next);assert.notEqual(stableCallouts(next,[{key:'green',point:{x:2,y:2}}]),next);});
 test('unrelated source polygons cannot change a selected-hole thumbnail fit and the full actual path remains framed',()=>{const s=source(),{premiumThumbnailModel}=s.load('soulgolf/satellite/thumbnailModel.ts'),{CourseBookingDiscovery}=s.load('soulgolf/canonical/src/data/teeTimes/discovery.ts'),c=new CourseBookingDiscovery({search(){}},{}).directory().courses.find(c=>c.booking.key==='otterkill'),l=s.load('soulgolf/fairwaymapper/layout.ts').fairwayMapperLayout(c,true);for(const n of [1,2,3]){const a=premiumThumbnailModel(l,n,168,52),context=new Map(l.context);context.set(n,[...context.get(n),{key:'UNRELATED',kind:'water_hazard',rings:[[{latitude:41.43,longitude:-74.26},{latitude:41.49,longitude:-74.26},{latitude:41.49,longitude:-74.19},{latitude:41.43,longitude:-74.19},{latitude:41.43,longitude:-74.26}]]}]);const b=premiumThumbnailModel({...l,context},n,168,52);assert.deepEqual(a.viewport.camera,b.viewport.camera);assert.ok(a.viewport.path.every(p=>p.x>=10-1e-5&&p.x<=158+1e-5&&p.y>=6-1e-5&&p.y<=46+1e-5));}});
-test('course selection prefers reviewed artwork and uses a neutral flag for unavailable maps without tile or snapshot access',()=>{const raw=fs.readFileSync('soulgolf/memberCourses/CourseThumbnail.tsx','utf8'),barrel=fs.readFileSync('soulgolf/courseExplorer/courseExplorer.ts','utf8');assert.doesNotMatch(raw,/react-native-maps|takeSnapshot|cacheEnabled|fetch\(/);assert.doesNotMatch(raw,/Sample map|fairwayMapperSampleThumbnailLayout/);assert.match(raw,/course map unavailable/);assert.match(raw,/<RefinedFlag/);assert.doesNotMatch(raw,/<NativeSatelliteSurface/);assert.match(raw,/CourseThumbnail as GeometryCourseThumbnail/);assert.match(raw,/fairwayMapperCourseThumbnailLayout\(course\)/);assert.match(barrel,/export \{CourseThumbnail\}/);assert.match(barrel,/export \{HoleThumbnail\}/);const component=fs.readFileSync('soulgolf/courseExplorer/components/CourseThumbnail.tsx','utf8');assert.match(component,/compileCourseIllustration/);assert.match(component,/map unavailable/);});
+test('course cards use course-bound or decorative illustrations without requesting map tiles',()=>{
+ const raw=fs.readFileSync('soulgolf/memberCourses/CourseThumbnail.tsx','utf8');
+ assert.doesNotMatch(raw,/react-native-maps|takeSnapshot|cacheEnabled|fetch\(|NativeSatelliteSurface/);
+ assert.match(raw,/fairwayMapperCourseThumbnailLayout\(course\)/);
+ assert.match(raw,/<CourseCardIllustration courseKey=\{course.key\}/);
+});
 test('normal directory cards render mapped course perspective even when the provider has no scorecard rows',()=>{const s=source(),{CourseBookingDiscovery}=s.load('soulgolf/canonical/src/data/teeTimes/discovery.ts'),course=s.load('soulgolf/fairwaymapper/layout.ts'),{directoryCourseGeometry}=s.load('soulgolf/courseExplorer/adapters.ts'),{compileCourseIllustration}=s.load('soulgolf/courseExplorer/domain/courseIllustration.ts');for(const key of ['stony-ford','otterkill']){const item=new CourseBookingDiscovery({search(){throw Error('NETWORK FORBIDDEN');}},{}).directory().courses.find(row=>row.booking.key===key),layout=course.fairwayMapperCourseThumbnailLayout(item),mapped=directoryCourseGeometry(item,layout);assert.equal(mapped.holes.length,18);assert.ok(mapped.holes.every(hole=>hole.features.length===1));assert.ok(mapped.holes.every(hole=>hole.par===undefined&&hole.teeYardages===undefined&&hole.targets===undefined));const illustration=compileCourseIllustration(mapped,220,164);assert.ok(illustration);assert.equal(illustration.holeCount,18);assert.match(illustration.attribution,/OpenStreetMap.*ODbL/);assert.match(illustration.svg,/<path/);}});
 
 test('authenticated v2 course overview renders unmapped geometry without inventing a Hole 1 association',async()=>{
@@ -555,7 +562,7 @@ test('detects multiple formats for Myrtlewood and Bethpage while keeping distant
 });
 
 test('Golfbert map references draw a line and show hazard distances only when consistent with the tee card',()=>{
- const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
+ const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{0:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
  const tee={latitude:41.2,longitude:-74.5};
  const green={latitude:41.203,longitude:-74.5};
@@ -569,7 +576,7 @@ test('Golfbert map references draw a line and show hazard distances only when co
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];
  const nodes=all(render(360));
- assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Map ref. · yd')));
+ assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Map est. · yd')));
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge ')));
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Water near edge ')));
  assert.ok(nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4'));
@@ -617,7 +624,7 @@ test('a bound OSM hole without a tee card opens a usable yardage line',()=>{
 });
 
 test('an unusable map tee leaves the green up and preserves target-to-green yardage',()=>{
- const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
+ const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{0:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
  const green={latitude:33.74,longitude:-78.88};
  const northFairway={latitude:33.742,longitude:-78.88};
@@ -640,7 +647,7 @@ test('an unusable map tee leaves the green up and preserves target-to-green yard
  assert.ok(lines.some(line=>line.props.coordinates[0].latitude===target.props.coordinate.latitude&&
   line.props.coordinates[1]===green));
  assert.ok(lines.every(line=>!line.props.coordinates.includes(wrongTee)));
- assert.equal(nodes.filter(node=>/^[0-9]+ yards$/.test(node.props?.accessibilityLabel??'')).length,1);
+ assert.equal(nodes.filter(node=>/^Approximately [0-9]+ yards$/.test(node.props?.accessibilityLabel??'')).length,1);
 });
 
 test('a fallback hole uses the draggable tracker and switches its origin to nearby GPS',()=>{
@@ -655,7 +662,7 @@ test('a fallback hole uses the draggable tracker and switches its origin to near
       const [live,setLive]=useState(false);
       return {live,setLive,fix:enabled&&live&&readFix?readFix():null};
     }`
-  : fs.readFileSync(file,'utf8'),{initialStates:{ScorecardHoleAerial:{1:true}}});
+  : fs.readFileSync(file,'utf8'),{initialStates:{ScorecardHoleAerial:{0:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];
