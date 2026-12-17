@@ -126,6 +126,28 @@ private struct SoulGolfRiverbendWatchMap: View {
 
 /// Ephemeral phone-owned manual card.
 struct SoulGolfManualWatchCard: Sendable {
+    struct DisplayYardage: Sendable {
+        let green: Int
+        let from: String
+        let target: Int?
+
+        init?(_ input: [String: Any]) {
+            guard let green = input["greenYards"] as? Int, (0...2200).contains(green),
+                  let from = input["greenFrom"] as? String, ["gps", "ball", "map"].contains(from) else { return nil }
+            self.green = green
+            self.from = from
+            target = (input["targetYards"] as? Int).flatMap { (0...2200).contains($0) ? $0 : nil }
+        }
+
+        var label: String {
+            switch from {
+            case "gps": return "GPS to green"
+            case "ball": return "Ball to green"
+            default: return "Green ref."
+            }
+        }
+    }
+
     let token: String
     let hole, count, strokes, putts, penalties: Int
     let expiresAt: Date
@@ -134,6 +156,7 @@ struct SoulGolfManualWatchCard: Sendable {
     let yards, par: Int?
     let riverbend: SoulGolfRiverbendWatchPreview?
     let holeImage: SoulGolfWatchHoleImage?
+    let displayYardage: DisplayYardage?
     init?(_ input:[String:Any]) {
         guard input["type"] as? String=="soulgolf-manual-card-v1",
               let token=input["token"] as? String, UUID(uuidString:token) != nil,
@@ -149,23 +172,32 @@ struct SoulGolfManualWatchCard: Sendable {
         let displayExpiry = (input["displayExpiresAt"] as? Int64).map {
             Date(timeIntervalSince1970: Double($0) / 1000)
         } ?? expiry
-        guard displayExpiry >= expiry, displayExpiry.timeIntervalSince(now) <= 6 * 60 * 60 else { return nil }
-        displayExpiresAt = displayExpiry
+        guard displayExpiry >= expiry, displayExpiry.timeIntervalSince(now) <= 6 * 60 * 60 + 5 else { return nil }
+        displayExpiresAt = min(displayExpiry, now.addingTimeInterval(6 * 60 * 60))
         courseName = (input["courseName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 640 ? $0 : nil }
         teeName = (input["teeName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 320 ? $0 : nil }
         yards = (input["yards"] as? Int).flatMap { (1...1500).contains($0) ? $0 : nil }
         par = (input["par"] as? Int).flatMap { (3...6).contains($0) ? $0 : nil }
         riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
         holeImage = (input["holeImage"] as? String).flatMap { SoulGolfWatchHoleImage.read($0, forHole: hole) }
+        displayYardage = (input["displayYardage"] as? [String: Any]).flatMap(DisplayYardage.init)
         self.token=token;self.hole=hole;self.count=count;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.expiresAt=expiry
     }
 
+    func hasSameDelivery(as other: Self) -> Bool {
+        token == other.token && expiresAt == other.expiresAt
+    }
+
+    func canReplace(_ other: Self) -> Bool {
+        expiresAt > other.expiresAt || hasSameDelivery(as: other)
+    }
 }
 
 struct SoulGolfManualWatchScreen: View {
     let card:SoulGolfManualWatchCard
     let onSoulWalk:()->Void
     let onRoundSaved:()->Void
+    let onRefresh:()->Void
     var body: some View {
         SoulGolfRoundPages(gps:ScrollView {
             VStack(spacing: 7) {
@@ -174,11 +206,20 @@ struct SoulGolfManualWatchScreen: View {
                         Text("Hole \(card.hole)").font(.headline).monospacedDigit()
                         Spacer(minLength: 6)
                         if let yards = card.yards {
-                            Text("\(yards) yd").font(.headline).monospacedDigit()
+                            Text("\(yards) yd tee").font(.caption.weight(.semibold)).monospacedDigit()
                                 .foregroundStyle(SoulGolfWatchPalette.sage)
                                 .accessibilityLabel("\(yards) yards from the tee")
                         }
                     }.padding(.horizontal, 3)
+                    if let reading = card.displayYardage {
+                        HStack(spacing: 4) {
+                            Text("\(reading.label) \(reading.green) yd").font(.caption.weight(.semibold))
+                            Spacer(minLength: 1)
+                            if let target = reading.target {
+                                Text("To ball \(target) yd").font(.caption2).foregroundStyle(.secondary)
+                            }
+                        }.monospacedDigit().padding(.horizontal, 3)
+                    }
                     SoulGolfWatchHoleImageView(model: image)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("soulgolf-full-width-aerial")
@@ -214,10 +255,16 @@ struct SoulGolfManualWatchScreen: View {
                     if let tee = card.teeName, let yards = card.yards {
                         Text("\(tee) · \(yards) yd").font(.caption2).multilineTextAlignment(.center)
                     }
+                    if let reading = card.displayYardage {
+                        Text("\(reading.label) · \(reading.green) yd").font(.caption).monospacedDigit()
+                    }
                 }
                 TimelineView(.periodic(from: .now, by: 5)) { context in
-                    Text(card.expiresAt > context.date ? "Swipe for scoring." : "Open the iPhone scorecard to refresh and sync scores.")
-                        .font(.caption2).multilineTextAlignment(.center)
+                    if card.expiresAt > context.date {
+                        Text("Swipe for scoring.").font(.caption2).multilineTextAlignment(.center)
+                    } else {
+                        Button("Refresh from iPhone", action: onRefresh).font(.caption2)
+                    }
                 }
                 Button("SoulWalk",action:onSoulWalk).font(.caption2).buttonStyle(.plain)
             }

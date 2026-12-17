@@ -10,6 +10,9 @@ import VideoOutputControls from './VideoOutputControls';
 import { usePauseWorkoutOnAppExit } from './workoutAppLifecycle';
 import { chairYogaMediaHeaders, chairYogaPreviewAccess } from './chairYogaAccess';
 import { narrationSyncSeekTarget } from './chairYogaSyncCore';
+import { YogaStudioHero } from './design/YogaStudioHero';
+import { displayFont, premiumStyles } from './design/styles';
+import { colors, spacing } from './design/tokens';
 /* Expo Video/Audio players are documented imperative native handles. React's immutability rule
    cannot distinguish their play/pause/seek/property APIs from React state mutation. */
 /* eslint react-hooks/immutability: off */
@@ -19,10 +22,10 @@ import {
   type ChairYogaMovement, type ChairYogaWorkout,
 } from './chairYogaPlaybackCore';
 
-const TEAL = '#086B63';
-const INK = '#173238';
-const MUTED = '#71827B';
-const BG = '#F7F8F5';
+const TEAL = colors.teal;
+const INK = colors.forest;
+const MUTED = colors.muted;
+const BG = '#F8F6EF';
 type Phase = 'levels' | 'workouts' | 'playing' | 'transition' | 'complete';
 type Props = { initialWorkoutId?: string; memberId?: string; onBack: () => void };
 type AudioRequest = { key: string; uri: string | null; status: string; script: string | null };
@@ -309,24 +312,25 @@ export default function ChairYogaScreen({ onBack, memberId, initialWorkoutId }: 
   };
 
   if (!memberId && (!chairYogaPreviewAccess.canOpen || !mediaBaseUrl || !mediaToken)) {
-    return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content"/><View style={styles.container}><Header onBack={onBack}/><Text style={styles.title}>Chair Yoga Preview</Text><Text style={styles.body}>The local Development media preview is not configured. Production and member playback remain disabled.</Text></View></SafeAreaView>;
+    return <SafeAreaView style={styles.safe}><StatusBar barStyle="dark-content"/><View style={styles.container}><ProgramHeader onBack={onBack}/><Text style={styles.title}>Chair Yoga Preview</Text><Text style={styles.body}>The local Development media preview is not configured. Production and member playback remain disabled.</Text></View></SafeAreaView>;
   }
 
+  const backLabel = initialWorkoutId ? 'Workouts' : phase === 'levels' ? 'Programs' : phase === 'workouts' ? 'Levels' : 'Workouts';
   return <SafeAreaView style={styles.safe}>
     <StatusBar barStyle="dark-content" />
-    <View style={{paddingHorizontal:16}}><Header onBack={goBack} backLabel={phase === 'levels' ? 'Programs' : 'Back'} /></View>
-      <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.eyebrow}>SOULANOVA · MINDFUL MOVEMENT</Text>
-      <Text accessibilityRole="header" style={styles.title}>Chair Yoga with Miriam</Text>
+    <View style={{paddingHorizontal:spacing.lg}}><ProgramHeader onBack={goBack} backLabel={backLabel} /></View>
+    <ScrollView contentContainerStyle={styles.container}>
       {phase === 'levels' ? <>
-        <Text style={styles.body}>36 guided workouts · Move comfortably with a stable chair for support.</Text>
+        <YogaStudioHero title="Chair Yoga with Miriam" eyebrow="SOULANOVA · CHAIR YOGA" description="36 guided workouts"/>
+        <Text style={styles.body}>Use a stable chair and move within a comfortable range.</Text>
         {CHAIR_YOGA_PROGRAMS.levels.map(item => <TouchableOpacity key={item.id} accessibilityRole="button" style={styles.levelCard} onPress={() => { setLevel(item); setCurrentPhase('workouts'); }}>
           <Text style={styles.levelName}>{item.name}</Text><Text style={styles.body}>{item.description}</Text>
           <Text style={styles.cardFoot}>{item.workouts.length} workouts · {chairYogaLoopCount(item.id)} movement loops</Text>
         </TouchableOpacity>)}
       </> : null}
       {phase === 'workouts' && level ? <>
-        <Text style={styles.subtitle}>{level.name} · 12 guided workouts</Text>
+        <Text accessibilityRole="header" style={styles.title}>{level.name} Chair Yoga</Text>
+        <Text style={styles.body}>{level.workouts.length} guided workouts</Text>
         {level.workouts.map(item => <TouchableOpacity key={item.id} accessibilityRole="button" style={styles.workoutCard} onPress={() => startWorkout(level, item)}>
           <WorkoutCardArtwork workout={item} mediaBaseUrl={mediaBaseUrl} headers={headers}/>
           <View style={styles.workoutCopy}><Text style={styles.workoutTitle}>{item.title}</Text><Text style={styles.workoutMeta}>{item.emphasis}</Text><Text style={styles.cardFoot}>{item.movementIds.length} movements · {chairYogaLoopCount(level.id)} rounds</Text></View>
@@ -334,17 +338,20 @@ export default function ChairYogaScreen({ onBack, memberId, initialWorkoutId }: 
         </TouchableOpacity>)}
       </> : null}
       {(phase === 'playing' || phase === 'transition' || phase === 'complete') && workout && level && currentMovement ? <>
-        <View style={styles.playerHeading}><Text accessibilityRole="header" style={styles.playerTitle}>{workout.title}</Text><Text style={styles.playerEyebrow}>{level.name} · {movementIndex + 1}/{workout.movementIds.length}</Text></View>
-        <View style={styles.videoFrame}>
+        <View style={styles.playerHeading}>
+          <Text accessibilityRole="header" style={styles.playerTitle}>{workout.title}</Text>
+          <Text style={styles.playerEyebrow}>{phase === 'complete' ? 'COMPLETE' : `${movementIndex + 1} / ${workout.movementIds.length}`}</Text>
+        </View>
+        <View testID="chair-yoga-video-player" style={styles.videoFrame}>
           <VideoView ref={videoView} player={player} style={styles.video} contentFit="contain" nativeControls={false} />
           {phase === 'transition' && nextMovement ? <View style={styles.transitionOverlay}>
-            <Text style={styles.transitionLabel}>POSITION TRANSITION · UP NEXT</Text>
+            <Text style={styles.transitionLabel}>NEXT MOVEMENT</Text>
             {chairYogaImageUri(nextMovement, mediaBaseUrl) ? <Image source={{ uri: chairYogaImageUri(nextMovement, mediaBaseUrl)!, headers }} style={styles.transitionImage} resizeMode="contain" /> : null}
             <Text style={styles.transitionTitle}>{nextMovement.name}</Text>
             <Text style={styles.transitionTimer}>{paused ? 'Paused' : `${transitionRemaining}s`}</Text>
-            <Text style={styles.body}>Set your chair and position before the next movement begins.</Text>
+            <Text style={styles.transitionCue}>Set your chair for the next movement.</Text>
           </View> : null}
-          {mediaError ? <View style={styles.errorOverlay}><Text style={styles.errorText}>{mediaError}</Text><TouchableOpacity style={styles.secondaryButton} onPress={retryVideo}><Text style={styles.secondaryText}>Retry movement video</Text></TouchableOpacity></View> : null}
+          {mediaError ? <View style={styles.errorOverlay}><Text accessibilityRole="alert" style={styles.transitionCue}>{mediaError}</Text><TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={retryVideo}><Text style={styles.secondaryText}>Retry movement video</Text></TouchableOpacity></View> : null}
         </View>
         <PlaybackProgress current={currentMovement.name} upcoming={nextMovement?.name} elapsed={completedWorkoutSeconds} total={totalWorkoutSeconds}/>
         <ProgramPlaybackControls playing={!paused} onToggle={togglePause} disabled={phase==='complete'}
@@ -354,10 +361,12 @@ export default function ChairYogaScreen({ onBack, memberId, initialWorkoutId }: 
           audio={{label:'narration',muted:muted||!narrationEnabled,volume,
             toggle:()=>{setNarrationEnabled(true);setMuted(narrationEnabled&&!muted);},setVolume}}
           onFullScreen={()=>{void videoView.current?.enterFullscreen().catch(()=>setMediaError('Full-screen playback is unavailable on this device.'));}}/>
-        {phase === 'complete' ? <View style={styles.completeCard}><Text style={styles.workoutTitle}>Practice complete</Text><Text style={styles.body}>Take your time before standing. Keep your chair close and return to the level’s workout list when ready.</Text><TouchableOpacity style={styles.primaryButton} onPress={goBack}><Text style={styles.primaryText}>Back to workouts</Text></TouchableOpacity></View> : null}
         <VideoOutputControls player={player}/>
-        <Text style={styles.safetyText}>{audioRequest?.script ?? workout.designNote}</Text>
-        <Text style={styles.body}>Use a stable chair and move within a comfortable range.</Text>
+        {phase === 'complete' ? <View style={styles.completeCard}><Text style={styles.workoutTitle}>Practice complete</Text><Text style={styles.body}>Take your time before standing. Keep your chair close and return to your workouts when ready.</Text><TouchableOpacity accessibilityRole="button" style={styles.primaryButton} onPress={goBack}><Text style={styles.primaryText}>Back to workouts</Text></TouchableOpacity></View> : null}
+        <View style={styles.guidance}>
+          <Text style={styles.safetyText}>{audioRequest?.script ?? workout.designNote}</Text>
+          <Text style={styles.body}>Use a stable chair and move within a comfortable range.</Text>
+        </View>
         {audioRequest?.status === 'pending-review-preview' ? <Text style={styles.previewNotice}>Development owner preview: this Miriam track is still marked pending individual review; member playback remains gated.</Text> : null}
         {audioRequest?.status === 'not-approved' ? <Text style={styles.previewNotice}>This loop has no individually approved narration file yet. The movement video and written cue remain available.</Text> : null}
         {audioError ? <Text accessibilityRole="alert" style={styles.errorText}>{audioError}</Text> : null}
@@ -453,21 +462,13 @@ function NarrationTrack({ request, headers, enabled, playing, muted, volume, vid
   return null;
 }
 
-function Header({ onBack, backLabel = 'Programs' }: { onBack: () => void; backLabel?: string }) {
-  return <ProgramHeader onBack={onBack} backLabel={backLabel}/>;
-}
-
-const styles = StyleSheet.create({
+const styles = StyleSheet.create(premiumStyles({
   safe: { flex: 1, backgroundColor: BG },
-  container: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 28, gap: 8 },
-  back: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 18 },
-  backText: { color: TEAL, fontSize: 15, fontWeight: '700' },
-  eyebrow: { color: TEAL, fontSize: 12, fontWeight: '800', letterSpacing: 1.2 },
-  title: { color: INK, fontSize: 23, lineHeight: 28, fontWeight: '700', marginTop: 2 },
-  subtitle: { color: MUTED, fontSize: 13, marginTop: 2, marginBottom: 4, lineHeight: 18 },
-  body: { color: MUTED, fontSize: 12, lineHeight: 17, marginTop: 2 },
+  container: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.xl, gap: spacing.sm },
+  title: { color: INK, fontFamily: displayFont, fontSize: 24, lineHeight: 29, marginTop: 2 },
+  body: { color: MUTED, fontSize: 12, lineHeight: 18 },
   levelCard: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#DCE8E2', padding: 13, marginTop: 5 },
-  levelName: { color: INK, fontSize: 17, fontWeight: '700' },
+  levelName: { color: INK, fontFamily: displayFont, fontSize: 17, lineHeight: 22 },
   cardFoot: { color: TEAL, fontSize: 10, lineHeight: 14, fontWeight: '700', marginTop: 2 },
   workoutCard: { backgroundColor: '#FFFFFF', borderRadius: 13, borderWidth: 1, borderColor: '#DCE8E2', minHeight: 88, padding: 6, marginTop: 5, flexDirection: 'row', alignItems: 'center', gap: 9 },
   workoutArtwork: { width: 76, height: 76, flexShrink: 0, borderRadius: 10, backgroundColor: '#E7EDDF', overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
@@ -476,46 +477,27 @@ const styles = StyleSheet.create({
   artworkPlay: { position: 'absolute', right: 4, bottom: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(18,61,50,0.92)', alignItems: 'center', justifyContent: 'center' },
   workoutCopy: { flex: 1, minWidth: 0, gap: 1, paddingVertical: 3 },
   workoutMeta: { color: MUTED, fontSize: 10, lineHeight: 13 },
-  workoutTitle: { color: INK, fontSize: 14, lineHeight: 18, fontWeight: '700', flexShrink: 1 },
-  videoFrame: { width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#152526', marginTop: 6 },
+  workoutTitle: { color: INK, fontFamily: displayFont, fontSize: 15, lineHeight: 19, flexShrink: 1 },
+  videoFrame: { width: '100%', aspectRatio: 16 / 9, borderRadius: 14, overflow: 'hidden', backgroundColor: '#0D1712' },
   video: { width: '100%', height: '100%' },
   playerHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
-  playerTitle: { flex: 1, minWidth: 0, color: INK, fontSize: 17, lineHeight: 22, fontWeight: '700' },
-  playerEyebrow: { color: TEAL, fontSize: 9, fontWeight: '700', paddingTop: 3 },
-  movementSummary: { backgroundColor: '#FFFFFF', borderColor: '#E1D8C3', borderWidth: 1, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 7, gap: 5 },
-  movementRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  movementCopy: { flex: 1, minWidth: 0, gap: 1 },
-  movementLabel: { color: '#75603B', fontSize: 8, lineHeight: 11, letterSpacing: 0.8, fontWeight: '700' },
-  movementTitle: { color: INK, fontSize: 13, lineHeight: 17, fontWeight: '600' },
-  movementTime: { color: INK, fontSize: 10, fontVariant: ['tabular-nums'], fontWeight: '600' },
-  mutedTime: { color: MUTED, fontWeight: '400' },
-  upNext: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#D8C79F', paddingTop: 4, flexDirection: 'row', gap: 8, alignItems: 'center' },
-  upNextLabel: { color: '#75603B', fontSize: 8, lineHeight: 11, fontWeight: '700', letterSpacing: 0.6 },
-  upNextTitle: { flex: 1, color: MUTED, fontSize: 10, lineHeight: 14 },
-  progressTrack: { height: 4, borderRadius: 2, backgroundColor: '#D9D2C3', overflow: 'hidden' },
-  progressFill: { height: 4, backgroundColor: TEAL },
-  safetyText: { color: INK, backgroundColor: '#EAF4F0', padding: 9, borderRadius: 10, fontSize: 11, lineHeight: 16 },
-  fullScreenButton: { minHeight: 40, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
-  fullScreenText: { color: TEAL, fontSize: 11, fontWeight: '700' },
+  playerTitle: { flex: 1, minWidth: 0, color: INK, fontFamily: displayFont, fontSize: 19, lineHeight: 23, fontWeight: '500' },
+  playerEyebrow: { color: '#75603B', fontSize: 9, fontWeight: '700', letterSpacing: 0.7, paddingTop: 5 },
+  guidance: { padding: spacing.md, gap: spacing.xs },
+  safetyText: { color: INK, fontSize: 13, lineHeight: 18 },
   previewNotice: { color: '#7A4A00', backgroundColor: '#FFF3D7', padding: 11, borderRadius: 10, lineHeight: 18, marginTop: 10, fontSize: 12 },
-  controlsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 9, marginTop: 12 },
   primaryButton: { minHeight: 48, flexGrow: 1, backgroundColor: TEAL, paddingHorizontal: 15, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 },
   primaryText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   secondaryButton: { minHeight: 46, flexGrow: 1, borderRadius: 12, backgroundColor: '#E5F1EC', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 13 },
   secondaryText: { color: TEAL, fontWeight: '800', fontSize: 14 },
-  audioCard: { backgroundColor: '#FFFFFF', borderRadius: 15, borderWidth: 1, borderColor: '#DCE8E2', padding: 14, marginTop: 14 },
-  audioTitle: { color: INK, fontSize: 17, fontWeight: '800' },
-  volumeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 18, marginTop: 9 },
-  volumeButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E5F1EC' },
-  volumeButtonText: { color: TEAL, fontSize: 25, fontWeight: '700' },
-  volumeValue: { color: INK, minWidth: 100, textAlign: 'center', fontWeight: '700' },
-  timeText: { color: MUTED, textAlign: 'right', fontSize: 12, marginTop: 7 },
-  transitionOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,38,36,0.94)', padding: 18, alignItems: 'center', justifyContent: 'center' },
-  transitionImage: { width: 96, height: 72, marginTop: 8 },
+  transitionOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,38,36,0.94)', padding: spacing.md, gap: spacing.xs, alignItems: 'center', justifyContent: 'center' },
+  transitionImage: { width: 72, height: 48 },
   transitionLabel: { color: '#B7E1D5', fontSize: 11, fontWeight: '900', textAlign: 'center', letterSpacing: 1 },
-  transitionTitle: { color: '#FFFFFF', fontSize: 22, lineHeight: 29, textAlign: 'center', fontWeight: '800', marginTop: 10 },
-  transitionTimer: { color: '#FFFFFF', fontSize: 31, fontWeight: '800', marginTop: 8 },
+  transitionTitle: { color: colors.onDark, fontFamily: displayFont, fontSize: 19, lineHeight: 23, textAlign: 'center' },
+  transitionTimer: { color: colors.onDark, fontSize: 25, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  transitionCue: { color: colors.onDark, fontSize: 12, lineHeight: 18, textAlign: 'center' },
   errorOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,38,36,0.9)', alignItems: 'center', justifyContent: 'center', padding: 18 },
   errorText: { color: '#A42D28', fontSize: 14, lineHeight: 20, marginTop: 8 },
-  completeCard: { backgroundColor: '#EAF4F0', padding: 16, borderRadius: 14, marginTop: 14 },
-});
+  completeCard: { padding: spacing.lg, gap: spacing.sm },
+},{levelCard:'surface', workoutCard:'surface', guidance:'softSurface', completeCard:'softSurface',
+  primaryButton:'primary', primaryText:'primaryText', secondaryButton:'secondary',secondaryText:'secondaryText'}));

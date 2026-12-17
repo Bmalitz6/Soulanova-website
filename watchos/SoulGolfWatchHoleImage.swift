@@ -4,7 +4,7 @@ import ImageIO
 /// This payload describes public imagery and a numbered public route. It carries no licensed course pixels.
 struct SoulGolfWatchHoleImage: Decodable, Sendable {
     enum Source: String, Decodable, Sendable {
-        case reviewed, fairwaymapper, opengolf
+        case reviewed, fairwaymapper, opengolf, golfbert
     }
 
     struct Photo: Decodable, Sendable {
@@ -28,7 +28,8 @@ struct SoulGolfWatchHoleImage: Decodable, Sendable {
                 .init(name: "bbox", value: extent.map { String($0) }.joined(separator: ",")),
                 .init(name: "size", value: pixelSize.map { String($0) }.joined(separator: ",")),
                 .init(name: "bboxSR", value: "3857"), .init(name: "imageSR", value: "3857"),
-                .init(name: "format", value: "jpg"), .init(name: "f", value: "image"),
+                .init(name: "format", value: "jpg"), .init(name: "interpolation", value: "RSP_BilinearInterpolation"),
+                .init(name: "f", value: "image"),
             ]
             return components.url
         }
@@ -37,6 +38,7 @@ struct SoulGolfWatchHoleImage: Decodable, Sendable {
     let source: Source
     let hole: Int
     let track: [[Double]]?
+    let target: [Double]?
     let asset: String?
     let expiresAt: Int64?
     let photo: Photo?
@@ -48,11 +50,14 @@ struct SoulGolfWatchHoleImage: Decodable, Sendable {
         switch value.source {
         case .reviewed:
             guard value.asset == "forest-course" else { return nil }
-        case .fairwaymapper, .opengolf:
+        case .fairwaymapper, .opengolf, .golfbert:
             guard let track = value.track, (2...48).contains(track.count), track.first != track.last,
                   track.allSatisfy({ point in
                       point.count == 2 && point.allSatisfy { $0.isFinite && (0...1).contains($0) }
                   }) else { return nil }
+        }
+        if let target = value.target, target.count != 2 || !target.allSatisfy({ $0.isFinite && (0...1).contains($0) }) {
+            return nil
         }
         return value
     }
@@ -71,6 +76,7 @@ struct SoulGolfWatchHoleImage: Decodable, Sendable {
         case .reviewed: return "NJ Office of GIS"
         case .fairwaymapper: return "© OpenStreetMap contributors · ODbL · FairwayMapper"
         case .opengolf: return "© OpenStreetMap contributors · ODbL"
+        case .golfbert: return "Golfbert"
         }
     }
 }
@@ -115,6 +121,12 @@ struct SoulGolfWatchHoleImageView: View {
                                                          with: .color(color))
                                         }
                                     }
+                                    if let target = model.target {
+                                        let point = CGPoint(x: target[0] * size.width, y: target[1] * size.height)
+                                        let marker = Path(ellipseIn: CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8))
+                                        context.fill(marker, with: .color(.white))
+                                        context.stroke(marker, with: .color(Color(red: 0.08, green: 0.24, blue: 0.20)), lineWidth: 1.5)
+                                    }
                                 }
                             }
                             if photo == nil && model.source == .reviewed {
@@ -142,21 +154,23 @@ struct SoulGolfWatchHoleImageView: View {
                 return
             }
             let configuration = URLSessionConfiguration.ephemeral
-            configuration.timeoutIntervalForRequest = 12
-            configuration.timeoutIntervalForResource = 15
+            configuration.timeoutIntervalForRequest = 5
+            configuration.timeoutIntervalForResource = 7
             let session = URLSession(configuration: configuration)
             defer { session.finishTasksAndInvalidate() }
-            do {
-                let (data, response) = try await session.data(from: url)
-                guard !Task.isCancelled, model.isCurrent(at: Date()),
-                      let http = response as? HTTPURLResponse, http.statusCode == 200,
-                      http.url?.scheme == "https", http.url?.host == "imagery.nationalmap.gov",
-                      http.mimeType == "image/jpeg", (1...1_600_000).contains(data.count),
-                      let source = CGImageSourceCreateWithData(data as CFData, nil),
-                      let image = thumbnail(source) else { return }
-                rendered = (url, image)
-            } catch {
-                // The publicly mapped route remains available when imagery does not load.
+            for attempt in 0..<2 {
+                guard !Task.isCancelled, model.isCurrent(at: Date()) else { return }
+                if attempt > 0 {
+                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                }
+                if let (data, response) = try? await session.data(from: url), !Task.isCancelled,
+                   model.isCurrent(at: Date()), let http = response as? HTTPURLResponse, http.statusCode == 200,
+                   http.url?.scheme == "https", http.url?.host == "imagery.nationalmap.gov",
+                   http.mimeType == "image/jpeg", (1...1_600_000).contains(data.count),
+                   let source = CGImageSourceCreateWithData(data as CFData, nil), let image = thumbnail(source) {
+                    rendered = (url, image)
+                    return
+                }
             }
         }
     }

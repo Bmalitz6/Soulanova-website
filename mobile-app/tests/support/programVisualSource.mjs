@@ -39,6 +39,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   if(id==='@expo/vector-icons')return{Ionicons:'Ionicons'};if(id==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
   if(id==='pako')return{Inflate:class{constructor(){deny();}}};
   if(id==='expo-constants')return{__esModule:true,default:{expoConfig:{extra:{}}}};
+  if(id==='expo-application')return{nativeApplicationVersion:'1.0.0',nativeBuildVersion:'1'};
   if(id==='react-native-maps')return{__esModule:true,default:'NativeGoogleMap',Polygon:'NativeGooglePolygon',Polyline:'NativeGooglePolyline',Marker:'NativeGoogleMarker',PROVIDER_GOOGLE:'google'};
   if(id==='react-native-svg')return{__esModule:true,default:'svg',SvgXml:'SvgXml',Image:'image',RadialGradient:'radialGradient',LinearGradient:'linearGradient',Stop:'stop',Path:'path',Polyline:'polyline',Circle:'circle',Line:'line',Rect:'rect',Ellipse:'ellipse',Defs:'defs',Pattern:'pattern',ClipPath:'clipPath',G:'g'};
   if(id==='@react-native-async-storage/async-storage')return{__esModule:true,default:asyncStorage??{getItem:deny,setItem:deny,removeItem:deny}};

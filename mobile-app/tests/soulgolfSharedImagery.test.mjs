@@ -1080,6 +1080,56 @@ test('the Watch descriptor stays on the selected numbered public hole, with bund
   assert.deepEqual(JSON.parse(manualWatchHoleImage(2,layout,forest)),{source:'reviewed',hole:2,asset:'forest-course'});
 });
 
+test('two verified Otterkill aliases retain the provider record with five complete tee cards',()=>{
+  const visual=programVisualSource(390,844);
+  const {golfbertPairSearch,matchingGolfbertCourses,preferGolfbertRecordWithTeeCards}=visual.load('soulgolf/satellite/golfbertPreview.ts');
+  const course={name:'The Country Club at Otterkill',city:'Campbell Hall',state:'NY',zip:'10916'};
+  const [empty,complete]=[13084,13931].map(id=>({
+    id,label:'Otterkill Golf & Country Club',city:'Campbell Hall',state:'NY',zip:'10916',
+  }));
+  const rivals=[
+    {...complete,id:501,zip:'10917'},
+    {...complete,id:502,label:'Otterkill North Golf Club'},
+  ];
+  assert.equal(golfbertPairSearch(course.name),undefined);
+  const matches=matchingGolfbertCourses(course,[empty,complete,...rivals]);
+  assert.deepEqual([...matches.map(record=>record.id)],[13084,13931]);
+  const cards=['Blue','White','Yellow','Red','Green'].map((teeName,index)=>({
+    courseId:'golfbert-preview-13931',courseName:complete.label,teeName,
+    holes:Array.from({length:18},(_,hole)=>({number:hole+1,par:4,yards:360+index,handicap:hole+1})),
+  }));
+  const verified=preferGolfbertRecordWithTeeCards([{course:empty,cards:[]},{course:complete,cards}]);
+  assert.equal(verified.length,1);
+  assert.equal(verified[0].course.id,13931);
+  assert.equal(verified[0].cards.length,5);
+  assert.equal(matchingGolfbertCourses({...course,zip:undefined},[empty,complete]).length,0);
+});
+
+test('phone map descriptors retain the same verified route and target for every supported hole number',()=>{
+  const visual=programVisualSource(390,844);
+  const {manualWatchHoleImage}=visual.load('soulgolf/satellite/manualWatchHoleImage.ts');
+  const {findReviewedHoleThumbnails}=visual.load('soulgolf/satellite/reviewedHoleThumbnails.ts');
+  const forest=findReviewedHoleThumbnails({provider:'GolfCourseAPI',id:'vvg9vsa7'});
+  const start={latitude:33.74,longitude:-78.84};
+  const end={latitude:33.743,longitude:-78.8375};
+  const ball={latitude:33.742,longitude:-78.839};
+  const previousLayout={kind:'fairwaymapper-osm',paths:new Map([[3,[
+    {latitude:41.472,longitude:-74.281},{latitude:41.475,longitude:-74.28},
+  ]]])};
+  const differentSource=JSON.parse(manualWatchHoleImage(3,previousLayout,undefined));
+  for(const hole of Array.from({length:18},(_,index)=>index+1)){
+    const map={golfbert:{path:[start,end]},target:ball,yardage:{greenYards:182,greenFrom:'ball'}};
+    const descriptor=JSON.parse(manualWatchHoleImage(hole,previousLayout,undefined,Date.now(),map));
+    assert.equal(descriptor.hole,hole);
+    assert.equal(descriptor.source,'golfbert');
+    assert.ok(descriptor.track[0][1]>descriptor.track.at(-1)[1]);
+    assert.ok(descriptor.target.every(n=>n>0&&n<1));
+    assert.notDeepEqual(descriptor.photo.extent,differentSource.photo.extent);
+    assert.deepEqual(JSON.parse(manualWatchHoleImage(hole,undefined,forest)),{source:'reviewed',hole,asset:'forest-course'});
+  }
+  assert.equal(manualWatchHoleImage(19,previousLayout,undefined),undefined);
+});
+
 test('an exact public hole fetches a sharp attributed crop when imagery is available',async()=>{
   const requests=[];
   const visual=programVisualSource(390,844,undefined,{

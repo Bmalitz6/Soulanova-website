@@ -24,9 +24,9 @@ export function publicPlayingPath(layout:OwnerExportLayout|null|undefined,hole:n
   return Number.isFinite(length)&&length>=10&&length<=1100?path:undefined;
 }
 
-export function planPublicHoleAerial(path:readonly MapPoint[],width:number,height:number){
+export function planPublicHoleAerial(path:readonly MapPoint[],width:number,height:number,extentPoints=path){
   if(!path.every(point=>point.latitude>=24&&point.latitude<=50&&point.longitude>=-125&&point.longitude<=-66))return null;
-  const frame=orientedHoleViewport(path,width,height,'vertical',{top:20,right:16,bottom:20,left:16});
+  const frame=orientedHoleViewport(path,width,height,'vertical',{top:20,right:16,bottom:20,left:16},extentPoints);
   if(!frame)return null;
 
   const center=mercator(frame.camera.center);
@@ -59,7 +59,7 @@ export function planPublicHoleAerial(path:readonly MapPoint[],width:number,heigh
   return {
     uri:service+'/exportImage?'+imageQuery.toString(),
     coverageUrl:service+'/identify?'+centerQuery.toString(),
-    sourceWidth,sourceHeight,rotation:-frame.camera.heading,path:frame.path,unproject:frame.unproject,
+    sourceWidth,sourceHeight,rotation:-frame.camera.heading,path:frame.path,project:frame.project,unproject:frame.unproject,
     extent,imageSize,
   };
 }

@@ -10,7 +10,7 @@ import {nearestMappedEdge} from './satellite/hazardDistances';
 import {ScorecardHoleAerial} from './satellite/ScorecardHoleAerial';
 import type {DiscoveryCourse} from './canonical/src/domain/teeTimes/types';
 import {openGolfCourseIdFromKey,useOpenGolfHoleDiagrams} from './satellite/openGolfHoleDiagrams';
-import {manualWatchHoleImage} from './satellite/manualWatchHoleImage';
+import {manualWatchHoleImage,type ManualWatchMap} from './satellite/manualWatchHoleImage';
 import {reviewedRoundAerial} from './satellite/reviewedRoundAerials';
 import {clubScorecardAttribution} from './satellite/reviewedClubScorecards';
 import type {ReviewedHoleThumbnails} from './satellite/reviewedHoleThumbnails';
@@ -191,7 +191,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const localPreviewLayout=roundHoleNumber===undefined?undefined:
   hasLayoutHole?roundLayout:diagrams[roundHoleNumber]??undefined;
  const publicWatchImage=useMemo(()=>manualWatchRoundId&&roundHoleNumber!==undefined
-  ?{roundId:manualWatchRoundId,hole:roundHoleNumber,json:manualWatchHoleImage(roundHoleNumber,localPreviewLayout,reviewed)}
+  ?{roundId:manualWatchRoundId,hole:roundHoleNumber,layout:localPreviewLayout,reviewed}
   :undefined,[localPreviewLayout,manualWatchRoundId,reviewed,roundHoleNumber]);
  const [paidHoleMap,setPaidHoleMap]=useState<{
   roundId:string; courseId:string|number; hole:number; teeName:string; attempt:number; data?:Awaited<ReturnType<typeof readGolfbertPreviewHole>>; retryable?:boolean;
@@ -224,13 +224,20 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const paidPreview=paidHoleMap?.roundId===previewRoundId&&paidHoleMap?.courseId===previewCourseId&&paidHoleMap?.hole===previewHoleNumber&&paidHoleMap?.teeName===previewTeeName&&paidHoleMap?.attempt===imageryAttempt?paidHoleMap:undefined;
  const manualWatchClear=useRef<ReturnType<typeof setTimeout>|null>(null);
  const publishManualWatch=useRef<(()=>void)|null>(null);
- const watchPreview=useRef(paidPreview);
+ const watchPreview=useRef({displayHole:roundHoleNumber,preview:paidPreview});
  const watchImage=useRef(publicWatchImage);
+ const watchMap=useRef<{roundId:string;hole:number;tee:string;map:ManualWatchMap}|undefined>(undefined);
+ const watchTee=round?.teeName;
+ const receiveWatchMap=useCallback((map:ManualWatchMap)=>{
+  if(!manualWatchRoundId||roundHoleNumber===undefined||!watchTee)return;
+  watchMap.current={roundId:manualWatchRoundId,hole:roundHoleNumber,tee:watchTee,map};
+  publishManualWatch.current?.();
+ },[manualWatchRoundId,roundHoleNumber,watchTee]);
  useEffect(()=>{
-  watchPreview.current=paidPreview;
+  watchPreview.current={displayHole:roundHoleNumber,preview:paidPreview};
   watchImage.current=publicWatchImage;
   publishManualWatch.current?.();
- },[fallbackMapCourseId,paidPreview,publicWatchImage]);
+ },[fallbackMapCourseId,paidPreview,publicWatchImage,roundHoleNumber]);
  const manualWatchToken=useRef<{roundId:string;hole:number;token:string}|null>(null);
  useEffect(()=>{
   if(!manualWatchRoundId)return;
@@ -253,8 +260,8 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
    const current=roundRef.current,hole=current?.holes[indexRef.current];
    if(!current||!hole||hole.number!==currentIndex+1||current.publicId||current.completedAt||current.deletion||current.id!==manualWatchRoundId||
       AppState.currentState!=='active'||currentMember()!==memberId||!memberSessionCurrent())return;
-   const loaded=watchPreview.current;
-   const matched=loaded?.roundId===current.id&&loaded.hole===hole.number&&loaded.teeName===current.teeName?loaded:undefined;
+   const {displayHole,preview:loaded}=watchPreview.current;
+   const matched=loaded?.roundId===current.id&&displayHole===hole.number&&loaded.teeName===current.teeName?loaded:undefined;
    if (!previewPrepared || preparedPaidMap!==matched) {
     previewPrepared=true;
     preparedPaidMap=matched;
@@ -287,8 +294,12 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
     }
    }
    const image=watchImage.current;
-   const holeImage=image?.roundId===current.id&&image.hole===hole.number?image.json:undefined;
+   const fallback=image?.roundId===current.id&&image.hole===hole.number?image:undefined;
+   const displayed=watchMap.current;
+   const map=displayed?.roundId===current.id&&displayed.hole===hole.number&&displayed.tee===current.teeName?displayed.map:undefined;
+   const holeImage=manualWatchHoleImage(hole.number,fallback?.layout,fallback?.reviewed,Date.now(),map);
    void bridge.setManualGolfCard?.({...(riverbend?{riverbend}:{}),...(holeImage?{holeImage}:{}),
+    ...(map?.yardage?{displayYardage:map.yardage}:{}),
     memberScope:memberId,roundId:current.id,token,hole:hole.number,count:fieldRoundHoleCount(current),
     strokes:hole.strokes??0,putts:hole.putts??0,penalties:hole.penalties??0,
     courseName:current.courseName.slice(0,160),
@@ -392,7 +403,8 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
       par={hole.par} yards={hole.yards??0} strokeIndex={hole.strokeIndex} teeName={round.teeName}
       fitAvailableHeight={mappedRound} holeLayout={localPreviewLayout} reviewedImage={reviewedHoleImage}
       reviewedTrack={reviewed?.tracks?.[hole.number]} lookingUpImagery={diagramLoading} imageryRetryable={diagramRetryable}
-      reviewedAttribution={reviewed?.attribution} scorecardAttribution={round.teeId==='opengolfapi'?openGolfAttribution:round.teeId==='club-scorecard'?clubScorecardAttribution:undefined} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [
+      reviewedAttribution={reviewed?.attribution} onWatchMap={manualWatchRoundId?receiveWatchMap:undefined}
+      scorecardAttribution={round.teeId==='opengolfapi'?openGolfAttribution:round.teeId==='club-scorecard'?clubScorecardAttribution:undefined} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [
         {label:'Previous hole', glyph:'‹', disabled:index===0||busy, onPress:()=>void selectHole(index-1)},
         {label:'Score', glyph:'Score', onPress:()=>setShowRoundScore(true)},
         {label:'Next hole', glyph:'›', disabled:index+1>=fieldRoundHoleCount(round)||busy, onPress:()=>void selectHole(index+1)},

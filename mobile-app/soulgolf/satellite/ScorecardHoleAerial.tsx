@@ -27,13 +27,15 @@ import {HoleMapNotice} from './HoleMapNotice';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
 import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
 import {publicPlayingPath} from './publicHoleAerial';
+import type { ManualWatchMap } from './manualWatchHoleImage';
 import {HoleShotTrack,type HoleTrackPoint} from './HoleShotTrack';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
   courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
+  onWatchMap?: (map: ManualWatchMap) => void;
   lookingUpImagery?: boolean;
   imageryRetryable?: boolean;
   publicGeometryCourseId?: string;
@@ -144,6 +146,28 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   }, [golfbert,availableLayout,publicGeometryHole,layoutFocusRings,clock]);
   const yardages = mapReferenceDistanceRows(coursePosition??selectedTarget??distanceOrigin??target,greenReference,hazards);
   const distanceMode = coursePosition ? 'live-reference' : selectedTarget||!distanceOrigin ? 'target-reference' : 'reference';
+  const golfbertWatchStart = golfbert ? teeReference ?? framingStart : undefined;
+  const watchGreen = golfbert?.green;
+  const watchTargetLatitude = target?.latitude;
+  const watchTargetLongitude = target?.longitude;
+  const watchGreenFrom = coursePosition ? 'gps' : shot?.toGreenYards != null ? 'ball' : 'map';
+  const watchGreenYards = (watchGreenFrom === 'ball' ? shot?.toGreenYards : yardages[0]?.yards) ?? undefined;
+  const watchTargetYards = shot?.toTargetYards ?? undefined;
+  useEffect(() => {
+    if (!onWatchMap) return;
+    const target = watchTargetLatitude === undefined || watchTargetLongitude === undefined ? undefined :
+      {latitude:watchTargetLatitude,longitude:watchTargetLongitude};
+    onWatchMap({
+      golfbert:golfbertWatchStart && watchGreen
+        ? {path:referencePath??[golfbertWatchStart,watchGreen],outline:focusOutline} : undefined,
+      target,
+      yardage:watchGreenYards === undefined ? undefined : {
+        greenYards:Math.round(watchGreenYards),greenFrom:watchGreenFrom,
+        targetYards:watchTargetYards===undefined?undefined:Math.round(watchTargetYards),
+      },
+    });
+  }, [onWatchMap,golfbertWatchStart,watchGreen,referencePath,focusOutline,watchTargetLatitude,
+    watchTargetLongitude,watchGreenFrom,watchGreenYards,watchTargetYards]);
   const camera = useMemo(() => {
     if (!aerial) return null;
     const fit = (bounds: readonly MapPoint[]) =>

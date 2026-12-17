@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { programVisualSource } from './support/programVisualSource.mjs';
 import { CHAIR_YOGA_PROGRAMS, CHAIR_YOGA_CATALOG, CHAIR_YOGA_NARRATION, chairYogaLoopCount, chairYogaMovement, chairYogaTransitionTarget, selectChairYogaNarration, resolveChairYogaPreviewAccess, chairYogaMediaUri } from './support/chairYogaRuntime.mjs';
 
 const app = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -27,12 +28,32 @@ test('Chair Yoga selection uses fixed authenticated thumbnails and compact full-
   assert.match(chairYogaScreen,/source=\{\{uri,headers\}\}/);
   assert.match(chairYogaScreen,/workoutArtwork: \{ width: 76, height: 76/);
   assert.match(chairYogaScreen,/36 guided workouts/);
-  assert.match(chairYogaScreen,/12 guided workouts/);
+  assert.match(chairYogaScreen,/\{level.workouts.length\} guided workouts/);
   assert.doesNotMatch(chairYogaScreen,/12 approved workouts|Videos coming soon/);
   assert.match(chairYogaScreen,/VideoOutputControls player=\{player\}/);
   assert.match(chairYogaScreen,/<ProgramPlaybackControls/);
   assert.match(chairYogaScreen,/enterFullscreen/);
   assert.match(chairYogaScreen,/<PlaybackProgress current=\{currentMovement.name\}/);
+});
+
+test('Chair Yoga shows one workout heading above its video and the shared player controls',()=>{
+  const level=CHAIR_YOGA_PROGRAMS.levels[0],workout=level.workouts[0];
+  const source=programVisualSource(390,844,undefined,{
+    initialStates:{ChairYogaScreen:{0:'playing',2:level,3:workout}},
+  });
+  const flatten=node=>Array.isArray(node)?node.flatMap(flatten):
+    node&&typeof node==='object'?[node,...flatten(node.props?.children)]:[];
+  const tree=flatten(source.render('ChairYogaScreen.tsx',{memberId:'test-member',initialWorkoutId:workout.id,onBack(){}}));
+  const headings=tree.filter(node=>node.props?.accessibilityRole==='header');
+  assert.equal(headings.length,1);
+  assert.ok(headings[0].props.children.includes(workout.title));
+  const video=tree.findIndex(node=>node.props?.testID==='chair-yoga-video-player');
+  const progress=tree.findIndex(node=>node.props?.accessibilityRole==='progressbar');
+  const play=tree.findIndex(node=>node.props?.accessibilityLabel==='Pause workout');
+  const airplay=tree.findIndex(node=>node.type==='VideoAirPlayButton');
+  assert.ok(tree.indexOf(headings[0])<video&&video<progress&&progress<play&&play<airplay);
+  assert.ok(tree.some(node=>node.props?.accessibilityLabel==='Back to Workouts'));
+  assert.equal(tree[video].props.style.aspectRatio,16/9);
 });
 
 test('all included Chair Yoga runtime media hashes still match the checkpoint manifest', () => {
