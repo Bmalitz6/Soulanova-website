@@ -120,6 +120,26 @@ test('every verified scorecard can resolve hole imagery independently of tee-car
   }
 });
 
+test('a Golfbert directory favorite opens every numbered preview using its saved provider identity', async () => {
+  for (const [id, name, city, state] of [
+    [87034, 'Redwood Ridge Golf Club', 'Oakridge', 'OR'],
+    [39478, 'Harbor View At Bay Club', 'Rockport', 'ME'],
+  ]) {
+    const course = { key:'course:golfbert-preview-'+id, name, city, state, source:'course-api' };
+    const {calls, settle} = fixture(course, [], id, {mapInitiallyUnavailable:true, searchTemporarilyUnavailable:true});
+    const list = await settle();
+    list.find(node => node.props?.testID === 'hole-row-1').props.onPress();
+    for (let hole = 1; hole <= 9; hole++) {
+      const detail = await settle();
+      assert.match(copy(detail),new RegExp('Hole\\s+'+hole+'(?:\\D|$)'));
+      assert.ok(detail.some(node => node.props?.testID === 'golfbert-hole-diagram'));
+      assert.ok(calls.some(({body}) => body.hole === hole || body.holes?.includes(hole)));
+      if (hole < 9) detail.find(node => node.props?.accessibilityLabel === 'Next hole').props.onPress();
+    }
+    assert.ok(!calls.some(({body}) => body.action === 'search'));
+  }
+});
+
 test('a named municipal layout resolves its quoted provider alias without selecting a sibling or another locality',async()=>{
   const course={key:'harbor-south',name:'South At Harbor Ridge Municipal Golf Course',city:'Bend',state:'OR',zip:'97701'};
   const id=86917;
