@@ -592,7 +592,9 @@ struct SoulGolfVerifiedRoundScreen: View {
     private var gps:some View {
         TimelineView(.periodic(from: .now, by: 5)) { _ in
         let now = Date()
-        let fresh = Int64(now.timeIntervalSince1970 * 1000) < hole.cacheExpiresAt
+        let nowMilliseconds = Int64(now.timeIntervalSince1970 * 1000)
+        let fresh = nowMilliseconds < hole.cacheExpiresAt
+        let thumbnail = displayThumbnail.flatMap { $0.expiresAt > nowMilliseconds ? $0 : nil }
         let targets = fresh ? greenTargets : nil
         let fix = targets.flatMap { canMeasure ? location.currentFix(near: $0.reference.location, at: now) : nil }
         let origin = fix ?? targets?.tee?.location
@@ -627,7 +629,7 @@ struct SoulGolfVerifiedRoundScreen: View {
                 .opacity(canMeasure ? 1 : 0.5)
             }
             SoulGolfWatchDistancePanel(readings: values, source: source) {
-                if let thumbnail = displayThumbnail, thumbnail.expiresAt > Int64(context.date.timeIntervalSince1970 * 1000) {
+                if let thumbnail {
                     SoulGolfFairwayMapperThumbnailView(thumbnail: thumbnail, tee: hole.references["tee-reference"],
                         green: hole.references["green-reference"], position: position)
                         .aspectRatio(0.68, contentMode: .fit).frame(maxHeight: 144)
@@ -635,7 +637,7 @@ struct SoulGolfVerifiedRoundScreen: View {
                     SoulGolfVerifiedMiniHole(hole: hole).frame(width: 72, height: 108)
                 }
             }
-            if let thumbnail = displayThumbnail, thumbnail.expiresAt > Int64(context.date.timeIntervalSince1970 * 1000) {
+            if thumbnail != nil {
                 Text("FairwayMapper · OpenStreetMap · ODbL 1.0").font(.system(size: 7)).foregroundStyle(.secondary)
             }
             if location.enabled && fix == nil && origin == nil {
