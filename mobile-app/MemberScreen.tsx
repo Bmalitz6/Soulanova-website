@@ -1,6 +1,6 @@
 import { premiumStyles } from './design/styles';
 import React, {useState} from 'react';
-import {ActivityIndicator, Alert, KeyboardAvoidingView, NativeModules, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity} from 'react-native';
+import {ActivityIndicator, Alert, KeyboardAvoidingView, Linking, NativeModules, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {supabase} from './supabase';
 
@@ -48,6 +48,18 @@ export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications
     <TouchableOpacity style={styles.button} onPress={signIn} disabled={busy}><Text style={styles.buttonText}>Sign In</Text></TouchableOpacity>
    </>}
    {onOpenNotifications&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Notifications and reminders" onPress={onOpenNotifications} style={styles.settingsLink}><Ionicons name="notifications-outline" size={19} color="#086B63"/><Text style={styles.settingsLinkText}>Notifications & Reminders</Text><Ionicons name="chevron-forward" size={18} color="#086B63"/></TouchableOpacity>}
+   <TouchableOpacity
+    accessibilityRole="link"
+    style={styles.settingsLink}
+    onPress={() => {
+     void Linking.openURL('https://www.soulanova.com/privacy').catch(() => {
+      Alert.alert('Privacy Policy', 'Visit soulanova.com/privacy in your browser.');
+     });
+    }}>
+    <Ionicons name="shield-checkmark-outline" size={19} color="#086B63"/>
+    <Text style={styles.settingsLinkText}>Privacy Policy</Text>
+    <Ionicons name="open-outline" size={18} color="#086B63"/>
+   </TouchableOpacity>
    {busy&&<ActivityIndicator color="#086B63"/>}
    {!!message&&<Text accessibilityRole="alert" style={styles.info}>{message}</Text>}
   </ScrollView>
