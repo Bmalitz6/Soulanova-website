@@ -51,9 +51,12 @@ final class SoulGolfTransientModule: NSObject {
         resolve(nil)
     }
 
-    @objc func satelliteConfiguration(_ resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    @objc func satelliteConfiguration(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if canImport(GoogleMaps)
-        resolve(["configured": SoulGolfGoogleMapsConfiguration.configured, "legalNotices": GMSServices.openSourceLicenseInfo()])
+        // React Native can call this promise method from its TurboModule queue.
+        DispatchQueue.main.async {
+            resolve(["configured": SoulGolfGoogleMapsConfiguration.configured, "legalNotices": GMSServices.openSourceLicenseInfo()])
+        }
         #else
         resolve(["configured": false])
         #endif
