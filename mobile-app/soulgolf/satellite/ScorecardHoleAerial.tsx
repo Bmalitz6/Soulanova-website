@@ -26,14 +26,11 @@ import { geographicHoleModel } from '../geographicHole/model';
 import {HoleMapNotice} from './HoleMapNotice';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
 import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
-import {CourseAreaSatellite} from './CourseAreaSatellite';
-import {useCourseAreaCamera} from './useCourseAreaCamera';
-import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, areaCourse, areaLocation, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
-  courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; areaCourse?:DiscoveryCourse; areaLocation?:MapPoint; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
+  courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   lookingUpImagery?: boolean;
   imageryRetryable?: boolean;
@@ -165,9 +162,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       { latitude: ne.latitude, longitude: sw.longitude }];
     return fit(bounds);
   }, [aerial, golfbert, mappedTeeUsable, playingPoints, referencePath, focusOutline, framingStart, teeReference, mapWidth, height, layoutPath, layoutFocusRings, reviewedAerial]);
-  const areaCamera=useCourseAreaCamera({enabled:!aerial&&!diagram&&!reviewedImage,course:areaCourse,
-    courseId:publicGeometryCourseId,courseName,scorecardLocation:areaLocation});
-  const mayUseSatellite=!!aerial||!!publicGeometryCourseId||!!areaCamera;
+  const mayUseSatellite=!!aerial||!!publicGeometryCourseId;
   useEffect(() => {
     if (!mayUseSatellite) return;
     let active = true;
@@ -195,10 +190,9 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     :undefined;
   const scoreAction=holeActions?.find(action=>action.glyph==='Score');
   const otherActions=holeActions?.filter(action=>action!==scoreAction);
-  const areaPreview=ready?areaCamera:null;
-  const showScorecard=!reviewedImage&&!golfbert&&!layoutPath&&!diagram&&!areaPreview;
+  const showScorecard=!reviewedImage&&!golfbert&&!layoutPath&&!diagram;
   const publicPreview = diagram??(availableLayout?.kind==='opengolf-osm'&&layoutPath?availableLayout:undefined);
-  const measurePreview = !!publicPreview || !!reviewedImage || !!areaPreview;
+  const measurePreview = !!publicPreview || !!reviewedImage;
   const previewInset = spacing.xs;
   const previewWidth = measuredWidth || Math.max(1,width-2*spacing.sm-yardageWidth-rightRailWidth-2*previewInset);
   const previewHeight = fitAvailableHeight && measuredHeight>0
@@ -227,11 +221,11 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     </Text>
     {sourceCredit&&<Text maxFontSizeMultiplier={1.3} style={{fontSize:10,lineHeight:14,color:premium.surface}}>{sourceCredit}</Text>}
   </View>;
-  if (!aerial && !previewCourse && !holeActions && !reviewedImage && !publicGeometryCourseId && !areaCamera) return null;
+  if (!aerial && !previewCourse && !holeActions && !reviewedImage && !publicGeometryCourseId) return null;
   if (!aerial || (!ready && !geographicFallback)) return <View style={{flex:fitAvailableHeight?1:undefined,minHeight:0}}>
     {header}
     <View style={{flexDirection:'row',flex:fitAvailableHeight&&!showScorecard?1:undefined,minHeight:0}}>
-      {(measurePreview || layoutPath || yardages.length>0 || publishedRows.length>0)&&
+      {!showScorecard&&(measurePreview || layoutPath || yardages.length>0 || publishedRows.length>0)&&
         <HoleDistancePanel rows={yardages.length?yardages:publishedRows} width={yardageWidth}
           mode={yardages.length?distanceMode:publishedRows.length?'published':'unavailable'}/>}
       <View testID={measurePreview?'hole-preview-frame':undefined}
@@ -251,8 +245,6 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
         ) : availableLayout && layoutPath ? <PremiumCourseThumbnail layout={availableLayout} hole={publicGeometryHole}
           width={Math.max(1,width-2*spacing.md-yardageWidth-rightRailWidth)}
           height={Math.min(320,Math.round(windowHeight*.4))}/> :
-          areaPreview ? <CourseAreaSatellite camera={areaPreview} width={previewWidth} height={previewHeight}
-            fallback={<HoleMapNotice loading={loadingMap} onRetry={retryMap} scoreAction={holeActions?undefined:scoreAction}/>}/> :
           <HoleMapNotice loading={loadingMap} onRetry={retryMap} scoreAction={scoreAction}/>)}
       </View>
       {showScorecard?(otherActions?.length?<HoleMapActions actions={otherActions}/>:null):actionRail}

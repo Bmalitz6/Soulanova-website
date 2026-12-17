@@ -39,17 +39,20 @@ const variants=[
   ],
 ] as const;
 
-export function CourseCardIllustration({courseKey,courseName,width,height}:{
-  courseKey:string;courseName:string;width:number;height:number;
+export function CourseCardIllustration({courseKey,courseName,width,height,holeNumber}:{
+  courseKey:string;courseName:string;width:number;height:number;holeNumber?:number;
 }){
   // Pick a stable decorative drawing. These shapes have no geographic coordinates.
+  const key=holeNumber===undefined?courseKey:`${courseKey}:${holeNumber}`;
+  const label=holeNumber===undefined?`${courseName} · Decorative course illustration`
+    :`${courseName} · Hole ${holeNumber} · Decorative hole illustration`;
   let hash=0;
-  for(const character of courseKey)hash=(Math.imul(hash,31)+character.codePointAt(0)!)>>>0;
+  for(const character of key)hash=(Math.imul(hash,31)+character.codePointAt(0)!)>>>0;
   const variant=hash%variants.length;
   const shapes=variants[variant].map((shape,index)=>({...shape,key:String(index)}));
   return <>
-    <PremiumHoleThumbnailArtwork testID="decorative-course-thumbnail" width={width} height={height}
-      canvas={canvas} shapes={shapes} accessibilityLabel={courseName+' · Decorative course illustration'}/>
+    <PremiumHoleThumbnailArtwork testID={holeNumber===undefined?'decorative-course-thumbnail':`decorative-hole-thumbnail-${holeNumber}`}
+      width={width} height={height} canvas={canvas} shapes={shapes} accessibilityLabel={label}/>
     <Text accessible={false} maxFontSizeMultiplier={1.25}
       style={{position:'absolute',left:2,right:2,bottom:3,color:premium.surface,
         fontSize:8,lineHeight:11,textAlign:'center',fontWeight:'600',backgroundColor:'#254337D9',borderRadius:4}}>
