@@ -635,6 +635,35 @@ test('named nines use their distinct labels inside one published facility bounda
   assert.equal(await readDirectoryOsmCourseLayout(different),null);
 });
 
+test('two directory labels can use the same shared facility when their card matches independent route tags',async()=>{
+  const id='33333333-3333-4333-8333-333333333333';
+  const course={key:'course:'+id,name:'Pine Hill At Pine Hill Rock Ridge Golf Course',city:'Bend',state:'OR',source:'course-api'};
+  const facility={id:90,type:'relation',tags:{name:'Pine Hill & Rock Ridge Golf Course',leisure:'golf_course'},
+    bounds:{minlat:44.04,minlon:-121.32,maxlat:44.05,maxlon:-121.31}};
+  const rows=Array.from({length:9},(_,index)=>({number:index+1,par:4,stroke_index:index+1,yardages:{white:350}}));
+  const routes=rows.map(hole=>({type:'way',id:100+hole.number,
+    tags:{golf:'hole',ref:String(hole.number),par:'4',handicap:String(hole.stroke_index)},
+    geometry:[{lat:44.042,lon:-121.315},{lat:44.044,lon:-121.314}]}));
+  routes[8].tags.handicap='10';
+  const visual=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval},fetcher:async input=>{
+    const url=new URL(input);
+    const query=url.searchParams.get('data');
+    if(query){
+      if(query.includes('map_to_area'))return Response.json({elements:routes});
+      if(query.includes('around:'))return Response.json({elements:[facility]});
+      return Response.json({elements:[]});
+    }
+    if(url.pathname.endsWith('/holes'))return Response.json({holes:rows});
+    if(url.pathname.endsWith('/tees'))return Response.json({tees:[{tee_name:'White',gender:'male',par:36,yardage:3150}]});
+    return Response.json({id,course_name:course.name,city:course.city,state:course.state,
+        holes:9,lat:44.045,lng:-121.315});
+  }});
+  const {readDirectoryOsmCourseLayout}=visual.load('soulgolf/satellite/osmHoleLayouts.ts');
+  const card=await readDirectoryOsmCourseLayout(course);
+  assert.deepEqual(card?.holeNumbers,[1,2,3,4,5,6,7,8]);
+  assert.equal(card?.sourceURL,'https://www.openstreetmap.org/way/101');
+});
+
 test('alternate map routing verifies a rotated nine against two independent yardage columns',()=>{
   const visual=programVisualSource();
   const {verifiedNineOrder}=visual.load('soulgolf/satellite/golfbertCourseRoutes.ts');

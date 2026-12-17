@@ -206,7 +206,7 @@ async function nearbyOsmHoleLayouts(course:Course) {
  const state=normalizeUSStateCode(course.state);
  if(!state||!location||!validCoordinate(location))return new Map<number,OwnerExportLayout>();
  const around=`(around:1600,${location.latitude},${location.longitude})`;
- if(/at|and|&/i.test(course.name)){
+ if(/\bat\b|\band\b|&/i.test(course.name)){
   const facility=await sharedOsmFacility(course,location,around).catch(()=>undefined);
   if(facility){
    const matched=await scorecardMatchedOsmHoles(course,facility);
