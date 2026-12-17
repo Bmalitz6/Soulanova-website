@@ -509,6 +509,132 @@ test('public hole list survives an unavailable tee card',async()=>{
   assert.deepEqual(availableHoles.map(hole=>hole.number),[1,2,3,4,5,6,7,8,9]);
 });
 
+test('declared cards recover empty overflow only when two measured tee columns reconcile',async()=>{
+  const {OpenGolfProvider,normalizeCourse}=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}}).load('soulgolf/canonical/src/data/openGolf.ts');
+  const id='22222222-2222-4222-8222-222222222222';
+  for(const count of [9,18]){
+    const course=normalizeCourse({id,course_name:'Crow Canyon',holes:count});
+    const holes=Array.from({length:count},(_,index)=>({
+      number:index+1,par:4,stroke_index:count===9?(index+1)*2:index+1,
+      yardages:{white:340+index,blue:360+index},
+    }));
+    const tees=['white','blue'].map(tee=>({
+      tee_key:tee,tee_name:tee,gender:'male',par:count*4,
+      yardage:holes.reduce((sum,hole)=>sum+hole.yardages[tee],0),
+    }));
+    const empty=[{number:count+1,par:4},{number:count+2,par:4}];
+    let shown;
+    const read=(tail,cards=tees)=>new OpenGolfProvider(async input=>Response.json(
+      input.endsWith('/holes')?{holes:[...holes,...tail]}:{tees:cards},
+    )).playableScorecard(course,undefined,card=>{shown=card;});
+    const result=await read(empty);
+    assert.equal(result?.tees.length,2);
+    assert.equal(shown?.length,count);
+    assert.equal(result.tees[0].holes[count-1].yards,339+count);
+    assert.deepEqual(result.tees[0].holes.map(hole=>hole.handicap),holes.map((_,index)=>index+1));
+
+    shown=undefined;
+    assert.equal(await read(empty,[tees[0],{...tees[1],yardage:tees[1].yardage+1}]),null);
+    assert.equal(await read([{...empty[0],tee_yardages:{},yardages:{white:345}},empty[1]]),null);
+    assert.equal(await read([{...empty[0],handicap_index:1},empty[1]]),null);
+    assert.equal(shown,undefined);
+  }
+});
+
+test('the Stewart tee picker replaces mismatched public rows with the published club card',async()=>{
+  const id='1a020ce0-aa76-456d-b984-bb689b413e46';
+  const publicCourse={id,name:'Thistle Golf Club Stewart Course',city:'Sunset Beach',state:'NC',holeCount:9,
+    source:'OpenGolfAPI / © OpenStreetMap contributors',demo:false,holes:[],tees:[]};
+  const course={key:'course:'+id,name:publicCourse.name,city:publicCourse.city,state:publicCourse.state,
+    source:'course-api',course:publicCourse};
+  const wrongNine=Array.from({length:9},(_,index)=>({number:index+1,par:4,yardages:{white:350+index}}));
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    env:{EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED:'true',EXPO_PUBLIC_SUPABASE_URL:project},
+    supabaseBoundary:{supabaseProjectUrl:project,supabase:{
+      auth:{getSession:async()=>({data:{session:{user:{id:memberId}}}})},
+      functions:{invoke:async()=>({data:{scorecard:null}})},
+    }},
+    fetcher:async url=>Response.json(url.endsWith('/holes')?{holes:wrongNine}:
+      {tees:[{tee_key:'white',tee_name:'White',gender:'male',par:35,yardage:2894}]}),
+  });
+  const {FallbackScorecard}=visual.load('soulgolf/satellite/FallbackScorecard.tsx');
+  const {reviewedClubScorecard}=visual.load('soulgolf/satellite/reviewedClubScorecards.ts');
+  const {newLocalCourseRound}=visual.load('soulgolf/fieldRound.ts');
+  let published, started, unverified;
+  const props={course,memberId,unavailable:'Missing card',onCard:card=>{published=card;},
+    onPlay:card=>{started=card;},onPublicHoles:holes=>{unverified=holes;}};
+  const render=()=>walk(visual.expand({type:FallbackScorecard,props}));
+  for(let tick=0;tick<8;tick++){
+    render();
+    visual.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  assert.ok(unverified?.every(hole=>hole.par===undefined&&hole.strokeIndex===undefined));
+  assert.equal(published?.provider,'ClubScorecard');
+  assert.equal(published.holes.length,9);
+  render().find(node=>node.props?.accessibilityLabel==='Choose a tee box').props.onPress();
+  render().find(node=>node.type==='Pressable'&&copy(walk(node))==='White · Men').props.onPress();
+  assert.match(copy(render()),/2,894 yd total/);
+  assert.match(copy(render()),/Thistle Golf Club · Stewart scorecard/);
+  render().find(node=>node.props?.accessibilityLabel==='Start Round').props.onPress();
+  const round=newLocalCourseRound(memberId,started,9);
+  assert.equal(round?.teeId,'club-scorecard');
+  assert.equal(round.holes[0].yards,317);
+  assert.equal(round.holes[2].par,3);
+  assert.equal(round.holes[2].strokeIndex,6);
+  assert.equal(reviewedClubScorecard({...publicCourse,city:'Pinehurst'}),null);
+  assert.equal(reviewedClubScorecard({...publicCourse,id:'22222222-2222-4222-8222-222222222222'}),null);
+});
+
+test('a putting course retains its numbered holes without field tee facts',async()=>{
+  const {OpenGolfProvider,normalizeCourse}=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval}}).load('soulgolf/canonical/src/data/openGolf.ts');
+  const id='22222222-2222-4222-8222-222222222222';
+  const course=normalizeCourse({id,course_name:'Fixture Putting Course',holes:9});
+  const rows=Array.from({length:18},(_,index)=>({
+    number:index+1,par:2,handicap_index:index+1,yardages:{back:20},
+  }));
+  const provider=new OpenGolfProvider(async input=>Response.json(input.endsWith('/holes')
+    ?{holes:rows}:{tees:[{tee_name:'Back',gender:'male',par:36}]}));
+  let holes;
+  assert.equal(await provider.playableScorecard(course,undefined,value=>{holes=value;}),null);
+  assert.deepEqual(holes?.map(hole=>hole.number),rows.map(row=>row.number));
+  assert.ok(holes.every(hole=>hole.par===undefined&&hole.teeYardages===undefined&&hole.strokeIndex===undefined));
+});
+
+test('named nines use their distinct labels inside one published facility boundary',async()=>{
+  const id='99999999-9999-4999-8999-999999999999';
+  const course={key:'course:'+id,name:'Fieldstone Golf Club MacKinnon Course',city:'Lady Lake',state:'FL',
+    source:'course-api',course:{holeCount:9}};
+  const boundary={id:55,type:'relation',tags:{name:'Fieldstone Golf Club',leisure:'golf_course',
+    'addr:city':course.city,'addr:state':course.state},
+    bounds:{minlat:28.94,minlon:-81.96,maxlat:28.95,maxlon:-81.95}};
+  const named=(label,offset)=>Array.from({length:9},(_,index)=>({
+    id:offset+index,type:'way',
+    tags:{name:label+' - Hole '+(index+1)+' - 175 yards',golf:'hole',ref:String((index+7)%9+1),par:'3'},
+    geometry:[{lat:28.942,lon:-81.955+index/10000},{lat:28.9435,lon:-81.954+index/10000}],
+  }));
+  const selected=named('McKinnon',100);
+  const neighboring=named('North',200);
+  const requests=[];
+  const visual=programVisualSource(390,844,undefined,{timers:{setTimeout,setInterval},fetcher:async input=>{
+    const query=new URL(input).searchParams.get('data');
+    requests.push(query);
+    if(query.includes('out tags bb'))return Response.json({elements:[boundary]});
+    return Response.json({elements:[...selected,...neighboring]});
+  }});
+  const {readDirectoryOsmCourseLayout}=visual.load('soulgolf/satellite/osmHoleLayouts.ts');
+  const layout=await readDirectoryOsmCourseLayout(course);
+  assert.deepEqual(layout?.holeNumbers,[1,2,3,4,5,6,7,8,9]);
+  assert.equal(layout?.sourceURL,'https://www.openstreetmap.org/relation/55');
+  assert.deepEqual(layout?.paths.get(1)[0],{latitude:28.942,longitude:-81.955});
+  assert.match(requests[1],/rel\(55\);map_to_area/);
+
+  const different={...course,key:'course:77777777-7777-4777-8777-777777777777'};
+  selected.push({...selected[5],id:300});
+  assert.equal(await readDirectoryOsmCourseLayout(different),null);
+});
+
 test('alternate map routing verifies a rotated nine against two independent yardage columns',()=>{
   const visual=programVisualSource();
   const {verifiedNineOrder}=visual.load('soulgolf/satellite/golfbertCourseRoutes.ts');
@@ -969,7 +1095,7 @@ test('the hole list uses bounded satellite thumbnails and supplies uniform illus
   const id='88888888-8888-4888-8888-888888888888';
   const course={key:'course:'+id,source:'course-api',name:'Fixture Club',city:'Stony Point',state:'NY'};
   const card={courseId:course.key,courseName:course.name,teeName:'White · male',
-    holes:[1,2,3,4].map(number=>({number,par:3,yards:140}))};
+    holes:[1,2,3,4,5,6,7].map(number=>({number,par:3,yards:140}))};
   const requested=[];
   const visual=programVisualSource(390,844,undefined,{
     effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
@@ -997,7 +1123,7 @@ test('the hole list uses bounded satellite thumbnails and supplies uniform illus
     visual.flushEffects();
     await new Promise(resolve=>setImmediate(resolve));
   }
-  assert.deepEqual(requested,[1,2,3]);
+  assert.deepEqual(requested,[1,2,3,4,5]);
   const thumb=nodes.find(node=>node.props?.testID==='public-hole-thumbnail-1');
   assert.equal(thumb.props.accessibilityElementsHidden,true);
   assert.ok(nodes.some(node=>node.props?.testID==='opengolf-hole-diagram-1'));
@@ -1008,9 +1134,10 @@ test('the hole list uses bounded satellite thumbnails and supplies uniform illus
   nodes=render();
   assert.equal(nodes.find(node=>node.props?.testID==='public-hole-thumbnail-1').props.accessibilityElementsHidden,false);
   assert.equal(nodes.some(node=>node.props?.testID==='public-hole-thumbnail-2'),false);
-  assert.equal(nodes.some(node=>node.props?.testID==='public-hole-thumbnail-4'),false);
+  assert.ok(nodes.some(node=>node.props?.testID==='public-hole-thumbnail-4'));
+  assert.equal(nodes.some(node=>node.props?.testID==='public-hole-thumbnail-6'),false);
   const illustrationFor=(tree,hole)=>tree.find(node=>node.props?.testID===`decorative-hole-thumbnail-${hole}`);
-  const uncovered=illustrationFor(nodes,2),offscreen=illustrationFor(nodes,4);
+  const uncovered=illustrationFor(nodes,2),offscreen=illustrationFor(nodes,7);
   assert.equal(uncovered.props.accessibilityLabel,'Fixture Club · Hole 2 · Decorative hole illustration');
   assert.match(copy(walk(nodes.find(node=>node.props?.testID==='hole-row-2'))),/Illustration/);
   assert.equal(uncovered.props.style.width,offscreen.props.style.width);
@@ -1271,7 +1398,7 @@ test('a course-bound path supplies satellite previews on later holes as the list
  await new Promise(resolve=>setImmediate(resolve));
  let nodes=render();
  const thumbIDs=nodes=>nodes.filter(node=>/^public-hole-thumbnail-/.test(node.props?.testID??'')).map(node=>node.props.testID);
- assert.deepEqual(thumbIDs(nodes),[1,2,3].map(hole=>'public-hole-thumbnail-'+hole));
+ assert.deepEqual(thumbIDs(nodes),[1,2,3,4,5].map(hole=>'public-hole-thumbnail-'+hole));
  nodes.find(node=>node.type==='FlatList').props.onViewableItemsChanged({viewableItems:[4,5,6].map(item=>({item}))});
  nodes=render();
  assert.deepEqual(thumbIDs(nodes),[4,5,6].map(hole=>'public-hole-thumbnail-'+hole));

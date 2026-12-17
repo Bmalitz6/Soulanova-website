@@ -13,6 +13,7 @@ const array = (v: unknown): unknown[] => Array.isArray(v) ? v : [];
 const holeNumber = (v: unknown) => num(v) ?? (typeof v === 'string' && /^(?:[1-9]|[12]\d|3[0-6])$/.test(v) ? Number(v) : undefined);
 export const publicCourseId=/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 export const openGolfAttribution='© OpenStreetMap contributors (ODbL 1.0) via OpenGolfAPI';
+export const isPuttingCourse=(name:string)=>/\bputting course\b/i.test(name);
 export class ProviderError extends Error {
   status: number;
   retryAt?: number;
@@ -208,13 +209,42 @@ export class OpenGolfProvider implements CourseProvider {
     if(course.demo||!course.source.startsWith('OpenGolfAPI / ')||
       !publicCourseId.test(course.id))return null;
     const {holes:rawHoles,tees}=await this.scorecardRows(course.id,signal);
-    if(![9,18].includes(rawHoles.length))return null;
-    const {holes}=normalizeCourse({id:course.id,course_name:course.name,holes:rawHoles});
-    if(holes.length!==rawHoles.length||holes.some((hole,index)=>hole.number!==index+1))return null;
-    onHoles?.(holes);
-    if(!tees.length||holes.some(hole=>hole.par===undefined))return null;
+    const putting=isPuttingCourse(course.name);
+    const declared=!putting&&(course.holeCount===9||course.holeCount===18)?course.holeCount:undefined;
+    let cardRows=rawHoles;
+    // Extra rows can be placeholders. Keep the declared card only when the
+    // extra rows have no tee yardages or stroke indexes, and the tees reconcile.
+    if(declared!==undefined&&rawHoles.length>declared){
+      const numbered=rawHoles.map(row=>{
+        const hole=object(row);
+        return {row,hole,number:holeNumber(hole.hole_number??hole.hole??hole.number)??0};
+      });
+      if(numbered.some(({number,hole})=>!Number.isInteger(number)||number<1||(number>declared&&(
+        Object.keys(object(hole.tee_yardages)).length>0||Object.keys(object(hole.yardages)).length>0||
+        hole.stroke_index!=null||hole.handicap_index!=null))))return null;
+      cardRows=numbered.filter(({number})=>number<=declared).map(({row})=>row);
+      if(cardRows.length!==declared)return null;
+    }
+    const trimmed=cardRows!==rawHoles;
+    if(![9,18].includes(cardRows.length))return null;
+    const normalized=normalizeCourse({id:course.id,course_name:course.name,holes:cardRows}).holes;
+    if(normalized.length!==cardRows.length||normalized.some((hole,index)=>hole.number!==index+1))return null;
+    if(putting){
+      onHoles?.(normalized.map(({number})=>({number,features:[]})));
+      return null;
+    }
+    // Some layouts retain the odd or even allocation of an 18-hole pairing.
+    const ranks=normalized.map(hole=>hole.strokeIndex);
+    const pairedNineRanks=normalized.length===9&&new Set(ranks).size===9&&
+      ranks.every(rank=>rank!==undefined&&rank%2===(ranks[0]??0)%2);
+    const holes=pairedNineRanks?normalized.map(hole=>({...hole,strokeIndex:Math.ceil(hole.strokeIndex!/2)})):normalized;
+    const validPars=holes.every(hole=>hole.par!==undefined);
+    const totalPar=holes.reduce((sum,hole)=>sum+(hole.par??0),0);
+    if(!tees.length||!validPars){
+      if(!trimmed)onHoles?.(holes);
+      return null;
+    }
     const hasHoleYardage=holes.some(hole=>Object.keys(hole.teeYardages??{}).length>0);
-    const totalPar=holes.reduce((sum,hole)=>sum+hole.par!,0);
     const cards=tees.flatMap(value=>{
       const row=object(value),name=text(row.tee_name).trim(),group=text(row.gender).toLowerCase().trim();
       const total=num(row.yardage??row.total_yardage);
@@ -241,6 +271,16 @@ export class OpenGolfProvider implements CourseProvider {
     });
     const uniqueCards=cards.filter(card=>cards.filter(other=>teeKey(other.name)===teeKey(card.name)&&
       other.group===card.group).length===1);
+    if(trimmed){
+      const corroborated=new Set(uniqueCards.filter(card=>card.holes.every(hole=>hole.yards!==undefined))
+        .map(card=>card.holes.map(hole=>hole.yards).join(',')));
+      if(corroborated.size<2)return null;
+    }
+    const teePars=tees.map(row=>num(object(row).par)).filter((par):par is number=>par!==undefined);
+    // A card with no matching tee columns and conflicting total par can be
+    // another nine from the same facility. Withhold those per-hole facts.
+    if(uniqueCards.length||!teePars.length||teePars.includes(totalPar))onHoles?.(holes);
+    else if(holes.length===declared)onHoles?.(holes.map(({number})=>({number,features:[]})));
     if(!uniqueCards.length)return null;
     // Independently published hole columns can corroborate map order even when
     // a provider's tee total conflicts. Only the reconciled cards above score rounds.

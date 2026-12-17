@@ -12,6 +12,7 @@ import type {DiscoveryCourse} from './canonical/src/domain/teeTimes/types';
 import {openGolfCourseIdFromKey,useOpenGolfHoleDiagrams} from './satellite/openGolfHoleDiagrams';
 import {manualWatchHoleImage} from './satellite/manualWatchHoleImage';
 import {reviewedRoundAerial} from './satellite/reviewedRoundAerials';
+import {clubScorecardAttribution} from './satellite/reviewedClubScorecards';
 import type {ReviewedHoleThumbnails} from './satellite/reviewedHoleThumbnails';
 import type {DeliveredGroup} from './realCourseOutline';
 import type {FieldRoundTeeOption} from './memberCourses/flow';
@@ -331,6 +332,9 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
    // publish before clearing the card when leaving the round altogether.
    manualWatchClear.current=setTimeout(()=>{
     manualWatchClear.current=null;
+    const ended=roundRef.current?.id===manualWatchRoundId&&
+     (roundRef.current.completedAt||roundRef.current.deletion);
+    if(!ended&&AppState.currentState!=='active'&&currentMember()===memberId)return;
     void bridge.setManualGolfCard?.({clear:true,token}).catch(()=>{});
    },250);
   };
@@ -388,7 +392,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
       par={hole.par} yards={hole.yards??0} strokeIndex={hole.strokeIndex} teeName={round.teeName}
       fitAvailableHeight={mappedRound} holeLayout={localPreviewLayout} reviewedImage={reviewedHoleImage}
       reviewedTrack={reviewed?.tracks?.[hole.number]} lookingUpImagery={diagramLoading} imageryRetryable={diagramRetryable}
-      reviewedAttribution={reviewed?.attribution} scorecardAttribution={round.teeId==='opengolfapi'?openGolfAttribution:undefined} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [
+      reviewedAttribution={reviewed?.attribution} scorecardAttribution={round.teeId==='opengolfapi'?openGolfAttribution:round.teeId==='club-scorecard'?clubScorecardAttribution:undefined} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [
         {label:'Previous hole', glyph:'‹', disabled:index===0||busy, onPress:()=>void selectHole(index-1)},
         {label:'Score', glyph:'Score', onPress:()=>setShowRoundScore(true)},
         {label:'Next hole', glyph:'›', disabled:index+1>=fieldRoundHoleCount(round)||busy, onPress:()=>void selectHole(index+1)},
@@ -411,7 +415,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  {!round?<>
  {localCourseCard? <>
   <Text style={{...typography.section,color:colors.ink}}>{localCourseCard.courseName} · {localCourseCard.teeName}</Text>
-  <Text style={{color:colors.muted}}>Published tee yardage · {(localCourseCard.courseId===riverbendGolfbertCourseId||golfbertPreviewCourse(localCourseCard.courseId))?'Golfbert':localCourseCard.provider??'GolfCourseAPI'}. Scores are saved on this {scoreStorageDevice}.</Text>
+  <Text style={{color:colors.muted}}>Published tee yardage · {(localCourseCard.courseId===riverbendGolfbertCourseId||golfbertPreviewCourse(localCourseCard.courseId))?'Golfbert':(localCourseCard.provider==='ClubScorecard'?clubScorecardAttribution:localCourseCard.provider??'GolfCourseAPI')}. Scores are saved on this {scoreStorageDevice}.</Text>
   {manualActive?.courseId===localCourseCard.courseId&&manualActive.teeName===localCourseCard.teeName?
    <Action title="Resume Round" disabled={busy} onPress={()=>void resume(manualActive)}/>:null}
   {(!requestedLocalHoleCount||error)&&<Action title="Start Round" disabled={busy}

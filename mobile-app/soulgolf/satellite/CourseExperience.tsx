@@ -22,6 +22,7 @@ import type {RoundSyncResult} from '../roundSync';
 import type {PhoneRoundIntentIdentity,WatchCourseMapContext} from '../watchRoundIntent';
 import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {reviewedRoundAerial} from './reviewedRoundAerials';
+import {clubScorecardAttribution} from './reviewedClubScorecards';
 import {findReviewedHoleThumbnails,type ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
 import {retryableGolfbertMapError,canFallbackToSingleGolfbertPreview,golfbertPairSearch,golfbertPreviewCourse,golfbertTeeLabel,pairMapForHole,readGolfbertHoleWithMapFallback,readGolfbertPreviewBatch,readGolfbertPreviewHole,type PairMap} from './golfbertPreview';
 import {SatelliteCourseScreen} from './SatelliteCourseScreen';
@@ -289,10 +290,12 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
      mapOnly={!!previewNine||!!direct&&!previewGolfbertTee} scorecardCaption={previewNine?
        ['Round hole '+previewRow.number,previewCard.teeName,'Par '+previewRow.par,previewRow.yards===undefined?undefined:previewRow.yards+' yd',
          localHoleStrokeIndex(previewRow)?'Hcp '+localHoleStrokeIndex(previewRow):undefined].filter(Boolean).join(' · '):undefined} par={previewRow.par} yards={previewRow.yards??0} strokeIndex={localHoleStrokeIndex(previewRow)??map?.complete?.readHole?.(previewRow.number)?.allocation??layout?.facts?.get(previewRow.number)?.allocation}
-     teeName={previewCard.teeName} scorecardAttribution={previewCard.provider==='OpenGolfAPI'?openGolfAttribution:undefined} courseName={previewNine&&!previewNine.holeOrder?imageryLabel??previewCard.courseName:previewCard.courseName}
+     teeName={previewCard.teeName}
+     scorecardAttribution={previewCard.provider==='OpenGolfAPI'?openGolfAttribution:previewCard.provider==='ClubScorecard'?clubScorecardAttribution:undefined}
+     courseName={previewNine&&!previewNine.holeOrder?imageryLabel??previewCard.courseName:previewCard.courseName}
      displayHole={previewNine&&!previewNine.holeOrder?undefined:previewRow.number} fitAvailableHeight
      holeLayout={previewNine?undefined:localHoleLayout} readFix={targetReadFix}
-     publicGeometryCourseId={openGolfCourseId(course)} publicGeometryHole={previewRow.number}
+     publicGeometryCourseId={previewCard.provider==='ClubScorecard'?undefined:openGolfCourseId(course)} publicGeometryHole={previewRow.number}
      reviewedImage={previewSelection.thumbnails?.images[previewRow.number]} reviewedTrack={previewSelection.thumbnails?.tracks?.[previewRow.number]} reviewedAttribution={previewSelection.thumbnails?.attribution}
      holeActions={[
       {label:'Previous hole',glyph:'‹',disabled:!previewCard.holes.some(row=>row.number===previewRow.number-1),onPress:()=>setPreviewHole({...previewSelection,number:previewRow.number-1})},

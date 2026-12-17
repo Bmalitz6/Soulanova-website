@@ -124,7 +124,7 @@ struct SoulGolfWatchHoleImageView: View {
                         .frame(width: width, height: height)
                         .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
-                    .aspectRatio(132.0 / 155.0, contentMode: .fit)
+                    .aspectRatio(model.source == .reviewed ? 768.0 / 1000.0 : 132.0 / 155.0, contentMode: .fit)
                     .accessibilityLabel(photo == nil ? "Mapped route, hole \(model.hole)" : "Aerial photo, hole \(model.hole)")
                     Text((model.source != .reviewed && photo != nil ? "USGS / USDA NAIP · " : "") + model.routeCredit)
                         .font(.system(size: 7))

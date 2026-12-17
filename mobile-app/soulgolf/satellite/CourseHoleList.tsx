@@ -22,7 +22,7 @@ import {PremiumCourseThumbnail} from './PremiumCourseThumbnail';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
 import {hasSatelliteMapView,satelliteAvailability} from './availability';
 import {openGolfCourseId,useOpenGolfHoleDiagrams} from './openGolfHoleDiagrams';
-import {openGolfAttribution} from '../canonical/src/data/openGolf';
+import {isPuttingCourse,openGolfAttribution} from '../canonical/src/data/openGolf';
 import type {ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
 import {PremiumGolfHeader} from './PremiumGolfHeader';
 import {golfPremium} from './premiumTheme';
@@ -32,6 +32,7 @@ const none=()=>null,noop=()=>()=>{},ivory=premium.ivory;
 export type FavoriteAction={saved:boolean;disabled:boolean;message:string;retry?:()=>void;toggle:()=>void};
 export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOverview,onStartRound,confirmedSourceTee,onSourceTeeConfirmed,onManualScoring,onPlayFallback,alternateTees,alternateScorecard,mappedOptionsAvailable,allowFallbackWhileLoading,localTee,confirmedFallbackTeeName,onFallbackCard,memberId,loading=false,message='',layout=null,geometryDiagnostic,geometryAttemptId,golfbertThumbnails,reviewedThumbnails,onVisibleHoles,publicHoles,onPublicHoles}:{publicHoles?:readonly Hole[];onPublicHoles?:(holes:readonly Hole[])=>void;reviewedThumbnails?:ReviewedHoleThumbnails;golfbertThumbnails?:Readonly<Partial<Record<number,MappedHolePreview|null>>>;onVisibleHoles?:(holes:number[])=>void;favoriteAction?:FavoriteAction;alternateTees?:React.ReactNode;alternateScorecard?:(imageryOnly:boolean,retryScorecard?:()=>void)=>React.ReactNode;mappedOptionsAvailable?:boolean;allowFallbackWhileLoading?:boolean;localTee?:LocalCourseCard;confirmedFallbackTeeName?:string;onFallbackCard?:ScorecardSelection;confirmedSourceTee?:boolean;onSourceTeeConfirmed?:(courseId:string|number,teeId:string|number)=>void;memberId?:string;onPlayFallback?:(card:LocalCourseCard)=>void;onManualScoring?:()=>void;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;layout?:OwnerExportLayout|null;course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;onHole:(n:number)=>void;onOverview:()=>void;onStartRound?:()=>void;loading?:boolean;message?:string}){
  const {width}=useWindowDimensions();
+ const puttingCourse=isPuttingCourse(course.name);
  const [visibleHoles,setVisibleHoles]=useState<{courseKey:string;numbers:number[]}>();
  const reportVisibleHoles=useCallback(({viewableItems}:{viewableItems:{item:number}[]})=>{
   const numbers=viewableItems.map(row=>row.item);
@@ -61,7 +62,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
  const mappedHolesOnly=holes.length>0&&sourceHoles.length===0&&!localTee&&!publicHoles?.length&&!!layout;
  const layoutChoiceHoles=!localTee&&!current&&layout?.directoryKey===course.key?layout.ambiguousHoleNumbers??[]:[];
  const listedHoles=layoutChoiceHoles.length?[...new Set([...holes,...layoutChoiceHoles])].sort((a,b)=>a-b):holes;
- const publicCourseId=openGolfCourseId(course);
+ const publicCourseId=localTee?.provider==='ClubScorecard'?undefined:openGolfCourseId(course);
  const [satelliteReady,setSatelliteReady]=useState(false);
  useEffect(()=>{
   if(!publicCourseId&&layout?.kind!=='opengolf-osm')return;
@@ -72,11 +73,11 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
    .then(status=>{if(active)setSatelliteReady(status.ready);});
   return()=>{active=false;};
  },[publicCourseId,layout?.kind]);
- const visibleThumbnails=(visibleHoles?.courseKey===course.key?visibleHoles.numbers:listedHoles).slice(0,3);
+ const visibleThumbnails=(visibleHoles?.courseKey===course.key?visibleHoles.numbers:listedHoles).slice(0,5);
  const thumbnailHoles=visibleThumbnails
   .filter(number=>listedHoles.includes(number)&&!layoutChoiceHoles.includes(number)&&
     !(layout?.directoryKey===course.key&&layout.paths.has(number))&&
-    !golfbertThumbnails?.[number]&&!reviewedThumbnails?.images[number]).slice(0,3);
+    !golfbertThumbnails?.[number]&&!reviewedThumbnails?.images[number]);
  const {diagrams}=useOpenGolfHoleDiagrams(publicCourseId,thumbnailHoles);
  const listedSourceTees=nines?sourceTees.filter(t=>!nines.full.some(card=>card.id===t.id)):sourceTees;
  const roundOption=map?.fieldRoundOptions?.().find(option=>String(option.courseId)===String(current?.courseId)&&String(option.teeId)===String(current?.teeId));
@@ -128,10 +129,11 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
    {(!loading||allowFallbackWhileLoading)&&!sourceTees.length&&<FallbackScorecard
     key={course.key+":"+memberId} course={course} memberId={memberId}
     onCard={onFallbackCard} onPublicHoles={onPublicHoles} onPlay={onPlayFallback} alternateScorecard={alternateScorecard} confirmedTeeName={confirmedFallbackTeeName} showHoleList={false} unavailable=""/>}
+   {puttingCourse&&<Text style={typography.caption}>Putting course</Text>}
    {!loading&&!localTee&&!sourceTees.length&&onManualScoring&&button('Manual Scoring',onManualScoring)}
    {alternateTees}
    {(!mappedOptionsAvailable||holes.length>0)&&<Text accessibilityRole="header" style={{fontFamily:editorialFont,fontSize:18,fontWeight:'700',color:premium.forest}}>{mappedHolesOnly?'Mapped holes ('+holes.length+')':holes.length===18?'Holes (1–18)':'Holes'+(holes.length?' ('+holes.length+')':'')}</Text>}
-  </View>} data={listedHoles} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
+  </View>} data={listedHoles} keyExtractor={n=>String(n)} extraData={current} initialNumToRender={5} maxToRenderPerBatch={5} windowSize={3} showsVerticalScrollIndicator={false} contentContainerStyle={{gap:6,paddingBottom:12}}
    ListEmptyComponent={mappedOptionsAvailable?undefined:<View style={{padding:spacing.lg}}><Text style={{...typography.body,color:colors.muted}}>{loading?'Loading hole information…':message||'Hole information is unavailable in this session.'}</Text></View>}
    renderItem={({item:n})=>{
     const local=localTee?.holes.find(hole=>hole.number===n),row=read(n),mapped=layout?.facts?.get(n);
@@ -157,7 +159,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
     else thumbnail=illustration;
     return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={layoutRequired?'Choose a course layout for Hole '+n:'Open Hole '+n} onPress={layoutRequired?onBack:()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>
     <View style={{width:36,height:36,borderRadius:18,backgroundColor:premium.forest,borderColor:premium.gold,borderWidth:2,alignItems:'center',justifyContent:'center'}}><Text maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1} style={{fontFamily:editorialFont,fontSize:23,color:premium.surface}}>{n}</Text></View>
-    <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text>{layoutRequired?<Text style={{fontSize:11,color:colors.muted}}>Choose a course layout for this hole</Text>:<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??publicFacts?.par??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?.yards===undefined?row?.cardDistance??'—':local.yards+' yd from tee'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??publicFacts?.strokeIndex??'—'}</Text></View>}</View>
+    <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text>{layoutRequired?<Text style={{fontSize:11,color:colors.muted}}>Choose a course layout for this hole</Text>:puttingCourse?null:<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??publicFacts?.par??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?.yards===undefined?row?.cardDistance??'—':local.yards+' yd from tee'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??publicFacts?.strokeIndex??'—'}</Text></View>}</View>
     <View pointerEvents="none" style={{width:miniWidth,height:miniHeight,borderRadius:10,borderWidth:1.2,borderColor:premium.gold,overflow:'hidden',backgroundColor:colors.mist,justifyContent:'center',alignItems:'center'}}>{thumbnail}</View><Text style={{width:10,color:premium.gold,fontSize:24}}>›</Text>
    </Pressable>;}}/>
   {layout&&<Text maxFontSizeMultiplier={1.2} style={{fontSize:9,lineHeight:12,color:colors.muted,textAlign:'center'}}>{layout.attribution}</Text>}
