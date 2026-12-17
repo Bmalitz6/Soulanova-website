@@ -29,8 +29,10 @@ test('actual course-card renderer rebinds cached FairwayMapper geometry to each 
  const layout=fairwayMapperCourseThumbnailLayout(providerRow);assert.equal(layout.directoryKey,providerRow.key,'a cache hit is rebound to the active provider row');
  const tree=s.expand({type:CourseThumbnail,props:{course:providerRow,active:true}});
  const hasType=(node,type)=>!!node&&typeof node==='object'&&(node.type===type||(Array.isArray(node.props?.children)?node.props.children:node.props?.children?[node.props.children]:[]).some(child=>hasType(child,type)));
- assert.match(tree.props.accessibilityLabel,/Hole 1 · approximate OSM vector layout via FairwayMapper/,'the actual member card renders the premium FairwayMapper Hole 1 perspective instead of a generic flag');
- assert.equal(tree.props.testID,'fairwaymapper-hole-thumbnail-1');
+ assert.equal(tree.props.testID,'course-thumbnail-frame');
+ const illustration=tree.props.children.find(node=>node?.props?.testID==='fairwaymapper-hole-thumbnail-1');
+ assert.match(illustration?.props.accessibilityLabel,/Hole 1 · approximate OSM vector layout via FairwayMapper/,
+  'the offline course frame contains the correct FairwayMapper Hole 1 perspective');
  assert.ok(hasType(tree,'svg'),'the member course card expands to the premium FairwayMapper shaded vector renderer');
 });
 test('source snapshots contain original OSM feature identities/points and no credential or invented distance targets',()=>{for(const key of ['otterkill','stony-ford']){const raw=fs.readFileSync('soulgolf/fairwaymapper/data/'+key+'.json','utf8'),v=JSON.parse(raw);assert.equal(v.license,'ODbL-1.0');assert.equal(v.sourceURL,'https://api.fairwaymapper.com/api/interpreter');assert.equal(v.features.filter(r=>r.tags.golf==='hole').length,18);assert.ok(v.features.every(r=>r.id>0&&r.points.every(p=>p.length===2&&p.every(Number.isFinite))));assert.doesNotMatch(raw,/fm_[A-Za-z0-9]|AIza|STRACKA|green-front|carryYards/);}});

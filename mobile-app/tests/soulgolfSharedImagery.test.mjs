@@ -800,6 +800,10 @@ test('restored Favorites load the first three previews using the exact saved lay
   };
   const visual=programVisualSource(390,844,undefined,{
     effects:true,timers:{setTimeout},supabaseBoundary:{supabase,supabaseProjectUrl:project},
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
     fetcher:async()=>new Response(JSON.stringify({elements:[]})),
   });
   const {CourseSelectionView}=visual.load('soulgolf/memberCourses/CourseSelectionView.tsx');
@@ -821,6 +825,18 @@ test('restored Favorites load the first three previews using the exact saved lay
   assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
   assert.ok(nodes.some(node=>node.type==='Image'&&node.props.accessibilityLabel?.includes('NJ Office of Information Technology')));
   assert.ok(nodes.some(node=>node.props?.accessibilityLabel===wrongCity.name+' · course map unavailable'));
+  const frames=nodes.filter(node=>node.props?.testID==='course-thumbnail-frame');
+  assert.equal(frames.length,4);
+  assert.ok(frames.every(frame=>JSON.stringify(frame.props.style)===JSON.stringify(frames[0].props.style)));
+  const previewMap=walk(frames[0]).find(node=>node.type==='NativeGoogleMap');
+  assert.ok(previewMap,'the exact Golfbert hole opens a photographic preview when available');
+  previewMap.props.onMapLoaded();
+  nodes=walk(visual.expand({type:CourseSelectionView,props}));
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===pinehills.name+' · Google satellite · Hole 1'&&
+    !node.props.accessibilityElementsHidden));
+  assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
+  const loadedFrame=nodes.find(node=>node.props?.testID==='course-thumbnail-frame');
+  assert.deepEqual(loadedFrame.props.style,frames[0].props.style);
   assert.equal(calls.filter(({endpoint})=>endpoint==='soulgolf-scorecard').length,3);
   assert.equal(calls.filter(({body})=>body.action==='hole-map').length,1);
 });
@@ -829,6 +845,7 @@ test('older Favorites show a verified course area even while scorecard artwork i
   const clubs=[
     {key:'legacy-hilltop',name:'Hill Top At The Villages Executive Golf Trail',city:'The Villages',state:'FL',source:'course-api'},
     {key:'legacy-brooklawn',name:'Brooklawn Country Club',city:'Fairfield',state:'CT',source:'course-api'},
+    {key:'course:24dd2f7f-4bbb-490a-8874-b4b38cee82c9',name:'Water Oak Golf Club',city:'Lady Lake',state:'FL',source:'course-api'},
     {key:'same-name-elsewhere',name:'Brooklawn Country Club',city:'Watertown',state:'CT',source:'course-api'},
   ];
   const requests=[];
@@ -839,7 +856,14 @@ test('older Favorites show a verified course area even while scorecard artwork i
       UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
     },
     fetcher:async url=>{
-      const query=new URL(url).searchParams.get('data');
+      const target=new URL(url);
+      if(target.hostname==='api.opengolfapi.org'){
+        const id=target.pathname.split('/').at(-1);
+        assert.equal('course:'+id,clubs[2].key);
+        return Response.json({id,course_name:clubs[2].name,city:clubs[2].city,state:clubs[2].state,
+          lat:28.9310381,lng:-81.9225758});
+      }
+      const query=target.searchParams.get('data');
       requests.push(query);
       return Response.json({elements:query.includes('The Villages')?[{
         id:1,type:'way',tags:{leisure:'golf_course',name:'Hilltop Golf Course (The Villages)',
@@ -862,12 +886,16 @@ test('older Favorites show a verified course area even while scorecard artwork i
     await new Promise(resolve=>setImmediate(resolve));
   }
   const maps=nodes.filter(node=>node.type==='NativeGoogleMap');
-  assert.equal(maps.length,2);
+  assert.equal(maps.length,3);
   assert.deepEqual(maps[0].props.initialCamera.center,{latitude:(28.94+28.95)/2,longitude:(-81.96-81.95)/2});
   assert.deepEqual(maps[1].props.initialCamera.center,{latitude:41.1885598,longitude:-73.2274263});
+  assert.deepEqual(maps[2].props.initialCamera.center,{latitude:28.9310381,longitude:-81.9225758});
+  const frameStyle=nodes.find(node=>node.props?.testID==='course-thumbnail-frame').props.style;
   maps.forEach(map=>map.props.onMapLoaded());
   nodes=render();
   assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Brooklawn Country Club · course map unavailable'));
+  assert.ok(nodes.filter(node=>node.props?.testID==='course-thumbnail-credit').every(credit=>credit.props.style.position==='absolute'));
+  for(const node of nodes.filter(node=>node.props?.testID==='course-thumbnail-frame'))assert.deepEqual(node.props.style,frameStyle);
   await readDirectoryOsmCourseCenter(courses[0]);
   assert.equal(requests.filter(query=>query.includes('The Villages')).length,1);
   assert.ok(requests.every(query=>!query.includes('"Fairfield"')));
