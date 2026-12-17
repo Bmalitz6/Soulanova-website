@@ -18,15 +18,16 @@
   let sessionId;
   let offset = 0;
   let directoryVersion = 0;
+  let incomeVersion = 0;
 
-  async function request(params = {}, body) {
+  async function request(params = {}, body, endpoint = 'membership-admin-panel') {
     const {data:{session}} = await client.auth.getSession();
     if (!session || (sessionId && session.user.id !== sessionId)) throw Error(messages.AUTH_REQUIRED);
-    const route = new URL('/functions/v1/membership-admin-panel', production);
+    const route = new URL('/functions/v1/' + endpoint, production);
     route.search = new URLSearchParams(params).toString();
     const headers = { Authorization:`Bearer ${session.access_token}`, apikey:config.publishableKey };
     if (body) headers['Content-Type'] = 'application/json';
-    const response = await fetch(route, { method:body?'POST':'GET', headers, ...(body?{body:JSON.stringify(body)}:{}) });
+    const response = await fetch(route, { method:body?'POST':'GET', headers, cache:'no-store', ...(body?{body:JSON.stringify(body)}:{}) });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) throw Error(messages[data.error?.code] || 'Member Manager could not complete the request.');
     return data;
@@ -130,14 +131,83 @@
     } catch(error) { if(version===directoryVersion)$('status').textContent=error.message; }
   }
 
+  async function loadIncome() {
+    const version = ++incomeVersion;
+    const member = sessionId;
+    const control = $('load-income');
+    const status = $('income-status');
+    control.disabled = true;
+    status.textContent = 'Loading monthly income…';
+    $('income-results').replaceChildren();
+    try {
+      const report = await request({}, undefined, 'membership-monthly-income');
+      if (version !== incomeVersion || member !== sessionId) return;
+      if (report.environment !== 'live') throw Error('The live billing report is unavailable.');
+      if (report.status === 'no_connections') {
+        status.textContent = 'No Production membership accounts are linked to Stripe yet.';
+        return;
+      }
+      if (report.status === 'billing_unconfigured') {
+        status.textContent = 'A live Stripe reporting connection is required to show income.';
+        return;
+      }
+      if (report.status !== 'ready' || !Array.isArray(report.months)) throw Error('The live billing report is unavailable.');
+
+      const table = document.createElement('table');
+      const dateFormat = new Intl.DateTimeFormat(undefined,{month:'long',year:'numeric',timeZone:'UTC'});
+      const heading = text('tr','',text('thead','',table));
+      for (const label of ['Month','Gross paid','Paid invoices']) text('th',label,heading).scope = 'col';
+      const rows = text('tbody','',table);
+      for (const month of report.months) {
+        const label = dateFormat.format(new Date(month.month + '-01T00:00:00Z'));
+        for (const total of month.totals.length ? month.totals : [null]) {
+          const row = text('tr','',rows);
+          text('th',label,row).scope = 'row';
+          let amount = '—';
+          if (total) {
+            const currency = new Intl.NumberFormat(undefined,{style:'currency',currency:total.currency,currencyDisplay:'code'});
+            const digits = ['ISK','UGX'].includes(total.currency) ? 2 : currency.resolvedOptions().maximumFractionDigits;
+            amount = currency.format(total.amountMinor / 10 ** digits);
+          }
+          text('td',amount,row);
+          text('td',String(total?.paidInvoices ?? 0),row);
+        }
+      }
+      $('income-results').replaceChildren(table);
+      status.textContent = 'Updated ' + displayTime(report.generatedAt);
+      control.textContent = 'Refresh report';
+    } catch (error) {
+      if (version === incomeVersion && member === sessionId) status.textContent = error.message;
+    } finally {
+      if (version === incomeVersion) control.disabled = false;
+    }
+  }
+
+  function clearIncome() {
+    ++incomeVersion;
+    $('income').hidden = true;
+    $('income-results').replaceChildren();
+    $('income-status').textContent = '';
+    $('load-income').textContent = 'Load report';
+    $('load-income').disabled = false;
+  }
+
   async function authorize(session) {
     sessionId=session?.user.id;
+    clearIncome();
     $('directory').hidden=true;
     $('members').replaceChildren();
     $('login').hidden=Boolean(session);
     $('sign-out').hidden=!session;
     if(!session){ $('status').textContent='Sign in with your Soulanova administrator account.';return; }
-    try { await request({view:'access'}); $('directory').hidden=false; offset=0; await load(); }
+    try {
+      await request({view:'access'});
+      if (sessionId !== session.user.id) return;
+      $('income').hidden=false;
+      $('directory').hidden=false;
+      offset=0;
+      await load();
+    }
     catch(error){$('status').textContent=error.message;}
   }
 
@@ -155,10 +225,12 @@
   });
   $('sign-out').addEventListener('click',async()=>{
     ++directoryVersion;
+    clearIncome();
     $('directory').hidden=true; $('members').replaceChildren();
     await client.auth.signOut();
     await authorize(null);
   });
+  $('load-income').addEventListener('click',()=>void loadIncome());
   $('search').addEventListener('submit',event=>{event.preventDefault();offset=0;void load();});
   $('previous').addEventListener('click',()=>{offset=Math.max(0,offset-25);void load();});
   $('next').addEventListener('click',()=>{offset+=25;void load();});

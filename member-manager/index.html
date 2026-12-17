@@ -25,6 +25,13 @@
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
       <button type="submit">Sign in</button>
     </form>
+    <section id="income" aria-labelledby="income-title" hidden>
+      <h2 id="income-title">Monthly income</h2>
+      <p>Paid Stripe membership invoices by payment month (UTC), before refunds and fees.</p>
+      <button type="button" id="load-income">Load report</button>
+      <p id="income-status" role="status" aria-live="polite"></p>
+      <div id="income-results" class="income-results"></div>
+    </section>
     <section id="directory" aria-label="Member directory" hidden>
       <form id="search" class="search">
         <label class="query">Find a member<input name="query" type="search" placeholder="Name, email or phone" maxlength="120"></label>
