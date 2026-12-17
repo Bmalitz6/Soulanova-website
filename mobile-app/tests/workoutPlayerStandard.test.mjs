@@ -21,14 +21,15 @@ test('all guided workout programs share AirPlay and Screen Mirroring controls',(
     assert.ok(source.includes(program.narration),program.name+' retains synchronized narration path');
     assert.match(source,/allowsExternalPlayback=true|allowsExternalPlayback = true|p\.allowsExternalPlayback=true/,program.name+' permits external video output');
     assert.match(source,/allowsExternalPlayback\s*:\s*false/,program.name+' keeps narration controlled by synchronized local playback while the audio session routes externally');
-    assert.match(app,new RegExp(`ProgramBuildInfoLayer programName="${program.name}"`),program.name+' has shared build information');
+    assert.ok(app.split('\n').some(line=>line.includes('<ProgramBuildInfoLayer ')&&
+      line.includes(`programName="${program.name}"`)),program.name+' has shared build information');
   }
 });
 
 test('all guided workout players expose progress and explicit playback controls',()=>{
   for(const program of programs){
     const source=read(program.file);
-    assert.match(source,/progressbar|progressTrack/,program.name+' exposes workout progress');
+    assert.match(source,/<PlaybackProgress\b|progressbar|progressTrack/,program.name+' exposes workout progress');
     assert.match(source,/Pause|pause|togglePause|pauseIntent/,program.name+' exposes pause/resume');
   }
   const sharedOutput=read('VideoOutputControls.tsx');

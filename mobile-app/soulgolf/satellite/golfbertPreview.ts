@@ -130,9 +130,20 @@ export function matchingGolfbertCourses(course: DiscoveryCourse, candidates: Gol
     return orderedNames?.every((nine,index) => identityName(nine) === identityName(pair.names[index])) ?? false;
   });
   const exactMatches = regionalCandidates.filter(row => fullName === name(row.label));
-  if (exactMatches.length || !shortName.includes(' ')) return exactMatches;
+  if (exactMatches.length) return exactMatches;
   const shortNameMatches = regionalCandidates.filter(row => shortName === name(row.label, true));
-  return shortNameMatches.length === 1 ? shortNameMatches : [];
+  if (shortName.includes(' ')) return shortNameMatches.length === 1 ? shortNameMatches : [];
+
+  // Directory aliases can differ only in club wording. For a short name or
+  // duplicate provider records, require the selected ZIP and one provider
+  // identity before handing the records to the existing tee-card resolver.
+  const first = shortNameMatches[0];
+  if (!first || !zip || shortName.length < 4) return [];
+  const aliasIdentity = name(first.label);
+  const aliasCity = localityKey(first.city);
+  return aliasCity && shortNameMatches.every(row =>
+    name(row.label) === aliasIdentity && localityKey(row.city) === aliasCity && row.zip.slice(0, 5) === zip)
+    ? shortNameMatches : [];
 }
 
 export function golfbertFacilitySearchName(name: string) {

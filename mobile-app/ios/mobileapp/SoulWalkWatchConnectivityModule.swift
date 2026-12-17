@@ -62,6 +62,8 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
     private var manualGolfCard: [String: Any]?
     private var manualGolfMember: String?
+    private var manualGolfRound: String?
+    private var lastManualGolfIssuedAt: Int64 = 0
     private var manualGolfReplies: [String: ([String: Any]) -> Void] = [:]
     private var pendingGolfRoundEnd: [String: Any]?
     private let golfNextHoleLock = NSLock()
@@ -227,7 +229,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             if input["clear"] as? Bool == true {
                 guard input["token"] as? String == self.manualGolfCard?["token"] as? String else { resolve(false); return }
                 let token = self.manualGolfCard?["token"]
-                self.manualGolfCard = nil; self.manualGolfMember = nil
+                self.manualGolfCard = nil; self.manualGolfMember = nil; self.manualGolfRound = nil
                 if session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, let token {
                     let clear: [String: Any] = ["type":"soulgolf-manual-clear-v1","token":token]
                     if session.isReachable {
@@ -250,9 +252,11 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                 reject("MANUAL_GOLF_INVALID","The manual round could not be verified.",nil); return
             }
             let now = Date()
+            let issuedAt = max(lastManualGolfIssuedAt + 1, Int64(now.timeIntervalSince1970 * 1000))
+            lastManualGolfIssuedAt = issuedAt
             var card:[String:Any]=["type":"soulgolf-manual-card-v1","token":token,"hole":hole,"count":count,
                "strokes":strokes,"putts":putts,"penalties":penalties,
-               "expiresAt":Int64(now.addingTimeInterval(25).timeIntervalSince1970*1000),
+               "expiresAt":issuedAt + 25_000,
                "displayExpiresAt":Int64(now.addingTimeInterval(6 * 60 * 60).timeIntervalSince1970*1000)]
             if let image = input["holeImage"] as? String, image.utf8.count <= 8_192 {
                 card["holeImage"] = image
@@ -269,8 +273,18 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                     card["teeName"]=tee
                 }
             }
+            if let reading = input["displayYardage"] as? [String: Any],
+               let green = reading["greenYards"] as? Int, (0...2200).contains(green),
+               let from = reading["greenFrom"] as? String, ["gps", "ball", "map"].contains(from) {
+                var display: [String: Any] = ["greenYards": green, "greenFrom": from]
+                if let target = reading["targetYards"] as? Int, (0...2200).contains(target) {
+                    display["targetYards"] = target
+                }
+                card["displayYardage"] = display
+            }
             if let par=input["par"] as? Int, (3...6).contains(par) { card["par"]=par }
             self.manualGolfMember=member
+            self.manualGolfRound=round
             self.manualGolfCard=card
             if WCSession.isSupported() {
                 if session.delegate !== self { session.delegate = self }
@@ -282,11 +296,17 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         }
     }
 
+    private func activeManualGolfCard() -> [String: Any]? {
+        guard let member = manualGolfMember, let round = manualGolfRound, let card = manualGolfCard,
+              let expires = card["expiresAt"] as? Int64, expires > Int64(Date().timeIntervalSince1970 * 1000),
+              (try? phoneRoundExists(memberScope: member, roundId: round, manualOnly: true)) == true else { return nil }
+        return card
+    }
+
     private func publishManualGolfCard(to session: WCSession, completion: ((String) -> Void)? = nil) {
         guard UIApplication.shared.applicationState == .active,
               session.activationState == .activated, session.isPaired, session.isWatchAppInstalled, session.isReachable,
-              let card = manualGolfCard, let expires = card["expiresAt"] as? Int64,
-              expires > Int64(Date().timeIntervalSince1970 * 1000) else {
+              let card = activeManualGolfCard() else {
             completion?("disconnected")
             return
         }
@@ -310,14 +330,18 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
 
     private func receiveManualGolf(_ message:[String:Any], session:WCSession, reply:@escaping ([String:Any])->Void) {
         DispatchQueue.main.async {
-            let now=Int64(Date().timeIntervalSince1970*1000)
-            guard session === WCSession.default, session.activationState == .activated, session.isPaired, session.isWatchAppInstalled,
-                  let card=self.manualGolfCard, let member=self.manualGolfMember,
-                  let expires=card["expiresAt"] as? Int64, expires>now else { reply(["accepted":false]);return }
+            guard session === WCSession.default, session.activationState == .activated, session.isPaired,
+                  session.isWatchAppInstalled else { reply(["accepted":false]);return }
+            let activeCard = self.activeManualGolfCard()
             if message["type"] as? String=="soulgolf-manual-get-v1" {
-                reply(["accepted":true,"card":card]); return
+                if let card = activeCard {
+                    reply(["accepted":true,"card":card])
+                } else {
+                    reply(["accepted":false,"inactive":UIApplication.shared.applicationState == .active])
+                }
+                return
             }
-            guard self.hasListeners, self.manualGolfReplies.isEmpty,
+            guard let card = activeCard, let member = self.manualGolfMember, self.hasListeners, self.manualGolfReplies.isEmpty,
                   let id=message["requestId"] as? String, UUID(uuidString:id) != nil,
                   let token=message["token"] as? String, token==card["token"] as? String,
                   let hole=message["hole"] as? Int, hole==card["hole"] as? Int,

@@ -5,6 +5,64 @@ import {execFileSync} from 'node:child_process';
 
 const read = path => fs.readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
+test('the Watch keeps the newest round and validates every numbered hole image and its yardage', () => {
+  const screen = read('../watchos/SoulGolfVerifiedRoundScreen.swift');
+  const card = screen.slice(screen.indexOf('struct SoulGolfManualWatchCard:'), screen.indexOf('struct SoulGolfManualWatchScreen:'));
+  const preview = screen.slice(screen.indexOf('struct SoulGolfRiverbendWatchPreview:'), screen.indexOf('private struct SoulGolfRiverbendWatchMap:'));
+  const image = read('../watchos/SoulGolfWatchHoleImage.swift').split('struct SoulGolfWatchHoleImageView:')[0]
+    .replace('import SwiftUI\nimport ImageIO', 'import Foundation');
+  const fixture = `
+let now = Int64(Date().timeIntervalSince1970 * 1000)
+let pinehills = UUID().uuidString
+let otterkill = UUID().uuidString
+func payload(token: String, course: String, tee: String, hole: Int, delay: Int64 = 0, count: Int = 18) -> [String: Any] {
+    let photo: [String: Any] = [
+        "extent": [0, 0, 300, 600], "pixelSize": [320, 640],
+        "frame": [132, 155], "rotation": 20
+    ]
+    let image: [String: Any] = [
+        "source": "golfbert", "hole": hole, "track": [[0.5, 0.8], [0.45, 0.2]],
+        "target": [0.55, 0.5], "photo": photo
+    ]
+    let data = try! JSONSerialization.data(withJSONObject: image)
+    return [
+        "type": "soulgolf-manual-card-v1", "token": token, "count": count, "hole": hole,
+        "strokes": 0, "putts": 0, "penalties": 0, "courseName": course, "teeName": tee, "yards": 467,
+        "expiresAt": now + 25_000 + delay, "displayExpiresAt": now + 21_603_000,
+        "holeImage": String(decoding: data, as: UTF8.self),
+        "displayYardage": ["greenYards": 182, "greenFrom": "ball", "targetYards": 285]
+    ]
+}
+for hole in 1...18 {
+    let delivered = payload(token: pinehills, course: "Pinehills", tee: "Gold", hole: hole)
+    precondition(PropertyListSerialization.propertyList(delivered, isValidFor: .binary))
+    let card = SoulGolfManualWatchCard(delivered)!
+    precondition(card.hole == hole && card.holeImage?.hole == hole && card.teeName == "Gold")
+    precondition(card.holeImage?.target == [0.55, 0.5] && card.displayYardage?.target == 285)
+    precondition(card.displayYardage?.green == 182 && card.displayYardage?.label == "Ball to green")
+    precondition(card.holeImage?.photo?.url?.host == "imagery.nationalmap.gov")
+    precondition(card.expiresAt.timeIntervalSinceNow <= 30)
+    precondition(card.displayExpiresAt.timeIntervalSinceNow <= 6 * 60 * 60)
+    var wrongHole = delivered
+    wrongHole["hole"] = hole == 18 ? 1 : hole + 1
+    precondition(SoulGolfManualWatchCard(wrongHole)?.holeImage == nil)
+}
+let old = SoulGolfManualWatchCard(payload(token: pinehills, course: "Pinehills", tee: "Gold", hole: 3))!
+let current = SoulGolfManualWatchCard(payload(token: otterkill, course: "Otterkill", tee: "White", hole: 1, delay: 250))!
+let simultaneous = SoulGolfManualWatchCard(payload(token: pinehills, course: "Pinehills", tee: "Blue", hole: 2, delay: 250))!
+precondition(current.canReplace(old) && !old.canReplace(current) && !simultaneous.canReplace(current))
+precondition(!current.hasSameDelivery(as: old) && current.hasSameDelivery(as: current))
+precondition(current.courseName == "Otterkill" && current.teeName == "White")
+precondition(SoulGolfManualWatchCard(payload(token: otterkill, course: "Nine holes", tee: "White", hole: 10, count: 9)) == nil)
+var scorecard = payload(token: otterkill, course: "Scorecard", tee: "White", hole: 1, count: 9)
+scorecard.removeValue(forKey: "holeImage")
+scorecard.removeValue(forKey: "displayYardage")
+precondition(SoulGolfManualWatchCard(scorecard)?.holeImage == nil)
+precondition(SoulGolfManualWatchCard(scorecard)?.displayYardage == nil)
+`;
+  execFileSync('swift', ['-e', [image, preview, card, fixture].join('\n')], {encoding:'utf8', stdio:'pipe'});
+});
+
 test('SoulWalk snapshots omit unavailable optionals and remain valid WCSession property lists', () => {
   const watch = read('../watchos/SoulWalkWatchConnectivity.swift');
   const helper = watch.match(/func soulWalkWatchConnectivitySnapshot\([\s\S]*?\n\}/)?.[0];
