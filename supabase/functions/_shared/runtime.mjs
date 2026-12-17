@@ -754,12 +754,29 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
   const live = config?.mode === 'live';
   return async request => {
     if (!config || !store || !stripe) return noStore(503, { version: 1, error: { code: 'CHECKOUT_UNAVAILABLE', message: 'Checkout is not configured.' } });
-    if (request.method !== 'POST') return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use POST to start checkout.', { allow: 'POST' });
+    if (!['GET', 'POST'].includes(request.method)) return errorResponse(405, 'METHOD_NOT_ALLOWED', 'Use GET for membership status or POST to start checkout.', { allow: 'GET, POST' });
     const token = readBearerToken(request.headers.get('authorization'));
     if (!token) return errorResponse(401, 'AUTH_REQUIRED', 'Sign in before starting a membership.');
     let memberId;
     try { memberId = await store.verifiedUser(token); }
     catch { return errorResponse(401, 'INVALID_SESSION', 'The member session could not be verified.'); }
+    if (request.method === 'GET') {
+      try {
+        const [active, eligible] = await Promise.all([
+          store.findActiveEntitlement(memberId, now()),
+          config.stripeFriendsCouponId ? store.isFriendsEligible(memberId) : false
+        ]);
+        const friendsRate = eligible === true;
+        const plans = PLAN_KEYS.map(key => ({
+          key,
+          interval: PLAN_PRICES[key].interval,
+          amountCents: PLAN_PRICES[key].amount - (friendsRate ? friendsDiscount(PLAN_PRICES[key].amount) : 0)
+        }));
+        return noStore(200, { version: 1, active: !!active, offer: friendsRate ? 'friends_30' : 'standard', plans });
+      } catch {
+        return errorResponse(503, 'ENTITLEMENT_UNAVAILABLE', 'Membership status is temporarily unavailable.');
+      }
+    }
     let body;
     try { body = JSON.parse((await readBody(request)).toString('utf8')); }
     catch { return errorResponse(400, 'INVALID_REQUEST', 'A valid JSON request is required.'); }
@@ -776,6 +793,18 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
     try { active = await store.findActiveEntitlement(memberId, now()); }
     catch { return errorResponse(503, 'ENTITLEMENT_UNAVAILABLE', 'Membership status is temporarily unavailable.'); }
     if (active) return errorResponse(409, 'ALREADY_SUBSCRIBED', 'This account already has an active all-access membership.');
+    if (offer === 'friends_30') {
+      if (typeof store.isFriendsEligible !== 'function' || !config.stripeFriendsCouponId) {
+        return errorResponse(503, 'FRIENDS_OFFER_UNAVAILABLE', 'The Friends & Family offer is temporarily unavailable.');
+      }
+      try {
+        if (await store.isFriendsEligible(memberId) !== true) {
+          return errorResponse(403, 'FRIENDS_OFFER_NOT_AVAILABLE', 'This invitation-only offer is not available for this account.');
+        }
+      } catch {
+        return errorResponse(503, 'ENTITLEMENT_UNAVAILABLE', 'Membership status is temporarily unavailable.');
+      }
+    }
     let claim;
     try { claim = await store.claimCheckout({ memberId, requestHash, planKey: body.planKey }); }
     catch (error) { return checkoutFailure('claim', error); }
@@ -784,7 +813,7 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
         const existing = await store.getCheckoutClaim(memberId, requestHash);
         if (existing?.request_key_sha256 === requestHash && existing.stripe_checkout_session_id) {
           const session = await stripe.request('GET', `/checkout/sessions/${encodeURIComponent(existing.stripe_checkout_session_id)}`);
-          if (session.status !== 'expired' && stripeModeMatches(session, live) && typeof session.url === 'string' && session.expires_at * 1000 > now()) {
+          if (session.status === 'open' && stripeModeMatches(session, live) && typeof session.url === 'string' && session.expires_at * 1000 > now()) {
             return noStore(200, { version: 1, checkoutUrl: session.url, expiresAt: new Date(session.expires_at * 1000).toISOString(), reused: true });
           }
         }
@@ -831,9 +860,10 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
       const fields = {
         mode: 'subscription', customer: customerId, client_reference_id: memberId,
         'line_items[0][price]': priceId, 'line_items[0][quantity]': 1,
-        success_url: live ? `${config.appOrigin}/?membership=success`
+        success_url: live ? `${config.appOrigin}/app?membership=success#all-access`
           : `${config.appOrigin}/membership-development/?membership=success&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${config.appOrigin}${live ? '/' : '/membership-development/'}?membership=cancelled`,
+        cancel_url: live ? `${config.appOrigin}/app?membership=cancelled#all-access`
+          : `${config.appOrigin}/membership-development/?membership=cancelled`,
         'metadata[soulanova_auth_uuid]': memberId,
         'metadata[soulanova_plan_key]': body.planKey,
         'subscription_data[metadata][soulanova_auth_uuid]': memberId,
@@ -843,14 +873,13 @@ function createCheckoutHandler({ config, store, stripe, now = () => Date.now() }
       if (offer !== 'friends_30') fields.allow_promotion_codes = false;
       if (offer === 'friends_30') {
         checkoutStage = 'friends_eligibility';
-        if (typeof store.isFriendsEligible !== 'function' || !config.stripeFriendsCouponId) throw new Error('friends_offer_not_configured');
         if (await store.isFriendsEligible(memberId) !== true) throw new Error('friends_not_eligible');
         checkoutStage = 'friends_coupon_validation';
         const coupon = await stripe.request('GET', `/coupons/${encodeURIComponent(config.stripeFriendsCouponId)}`);
         const productId = typeof price.product === 'string' ? price.product : price.product?.id;
         const discount = validateFriendsCheckout({
           planKey: body.planKey, priceId, priceIds: config.stripePriceIds, couponId: config.stripeFriendsCouponId,
-          coupon, productId, eligible: true
+          coupon, productId, eligible: true, livemode: live
         });
         Object.assign(fields, discount, {
           'metadata[soulanova_offer]': 'friends_30',

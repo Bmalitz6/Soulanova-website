@@ -23,7 +23,7 @@ export function createProductionBillingHandler(purpose, environment, {fetchImpl 
     handle = runtime.createCheckoutHandler({config, store, stripe:clients.stripe, now});
     const allowedHeaders = {
       'access-control-allow-origin':config.appOrigin,
-      'access-control-allow-methods':'POST, OPTIONS',
+      'access-control-allow-methods':'GET, POST, OPTIONS',
       'access-control-allow-headers':'authorization, apikey, content-type',
       'cache-control':'private, no-store',
       'vary':'Origin'

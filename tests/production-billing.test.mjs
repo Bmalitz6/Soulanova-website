@@ -39,6 +39,99 @@ test('Production routes require the platform project and live credentials and ch
   assert.equal((await checkout(request({method:'POST',headers:{origin:environment.MEMBERSHIP_SOULANOVA_CHECKOUT_ORIGIN}}))).status, 401);
 });
 
+test('Checkout status discloses the verified member’s Friends offer without opening Stripe', async () => {
+  const member = '38e745ac-c965-4f7a-8229-d245b83afc87';
+  const headers = {origin:environment.MEMBERSHIP_SOULANOVA_CHECKOUT_ORIGIN,authorization:'Bearer sandbox-member-fixture'};
+  const env = {...environment,MEMBERSHIP_SOULANOVA_LIVE_CHECKOUT_ENABLED:'true'};
+  assert.equal((await createProductionBillingHandler('checkout',env,{fetchImpl:noFetch})(request({headers:{origin:headers.origin}}))).status,401);
+  for (const approved of [false,true]) {
+    const fetchImpl = async (url, options) => {
+      assert.equal(url.origin,productionOrigin);
+      if (url.pathname === '/auth/v1/user') {
+        assert.equal(options.headers.authorization,headers.authorization);
+        return Response.json({id:member,email_confirmed_at:new Date(now()).toISOString()});
+      }
+      assert.equal(url.searchParams.get('member_id'),'eq.'+member);
+      if (url.pathname === '/rest/v1/membership_entitlements') return Response.json([]);
+      if (url.pathname === '/rest/v1/membership_friends_eligibility') {
+        return Response.json(approved ? [{member_id:member,approved_at:new Date(now()).toISOString()}] : []);
+      }
+      assert.fail('Unexpected status request '+url.pathname);
+    };
+    const response = await createProductionBillingHandler('checkout',env,{fetchImpl,now})(request({headers}));
+    assert.equal(response.status,200);
+    const state = await response.json();
+    assert.equal(state.active,false);
+    assert.equal(state.offer,approved?'friends_30':'standard');
+    assert.deepEqual(state.plans.map(plan=>plan.amountCents),approved?[699,6930]:[999,9900]);
+  }
+});
+
+test('An unapproved Friends checkout does not create a claim or Stripe customer', async () => {
+  const calls = [];
+  const store = {
+    verifiedUser:async()=> '38e745ac-c965-4f7a-8229-d245b83afc87',
+    findActiveEntitlement:async()=>null,
+    isFriendsEligible:async()=>false,
+    claimCheckout:async()=>calls.push('claim')
+  };
+  const stripe={request:async()=>calls.push('stripe')};
+  const handle=runtime.createCheckoutHandler({
+    config:{mode:'sandbox',stripeFriendsCouponId:'fixture_coupon'},store,stripe,now
+  });
+  const response=await handle(request({
+    method:'POST',headers:{authorization:'Bearer sandbox-member-fixture'},
+    body:JSON.stringify({planKey:'soulanova_monthly',offer:'friends_30',requestId:'friend-request-fixture'})
+  }));
+  assert.equal(response.status,403);
+  assert.deepEqual(calls,[]);
+});
+
+test('Live checkout applies a validated live coupon only to the approved offer', async () => {
+  const member = '38e745ac-c965-4f7a-8229-d245b83afc87';
+  const config=runtime.readProductionConfig(
+    {...Object.fromEntries(Object.entries(environment).filter(([key])=>key.startsWith('MEMBERSHIP_'))
+      .map(([key,value])=>[key.slice('MEMBERSHIP_'.length),value])),
+    SUPABASE_URL:productionOrigin, SOULANOVA_LIVE_CHECKOUT_ENABLED:'true'},
+    'checkout'
+  );
+  assert.ok(config);
+  const store={
+    verifiedUser:async()=>member,
+    findActiveEntitlement:async()=>null,
+    isFriendsEligible:async id=>id===member,
+    claimCheckout:async()=>'claimed',
+    getStripeCustomer:async()=>'cus_fixture',
+    getEnabledPlan:async()=>({plan_key:'soulanova_monthly'}),
+    setCheckoutSession:async()=>{}
+  };
+  for (const friends of [false,true]) {
+    const stripe={async request(method,path,payload) {
+      if (path==='/customers/cus_fixture') return {id:'cus_fixture',metadata:{soulanova_auth_uuid:member}};
+      if (path.startsWith('/prices/')) return {
+        id:config.stripePriceIds.soulanova_monthly,active:true,type:'recurring',currency:'usd',unit_amount:999,
+        recurring:{interval:'month',interval_count:1},product:'prod_fixture',livemode:true
+      };
+      if (path==='/subscriptions'||method==='GET'&&path==='/checkout/sessions') return {data:[]};
+      if (path.startsWith('/coupons/')) {
+        assert.ok(friends);
+        return {id:config.stripeFriendsCouponId,livemode:true,valid:true,percent_off:30,duration:'forever'};
+      }
+      assert.equal(method,'POST');
+      assert.equal(path,'/checkout/sessions');
+      assert.equal(payload['discounts[0][coupon]'],friends?config.stripeFriendsCouponId:undefined);
+      assert.equal(payload.success_url,config.appOrigin+'/app?membership=success#all-access');
+      return {livemode:true,id:'cs_live_fixture',url:'https://checkout.stripe.com/c/pay/fixture',expires_at:now()/1000+1800};
+    }};
+    const handle=runtime.createCheckoutHandler({config,store,stripe,now});
+    const response=await handle(request({
+      method:'POST',headers:{authorization:'Bearer live-member-fixture'},
+      body:JSON.stringify({planKey:'soulanova_monthly',requestId:'live-checkout-fixture',...(friends?{offer:'friends_30'}:{})})
+    }));
+    assert.equal(response.status,201);
+  }
+});
+
 test('Production verifies the Stripe signature and rejects Stripe sandbox events', async () => {
   const handle = createProductionBillingHandler('stripe-webhook', environment, {fetchImpl:noFetch,now});
   const send = (live, signed = true) => {

@@ -116,3 +116,16 @@ test('RevenueCat product resolution accepts a verified discounted Stripe invoice
     await assert.rejects(() => resolver(689)(event), /stripe_product_resolution_invoice_not_paid/);
   }
 });
+
+
+test('The protected rehearsal checkout receives the configured sandbox Friends coupon', () => {
+  const stagingOrigin = require('../lib/membership-staging-origin.cjs');
+  const preview = {
+    VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'codex/v1-release-rehearsal',
+    VERCEL_URL:'soulanova-fixture.vercel.app',STRIPE_FRIENDS_COUPON_ID:'sandboxFriends',
+  };
+  assert.equal(stagingOrigin(preview).STRIPE_FRIENDS_COUPON_ID,'sandboxFriends');
+  assert.equal(stagingOrigin({...preview,STAGING_MEMBERSHIP_STRIPE_FRIENDS_COUPON_ID:'rehearsalFriends'}).STRIPE_FRIENDS_COUPON_ID,'rehearsalFriends');
+  const production={...preview,VERCEL_ENV:'production'};
+  assert.equal(stagingOrigin(production),production);
+});
