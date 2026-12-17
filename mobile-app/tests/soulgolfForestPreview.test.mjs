@@ -19,7 +19,7 @@ const card = {
 const walk = tree => Array.isArray(tree) ? tree.flatMap(walk)
   : tree && typeof tree === 'object' ? [tree, ...walk(tree.props?.children)] : [];
 
-test('the verified Forest scorecard shows one distinct aerial per hole in the course list', () => {
+test('Forest holes use the shared thumbnail frame and keep distinct aerials in the hole view', () => {
   const visual = programVisualSource(390, 844, file => {
     if (file === 'soulgolf/satellite/FallbackScorecard.tsx') {
       return `import React from 'react';
@@ -40,19 +40,22 @@ test('the verified Forest scorecard shows one distinct aerial per hole in the co
   const probe = render().find(node => node.type === 'ScorecardProbe');
   probe.props.onCard(card, undefined, false, identity);
   const nodes = render();
-  const thumbnails = nodes.filter(node => node.props?.testID?.startsWith('reviewed-hole-thumbnail-'));
+  const thumbnails = nodes.filter(node => node.props?.testID==='hole-thumbnail-frame');
   assert.equal(thumbnails.length, 18);
+  const photos=findReviewedHoleThumbnails(identity).images;
   thumbnails.forEach((node, index) => {
-    assert.equal(node.props.testID, 'reviewed-hole-thumbnail-' + (index + 1));
-    const file = node.props.source.__file;
+    assert.ok(walk(node).some(child=>child.props?.testID==='decorative-hole-thumbnail-'+(index+1)));
+    assert.ok(!walk(node).some(child=>child.type==='Image'||child.type==='NativeGoogleMap'));
+    const file = photos[index+1].__file;
     assert.ok(file.endsWith('/hole_' + String(index + 1).padStart(2, '0') + '.jpg'));
     assert.ok(statSync(file).size > 0);
   });
-  assert.ok(!nodes.some(node => node.type === 'NativeGoogleMap'));
+  nodes.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+  assert.equal(render().find(node=>node.props?.accessibilityLabel==='Aerial image of Hole 1')?.props.source,photos[1]);
   for (const updated of [
     { course: { ...forest, key: 'meadow-directory', name: 'Meadow Course' } },
     { targetMemberScope: 'member-two', currentMember: () => 'member-two' },
   ]) {
-    assert.ok(!render(updated).some(node => node.props?.testID?.startsWith('reviewed-hole-thumbnail-')));
+    assert.ok(!render(updated).some(node => node.props?.accessibilityLabel?.startsWith('Aerial image of Hole')));
   }
 });

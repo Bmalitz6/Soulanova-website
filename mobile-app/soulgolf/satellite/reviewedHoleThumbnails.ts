@@ -50,3 +50,8 @@ const catalog: readonly (ScorecardIdentity & ReviewedHoleThumbnails)[] = [
 export function findReviewedHoleThumbnails(scorecard?: ScorecardIdentity) {
   return catalog.find(entry => entry.provider === scorecard?.provider && entry.id === scorecard.id);
 }
+
+export function reviewedHoleThumbnailIdentity(thumbnails?: ReviewedHoleThumbnails) {
+  const entry = catalog.find(candidate => candidate === thumbnails);
+  return entry ? {provider:entry.provider, id:entry.id} : undefined;
+}

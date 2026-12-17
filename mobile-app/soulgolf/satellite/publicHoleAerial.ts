@@ -24,7 +24,7 @@ export function publicPlayingPath(layout:OwnerExportLayout|null|undefined,hole:n
   return Number.isFinite(length)&&length>=10&&length<=1100?path:undefined;
 }
 
-export function planPublicHoleAerial(path:readonly MapPoint[],width:number,height:number,extentPoints=path){
+export function planPublicHoleAerial(path:readonly MapPoint[],width:number,height:number,extentPoints=path,pixelScale=3){
   if(!path.every(point=>point.latitude>=24&&point.latitude<=50&&point.longitude>=-125&&point.longitude<=-66))return null;
   const frame=orientedHoleViewport(path,width,height,'vertical',{top:20,right:16,bottom:20,left:16},extentPoints);
   if(!frame)return null;
@@ -44,7 +44,7 @@ export function planPublicHoleAerial(path:readonly MapPoint[],width:number,heigh
   const halfWidth=sourceWidth*metersPerPoint/2,halfHeight=sourceHeight*metersPerPoint/2;
   if(Math.max(halfWidth,halfHeight)>1600)return null;
 
-  const scale=Math.min(3,1280/Math.max(sourceWidth,sourceHeight));
+  const scale=Math.min(pixelScale,1280/Math.max(sourceWidth,sourceHeight));
   const imageSize=[Math.round(sourceWidth*scale),Math.round(sourceHeight*scale)];
   const extent=[center.x-halfWidth,center.y-halfHeight,center.x+halfWidth,center.y+halfHeight];
   const imageQuery=new URLSearchParams({

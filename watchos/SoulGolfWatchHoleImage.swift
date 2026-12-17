@@ -42,6 +42,7 @@ struct SoulGolfWatchHoleImage: Decodable, Sendable {
     let asset: String?
     let expiresAt: Int64?
     let photo: Photo?
+    var aspectRatio: CGFloat { source == .reviewed ? 768.0 / 1000.0 : 132.0 / 155.0 }
 
     static func read(_ text: String, forHole hole: Int) -> Self? {
         guard (1...18).contains(hole), text.utf8.count <= 8_192,
@@ -102,23 +103,25 @@ struct SoulGolfWatchHoleImageView: View {
                             Color(red: 0.08, green: 0.24, blue: 0.20)
                             if let photo {
                                 if model.source == .reviewed {
-                                    Image(decorative: photo, scale: 1).resizable().scaledToFit()
+                                    Image(decorative: photo, scale: 1).resizable().interpolation(.high).scaledToFit()
                                 } else if let frame = model.photo?.frame, let angle = model.photo?.rotation, frame.count == 2 {
-                                    Image(decorative: photo, scale: 1).resizable()
+                                    Image(decorative: photo, scale: 1).resizable().interpolation(.high)
                                         .frame(width: frame[0] * width / 132, height: frame[1] * height / 155)
                                         .rotationEffect(.degrees(angle))
                                 }
                             }
-                            if let track = model.track {
+                            if model.track != nil || model.target != nil {
                                 Canvas { context, size in
-                                    let points = track.map { CGPoint(x: $0[0] * size.width, y: $0[1] * size.height) }
-                                    let line = Path { $0.addLines(points) }
-                                    context.stroke(line, with: .color(Color(red: 0.08, green: 0.24, blue: 0.20)), lineWidth: 3.5)
-                                    context.stroke(line, with: .color(.white.opacity(0.9)), lineWidth: 1.3)
-                                    for (point, color) in zip([points.first, points.last], [Color.white, Color.yellow]) {
-                                        if let point {
-                                            context.fill(Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)),
-                                                         with: .color(color))
+                                    if let track = model.track {
+                                        let points = track.map { CGPoint(x: $0[0] * size.width, y: $0[1] * size.height) }
+                                        let line = Path { $0.addLines(points) }
+                                        context.stroke(line, with: .color(Color(red: 0.08, green: 0.24, blue: 0.20)), lineWidth: 3.5)
+                                        context.stroke(line, with: .color(.white.opacity(0.9)), lineWidth: 1.3)
+                                        for (point, color) in zip([points.first, points.last], [Color.white, Color.yellow]) {
+                                            if let point {
+                                                context.fill(Path(ellipseIn: CGRect(x: point.x - 2.5, y: point.y - 2.5, width: 5, height: 5)),
+                                                             with: .color(color))
+                                            }
                                         }
                                     }
                                     if let target = model.target {
@@ -136,7 +139,7 @@ struct SoulGolfWatchHoleImageView: View {
                         .frame(width: width, height: height)
                         .clipShape(RoundedRectangle(cornerRadius: 9))
                     }
-                    .aspectRatio(model.source == .reviewed ? 768.0 / 1000.0 : 132.0 / 155.0, contentMode: .fit)
+                    .aspectRatio(model.aspectRatio, contentMode: .fit)
                     .accessibilityLabel(photo == nil ? "Mapped route, hole \(model.hole)" : "Aerial photo, hole \(model.hole)")
                     Text((model.source != .reviewed && photo != nil ? "USGS / USDA NAIP · " : "") + model.routeCredit)
                         .font(.system(size: 7))
@@ -178,7 +181,7 @@ struct SoulGolfWatchHoleImageView: View {
     private func thumbnail(_ source: CGImageSource) -> CGImage? {
         CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceThumbnailMaxPixelSize: 500,
+            kCGImageSourceThumbnailMaxPixelSize: 768,
         ] as CFDictionary)
     }
 }

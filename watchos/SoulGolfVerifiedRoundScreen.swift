@@ -199,7 +199,17 @@ struct SoulGolfManualWatchScreen: View {
     let onRoundSaved:()->Void
     let onRefresh:()->Void
     var body: some View {
-        SoulGolfRoundPages(gps:ScrollView {
+        GeometryReader { bounds in
+            let mapHeight = max(76, bounds.size.height - (card.displayYardage == nil ? 58 : 78))
+            SoulGolfRoundPages(gps:holePage(mapHeight:mapHeight),roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
+               par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
+               initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
+               manual:true,manualLastHole:card.hole == card.count,saveAndNext:save)
+        }
+    }
+
+    private func holePage(mapHeight: CGFloat) -> some View {
+        ScrollView {
             VStack(spacing: 7) {
                 if let image = card.holeImage {
                     HStack(alignment: .firstTextBaseline) {
@@ -213,7 +223,7 @@ struct SoulGolfManualWatchScreen: View {
                     }.padding(.horizontal, 3)
                     if let reading = card.displayYardage {
                         HStack(spacing: 4) {
-                            Text("\(reading.label) \(reading.green) yd").font(.caption.weight(.semibold))
+                            Text("\(reading.label) \(reading.from == "gps" ? "" : "≈")\(reading.green) yd").font(.caption.weight(.semibold))
                             Spacer(minLength: 1)
                             if let target = reading.target {
                                 Text("To ball \(target) yd").font(.caption2).foregroundStyle(.secondary)
@@ -221,6 +231,7 @@ struct SoulGolfManualWatchScreen: View {
                         }.monospacedDigit().padding(.horizontal, 3)
                     }
                     SoulGolfWatchHoleImageView(model: image)
+                        .frame(maxWidth: mapHeight * image.aspectRatio)
                         .frame(maxWidth: .infinity)
                         .accessibilityIdentifier("soulgolf-full-width-aerial")
                         .id(card.token)
@@ -270,10 +281,7 @@ struct SoulGolfManualWatchScreen: View {
             }
             .padding(.horizontal, card.holeImage == nil ? 7 : 3)
             .padding(.bottom, 18)
-        },roundId:card.token,roundAvailable:card.expiresAt>Date(),hole:card.hole,
-           par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
-           initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
-           manual:true,manualLastHole:card.hole == card.count,saveAndNext:save)
+        }
     }
     private func yardage(_ label: String, _ value: Int, color: Color = .white) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {

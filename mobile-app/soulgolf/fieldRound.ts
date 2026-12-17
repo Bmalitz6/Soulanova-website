@@ -1,7 +1,12 @@
 export type FieldHole={number:number;par:number|null;yards?:number;strokeIndex?:number;strokes:number|null;putts:number|null;puttFeet:number[];teeClubId:string;fairway:'hit'|'left'|'right'|'na';penalties:number;bunkerShots:number;editedAt?:number};
 export type FieldRoundEvent={schemaVersion:1;id:string;roundId:string;publicId:string;sequence:number;kind:'score'|'endRound';hole:number|null;strokes:number|null;putts:number|null;puttFeet:number[];teeClubId:string;fairway:'hit'|'left'|'right'|'na'|null;bunkerShots:number;penalties:number;occurredAt:number};
 export type FieldRoundDeletion={requestedAt:string;status:'pending'};
-export type FieldRound={id:string;memberId:string;publicId?:string;courseId:string|number;courseName:string;countryCode?:string;teeId:string|number;/** Optional verified back-nine tee card for one continuous 18-hole round. */backTeeId?:string|number;teeName:string;pars:(number|null)[];holes:FieldHole[];holesToPlay?:9|18;/** Explicit member-local active round; absent on legacy records. */isActive?:boolean;/** Last selected play hole, persisted independently of score completion. */currentHole?:number;startedAt:string;updatedAt:string;completedAt:string|null;sync:'offline'|'pending'|'saved';pendingEvents?:FieldRoundEvent[];syncedEventIds?:string[];nextSequence?:number;serverRevision?:number;deletion?:FieldRoundDeletion};
+export type LocalRoundMaps = Readonly<{
+ golfbertCourseId?: string;
+ routes?: readonly Readonly<{id:number;label:string;teeOffset:number;holeOrder?:readonly number[]}>[];
+ reviewedScorecard?: Readonly<{provider:string;id:string}>;
+}>;
+export type FieldRound={id:string;memberId:string;publicId?:string;courseId:string|number;courseName:string;countryCode?:string;teeId:string|number;/** Optional verified back-nine tee card for one continuous 18-hole round. */backTeeId?:string|number;teeName:string;pars:(number|null)[];holes:FieldHole[];holesToPlay?:9|18;/** Explicit member-local active round; absent on legacy records. */isActive?:boolean;/** Last selected play hole, persisted independently of score completion. */currentHole?:number;startedAt:string;updatedAt:string;completedAt:string|null;sync:'offline'|'pending'|'saved';pendingEvents?:FieldRoundEvent[];syncedEventIds?:string[];nextSequence?:number;serverRevision?:number;deletion?:FieldRoundDeletion;localMaps?:LocalRoundMaps};
 export function fieldRoundHoleCount(r:Pick<FieldRound,'holesToPlay'>){return r.holesToPlay===9?9:18;}
 /** Return the tee card supplying this hole without changing the round's stable front tee identity. */
 export function fieldRoundTeeForHole(r:Pick<FieldRound,'teeId'|'backTeeId'>,hole:number){return hole>=10&&r.backTeeId!==undefined?r.backTeeId:r.teeId;}

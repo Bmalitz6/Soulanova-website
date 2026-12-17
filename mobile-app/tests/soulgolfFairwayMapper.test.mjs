@@ -392,7 +392,8 @@ test('mapped fallback renders a hole row with a real thumbnail and stays tappabl
  const rows=render();
  assert.equal(rows.filter(node=>node.type==='Pressable'&&/^Open Hole/.test(node.props.accessibilityLabel??'')).length,2);
  assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
- assert.ok(rows.some(node=>node.props?.accessibilityLabel==='Open Hole 2 to view its map'));
+ assert.ok(rows.some(node=>node.props?.testID==='decorative-hole-thumbnail-2'));
+ assert.deepEqual(rows.filter(node=>node.props?.testID==='hole-thumbnail-frame').map(node=>node.props.style.width),[74,74]);
  rows.find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
  assert.ok(render().some(node=>node.type==='Text'&&node.props.children.includes('Par and tee yardage unavailable')));
  const actions=()=>all(render().find(node=>node.props?.testID==='hole-map-actions'));

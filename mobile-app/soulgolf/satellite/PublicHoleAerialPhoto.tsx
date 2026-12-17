@@ -6,12 +6,12 @@ import type {MapPoint} from './model';
 import {hasPublicAerialCoverage,planPublicHoleAerial} from './publicHoleAerial';
 import {golfPremium as premium} from './premiumTheme';
 
-export function PublicHoleAerialPhoto({path,hole,width,height,attribution,fallback,waitForSatellite,onTarget}:{
-  path:readonly MapPoint[];hole:number;width:number;height:number;attribution?:string;
+export function PublicHoleAerialPhoto({path,extent,hole,width,height,attribution,fallback,waitForSatellite,onTarget}:{
+  path:readonly MapPoint[];extent?:readonly MapPoint[];hole:number;width:number;height:number;attribution?:string;
   fallback:React.ReactNode;waitForSatellite:boolean;onTarget?:(target:MapPoint)=>void;
 }){
   const photoHeight=Math.max(1,height-(attribution?45:30));
-  const crop=useMemo(()=>planPublicHoleAerial(path,width,photoHeight),[path,width,photoHeight]);
+  const crop=useMemo(()=>planPublicHoleAerial(path,width,photoHeight,extent),[path,width,photoHeight,extent]);
   const [available,setAvailable]=useState<string>();
   const [ready,setReady]=useState<string>();
   useEffect(()=>{

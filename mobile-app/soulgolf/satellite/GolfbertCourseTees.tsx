@@ -9,7 +9,7 @@ import { golfPremium as premium } from './premiumTheme';
 import { GolfbertMappedHoles, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
 import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
-import { retryableGolfbertMapError,golfbertNamedLayout, readMappedDirectoryGolfbertLayouts, golfbertFacilityLayouts, golfbertFacilitySearchName, golfbertPairComponents, golfbertPairSearch, matchingGolfbertCourses, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, searchGolfbertCourses, type PairMap } from './golfbertPreview';
+import { retryableGolfbertMapError,golfbertNamedLayout, readMappedDirectoryGolfbertLayouts, readGolfbertCourseMatches, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, type PairMap } from './golfbertPreview';
 
 export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
   course: DiscoveryCourse;
@@ -60,41 +60,12 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
         onDirectMap?.(matches.length === 1 ? {id:matches[0].id,label:matches[0].label} : undefined);
         return;
       }
-      const pair = golfbertPairSearch(course.name);
-      const named = !pair ? golfbertNamedLayout(course.name) : undefined;
-      const initialQuery = pair?.facility ?? named?.facility ?? course.name;
-      const matchesNamedLayout = (rows: Awaited<ReturnType<typeof searchGolfbertCourses>>) => named
-        ? golfbertFacilityLayouts({...course, name: named.facility}, rows).filter(row =>
-          identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))
-        : [];
-      const hasCandidate = (rows: Awaited<ReturnType<typeof searchGolfbertCourses>>) =>
-        matchingGolfbertCourses(course, rows).length > 0 || matchesNamedLayout(rows).length > 0 ||
-        (pair && golfbertPairComponents(course, rows, pair).length > 0);
-      let candidates = await searchGolfbertCourses(initialQuery, controller.signal);
-      const facilityQuery = golfbertFacilitySearchName(named?.facility ?? course.name);
-      if (facilityQuery && facilityQuery !== initialQuery &&
-        !hasCandidate(candidates) && !controller.signal.aborted) {
-        candidates = await searchGolfbertCourses(facilityQuery, controller.signal);
-      }
-      if ((pair || named) && !hasCandidate(candidates) && !controller.signal.aborted) {
-        candidates = await searchGolfbertCourses(course.name, controller.signal);
-      }
-      const directMatches = matchingGolfbertCourses(course, candidates);
-      const matchingNamed = directMatches.length ? [] : matchesNamedLayout(candidates);
-      const facilityLayouts = directMatches.length || named ? [] : golfbertFacilityLayouts(course, candidates);
-      const components = pair && !directMatches.length && !facilityLayouts.length
-        ? golfbertPairComponents(course, candidates, pair) : [];
-      const matches = components.length ? components :
-        (directMatches.length ? directMatches : matchingNamed.length === 1 ? matchingNamed : facilityLayouts).sort((left, right) => left.id - right.id);
+      const {matches,components,pair,namedLayouts} = await readGolfbertCourseMatches(course, controller.signal);
       if (controller.signal.aborted || !sessionCurrent()) return;
-      if (!matches.length || matches.length > 4) {setUnavailable('missing');onDirectMap?.(undefined);return;}
-      const postalCode = matches[0].zip.slice(0, 5);
-      if (matches.length > 1 && (!/^\d{5}$/.test(postalCode) ||
-        !matches.every(match => match.zip.slice(0, 5) === postalCode))) {setUnavailable('missing');onDirectMap?.(undefined);return;}
+      if (!matches.length) {setUnavailable('missing');onDirectMap?.(undefined);return;}
       const shortName = course.name
         .replace(/^(?:the )?golf (?:club|course) at /i, '')
         .replace(/,? the$/i, '').trim();
-      const namedLayouts = facilityLayouts.length > 0 || components.length > 0;
       const matchedCourse = !namedLayouts && matches.length === 1 ? matches[0] : undefined;
       onDirectMap?.(matchedCourse && {id:matchedCourse.id,label:matchedCourse.label});
       const makeRows = (records: {course: typeof matches[number]; cards: LocalCourseCard[] | null}[]) =>
