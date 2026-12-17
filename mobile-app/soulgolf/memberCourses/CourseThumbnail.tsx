@@ -12,7 +12,7 @@ import {GolfbertHoleThumbnail} from '../satellite/GolfbertHoleThumbnail';
 import type {FavoriteArtworkLoader} from './favoriteCourseArtwork';
 import {CourseSatelliteThumbnail} from '../satellite/CourseSatelliteThumbnail';
 import {discoveryCamera} from '../satellite/model';
-export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeometry,loadFavoriteArtwork}:{course:DiscoveryCourse;active:boolean;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;loadFavoriteArtwork?:FavoriteArtworkLoader}){
+export function CourseThumbnail({course,active,satelliteVisible=active,ownerLayoutsAllowed=false,loadGeometry,loadFavoriteArtwork}:{course:DiscoveryCourse;active:boolean;satelliteVisible?:boolean;ownerLayoutsAllowed?:boolean;loadGeometry?:(course:DiscoveryCourse)=>Promise<FairwayMapperThumbnail|null>;loadFavoriteArtwork?:FavoriteArtworkLoader}){
   const {width:screenWidth}=useWindowDimensions();
   const width=Math.max(68,Math.min(90,Math.round(screenWidth*.22)));
   const height=Math.round(width*1.3);
@@ -59,6 +59,6 @@ export function CourseThumbnail({course,active,ownerLayoutsAllowed=false,loadGeo
     <RefinedFlag size={Math.round(width*.42)} color={premium.goldText}/>
   </View>;
   const camera=courseCamera??(artwork?.kind==='satellite'?artwork.camera:null);
-  return active&&camera?<CourseSatelliteThumbnail name={course.name} camera={camera} width={width} height={height}
+  return satelliteVisible&&camera?<CourseSatelliteThumbnail name={course.name} camera={camera} width={width} height={height}
     fallback={fallback}/>:fallback;
 }

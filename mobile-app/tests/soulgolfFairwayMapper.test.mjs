@@ -555,7 +555,7 @@ test('detects multiple formats for Myrtlewood and Bethpage while keeping distant
 });
 
 test('Golfbert map references draw a line and show hazard distances only when consistent with the tee card',()=>{
- const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
+ const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{0:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
  const tee={latitude:41.2,longitude:-74.5};
  const green={latitude:41.203,longitude:-74.5};
@@ -569,7 +569,7 @@ test('Golfbert map references draw a line and show hazard distances only when co
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];
  const nodes=all(render(360));
- assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Map ref. · yd')));
+ assert.ok(nodes.some(node=>node.type==='Text'&&node.props.children.includes('Map est. · yd')));
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Bunker near edge ')));
  assert.ok(nodes.some(node=>node.props?.accessibilityLabel?.startsWith('Water near edge ')));
  assert.ok(nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.strokeColor==='#FFFDF4'));
@@ -617,7 +617,7 @@ test('a bound OSM hole without a tee card opens a usable yardage line',()=>{
 });
 
 test('an unusable map tee leaves the green up and preserves target-to-green yardage',()=>{
- const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{1:true}}});
+ const src=programVisualSource(390,844,undefined,{initialStates:{ScorecardHoleAerial:{0:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
  const green={latitude:33.74,longitude:-78.88};
  const northFairway={latitude:33.742,longitude:-78.88};
@@ -640,7 +640,7 @@ test('an unusable map tee leaves the green up and preserves target-to-green yard
  assert.ok(lines.some(line=>line.props.coordinates[0].latitude===target.props.coordinate.latitude&&
   line.props.coordinates[1]===green));
  assert.ok(lines.every(line=>!line.props.coordinates.includes(wrongTee)));
- assert.equal(nodes.filter(node=>/^[0-9]+ yards$/.test(node.props?.accessibilityLabel??'')).length,1);
+ assert.equal(nodes.filter(node=>/^Approximately [0-9]+ yards$/.test(node.props?.accessibilityLabel??'')).length,1);
 });
 
 test('a fallback hole uses the draggable tracker and switches its origin to nearby GPS',()=>{
@@ -655,7 +655,7 @@ test('a fallback hole uses the draggable tracker and switches its origin to near
       const [live,setLive]=useState(false);
       return {live,setLive,fix:enabled&&live&&readFix?readFix():null};
     }`
-  : fs.readFileSync(file,'utf8'),{initialStates:{ScorecardHoleAerial:{1:true}}});
+  : fs.readFileSync(file,'utf8'),{initialStates:{ScorecardHoleAerial:{0:true}}});
  const {ScorecardHoleAerial}=src.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
  const all=node=>Array.isArray(node)?node.flatMap(all):node&&typeof node==='object'
   ?[node,...all(node.props?.children)]:[];

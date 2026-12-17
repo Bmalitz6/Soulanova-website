@@ -64,15 +64,16 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
  const publicCourseId=openGolfCourseId(course);
  const [satelliteReady,setSatelliteReady]=useState(false);
  useEffect(()=>{
-  if(!publicCourseId)return;
+  if(!publicCourseId&&layout?.kind!=='opengolf-osm')return;
   let active=true;
   void satelliteAvailability(Platform.OS,NativeModules.SoulGolfTransientModule,
    hasSatelliteMapView(Platform.OS,name=>UIManager?.hasViewManagerConfig?.(name)===true),
    Constants.expoConfig?.extra?.soulGolfGoogleMaps?.androidConfigured===true)
    .then(status=>{if(active)setSatelliteReady(status.ready);});
   return()=>{active=false;};
- },[publicCourseId]);
- const thumbnailHoles=(visibleHoles?.courseKey===course.key?visibleHoles.numbers:listedHoles.slice(0,3))
+ },[publicCourseId,layout?.kind]);
+ const visibleThumbnails=(visibleHoles?.courseKey===course.key?visibleHoles.numbers:listedHoles).slice(0,3);
+ const thumbnailHoles=visibleThumbnails
   .filter(number=>listedHoles.includes(number)&&!layoutChoiceHoles.includes(number)&&
     !(layout?.directoryKey===course.key&&layout.paths.has(number))&&
     !golfbertThumbnails?.[number]&&!reviewedThumbnails?.images[number]).slice(0,3);
@@ -139,16 +140,19 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
     const layoutRequired=layoutChoiceHoles.includes(n);
     const reviewedImage=reviewedThumbnails?.images[n];
     const publicFacts=publicHoles?.find(hole=>hole.number===n);
-    const publicThumbnail=thumbnailHoles.includes(n)?diagrams[n]:undefined;
+    const mappedLayout=!layoutRequired&&layout?.directoryKey===course.key&&layout.paths.has(n)?layout:null;
+    const publicThumbnail=(!layoutRequired&&visibleThumbnails.includes(n))
+      ?(mappedLayout?.kind==='opengolf-osm'?mappedLayout:diagrams[n]):undefined;
     const placeholder=<RefinedFlag color={premium.goldText}/>;
     let thumbnail:React.ReactNode=placeholder;
-    if(hasIllustration)thumbnail=<GeometryHoleThumbnail course={thumbnailCourse!} holeNumber={n} mapping={thumbnailMapping} width={miniWidth} height={miniHeight}/>;
-    else if(layout&&layout.directoryKey===course.key&&layout.paths.has(n))thumbnail=<PremiumCourseThumbnail layout={layout} hole={n} width={miniWidth} height={miniHeight}/>;
+    if(layoutRequired)thumbnail=placeholder;
+    else if(reviewedImage)thumbnail=<Image source={reviewedImage} testID={'reviewed-hole-thumbnail-'+n} resizeMode="cover" style={{width:'100%',height:'100%'}}/>;
+    else if(hasIllustration)thumbnail=<GeometryHoleThumbnail course={thumbnailCourse!} holeNumber={n} mapping={thumbnailMapping} width={miniWidth} height={miniHeight}/>;
     else if(golfbertThumbnails?.[n])thumbnail=<GolfbertHoleThumbnail data={golfbertThumbnails[n]} hole={n} publishedYards={local?.yards} loading={false} width={miniWidth} height={miniHeight}/>;
-    else if(reviewedImage&&!layoutRequired)thumbnail=<Image source={reviewedImage} testID={'reviewed-hole-thumbnail-'+n} resizeMode="cover" style={{width:'100%',height:'100%'}}/>;
     else if(publicThumbnail)thumbnail=<PublicHoleSatellite thumbnail layout={publicThumbnail} hole={n}
       width={miniWidth-3} height={miniHeight-3} satelliteReady={satelliteReady}
       fallback={<PremiumCourseThumbnail layout={publicThumbnail} hole={n} width={miniWidth-3} height={miniHeight-3}/>}/>;
+    else if(mappedLayout)thumbnail=<PremiumCourseThumbnail layout={mappedLayout} hole={n} width={miniWidth} height={miniHeight}/>;
     return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={layoutRequired?'Choose a course layout for Hole '+n:'Open Hole '+n} onPress={layoutRequired?onBack:()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>
     <View style={{width:36,height:36,borderRadius:18,backgroundColor:premium.forest,borderColor:premium.gold,borderWidth:2,alignItems:'center',justifyContent:'center'}}><Text maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1} style={{fontFamily:editorialFont,fontSize:23,color:premium.surface}}>{n}</Text></View>
     <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text>{layoutRequired?<Text style={{fontSize:11,color:colors.muted}}>Choose a course layout for this hole</Text>:<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??publicFacts?.par??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?.yards===undefined?row?.cardDistance??'—':local.yards+' yd from tee'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??publicFacts?.strokeIndex??'—'}</Text></View>}</View>

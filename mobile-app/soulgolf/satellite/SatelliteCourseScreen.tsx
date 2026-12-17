@@ -22,7 +22,7 @@ import {greenDistanceRows,calculatedGreen} from './greenDistances';
 import {defaultShotTarget} from '../touchTarget/defaultTarget';
 import {playingOrigin} from './playingOrigin';
 import {HoleDistancePanel,holeDistancePanelWidth,holeDistanceRows} from './HoleDistancePanel';
-import {mapReferenceDistanceRows,nearbyMappedHazards} from './mapReferenceDistances';
+import {mapEstimateYards,mapReferenceDistanceRows,nearbyMappedHazards} from './mapReferenceDistances';
 import {HoleMapActions,type HoleMapAction} from './HoleMapActions';
 import {RoundStartButton,TeeBoxInstruction} from './TeeRoundControls';
 import type {Club,Hole} from '../canonical/src/domain/types';
@@ -142,7 +142,7 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  const mappedPath=!complete&&layout?.kind!=='opengolf-osm'&&showingHole&&(!layout?.expiresAt||layout.expiresAt>clock)?layout?.paths.get(number):undefined;
  const mappedStart=mappedPath&&mappedPath.length>=2?mappedPath[0]:undefined;
  const mappedGreen=mappedStart?mappedPath?.at(-1):undefined;
- const touch=useTouchTarget(JSON.stringify([targetMemberScope,course.key,number,complete?.fetchedAt??null,complete?.displayUntil??null,publicDiagram?.sourceHash??null]),!!targetMemberScope&&!!targetReadFix&&(showingHole||!!publicPath));
+ const touch=useTouchTarget(JSON.stringify([targetMemberScope,course.key,number,complete?.fetchedAt??null,complete?.displayUntil??null,publicDiagram?.sourceHash??null]),!!targetMemberScope&&(!!publicPath||showingHole&&!!targetReadFix));
  const gps=useHoleGPS(map,complete?.displayUntil,targetReadFix,!!complete||!!mappedGreen||!!publicGreen||!!touch.point,!!complete),setGpsLive=gps.setLive,play=playingOrigin(complete,gps.foreground?gps.fix:null,gps.live),distance=holeDistances(complete,play.fix,play.mode!=='live');
  const mappedPosition=gps.live&&gps.fix&&mappedStart&&mappedGreen&&
   Math.min(distanceMeters(gps.fix,mappedStart),distanceMeters(gps.fix,mappedGreen))<=500?gps.fix:null;
@@ -164,16 +164,18 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  const mappedOrigin=mappedPosition??mappedStart;
  const mappedHazards=useMemo(()=>nearbyMappedHazards(layout,number,focusRings?.[0],clock),[layout,number,focusRings,clock]);
  const referenceRows=mapReferenceDistanceRows(mappedOrigin,mappedGreen,mappedHazards);
- const panelRows=completeRows.length?completeRows:referenceRows;
- const distancePanelMode=completeRows.length
-  ?play.mode==='live'?'live':touch.point?'target':play.mode
-  :mappedPosition?'live-reference':referenceRows.length?'reference':'unavailable';
- const shot=mappedOrigin&&mappedGreen&&target?{start:mappedOrigin,target,green:mappedGreen,
-  toTargetYards:distanceMeters(mappedOrigin,target)/.9144,toGreenYards:distanceMeters(target,mappedGreen)/.9144}
-  :target&&play.position?{start:play.position,target,green:greenTarget,toTargetYards:measurement.toTargetYards,toGreenYards:measurement.toGreenReferenceYards}:null;
- const position=play.mode==='live'?play.fix:mappedPosition;
  const publicPosition=gps.live&&gps.fix&&publicTee&&publicGreen&&
   Math.min(distanceMeters(gps.fix,publicTee),distanceMeters(gps.fix,publicGreen))<=500?gps.fix:null;
+ const publicRows=publicPath?mapReferenceDistanceRows(publicPosition??publicTee,publicGreen,[]):[];
+ const mapRows=referenceRows.length?referenceRows:publicRows;
+ const panelRows=completeRows.length?completeRows:mapRows;
+ const distancePanelMode=completeRows.length
+  ?play.mode==='live'?'live':touch.point?'target':play.mode
+  :mappedPosition||publicPosition?'live-reference':mapRows.length?'reference':'unavailable';
+ const shot=mappedOrigin&&mappedGreen&&target?{start:mappedOrigin,target,green:mappedGreen,approximate:true,
+  toTargetYards:mapEstimateYards(mappedOrigin,target),toGreenYards:mapEstimateYards(target,mappedGreen)}
+  :target&&play.position?{start:play.position,target,green:greenTarget,toTargetYards:measurement.toTargetYards,toGreenYards:measurement.toGreenReferenceYards}:null;
+ const position=play.mode==='live'?play.fix:mappedPosition;
  const panelWidth=holeDistancePanelWidth(width);
  const labels:import('./NativeSatelliteSurface').MapLabel[]=[];
  const requestedGPS=gps.live,remoteGPS=play.remote,setGPSLive=gps.setLive;
@@ -352,10 +354,10 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
   <View testID="hole-map-mode-controls" style={{flexDirection:'row',alignItems:'center',justifyContent:'center',gap:5,paddingVertical:2}}>{mode==='hole'&&geographicReady&&compactControl('Course','Show verified FairwayMapper and OpenStreetMap hole geometry',()=>setMapChoice({mode:'geographic'}),geographic)}{mode==='hole'&&satelliteReady&&compactControl('Satellite','Show Google satellite imagery',()=>setMapChoice({mode:'satellite'}),!geographic)}{(mappedStart||publicTee)&&targetReadFix&&compactControl(gps.live?'GPS on':'Live GPS',gps.live?'Turn off live GPS':'Use live GPS for mapped hole',()=>gps.setLive(!gps.live),gps.live)}{complete&&compactControl(play.mode==='live'?'Preview':'Live GPS',play.mode==='live'?'Use verified tee preview':'Use live GPS for touch target',()=>gps.setLive(play.mode!=='live'))}</View>
   {publicPath&&gps.live&&gps.fix&&!publicPosition&&<Text style={typography.caption}>Live GPS is out of range for this hole.</Text>}
   {publicPath&&gps.live&&gps.message&&<Text accessibilityLiveRegion="polite" style={typography.caption}>{gps.message}</Text>}
-  <View testID="hole-map-row" onLayout={event=>setMapTop(event.nativeEvent.layout.y)} style={{height:showScorecardMapState?undefined:holeCanvasHeight,flexDirection:'row',minHeight:showScorecardMapState?undefined:240,flexShrink:0}}>{showingHole&&(availability.ready||geographic)&&<HoleDistancePanel rows={panelRows} width={panelWidth} mode={distancePanelMode}/>}<View testID="hole-map-canvas" onLayout={event=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});const {width:w,height:h}=event.nativeEvent.layout;if(!showScorecardMapState&&w>=100&&h>=100)setSize(old=>old.width===w&&old.height===h?old:{width:w,height:h});}} style={{flex:1,minHeight:showScorecardMapState?undefined:240,overflow:'hidden',borderRadius:radii.card,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:colors.surface}}>
+  <View testID="hole-map-row" onLayout={event=>setMapTop(event.nativeEvent.layout.y)} style={{height:showScorecardMapState?undefined:holeCanvasHeight,flexDirection:'row',minHeight:showScorecardMapState?undefined:240,flexShrink:0}}>{((showingHole&&(availability.ready||geographic))||publicPath)&&<HoleDistancePanel rows={panelRows} width={panelWidth} mode={distancePanelMode}/>}<View testID="hole-map-canvas" onLayout={event=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});const {width:w,height:h}=event.nativeEvent.layout;if(!showScorecardMapState&&w>=100&&h>=100)setSize(old=>old.width===w&&old.height===h?old:{width:w,height:h});}} style={{flex:1,minHeight:showScorecardMapState?undefined:240,overflow:'hidden',borderRadius:radii.card,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:colors.surface}}>
    {geographic&&layout?<PremiumGeographicHole key={[course.key,number,mapWidth,mapHeight,layout.sourceHash].join(':')} layout={layout} hole={number} width={mapWidth} height={mapHeight} labels={labels} shot={shot} target={target} onTarget={targetMemberScope&&targetReadFix?chooseTarget:undefined} position={position}/>:availability.ready&&camera?<NativeSatelliteSurface key={[course.key,showingHole?'hole':'overview',complete?.publicId??dto?.publicId??'no-hole',number].join(':')} camera={camera} cameraLocked={mode==='hole'} focusRings={showingHole?focusRings:undefined} mappedHighlights={showingHole?highlights:null} labels={showingHole?labels:[]} shot={showingHole?shot:null} target={showingHole?target:null} onTarget={targetMemberScope&&targetReadFix&&showingHole?chooseTarget:undefined} position={showingHole?position:null} onReady={()=>map?.recordEvent?.({stage:'render-ready',reason:'none'})} onMapLayout={()=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});reportOverviewSurface('mount');}} onImageryReady={()=>reportOverviewSurface('imagery')} chains={showingHole&&!(mappedStart&&shot)?displayChains:[]} width={mapWidth} height={mapHeight}/>:publicDiagram?<PublicHoleSatellite layout={publicDiagram} hole={number} satelliteReady={availability.ready}
     width={mapWidth} height={mapHeight} position={publicPosition} selectedTarget={touch.point}
-    onTarget={publicPath&&targetMemberScope&&targetReadFix?touch.choose:undefined} fallback={directoryDiagram?<PremiumCourseThumbnail layout={directoryDiagram} hole={number} width={mapWidth} height={Math.max(160,mapHeight-50)}/>:<HoleMapNotice/>}/>:<View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>
+    onTarget={publicPath&&targetMemberScope?touch.choose:undefined} fallback={directoryDiagram?<PremiumCourseThumbnail layout={directoryDiagram} hole={number} width={mapWidth} height={Math.max(160,mapHeight-50)}/>:<HoleMapNotice/>}/>:<View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>
     <Text accessibilityRole="header" style={typography.section}>{mode==='hole'?'Hole '+String(number).padStart(2,'0'):'Course overview'}</Text>
     {mode==='hole'?<>
      <HoleMapNotice loading={loading||diagramLoading}

@@ -5,6 +5,12 @@ import {nearestMappedEdge} from './hazardDistances';
 import type {MapPoint} from './model';
 import type {OwnerExportLayout} from './ownerExportLayout';
 
+export function mapEstimateYards(from:MapPoint|null|undefined,to:MapPoint|null|undefined) {
+ if(!validTouchPoint(from)||!validTouchPoint(to))return null;
+ const yards=distanceMeters(from,to)/.9144;
+ return Number.isFinite(yards)&&yards<=2200?yards:null;
+}
+
 type MappedHazard = {key:string;label:'Water'|'Bunker';points:readonly MapPoint[]};
 
 export function nearbyMappedHazards(
@@ -26,9 +32,9 @@ export function nearbyMappedHazards(
 export function mapReferenceDistanceRows(
  origin:MapPoint|null|undefined,green:MapPoint|null|undefined,hazards:readonly MappedHazard[],
 ){
- if(!validTouchPoint(origin)||!validTouchPoint(green))return[];
- const greenYards=distanceMeters(origin,green)/.9144;
- if(!Number.isFinite(greenYards)||greenYards>2200)return[];
+ if(!validTouchPoint(origin))return[];
+ const greenYards=mapEstimateYards(origin,green);
+ if(greenYards===null)return[];
  const rows=hazards.flatMap(hazard=>{
   const edge=nearestMappedEdge(origin,hazard.points);
   return edge&&edge.yards<=2200?[{

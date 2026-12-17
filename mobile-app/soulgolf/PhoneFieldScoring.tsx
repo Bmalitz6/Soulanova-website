@@ -382,7 +382,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const watchConnection=manualWatchStatus?.roundId===manualWatchRoundId&&manualWatchStatus?.hole===currentIndex+1?manualWatchStatus.message:undefined;
  if (mappedRound && !showRoundScore && holeMap) return (
   <View style={{flex:1,minHeight:0,padding:spacing.sm,gap:spacing.xs}}>
-   {watchConnection&&<Text style={{...typography.caption,color:colors.muted}}>{watchConnection}</Text>}
+   {watchConnection&&<Text maxFontSizeMultiplier={1.3} style={{fontSize:12,lineHeight:16,color:colors.muted}}>{watchConnection}</Text>}
    <View style={{flex:1,minHeight:0}}>{holeMap}</View>
    {error&&<Text accessibilityRole="alert" style={{color:colors.error}}>{error}</Text>}
   </View>

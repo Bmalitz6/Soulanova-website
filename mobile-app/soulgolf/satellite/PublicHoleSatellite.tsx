@@ -1,6 +1,6 @@
 import React,{useMemo,useState} from 'react';
 import {Text,View} from 'react-native';
-import {typography} from '../../design/tokens';
+import {mapEstimateYards} from './mapReferenceDistances';
 import {fitTeeToGreenCamera,type MapPoint} from './model';
 import {defaultShotTarget} from '../touchTarget/defaultTarget';
 import {NativeSatelliteSurface} from './NativeSatelliteSurface';
@@ -22,9 +22,10 @@ export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fal
  },[satelliteReady,path,tee,green,width,mapHeight,thumbnail]);
  const target=onTarget?(selectedTarget??(path&&path.length>2?path[Math.floor(path.length/2)]:defaultShotTarget(tee,green))):null;
  const origin=position??tee;
- // Public paths frame the hole and provide a visual reference. They carry no surveyed target or tee yardages.
- const shot=!thumbnail&&origin&&target&&(position||selectedTarget)
-  ?{start:origin,target,green,toTargetYards:null,toGreenYards:null}:null;
+ // Distances on the public path come from mapped positions, independently of the tee card.
+ const shot=!thumbnail&&origin&&target
+  ?{start:origin,target,green,approximate:true,toTargetYards:mapEstimateYards(origin,target),toGreenYards:mapEstimateYards(target,green)}
+  :null;
  const scope=JSON.stringify([layout.sourceHash,hole]);
  const [imageryScope,setImageryScope]=useState<string>();
  const canShowSatellite=satelliteReady&&!!camera&&!!path;
@@ -42,6 +43,6 @@ export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fal
   </View>
   {imageLoaded?(thumbnail?null:<Text maxFontSizeMultiplier={1.3}
     onLayout={event=>setCaptionHeight(Math.ceil(event.nativeEvent.layout.height))}
-    style={typography.caption}>Satellite view · Approximate playing path · {layout.attribution}</Text>):fallback}
+    style={{fontSize:10,lineHeight:14,color:premium.forest}}>Satellite view · Approximate playing path · {layout.attribution}</Text>):fallback}
  </View>;
 }

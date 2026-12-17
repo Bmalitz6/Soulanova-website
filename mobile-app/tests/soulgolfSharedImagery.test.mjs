@@ -232,7 +232,8 @@ test('the shared hole map uses the selected physical tee and full imagery for a 
   let nodes=render();
   assert.ok(nodes.some(node=>node.type==='NativeGoogleMap'));
   assert.ok(!nodes.some(node=>node.type==='NativeGooglePolyline'&&node.props.coordinates.includes(unverifiedAnchor)));
-  assert.match(copy(nodes),/Distances unavailable/);
+  assert.match(copy(nodes),/From ball · yd/);
+  assert.ok(nodes.some(node=>String(node.props?.accessibilityLabel).startsWith('Approximately ')));
   assert.ok(!nodes.some(node=>node.type==='NativeGooglePolygon'&&node.props.holes?.length));
 
   props.paidPreview={data:{...sample,tee:specificTee,teeName:'White'}};
@@ -895,4 +896,84 @@ test('the mapped hole shows the tee and a movable target before live GPS is enab
   assert.ok(updated.some(node=>node.type==='NativeGooglePolyline'&&
     node.props.coordinates.some(point=>point.latitude===selected.latitude&&point.longitude===selected.longitude)));
   assert.ok(!updated.some(node=>node.props?.accessibilityLabel==='Your GPS position'));
+});
+
+
+test('active rounds keep estimated yardage on the left and the movable ball on each matched public-path hole',async()=>{
+ const visual=programVisualSource(390,844,undefined,{
+  effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+  nativeOverrides:{
+   NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+   UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+  },
+ });
+ const pathFor=number=>[
+  {latitude:28.913+number*.003,longitude:-81.98},
+  {latitude:28.915+number*.003,longitude:-81.98},
+ ];
+ const paths=new Map([1,2,3].map(hole=>[hole,pathFor(hole)]));
+ const layout={kind:'opengolf-osm',sourceHash:'round-path-fixture',
+   attribution:'© OpenStreetMap contributors',holeNumbers:[1,2,3],paths};
+ const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+ const props={courseId:'fixture-round-course',hole:1,par:3,yards:0,teeName:'White',holeLayout:layout,mapOnly:true,
+  holeActions:[{label:'Previous hole',glyph:'‹',onPress(){}},{label:'Score',glyph:'Score',onPress(){}},{label:'Next hole',glyph:'›',onPress(){}}]};
+ const render=()=>walk(visual.expand({type:ScorecardHoleAerial,props}));
+ render();
+ visual.flushEffects();
+ await new Promise(resolve=>setImmediate(resolve));
+ for(const hole of [1,2,3]){
+  // Provider routing can number the same round hole differently.
+  props.hole=hole+6;
+  props.publicGeometryHole=hole;
+  const nodes=render();
+  const left=nodes.findIndex(node=>node.props?.testID==='hole-distance-panel');
+  const center=nodes.findIndex(node=>node.type==='NativeGoogleMap');
+  const right=nodes.findIndex(node=>node.props?.accessibilityLabel==='Next hole');
+  assert.ok(left>=0&&center>left&&right>center);
+  assert.match(copy(nodes),/Map est. · yd/);
+  assert.doesNotMatch(copy(nodes),/yd from tee/);
+  const tee=nodes.find(node=>node.props?.accessibilityLabel==='Approximate tee position');
+  assert.deepEqual(tee?.props.coordinate,pathFor(hole)[0]);
+  const marker=nodes.find(node=>node.props?.accessibilityLabel==='Selected touch target; drag to reposition');
+  assert.ok(marker?.props.draggable);
+  const point={latitude:pathFor(hole)[0].latitude+.0005,longitude:-81.9796};
+  marker.props.onDragEnd({nativeEvent:{coordinate:point}});
+  const moved=render();
+  assert.deepEqual(moved.find(node=>node.props?.accessibilityLabel==='Selected touch target; drag to reposition')?.props.coordinate,point);
+  assert.ok(moved.some(node=>node.type==='NativeGooglePolyline'&&node.props.coordinates.some(p=>p.latitude===point.latitude&&p.longitude===point.longitude)));
+  assert.ok(moved.some(node=>String(node.props?.accessibilityLabel).startsWith('Approximately ')));
+ }
+});
+
+test('a course-bound path supplies satellite previews on later holes as the list scrolls',async()=>{
+ const visual=programVisualSource(390,844,undefined,{
+  effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+  nativeOverrides:{
+   NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+   UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+  },
+ });
+ const course={key:'fixture-nine',name:'Fixture Nine',city:'Lady Lake',state:'FL',source:'course-api'};
+ const numbers=[1,2,3,4,5,6];
+ const layout={kind:'opengolf-osm',directoryKey:course.key,sourceHash:'mapped-fixture',
+   attribution:'© OpenStreetMap contributors',holeNumbers:numbers,
+   paths:new Map(numbers.map(hole=>[hole,[{latitude:28.931+hole/1000,longitude:-82.001},
+      {latitude:28.932+hole/1000,longitude:-82.001}]]))};
+ const {CourseHoleList}=visual.load('soulgolf/satellite/CourseHoleList.tsx');
+ const props={course,layout,map:null,onBack(){},onHole(){},onOverview(){}};
+ const render=()=>walk(visual.expand({type:CourseHoleList,props}));
+ render();
+ visual.flushEffects();
+ await new Promise(resolve=>setImmediate(resolve));
+ let nodes=render();
+ const thumbIDs=nodes=>nodes.filter(node=>/^public-hole-thumbnail-/.test(node.props?.testID??'')).map(node=>node.props.testID);
+ assert.deepEqual(thumbIDs(nodes),[1,2,3].map(hole=>'public-hole-thumbnail-'+hole));
+ nodes.find(node=>node.type==='FlatList').props.onViewableItemsChanged({viewableItems:[4,5,6].map(item=>({item}))});
+ nodes=render();
+ assert.deepEqual(thumbIDs(nodes),[4,5,6].map(hole=>'public-hole-thumbnail-'+hole));
+ const thumbnail=nodes.find(node=>node.props?.testID==='public-hole-thumbnail-5');
+ const map=walk(thumbnail).find(node=>node.type==='NativeGoogleMap');
+ assert.ok(map);
+ map.props.onMapLoaded();
+ assert.ok(render().some(node=>node.props?.testID==='public-hole-thumbnail-5'&&!node.props.accessibilityElementsHidden));
 });
