@@ -629,6 +629,106 @@ test('an unavailable public map stays scorecard-only while a server outage can b
 });
 
 
+test('the scorecard displays a verified course area and keeps scoring when the hole has no geometry',async()=>{
+  const coordinates={latitude:44.2803553,longitude:-73.9647974};
+  const course={key:'facility-fixture',name:'Lake Placid Club Golf Courses',city:'Lake Placid',state:'NY',source:'course-api',
+    course:{id:'facility-fixture',name:'Lake Placid Club Golf Courses',city:'Lake Placid',state:'NY',
+      location:coordinates,locationSource:'Verified directory course area',source:'Fixture',demo:false,holes:[],tees:[]}};
+  const visual=programVisualSource(390,844,undefined,{effects:true,
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+  });
+  const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+  let scored=0;
+  const props={courseId:course.key,courseName:course.name,areaCourse:course,hole:1,par:5,yards:480,teeName:'Gold',
+    fitAvailableHeight:true,readFix:async()=>{throw new Error('A course overview must not start hole GPS');},
+    holeActions:[{label:'Score Hole 1',glyph:'Score',onPress:()=>scored++}]};
+  const render=()=>walk(visual.expand({type:ScorecardHoleAerial,props}));
+  render();
+  visual.flushEffects();
+  await new Promise(resolve=>setImmediate(resolve));
+  let nodes=render();
+  nodes.find(node=>node.props?.testID==='hole-preview-frame').props.onLayout({nativeEvent:{layout:{width:250,height:555}}});
+  nodes=render();
+  const map=nodes.find(node=>node.type==='NativeGoogleMap');
+  assert.deepEqual(map.props.initialCamera.center,coordinates);
+  assert.equal(map.props.initialCamera.zoom,14);
+  assert.equal(map.props.scrollEnabled,true);
+  assert.ok(map.props.style.height>480);
+  map.props.onMapLoaded();
+  nodes=render();
+  assert.match(copy(nodes),/Course area · Hole location unavailable/);
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='From tee 480 yards, published tee yardage'));
+  assert.ok(!nodes.some(node=>['NativeGooglePolyline','NativeGoogleMarker'].includes(node.type)));
+  assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Enable live GPS'));
+  nodes.find(node=>node.props?.accessibilityLabel==='Score Hole 1').props.onPress();
+  assert.equal(scored,1);
+  props.areaCourse=undefined;
+  nodes=render();
+  assert.equal(nodes.some(node=>node.type==='NativeGoogleMap'),false);
+  assert.match(copy(nodes),/This hole doesn’t have a map yet/);
+});
+
+test('the full hole viewer pans a course-area fallback without treating it as a playing hole', async()=>{
+  const position={latitude:37.45,longitude:-120.18};
+  const base={key:'generic-facility',name:'Generic Club',city:'Sample City',state:'CA',source:'course-api'};
+  const course={...base,course:{...base,id:base.key,demo:false,holes:[],tees:[],
+    location:position,locationSource:'Verified public directory'}};
+  const visual=programVisualSource(390,844,undefined,{effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+  });
+  const {SatelliteCourseScreen}=visual.load('soulgolf/satellite/SatelliteCourseScreen.tsx');
+  const props={course,map:null,onBack(){},initialMode:'hole',initialHoleNumber:2};
+  const render=()=>walk(visual.expand({type:SatelliteCourseScreen,props}));
+  render();
+  visual.flushEffects();
+  await new Promise(resolve=>setImmediate(resolve));
+  let nodes=render();
+  const map=nodes.find(node=>node.type==='NativeGoogleMap');
+  assert.deepEqual(map.props.initialCamera.center,position);
+  map.props.onMapLoaded();
+  nodes=render();
+  assert.match(copy(nodes),/Course area · Hole location unavailable/);
+  assert.doesNotMatch(copy(nodes),/Calculated distances/);
+  assert.ok(!nodes.some(node=>['NativeGoogleMarker','NativeGooglePolyline'].includes(node.type)));
+});
+
+test('resumed public rounds recover a center only from the same verified course ID and name', async()=>{
+  const id='f1234321-1111-4111-8111-111111111111';
+  const point={latitude:44.28,longitude:-73.96};
+  let names=['Confirmed Course','Different Course'];
+  for(const name of names){
+    const visual=programVisualSource(390,844,undefined,{effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+      nativeOverrides:{
+        NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+        UIManager:{hasViewManagerConfig:value=>value==='AIRGoogleMap'},
+      },
+      fetcher:async url=>{
+        const target=new URL(url);
+        if(target.pathname.endsWith('/courses/'+id))return Response.json({id,course_name:name,lat:point.latitude,lng:point.longitude});
+        return Response.json({features:[],elements:[]});
+      },
+    });
+    const {ScorecardHoleAerial}=visual.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+    const props={courseId:'course:'+id,publicGeometryCourseId:id,courseName:names[0],hole:10,par:4,yards:0,teeName:'Gold',
+      holeActions:[{label:'Score',glyph:'Score',onPress(){}}]};
+    let nodes;
+    for(let tick=0;tick<8;tick++){
+      nodes=walk(visual.expand({type:ScorecardHoleAerial,props}));
+      visual.flushEffects();
+      await new Promise(resolve=>setImmediate(resolve));
+    }
+    const area=nodes.find(node=>node.props?.testID==='course-area-satellite');
+    if(name===names[0])assert.deepEqual(walk(area).find(node=>node.type==='NativeGoogleMap')?.props.initialCamera.center,point);
+    else assert.equal(area,undefined);
+  }
+});
+
 test('a public path fills the available hole view once satellite tiles load',async()=>{
   const id='22222222-2222-4222-8222-222222222222';
   const line={id:'verified-osm-line',course_id:id,hole_number:2,feature_type:'hole_line',source:'osm',license:'odbl',
