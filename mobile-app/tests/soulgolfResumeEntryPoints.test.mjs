@@ -23,12 +23,13 @@ test('Home Resume and saved-round editing restore the identified round through P
  assert.match(host,/Clubhouse: props => <SoulGolfClubhouse [\s\S]*?activeRound=\{summary\} roundHistorySummary=/);
  assert.match(host,/onResumeRound=\{requestSavedPhoneRoundResume\}/);
  assert.match(host,/RoundOverview: \(statistics,onMapFocus\) => <SoulGolfRoundOverview[\s\S]*?requestedResumeRoundId=\{requestedResumeRoundId\}[\s\S]*?onResumeRequestHandled=\{consumeSavedPhoneRoundResume\}/);
- assert.match(overview,/phoneScoring\|\|\(!statistics&&!!requestedResumeRoundId\)/);
- assert.match(overview,/initialRoundId=\{requestedResumeRoundId\?\?selectedRoundId\?\?undefined\}/);
- assert.match(overview,/if\(requestedResumeRoundId\)onResumeRequestHandled\?\.\(requestedResumeRoundId\)/);
+ assert.match(overview,/initialRoundId=\{scoringRoundId\}/);
+ assert.match(overview,/onCompletedResume=\{editingRound\?undefined:openCompletedRound\}/);
  assert.match(overview,/onPress=\{\(\)=>restoreRound\(selected\.id\)\}/);
- const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
- assert.ok(resume.indexOf('onResumeRequested?.(r)')<resume.indexOf('recovered=await readJournal(r)'), 'profile renewal starts before encrypted score journal restoration');
+ const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{',phone.indexOf('const resume=useCallback')));
+ assert.match(resume,/recovered=await readJournal\(recovered\)/);
+ assert.match(resume,/setActiveRound\(recovered\)/);
+ assert.ok(resume.indexOf('onResumeRequested?.(r)')<resume.indexOf('recovered=await readJournal(recovered)'), 'profile renewal starts before encrypted score journal restoration');
  assert.ok(resume.indexOf('setActiveRound(recovered)')<resume.indexOf('onResumeRound?.()'), 'Watch preparation follows restored round publication');
  assert.match(resume,/fieldRoundCurrentHole\(recovered\)/,'Resume uses the saved position before the unplayed-hole fallback');
 });

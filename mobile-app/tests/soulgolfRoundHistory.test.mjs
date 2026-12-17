@@ -93,3 +93,99 @@ test('Home active-round summary is not inferred from a selected course preview',
 test('completed scorecard offers explicit Finish Round after all score saves',()=>{
  const source=fs.readFileSync(path.resolve('soulgolf/satellite/SatelliteCourseScreen.tsx'),'utf8');assert.match(source,/All hole scores are saved\. Finish Round when you are ready to add it to completed history\./);assert.match(source,/testID="finish-course-round"[\s\S]*?Finish Round · Save to History/);assert.doesNotMatch(source,/Final hole saved and synced/);
 });
+
+for(const holeCount of [9,18]){
+ test(`a stale Resume opens the ${holeCount}-hole Watch scorecard and keeps it editable`,async()=>{
+  const memberId='member-watch-finish',startedAt=Date.now()-60_000,id=`phone:${startedAt}:restore1`;
+  let vault,watchReads=0,writes=0,requestedResumeRoundId=id;
+  let releaseWatchScores;
+  const awaitingWatch=new Promise(resolve=>{releaseWatchScores=resolve;});
+  const storage={
+   async readPhoneFieldRounds({memberScope}){
+    return{schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds:structuredClone(vault)};
+   },
+   async readManualWatchScorecards({memberScope,roundIds}){
+    assert.equal(memberScope,memberId);
+    assert.deepEqual([...roundIds],[id]);
+    watchReads++;
+    return awaitingWatch;
+   },
+   async writePhoneFieldRounds({memberScope,rounds,expectedRounds}){
+    assert.equal(memberScope,memberId);
+    if(!writes)assert.equal(JSON.stringify(expectedRounds),JSON.stringify(vault));
+    writes++;
+    vault=structuredClone(rounds);
+    return{saved:true,memberScope,roundCount:vault.length};
+   },
+  };
+  const makeRenderer=()=>programVisualSource(390,844,undefined,{
+   effects:true,fontScale:holeCount===18?2:1,
+   nativeOverrides:{NativeModules:{SoulWalkWatchConnectivityModule:storage}},
+   timers:{setTimeout:()=>0,setInterval:()=>0},
+  });
+  let renderer=makeRenderer();
+  const {newFieldRound,replaceFieldHole}=renderer.load('soulgolf/fieldRound.ts');
+  const start=newFieldRound({
+   id,memberId,courseId:'local',courseName:'Fixture Course',teeId:'white',teeName:'White',
+   pars:Array(18).fill(4),holesToPlay:holeCount,currentHole:2,
+  },new Date(startedAt).toISOString());
+  vault=[replaceFieldHole(start,0,{strokes:4,putts:0},new Date(startedAt+1).toISOString())];
+
+  const props={
+   memberId,currentMember:()=>memberId,memberSessionCurrent:()=>true,
+   onResumeRequested:()=>assert.fail('The finished round must never enter active play.'),
+   onResumeRound:()=>assert.fail('The finished round must never restart the Watch session.'),
+   onResumeRequestHandled(roundId){assert.equal(roundId,id);requestedResumeRoundId=null;},
+  };
+  function nodes(tree){
+   if(Array.isArray(tree))return tree.flatMap(nodes);
+   return tree&&typeof tree==='object'?[tree,...nodes(tree.props?.children)]:[];
+  }
+  const label=node=>[node.props?.children].flat(Infinity).filter(child=>typeof child!=='object').join('');
+  const button=(tree,title)=>tree.find(node=>node.type==='Pressable'&&nodes(node).some(child=>child.type==='Text'&&label(child)===title));
+  async function renderUntil(predicate){
+   const {SoulGolfRoundOverview}=renderer.load('soulgolf/SoulGolfRoundOverview.tsx');
+   for(let attempt=0;attempt<20;attempt++){
+    const tree=nodes(renderer.expand({type:SoulGolfRoundOverview,props:{...props,requestedResumeRoundId}}));
+    renderer.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+    if(predicate(tree))return tree;
+   }
+   assert.fail('The expected Rounds screen did not arrive.');
+  }
+
+  await renderUntil(()=>watchReads>0);
+  assert.equal(writes,0,'wait for the Watch before activating the round');
+  releaseWatchScores([{roundId:id,holeCount,scores:Array.from({length:holeCount-1},(_,index)=>({
+   hole:index+2,strokes:5,putts:2,penalties:0,editedAt:startedAt+100+index,
+  }))}]);
+  const lastLabel=`Hole ${holeCount}, Par 4, 5 strokes, 2 putts`;
+  let tree=await renderUntil(nodes=>nodes.some(node=>node.props?.accessibilityLabel===lastLabel));
+  assert.equal(requestedResumeRoundId,null);
+  const completion=vault[0].completedAt;
+  assert.ok(completion);
+  assert.equal(vault[0].isActive,false);
+  assert.equal(vault[0].holes[0].putts,0);
+  assert.equal(writes,1,'the only write is the merged Watch scorecard');
+  const row=tree.find(node=>node.props?.accessibilityLabel===lastLabel);
+  assert.deepEqual(nodes(row).filter(node=>node.type==='Text').map(label),
+   holeCount===18?[ `Hole ${holeCount}`,'Par 4','5 strokes','2 putts']:[String(holeCount),'4','5','2']);
+  // Reopen Rounds with fresh component state. The store is shared across both visits.
+  renderer=makeRenderer();
+  const historyCard=tree=>tree.find(node=>node.props?.accessibilityLabel?.startsWith('Fixture Course, Completed,'));
+  tree=await renderUntil(historyCard);
+  historyCard(tree).props.onPress();
+  tree=await renderUntil(tree=>button(tree,'Edit Round'));
+  button(tree,'Edit Round').props.onPress();
+  const input=tree=>tree.find(node=>node.type==='TextInput'&&node.props.accessibilityLabel==='Strokes');
+  tree=await renderUntil(tree=>input(tree)?.props.value==='4');
+  input(tree).props.onChangeText('6');
+  tree=await renderUntil(tree=>input(tree)?.props.value==='6');
+  button(tree,'Save Changes').props.onPress();
+  tree=await renderUntil(tree=>vault[0].holes[0].strokes===6&&!button(tree,'Save Changes')?.props.disabled);
+  button(tree,'Close · Keep Round').props.onPress();
+  await renderUntil(tree=>tree.some(node=>node.props?.accessibilityLabel==='Hole 1, Par 4, 6 strokes, 0 putts'));
+  assert.equal(vault[0].completedAt,completion);
+  assert.equal(vault[0].isActive,false);
+ });
+}

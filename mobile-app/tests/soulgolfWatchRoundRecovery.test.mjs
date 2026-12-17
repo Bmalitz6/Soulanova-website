@@ -30,12 +30,13 @@ test('recovery fails closed when the account changes during encrypted journal re
 
 test('host retries restore after authenticated runtime becomes ready, explicitly arms an existing intent, and blocks background network preparation',()=>{
  const host=fs.readFileSync(new URL('../soulgolf/SoulGolfHostScreen.tsx',import.meta.url),'utf8');
- assert.match(host,/\},\[memberId,currentMemberId,publishPhoneRoundIdentity,watchRoundRetry,diagnosticOnly,runtime,showRestoredRoundOnMap\]\);/);
+ assert.match(host,/\},\[memberId,currentMemberId,publishPhoneRoundIdentity,clearFinishedRoundIdentity,watchRoundRetry,diagnosticOnly,runtime,showRestoredRoundOnMap\]\);/);
  assert.match(host,/createWatchRoundDeliveryIntent\(identity,memberId\)[\s\S]*?watchRoundRetry\.setIntent\(selected\.intent\)/);
  assert.match(host,/AppState\.currentState!==\s*'active'\).*phone_not_foregrounded/s);
  const appStateHandler=host.match(/const appState=AppState\.addEventListener\('change',state=>\{[^\n]+/);
  assert.ok(appStateHandler);
  assert.match(appStateHandler[0],/restoreWatchRoundIntent\('phone-foreground'\)/);
+ assert.match(host,/queueMicrotask\(\(\)=>\{if\(live\)void restoreWatchRoundIntent\('host-ready'\)/);
  assert.doesNotMatch(appStateHandler[0],/watchRoundRetry\.foregrounded\(\)/,'foreground retry waits for encrypted round restoration');
  const restoredIntent=host.indexOf('const intentChanged=watchRoundRetry.setIntent(selected.intent)');
  const resumeAfterRestore=host.indexOf("if((reason==='phone-foreground'||reason==='watch-refresh')&&!intentChanged)",restoredIntent);
@@ -63,8 +64,8 @@ test('explicit Phone Scorecard Resume invokes the coordinator only after encrypt
  assert.match(host,/Your round is synced to your account\. Direct paired-Watch delivery has not yet been confirmed\./);
  assert.match(host,/onResumeRound=\{resumeWatchRoundDelivery\}/);
  const phone=fs.readFileSync(new URL('../soulgolf/PhoneFieldScoring.tsx',import.meta.url),'utf8');
- const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{if(!ready||!initialRoundId',phone.indexOf('const resume=useCallback')));
- assert.match(resume,/setActiveRound\(roundRef\.current\?\?recovered\)[\s\S]*?onResumeRound\?\.\(\)/,'resume must publish the authoritative restored identity before requesting coordinator resume');
+ const resume=phone.slice(phone.indexOf('const resume=useCallback'),phone.indexOf('\n useEffect(()=>{',phone.indexOf('const resume=useCallback')));
+ assert.match(resume,/setActiveRound\(recovered\)[\s\S]*?onResumeRound\?\.\(\)/,'resume must publish the authoritative restored identity before requesting coordinator resume');
  assert.match(phone,/onResumeRound\?:\(\)=>void/);
  // Course preview and read-only history do not call the explicit resume API.
  const preview=host.slice(host.indexOf('const presentDelivered='),host.indexOf('const [watchRoundRetry]'));

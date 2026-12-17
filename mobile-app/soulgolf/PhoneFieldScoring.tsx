@@ -20,7 +20,7 @@ import type {DeliveredGroup} from './realCourseOutline';
 import type {FieldRoundTeeOption} from './memberCourses/flow';
 import {fieldRoundHoleCount,fieldRoundIsFullyScored,fieldRoundTotals,isGreenInRegulation,newFieldRound,newUnmappedCourseRound,newLocalCourseRound,type LocalCourseCard,completeLocalFieldRound,mergeRoundEvents,replaceFieldHole,upsertFieldRound,type FieldHole,type FieldRound} from './fieldRound';
 import {isPhoneRoundServerReady,makePhoneRoundEvent,queuePhoneRoundEvent,type RoundSyncResult,type CloudRoundHistory,reconcileAcceptedPhoneEvents,reconcileAcceptedPhoneEventIds} from './roundSync';
-import {activatePhoneRoundAtHole,applyManualWatchScore,currentMemberPhoneRound,fieldRoundCurrentHole,mergeManualWatchScorecards,phoneRoundSetAfterWrite,queuePhoneRoundScore,readMemberPhoneRounds,readPairedManualWatchScorecards,saveManualHoleBeforeAdvance,writeAndVerifyPhoneFieldRounds} from './phoneRoundStorage';
+import {activatePhoneRoundAtHole,applyManualWatchScore,currentMemberPhoneRound,fieldRoundCurrentHole,mergeManualWatchScorecards,phoneRoundSetAfterWrite,queuePhoneRoundScore,readMemberPhoneRounds,readPairedManualWatchScorecards,reconcileManualWatchHistory,saveManualHoleBeforeAdvance,writeAndVerifyPhoneFieldRounds} from './phoneRoundStorage';
 import {newCourseRequestId} from './completeCourse/memberCourseDiscovery';
 import {visibleCloudRounds} from './roundDeletion';
 import {parseHoleScoreDraft,sanitizeScoreDraft} from './scoreInput';
@@ -52,7 +52,7 @@ function Action({title,onPress,disabled=false}:{title:string;onPress:()=>void;di
 function Field({label,value,onChange,keyboardType='numeric',placeholder=''}:{label:string;value:string;onChange:(v:string)=>void;keyboardType?:'numeric'|'default';placeholder?:string}){return <View style={{flex:1,minWidth:90,margin:4}}><Text style={{...typography.caption,color:colors.muted}}>{label}</Text><TextInput accessibilityLabel={label} keyboardType={keyboardType} maxLength={keyboardType==='numeric'?2:undefined} value={value} placeholder={placeholder} onChangeText={onChange} style={{minHeight:46,borderWidth:1,borderColor:colors.controlBorder,borderRadius:10,paddingHorizontal:10,color:colors.ink,backgroundColor:colors.onDark}}/></View>;}
 function ButtonGroup({values,onSelect,selected}:{values:string[];onSelect:(v:string)=>void;selected:string}){return <View style={{flexDirection:'row',flexWrap:'wrap'}}>{values.map(v=><Pressable key={v} accessibilityRole="button" accessibilityState={{selected:v===selected}} onPress={()=>onSelect(v)} style={{minHeight:44,minWidth:68,justifyContent:'center',padding:8,margin:3,borderRadius:10,backgroundColor:selected===v?colors.forest:colors.mist}}><Text style={{color:selected===v?colors.onDark:colors.ink,textAlign:'center'}}>{v}</Text></Pressable>)}</View>;}
 function parsePuttFeet(value:string):number[]|null{if(!value.trim())return[];const parts=value.split(',').map(v=>v.trim());if(parts.length>10||parts.some(v=>!v||!/^\d+(?:\.\d{1,2})?$/.test(v)))return null;const values=parts.map(Number);return values.every(v=>v>=0&&v<=300)?values:null;}
-export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLayout,localMapCourseId,localMapRoutes,reviewedHoleImages,areaCourse,onSavedHoleAdvance,startOnMap=false,requestedLocalHoleCount,requestedLocalStartHole,initialManualCourseName,readFix,onMapFocus,onHolePreview,readRecentHolePreview,memberId,currentMember,memberSessionCurrent,group,readCachedTeeOptions,syncRound,startRound,loadRoundHistory,onRoundIdentity,onResumeRequested,onResumeRound,onRoundRestored,initialRoundId,editSavedRound=false,onExit}:{manualOnly?:boolean;requestedLocalHoleCount?:9|18;requestedLocalStartHole?:number;localCourseCard?:LocalCourseCard;localHoleLayout?:OwnerExportLayout;localMapCourseId?:string;localMapRoutes?:readonly PairMap[];reviewedHoleImages?:ReviewedHoleThumbnails;areaCourse?:DiscoveryCourse;onSavedHoleAdvance?:(nextHole:number)=>void;startOnMap?:boolean;initialManualCourseName?:string;readFix?:GolfFixReader;onMapFocus?:(active:boolean)=>void;readRecentHolePreview?:(courseId:string|number,hole:number,tee?:string)=>Awaited<ReturnType<typeof readGolfbertPreviewHole>>|undefined;onHolePreview?:(courseId:string|number,hole:number,data:Awaited<ReturnType<typeof readGolfbertPreviewHole>>,teeSpecific:boolean)=>void;memberId:string;currentMember:()=>string|null;memberSessionCurrent:()=>boolean;group:DeliveredGroup|null;readCachedTeeOptions?:()=>FieldRoundTeeOption[];syncRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;loadRoundHistory?:()=>Promise<{ok:true;value:CloudRoundHistory}|{ok:false;reason:RoundSyncResult['reason']}>;onRoundIdentity?:(value:{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null)=>void;onResumeRequested?:(round:FieldRound)=>void;onResumeRound?:()=>void;onRoundRestored?:(round:FieldRound,hole:number)=>void;watchDeliveryStatus?:string;initialRoundId?:string;editSavedRound?:boolean;onExit:()=>void}){
+export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLayout,localMapCourseId,localMapRoutes,reviewedHoleImages,areaCourse,onSavedHoleAdvance,startOnMap=false,requestedLocalHoleCount,requestedLocalStartHole,initialManualCourseName,readFix,onMapFocus,onHolePreview,readRecentHolePreview,memberId,currentMember,memberSessionCurrent,group,readCachedTeeOptions,syncRound,startRound,loadRoundHistory,onRoundIdentity,onResumeRequested,onResumeRound,onRoundRestored,onCompletedResume,initialRoundId,editSavedRound=false,onExit}:{manualOnly?:boolean;requestedLocalHoleCount?:9|18;requestedLocalStartHole?:number;localCourseCard?:LocalCourseCard;localHoleLayout?:OwnerExportLayout;localMapCourseId?:string;localMapRoutes?:readonly PairMap[];reviewedHoleImages?:ReviewedHoleThumbnails;areaCourse?:DiscoveryCourse;onSavedHoleAdvance?:(nextHole:number)=>void;startOnMap?:boolean;initialManualCourseName?:string;readFix?:GolfFixReader;onMapFocus?:(active:boolean)=>void;readRecentHolePreview?:(courseId:string|number,hole:number,tee?:string)=>Awaited<ReturnType<typeof readGolfbertPreviewHole>>|undefined;onHolePreview?:(courseId:string|number,hole:number,data:Awaited<ReturnType<typeof readGolfbertPreviewHole>>,teeSpecific:boolean)=>void;memberId:string;currentMember:()=>string|null;memberSessionCurrent:()=>boolean;group:DeliveredGroup|null;readCachedTeeOptions?:()=>FieldRoundTeeOption[];syncRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;loadRoundHistory?:()=>Promise<{ok:true;value:CloudRoundHistory}|{ok:false;reason:RoundSyncResult['reason']}>;onRoundIdentity?:(value:{memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number}|null)=>void;onResumeRequested?:(round:FieldRound)=>void;onResumeRound?:()=>void;onRoundRestored?:(round:FieldRound,hole:number)=>void;onCompletedResume?:(round:FieldRound)=>void;watchDeliveryStatus?:string;initialRoundId?:string;editSavedRound?:boolean;onExit:()=>void}){
  const [rounds,setRounds]=useState<FieldRound[]>([]),[round,setRound]=useState<FieldRound|null>(null),[currentIndex,setCurrentIndex]=useState(0),[puttFeetDraft,setPuttFeetDraft]=useState(''),[scoreDraft,setScoreDraft]=useState<{scope:string;strokes:string;putts:string;penalties:string;bunkerShots:string}>({scope:'',strokes:'',putts:'',penalties:'',bunkerShots:''}),[busy,setBusy]=useState(false),[error,setError]=useState(''),[ready,setReady]=useState(false),[readAttempt,setReadAttempt]=useState(0),[initialResumeState,setInitialResumeState]=useState<'idle'|'loading'|'failed'>('idle'),[initialResumeAttempt,setInitialResumeAttempt]=useState(0),[syncStatus,setSyncStatus]=useState<SyncStatus>(localSaved),[cloudHistory,setCloudHistory]=useState<{memberId:string;value:CloudRoundHistory}|null>(null);
  const [manualCourseName,setManualCourseName]=useState(initialManualCourseName??'');
  const [,setLayoutClock]=useState(Date.now);
@@ -156,17 +156,121 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   // The course screen already received an explicit Start Round or Score Hole action.
   void startManual(requestedLocalHoleCount,true);
  },[ready,error,requestedLocalHoleCount,requestedLocalStartHole,localCourseCard,manualActive,manualCourseName,mappedManualCourseKey,selectHole,setActiveRound,startManual,startOnMap]);
- const resume=useCallback(async(r:FieldRound)=>{if(r.deletion)return setError('This round is deleted locally and cannot be resumed.');if(currentMember()!==memberId||!memberSessionCurrent())return setError('Verify your account to resume.');
-  // Profile renewal is metadata-only and independent of the encrypted score
-  // journal and Watch readiness. Start it on the member's explicit Resume,
-  // then restore and publish the authoritative round before Watch preparation.
+ const showCompletedRound=useCallback((saved:FieldRound)=>{
+  if(onCompletedResume&&!editSavedRound){
+   onCompletedResume(saved);
+   return;
+  }
+  void selectHole(0,saved);
+  setActiveRound(saved);
+ },[onCompletedResume,editSavedRound,selectHole,setActiveRound]);
+
+ const resume=useCallback(async(r:FieldRound)=>{
+  if(r.deletion)return setError('This round is deleted locally and cannot be resumed.');
+  if(!accountRoundCurrent())return setError('Verify your account to resume.');
+  let recovered=r;
+  if(!r.publicId&&!r.completedAt){
+   const identity={memberId,currentMember,sessionCurrent:()=>roundsLoaded.current&&memberSessionCurrent()};
+   // The Watch may have finished the round while this iPhone was asleep.
+   // Re-read encrypted storage even when another screen has already merged its scores.
+   let restored:FieldRound[];
+   try{
+    await reconcileManualWatchHistory(encryptedRounds,identity,[r]).catch(()=>null);
+    restored=await readMemberPhoneRounds(encryptedRounds,identity);
+   }catch(error){
+    setError(error instanceof Error?error.message:'The saved round could not be verified.');
+    return;
+   }
+   if(!roundsLoaded.current||!accountRoundCurrent())return;
+   const latest=restored.find(value=>value.id===r.id);
+   if(!latest||latest.deletion)return setError('This saved round is unavailable to resume.');
+   roundsRef.current=restored;
+   setRounds(restored);
+   recovered=latest;
+  }
+  if(recovered.completedAt){showCompletedRound(recovered);return true;}
+
+  // Record an explicit Resume before restoring the licensed score journal.
   onResumeRequested?.(r);
-  let recovered:FieldRound;try{recovered=await readJournal(r);}catch{setError('This round’s saved score journal could not be verified. Your existing local scores were not changed.');logSyncFailure('journal-read','invalid-response');return;}if(currentMember()!==memberId||!memberSessionCurrent())return setError('Your account changed. Sign in again to resume this round.');const hole=fieldRoundCurrentHole(recovered),rows=activatePhoneRoundAtHole(upsertFieldRound(roundsRef.current,recovered,memberId),recovered.id,hole),positioned=rows.find(value=>value.id===recovered.id)!;if(!(await persist(rows)))return setError('Your round position could not be restored. Existing scores remain unchanged.');recovered=roundsRef.current.find(value=>value.id===positioned.id)??positioned;if(!(await selectHole(hole-1,recovered)))return;setActiveRound(roundRef.current??recovered);setSyncStatus(recovered.sync==='saved'&&!recovered.pendingEvents?.length?accountAcknowledged(recovered.serverRevision??0):recovered.pendingEvents?.length?accountSyncPending:localSaved);let syncTarget=recovered;if(recovered.publicId&&startRound&&(recovered.sync!=='saved'||!Number.isSafeInteger(recovered.serverRevision))){const started=await startRound(recovered,hole);if(started.ok){const hasPending=!!recovered.pendingEvents?.length,registered={...recovered,serverRevision:started.revision??0,sync:hasPending?'pending' as const:'saved' as const};if(await persistAndSet(registered)){syncTarget=roundRef.current??registered;if(!hasPending)setSyncStatus(accountAcknowledged(registered.serverRevision??0));}}else{setSyncStatus(syncFailureStatus(started.reason));logSyncFailure('round-resume',started.reason,started.httpStatus);}}void syncPending(syncTarget,hole);onResumeRound?.();onRoundRestored?.(recovered,hole);},[currentMember,memberId,memberSessionCurrent,readJournal,selectHole,setActiveRound,startRound,persist,persistAndSet,syncPending,onResumeRequested,onResumeRound,onRoundRestored]);
- useEffect(()=>{let live=true;if(!ready||!initialRoundId||roundRef.current?.id===initialRoundId||initialResumeStarted.current===initialRoundId)return()=>{live=false;};initialResumeStarted.current=initialRoundId;setError('');const saved=roundsRef.current.find(value=>value.id===initialRoundId);if(!saved||(saved.completedAt&&!editSavedRound)||saved.deletion){setInitialResumeState('failed');setError('This saved round is unavailable to resume. Your saved data was not changed.');return()=>{live=false;};}if(saved.completedAt){void selectHole(0,saved);setActiveRound(saved);return()=>{live=false;};}setInitialResumeState('loading');void resume(saved).then(()=>{if(!live)return;if(roundRef.current?.id===initialRoundId)setInitialResumeState('idle');else{setInitialResumeState('failed');setError(value=>value||'The saved round could not be restored. Your existing scores remain unchanged.');}}).catch(()=>{if(live){setInitialResumeState('failed');setError('The saved round could not be restored. Your existing scores remain unchanged.');}});return()=>{live=false;};},[ready,initialRoundId,rounds,resume,initialResumeAttempt,editSavedRound,selectHole,setActiveRound]);
+  try{recovered=await readJournal(recovered);}catch{
+   setError('This round’s saved score journal could not be verified. Your existing local scores were not changed.');
+   logSyncFailure('journal-read','invalid-response');
+   return;
+  }
+  if(!roundsLoaded.current)return;
+  if(!accountRoundCurrent())return setError('Your account changed. Sign in again to resume this round.');
+  if(recovered.completedAt){showCompletedRound(recovered);return true;}
+
+  if(!(await persist(current=>{
+   const latest=current.find(value=>value.id===r.id);
+   if(!latest||latest.deletion)throw Error('This saved round is unavailable to resume.');
+   if(latest.completedAt){recovered=latest;return current;}
+   if(!latest.publicId)recovered=latest;
+   return activatePhoneRoundAtHole(upsertFieldRound(current,recovered,memberId),recovered.id,fieldRoundCurrentHole(recovered));
+  })))return setError('Your round position could not be restored. Existing scores remain unchanged.');
+  if(!roundsLoaded.current||!accountRoundCurrent())return;
+  recovered=roundsRef.current.find(value=>value.id===r.id)??recovered;
+  if(recovered.completedAt){showCompletedRound(recovered);return true;}
+  const hole=fieldRoundCurrentHole(recovered);
+  indexRef.current=hole-1;
+  setCurrentIndex(hole-1);
+  setPuttFeetDraft((recovered.holes[hole-1]?.puttFeet??[]).join(', '));
+  setActiveRound(recovered);
+  setSyncStatus(recovered.sync==='saved'&&!recovered.pendingEvents?.length?accountAcknowledged(recovered.serverRevision??0):recovered.pendingEvents?.length?accountSyncPending:localSaved);
+  let syncTarget=recovered;
+  if(recovered.publicId&&startRound&&(recovered.sync!=='saved'||!Number.isSafeInteger(recovered.serverRevision))){
+   const started=await startRound(recovered,hole);
+   if(started.ok){
+    const hasPending=!!recovered.pendingEvents?.length;
+    const registered={...recovered,serverRevision:started.revision??0,sync:hasPending?'pending' as const:'saved' as const};
+    if(await persistAndSet(registered)){
+     syncTarget=roundRef.current??registered;
+     if(!hasPending)setSyncStatus(accountAcknowledged(registered.serverRevision??0));
+    }
+   }else{
+    setSyncStatus(syncFailureStatus(started.reason));
+    logSyncFailure('round-resume',started.reason,started.httpStatus);
+   }
+  }
+  if(!roundsLoaded.current||!accountRoundCurrent())return;
+  void syncPending(syncTarget,hole);
+  onResumeRound?.();
+  onRoundRestored?.(recovered,hole);
+  return true;
+ },[accountRoundCurrent,currentMember,memberId,memberSessionCurrent,readJournal,showCompletedRound,setActiveRound,startRound,persist,persistAndSet,syncPending,onResumeRequested,onResumeRound,onRoundRestored]);
+
+ useEffect(()=>{
+  if(!ready||!initialRoundId||roundRef.current?.id===initialRoundId||initialResumeStarted.current===initialRoundId)return;
+  let live=true;
+  initialResumeStarted.current=initialRoundId;
+  setError('');
+  const saved=roundsRef.current.find(value=>value.id===initialRoundId);
+  if(!saved||saved.deletion){
+   setInitialResumeState('failed');
+   setError('This saved round is unavailable to resume. Your saved data was not changed.');
+   return;
+  }
+  if(saved.completedAt){showCompletedRound(saved);return;}
+  setInitialResumeState('loading');
+  void resume(saved).then(opened=>{
+   if(!live)return;
+   if(opened)setInitialResumeState('idle');
+   else{
+    setInitialResumeState('failed');
+    setError(value=>value||'The saved round could not be restored. Your existing scores remain unchanged.');
+   }
+  }).catch(()=>{
+   if(!live)return;
+   setInitialResumeState('failed');
+   setError('The saved round could not be restored. Your existing scores remain unchanged.');
+  });
+  return()=>{live=false;};
+ },[ready,initialRoundId,resume,initialResumeAttempt,showCompletedRound]);
  const manualWatchSaving=useRef(false);
  const [manualWatchStatus,setManualWatchStatus]=useState<{roundId:string;hole:number;message:string}>();
  const manualPhoneDraft=useRef(false);
  useEffect(()=>{manualPhoneDraft.current=busy||!!scoreDraft.scope||!!puttFeetDraft;},[busy,scoreDraft.scope,puttFeetDraft]);
+ const readyForWatchScores=ready&&(!initialRoundId||round?.id===initialRoundId);
  const manualWatchRoundId=round&&!round.publicId&&!round.completedAt&&!round.deletion?round.id:null;
  const previewRoundId=round&&!round.publicId&&!round.deletion?round.id:null;
  const roundHoleFacts=round?.holes[currentIndex];
@@ -297,7 +401,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  },[manualWatchRoundId,readyWatchRound,watchMapCourseId,watchCourseName,roundMapRoutes,roundLayout,reviewed,publicGeometryCourseId,accountRoundCurrent]);
 
  useEffect(()=>{
-  if(!ready||!encryptedRounds?.readManualWatchScorecards)return;
+  if(!readyForWatchScores||!encryptedRounds?.readManualWatchScorecards)return;
   let live=true,pulling=false;
   const pull=async()=>{
    if(!live||pulling||!roundsLoaded.current||manualWatchSaving.current||manualPhoneDraft.current||
@@ -312,7 +416,11 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
      if(!(await persist(rows=>mergeManualWatchScorecards(rows,cards)))||!live)return;
      const current=roundRef.current;
      const synced=current&&roundsRef.current.find(row=>row.id===current.id);
-     if(synced&&synced!==current){
+     if(current&&synced&&synced!==current){
+      if(synced.completedAt&&!current.completedAt&&current.id===initialRoundId&&onCompletedResume&&!editSavedRound){
+       showCompletedRound(synced);
+       return;
+      }
       roundRef.current=synced;
       setRound(synced);
       const nextIndex=fieldRoundCurrentHole(synced)-1;
@@ -326,7 +434,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   const timer=setInterval(()=>void pull(),7_000);
   const listener=AppState.addEventListener('change',state=>{if(state==='active')void pull();});
   return()=>{live=false;clearInterval(timer);listener.remove();};
- },[ready,memberId,accountRoundCurrent,persist]);
+ },[readyForWatchScores,memberId,accountRoundCurrent,persist,initialRoundId,onCompletedResume,editSavedRound,showCompletedRound]);
 
  useEffect(()=>{
   if(!manualWatchRoundId)return;
