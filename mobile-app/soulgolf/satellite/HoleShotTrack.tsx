@@ -1,19 +1,20 @@
-import React,{useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useState} from 'react';
 import {Text,View,type GestureResponderEvent} from 'react-native';
 import Svg,{Circle,Polyline} from 'react-native-svg';
 import {golfPremium as premium} from './premiumTheme';
 
 export type HoleTrackPoint=readonly [number,number];
 type Pixel={x:number;y:number};
+export type ShotTrackReading={target:HoleTrackPoint;remainingYards?:number};
 
 export function normalizeHoleTrack(path:readonly Pixel[],width:number,height:number):HoleTrackPoint[]{
  return path.map(({x,y})=>[x/width,y/height]);
 }
 const clamp=(fraction:number)=>Math.min(1,Math.max(0,fraction));
 
-export function HoleShotTrack({points,width,height,yards,drawLine=true,approximate=false,onTarget}:{
+export function HoleShotTrack({points,width,height,yards,drawLine=true,approximate=false,onTarget,onReading}:{
  points:readonly HoleTrackPoint[];width:number;height:number;yards?:number;
- drawLine?:boolean;approximate?:boolean;onTarget?:(pixel:Pixel)=>void;
+ drawLine?:boolean;approximate?:boolean;onTarget?:(pixel:Pixel)=>void;onReading?:(reading:ShotTrackReading)=>void;
 }){
  const [progress,setProgress]=useState(.5);
  const track=useMemo(()=>{
@@ -28,8 +29,6 @@ export function HoleShotTrack({points,width,height,yards,drawLine=true,approxima
   }
   return {path,segments,length};
  },[points,width,height]);
- if(!track.length)return null;
-
  const locate=(fraction:number)=>{
   const distance=clamp(fraction)*track.length;
   const segment=track.segments.find(item=>item.offset+item.span>=distance)??track.segments[track.segments.length-1];
@@ -55,8 +54,14 @@ export function HoleShotTrack({points,width,height,yards,drawLine=true,approxima
   }
   move(position);
  };
- const ball=locate(progress),first=track.path[0],last=track.path[track.path.length-1];
+ const ball=track.length?locate(progress):undefined;
  const remaining=yards===undefined?undefined:Math.round((1-progress)*yards);
+ const targetX=ball&&ball.x/width,targetY=ball&&ball.y/height;
+ useEffect(()=>{
+  if(targetX!==undefined&&targetY!==undefined)onReading?.({target:[targetX,targetY],remainingYards:remaining});
+ },[onReading,targetX,targetY,remaining]);
+ if(!ball)return null;
+ const first=track.path[0],last=track.path[track.path.length-1];
  const label=remaining===undefined?undefined:(approximate?'≈':'')+remaining+' yd left';
  const polyline=track.path.map(point=>point.x+','+point.y).join(' ');
  const labelWidth=81;

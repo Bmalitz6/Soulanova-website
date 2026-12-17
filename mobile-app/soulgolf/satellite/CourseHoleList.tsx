@@ -10,8 +10,7 @@ import {HoleThumbnail as GeometryHoleThumbnail} from '../courseExplorer/courseEx
 import {canRenderPremiumHoleThumbnail} from '../courseExplorer/domain/holeArtwork';
 import {directoryCourseGeometry,directoryHoleMap} from '../courseExplorer/adapters';
 import React,{useCallback,useEffect,useState,useSyncExternalStore} from 'react';
-import {FlatList,Image,Linking,Modal,NativeModules,Platform,Pressable,ScrollView,Text,UIManager,View,useWindowDimensions} from 'react-native';
-import Constants from 'expo-constants';
+import {FlatList,Linking,Modal,Pressable,ScrollView,Text,View,useWindowDimensions} from 'react-native';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {CourseMapSession} from '../memberCourses/flow';
 import {colors,minimumTouch,radii,spacing,typography} from '../../design/tokens';
@@ -19,8 +18,7 @@ import {type OwnerExportLayout} from './ownerExportLayout';
 import {CourseCardIllustration} from '../memberCourses/CourseCardIllustration';
 import {GolfbertHoleThumbnail,type MappedHolePreview} from './GolfbertHoleThumbnail';
 import {PremiumCourseThumbnail} from './PremiumCourseThumbnail';
-import {PublicHoleSatellite} from './PublicHoleSatellite';
-import {hasSatelliteMapView,satelliteAvailability} from './availability';
+import {holeThumbnailSize} from './holeViewport';
 import {openGolfCourseId,useOpenGolfHoleDiagrams} from './openGolfHoleDiagrams';
 import {isPuttingCourse,openGolfAttribution} from '../canonical/src/data/openGolf';
 import type {ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
@@ -40,8 +38,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
     ?previous:{courseKey:course.key,numbers});
   onVisibleHoles?.(numbers);
  },[course.key,onVisibleHoles]);
- const miniWidth=Math.max(56,Math.min(76,Math.round(width*.19)));
- const miniHeight=Math.round(miniWidth*1.3);
+ const {width:miniWidth,height:miniHeight}=holeThumbnailSize(width);
  const current=useSyncExternalStore(map?.complete?.subscribe??noop,map?.complete?.read??none,none),[selector,setSelector]=useState(false),[teePicker,setTeePicker]=useState(false),[legal,setLegal]=useState(false);
  const displayedSource=current?.fetchedAt,displayedTee=current?.teeId;
  const [teeCoverage,setTeeCoverage]=useState<{map:CourseMapSession;source:number;values:readonly TeeCoverage[]}|null>(null);
@@ -63,16 +60,6 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
  const layoutChoiceHoles=!localTee&&!current&&layout?.directoryKey===course.key?layout.ambiguousHoleNumbers??[]:[];
  const listedHoles=layoutChoiceHoles.length?[...new Set([...holes,...layoutChoiceHoles])].sort((a,b)=>a-b):holes;
  const publicCourseId=localTee?.provider==='ClubScorecard'?undefined:openGolfCourseId(course);
- const [satelliteReady,setSatelliteReady]=useState(false);
- useEffect(()=>{
-  if(!publicCourseId&&layout?.kind!=='opengolf-osm')return;
-  let active=true;
-  void satelliteAvailability(Platform.OS,NativeModules.SoulGolfTransientModule,
-   hasSatelliteMapView(Platform.OS,name=>UIManager?.hasViewManagerConfig?.(name)===true),
-   Constants.expoConfig?.extra?.soulGolfGoogleMaps?.androidConfigured===true)
-   .then(status=>{if(active)setSatelliteReady(status.ready);});
-  return()=>{active=false;};
- },[publicCourseId,layout?.kind]);
  const visibleThumbnails=(visibleHoles?.courseKey===course.key?visibleHoles.numbers:listedHoles).slice(0,5);
  const thumbnailHoles=visibleThumbnails
   .filter(number=>listedHoles.includes(number)&&!layoutChoiceHoles.includes(number)&&
@@ -140,32 +127,26 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
     const thumbnailMapping=thumbnailCourse?directoryHoleMap(thumbnailCourse.id,layout,n,thumbnailCourse,course.key)??undefined:undefined;
     const hasIllustration=!!thumbnailCourse&&!!thumbnailMapping&&canRenderPremiumHoleThumbnail(thumbnailMapping);
     const layoutRequired=layoutChoiceHoles.includes(n);
-    const reviewedImage=reviewedThumbnails?.images[n];
     const publicFacts=publicHoles?.find(hole=>hole.number===n);
     const mappedLayout=!layoutRequired&&layout?.directoryKey===course.key&&layout.paths.has(n)?layout:null;
-    const publicThumbnail=(!layoutRequired&&visibleThumbnails.includes(n))
-      ?(mappedLayout?.kind==='opengolf-osm'?mappedLayout:diagrams[n]):undefined;
+    const thumbnailLayout=mappedLayout??(!layoutRequired&&visibleThumbnails.includes(n)?diagrams[n]:undefined);
     const illustration=<CourseCardIllustration courseKey={course.key} courseName={course.name} holeNumber={n}
       width={miniWidth-3} height={miniHeight-3}/>;
     let thumbnail:React.ReactNode;
     if(layoutRequired)thumbnail=illustration;
-    else if(reviewedImage)thumbnail=<Image source={reviewedImage} testID={'reviewed-hole-thumbnail-'+n} resizeMode="cover" style={{width:'100%',height:'100%'}}/>;
     else if(hasIllustration)thumbnail=<GeometryHoleThumbnail course={thumbnailCourse!} holeNumber={n} mapping={thumbnailMapping} width={miniWidth} height={miniHeight}/>;
-    else if(golfbertThumbnails?.[n])thumbnail=<GolfbertHoleThumbnail data={golfbertThumbnails[n]} hole={n} publishedYards={local?.yards} loading={false} width={miniWidth} height={miniHeight}/>;
-    else if(publicThumbnail)thumbnail=<PublicHoleSatellite thumbnail layout={publicThumbnail} hole={n}
-      width={miniWidth-3} height={miniHeight-3} satelliteReady={satelliteReady}
-      fallback={<PremiumCourseThumbnail layout={publicThumbnail} hole={n} width={miniWidth-3} height={miniHeight-3}/>}/>;
-    else if(mappedLayout)thumbnail=<PremiumCourseThumbnail layout={mappedLayout} hole={n} width={miniWidth} height={miniHeight}/>;
+    else if(golfbertThumbnails?.[n])thumbnail=<GolfbertHoleThumbnail data={golfbertThumbnails[n]} hole={n} publishedYards={local?.yards}
+      loading={false} width={miniWidth} height={miniHeight} fallback={illustration}/>;
+    else if(thumbnailLayout)thumbnail=<PremiumCourseThumbnail layout={thumbnailLayout} hole={n} width={miniWidth} height={miniHeight}/>;
     else thumbnail=illustration;
     return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={layoutRequired?'Choose a course layout for Hole '+n:'Open Hole '+n} onPress={layoutRequired?onBack:()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>
     <View style={{width:36,height:36,borderRadius:18,backgroundColor:premium.forest,borderColor:premium.gold,borderWidth:2,alignItems:'center',justifyContent:'center'}}><Text maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1} style={{fontFamily:editorialFont,fontSize:23,color:premium.surface}}>{n}</Text></View>
     <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text>{layoutRequired?<Text style={{fontSize:11,color:colors.muted}}>Choose a course layout for this hole</Text>:puttingCourse?null:<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??publicFacts?.par??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?.yards===undefined?row?.cardDistance??'—':local.yards+' yd from tee'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??publicFacts?.strokeIndex??'—'}</Text></View>}</View>
-    <View pointerEvents="none" style={{width:miniWidth,height:miniHeight,borderRadius:10,borderWidth:1.2,borderColor:premium.gold,overflow:'hidden',backgroundColor:colors.mist,justifyContent:'center',alignItems:'center'}}>{thumbnail}</View><Text style={{width:10,color:premium.gold,fontSize:24}}>›</Text>
+    <View testID="hole-thumbnail-frame" pointerEvents="none" style={{width:miniWidth,height:miniHeight,borderRadius:10,borderWidth:1.2,borderColor:premium.gold,overflow:'hidden',backgroundColor:colors.mist,justifyContent:'center',alignItems:'center'}}>{thumbnail}</View><Text style={{width:10,color:premium.gold,fontSize:24}}>›</Text>
    </Pressable>;}}/>
   {layout&&<Text maxFontSizeMultiplier={1.2} style={{fontSize:9,lineHeight:12,color:colors.muted,textAlign:'center'}}>{layout.attribution}</Text>}
-  {reviewedThumbnails&&<Text maxFontSizeMultiplier={1.2} style={{fontSize:9,lineHeight:12,color:colors.muted,textAlign:'center'}}>{reviewedThumbnails.attribution}</Text>}
   <Pressable accessibilityRole="button" onPress={()=>setLegal(true)} style={{minHeight:minimumTouch,justifyContent:'center',alignItems:'center'}}><Text style={{...typography.caption,color:colors.muted}}>Map information</Text></Pressable>
   <Modal visible={selector} transparent animationType="none" onRequestClose={()=>setSelector(false)}><View style={{flex:1,justifyContent:'center',backgroundColor:'#00000066',padding:24}}><View style={{backgroundColor:ivory,padding:20,borderRadius:radii.card,maxHeight:'80%',gap:8}}><Text accessibilityRole="header" style={typography.section}>Choose tee box</Text><ScrollView>{(current?.courseChoices.length??0)>1&&current?.courseChoices.map(c=><React.Fragment key={String(c.id)}>{button(c.name,()=>{map?.complete?.selectCourse(c.id);})}</React.Fragment>)}{current?.teeChoices.map(t=><Pressable key={String(t.id)} accessibilityRole="button" accessibilityState={{selected:t.id===current.teeId}} onPress={()=>{map?.complete?.selectTee(t.id);setSelector(false);}} style={{minHeight:minimumTouch,padding:12,borderRadius:12,backgroundColor:t.id===current.teeId?colors.mist:colors.surface,marginVertical:3}}><Text style={{...typography.body,color:colors.forest}}>{t.name}</Text></Pressable>)}</ScrollView>{button('Done',()=>setSelector(false))}</View></View></Modal>
-  <Modal visible={legal} onRequestClose={()=>setLegal(false)}><View style={{flex:1,backgroundColor:ivory,padding:24,paddingTop:64,gap:16}}><Text style={typography.section}>Map information</Text>{reviewedThumbnails&&<View style={{gap:8}}><Text style={typography.body}>{reviewedThumbnails.description}</Text>{button(reviewedThumbnails.attribution,()=>{void Linking.openURL(reviewedThumbnails.sourceUrl).catch(()=>{});})}</View>}{publicCourseId&&<Text style={typography.caption}>{openGolfAttribution}</Text>}{layout&&<Text style={typography.body}>{layout.attribution}. Numbered playing paths frame Google imagery; surface membership and surveyed target accuracy are unverified.</Text>}{nines&&<View style={{gap:6}}><Text style={typography.action}>Nine-hole details & optional choices</Text>{(['front','back'] as const).map(side=><View key={side}><Text style={typography.caption}>{side==='front'?'Front 9':'Back 9'} · Rating {nines[side].find(t=>t.id===(side==='front'?nines.selected.frontTeeId:nines.selected.backTeeId))?.rating??'—'} · Slope {nines[side].find(t=>t.id===(side==='front'?nines.selected.frontTeeId:nines.selected.backTeeId))?.slope??'—'}</Text><ScrollView horizontal contentContainerStyle={{gap:5}}>{nines[side].map(t=>teeButton({...t,cardDistance:t.distance},t.id===(side==='front'?nines.selected.frontTeeId:nines.selected.backTeeId),side==='front'?'Front 9':'Back 9'))}</ScrollView></View>)}<Text style={typography.caption}>Nine-hole ratings are separate. Matched source color/type records apply to their verified hole rows; no 18-hole rating is manufactured.</Text></View>}<Text style={typography.body}>The scenic header is decorative Soulanova artwork. Hole thumbnails use available aerials or mapped outlines. The Illustration label identifies decorative artwork. Hole maps use coordinates for the selected hole. OpenStreetMap layouts provide approximate references. The Overview button opens the course-wide view.</Text><Text style={typography.body}>Course and tee details are shown only where available. Partial tee cards are applied only to their verified hole associations. Stony Ford scorecard yards for the reviewed November19 snapshot were confirmed by the owner at20:28ET; its combined totals are checked against all18 underlying hole distances. Other published distance units remain unconfirmed. Nine-hole ratings and slopes cannot be added or averaged into an 18-hole rating.</Text>{layout&&button('OpenStreetMap attribution',()=>{void Linking.openURL('https://www.openstreetmap.org/copyright').catch(()=>{});})}{button('Google Maps terms',()=>{void Linking.openURL('https://maps.google.com/help/terms_maps/').catch(()=>{});})}{button('Close',()=>setLegal(false))}</View></Modal>
+  <Modal visible={legal} onRequestClose={()=>setLegal(false)}><View style={{flex:1,backgroundColor:ivory,padding:24,paddingTop:64,gap:16}}><Text style={typography.section}>Map information</Text>{reviewedThumbnails&&<View style={{gap:8}}><Text style={typography.body}>{reviewedThumbnails.description}</Text>{button(reviewedThumbnails.attribution,()=>{void Linking.openURL(reviewedThumbnails.sourceUrl).catch(()=>{});})}</View>}{publicCourseId&&<Text style={typography.caption}>{openGolfAttribution}</Text>}{layout&&<Text style={typography.body}>{layout.attribution}. Numbered playing paths frame Google imagery; surface membership and surveyed target accuracy are unverified.</Text>}{nines&&<View style={{gap:6}}><Text style={typography.action}>Nine-hole details & optional choices</Text>{(['front','back'] as const).map(side=><View key={side}><Text style={typography.caption}>{side==='front'?'Front 9':'Back 9'} · Rating {nines[side].find(t=>t.id===(side==='front'?nines.selected.frontTeeId:nines.selected.backTeeId))?.rating??'—'} · Slope {nines[side].find(t=>t.id===(side==='front'?nines.selected.frontTeeId:nines.selected.backTeeId))?.slope??'—'}</Text><ScrollView horizontal contentContainerStyle={{gap:5}}>{nines[side].map(t=>teeButton({...t,cardDistance:t.distance},t.id===(side==='front'?nines.selected.frontTeeId:nines.selected.backTeeId),side==='front'?'Front 9':'Back 9'))}</ScrollView></View>)}<Text style={typography.caption}>Nine-hole ratings are separate. Matched source color/type records apply to their verified hole rows; no 18-hole rating is manufactured.</Text></View>}<Text style={typography.body}>The scenic header is decorative Soulanova artwork. Hole thumbnails show mapped outlines or decorative artwork labeled Illustration. Open a hole to see its available aerial imagery. Hole maps use coordinates for the selected hole. OpenStreetMap layouts provide approximate references. The Overview button opens the course-wide view.</Text><Text style={typography.body}>Course and tee details are shown only where available. Partial tee cards are applied only to their verified hole associations. Stony Ford scorecard yards for the reviewed November19 snapshot were confirmed by the owner at20:28ET; its combined totals are checked against all18 underlying hole distances. Other published distance units remain unconfirmed. Nine-hole ratings and slopes cannot be added or averaged into an 18-hole rating.</Text>{layout&&button('OpenStreetMap attribution',()=>{void Linking.openURL('https://www.openstreetmap.org/copyright').catch(()=>{});})}{button('Google Maps terms',()=>{void Linking.openURL('https://maps.google.com/help/terms_maps/').catch(()=>{});})}{button('Close',()=>setLegal(false))}</View></Modal>
  </View>;
 }

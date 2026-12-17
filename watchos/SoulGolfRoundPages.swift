@@ -55,7 +55,11 @@ struct SoulGolfRoundPages<GPS: View>: View {
                 save
             }.tag(2)
         }.tabViewStyle(.page(indexDisplayMode: .always)).background(Color.black).foregroundStyle(Color(red: 248/255, green: 245/255, blue: 237/255))
-            .task(id: "\(roundId ?? "none"):\(hole)") { draft = initial; notice = "" }
+            .task(id: "\(roundId ?? "none"):\(hole)") {
+                if manual { page = 0 }
+                draft = initial
+                notice = ""
+            }
     }
     private func sheet<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
         ScrollView { VStack(spacing: 9) { Label(title, systemImage: symbol).font(.headline).foregroundStyle(Color(red: 197/255, green: 165/255, blue: 104/255)); Text("Hole \(hole)").font(.caption); if roundAvailable { content() } else { Text("Choose a round on your iPhone.").font(.callout) }; if !notice.isEmpty { Text(notice).font(.caption2) } }.padding(.horizontal, 8).padding(.bottom, 20) }

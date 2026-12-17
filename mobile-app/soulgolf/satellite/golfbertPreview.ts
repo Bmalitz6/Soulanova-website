@@ -271,6 +271,44 @@ export function golfbertPairComponents(course: DiscoveryCourse, candidates: Golf
   });
 }
 
+/** Use the same address and named-layout rules for course selection and round resume. */
+export async function readGolfbertCourseMatches(course: DiscoveryCourse, signal: AbortSignal) {
+  const pair = golfbertPairSearch(course.name);
+  const named = !pair ? golfbertNamedLayout(course.name) : undefined;
+  const initialQuery = pair?.facility ?? named?.facility ?? course.name;
+  const matchesNamedLayout = (rows: GolfbertSearchCourse[]) => named
+    ? golfbertFacilityLayouts({...course, name: named.facility}, rows).filter(row =>
+      identityName(golfbertNamedLayout(row.label)?.name ?? '') === identityName(named.name))
+    : [];
+  const hasCandidate = (rows: GolfbertSearchCourse[]) =>
+    matchingGolfbertCourses(course, rows).length > 0 || matchesNamedLayout(rows).length > 0 ||
+    !!(pair && golfbertPairComponents(course, rows, pair).length);
+  let candidates = await searchGolfbertCourses(initialQuery, signal);
+  const facilityQuery = golfbertFacilitySearchName(named?.facility ?? course.name);
+  if (facilityQuery && facilityQuery !== initialQuery && !hasCandidate(candidates) && !signal.aborted) {
+    candidates = await searchGolfbertCourses(facilityQuery, signal);
+  }
+  if ((pair || named) && !hasCandidate(candidates) && !signal.aborted) {
+    candidates = await searchGolfbertCourses(course.name, signal);
+  }
+  const directMatches = matchingGolfbertCourses(course, candidates);
+  const matchingNamed = directMatches.length ? [] : matchesNamedLayout(candidates);
+  const facilityLayouts = directMatches.length || named ? [] : golfbertFacilityLayouts(course, candidates);
+  const components = pair && !directMatches.length && !facilityLayouts.length
+    ? golfbertPairComponents(course, candidates, pair) : [];
+  const matches = components.length ? components :
+    (directMatches.length ? directMatches : matchingNamed.length === 1 ? matchingNamed : facilityLayouts).sort((left, right) => left.id - right.id);
+  const postalCode = matches[0]?.zip.slice(0, 5) ?? '';
+  const valid = matches.length <= 4 && (matches.length <= 1 || /^\d{5}$/.test(postalCode) &&
+    matches.every(match => match.zip.slice(0, 5) === postalCode));
+  return {
+    matches: valid ? matches : [],
+    components: valid ? components : [],
+    pair,
+    namedLayouts: facilityLayouts.length > 0 || components.length > 0,
+  };
+}
+
 export async function readGolfbertMappedHoles(courseId: number, signal?: AbortSignal) {
   const result = await readPreview<{ courseId: string; holes: number[]; supportsMapBatch?: boolean }>({ action: 'mapped-holes', courseId }, signal);
   if (result.courseId !== 'golfbert-preview-' + courseId || !Array.isArray(result.holes)) {

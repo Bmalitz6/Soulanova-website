@@ -1,6 +1,6 @@
 import {RoundStartButton,TeeBoxInstruction,TeeBoxesLoading} from './TeeRoundControls';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {FlatList, Modal, Pressable, SafeAreaView, Text, View} from 'react-native';
+import {FlatList, Modal, Pressable, SafeAreaView, Text, View,useWindowDimensions} from 'react-native';
 import {colors, minimumTouch, radii, spacing, typography} from '../../design/tokens';
 import {localHoleStrokeIndex, type LocalCourseCard} from '../fieldRound';
 import {editorialFont} from '../canonical/src/components/ui';
@@ -8,6 +8,8 @@ import {readGolfbertMappedHoles, readGolfbertPreviewBatch, readGolfbertPreviewHo
 import {ScorecardHoleAerial} from './ScorecardHoleAerial';
 import {golfPremium as premium} from './premiumTheme';
 import {GolfbertHoleThumbnail,type MappedHolePreview} from './GolfbertHoleThumbnail';
+import {CourseCardIllustration} from '../memberCourses/CourseCardIllustration';
+import {holeThumbnailSize} from './holeViewport';
 
 export type MappedHoleScoreRequest = { card?: LocalCourseCard; courseName: string; hole?: number; holeCount: 9 | 18; mapCourseId?: string };
 
@@ -22,6 +24,7 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
   sessionCurrent: () => boolean;
   onClose: () => void;
 }) {
+  const thumbnail=holeThumbnailSize(useWindowDimensions().width);
   const [holes, setHoles] = useState<number[]>();
   const [indexFailed, setIndexFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -203,7 +206,12 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
               <Text style={{fontFamily: editorialFont, fontSize: 17, fontWeight: '700', color: premium.forest}}>Hole {item}</Text>
               <Text style={{...typography.caption, color: colors.ink}}>{holeFacts(item)}</Text>
             </View>
-            <GolfbertHoleThumbnail data={previews[item]} hole={item} publishedYards={rowForHole(item)?.yards} loading={loadingHoles.includes(item)}/>
+            <View testID="hole-thumbnail-frame" pointerEvents="none" style={{...thumbnail,borderRadius:10,borderWidth:1.2,
+              borderColor:premium.gold,overflow:'hidden',backgroundColor:colors.mist,justifyContent:'center',alignItems:'center'}}>
+              <GolfbertHoleThumbnail data={previews[item]} hole={item} publishedYards={rowForHole(item)?.yards}
+                loading={loadingHoles.includes(item)} {...thumbnail} fallback={<CourseCardIllustration courseKey={courseId}
+                  courseName={layout.label} holeNumber={item} width={thumbnail.width-3} height={thumbnail.height-3}/>}/>
+            </View>
             <Text style={{width: 10, fontSize: 24, color: premium.gold}}>›</Text>
           </Pressable>}/>
       </View>
