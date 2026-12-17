@@ -25,6 +25,7 @@ import { PremiumGeographicHole } from '../geographicHole/PremiumGeographicHole';
 import { geographicHoleModel } from '../geographicHole/model';
 import {HoleMapNotice} from './HoleMapNotice';
 import {PublicHoleSatellite} from './PublicHoleSatellite';
+import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
@@ -189,15 +190,15 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     :undefined;
   const scoreAction=holeActions?.find(action=>action.glyph==='Score');
   const otherActions=holeActions?.filter(action=>action!==scoreAction);
-  const showScorecard=!reviewedImage&&!golfbert&&!layoutPath&&(!diagram||!ready);
-  const publicSatellite = !!diagram && ready;
-  const measurePreview = publicSatellite || !!reviewedImage;
+  const showScorecard=!reviewedImage&&!golfbert&&!layoutPath&&!diagram;
+  const publicPreview = diagram??(availableLayout?.kind==='opengolf-osm'&&layoutPath?availableLayout:undefined);
+  const measurePreview = !!publicPreview || !!reviewedImage;
   const previewInset = spacing.xs;
   const previewWidth = measuredWidth || Math.max(1,width-2*spacing.sm-yardageWidth-rightRailWidth-2*previewInset);
   const previewHeight = fitAvailableHeight && measuredHeight>0
     ? measuredHeight : Math.min(380,windowHeight*.48);
   const sourceCredit = scorecardAttribution ?? (holeLayout?.kind==='opengolf-osm'&&layoutPath
-    ? holeLayout.attribution : publicSatellite ? diagram.attribution : undefined);
+    ? holeLayout.attribution : publicPreview?.attribution);
   const publishedRows = !yardages.length&&yards>0
     ? [{key:'published-tee',label:'From tee',yards,center:true}] : [];
   const reviewedPhoto = reviewedImage && <View style={{gap:spacing.xs,alignItems:'center'}}>
@@ -234,9 +235,9 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
           if(fitAvailableHeight)setMeasuredHeight(Math.max(1,height-2*previewInset));
         }:undefined}
         style={{flex:1,minHeight:0,padding:measurePreview?previewInset:spacing.md,gap:spacing.sm}}>
-        {publicSatellite ? <PublicHoleSatellite layout={diagram} hole={publicGeometryHole} satelliteReady={ready}
-          width={previewWidth} height={previewHeight} showAttribution={sourceCredit!==diagram.attribution}
-          position={coursePosition} selectedTarget={selectedTarget} onTarget={selectTarget}
+        {publicPreview ? <PublicHoleSatellite layout={publicPreview} hole={publicGeometryHole} satelliteReady={ready}
+          width={previewWidth} height={previewHeight} showAttribution={sourceCredit!==publicPreview.attribution}
+          allowPublicAerial={!reviewedImage} position={coursePosition} selectedTarget={selectedTarget} onTarget={selectTarget}
           fallback={reviewedPhoto||<HoleMapNotice onRetry={retryMap}/>}/> :
          reviewedPhoto || (golfbert ? renderGolfbertDiagram(
           Math.max(1,width-2*spacing.md-yardageWidth-rightRailWidth),
@@ -274,6 +275,11 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
           {ready && camera && golfbert && loadedSatelliteScope!==satelliteScope && height>=160 && mapWidth>=80 &&
             <View style={{position:'absolute',inset:0,backgroundColor:premium.ivory,justifyContent:'center'}}>
               {renderGolfbertDiagram(mapWidth,Math.min(380,height-24))}
+            </View>}
+          {ready&&camera&&publicPath&&!reviewedImage&&loadedSatelliteScope!==satelliteScope&&height>=160&&mapWidth>=160&&
+            <View pointerEvents="none" style={{position:'absolute',top:0,left:0}}>
+              <PublicHoleAerialPhoto path={publicPath} hole={publicGeometryHole} width={mapWidth}
+                height={height} fallback={null} waitForSatellite/>
             </View>}
           {geographicFallback && height>=160 && mapWidth>=160 &&
             <PremiumGeographicHole key={publicGeometryHole} layout={geographicFallback} hole={publicGeometryHole} width={mapWidth} height={height}

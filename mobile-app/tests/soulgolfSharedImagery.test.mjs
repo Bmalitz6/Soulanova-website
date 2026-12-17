@@ -712,6 +712,46 @@ test('a static aerial uses published tee yardage and yields to a verified live h
   assert.ok(nodes.some(node=>node.type==='NativeGoogleMarker'&&node.props.draggable));
 });
 
+test('an exact public hole fetches a sharp attributed crop when imagery is available',async()=>{
+  const requests=[];
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+    fetcher:async url=>{
+      requests.push(new URL(url));
+      return Response.json({value:'104, 130, 93, 155'});
+    },
+  });
+  const {PublicHoleAerialPhoto}=visual.load('soulgolf/satellite/PublicHoleAerialPhoto.tsx');
+  const {planPublicHoleAerial}=visual.load('soulgolf/satellite/publicHoleAerial.ts');
+  const path=[{latitude:28.93,longitude:-81.92},{latitude:28.932,longitude:-81.919},{latitude:28.934,longitude:-81.918}];
+  const props={path,hole:4,width:238,height:510,fallback:'Published scorecard',waitForSatellite:false,
+    attribution:'© OpenStreetMap contributors'};
+  const render=()=>walk(visual.expand({type:PublicHoleAerialPhoto,props}));
+  assert.ok(render().every(node=>node.type!=='Image'));
+  visual.flushEffects();
+  await new Promise(resolve=>setImmediate(resolve));
+  let nodes=render();
+  const image=nodes.find(node=>node.type==='Image');
+  assert.ok(image);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].hostname,'imagery.nationalmap.gov');
+  assert.match(requests[0].pathname,/\/identify$/);
+  assert.ok(image.props.style.width>props.width&&image.props.style.height>props.height-45);
+  const endpoint=new URL(image.props.source.uri);
+  assert.match(endpoint.pathname,/USGSNAIPImagery\/ImageServer\/exportImage$/);
+  const size=endpoint.searchParams.get('size').split(',').map(Number);
+  assert.ok(Math.max(...size)>1000&&Math.max(...size)<=1280);
+  image.props.onLoad();
+  nodes=render();
+  assert.equal(nodes.find(node=>node.props?.testID==='public-hole-aerial-photo').props.accessibilityElementsHidden,false);
+  assert.match(copy(nodes),/USGS \/ USDA NAIP aerial · Approximate path · © OpenStreetMap contributors/);
+  assert.equal(nodes.filter(node=>node.type==='polyline').length,2);
+  props.path=[{latitude:51.50,longitude:-0.14},{latitude:51.502,longitude:-0.142}];
+  assert.ok(render().every(node=>node.type!=='Image'));
+  assert.equal(planPublicHoleAerial([path[0]],238,465),null);
+  assert.equal(requests.length,1);
+});
+
 test('the course list shows bounded satellite thumbnails after imagery loads, with flags for uncovered holes',async()=>{
   const id='88888888-8888-4888-8888-888888888888';
   const course={key:'course:'+id,source:'course-api',name:'Fixture Club',city:'Stony Point',state:'NY'};
@@ -795,7 +835,8 @@ test('restored Favorites load the first three previews using the exact saved lay
       assert.equal(body.action,'hole-map');
       assert.equal(body.courseId,9950);
       assert.equal(body.hole,1);
-      return {data:{courseId:'golfbert-preview-9950',hole:1,tee,green,surfaces:shapes}};
+      return {data:{courseId:'golfbert-preview-9950',hole:1,tee,green,surfaces:[...shapes,
+        {kind:'Fairway',points:[tee,{latitude:37.4501,longitude:-120.1797},green]}]}};
     }},
   };
   const visual=programVisualSource(390,844,undefined,{
@@ -823,82 +864,15 @@ test('restored Favorites load the first three previews using the exact saved lay
     await new Promise(resolve=>setImmediate(resolve));
   }
   assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
-  assert.ok(nodes.some(node=>node.type==='Image'&&node.props.accessibilityLabel?.includes('NJ Office of Information Technology')));
-  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===wrongCity.name+' · course map unavailable'));
   const frames=nodes.filter(node=>node.props?.testID==='course-thumbnail-frame');
   assert.equal(frames.length,4);
   assert.ok(frames.every(frame=>JSON.stringify(frame.props.style)===JSON.stringify(frames[0].props.style)));
-  const previewMap=walk(frames[0]).find(node=>node.type==='NativeGoogleMap');
-  assert.ok(previewMap,'the exact Golfbert hole opens a photographic preview when available');
-  previewMap.props.onMapLoaded();
-  nodes=walk(visual.expand({type:CourseSelectionView,props}));
-  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===pinehills.name+' · Google satellite · Hole 1'&&
-    !node.props.accessibilityElementsHidden));
-  assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Hole 1 map thumbnail · Golfbert'));
-  const loadedFrame=nodes.find(node=>node.props?.testID==='course-thumbnail-frame');
-  assert.deepEqual(loadedFrame.props.style,frames[0].props.style);
+  for(const name of [forest.name,wrongCity.name,pinehills.name]){
+    assert.ok(nodes.some(node=>node.props?.accessibilityLabel===name+' · Decorative course illustration'));
+  }
+  assert.ok(!nodes.some(node=>node.type==='Image'||node.type==='NativeGoogleMap'));
   assert.equal(calls.filter(({endpoint})=>endpoint==='soulgolf-scorecard').length,3);
   assert.equal(calls.filter(({body})=>body.action==='hole-map').length,1);
-});
-
-test('older Favorites show a verified course area even while scorecard artwork is pending',async()=>{
-  const clubs=[
-    {key:'legacy-hilltop',name:'Hill Top At The Villages Executive Golf Trail',city:'The Villages',state:'FL',source:'course-api'},
-    {key:'legacy-brooklawn',name:'Brooklawn Country Club',city:'Fairfield',state:'CT',source:'course-api'},
-    {key:'course:24dd2f7f-4bbb-490a-8874-b4b38cee82c9',name:'Water Oak Golf Club',city:'Lady Lake',state:'FL',source:'course-api'},
-    {key:'same-name-elsewhere',name:'Brooklawn Country Club',city:'Watertown',state:'CT',source:'course-api'},
-  ];
-  const requests=[];
-  const visual=programVisualSource(390,844,undefined,{
-    effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
-    nativeOverrides:{
-      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
-      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
-    },
-    fetcher:async url=>{
-      const target=new URL(url);
-      if(target.hostname==='api.opengolfapi.org'){
-        const id=target.pathname.split('/').at(-1);
-        assert.equal('course:'+id,clubs[2].key);
-        return Response.json({id,course_name:clubs[2].name,city:clubs[2].city,state:clubs[2].state,
-          lat:28.9310381,lng:-81.9225758});
-      }
-      const query=target.searchParams.get('data');
-      requests.push(query);
-      return Response.json({elements:query.includes('The Villages')?[{
-        id:1,type:'way',tags:{leisure:'golf_course',name:'Hilltop Golf Course (The Villages)',
-          'addr:city':'The Villages','addr:state':'FL'},
-        bounds:{minlat:28.94,maxlat:28.95,minlon:-81.96,maxlon:-81.95},
-      }]:[]});
-    },
-  });
-  const {discoveryCourseForFavorite}=visual.load('soulgolf/memberCourses/favoriteCourses.ts');
-  const {CourseSelectionView}=visual.load('soulgolf/memberCourses/CourseSelectionView.tsx');
-  const {readDirectoryOsmCourseCenter}=visual.load('soulgolf/satellite/osmHoleLayouts.ts');
-  const courses=clubs.map(discoveryCourseForFavorite);
-  const props={state:{results:[],filters:{courseName:''}},actions:{},initialTab:'favorites',
-    favorites:{courses,ready:true},loadFavoriteArtwork:()=>new Promise(()=>{})};
-  const render=()=>walk(visual.expand({type:CourseSelectionView,props}));
-  let nodes;
-  for(let tick=0;tick<8;tick++){
-    nodes=render();
-    visual.flushEffects();
-    await new Promise(resolve=>setImmediate(resolve));
-  }
-  const maps=nodes.filter(node=>node.type==='NativeGoogleMap');
-  assert.equal(maps.length,3);
-  assert.deepEqual(maps[0].props.initialCamera.center,{latitude:(28.94+28.95)/2,longitude:(-81.96-81.95)/2});
-  assert.deepEqual(maps[1].props.initialCamera.center,{latitude:41.1885598,longitude:-73.2274263});
-  assert.deepEqual(maps[2].props.initialCamera.center,{latitude:28.9310381,longitude:-81.9225758});
-  const frameStyle=nodes.find(node=>node.props?.testID==='course-thumbnail-frame').props.style;
-  maps.forEach(map=>map.props.onMapLoaded());
-  nodes=render();
-  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Brooklawn Country Club · course map unavailable'));
-  assert.ok(nodes.filter(node=>node.props?.testID==='course-thumbnail-credit').every(credit=>credit.props.style.position==='absolute'));
-  for(const node of nodes.filter(node=>node.props?.testID==='course-thumbnail-frame'))assert.deepEqual(node.props.style,frameStyle);
-  await readDirectoryOsmCourseCenter(courses[0]);
-  assert.equal(requests.filter(query=>query.includes('The Villages')).length,1);
-  assert.ok(requests.every(query=>!query.includes('"Fairfield"')));
 });
 
 test('a saved directory course restores its exact nine numbered holes without OpenGolfAPI',async()=>{
@@ -943,36 +917,27 @@ test('a saved directory course restores its exact nine numbered holes without Op
 });
 
 
-test('nearby results use course-bound satellite previews and never show another course image', async()=>{
-  const location={latitude:41.52,longitude:-74.24};
-  const listed={key:'local-montgomery',name:'Fixture Golf Club',city:'Montgomery',state:'NY',source:'course-api'};
-  const course={...listed,course:{id:listed.key,name:listed.name,city:listed.city,state:listed.state,location,
-    locationSource:'Golfbert course coordinates',source:'Golfbert',demo:false,holes:[],tees:[]}};
-  const noLocation={...listed,key:'another-club',name:'Another Golf Club'};
-  const visual=programVisualSource(390,844,undefined,{
-    effects:true,
-    nativeOverrides:{
-      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
-      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
-    },
-  });
+test('course cards use stable decorative artwork and still open the exact selected course',()=>{
+  const visual=programVisualSource(390,844,undefined,{nativeOverrides:{Keyboard:{dismiss(){}}}});
   const {CourseSelectionView}=visual.load('soulgolf/memberCourses/CourseSelectionView.tsx');
-  const props={state:{results:[course,noLocation],filters:{courseName:''}},actions:{},initialTab:'near'};
+  const courses=[
+    {key:'nearby-a',name:'Fixture Golf Club',city:'Montgomery',state:'NY',source:'course-api'},
+    {key:'nearby-b',name:'Another Golf Club',city:'Lady Lake',state:'FL',source:'course-api'},
+  ];
+  const selected=[];
+  const props={state:{results:courses,filters:{courseName:''}},actions:{preview:course=>selected.push(course)},initialTab:'near'};
   const render=()=>walk(visual.expand({type:CourseSelectionView,props}));
-  render();
-  visual.flushEffects();
-  await new Promise(resolve=>setImmediate(resolve));
-  let nodes=render();
-  const satellite=nodes.find(node=>node.type==='NativeGoogleMap');
-  assert.deepEqual(satellite?.props.initialCamera.center,location);
-  assert.equal(nodes.filter(node=>node.type==='NativeGoogleMap').length,1);
-  satellite.props.onMapLoaded();
-  nodes=render();
-  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===course.name+' · Google satellite course area'&&
-    !node.props.accessibilityElementsHidden));
-  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===noLocation.name+' · course map unavailable'));
+  const thumbnails=nodes=>nodes.filter(node=>node.props?.testID==='decorative-course-thumbnail');
+  const outlines=nodes=>thumbnails(nodes).map(thumb=>walk(thumb).filter(node=>node.type==='path').map(node=>node.props.d));
+  const nodes=render();
+  assert.equal(thumbnails(nodes).length,courses.length);
+  assert.ok(thumbnails(nodes).every(node=>node.props.accessibilityLabel.endsWith(' · Decorative course illustration')));
+  assert.notDeepEqual(outlines(nodes)[0],outlines(nodes)[1]);
+  assert.deepEqual(outlines(nodes),outlines(render()));
+  assert.ok(!nodes.some(node=>node.type==='NativeGoogleMap'||node.type==='Image'));
+  nodes.find(node=>node.props?.accessibilityLabel==='View course map: '+courses[1].name).props.onPress();
+  assert.equal(selected[0],courses[1]);
 });
-
 
 test('the mapped hole shows the tee and a movable target before live GPS is enabled', async()=>{
   const course={key:'fixture-hole-preview',name:'Fixture Executive Course',city:'Lady Lake',state:'FL',source:'course-api'};

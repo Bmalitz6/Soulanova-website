@@ -4,13 +4,14 @@ import {mapEstimateYards} from './mapReferenceDistances';
 import {fitTeeToGreenCamera,type MapPoint} from './model';
 import {defaultShotTarget} from '../touchTarget/defaultTarget';
 import {NativeSatelliteSurface} from './NativeSatelliteSurface';
+import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {golfPremium as premium} from './premiumTheme';
 
 export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fallback,thumbnail=false,
- position=null,selectedTarget=null,onTarget,showAttribution=true}:{
+ position=null,selectedTarget=null,onTarget,showAttribution=true,allowPublicAerial=true}:{
  layout:OwnerExportLayout;hole:number;width:number;height:number;satelliteReady:boolean;fallback:React.ReactNode;
- thumbnail?:boolean;showAttribution?:boolean;position?:MapPoint|null;selectedTarget?:MapPoint|null;onTarget?:(point:MapPoint)=>void;
+ thumbnail?:boolean;showAttribution?:boolean;allowPublicAerial?:boolean;position?:MapPoint|null;selectedTarget?:MapPoint|null;onTarget?:(point:MapPoint)=>void;
 }){
  const path=layout.paths.get(hole);
  const tee=path?.[0]??null,green=path?.at(-1)??null;
@@ -30,7 +31,11 @@ export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fal
  const [imageryScope,setImageryScope]=useState<string>();
  const canShowSatellite=satelliteReady&&!!camera&&!!path;
  const imageLoaded=canShowSatellite&&imageryScope===scope;
- if(!canShowSatellite)return <>{fallback}</>;
+ const base=!thumbnail&&allowPublicAerial&&path&&layout.kind==='opengolf-osm'
+  ? <PublicHoleAerialPhoto path={path} hole={hole} width={width} height={height}
+      attribution={showAttribution?layout.attribution:undefined} fallback={fallback} waitForSatellite={canShowSatellite}/>
+  : fallback;
+ if(!canShowSatellite)return <>{base}</>;
  return <View style={{gap:5}}>
   <View testID={thumbnail?'public-hole-thumbnail-'+hole:'public-hole-satellite'} accessibilityElementsHidden={!imageLoaded}
    importantForAccessibility={imageLoaded?'auto':'no-hide-descendants'}
@@ -43,6 +48,6 @@ export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fal
   </View>
   {imageLoaded?(thumbnail?null:<Text maxFontSizeMultiplier={1.3}
     onLayout={event=>setCaptionHeight(Math.ceil(event.nativeEvent.layout.height))}
-    style={{fontSize:10,lineHeight:14,color:premium.forest}}>Approximate playing path{showAttribution?' · '+layout.attribution:''}</Text>):fallback}
+    style={{fontSize:10,lineHeight:14,color:premium.forest}}>Approximate playing path{showAttribution?' · '+layout.attribution:''}</Text>):base}
  </View>;
 }
