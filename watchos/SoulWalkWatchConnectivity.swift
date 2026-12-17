@@ -1387,19 +1387,12 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         }
         return workout.state == expected
     }
-    func requestManualGolfCard(clearStaleIfInactive: Bool = false) {
+    func requestManualGolfCard() {
         let session=WCSession.default
         guard session.activationState == .activated, session.isReachable, session.isCompanionAppInstalled else { return }
-        let displayed = manualGolfCard
         session.sendMessage(["type":"soulgolf-manual-get-v1"],replyHandler:{ reply in
             if let card=reply["card"] as? [String:Any],let parsed=SoulGolfManualWatchCard(card) {
                 Task { @MainActor in self.installManualGolfCard(parsed) }
-            } else if clearStaleIfInactive, reply["inactive"] as? Bool == true, let displayed {
-                Task { @MainActor in
-                    guard self.manualGolfCard?.hasSameDelivery(as: displayed) == true else { return }
-                    self.manualGolfExpiry?.cancel()
-                    self.manualGolfCard = nil
-                }
             }
         },errorHandler:{ _ in })
     }

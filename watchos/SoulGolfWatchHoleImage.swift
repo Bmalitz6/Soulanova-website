@@ -1,5 +1,41 @@
 import SwiftUI
 import ImageIO
+import CoreLocation
+
+struct SoulGolfWatchGreenTargets: Decodable, Sendable {
+    struct Point: Decodable, Sendable {
+        let latitude, longitude: Double
+        var valid: Bool {
+            latitude.isFinite && longitude.isFinite &&
+            (-85...85).contains(latitude) && (-180...180).contains(longitude)
+        }
+        var location: CLLocation { CLLocation(latitude: latitude, longitude: longitude) }
+    }
+
+    struct Distances {
+        let back, center, front: Int?
+        var centerIsReference = false
+    }
+
+    let reference: Point
+    var front, center, back, tee: Point?
+
+    var valid: Bool {
+        reference.valid && [front, center, back].compactMap { $0 }.allSatisfy {
+            $0.valid && $0.location.distance(from: reference.location) <= 150
+        } && (tee.map { $0.valid && $0.location.distance(from: reference.location) <= 2_000 } ?? true)
+    }
+
+    func distances(from position: CLLocation) -> Distances {
+        func yards(_ point: Point?) -> Int? {
+            guard let point, point.valid else { return nil }
+            let meters = position.distance(from: point.location)
+            return meters.isFinite && (0...2_150).contains(meters) ? Int((meters / 0.9144).rounded()) : nil
+        }
+        return Distances(back: yards(back), center: yards(center ?? reference), front: yards(front),
+                         centerIsReference: center == nil)
+    }
+}
 
 /// This payload describes public imagery and a numbered public route. It carries no licensed course pixels.
 struct SoulGolfWatchHoleImage: Decodable, Sendable {
@@ -42,7 +78,19 @@ struct SoulGolfWatchHoleImage: Decodable, Sendable {
     let asset: String?
     let expiresAt: Int64?
     let photo: Photo?
-    var aspectRatio: CGFloat { source == .reviewed ? 768.0 / 1000.0 : 132.0 / 155.0 }
+    let greenTargets: SoulGolfWatchGreenTargets?
+    let viewport: [Double]?
+    var drawingSize: CGSize {
+        if let viewport, viewport.count == 2, viewport.allSatisfy({ $0.isFinite && (65...220).contains($0) }) {
+            return CGSize(width: viewport[0], height: viewport[1])
+        }
+        return CGSize(width: 132, height: 155)
+    }
+    var aspectRatio: CGFloat { source == .reviewed ? 768.0 / 1000.0 : drawingSize.width / drawingSize.height }
+    func currentTargets(at date: Date) -> SoulGolfWatchGreenTargets? {
+        guard isCurrent(at: date), let greenTargets, greenTargets.valid else { return nil }
+        return greenTargets
+    }
 
     static func read(_ text: String, forHole hole: Int) -> Self? {
         guard (1...18).contains(hole), text.utf8.count <= 8_192,
@@ -106,7 +154,8 @@ struct SoulGolfWatchHoleImageView: View {
                                     Image(decorative: photo, scale: 1).resizable().interpolation(.high).scaledToFit()
                                 } else if let frame = model.photo?.frame, let angle = model.photo?.rotation, frame.count == 2 {
                                     Image(decorative: photo, scale: 1).resizable().interpolation(.high)
-                                        .frame(width: frame[0] * width / 132, height: frame[1] * height / 155)
+                                        .frame(width: frame[0] * width / model.drawingSize.width,
+                                               height: frame[1] * height / model.drawingSize.height)
                                         .rotationEffect(.degrees(angle))
                                 }
                             }

@@ -1,4 +1,4 @@
-import React,{useEffect,useMemo,useState} from 'react';
+import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {Text,View,type GestureResponderEvent} from 'react-native';
 import Svg,{Circle,Polyline} from 'react-native-svg';
 import {golfPremium as premium} from './premiumTheme';
@@ -17,6 +17,8 @@ export function HoleShotTrack({points,width,height,yards,drawLine=true,approxima
  drawLine?:boolean;approximate?:boolean;onTarget?:(pixel:Pixel)=>void;onReading?:(reading:ShotTrackReading)=>void;
 }){
  const [progress,setProgress]=useState(.5);
+ const [watchProgress,setWatchProgress]=useState(.5);
+ const pendingProgress=useRef(.5);
  const track=useMemo(()=>{
   const path=points.map(([x,y])=>({x:x*width,y:y*height}));
   let length=0;
@@ -35,9 +37,11 @@ export function HoleShotTrack({points,width,height,yards,drawLine=true,approxima
   const ratio=clamp((distance-segment.offset)/segment.span);
   return {x:segment.start.x+segment.dx*ratio,y:segment.start.y+segment.dy*ratio};
  };
- const move=(fraction:number)=>{
+ const move=(fraction:number,sendReading=false)=>{
   const bounded=clamp(fraction);
+  pendingProgress.current=bounded;
   setProgress(bounded);
+  if(sendReading&&onReading)setWatchProgress(bounded);
   onTarget?.(locate(bounded));
  };
  const update=({nativeEvent:{locationX:x,locationY:y}}:GestureResponderEvent)=>{
@@ -56,10 +60,12 @@ export function HoleShotTrack({points,width,height,yards,drawLine=true,approxima
  };
  const ball=track.length?locate(progress):undefined;
  const remaining=yards===undefined?undefined:Math.round((1-progress)*yards);
- const targetX=ball&&ball.x/width,targetY=ball&&ball.y/height;
+ const reportedBall=onReading&&track.length?locate(watchProgress):undefined;
+ const targetX=reportedBall&&reportedBall.x/width,targetY=reportedBall&&reportedBall.y/height;
+ const watchRemaining=yards===undefined?undefined:Math.round((1-watchProgress)*yards);
  useEffect(()=>{
-  if(targetX!==undefined&&targetY!==undefined)onReading?.({target:[targetX,targetY],remainingYards:remaining});
- },[onReading,targetX,targetY,remaining]);
+  if(targetX!==undefined&&targetY!==undefined)onReading?.({target:[targetX,targetY],remainingYards:watchRemaining});
+ },[onReading,targetX,targetY,watchRemaining]);
  if(!ball)return null;
  const first=track.path[0],last=track.path[track.path.length-1];
  const label=remaining===undefined?undefined:(approximate?'≈':'')+remaining+' yd left';
@@ -70,9 +76,10 @@ export function HoleShotTrack({points,width,height,yards,drawLine=true,approxima
  return <View testID="hole-shot-track" accessible accessibilityRole="adjustable" accessibilityLabel="Shot target ball"
   accessibilityHint="Move along the hole route" accessibilityValue={{min:0,max:100,now:Math.round(progress*100),text:label}}
   accessibilityActions={[{name:'increment'},{name:'decrement'}]}
-  onAccessibilityAction={event=>move(progress+(event.nativeEvent.actionName==='increment'?.05:-.05))}
+  onAccessibilityAction={event=>move(progress+(event.nativeEvent.actionName==='increment'?.05:-.05),true)}
   onStartShouldSetResponder={()=>true} onResponderTerminationRequest={()=>false}
   onResponderGrant={update} onResponderMove={update}
+  onResponderRelease={()=>{if(onReading)setWatchProgress(pendingProgress.current);}}
   style={{position:'absolute',top:0,left:0,width,height}}>
   <View pointerEvents="none">
    <Svg width={width} height={height}>

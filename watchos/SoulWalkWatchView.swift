@@ -605,7 +605,7 @@ struct SoulWalkWatchView: View {
         Group {
         if let manual=golf.manualGolfCard {
             SoulGolfManualWatchScreen(card:manual,onSoulWalk:{ showingGolf = false },
-                onRoundSaved:{ showingManualRoundSaved = true },onRefresh:{ golf.requestManualGolfCard(clearStaleIfInactive: true) })
+                onRoundSaved:{ showingManualRoundSaved = true },onRefresh:{ golf.requestManualGolfCard() })
         } else if let memberHole = golf.memberCourseV2Hole,
            let memberScope = golf.memberCourseV2MemberScope {
             SoulGolfVerifiedRoundScreen(memberHole: memberHole, memberScope: memberScope,
@@ -683,7 +683,7 @@ struct SoulWalkWatchView: View {
         Group {
             if let card = golf.manualGolfCard {
                 SoulGolfManualWatchScreen(card:card,onSoulWalk:{ showingGolf = false },
-                    onRoundSaved:{ showingManualRoundSaved = true },onRefresh:{ golf.requestManualGolfCard(clearStaleIfInactive: true) })
+                    onRoundSaved:{ showingManualRoundSaved = true },onRefresh:{ golf.requestManualGolfCard() })
             } else {
                 ScrollView {
                     VStack(spacing: 10) {

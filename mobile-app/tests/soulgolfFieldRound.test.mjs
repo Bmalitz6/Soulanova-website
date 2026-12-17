@@ -69,7 +69,11 @@ test('phone lock keeps the manual Watch round visible and explicit exit still cl
   const manualView = read('../../watchos/SoulGolfVerifiedRoundScreen.swift');
   assert.match(manualView, /SoulGolfRoundPages\(gps:holePage\(mapHeight:mapHeight\)/);
   assert.match(manualView, /private func holePage\(mapHeight: CGFloat\) -> some View \{\s*ScrollView/);
-  assert.match(manualView, /SoulGolfWatchHoleImageView\(model: image\)\s+\.frame\(maxWidth: mapHeight \* image\.aspectRatio\)\s+\.frame\(maxWidth: \.infinity\)/);
+  assert.match(manualView, /SoulGolfWatchHoleImageView\(model: image\)\s+\.frame\(maxWidth: mapHeight \* image\.aspectRatio\)/);
+  assert.match(manualView, /}\s*\.id\(card\.token\)/);
+  assert.match(manualView, /while !Task\.isCancelled && Date\(\) < card\.displayExpiresAt \{\s*onRefresh\(\)/);
+  assert.match(manualView, /SoulGolfWatchDistancePanel\(readings: reading\.values, source: reading\.source\)/);
+  assert.doesNotMatch(watch, /clearStaleIfInactive/);
   assert.match(native, /session.transferUserInfo\(clear\)/);
   assert.match(watch, /Task\.sleep\(for:\.seconds\(max\(0,displayExpiresAt\.timeIntervalSinceNow\)\)\)/);
   assert.doesNotMatch(watch, /withoutPreview\(\)/);

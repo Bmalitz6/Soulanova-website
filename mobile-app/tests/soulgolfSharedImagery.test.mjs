@@ -1615,3 +1615,31 @@ test('new saved rounds retain independent nine-hole route IDs without storing th
  const photoSource=saveRoundMapReferences('course:test',undefined,undefined,reviewed);
  assert.equal(findReviewedHoleThumbnails(photoSource.reviewedScorecard),reviewed);
 });
+
+test('Watch hole imagery carries ordered, separately mapped green points only when the boundary is verified',()=>{
+ const visual=programVisualSource(390,844);
+ const {initialGolfbertWatchMap,manualWatchHoleImage}=visual.load('soulgolf/satellite/manualWatchHoleImage.ts');
+ const tee={latitude:33.735,longitude:-78.87};
+ const green={latitude:33.738,longitude:-78.87};
+ const points=[
+  {latitude:33.73785,longitude:-78.8701},{latitude:33.73785,longitude:-78.8699},
+  {latitude:33.73815,longitude:-78.8699},{latitude:33.73815,longitude:-78.8701},
+ ];
+ const full={tee,green,teeName:'White',polygons:[{key:'Green1',points},{key:'Fairway2',points:[tee,green,points[0]]}]};
+ const mapped=initialGolfbertWatchMap(full,365);
+ for(let hole=1;hole<=18;hole++){
+  const descriptor=JSON.parse(manualWatchHoleImage(hole,undefined,undefined,Date.now(),mapped));
+  const targets=descriptor.greenTargets;
+  assert.equal(descriptor.hole,hole);
+  assert.equal(targets.reference.latitude,green.latitude);
+  assert.ok(targets.front.latitude<targets.center.latitude&&targets.center.latitude<targets.back.latitude);
+  assert.equal(targets.tee.latitude,tee.latitude);
+  assert.deepEqual(descriptor.viewport,[112,172]);
+ }
+ const partial=initialGolfbertWatchMap({...full,polygons:full.polygons.slice(1)},365);
+ const targets=JSON.parse(manualWatchHoleImage(1,undefined,undefined,Date.now(),partial)).greenTargets;
+ assert.equal(targets.reference.latitude,green.latitude);
+ assert.equal(targets.front,undefined);
+ assert.equal(targets.center,undefined);
+ assert.equal(targets.back,undefined);
+});
