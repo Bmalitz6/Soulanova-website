@@ -662,6 +662,11 @@ test('a public path opens the scorecard and only becomes a map when satellite ti
       nodes=render();
       assert.match(copy(nodes),/Satellite view · Approximate playing path/);
       assert.doesNotMatch(copy(nodes),/Scorecard view/);
+      const teeMarker=nodes.find(node=>node.type==='NativeGoogleMarker'&&
+        node.props.accessibilityLabel==='Approximate tee position');
+      assert.deepEqual(teeMarker?.props.coordinate,{latitude:28.91,longitude:-81.98});
+      assert.ok(nodes.some(node=>node.type==='NativeGooglePolyline'));
+      assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Your GPS position'));
     }
   }
 });
@@ -701,6 +706,7 @@ test('the course list shows bounded satellite thumbnails after imagery loads, wi
   assert.deepEqual(requested,[1,2,3]);
   const thumb=nodes.find(node=>node.props?.testID==='public-hole-thumbnail-1');
   assert.equal(thumb.props.accessibilityElementsHidden,true);
+  assert.ok(nodes.some(node=>node.props?.testID==='opengolf-hole-diagram-1'));
   const satellite=walk(thumb).find(node=>node.type==='NativeGoogleMap');
   assert.equal(satellite.props.initialCamera.heading,180);
   satellite.props.onMapLoaded();
@@ -737,8 +743,10 @@ test('restored Favorites load the first three previews using the exact saved lay
     auth:{getSession:async()=>({data:{session:{user:{id:memberId}}}})},
     functions:{invoke:async(endpoint,{body})=>{
       calls.push({endpoint,body});
-      if(endpoint==='soulgolf-scorecard')return {data:{scorecard:body.city==='Bedminster'?
-        {provider:'GolfCourseAPI',id:'vvg9vsa7'}:null}};
+      if(endpoint==='soulgolf-scorecard'){
+        if(body.city==='Myrtle Beach')return {error:{context:{status:403}}};
+        return {data:{scorecard:body.city==='Bedminster'?{provider:'GolfCourseAPI',id:'vvg9vsa7'}:null}};
+      }
       if(body.action==='search')return {data:{courses:body.name==='Myrtlewood Golf Club'?[
         {id:10060,label:'Myrtlewood Golf Club (Palmetto Course)',city:'Myrtle Beach',state:'SC',zip:'29577'},
         {id:9950,label:'Myrtlewood Golf Club (Pinehills Course)',city:'Myrtle Beach',state:'SC',zip:'29577'},
@@ -815,4 +823,76 @@ test('a saved directory course restores its exact nine numbered holes without Op
   const detail=render();
   assert.ok(detail.some(node=>node.props?.testID==='opengolf-hole-diagram-2'));
   assert.doesNotMatch(copy(detail),/This hole doesn’t have a map yet/);
+});
+
+
+test('nearby results use course-bound satellite previews and never show another course image', async()=>{
+  const location={latitude:41.52,longitude:-74.24};
+  const listed={key:'local-montgomery',name:'Fixture Golf Club',city:'Montgomery',state:'NY',source:'course-api'};
+  const course={...listed,course:{id:listed.key,name:listed.name,city:listed.city,state:listed.state,location,
+    locationSource:'Golfbert course coordinates',source:'Golfbert',demo:false,holes:[],tees:[]}};
+  const noLocation={...listed,key:'another-club',name:'Another Golf Club'};
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+  });
+  const {CourseSelectionView}=visual.load('soulgolf/memberCourses/CourseSelectionView.tsx');
+  const props={state:{results:[course,noLocation],filters:{courseName:''}},actions:{},initialTab:'near'};
+  const render=()=>walk(visual.expand({type:CourseSelectionView,props}));
+  render();
+  visual.flushEffects();
+  await new Promise(resolve=>setImmediate(resolve));
+  let nodes=render();
+  const satellite=nodes.find(node=>node.type==='NativeGoogleMap');
+  assert.deepEqual(satellite?.props.initialCamera.center,location);
+  assert.equal(nodes.filter(node=>node.type==='NativeGoogleMap').length,1);
+  satellite.props.onMapLoaded();
+  nodes=render();
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===course.name+' · Google satellite course area'&&
+    !node.props.accessibilityElementsHidden));
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel===noLocation.name+' · course map unavailable'));
+});
+
+
+test('the mapped hole shows the tee and a movable target before live GPS is enabled', async()=>{
+  const course={key:'fixture-hole-preview',name:'Fixture Executive Course',city:'Lady Lake',state:'FL',source:'course-api'};
+  const start={latitude:28.91,longitude:-81.98};
+  const finish={latitude:28.912,longitude:-81.98};
+  const layout={kind:'opengolf-osm',directoryKey:course.key,sourceHash:'fixture-route',
+    sourceURL:'https://www.openstreetmap.org/',attribution:'© OpenStreetMap contributors',
+    holeNumbers:[1],paths:new Map([[1,[start,finish]]])};
+  const visual=programVisualSource(390,844,undefined,{
+    effects:true,asyncStorage:{getItem:async()=>null},timers:{setTimeout:()=>0,setInterval:()=>0},
+    nativeOverrides:{
+      NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+      UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+    },
+  });
+  const {SatelliteCourseScreen}=visual.load('soulgolf/satellite/SatelliteCourseScreen.tsx');
+  const props={course,layout,map:null,onBack(){},targetMemberScope:memberId,
+    targetReadFix:async()=>{throw new Error('GPS should start only when enabled');}};
+  const render=()=>walk(visual.expand({type:SatelliteCourseScreen,props}));
+  for(let i=0;i<6;i++){
+    render();
+    visual.flushEffects();
+    await new Promise(resolve=>setImmediate(resolve));
+  }
+  const map=render().find(node=>node.type==='NativeGoogleMap');
+  assert.ok(map);
+  map.props.onMapLoaded();
+  const nodes=render();
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Approximate tee position'));
+  const target=nodes.find(node=>node.props?.accessibilityLabel==='Selected touch target; drag to reposition');
+  assert.ok(target?.props.draggable);
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Use live GPS for mapped hole'));
+  const selected={latitude:28.9113,longitude:-81.9798};
+  target.props.onDragEnd({nativeEvent:{coordinate:selected}});
+  const updated=render();
+  assert.deepEqual(updated.find(node=>node.props?.accessibilityLabel==='Selected touch target; drag to reposition').props.coordinate,selected);
+  assert.ok(updated.some(node=>node.type==='NativeGooglePolyline'&&
+    node.props.coordinates.some(point=>point.latitude===selected.latitude&&point.longitude===selected.longitude)));
+  assert.ok(!updated.some(node=>node.props?.accessibilityLabel==='Your GPS position'));
 });

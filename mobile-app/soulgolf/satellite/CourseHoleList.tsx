@@ -76,7 +76,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
   .filter(number=>listedHoles.includes(number)&&!layoutChoiceHoles.includes(number)&&
     !(layout?.directoryKey===course.key&&layout.paths.has(number))&&
     !golfbertThumbnails?.[number]&&!reviewedThumbnails?.images[number]).slice(0,3);
- const {diagrams}=useOpenGolfHoleDiagrams(satelliteReady?publicCourseId:undefined,thumbnailHoles);
+ const {diagrams}=useOpenGolfHoleDiagrams(publicCourseId,thumbnailHoles);
  const listedSourceTees=nines?sourceTees.filter(t=>!nines.full.some(card=>card.id===t.id)):sourceTees;
  const roundOption=map?.fieldRoundOptions?.().find(option=>String(option.courseId)===String(current?.courseId)&&String(option.teeId)===String(current?.teeId));
  const hasFairwayMapperHoleOne=layout?.kind==='fairwaymapper-osm'&&layout.directoryKey===course.key&&layout.paths.has(1)&&holes.includes(1);
@@ -147,7 +147,8 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
     else if(golfbertThumbnails?.[n])thumbnail=<GolfbertHoleThumbnail data={golfbertThumbnails[n]} hole={n} publishedYards={local?.yards} loading={false} width={miniWidth} height={miniHeight}/>;
     else if(reviewedImage&&!layoutRequired)thumbnail=<Image source={reviewedImage} testID={'reviewed-hole-thumbnail-'+n} resizeMode="cover" style={{width:'100%',height:'100%'}}/>;
     else if(publicThumbnail)thumbnail=<PublicHoleSatellite thumbnail layout={publicThumbnail} hole={n}
-      width={miniWidth-3} height={miniHeight-3} satelliteReady={satelliteReady} fallback={placeholder}/>;
+      width={miniWidth-3} height={miniHeight-3} satelliteReady={satelliteReady}
+      fallback={<PremiumCourseThumbnail layout={publicThumbnail} hole={n} width={miniWidth-3} height={miniHeight-3}/>}/>;
     return <Pressable testID={'hole-row-'+n} accessibilityRole="button" accessibilityLabel={layoutRequired?'Choose a course layout for Hole '+n:'Open Hole '+n} onPress={layoutRequired?onBack:()=>onHole(n)} style={{minHeight:74,flexDirection:'row',gap:7,alignItems:'center',backgroundColor:premium.surface,padding:8,borderRadius:17,boxShadow:premium.shadow,borderWidth:1,borderColor:premium.line}}>
     <View style={{width:36,height:36,borderRadius:18,backgroundColor:premium.forest,borderColor:premium.gold,borderWidth:2,alignItems:'center',justifyContent:'center'}}><Text maxFontSizeMultiplier={1.3} adjustsFontSizeToFit numberOfLines={1} style={{fontFamily:editorialFont,fontSize:23,color:premium.surface}}>{n}</Text></View>
     <View style={{flex:1,minWidth:0,gap:3}}><Text style={{fontSize:17,fontFamily:editorialFont,fontWeight:'700',color:colors.forest}}>Hole {n}</Text>{layoutRequired?<Text style={{fontSize:11,color:colors.muted}}>Choose a course layout for this hole</Text>:<View style={{flexDirection:'row',flexWrap:'wrap',columnGap:5}}><Text style={{fontSize:11,color:colors.ink}}>Par {local?.par??row?.par??(!map?mapped?.par:undefined)??publicFacts?.par??'—'}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>{local?.yards===undefined?row?.cardDistance??'—':local.yards+' yd from tee'}{!local&&row?.distanceScope==='course-reference'?' ref':''}</Text><Text style={{fontSize:11,color:premium.gold}}>│</Text><Text style={{fontSize:11,color:colors.ink}}>Hcp {localHoleStrokeIndex(local)??row?.allocation??mapped?.allocation??publicFacts?.strokeIndex??'—'}</Text></View>}</View>
