@@ -378,7 +378,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/useNationalCoursePack.ts",
-          "sha256": "6b03cab2606ecc7b65eb249377db58d0efeb1d25c9097fbd0de03628ee73cec6"
+          "sha256": "6eebee85537737db969f0be4e427f5907791ae31c1ce1e54c35e44e5294aea69"
         },
         {
           "path": "mobile-app/soulgolf/satellite/holeFlyover.ts",

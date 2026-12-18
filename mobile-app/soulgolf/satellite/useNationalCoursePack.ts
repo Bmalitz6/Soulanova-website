@@ -40,13 +40,16 @@ export async function restoreNationalCoursePack(reference:NationalCourseReferenc
  if(signal?.aborted)return null;
  const existing=(await readCache()).find(pack=>pack.identity.publicCourseId===reference.publicCourseId&&pack.revision===reference.revision);
  if(existing)return existing;
+ // A round started with the previous internal snapshot can restore that exact revision offline.
+ const bundled=readBundledNationalPack(reference.publicCourseId,reference.revision);
+ if(bundled)return signal?.aborted?null:bundled;
  if(hostedNationalTestFlight()){
   if(!memberId)return null;
   const result=await readHostedNationalPack(reference.publicCourseId,memberId,reference.revision,signal);
   if(result.kind==='available'&&!signal?.aborted){await storePack(result.pack);return signal?.aborted?null:result.pack;}
   if(result.kind==='missing'||result.kind==='denied'||signal?.aborted)return null;
  }
- if(bundledNationalTestFlight())return signal?.aborted?null:readBundledNationalPack(reference.publicCourseId,reference.revision);
+ if(bundledNationalTestFlight())return null;
  const origin=nationalPreviewOrigin();
  if(!origin||signal?.aborted)return null;
  const pack=await fetchNationalCoursePack(origin,reference.publicCourseId,signal).catch(()=>null);

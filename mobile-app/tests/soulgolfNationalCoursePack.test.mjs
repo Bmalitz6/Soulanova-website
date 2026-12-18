@@ -51,7 +51,10 @@ test('the internal snapshot serves an exact course and can restore its revision 
  assert.equal(decodeBundledNationalPack({...snapshot,packs:{[publicId]:'invalid-data'}},publicId),null);
  assert.equal(snapshotSource(snapshot,{}).load('soulgolf/satellite/bundledNationalCourse.ts').readBundledNationalPack(publicId),null);
  const {restoreNationalCoursePack}=preview.load('soulgolf/satellite/useNationalCoursePack.ts');
- assert.deepEqual(await restoreNationalCoursePack(nationalRoundReference(nationalCourseLayout(pack),'course:'+publicId)),pack);
+ const ref=nationalRoundReference(nationalCourseLayout(pack),'course:'+publicId);
+ assert.deepEqual(await restoreNationalCoursePack(ref),pack);
+ // An older round remains resumable if its verified revision predates the hosted catalogue.
+ assert.deepEqual(await snapshotSource(snapshot,hostedChannel).load('soulgolf/satellite/useNationalCoursePack.ts').restoreNationalCoursePack(ref,undefined,'member-fixture'),pack);
 });
 
 test('the hosted request binds the member token, exact course and optional revision to the isolated endpoint',async()=>{

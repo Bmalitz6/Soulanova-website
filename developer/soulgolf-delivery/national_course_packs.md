@@ -54,7 +54,7 @@ The isolated `soulgolf-national-v2` Edge Function runs on the existing Developme
 
 The internal iPhone build enables hosted delivery with `EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE=hosted-test`, `EXPO_PUBLIC_SOULANOVA_CHANNEL=v2-internal-testflight` and `EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN=https://rhkaerduobytsmezllpe.supabase.co`. Its private bundled snapshot is an offline fallback. A newly selected course retrieves its current publication. Saved rounds continue to carry an exact map revision and send all selected round maps to the Watch before play. The existing normal course lookup supplies courses and scorecards with unavailable or incomplete independent data.
 
-The migration in `supabase/review/20261218223000_soulgolf_v2_national_delivery.sql` and the named Edge Function apply exclusively to the Development project. Production app and database settings retain their existing routes. The data publisher is run periodically by a local LaunchAgent while the Mac is available. Published course packages remain hosted while the Mac sleeps or the importer is paused.
+The migration in `supabase/review/20261218223000_soulgolf_v2_national_delivery.sql` and the named Edge Function apply exclusively to the Development project. Production app and database settings retain their existing routes. A local five-minute scheduled task runs the pinned publisher in the authorized Codex environment while the Mac is available. Published course packages remain hosted while the Mac sleeps or the importer is paused.
 
 From `mobile-app`, the integration tests run with a synthetic package by default. Point the tests at the actual local national database to verify the 54 pilot routes and Watch map descriptors.
 
