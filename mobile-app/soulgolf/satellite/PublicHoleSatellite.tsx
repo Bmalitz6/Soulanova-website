@@ -7,11 +7,13 @@ import {NativeSatelliteSurface} from './NativeSatelliteSurface';
 import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {golfPremium as premium} from './premiumTheme';
+import type {FlyoverBinding,FlyoverControls} from './holeFlyover';
 
 export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fallback,thumbnail=false,
- position=null,selectedTarget=null,onTarget,showAttribution=true,allowPublicAerial=true}:{
+ position=null,selectedTarget=null,onTarget,showAttribution=true,allowPublicAerial=true,flyover,onFlyoverControls}:{
  layout:OwnerExportLayout;hole:number;width:number;height:number;satelliteReady:boolean;fallback:React.ReactNode;
  thumbnail?:boolean;showAttribution?:boolean;allowPublicAerial?:boolean;position?:MapPoint|null;selectedTarget?:MapPoint|null;onTarget?:(point:MapPoint)=>void;
+ flyover?:FlyoverBinding;onFlyoverControls?:(controls:FlyoverControls|null)=>void;
 }){
  const path=layout.paths.get(hole);
  const tee=path?.[0]??null,green=path?.at(-1)??null;
@@ -42,6 +44,7 @@ export function PublicHoleSatellite({layout,hole,width,height,satelliteReady,fal
    style={imageLoaded?{width,height:mapHeight,borderRadius:12,overflow:'hidden',backgroundColor:premium.ivory}:
     {position:'absolute',width,height:mapHeight,opacity:0}}>
    <NativeSatelliteSurface key={scope} camera={camera} width={width} height={mapHeight} interactive={!!onTarget}
+    flyover={thumbnail?undefined:flyover} onFlyoverControls={thumbnail?undefined:onFlyoverControls}
     previewOrigin={thumbnail?null:tee} position={position} target={target} onTarget={onTarget} shot={shot}
     chains={thumbnail||shot?undefined:[{key:layout.sourceHash,kind:'PlayingPath',points:path}]}
     onImageryReady={()=>setImageryScope(scope)}/>

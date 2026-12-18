@@ -12,7 +12,8 @@ import { reviewedRoundAerial } from './reviewedRoundAerials';
 import { golfPremium as premium } from './premiumTheme';
 import { distanceMeters } from '../canonical/src/domain/golf';
 import { HoleDistancePanel, holeDistancePanelWidth } from './HoleDistancePanel';
-import { mapEstimateYards, mapReferenceDistanceRows, nearbyMappedHazards } from './mapReferenceDistances';
+import { mapEstimateYards, mapReferenceDistanceRows, nationalGreenDistanceRows, nearbyMappedHazards } from './mapReferenceDistances';
+import {nationalGreenPoints} from './nationalCoursePack';
 import { useHoleGPS, type GolfFixReader } from './useHoleGPS';
 import { holeFocusOutline, holeTarget } from './holeFocus';
 import { holeImageHeight } from './holeViewport';
@@ -20,7 +21,9 @@ import { mappedHighlightSet, mappedHoleFocusRings } from './mappedHighlights';
 import type { OwnerExportLayout } from './ownerExportLayout';
 import { PremiumCourseThumbnail } from './PremiumCourseThumbnail';
 import { GolfbertHoleThumbnail } from './GolfbertHoleThumbnail';
-import { HoleMapActions, holeMapActionsWidth, type HoleMapAction } from './HoleMapActions';
+import { HoleMapActions, holeMapActionsWidth, withHoleFlyover, type HoleMapAction } from './HoleMapActions';
+import {matchingFlyoverControls,type FlyoverControls,type FlyoverVisits} from './holeFlyover';
+import {useHoleFlyoverBinding} from './useHoleFlyoverBinding';
 import { PremiumGeographicHole } from '../geographicHole/PremiumGeographicHole';
 import { geographicHoleModel } from '../geographicHole/model';
 import {HoleMapNotice} from './HoleMapNotice';
@@ -32,7 +35,7 @@ import {HoleShotTrack,type HoleTrackPoint,type ShotTrackReading} from './HoleSho
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole }: {
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole, flyoverKey, flyoverVisits, flyoverLayout, flyoverPublicCourseId }: {
   courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   onWatchMap?: (map: ManualWatchMap) => void;
@@ -49,6 +52,10 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   scorecardAttribution?: string;
   paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>>;retryable?:boolean };
   holeActions?: readonly HoleMapAction[];
+  flyoverKey?: string;
+  flyoverVisits?: FlyoverVisits;
+  flyoverLayout?: OwnerExportLayout;
+  flyoverPublicCourseId?: string;
 }) {
   const [ready, setReady] = useState(false);
   const previewCourse = golfbertPreviewCourse(courseId);
@@ -63,6 +70,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   },[layoutDeadline]);
   const availableLayout = holeLayout && (layoutDeadline===undefined || layoutDeadline>clock) ? holeLayout : undefined;
   const layoutPath = availableLayout?.paths.get(publicGeometryHole);
+  const nationalTargets=useMemo(()=>nationalGreenPoints(availableLayout,publicGeometryHole),[availableLayout,publicGeometryHole]);
   const layoutAerial = useMemo(() => layoutPath && layoutPath.length >= 2 ? {
     tee: layoutPath[0], green: layoutPath[layoutPath.length - 1],
     label: (courseName ?? 'Course') + ' · Hole ' + publicGeometryHole,
@@ -90,7 +98,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const golfbertAttribution = referencePath && golfbert
     ? 'Golfbert · © OpenStreetMap contributors via FairwayMapper'
     : 'Golfbert';
-  const greenReference = golfbert?.green ?? mapGreen ?? (teeReference ? aerial?.green : undefined);
+  const greenReference = nationalTargets?.center ?? golfbert?.green ?? mapGreen ?? (teeReference ? aerial?.green : undefined);
   const framingStart = useMemo(() => golfbert && golfbertFramingStart(golfbert, yards, mappedTeeUsable), [golfbert, mappedTeeUsable, yards]);
   const playingPoints = useMemo(() => golfbert?.polygons.filter(polygon=>!polygon.key.startsWith('Water'))
     .flatMap(polygon=>polygon.points) ?? [], [golfbert]);
@@ -106,6 +114,8 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     : undefined, [golfbert, teeReference, framingStart, playingPoints]);
   const [loadedSatelliteScope, setLoadedSatelliteScope] = useState<string>();
   const satelliteScope = JSON.stringify([courseId, hole, publicGeometryHole, teeName]);
+  const flyover=useHoleFlyoverBinding({key:flyoverKey??satelliteScope,hole:publicGeometryHole,layout:availableLayout??flyoverLayout,
+    fallback:diagram,publicCourseId:publicGeometryCourseId??flyoverPublicCourseId,green:golfbert?.green,now:clock,enabled:ready,visits:flyoverVisits});
   const [photoReading,setPhotoReading] = useState<{scope:string;reading:ShotTrackReading}>();
   const onPhotoReading=useCallback((reading:ShotTrackReading)=>setPhotoReading({scope:satelliteScope,reading}),[satelliteScope]);
   const reviewedReading=reviewedImage&&photoReading?.scope===satelliteScope?photoReading.reading:undefined;
@@ -116,7 +126,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const geographicFallback = useMemo(() => !ready && referencePath &&
     geographicHoleModel(availableLayout ?? null, publicGeometryHole, 288, 373) ? availableLayout : undefined,
   [ready, referencePath, availableLayout, publicGeometryHole]);
-  const gps = useHoleGPS(null, undefined, readFix, (ready || !!geographicFallback) && !!greenReference);
+  const gps = useHoleGPS(null, undefined, readFix, (ready || !!geographicFallback || !!nationalTargets) && !!greenReference);
   const fix = gps.live && greenReference ? gps.fix : null;
   const coursePosition = fix && greenReference &&
     Math.min(distanceMeters(fix, teeReference ?? mapTee ?? greenReference), distanceMeters(fix, greenReference)) <= 500 ? fix : null;
@@ -147,19 +157,21 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       return label ? [{key:polygon.key,label,points:polygon.points}] as const : [];
     });
   }, [golfbert,availableLayout,publicGeometryHole,layoutFocusRings,clock]);
-  const yardages = mapReferenceDistanceRows(coursePosition??selectedTarget??distanceOrigin??target,greenReference,hazards);
+  const yardageOrigin=coursePosition??selectedTarget??distanceOrigin??target;
+  const referenceRows=mapReferenceDistanceRows(yardageOrigin,greenReference,hazards);
+  const yardages=nationalTargets?[...nationalGreenDistanceRows(yardageOrigin,nationalTargets),...referenceRows.filter(row=>row.key!=='green-reference')]:referenceRows;
   const distanceMode = coursePosition ? 'live-reference' : selectedTarget||!distanceOrigin ? 'target-reference' : 'reference';
   const golfbertWatchStart = golfbert ? teeReference ?? framingStart : undefined;
   const watchGreen = golfbert?.green;
   const golfbertPhotoPath=useMemo(()=>golfbertWatchStart&&watchGreen
     ? referencePath??[golfbertWatchStart,watchGreen]:undefined,[golfbertWatchStart,watchGreen,referencePath]);
   const watchTargets=useMemo(()=>onWatchMap
-    ? watchGreenTargets(greenReference,golfbertWatchStart??mapTee,teeReference,golfbert,layoutHighlights)
-    : undefined,[onWatchMap,greenReference,golfbertWatchStart,mapTee,teeReference,golfbert,layoutHighlights]);
+    ? nationalTargets??watchGreenTargets(greenReference,golfbertWatchStart??mapTee,teeReference,golfbert,layoutHighlights)
+    : undefined,[onWatchMap,nationalTargets,greenReference,golfbertWatchStart,mapTee,teeReference,golfbert,layoutHighlights]);
   const watchTargetLatitude = target?.latitude;
   const watchTargetLongitude = target?.longitude;
   const watchGreenFrom = coursePosition ? 'gps' : shot?.toGreenYards != null || reviewedReading?.remainingYards!==undefined ? 'ball' : 'map';
-  const watchGreenYards = (watchGreenFrom === 'ball' ? shot?.toGreenYards??reviewedReading?.remainingYards : yardages[0]?.yards) ?? undefined;
+  const watchGreenYards = (watchGreenFrom === 'ball' ? shot?.toGreenYards??reviewedReading?.remainingYards : yardages.find(row=>row.center)?.yards) ?? undefined;
   const watchTargetYards = shot?.toTargetYards ?? undefined;
   const reviewedTarget=reviewedReading?.target;
   useEffect(() => {
@@ -210,12 +222,14 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     return () => { active = false; };
   }, [mayUseSatellite]);
 
-  const canUseGPS = (ready || !!geographicFallback) && !!greenReference && !!readFix;
-  const actionRail = holeActions && <HoleMapActions actions={[
+  const [flightControls,setFlightControls]=useState<FlyoverControls|null>(null);
+  const flight=matchingFlyoverControls(flyover,flightControls);
+  const canUseGPS = (ready || !!geographicFallback || !!nationalTargets) && !!greenReference && !!readFix;
+  const actionRail = holeActions && <HoleMapActions actions={withHoleFlyover([
     ...holeActions,
     ...(canUseGPS ? [{label:gps.live?'Turn off live GPS':'Enable live GPS', glyph:'GPS',
       onPress:()=>gps.setLive(!gps.live), selected:gps.live}] : []),
-  ]}/>;
+  ],flyover,flightControls)}/>;
   const renderGolfbertDiagram = (diagramWidth:number,diagramHeight:number) => golfbert &&
     <View testID="golfbert-hole-diagram" style={{gap:spacing.xs,alignItems:'center'}}>
       <GolfbertHoleThumbnail data={golfbert} hole={hole} publishedYards={yards} loading={false}
@@ -274,6 +288,10 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       ].filter(Boolean).join(' · ') : `${teeName} tee · ${par ? `Par ${par} · ` : ''}${yards ? yards+' yd from tee' : 'Hole yardage unavailable'}${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
     </Text>
     {sourceCredit&&<Text maxFontSizeMultiplier={1.3} style={{fontSize:10,lineHeight:14,color:premium.surface}}>{sourceCredit}</Text>}
+    {!holeActions&&flight&&<Pressable accessibilityRole="button" accessibilityLabel={flight.playing?'Skip hole flyover':'Replay hole flyover'}
+      testID="hole-flyover-action" onPress={flight.playing?flight.skip:flight.play} style={{minHeight:44,alignSelf:'flex-start',justifyContent:'center'}}>
+      <Text style={{color:premium.surface,fontWeight:'700'}}>✈ {flight.playing?'Skip':'Flyover'}</Text>
+    </Pressable>}
   </View>;
   if (!aerial && !previewCourse && !holeActions && !reviewedImage && !publicGeometryCourseId) return null;
   if (!aerial || (!ready && !geographicFallback)) return <View style={{flex:fitAvailableHeight?1:undefined,minHeight:0}}>
@@ -290,6 +308,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
         style={{flex:1,minHeight:0,padding:measurePreview?previewInset:spacing.md,gap:spacing.sm}}>
         {publicPreview ? <PublicHoleSatellite layout={publicPreview} hole={publicGeometryHole} satelliteReady={ready}
           width={previewWidth} height={previewHeight} showAttribution={sourceCredit!==publicPreview.attribution}
+          flyover={flyover} onFlyoverControls={setFlightControls}
           allowPublicAerial={!reviewedImage} position={coursePosition} selectedTarget={selectedTarget} onTarget={selectTarget}
           fallback={reviewedPhoto||<PremiumCourseThumbnail layout={publicPreview} hole={publicGeometryHole}
             width={previewWidth} height={Math.max(100,previewHeight-34)} showShotTrack/>}/> :
@@ -319,6 +338,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
           borderWidth: golfbert ? 1 : 0, borderColor: premium.goldBorder,
         }}>
           {ready && camera && <NativeSatelliteSurface key={satelliteScope} camera={camera} width={mapWidth}
+            flyover={flyover} onFlyoverControls={setFlightControls}
             onImageryReady={()=>setLoadedSatelliteScope(satelliteScope)}
             height={height} polygons={golfbert?.polygons}
             mappedHighlights={golfbert?undefined:layoutHighlights}

@@ -7,7 +7,9 @@ export type MappedHighlightSet=Readonly<{source:'FairwayMapper / OpenStreetMap';
 // This permission is specific to independently licensed OSM surfaces, never provider outline traces.
 // Spatial selection improves contrast only; it establishes no surveyed target or distance authority.
 export function mappedHighlightSet(layout:OwnerExportLayout|null|undefined,hole:number):MappedHighlightSet|null{
- if(layout?.kind!=='fairwaymapper-osm'||!/^https:\/\/api\.fairwaymapper\.com\/api\/interpreter$/.test(layout.sourceURL)||!layout.sourceHash||!layout.paths.has(hole))return null;
+ const independentSource=layout?.nationalPack?.geometry.license==='ODbL-1.0'&&layout.sourceHash===layout.nationalPack.revision;
+ const fairwayMapperSource=layout?.kind==='fairwaymapper-osm'&&layout.sourceURL==='https://api.fairwaymapper.com/api/interpreter';
+ if(!layout||(!independentSource&&!fairwayMapperSource)||!layout.sourceHash||!layout.paths.has(hole))return null;
  const surfaces=mappedHoleHighlights(layout,hole).flatMap(shape=>{
   if(!['fairway','green'].includes(shape.kind))return[];
   const valid=validatedLayoutContext(shape.key,shape.kind,shape.rings,{south:-85,north:85,west:-180,east:180});

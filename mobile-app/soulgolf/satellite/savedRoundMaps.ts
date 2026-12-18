@@ -15,6 +15,8 @@ import {
 import {openGolfCourseIdFromKey} from './openGolfHoleDiagrams';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {findReviewedHoleThumbnails, reviewedHoleThumbnailIdentity, type ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
+import {nationalCourseLayout,nationalRoundReference,validNationalRoundReference} from './nationalCoursePack';
+import {restoreNationalCoursePack} from './useNationalCoursePack';
 
 const directoryMapKey = /^course:osm:(?:node|way|relation):[1-9]\d*$/;
 
@@ -31,12 +33,13 @@ function storedRoutes(routes: LocalRoundMaps['routes']): PairMap[] {
 
 /** Keep the selected map identity with the encrypted scorecard. Acquire geometry again on resume. */
 export function saveRoundMapReferences(courseId: string | number, alternateId?: string,
- routes?: readonly PairMap[], reviewed?: ReviewedHoleThumbnails): LocalRoundMaps | undefined {
+ routes?: readonly PairMap[], reviewed?: ReviewedHoleThumbnails, layout?:OwnerExportLayout): LocalRoundMaps | undefined {
  const golfbertCourseId = alternateId && alternateId !== courseId && golfbertPreviewCourse(alternateId) ? alternateId : undefined;
  const selectedRoutes = storedRoutes(routes);
  const reviewedScorecard = reviewedHoleThumbnailIdentity(reviewed);
- if (!golfbertCourseId && !selectedRoutes.length && !reviewedScorecard) return;
- return {golfbertCourseId, routes:selectedRoutes.length ? selectedRoutes : undefined, reviewedScorecard};
+ const nationalCourse=nationalRoundReference(layout,courseId);
+ if (!golfbertCourseId && !selectedRoutes.length && !reviewedScorecard&&!nationalCourse) return;
+ return {golfbertCourseId, routes:selectedRoutes.length ? selectedRoutes : undefined, reviewedScorecard,...(nationalCourse?{nationalCourse}:{})};
 }
 
 type MapSelection = {courseId?:string; routes?:readonly PairMap[]; layout?:OwnerExportLayout; publicCourseId?:string; retryable?:boolean};
@@ -92,7 +95,21 @@ export function useSavedRoundMaps(round: FieldRound | null, selectedCourse: bool
  const alternate = golfbertPreviewCourse(saved?.golfbertCourseId??'') ? saved?.golfbertCourseId
   : embeddedId && golfbertPreviewCourse(embeddedId) ? embeddedId : undefined;
  const name = localRound?.courseName;
- const lookUp = !!localRound && !selectedCourse && !alternate && !routes.length && !reviewed &&
+ const national=saved?.nationalCourse;
+ const nationalRequest=localRound&&!selectedCourse&&validNationalRoundReference(national,localRound.courseId)
+   ?JSON.stringify([localRound.id,national.publicCourseId,national.revision]):undefined;
+ const [nationalResult,setNationalResult]=useState<{request:string;layout?:OwnerExportLayout}>();
+ useEffect(()=>{
+  if(!nationalRequest||!national||!sessionCurrent())return;
+  const controller=new AbortController();
+  void restoreNationalCoursePack(national,controller.signal).then(pack=>{
+   if(!controller.signal.aborted&&sessionCurrent())setNationalResult({request:nationalRequest,layout:pack?nationalCourseLayout(pack):undefined});
+  }).catch(()=>{if(!controller.signal.aborted&&sessionCurrent())setNationalResult({request:nationalRequest});});
+  return()=>controller.abort();
+ },[nationalRequest,national,sessionCurrent]);
+ const nationalLayout=nationalRequest&&nationalResult?.request===nationalRequest?nationalResult.layout:undefined;
+ const nationalPending=!!nationalRequest&&nationalResult?.request!==nationalRequest;
+ const lookUp = !!localRound && !selectedCourse && !nationalLayout&&!nationalPending&&!alternate && !routes.length && !reviewed &&
   (productionGolfEnabled || golfMemberBetaEnabled) && (openGolfCourseIdFromKey(key)!==undefined || directoryMapKey.test(key));
  const request = lookUp ? JSON.stringify([localRound.memberId,localRound.id,key,name,attempt]) : undefined;
  const [result,setResult] = useState<{request:string;selection:MapSelection}>();
@@ -107,7 +124,7 @@ export function useSavedRoundMaps(round: FieldRound | null, selectedCourse: bool
  const resolved = request && result?.request === request ? result.selection : undefined;
  return {
   courseId:alternate??resolved?.courseId, routes:routes.length?routes:resolved?.routes,
-  layout:resolved?.layout, publicCourseId:resolved?.publicCourseId, reviewed,
-  loading:!!request && !resolved, retryable:resolved?.retryable,
+  layout:nationalLayout??resolved?.layout, publicCourseId:resolved?.publicCourseId, reviewed,
+  loading:nationalPending||!!request && !resolved, retryable:resolved?.retryable,
  };
 }

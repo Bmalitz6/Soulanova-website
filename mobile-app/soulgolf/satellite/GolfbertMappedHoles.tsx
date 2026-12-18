@@ -1,3 +1,4 @@
+import type {FlyoverVisits} from './holeFlyover';
 import {RoundStartButton,TeeBoxInstruction,TeeBoxesLoading} from './TeeRoundControls';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {FlatList, Modal, Pressable, SafeAreaView, Text, View,useWindowDimensions} from 'react-native';
@@ -10,16 +11,20 @@ import {golfPremium as premium} from './premiumTheme';
 import {GolfbertHoleThumbnail,type MappedHolePreview} from './GolfbertHoleThumbnail';
 import {CourseCardIllustration} from '../memberCourses/CourseCardIllustration';
 import {holeThumbnailSize} from './holeViewport';
+import type {OwnerExportLayout} from './ownerExportLayout';
 
 export type MappedHoleScoreRequest = { card?: LocalCourseCard; courseName: string; hole?: number; holeCount: 9 | 18; mapCourseId?: string };
 
 type Preview = MappedHolePreview;
-export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, previewCache, renderScoring, sessionCurrent, onClose}: {
+export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, previewCache, renderScoring, sessionCurrent, onClose, routeLayout, routeCourseId, flyoverVisits}: {
   layout: {id: number; label: string; teeOffset?: number; teeName?: string};
   teeCard?: LocalCourseCard;
   teeConfirmed?:boolean;
   knownCards?: readonly LocalCourseCard[] | null;
   previewCache: Map<number, Preview>;
+  routeLayout?: OwnerExportLayout;
+  routeCourseId?: string;
+  flyoverVisits?: FlyoverVisits;
   renderScoring?: (request: MappedHoleScoreRequest, onExit: () => void, onSavedHoleAdvance?: (hole: number) => void) => React.ReactNode;
   sessionCurrent: () => boolean;
   onClose: () => void;
@@ -225,6 +230,9 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
         <ScorecardHoleAerial courseId={courseId} hole={selectedHole}
           par={selectedRow?.par??null} yards={selectedRow?.yards??0} teeName={card?.teeName??''}
           courseName={layout.label} fitAvailableHeight mapOnly
+          flyoverKey={JSON.stringify([courseId,selectedHole])} flyoverVisits={flyoverVisits}
+          flyoverLayout={layout.teeOffset===undefined&&previews[selectedHole]?routeLayout:undefined}
+          flyoverPublicCourseId={layout.teeOffset===undefined&&previews[selectedHole]?routeCourseId:undefined}
           holeActions={[
             {label:'Previous hole', glyph:'‹', disabled:previousHole===undefined, onPress:()=>{if(previousHole!==undefined)openHole(previousHole);}},
             ...(renderScoring && !cardPending ? [{

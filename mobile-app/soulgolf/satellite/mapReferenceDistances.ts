@@ -4,6 +4,7 @@ import {validTouchPoint} from '../touchTarget/model';
 import {nearestMappedEdge} from './hazardDistances';
 import type {MapPoint} from './model';
 import type {OwnerExportLayout} from './ownerExportLayout';
+import type {NationalGreenPoints} from './nationalCoursePack';
 
 export function mapEstimateYards(from:MapPoint|null|undefined,to:MapPoint|null|undefined) {
  if(!validTouchPoint(from)||!validTouchPoint(to))return null;
@@ -42,4 +43,13 @@ export function mapReferenceDistanceRows(
   }]:[];
  }).sort((a,b)=>a.yards-b.yards);
  return [{key:'green-reference',label:'Green ref.',yards:greenYards,center:true},...rows];
+}
+
+/** Estimated distances to the independent mapped green targets. */
+export function nationalGreenDistanceRows(origin:MapPoint|null|undefined,green:NationalGreenPoints|undefined){
+ if(!green)return [];
+ return (['back','center','front'] as const).flatMap(role=>{
+  const yards=mapEstimateYards(origin,green[role]);
+  return yards===null?[]:[{key:'green-'+role,label:role==='center'?'Green Center':role==='back'?'Back Edge':'Front Edge',yards,center:role==='center'}];
+ });
 }

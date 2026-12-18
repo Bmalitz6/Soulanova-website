@@ -10,6 +10,7 @@ import {holeFocusOutline,holeTarget} from './holeFocus';
 import {distanceMeters,validCoordinate} from '../canonical/src/domain/golf';
 import {greenBoundaryTargets} from './greenDistances';
 import {mappedHighlightSet,type MappedHighlightSet} from './mappedHighlights';
+import {nationalGreenPoints} from './nationalCoursePack';
 
 export type ManualWatchYardage = Readonly<{
  greenYards:number;
@@ -69,10 +70,11 @@ export function initialGolfbertWatchMap(map:Awaited<ReturnType<typeof readGolfbe
 export function manualWatchHoleImage(hole:number,layout:OwnerExportLayout|undefined,
  reviewed:ReviewedHoleThumbnails|undefined,now=Date.now(),map?:ManualWatchMap){
  if(!Number.isInteger(hole)||hole<1||hole>18)return undefined;
+ const national=nationalGreenPoints(layout,hole);
  if(reviewed?.watchAsset&&reviewed.images[hole]){
-  return JSON.stringify({source:'reviewed',hole,asset:reviewed.watchAsset,target:map?.reviewedTarget,greenTargets:map?.greenTargets});
+  return JSON.stringify({source:'reviewed',hole,asset:reviewed.watchAsset,target:map?.reviewedTarget,greenTargets:national??map?.greenTargets});
  }
- const golfbert=map?.golfbert;
+ const golfbert=national?undefined:map?.golfbert;
  const path=golfbert?.path??publicPlayingPath(layout,hole,now);
  if(!path)return undefined;
  const width=112,height=172;
@@ -89,7 +91,7 @@ export function manualWatchHoleImage(hole:number,layout:OwnerExportLayout|undefi
   source:golfbert?'golfbert':layout?.kind==='fairwaymapper-osm'?'fairwaymapper':'opengolf',
   hole,track,target:target?.every(value=>value>=0&&value<=1)?target:undefined,
   viewport:[width,height],
-  greenTargets:map?.greenTargets??{reference:path[path.length-1]},
+  greenTargets:national??map?.greenTargets??{reference:path[path.length-1]},
   expiresAt:golfbert?undefined:layout?.expiresAt,
   photo:photo?{extent:photo.extent,pixelSize:photo.imageSize,
    frame:[photo.sourceWidth,photo.sourceHeight],rotation:photo.rotation}:undefined,
@@ -98,8 +100,20 @@ export function manualWatchHoleImage(hole:number,layout:OwnerExportLayout|undefi
 
 export function manualWatchLayoutImage(hole: number, layout?: OwnerExportLayout, reviewed?: ReviewedHoleThumbnails) {
  const path = publicPlayingPath(layout, hole);
- const greenTargets = path && watchGreenTargets(path[path.length - 1], path[0], undefined, undefined, mappedHighlightSet(layout, hole));
+ const greenTargets = nationalGreenPoints(layout,hole)??(path && watchGreenTargets(path[path.length - 1], path[0], undefined, undefined, mappedHighlightSet(layout, hole)));
  return manualWatchHoleImage(hole, layout, reviewed, Date.now(), {greenTargets});
+}
+
+/** Prepare all selected round maps before the first Watch transfer. */
+export function prepareNationalWatchImages(layout:OwnerExportLayout|undefined,holeCount:number){
+ if(!layout?.nationalPack||![9,18].includes(holeCount)||holeCount>layout.nationalPack.identity.physicalHoles)return undefined;
+ const images=new Map<number,string>();
+ for(let hole=1;hole<=holeCount;hole++){
+  const image=manualWatchLayoutImage(hole,layout);
+  if(!image)return undefined;
+  images.set(hole,image);
+ }
+ return images;
 }
 
 /** Prepares the same numbered, identity-checked geometry the phone already uses. */

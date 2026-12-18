@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { golfPremium as premium } from './premiumTheme';
+import type { FlyoverBinding,FlyoverControls } from './holeFlyover';
+import { matchingFlyoverControls } from './holeFlyover';
 
 export type HoleMapAction = {
   label: string;
@@ -12,6 +14,15 @@ export type HoleMapAction = {
 };
 
 export const holeMapActionsWidth = 46;
+
+export function withHoleFlyover(actions:readonly HoleMapAction[],binding:FlyoverBinding|undefined,controls:FlyoverControls|null):readonly HoleMapAction[]{
+  const flight=matchingFlyoverControls(binding,controls);
+  if(!flight)return actions;
+  const action:HoleMapAction={label:flight.playing?'Skip flyover':'Replay hole flyover',glyph:'✈',
+    testID:'hole-flyover-action',selected:flight.playing,onPress:flight.playing?flight.skip:flight.play};
+  const score=actions.findIndex(item=>item.glyph==='Score');
+  return score<0?[...actions,action]:[...actions.slice(0,score+1),action,...actions.slice(score+1)];
+}
 
 export function HoleMapActions({ actions }: { actions: readonly HoleMapAction[] }) {
   return <View testID="hole-map-actions" style={{width:holeMapActionsWidth, flexShrink:0, alignItems:'center', justifyContent:'center', gap:6}}>

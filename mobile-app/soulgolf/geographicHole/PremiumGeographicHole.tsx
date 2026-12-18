@@ -25,12 +25,12 @@ export function PremiumGeographicHole({layout,hole,width,height,labels=emptyLabe
   <View {...responder.panHandlers} style={{width,height}}>
    <Svg pointerEvents="none" width={width} height={height} viewBox={`0 0 ${width} ${height}`} accessible={false}>
     <Defs>
-     <RadialGradient id="geo-land" cx="52%" cy="42%" rx="74%" ry="78%"><Stop offset="0" stopColor="#4B6740"/><Stop offset=".6" stopColor="#304C35"/><Stop offset="1" stopColor="#20392C"/></RadialGradient>
-     <LinearGradient id="geo-fairway" x1="0" y1="0" x2=".7" y2="1"><Stop offset="0" stopColor="#98B562"/><Stop offset=".5" stopColor="#76984C"/><Stop offset="1" stopColor="#547B3C"/></LinearGradient>
-     <RadialGradient id="geo-green" cx="40%" cy="35%" rx="75%" ry="75%"><Stop offset="0" stopColor="#BFCD7C"/><Stop offset=".65" stopColor="#A6C064"/><Stop offset="1" stopColor="#7E9D4C"/></RadialGradient>
+     <RadialGradient id="geo-land" cx="52%" cy="42%" rx="74%" ry="78%"><Stop offset="0" stopColor="#4B6740"/><Stop offset="0.6" stopColor="#304C35"/><Stop offset="1" stopColor="#20392C"/></RadialGradient>
+     <LinearGradient id="geo-fairway" x1="0" y1="0" x2=".7" y2="1"><Stop offset="0" stopColor="#98B562"/><Stop offset="0.5" stopColor="#76984C"/><Stop offset="1" stopColor="#547B3C"/></LinearGradient>
+     <RadialGradient id="geo-green" cx="40%" cy="35%" rx="75%" ry="75%"><Stop offset="0" stopColor="#BFCD7C"/><Stop offset="0.65" stopColor="#A6C064"/><Stop offset="1" stopColor="#7E9D4C"/></RadialGradient>
      <LinearGradient id="geo-tee" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#B3BC7C"/><Stop offset="1" stopColor="#7F9655"/></LinearGradient>
-     <LinearGradient id="geo-sand" x1="0" y1="0" x2=".2" y2="1"><Stop offset="0" stopColor="#F9EDCE"/><Stop offset=".7" stopColor="#DDC89C"/><Stop offset="1" stopColor="#AF976D"/></LinearGradient>
-     <LinearGradient id="geo-water" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#5D8F91"/><Stop offset=".6" stopColor="#356775"/><Stop offset="1" stopColor="#204858"/></LinearGradient>
+     <LinearGradient id="geo-sand" x1="0" y1="0" x2=".2" y2="1"><Stop offset="0" stopColor="#F9EDCE"/><Stop offset="0.7" stopColor="#DDC89C"/><Stop offset="1" stopColor="#AF976D"/></LinearGradient>
+     <LinearGradient id="geo-water" x1="0" y1="0" x2="1" y2="1"><Stop offset="0" stopColor="#5D8F91"/><Stop offset="0.6" stopColor="#356775"/><Stop offset="1" stopColor="#204858"/></LinearGradient>
      <Pattern id="geo-grain" width="7" height="9" patternUnits="userSpaceOnUse"><Circle cx="1" cy="2" r=".35" fill="#F4EFCE" opacity=".10"/><Circle cx="5" cy="7" r=".45" fill="#142B20" opacity=".16"/></Pattern>
     </Defs>
     <Rect width={width} height={height} fill="url(#geo-land)"/>

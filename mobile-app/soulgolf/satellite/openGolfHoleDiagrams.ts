@@ -6,6 +6,7 @@ import type {Feature} from '../canonical/src/domain/types';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {readOsmHoleLayouts} from './osmHoleLayouts';
+import {v2CatalogHoleLayouts} from './v2RouteCatalog';
 
 const empty:Readonly<Record<number,OwnerExportLayout|null>>={};
 const cache=new Map<string,{layout:OwnerExportLayout|null;expires:number}>();
@@ -45,11 +46,13 @@ export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly
   const controller=new AbortController();
   let retryable=false;
   void (async()=>{
+   const staged=v2CatalogHoleLayouts(courseId);
    for(const hole of requested.split(',').map(Number)){
     const key=courseId+':'+hole;
     const hit=cache.get(key);
     let layout:OwnerExportLayout|null;
-    if(hit&&hit.expires>Date.now()&&(hit.layout||!retry))layout=hit.layout;
+    if(staged?.has(hole))layout=staged.get(hole)??null;
+    else if(hit&&hit.expires>Date.now()&&(hit.layout||!retry))layout=hit.layout;
     else{
      try{
       const features=await provider.holeFeatures(courseId,hole,controller.signal);

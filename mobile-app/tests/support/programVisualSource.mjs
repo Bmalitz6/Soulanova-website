@@ -1,7 +1,7 @@
 // Source-only renderer. Effects are opt-in for tests with injected dependencies.
 import fs from 'node:fs';import path from 'node:path';import {fileURLToPath} from 'node:url';import ts from 'typescript';
 const root=fileURLToPath(new URL('../../',import.meta.url));
-export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null,env={},effects=false,supabaseBoundary=null,nativeOverrides={},asyncStorage=null}={}){
+export function programVisualSource(width=390,height=844,readSource=file=>fs.readFileSync(path.join(root,file),'utf8'),{initialStates={},fontScale=1,timers=null,fetcher=null,env={},effects=false,supabaseBoundary=null,nativeOverrides={},asyncStorage=null,pakoBoundary=null}={}){
  const cache=new Map(),instances=new Map();
  const pendingEffects=[];
  let current;
@@ -37,7 +37,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
  const req=id=>{
   if(id==='react')return{__esModule:true,default:React,...React};if(id==='react-native')return native;
   if(id==='@expo/vector-icons')return{Ionicons:'Ionicons'};if(id==='expo-linear-gradient')return{LinearGradient:'LinearGradient'};
-  if(id==='pako')return{Inflate:class{constructor(){deny();}}};
+  if(id==='pako')return pakoBoundary??{Inflate:class{constructor(){deny();}}};
   if(id==='expo-constants')return{__esModule:true,default:{expoConfig:{extra:{}}}};
   if(id==='expo-application')return{nativeApplicationVersion:'1.0.0',nativeBuildVersion:'1'};
   if(id==='react-native-maps')return{__esModule:true,default:'NativeGoogleMap',Polygon:'NativeGooglePolygon',Polyline:'NativeGooglePolyline',Marker:'NativeGoogleMarker',PROVIDER_GOOGLE:'google'};

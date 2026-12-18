@@ -23,8 +23,11 @@ import {greenDistanceRows,calculatedGreen} from './greenDistances';
 import {defaultShotTarget} from '../touchTarget/defaultTarget';
 import {playingOrigin} from './playingOrigin';
 import {HoleDistancePanel,holeDistancePanelWidth,holeDistanceRows} from './HoleDistancePanel';
-import {mapEstimateYards,mapReferenceDistanceRows,nearbyMappedHazards} from './mapReferenceDistances';
-import {HoleMapActions,type HoleMapAction} from './HoleMapActions';
+import {mapEstimateYards,mapReferenceDistanceRows,nationalGreenDistanceRows,nearbyMappedHazards} from './mapReferenceDistances';
+import {nationalGreenPoints} from './nationalCoursePack';
+import {HoleMapActions,withHoleFlyover,type HoleMapAction} from './HoleMapActions';
+import {useHoleFlyoverBinding} from './useHoleFlyoverBinding';
+import type {FlyoverControls,FlyoverVisits} from './holeFlyover';
 import {RoundStartButton,TeeBoxInstruction} from './TeeRoundControls';
 import type {Club,Hole} from '../canonical/src/domain/types';
 import type {GolfFixReader} from './useHoleGPS';
@@ -49,7 +52,7 @@ import {parseScoreDraft,sanitizeScoreDraft} from '../scoreInput';
 const premium={...golfPremium,forest:'#123D32',ivory:'#F8F5ED',gold:'#C5A568',goldBorder:'#C5A56870'};
 const emptyRead=()=>null,emptySubscribe=()=>()=>{};
 
-export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,publicHoles,courseAreaLocation,watchDeliveryStatus,onManualScoring,listSelectedWatchRound,resumedSelection,resumeScoreIdentity,resumeAttemptId,resumeRecoveryRevision=0,expectedScoreRoundId,geometryDiagnostic,geometryAttemptId,course,map,onBack,loading=false,message='',backLabel='Back to Courses',initialMode='hole',initialHoleNumber=1,startRoundRequest=0,onStartRoundRequestHandled,onPhoneRoundSaved,onStartRoundWatchDelivery,watchNextHoleRequest,onWatchNextHoleApplied,layout=null,targetMemberScope,currentMember,targetReadFix,targetClubs=[],memberSessionCurrent,syncPhoneRound,startPhoneRound}:{requireTeeConfirmation?:boolean;localTee?:LocalCourseCard;publicHoles?:readonly Hole[];courseAreaLocation?:MapPoint;watchDeliveryStatus?:string;onManualScoring?:(hole?:number)=>void;listSelectedWatchRound?:PhoneRoundIntentIdentity|null;resumedSelection?:ResumeCourseSelection;resumeScoreIdentity?:ResumeScoreIdentity;resumeAttemptId?:string;resumeRecoveryRevision?:number;expectedScoreRoundId?:string;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;watchNextHoleRequest?:Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null;onWatchNextHoleApplied?:(requestId:string,accepted:boolean)=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRoundRequest?:number;onStartRoundRequestHandled?:()=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;initialHoleNumber?:number;backLabel?:string;initialMode?:'hole'|'overview';course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
+export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,publicHoles,courseAreaLocation,watchDeliveryStatus,onManualScoring,listSelectedWatchRound,resumedSelection,resumeScoreIdentity,resumeAttemptId,resumeRecoveryRevision=0,expectedScoreRoundId,geometryDiagnostic,geometryAttemptId,course,map,onBack,loading=false,message='',backLabel='Back to Courses',initialMode='hole',initialHoleNumber=1,startRoundRequest=0,onStartRoundRequestHandled,onPhoneRoundSaved,onStartRoundWatchDelivery,watchNextHoleRequest,onWatchNextHoleApplied,layout=null,flyoverVisits,targetMemberScope,currentMember,targetReadFix,targetClubs=[],memberSessionCurrent,syncPhoneRound,startPhoneRound}:{requireTeeConfirmation?:boolean;localTee?:LocalCourseCard;publicHoles?:readonly Hole[];courseAreaLocation?:MapPoint;watchDeliveryStatus?:string;onManualScoring?:(hole?:number)=>void;listSelectedWatchRound?:PhoneRoundIntentIdentity|null;resumedSelection?:ResumeCourseSelection;resumeScoreIdentity?:ResumeScoreIdentity;resumeAttemptId?:string;resumeRecoveryRevision?:number;expectedScoreRoundId?:string;geometryDiagnostic?:GeometryDiagnostic;geometryAttemptId?:string;targetMemberScope?:string;currentMember?:()=>string|null;memberSessionCurrent?:()=>boolean;onPhoneRoundSaved?:(round:FieldRound,nextHole:number)=>void;onStartRoundWatchDelivery?:(context?:WatchCourseMapContext)=>void;watchNextHoleRequest?:Readonly<{requestId:string;roundId:string;publicId:string;courseId:string;teeId:string;currentHole:number;nextHole:number}>|null;onWatchNextHoleApplied?:(requestId:string,accepted:boolean)=>void;syncPhoneRound?:(round:FieldRound,hole:number)=>Promise<RoundSyncResult>;startPhoneRound?:(round:FieldRound,currentHole:number)=>Promise<RoundSyncResult>;startRoundRequest?:number;onStartRoundRequestHandled?:()=>void;targetReadFix?:GolfFixReader;targetClubs?:readonly Club[];layout?:OwnerExportLayout|null;flyoverVisits?:FlyoverVisits;initialHoleNumber?:number;backLabel?:string;initialMode?:'hole'|'overview';course:DiscoveryCourse;map:CourseMapSession|null;onBack:()=>void;loading?:boolean;message?:string}){
  const {width,height}=useWindowDimensions();
  const selectedComplete=useSyncExternalStore(map?.complete?.subscribe??emptySubscribe,map?.complete?.read??emptyRead,emptyRead);
  const selectedDto=useSyncExternalStore(map?.session.subscribe??emptySubscribe,map?.session.read??emptyRead,emptyRead);
@@ -139,10 +142,15 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  const [diagramRetry,setDiagramRetry]=useState(0);
  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(publicGeometryCourseId,[number],diagramRetry);
  const publicDiagram=directoryDiagram??(publicGeometryCourseId?diagrams[number]:undefined);
+ const verifiedFlightLayout=layout?.directoryKey===course.key||layout?.kind==='owner-osm-layout'?layout:null;
+ const flyover=useHoleFlyoverBinding({key:JSON.stringify([course.key,scoreRoundId,number]),hole:number,layout:verifiedFlightLayout,
+  fallback:publicDiagram,publicCourseId:openGolfCourseId(course),green:complete?.green??undefined,now:clock,
+  enabled:mode==='hole'&&!loading&&availability.ready&&!geographic&&(showingHole||!!publicDiagram),visits:flyoverVisits});
  const hasHolePreview=geographic||!!publicDiagram||satelliteReady;
  const showScorecardMapState=mode==='hole'&&!hasHolePreview;
  const publicPath=availability.ready&&!geographic&&!camera?publicDiagram?.paths.get(number):undefined;
- const publicTee=publicPath?.[0],publicGreen=publicPath?.at(-1);
+ const nationalTargets=useMemo(()=>!complete?nationalGreenPoints(layout,number):undefined,[complete,layout,number]);
+ const publicTee=nationalTargets?.tee??publicPath?.[0],publicGreen=nationalTargets?.center??publicPath?.at(-1);
  const mappedPath=!complete&&layout?.kind!=='opengolf-osm'&&showingHole&&(!layout?.expiresAt||layout.expiresAt>clock)?layout?.paths.get(number):undefined;
  const mappedStart=mappedPath&&mappedPath.length>=2?mappedPath[0]:undefined;
  const mappedGreen=mappedStart?mappedPath?.at(-1):undefined;
@@ -170,12 +178,12 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  const referenceRows=mapReferenceDistanceRows(mappedOrigin,mappedGreen,mappedHazards);
  const publicPosition=gps.live&&gps.fix&&publicTee&&publicGreen&&
   Math.min(distanceMeters(gps.fix,publicTee),distanceMeters(gps.fix,publicGreen))<=500?gps.fix:null;
- const publicRows=publicPath?mapReferenceDistanceRows(publicPosition??publicTee,publicGreen,[]):[];
+ const publicRows=nationalTargets?nationalGreenDistanceRows(publicPosition??touch.point??publicTee,nationalTargets):publicPath?mapReferenceDistanceRows(publicPosition??publicTee,publicGreen,[]):[];
  const mapRows=referenceRows.length?referenceRows:publicRows;
  const panelRows=completeRows.length?completeRows:mapRows;
  const distancePanelMode=completeRows.length
   ?play.mode==='live'?'live':touch.point?'target':play.mode
-  :mappedPosition||publicPosition?'live-reference':mapRows.length?'reference':'unavailable';
+  :mappedPosition||publicPosition?'live-reference':nationalTargets&&touch.point?'target-reference':mapRows.length?'reference':'unavailable';
  const shot=mappedOrigin&&mappedGreen&&target?{start:mappedOrigin,target,green:mappedGreen,approximate:true,
   toTargetYards:mapEstimateYards(mappedOrigin,target),toGreenYards:mapEstimateYards(target,mappedGreen)}
   :target&&play.position?{start:play.position,target,green:greenTarget,toTargetYards:measurement.toTargetYards,toGreenYards:measurement.toGreenReferenceYards}:null;
@@ -321,14 +329,16 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
  const scrollRef=useRef<React.ComponentRef<typeof ScrollView>>(null);
  const scoreCardY=useRef(0);
  const showScoreCard=showingHole&&!!scoreSelection&&!!targetMemberScope&&!!memberSessionCurrent;
- const holeActions:HoleMapAction[]=[];
+ const [flightControls,setFlightControls]=useState<FlyoverControls|null>(null);
+ const baseHoleActions:HoleMapAction[]=[];
  if(mode==='hole'){
-  if(holes.length)holeActions.push({label:'Previous hole',glyph:'‹',disabled:!previous,onPress:()=>selectHole(previous)});
-  if(showScoreCard)holeActions.push({label:'Score Hole '+number,glyph:'Score',
+  if(holes.length)baseHoleActions.push({label:'Previous hole',glyph:'‹',disabled:!previous,onPress:()=>selectHole(previous)});
+  if(showScoreCard)baseHoleActions.push({label:'Score Hole '+number,glyph:'Score',
    onPress:()=>scrollRef.current?.scrollTo({y:scoreCardY.current,animated:true})});
-  else if(manualScoring)holeActions.push({label:'Manual Scoring',glyph:'Score',onPress:()=>manualScoring(holes.includes(number)?number:undefined)});
-  if(holes.length)holeActions.push({label:'Next hole',glyph:'›',disabled:!next,onPress:()=>selectHole(next)});
+  else if(manualScoring)baseHoleActions.push({label:'Manual Scoring',glyph:'Score',onPress:()=>manualScoring(holes.includes(number)?number:undefined)});
+  if(holes.length)baseHoleActions.push({label:'Next hole',glyph:'›',disabled:!next,onPress:()=>selectHole(next)});
  }
+ const holeActions=withHoleFlyover(baseHoleActions,flyover,flightControls);
  const button=(label:string,press:()=>void,selected=false,disabled=false,accessibilityLabel=label)=><Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{selected,disabled}} disabled={disabled} onPress={press} style={{minHeight:minimumTouch,minWidth:minimumTouch,justifyContent:'center',alignItems:'center',paddingHorizontal:12,borderRadius:radii.control,opacity:disabled?0.45:1,borderWidth:1,borderColor:premium.gold,backgroundColor:selected?colors.forest:premium.surface}}><Text style={{...typography.body,color:selected?'white':colors.teal}}>{label}</Text></Pressable>;
  const compactControl=(label:string,aria:string,press:()=>void,selected=false)=><Pressable accessibilityRole="button" accessibilityLabel={aria} accessibilityState={{selected}} onPress={press} style={{minHeight:44,minWidth:44,paddingHorizontal:6,borderRadius:12,borderWidth:1,borderColor:premium.goldBorder,justifyContent:'center',alignItems:'center',backgroundColor:selected?premium.forest:premium.surface}}><Text style={{fontSize:10,fontWeight:'500',color:selected?premium.surface:premium.forest}}>{label}</Text></Pressable>;
  const roundAction=mode==='hole'&&scoreSelection&&targetMemberScope&&memberSessionCurrent&&!scoreRoundAvailable?<View testID="hole-score-map-actions" style={{gap:5}}>{requireTeeConfirmation&&<TeeBoxInstruction/>}<RoundStartButton testID="start-resume-course-round"
@@ -360,7 +370,8 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,localTee,pub
   {publicPath&&gps.live&&gps.message&&<Text accessibilityLiveRegion="polite" style={typography.caption}>{gps.message}</Text>}
   <View testID="hole-map-row" onLayout={event=>setMapTop(event.nativeEvent.layout.y)} style={{height:showScorecardMapState?undefined:holeCanvasHeight,flexDirection:'row',minHeight:showScorecardMapState?undefined:240,flexShrink:0}}> {((showingHole&&(availability.ready||geographic))||publicPath)&&
     <HoleDistancePanel rows={panelRows} width={panelWidth} mode={distancePanelMode}/>}<View testID="hole-map-canvas" onLayout={event=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});const {width:w,height:h}=event.nativeEvent.layout;if(!showScorecardMapState&&w>=100&&h>=100)setSize(old=>old.width===w&&old.height===h?old:{width:w,height:h});}} style={{flex:1,minHeight:showScorecardMapState?undefined:240,overflow:'hidden',borderRadius:radii.card,borderWidth:1,borderColor:premium.goldBorder,backgroundColor:colors.surface}}>
-   {geographic&&layout?<PremiumGeographicHole key={[course.key,number,mapWidth,mapHeight,layout.sourceHash].join(':')} layout={layout} hole={number} width={mapWidth} height={mapHeight} labels={labels} shot={shot} target={target} onTarget={targetMemberScope?chooseTarget:undefined} position={position}/>:availability.ready&&camera?<NativeSatelliteSurface key={[course.key,showingHole?'hole':'overview',complete?.publicId??dto?.publicId??'no-hole',number].join(':')} camera={camera} cameraLocked={mode==='hole'} focusRings={showingHole?focusRings:undefined} mappedHighlights={showingHole?highlights:null} labels={showingHole?labels:[]} shot={showingHole?shot:null} target={showingHole?target:null} onTarget={targetMemberScope&&showingHole?chooseTarget:undefined} position={showingHole?position:null} onReady={()=>map?.recordEvent?.({stage:'render-ready',reason:'none'})} onMapLayout={()=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});reportOverviewSurface('mount');}} onImageryReady={()=>reportOverviewSurface('imagery')} chains={showingHole&&!(mappedStart&&shot)?displayChains:[]} width={mapWidth} height={mapHeight}/>:publicDiagram?<PublicHoleSatellite layout={publicDiagram} hole={number} satelliteReady={availability.ready}
+   {geographic&&layout?<PremiumGeographicHole key={[course.key,number,mapWidth,mapHeight,layout.sourceHash].join(':')} layout={layout} hole={number} width={mapWidth} height={mapHeight} labels={labels} shot={shot} target={target} onTarget={targetMemberScope?chooseTarget:undefined} position={position}/>:availability.ready&&camera?<NativeSatelliteSurface key={[course.key,showingHole?'hole':'overview',complete?.publicId??dto?.publicId??'no-hole',number].join(':')} flyover={flyover} onFlyoverControls={setFlightControls} camera={camera} cameraLocked={mode==='hole'} focusRings={showingHole?focusRings:undefined} mappedHighlights={showingHole?highlights:null} labels={showingHole?labels:[]} shot={showingHole?shot:null} target={showingHole?target:null} onTarget={targetMemberScope&&showingHole?chooseTarget:undefined} position={showingHole?position:null} onReady={()=>map?.recordEvent?.({stage:'render-ready',reason:'none'})} onMapLayout={()=>{map?.recordEvent?.({stage:'render-layout',reason:'none'});reportOverviewSurface('mount');}} onImageryReady={()=>reportOverviewSurface('imagery')} chains={showingHole&&!(mappedStart&&shot)?displayChains:[]} width={mapWidth} height={mapHeight}/>:publicDiagram?<PublicHoleSatellite layout={publicDiagram} hole={number} satelliteReady={availability.ready}
+     flyover={flyover} onFlyoverControls={setFlightControls}
     width={mapWidth} height={mapHeight} position={publicPosition} selectedTarget={touch.point}
     onTarget={publicPath&&targetMemberScope?touch.choose:undefined} fallback={<PremiumCourseThumbnail layout={publicDiagram} hole={number} width={mapWidth} height={Math.max(160,mapHeight-50)} showShotTrack/>}/>:
    <View style={{flex:1,padding:spacing.lg,justifyContent:'center',alignItems:'center',gap:spacing.sm}}>

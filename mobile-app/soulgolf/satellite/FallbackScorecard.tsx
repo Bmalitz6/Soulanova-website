@@ -15,6 +15,7 @@ import type { ScorecardIdentity } from './reviewedHoleThumbnails';
 import type { LocalCourseCard } from '../fieldRound';
 import type { Coordinate,Hole } from '../canonical/src/domain/types';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
+import type {NationalCourseScorecard} from './nationalCoursePack';
 
 type Tee = {
   group: string;
@@ -28,8 +29,9 @@ type Tee = {
 type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate;attribution?:string;sourceURL?:string;mapTees?:readonly {holes:LocalCourseCard['holes']}[] };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:Scorecard) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void }) {
-  const [scorecard, setScorecard] = useState<Scorecard | null>(null);
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard, nationalScorecard, nationalPending }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void; nationalScorecard?:NationalCourseScorecard|null; nationalPending?:boolean }) {
+  const [providerScorecard, setScorecard] = useState<Scorecard | null>(null);
+  const scorecard:Scorecard|null=nationalScorecard??providerScorecard;
   const [selected, setSelected] = useState<Tee>();
   const [showTees, setShowTees] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -37,7 +39,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   // Directory results may carry only a country hint. The server verifies the
   // returned club, layout and locality before using its scorecard.
   const queries = React.useMemo(() => scorecardQueries(course), [course]);
-  const lookupAvailable = !!((productionGolfEnabled || supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co') &&
+  const lookupAvailable = !nationalPending&&!nationalScorecard&&!!((productionGolfEnabled || supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co') &&
     supabase && memberId && queries.length);
   useEffect(() => {
     if (!lookupAvailable || !supabase) return;
@@ -120,7 +122,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     if(tee)publishTee(tee,!!confirmedTee);
   },[tee,confirmedTee,publishTee]);
   if (!scorecard || !tee) {
-    if (lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
+    if (nationalPending || lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
     if (alternateScorecard) return <>{alternateScorecard(false,()=>{setStatus(undefined);setAttempt(value=>value+1);})}</>;
     if (status === 'unavailable') return <Pressable accessibilityRole="button" onPress={() => {
       setStatus(undefined);

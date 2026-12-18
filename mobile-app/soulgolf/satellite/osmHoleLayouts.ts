@@ -8,6 +8,7 @@ import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {Course} from '../canonical/src/domain/types';
 import type {MapPoint} from './model';
 import type {OwnerExportLayout} from './ownerExportLayout';
+import {v2CatalogHoleLayouts,v2CatalogLayoutForCourse} from './v2RouteCatalog';
 
 const endpoint='https://ovp.dresel.systems/api-na/interpreter';
 const maxWays=140;
@@ -242,6 +243,8 @@ async function nearbyOsmHoleLayouts(course:Course) {
 const cache=new Map<string,{expires:number;pending:Promise<ReadonlyMap<number,OwnerExportLayout>>}>();
 
 export function readOsmHoleLayouts(courseId:string) {
+ const staged=v2CatalogHoleLayouts(courseId);
+ if(staged)return Promise.resolve(staged);
  const now=Date.now();
  const cached=cache.get(courseId);
  if(cached&&cached.expires>now)return cached.pending;
@@ -314,6 +317,8 @@ export async function readDirectoryOsmCourseCenter(course:DiscoveryCourse):Promi
 
 /** Resolve a saved directory identity without depending on a scorecard provider. */
 export function readDirectoryOsmCourseLayout(course:DiscoveryCourse):Promise<OwnerExportLayout|null> {
+ const staged=v2CatalogLayoutForCourse(course);
+ if(staged)return Promise.resolve(staged);
  const lookup=directoryBoundaryLookup(course);
  if(!lookup)return Promise.resolve(null);
  const holeCount=course.course?.holeCount;

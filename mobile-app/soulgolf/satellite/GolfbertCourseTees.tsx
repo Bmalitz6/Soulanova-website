@@ -1,3 +1,4 @@
+import type {FlyoverVisits} from './holeFlyover';
 import {RoundStartButton,TeeBoxInstruction,TeeBoxesLoading} from './TeeRoundControls';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -7,12 +8,16 @@ import type { LocalCourseCard } from '../fieldRound';
 import { RefinedFlag } from '../canonical/src/components/GolfGraphics';
 import { golfPremium as premium } from './premiumTheme';
 import { GolfbertMappedHoles, type MappedHoleScoreRequest } from './GolfbertMappedHoles';
+import type {OwnerExportLayout} from './ownerExportLayout';
 import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
 import { retryableGolfbertMapError,golfbertNamedLayout, readMappedDirectoryGolfbertLayouts, readGolfbertCourseMatches, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, type PairMap } from './golfbertPreview';
 
-export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
+export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyoverVisits, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
   course: DiscoveryCourse;
+  routeLayout?:OwnerExportLayout;
+  routeCourseId?:string;
+  flyoverVisits?:FlyoverVisits;
   sessionCurrent: () => boolean;
   onSelect: (card: LocalCourseCard, confirmed?:boolean) => void;
   onStart?:()=>void;
@@ -182,6 +187,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       </Pressable>;
     })}
     {layout && <GolfbertMappedHoles key={layout.id} layout={layout} sessionCurrent={sessionCurrent}
+      routeLayout={routeLayout} routeCourseId={routeCourseId} flyoverVisits={flyoverVisits}
       previewCache={layout.previewCache} renderScoring={renderScoring}
       teeCard={pairCard?.holes.length === 18 && layout.teeOffset !== undefined ? pairCard : undefined}
       teeConfirmed={pairTeeConfirmed}
@@ -220,6 +226,7 @@ export function GolfbertCourseTees({ course, sessionCurrent, onSelect, onStart, 
       <RoundStartButton onPress={onStart}/>
     </>}
     {layout && <GolfbertMappedHoles key={layout.id} layout={layout} sessionCurrent={sessionCurrent}
+      routeLayout={routeLayout} routeCourseId={routeCourseId} flyoverVisits={flyoverVisits}
       previewCache={layout.previewCache} renderScoring={renderScoring}
       knownCards={openedLayout?.fetchingCard ? null : openedLayout?.cards}
       onClose={() => setLayout(undefined)}/>}

@@ -1,5 +1,6 @@
 import type {MapPoint,SatelliteCamera} from './model';
-export type MapPort={getCamera:()=>Promise<{zoom?:number}>;animateCamera:(camera:Partial<SatelliteCamera>,options:{duration:number})=>void};
+import type {FlyoverCamera} from './holeFlyover';
+export type MapPort={getCamera:()=>Promise<{zoom?:number}>;animateCamera:(camera:Partial<SatelliteCamera>,options:{duration:number})=>void;setCamera?:(camera:FlyoverCamera)=>void};
 export function createMapControls(read:()=>MapPort|null,fit:SatelliteCamera){return{
  fit(){read()?.animateCamera(fit,{duration:200});},
  center(point:MapPoint){read()?.animateCamera({center:point},{duration:200});},
