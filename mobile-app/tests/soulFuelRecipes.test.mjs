@@ -17,5 +17,5 @@ test('recipe search and category filters select exact recipes without changing c
  assert.equal(filterSoulFuelRecipes('', 'Snack').length,9);
  assert.equal(filterSoulFuelRecipes('no matching title','All').length,0);
  assert.deepEqual(MEDITERRANEAN_RECIPES,before);
- assert.deepEqual(SOULFUEL_RECIPE_CATEGORIES,['All','Featured','Breakfast','Lunch','Dinner','Snack']);
+ assert.deepEqual(SOULFUEL_RECIPE_CATEGORIES,['All','Breakfast','Lunch','Dinner','Snacks','Dessert','Drinks','Featured']);
 });

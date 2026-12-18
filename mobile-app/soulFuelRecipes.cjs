@@ -15,9 +15,16 @@ const FEATURED_RECIPES = [
   {id:'mobile-featured-yogurt-bowl',category:'Featured',title:'Greek Yogurt Breakfast Bowl',description:'Plain yogurt with berries, oats and cinnamon.',time:'5 min',ingredients:['170 g plain Greek yogurt','1/2 cup berries','2 tbsp rolled oats','Cinnamon'],steps:['Add yogurt to a bowl.','Top with berries, oats and cinnamon.','Serve immediately.']},
 ];
 const SOULFUEL_RECIPES = [...FEATURED_RECIPES, ...MEDITERRANEAN_RECIPES];
-const SOULFUEL_RECIPE_CATEGORIES = ['All','Featured','Breakfast','Lunch','Dinner','Snack'];
-function filterSoulFuelRecipes(search, category) {
+const SOULFUEL_RECIPE_CATEGORIES = ['All','Breakfast','Lunch','Dinner','Snacks','Dessert','Drinks','Featured'];
+function recipeGroup(category) {
+  const label = category.toLowerCase();
+  if (label === 'snack' || label === 'snacks') return 'snacks';
+  if (label === 'desserts') return 'dessert';
+  if (['drink','drinks','alcoholic drink','alcoholic drinks'].includes(label)) return 'drinks';
+  return label;
+}
+function filterSoulFuelRecipes(search, category, recipes = SOULFUEL_RECIPES) {
   const query = search.trim().toLocaleLowerCase();
-  return SOULFUEL_RECIPES.filter(recipe => (category === 'All' || recipe.category === category) && (!query || `${recipe.title} ${recipe.description} ${recipe.ingredients.join(' ')}`.toLocaleLowerCase().includes(query)));
+  return recipes.filter(recipe => (category === 'All' || recipeGroup(recipe.category) === recipeGroup(category)) && (!query || `${recipe.title} ${recipe.description} ${recipe.ingredients.join(' ')}`.toLocaleLowerCase().includes(query)));
 }
 module.exports = {APPROVED_MEDITERRANEAN_RECIPE_COUNT:75, MEDITERRANEAN_RECIPES, FEATURED_RECIPES, SOULFUEL_RECIPES, SOULFUEL_RECIPE_CATEGORIES, filterSoulFuelRecipes};
