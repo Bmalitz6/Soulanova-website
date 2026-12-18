@@ -80,7 +80,7 @@ export function MemberCoursesScreen({startOnFavorites=false,watchDeliveryStatus,
  useEffect(()=>{const view=flow.getSnapshot().view;if(initialNearbyDiscovery.current(flow,startOnFavorites||!!resumeRoundRequest||view==='map'||view==='satellite'))void flow.searchNearbyIfPermitted?.();},[flow,resumeRoundRequest,startOnFavorites]);
  const state=useSyncExternalStore(flow.subscribe,flow.getSnapshot,flow.getSnapshot);
  const selectedCourse=state.selected;
- const national=useNationalCoursePack(selectedCourse??undefined,!state.hidden&&!state.busy&&!state.map?.complete&&!state.resumedSelection&&igolfSessionCurrent());
+ const national=useNationalCoursePack(selectedCourse??undefined,!state.hidden&&!state.busy&&!state.map?.complete&&!state.resumedSelection&&igolfSessionCurrent(),targetMemberScope);
  const [scorecardMapBinding,setScorecardMapBinding]=useState<{
   course:NonNullable<typeof selectedCourse>;member:string|undefined;osmRef:NonNullable<Course['osmRef']>;
  }>();

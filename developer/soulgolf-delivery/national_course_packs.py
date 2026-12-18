@@ -252,12 +252,10 @@ def course_pack(database, public_id):
         connection.close()
 
 
-def export_internal_snapshot(database, output):
-    """Create a private, compressed copy of every eligible layout at one read-only database revision."""
+def collect_national_packs(database):
+    """Return independent, eligible packages from one consistent read-only database snapshot."""
     connection = connect(database)
     packs, excluded = {}, Counter()
-    holes = 0
-    scorecards = Counter()
     try:
         connection.execute("BEGIN")
         directory_counts = Counter(row[0] for row in connection.execute(
@@ -281,13 +279,21 @@ def export_internal_snapshot(database, output):
             except (TypeError, ValueError, KeyError):
                 excluded["Malformed source observation"] += 1
                 continue
-            packs[public_id] = b64encode(gzip.compress(encoded(pack), mtime=0)).decode("ascii")
-            holes += pack["identity"]["physicalHoles"]
-            scorecards[pack["scorecardStatus"]] += 1
+            packs[public_id] = pack
     finally:
         connection.close()
     if not packs:
-        raise UnavailableCourse("No eligible course packages for the internal test")
+        raise UnavailableCourse("No eligible course packages in the national database")
+    return packs, excluded
+
+
+def export_internal_snapshot(database, output):
+    """Create a private, compressed copy of every eligible layout at one read-only database revision."""
+    courses, excluded = collect_national_packs(database)
+    holes = sum(pack["identity"]["physicalHoles"] for pack in courses.values())
+    scorecards = Counter(pack["scorecardStatus"] for pack in courses.values())
+    packs = {public_id: b64encode(gzip.compress(encoded(pack), mtime=0)).decode("ascii")
+             for public_id, pack in courses.items()}
     snapshot = {"schema": SNAPSHOT_SCHEMA, "snapshotId": sha256(encoded(packs)).hexdigest(), "packs": packs}
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, prefix=".snapshot-", delete=False) as handle:

@@ -102,11 +102,11 @@ export function useSavedRoundMaps(round: FieldRound | null, selectedCourse: bool
  useEffect(()=>{
   if(!nationalRequest||!national||!sessionCurrent())return;
   const controller=new AbortController();
-  void restoreNationalCoursePack(national,controller.signal).then(pack=>{
+  void restoreNationalCoursePack(national,controller.signal,localRound?.memberId).then(pack=>{
    if(!controller.signal.aborted&&sessionCurrent())setNationalResult({request:nationalRequest,layout:pack?nationalCourseLayout(pack):undefined});
   }).catch(()=>{if(!controller.signal.aborted&&sessionCurrent())setNationalResult({request:nationalRequest});});
   return()=>controller.abort();
- },[nationalRequest,national,sessionCurrent]);
+ },[nationalRequest,national,sessionCurrent,localRound?.memberId]);
  const nationalLayout=nationalRequest&&nationalResult?.request===nationalRequest?nationalResult.layout:undefined;
  const nationalPending=!!nationalRequest&&nationalResult?.request!==nationalRequest;
  const lookUp = !!localRound && !selectedCourse && !nationalLayout&&!nationalPending&&!alternate && !routes.length && !reviewed &&

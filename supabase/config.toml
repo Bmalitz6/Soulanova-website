@@ -8,3 +8,7 @@ verify_jwt = false
 # The handler verifies the authenticated member and entitlement.
 [functions.soulgolf-open-golf]
 verify_jwt = false
+
+# V2 delivery validates a Production member token or the scoped publisher credential in its handler.
+[functions.soulgolf-national-v2]
+verify_jwt = false

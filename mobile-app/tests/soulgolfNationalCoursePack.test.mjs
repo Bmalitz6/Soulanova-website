@@ -33,6 +33,8 @@ function selection(pack){const i=pack.identity;return {key:'course:'+i.publicCou
 
 const snapshotPath='soulgolf/satellite/data/nationalCourseSnapshot.json';
 const testChannel={EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'bundled-test',EXPO_PUBLIC_SOULANOVA_CHANNEL:'v2-internal-testflight'};
+const hostedOrigin='https://rhkaerduobytsmezllpe.supabase.co';
+const hostedChannel={...testChannel,EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'hosted-test',EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN:hostedOrigin};
 function snapshotSource(snapshot,env=testChannel){
  return programVisualSource(390,844,file=>file===snapshotPath?JSON.stringify(snapshot):readFileSync(file,'utf8'),{
   env,pakoBoundary:pako,asyncStorage:{getItem:async()=>null,setItem:async()=>{},removeItem:async()=>{}},
@@ -50,6 +52,54 @@ test('the internal snapshot serves an exact course and can restore its revision 
  assert.equal(snapshotSource(snapshot,{}).load('soulgolf/satellite/bundledNationalCourse.ts').readBundledNationalPack(publicId),null);
  const {restoreNationalCoursePack}=preview.load('soulgolf/satellite/useNationalCoursePack.ts');
  assert.deepEqual(await restoreNationalCoursePack(nationalRoundReference(nationalCourseLayout(pack),'course:'+publicId)),pack);
+});
+
+test('the hosted request binds the member token, exact course and optional revision to the isolated endpoint',async()=>{
+ const pack=syntheticPack(),preview=programVisualSource(390,844,undefined,{env:hostedChannel});
+ const {hostedNationalTestFlight,fetchHostedNationalPack}=preview.load('soulgolf/satellite/hostedNationalCourse.ts');
+ assert.equal(hostedNationalTestFlight(),true);
+ assert.equal(hostedNationalTestFlight('hosted-test','production',hostedOrigin),false);
+ assert.equal(hostedNationalTestFlight('hosted-test','v2-internal-testflight','https://example.org'),false);
+ const input={origin:hostedOrigin,accessToken:'verified-session',id:publicId,revision:pack.revision};
+ let calls=0;
+ const result=await fetchHostedNationalPack(input,async(url,init)=>{
+  calls++;assert.equal(url,hostedOrigin+'/functions/v1/soulgolf-national-v2');
+  assert.equal(init.headers.Authorization,'Bearer verified-session');
+  assert.deepEqual(JSON.parse(init.body),{action:'course',publicCourseId:publicId,revision:pack.revision});
+  return Response.json(pack);
+ });
+ assert.equal(result.kind,'available');assert.deepEqual(result.pack,pack);
+ assert.equal((await fetchHostedNationalPack({...input,origin:'https://example.org'},()=>{calls++;})).kind,'denied');
+ assert.equal(calls,1);
+ assert.equal((await fetchHostedNationalPack(input,async()=>new Response(null,{status:404}))).kind,'missing');
+ assert.equal((await fetchHostedNationalPack(input,async()=>new Response(null,{status:403}))).kind,'denied');
+ assert.equal((await fetchHostedNationalPack({...input,revision:'b'.repeat(64)},async()=>Response.json(pack))).kind,'missing');
+});
+
+test('a newly published course loads through the ordinary V2 selection hook and restores its exact round revision',async()=>{
+ const pack=syntheticPack(),memberId='member-fixture';
+ let networkCalls=0,available=false,stored=null,observed;
+ const course=selection(pack);
+ const session={user:{id:memberId,is_anonymous:false},access_token:'verified-session'};
+ const preview=programVisualSource(390,844,undefined,{env:hostedChannel,effects:true,
+  timers:{setTimeout, setInterval},asyncStorage:{getItem:async()=>stored,setItem:async(_key,value)=>{stored=value;},removeItem:async()=>{}},
+  supabaseBoundary:{supabaseProjectUrl:'https://dscbavbnlubfmfhudqwy.supabase.co',supabase:{auth:{getSession:async()=>({data:{session},error:null})}}},
+  fetcher:async(_url,init)=>{networkCalls++;assert.equal(init.headers.Authorization,'Bearer verified-session');return available?Response.json(pack):new Response(null,{status:404});},
+ });
+ const {useNationalCoursePack,restoreNationalCoursePack}=preview.load('soulgolf/satellite/useNationalCoursePack.ts');
+ function Probe({enabled}){observed=useNationalCoursePack(course,enabled,memberId);return null;}
+ const draw=enabled=>{preview.expand({type:Probe,props:{enabled}});preview.flushEffects();};
+ async function settle(enabled){draw(enabled);await new Promise(resolve=>setTimeout(resolve,10));draw(enabled);}
+ await settle(true);assert.equal(observed.pack,null);assert.equal(observed.pending,false);
+ // The publisher adds this course while the identical installed client is running.
+ available=true;
+ await settle(false);await settle(true);
+ assert.equal(observed.layout?.nationalDelivery,'hosted');assert.equal(observed.pack.revision,pack.revision);
+ assert.equal(networkCalls,2);
+ const ref=nationalRoundReference(observed.layout,'course:'+publicId);
+ stored=null;
+ assert.equal((await restoreNationalCoursePack(ref,undefined,memberId)).revision,pack.revision);
+ assert.ok(networkCalls>=3);
 });
 
 test('the complete private TestFlight snapshot decodes and supplies every numbered map, flyover and green target',{skip:!process.env.SOULGOLF_TEST_BUNDLED_SNAPSHOT},()=>{

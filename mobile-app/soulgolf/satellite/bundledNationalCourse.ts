@@ -6,7 +6,7 @@ const schema='soulgolf-national-testflight-snapshot-v1';
 const publicId=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 export function bundledNationalTestFlight(mode=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE,channel=process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL){
- return mode==='bundled-test'&&channel==='v2-internal-testflight';
+ return (mode==='bundled-test'||mode==='hosted-test')&&channel==='v2-internal-testflight';
 }
 
 /** Decode one course only, from the independently validated internal snapshot. */

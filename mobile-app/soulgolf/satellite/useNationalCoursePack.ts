@@ -4,6 +4,7 @@ import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import {openGolfCourseId} from './openGolfHoleDiagrams';
 import {decodeNationalCoursePack,fetchNationalCoursePack,nationalCourseLayout,nationalPackMatchesCourse,nationalPreviewOrigin,type NationalCoursePack,type NationalCourseReference} from './nationalCoursePack';
 import {bundledNationalTestFlight,readBundledNationalPack} from './bundledNationalCourse';
+import {hostedNationalTestFlight,readHostedNationalPack} from './hostedNationalCourse';
 
 // Only independent public OSM geometry and club-published card facts are cached.
 // The member's encrypted round stores a versioned reference, not a copy of the
@@ -33,11 +34,18 @@ async function storePack(pack:NationalCoursePack){
  await writes.catch(()=>{});
 }
 
-export async function restoreNationalCoursePack(reference:NationalCourseReference,signal?:AbortSignal):Promise<NationalCoursePack|null>{
+export async function restoreNationalCoursePack(reference:NationalCourseReference,signal?:AbortSignal,memberId?:string):Promise<NationalCoursePack|null>{
+ if(hostedNationalTestFlight()&&!memberId)return null;
  await writes.catch(()=>{});
  if(signal?.aborted)return null;
  const existing=(await readCache()).find(pack=>pack.identity.publicCourseId===reference.publicCourseId&&pack.revision===reference.revision);
  if(existing)return existing;
+ if(hostedNationalTestFlight()){
+  if(!memberId)return null;
+  const result=await readHostedNationalPack(reference.publicCourseId,memberId,reference.revision,signal);
+  if(result.kind==='available'&&!signal?.aborted){await storePack(result.pack);return signal?.aborted?null:result.pack;}
+  if(result.kind==='missing'||result.kind==='denied'||signal?.aborted)return null;
+ }
  if(bundledNationalTestFlight())return signal?.aborted?null:readBundledNationalPack(reference.publicCourseId,reference.revision);
  const origin=nationalPreviewOrigin();
  if(!origin||signal?.aborted)return null;
@@ -47,33 +55,40 @@ export async function restoreNationalCoursePack(reference:NationalCourseReferenc
  return signal?.aborted?null:pack;
 }
 
-export function useNationalCoursePack(course:DiscoveryCourse|undefined,enabled:boolean){
+export function useNationalCoursePack(course:DiscoveryCourse|undefined,enabled:boolean,memberId?:string){
  const id=enabled&&course?openGolfCourseId(course)?.toLowerCase():undefined;
  const origin=nationalPreviewOrigin();
  const bundled=bundledNationalTestFlight();
- const request=id&&(origin||bundled)&&course?JSON.stringify([id,course.name,course.city,course.state,course.zip]):undefined;
- const [result,setResult]=useState<{request:string;pack:NationalCoursePack|null}>();
+ const hosted=hostedNationalTestFlight();
+ const requestKey=id&&(origin||bundled||hosted)&&course&&(!hosted||memberId)?JSON.stringify([memberId,id,course.name,course.city,course.state,course.zip]):undefined;
+ // Revisiting the same layout after leaving it must read the current publication again.
+ const request=useMemo(()=>requestKey?{key:requestKey}:undefined,[requestKey]);
+ const [result,setResult]=useState<{request:{key:string};pack:NationalCoursePack|null;source?:'hosted'|'cached'|'bundled'|'preview'}>();
  useEffect(()=>{
   if(!request||!id||!course)return;
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),4000);
+  const timeout=setTimeout(()=>controller.abort(),hosted?11000:4000);
   let active=true;
   void (async()=>{
-   const pack=bundled?readBundledNationalPack(id):origin?await fetchNationalCoursePack(origin,id,controller.signal).catch(()=>null):null;
+   const remote=hosted&&memberId?await readHostedNationalPack(id,memberId,undefined,controller.signal):undefined;
+   const pack=remote?.kind==='available'?remote.pack:!hosted&&bundled?readBundledNationalPack(id):origin?await fetchNationalCoursePack(origin,id,controller.signal).catch(()=>null):null;
    clearTimeout(timeout);
    if(!active)return;
    if(pack&&nationalPackMatchesCourse(pack,course)){
     await storePack(pack);
-    if(active)setResult({request,pack});
+    if(active)setResult({request,pack,source:hosted?'hosted':bundled?'bundled':'preview'});
     return;
    }
+   if(remote&&remote.kind!=='unavailable'){setResult({request,pack:null});return;}
    // A single cached, exact identity also works when the device is offline.
    const cached=(await readCache()).find(value=>nationalPackMatchesCourse(value,course));
-   if(active)setResult({request,pack:cached??null});
+   const fallback=!cached&&bundled?readBundledNationalPack(id):null;
+   if(active)setResult({request,pack:cached??(fallback&&nationalPackMatchesCourse(fallback,course)?fallback:null),source:cached?'cached':'bundled'});
   })().catch(()=>{if(active)setResult({request,pack:null});});
   return()=>{active=false;controller.abort();clearTimeout(timeout);};
- },[request,id,origin,bundled,course]);
+ },[request,id,origin,bundled,hosted,course,memberId]);
  const pack=request&&result?.request===request?result.pack:null;
- const layout=useMemo(()=>pack?nationalCourseLayout(pack):null,[pack]);
+ const delivery=request&&result?.request===request?result.source:undefined;
+ const layout=useMemo(()=>pack?{...nationalCourseLayout(pack),nationalDelivery:delivery}:null,[pack,delivery]);
  return {pack,layout,pending:!!request&&result?.request!==request};
 }
