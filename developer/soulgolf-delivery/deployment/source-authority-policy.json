@@ -309,7 +309,8 @@
         "dd768f9a14d0673e14f4c9051e1762d016b4e7fd",
         "75358d55f189c16aa630a770ffb72a150c5c2326",
         "eec149d5c7c9765583d85fdefe98d9ae9658ba16",
-        "06ba94f7b3df0c73dca0db54e8b315c1895e7e3b"
+        "06ba94f7b3df0c73dca0db54e8b315c1895e7e3b",
+        "b6193cdd2188411f78f46550a6567388cbd11fb8"
       ],
       "requiredFiles": [
         {
@@ -318,7 +319,7 @@
         },
         {
           "path": "mobile-app/App.tsx",
-          "sha256": "207c8a961b1794969a03ba6527d98dbfc5f167b2118ccaf710d0b66a5f57bd46"
+          "sha256": "534d00065a86fd191b5461066360e85b39966c8c178eb59b5941ebbadc21d14f"
         },
         {
           "path": "mobile-app/supabase.ts",
@@ -438,7 +439,7 @@
         },
         {
           "path": "supabase/config.toml",
-          "sha256": "07a30e69fcb1221f4d5ef2c5220f7b2696ce8990653892684104e68279f94fdc"
+          "sha256": "ca2421737c86cdb6738eacf902c9013e498449a8061eb8eec4a8c207cad878e8"
         },
         {
           "path": "supabase/functions/_shared/production-member-access.mjs",
@@ -455,6 +456,42 @@
         {
           "path": "supabase/review/20261218223000_soulgolf_v2_national_delivery.sql",
           "sha256": "f649c05fe0b12c28c0ed6269a800a9425e98014fbc8225ab532cd3dd502f9825"
+        },
+        {
+          "path": "mobile-app/MemberScreen.tsx",
+          "sha256": "9a59aabd6967ed1fefde902a386983a5c63870e44006b513dafa3e103eac8b33"
+        },
+        {
+          "path": "mobile-app/PlatformBuildInfo.tsx",
+          "sha256": "3ba154e69e9342fb157f4b3b395cc009b38a9fb83485cc3b6df578b1e4a6d891"
+        },
+        {
+          "path": "mobile-app/SupportCenterScreen.tsx",
+          "sha256": "8eba8e5692ec23444e0bc25c2a0c8a38d9f8fda6e318e2e8ce69618b3cbbc2db"
+        },
+        {
+          "path": "mobile-app/supportClient.ts",
+          "sha256": "dfceefa8e98f13002eb6ab0a01796ad33782f03553e2c5403c0838492dc4834b"
+        },
+        {
+          "path": "supabase/functions/_shared/support-center.mjs",
+          "sha256": "22f3e43da0e3e2fa9bff75178c7f24a106aedc626ef8b351812ab5fcf16a1745"
+        },
+        {
+          "path": "supabase/functions/support-center/index.ts",
+          "sha256": "25e6d28001cab1f0270f326a8ef6a568598086b8b41471e302d609207e9d92e0"
+        },
+        {
+          "path": "supabase/migrations/20261219024500_support_center.sql",
+          "sha256": "2940add81e17e38a463c791abb28d179189ed48f5aaa0d77083e1976211e82b9"
+        },
+        {
+          "path": "supabase/review/support-mail-scheduler.sql",
+          "sha256": "5233a5248f64fcd9fa0cb82f01f5e30bc29810cce99d447c3c58f1154da6c3d5"
+        },
+        {
+          "path": "deno.lock",
+          "sha256": "686f42ac7734e773e9db789299bf753e8f5f8ad3abc4b5845061b1d85a3e42c8"
         }
       ]
     }
