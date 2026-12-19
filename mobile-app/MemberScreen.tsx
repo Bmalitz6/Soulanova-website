@@ -4,7 +4,7 @@ import {ActivityIndicator, Alert, KeyboardAvoidingView, Linking, NativeModules, 
 import {Ionicons} from '@expo/vector-icons';
 import {supabase} from './supabase';
 
-export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications}:{onBack:()=>void;emailSignedIn:string|null;onOpenNotifications?:()=>void}) {
+export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications,onOpenSupport}:{onBack:()=>void;emailSignedIn:string|null;onOpenNotifications?:()=>void;onOpenSupport?:()=>void}) {
  const [email,setEmail]=useState('');
  const [password,setPassword]=useState('');
  const [busy,setBusy]=useState(false);
@@ -48,6 +48,7 @@ export default function MemberScreen({onBack, emailSignedIn, onOpenNotifications
     <TouchableOpacity style={styles.button} onPress={signIn} disabled={busy}><Text style={styles.buttonText}>Sign In</Text></TouchableOpacity>
    </>}
    {onOpenNotifications&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Notifications and reminders" onPress={onOpenNotifications} style={styles.settingsLink}><Ionicons name="notifications-outline" size={19} color="#086B63"/><Text style={styles.settingsLinkText}>Notifications & Reminders</Text><Ionicons name="chevron-forward" size={18} color="#086B63"/></TouchableOpacity>}
+   {onOpenSupport&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Help and Support" onPress={onOpenSupport} style={styles.settingsLink}><Ionicons name="help-circle-outline" size={19} color="#086B63"/><Text style={styles.settingsLinkText}>Help &amp; Support</Text><Ionicons name="chevron-forward" size={18} color="#086B63"/></TouchableOpacity>}
    <TouchableOpacity
     accessibilityRole="link"
     style={styles.settingsLink}

@@ -4,6 +4,7 @@ import {Ionicons} from '@expo/vector-icons';
 import * as Application from 'expo-application';
 import Constants from 'expo-constants';
 import {formatBuildDate} from './buildInfoDate.mjs';
+import SupportCenterScreen from './SupportCenterScreen';
 
 type EmbeddedBuildMetadata={environment?:string|null;sourceCommit?:string|null;buildDate?:string|null};
 type Props={programName:string;style?:StyleProp<ViewStyle>};
@@ -16,6 +17,8 @@ function metadataValue(value:unknown){
 
 export function PlatformBuildInfoButton({programName,style}:Props){
   const [visible,setVisible]=useState(false);
+  const [showSupport,setShowSupport]=useState(false);
+  const close=()=>{setVisible(false);setShowSupport(false);};
   const metadata=useMemo(()=>{
     if(!visible)return [];
     const extra=Constants.expoConfig?.extra as {soulanovaBuildMetadata?:EmbeddedBuildMetadata}|undefined;
@@ -41,9 +44,9 @@ export function PlatformBuildInfoButton({programName,style}:Props){
     >
       <Ionicons name="information-circle-outline" size={22} color="#086B63"/>
     </TouchableOpacity>
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={()=>setVisible(false)}>
-      <View style={styles.modalRoot}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close build information" onPress={()=>setVisible(false)} style={styles.backdrop}/>
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
+      {showSupport?<SafeAreaView style={styles.supportShell}><SupportCenterScreen programName={programName} onClose={close}/></SafeAreaView>:<View style={styles.modalRoot}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Close build information" onPress={close} style={styles.backdrop}/>
         <SafeAreaView style={styles.modalSafe}>
           <View accessibilityViewIsModal style={styles.card}>
             <View style={styles.headingRow}>
@@ -51,7 +54,7 @@ export function PlatformBuildInfoButton({programName,style}:Props){
                 <Text accessibilityRole="header" style={styles.title}>About {programName}</Text>
                 <Text style={styles.subtitle}>Installed Soulanova build details</Text>
               </View>
-              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close build information" onPress={()=>setVisible(false)} style={styles.closeButton}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close build information" onPress={close} style={styles.closeButton}>
                 <Ionicons name="close" size={21} color="#173238"/>
               </TouchableOpacity>
             </View>
@@ -61,9 +64,12 @@ export function PlatformBuildInfoButton({programName,style}:Props){
                 <Text selectable style={styles.value}>{value}</Text>
               </View>)}
             </View>
+            <TouchableOpacity accessibilityRole="button" accessibilityLabel="Help and Support" onPress={()=>setShowSupport(true)} style={styles.supportButton}>
+              <Ionicons name="help-circle-outline" size={20} color="#FFFFFF"/><Text style={styles.supportButtonText}>Help &amp; Support</Text>
+            </TouchableOpacity>
           </View>
         </SafeAreaView>
-      </View>
+      </View>}
     </Modal>
   </>;
 }
@@ -113,4 +119,7 @@ const styles=StyleSheet.create({
   row:{paddingVertical:11,borderBottomWidth:1,borderBottomColor:'#E7E2D5',gap:4},
   label:{fontSize:11,fontWeight:'800',letterSpacing:0.5,color:'#587067',textTransform:'uppercase'},
   value:{fontSize:14,lineHeight:20,color:'#173238',fontVariant:['tabular-nums']},
+  supportShell:{flex:1,backgroundColor:'#F7F8F5'},
+  supportButton:{marginTop:14,minHeight:44,borderRadius:10,backgroundColor:'#123C35',flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
+  supportButtonText:{color:'white',fontWeight:'700',fontSize:14},
 });

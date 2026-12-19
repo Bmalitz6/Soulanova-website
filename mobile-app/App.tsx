@@ -9,6 +9,7 @@ import type { Session } from '@supabase/supabase-js';
 import { supabase, supabaseProjectUrl } from './supabase';
 import MemberScreen from './MemberScreen';
 import MemberManagerScreen, {memberManagerRequest} from './MemberManagerScreen';
+import SupportCenterScreen from './SupportCenterScreen';
 import NotificationsSettingsScreen from './NotificationsSettingsScreen';
 import SoulWalkScreen from './SoulWalkScreen';
 import SoulFuelScreen from './SoulFuelScreen';
@@ -119,7 +120,7 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics' | 'memberManager'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics' | 'memberManager' | 'support'>('home');
   const [managerMember, setManagerMember] = useState<string|null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
@@ -307,7 +308,7 @@ export default function App() {
   };
   const navigate=useCallback((tab:'home'|'programs'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
   const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{screen==='home'?content:
-    <ProgramBuildInfoLayer programName="Soulanova" onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'||screen==='memberManager'?'account':'home')}>
+    <ProgramBuildInfoLayer programName="Soulanova" onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'||screen==='memberManager'||screen==='support'?'account':'home')}>
       {content}
     </ProgramBuildInfoLayer>}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
     ['home','Home','home-outline'],['programs','Programs','grid-outline'],['progress','Progress','stats-chart-outline'],['account','Account','person-outline'],
@@ -330,7 +331,8 @@ export default function App() {
   if (screen === 'memberManager') return frame(reportingMember && managerMember===reportingMember
     ? <MemberManagerScreen key={reportingMember} memberId={reportingMember}/>
     : <Text style={styles.footer}>Administrator sign-in required.</Text>);
-  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
+  if (screen === 'support') return frame(<SupportCenterScreen/>);
+  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} onOpenSupport={()=>setScreen('support')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
     {reportingMember && managerMember===reportingMember && <TouchableOpacity
       accessibilityRole="button"
       onPress={()=>setScreen('memberManager')}
