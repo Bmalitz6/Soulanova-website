@@ -8,6 +8,10 @@ import { spawnSync } from 'node:child_process';
 const here = dirname(fileURLToPath(import.meta.url));
 const policyPath = resolve(here, 'source-authority-policy.json');
 
+// Both V2 TestFlight distributions use the same reviewed source branch and
+// pin set. Their bundle and export modes independently enforce data scope.
+const sourceRule = (policy, channel) => policy?.channels?.[channel === 'v2-external-testflight' ? 'v2-internal-testflight' : channel];
+
 export function evaluateSourceAuthority({ policy, channel, repository, branch, head, remoteHead, dirty, requiredCommitsPresent, fileHashes, eventName = 'local', baseHead, candidateDescendsFromBase }) {
   const failures = [];
   if (policy?.schemaVersion !== 'soulanova.source-authority-policy.v1') failures.push('POLICY_SCHEMA_INVALID');
@@ -17,7 +21,7 @@ export function evaluateSourceAuthority({ policy, channel, repository, branch, h
     failures.push('REPOSITORY_NOT_AUTHORIZED');
   }
 
-  const rule = policy?.channels?.[channel];
+  const rule = sourceRule(policy, channel);
   if (!rule) return [...failures, 'CHANNEL_NOT_CONFIGURED'];
   if (rule.reconciliationStatus !== 'ready') failures.push('SOURCE_RECONCILIATION_INCOMPLETE');
   if (!rule.branch) return [...failures, 'CHANNEL_BRANCH_NOT_VERIFIED'];
@@ -52,7 +56,7 @@ async function inspect(channel) {
     ? process.env.GITHUB_BASE_REF
     : (process.env.GITHUB_REF_NAME || git(['branch', '--show-current'], root));
   const head = git(['rev-parse', 'HEAD'], root);
-  const rule = policy.channels[channel];
+  const rule = sourceRule(policy, channel);
   const remoteHead = rule?.branch ? git(['rev-parse', `refs/remotes/origin/${rule.branch}`], root) : '';
   const dirty = Boolean(git(['status', '--porcelain', '--untracked-files=all'], root));
   const requiredCommitsPresent = {};
@@ -82,8 +86,8 @@ async function inspect(channel) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const channelArg = process.argv.find((arg) => arg.startsWith('--channel='));
   const channel = channelArg?.slice('--channel='.length);
-  if (!['development', 'production', 'production-testflight', 'v2-internal-testflight'].includes(channel)) {
-    console.error('Usage: node verify-authoritative-source.mjs --channel=development|production|production-testflight|v2-internal-testflight');
+  if (!['development', 'production', 'production-testflight', 'v2-internal-testflight', 'v2-external-testflight'].includes(channel)) {
+    console.error('Usage: node verify-authoritative-source.mjs --channel=development|production|production-testflight|v2-internal-testflight|v2-external-testflight');
     process.exitCode = 2;
   } else {
     try {

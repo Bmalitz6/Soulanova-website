@@ -359,7 +359,7 @@
         },
         {
           "path": "mobile-app/metro.config.js",
-          "sha256": "9d5ff6b41da42438ff8d696361b266b30fea3ad673272b9c9aa697a7e912ee8a"
+          "sha256": "51caa625be90926aa6174989d5171a9743cbfbd20303b105d36f60197cb5589e"
         },
         {
           "path": "mobile-app/soulgolf/PhoneFieldScoring.tsx",
@@ -423,7 +423,11 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/hostedNationalCourse.ts",
-          "sha256": "668ec8bd2f81496f03c7ddef307b7ff99ff89d4302edb5a134eb1eb923511c61"
+          "sha256": "744d378a533cf31b23fb2be65344d82ce18cdd3eafa2462f5c4d2a5d68bc9a2e"
+        },
+        {
+          "path": "mobile-app/TaiChiMemberExperience.tsx",
+          "sha256": "b2ed3c2c844cba34354101f95e8dbd799e48fed037c1780a13510719849e1a41"
         },
         {
           "path": "mobile-app/soulgolf/satellite/ownerExportLayout.ts",

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {runInNewContext} from 'node:vm';
 import {gzipSync} from 'node:zlib';
 import * as pako from 'pako';
 import {programVisualSource} from './support/programVisualSource.mjs';
@@ -35,6 +37,7 @@ const snapshotPath='soulgolf/satellite/data/nationalCourseSnapshot.json';
 const testChannel={EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'bundled-test',EXPO_PUBLIC_SOULANOVA_CHANNEL:'v2-internal-testflight'};
 const hostedOrigin='https://rhkaerduobytsmezllpe.supabase.co';
 const hostedChannel={...testChannel,EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'hosted-test',EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN:hostedOrigin};
+const externalChannel={...hostedChannel,EXPO_PUBLIC_SOULANOVA_CHANNEL:'v2-external-testflight'};
 function snapshotSource(snapshot,env=testChannel){
  return programVisualSource(390,844,file=>file===snapshotPath?JSON.stringify(snapshot):readFileSync(file,'utf8'),{
   env,pakoBoundary:pako,asyncStorage:{getItem:async()=>null,setItem:async()=>{},removeItem:async()=>{}},
@@ -61,6 +64,7 @@ test('the hosted request binds the member token, exact course and optional revis
  const pack=syntheticPack(),preview=programVisualSource(390,844,undefined,{env:hostedChannel});
  const {hostedNationalTestFlight,fetchHostedNationalPack}=preview.load('soulgolf/satellite/hostedNationalCourse.ts');
  assert.equal(hostedNationalTestFlight(),true);
+ assert.equal(hostedNationalTestFlight('hosted-test','v2-external-testflight',hostedOrigin),true);
  assert.equal(hostedNationalTestFlight('hosted-test','production',hostedOrigin),false);
  assert.equal(hostedNationalTestFlight('hosted-test','v2-internal-testflight','https://example.org'),false);
  const input={origin:hostedOrigin,accessToken:'verified-session',id:publicId,revision:pack.revision};
@@ -79,12 +83,39 @@ test('the hosted request binds the member token, exact course and optional revis
  assert.equal((await fetchHostedNationalPack({...input,revision:'b'.repeat(64)},async()=>Response.json(pack))).kind,'missing');
 });
 
-test('a newly published course loads through the ordinary V2 selection hook and restores its exact round revision',async()=>{
+test('external V2 uses the hosted course catalogue without bundling either private snapshot',()=>{
+ const pack=syntheticPack(),snapshot={schema:'soulgolf-national-testflight-snapshot-v1',snapshotId:'a'.repeat(64),
+  packs:{[publicId]:gzipSync(JSON.stringify(pack)).toString('base64')}};
+ const preview=snapshotSource(snapshot,externalChannel);
+ assert.equal(preview.load('soulgolf/satellite/hostedNationalCourse.ts').hostedNationalTestFlight(),true);
+ assert.equal(preview.load('soulgolf/satellite/bundledNationalCourse.ts').readBundledNationalPack(publicId),null);
+ function loadMetro(env){
+  const module={exports:{}},config={resolver:{}};
+  const privateFiles=[];
+  runInNewContext(readFileSync('metro.config.js','utf8'),{module,__dirname:'/mobile',process:{env},require(name){
+   if(name==='expo/metro-config')return {getDefaultConfig:()=>config};
+   if(name==='node:fs')return {existsSync:file=>{privateFiles.push(file);return true;}};
+   if(name==='node:path')return {join};
+   throw Error('Unexpected dependency '+name);
+  }});
+  return {config:module.exports,privateFiles};
+ }
+ const external=loadMetro(externalChannel);
+ assert.equal(external.config.resolver.resolveRequest,undefined);
+ assert.deepEqual(external.privateFiles,[]);
+ const internal=loadMetro(hostedChannel);
+ assert.equal(typeof internal.config.resolver.resolveRequest,'function');
+ assert.equal(internal.privateFiles.length,2);
+ assert.throws(()=>loadMetro({...externalChannel,EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'bundled-test'}),/private course snapshot/);
+ assert.throws(()=>loadMetro({...externalChannel,EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN:'https://example.org'}),/isolated Development endpoint/);
+});
+
+for(const [channelLabel,channel] of [['internal',hostedChannel],['external',externalChannel]])test(`a newly published course loads through the ${channelLabel} V2 selection hook and restores its exact round revision`,async()=>{
  const pack=syntheticPack(),memberId='member-fixture';
  let networkCalls=0,available=false,stored=null,observed;
  const course=selection(pack);
  const session={user:{id:memberId,is_anonymous:false},access_token:'verified-session'};
- const preview=programVisualSource(390,844,undefined,{env:hostedChannel,effects:true,
+ const preview=programVisualSource(390,844,undefined,{env:channel,effects:true,
   timers:{setTimeout, setInterval},asyncStorage:{getItem:async()=>stored,setItem:async(_key,value)=>{stored=value;},removeItem:async()=>{}},
   supabaseBoundary:{supabaseProjectUrl:'https://dscbavbnlubfmfhudqwy.supabase.co',supabase:{auth:{getSession:async()=>({data:{session},error:null})}}},
   fetcher:async(_url,init)=>{networkCalls++;assert.equal(init.headers.Authorization,'Bearer verified-session');return available?Response.json(pack):new Response(null,{status:404});},

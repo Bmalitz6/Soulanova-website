@@ -21,6 +21,17 @@ test('accepts exact clean current Development source with accepted correction an
   assert.deepEqual(evaluateSourceAuthority(valid), []);
 });
 
+test('external V2 TestFlight requires the same clean, published and pinned V2 source as internal testing', () => {
+  const v2Rule = { ...policy.channels.development, branch: 'codex/v2-soulgolf-internal-testflight' };
+  const v2Policy = { ...policy, channels: { ...policy.channels, 'v2-internal-testflight': v2Rule } };
+  const external = { ...valid, policy: v2Policy, channel: 'v2-external-testflight', branch: v2Rule.branch };
+  assert.deepEqual(evaluateSourceAuthority(external), []);
+  assert.ok(evaluateSourceAuthority({ ...external, branch: 'main' }).includes('BRANCH_NOT_AUTHORIZED'));
+  assert.ok(evaluateSourceAuthority({ ...external, head: 'old-head' }).includes('SOURCE_COMMIT_STALE_OR_UNPUSHED'));
+  assert.ok(evaluateSourceAuthority({ ...external, fileHashes: {} }).includes('REQUIRED_SOURCE_MISMATCH:runtime.mjs'));
+  assert.ok(evaluateSourceAuthority({ ...external, policy }).includes('CHANNEL_NOT_CONFIGURED'));
+});
+
 test('accepts the exact GitHub Actions checkout URL without the .git suffix', () => {
   assert.deepEqual(evaluateSourceAuthority({ ...valid, repository: policy.repository.slice(0, -4), eventName: 'push' }), []);
   assert.ok(evaluateSourceAuthority({ ...valid, repository: 'https://github.com/another-owner/Soulanova-website' }).includes('REPOSITORY_NOT_AUTHORIZED'));

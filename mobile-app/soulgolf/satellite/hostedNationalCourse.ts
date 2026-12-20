@@ -9,7 +9,7 @@ export type HostedCourseResult={kind:'available';pack:NationalCoursePack}|{kind:
 
 export function hostedNationalTestFlight(mode=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE,
  channel=process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL,origin=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN){
- return mode==='hosted-test'&&channel==='v2-internal-testflight'&&origin===developmentOrigin;
+ return mode==='hosted-test'&&(channel==='v2-internal-testflight'||channel==='v2-external-testflight')&&origin===developmentOrigin;
 }
 
 /** A member credential can be sent only to the dedicated V2 delivery endpoint. */

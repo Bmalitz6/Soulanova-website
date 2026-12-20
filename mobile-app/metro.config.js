@@ -4,14 +4,19 @@ const {join}=require('node:path');
 
 const config=getDefaultConfig(__dirname);
 const nationalMode=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE;
-const internalSnapshot=nationalMode==='bundled-test'||nationalMode==='hosted-test';
-if(internalSnapshot){
- if(process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL!=='v2-internal-testflight'){
+const channel=process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL;
+const internalChannel=channel==='v2-internal-testflight';
+const externalChannel=channel==='v2-external-testflight';
+if(nationalMode==='bundled-test'&&!internalChannel){
   throw Error('The private course snapshot requires the V2 internal TestFlight channel.');
- }
- if(nationalMode==='hosted-test'&&process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN!=='https://rhkaerduobytsmezllpe.supabase.co'){
-  throw Error('The V2 internal course service must use the isolated Development endpoint.');
- }
+}
+if(nationalMode==='hosted-test'){
+ if(!internalChannel&&!externalChannel)throw Error('The hosted V2 catalogue requires an explicit TestFlight channel.');
+ if(process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN!=='https://rhkaerduobytsmezllpe.supabase.co')throw Error('The hosted V2 course service must use the isolated Development endpoint.');
+}
+// The external beta resolves the tracked empty data stubs. Only the internal
+// distribution configuration can substitute the generated private files.
+if(internalChannel&&(nationalMode==='bundled-test'||nationalMode==='hosted-test')){
  const privateDirectory=join(__dirname,'.expo','national-testflight');
  const aliases={
   './data/nationalCourseSnapshot.json':join(privateDirectory,'nationalCourseSnapshot.json'),

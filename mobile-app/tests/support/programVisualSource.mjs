@@ -46,6 +46,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   if(id==='expo-video')return{VideoView:'VideoView',VideoAirPlayButton:'VideoAirPlayButton',useVideoPlayer:(_src,configure)=>{const p={...player};configure?.(p);return p;}};
   if(id==='expo-audio')return{useAudioPlayer:()=>({...player}),useAudioPlayerStatus:()=>({currentTime:0,duration:0,isLoaded:false,isBuffering:false,playing:false}),setAudioModeAsync:deny};
   if(id==='expo-camera')return{CameraView:'CameraView',useCameraPermissions:()=>[null,deny]};
+  if(id==='expo-image-picker')return{requestMediaLibraryPermissionsAsync:deny,launchImageLibraryAsync:deny};
   if(id==='expo-asset')return{Asset:{loadAsync:deny}};if(id==='expo-sensors')return{Pedometer:{getStepCountAsync:deny,watchStepCount:deny}};if(id==='expo-location')return{};if(id==='@appeeky/expo-healthkit')return{isAvailable:()=>false};
   if(!id.startsWith('.'))throw Error('Unapproved external preview dependency: '+id+' in '+file);
   const target=path.posix.normalize(path.posix.join(path.posix.dirname(file),id)),base=path.posix.basename(target);

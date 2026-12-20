@@ -24,10 +24,19 @@ export interface TaiChiMemberScreenProps {onBack:()=>void;onSignIn?:()=>void;mem
 
 const initial:PlaybackState={workoutId:null,role:'idle',index:-1,paused:true,preparing:false,position:0,audioPosition:0,completedMovements:0,movementCount:0,error:null};
 export default function TaiChiMemberScreen({onBack,onSignIn,memberId,auth,mediaEndpoint,onComplete}:TaiChiMemberScreenProps){
- const video=useVideoPlayer(null,p=>{p.muted=true;p.timeUpdateEventInterval=.2;if(Platform.OS==='ios')p.allowsExternalPlayback=true;});
- // Keep narration controlled by the synchronized local player while routing
- // its audio session to the selected AirPlay output, matching the other guided players.
- const audio=useAudioPlayer(null,{downloadFirst:false,allowsExternalPlayback:false});
+ const video=useVideoPlayer(null,p=>{
+  p.muted=true;
+  p.timeUpdateEventInterval=.2;
+  if(Platform.OS==='ios'){
+   p.allowsExternalPlayback=true;
+   // The video remains muted because narration is a separate player. Keep
+   // iOS's nonmixable playback session active so AirPlay can present the video.
+   p.audioMixingMode='doNotMix';
+  }
+ });
+ // Retain the shared audio session between consecutive narration clips so
+ // advancing a movement does not disconnect the selected video receiver.
+ const audio=useAudioPlayer(null,{downloadFirst:false,keepAudioSessionActive:Platform.OS==='ios',allowsExternalPlayback:false});
  const [state,setState]=useState(initial),[level,setLevel]=useState('beginner'),[showLessons,setShowLessons]=useState(false),[notice,setNotice]=useState(''),[volume,setVolume]=useState(.85),[muted,setMuted]=useState(false);
  const engine=useRef<NativePlayback|null>(null),member=useRef(memberId),callback=useRef(onComplete),pauseIntent=useRef(false);useEffect(()=>{member.current=memberId;callback.current=onComplete;},[memberId,onComplete]);
  const view=useRef<VideoView>(null);
