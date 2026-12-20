@@ -26,6 +26,7 @@ import {PlaybackProgress, ProgramPlaybackControls} from './ProgramPlaybackContro
 import VideoOutputControls from './VideoOutputControls';
 import { SOULSTRENGTH_EXERCISES } from './strengthLibrary';
 import { getGuidedVideoPlaybackAction, type GuidedVideoStatus } from './guidedVideoPlayback';
+import { useVideoPlaybackStall } from './useVideoPlaybackStall';
 import { claimSegmentTransition, claimStrengthSetPlaybackEnd, getNextStrengthSetProgress, getNarrationPlaybackDecision, getStrengthRestAction, nextGuidedWorkoutPhase, releaseStrengthSetPlaybackEnd, shouldAutomaticallyResumeNarratedSegment, type GuidedWorkoutPhase } from './strengthSessionFlow';
 import { STRENGTH_COOLDOWN_CUES, STRENGTH_COOLDOWN_VIDEO, STRENGTH_WARMUP_CUES, STRENGTH_WARMUP_VIDEO } from './strengthSessionMedia';
 import {
@@ -78,7 +79,6 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack, startImmed
   const [guidedVolume,setGuidedVolume]=useState(1);
   const [guidedPlayer, setGuidedPlayer] = useState<VideoPlayer | null>(null);
 
-  const [guidedPlaying, setGuidedPlaying] = useState(false);
   const [guidedRestartRequest, setGuidedRestartRequest] = useState(0);
   const [completionSaveStatus, setCompletionSaveStatus] = useState<'saving' | 'saved' | 'pending' | 'disabled' | 'local-only' | 'error'>('saving');
   const completionRecorded = useRef(false);
@@ -91,7 +91,6 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack, startImmed
   const effectiveRestSeconds = (exercise: typeof plan.exercises[number]) => restOverrideSeconds ?? exercise.restSeconds;
   const equipment = useMemo(() => getWorkoutEquipment(plan.exercises, SOULSTRENGTH_EXERCISES), [plan.exercises]);
   const onGuidedPlayingChange = useCallback((isPlaying: boolean) => {
-    setGuidedPlaying(isPlaying);
     if (isPlaying) setTransitioningToNextExercise(false);
   }, []);
   const onGuidedReadinessChange = useCallback((status: GuidedVideoStatus) => {
@@ -385,7 +384,7 @@ export default function GuidedStrengthWorkout({ plan, userId, onBack, startImmed
 
         </View>
 
-        <ProgramPlaybackControls playing={(resting||guidedPlaying)&&!paused} onToggle={()=>setPaused(!paused)}
+        <ProgramPlaybackControls playing={!paused} onToggle={()=>setPaused(!paused)}
           audio={{label:'video audio',muted:guidedMuted,volume:guidedVolume,toggle:()=>setGuidedMuted(value=>!value),setVolume:setGuidedVolume}}
           onFullScreen={()=>{void guidedView.current?.enterFullscreen().catch(()=>undefined);}}/>
         {guidedPlayer ? <VideoOutputControls player={guidedPlayer} /> : null}
@@ -407,6 +406,9 @@ function GuidedVideo({ muted, volume, viewRef, exercise, paused, restartRequest,
   useEffect(()=>{player.muted=muted;player.volume=volume;},[player,muted,volume]);
   const [status, setStatus] = useState<GuidedVideoStatus>('loading');
   const [error, setError] = useState<string | null>(null);
+  const [retryRequest, setRetryRequest] = useState(0);
+  const stalled = useVideoPlaybackStall(player, !paused && status !== 'error', restartRequest + retryRequest);
+  const retryInProgress = useRef(false);
   const endGuard = useRef({ claimed: false });
   const onSetCompleteRef = useRef(onSetComplete);
   const appliedRestartRequest = useRef(restartRequest);
@@ -415,7 +417,8 @@ function GuidedVideo({ muted, volume, viewRef, exercise, paused, restartRequest,
 
   useEffect(() => {
     if (status === 'readyToPlay' || status === 'error') onReadinessChange(status);
-  }, [onReadinessChange, status]);
+    if (stalled) onReadinessChange('error');
+  }, [onReadinessChange, stalled, status]);
 
   usePauseWorkoutOnAppExit(() => {
     player.pause();
@@ -428,9 +431,10 @@ function GuidedVideo({ muted, volume, viewRef, exercise, paused, restartRequest,
     if (action === 'pause') player.pause();
     else {
       if (appliedRestartRequest.current !== restartRequest) {
-        player.seekBy(-player.currentTime);
         releaseStrengthSetPlaybackEnd(endGuard.current);
         appliedRestartRequest.current = restartRequest;
+        player.replay();
+        return;
       }
       player.play();
     }
@@ -458,24 +462,30 @@ function GuidedVideo({ muted, volume, viewRef, exercise, paused, restartRequest,
   }, [onPlayer, onPlayingChange, player]);
 
   const retry = () => {
+    if (retryInProgress.current) return;
+    retryInProgress.current = true;
+    player.pause();
     setError(null);
     setStatus('loading');
+    setRetryRequest(request => request + 1);
     void player.replaceAsync(exercise.video).catch(cause => {
       const message = cause instanceof Error ? cause.message : 'Unknown player error';
       setStatus('error');
       setError(message);
+    }).finally(() => {
+      retryInProgress.current = false;
     });
   };
 
   return (
     <>
       <VideoView ref={viewRef} style={styles.video} player={player} contentFit="contain" nativeControls={false} fullscreenOptions={{ enable: true }} />
-      {error ? (
+      {error || stalled ? (
         <View style={styles.videoError}>
-          <Text style={styles.videoErrorText}>This video could not be played.</Text>
-          <Text selectable style={styles.videoErrorDetail}>{error}</Text>
+          <Text style={styles.videoErrorText}>{error ? 'This video could not be played.' : 'Waiting for the exercise video to resume.'}</Text>
+          {error ? <Text selectable style={styles.videoErrorDetail}>{error}</Text> : null}
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Retry demonstration playback" onPress={retry} style={styles.videoRetry}>
-            <Text style={styles.videoRetryText}>Retry video</Text>
+            <Text style={styles.videoRetryText}>Restart set video</Text>
           </TouchableOpacity>
         </View>
       ) : null}

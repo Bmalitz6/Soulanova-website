@@ -359,7 +359,35 @@
         },
         {
           "path": "mobile-app/metro.config.js",
-          "sha256": "51caa625be90926aa6174989d5171a9743cbfbd20303b105d36f60197cb5589e"
+          "sha256": "dcf1f9cee072a3f9031b27d29cb92346f043239e06871a41977a830788437d39"
+        },
+        {
+          "path": "mobile-app/GuidedStrengthWorkout.tsx",
+          "sha256": "050bd8a12383ed0362923658a09b6450fd0f6a06c3a11294f3f5098084191064"
+        },
+        {
+          "path": "mobile-app/SoulStrengthScreen.tsx",
+          "sha256": "ff42b5ea44bc4315907ca203982fa3a2bed4b09a154717d233c3311302bfd0fc"
+        },
+        {
+          "path": "mobile-app/guidedVideoPlayback.ts",
+          "sha256": "fe3d285fdcd7197a3c58f1f33806d1c7e5883dbbf64939267adefe44d12b3175"
+        },
+        {
+          "path": "mobile-app/useVideoPlaybackStall.ts",
+          "sha256": "472e2965a15b8092e08ccaa41982339fb1312dd8276b8b66b15748791429553a"
+        },
+        {
+          "path": "mobile-app/tools/prepare-strength-airplay-media.mjs",
+          "sha256": "51c4d7b951459a3b14272ee6e1b336122c411b0e0348ab1ee9876b92163df631"
+        },
+        {
+          "path": "mobile-app/assets/strength/strength-set-complete.png",
+          "sha256": "4ac400c962d99070b4d5f86409fc910c460040604b4ccb661503529dfacbd34c"
+        },
+        {
+          "path": "mobile-app/tests/strengthWorkouts.test.mjs",
+          "sha256": "1f20b2d039b2c9e795e2d9256b3a5ff56e14febfea41a34eb65728fbb735dfad"
         },
         {
           "path": "mobile-app/soulgolf/PhoneFieldScoring.tsx",

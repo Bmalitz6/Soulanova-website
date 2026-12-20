@@ -1,6 +1,7 @@
 const {getDefaultConfig}=require('expo/metro-config');
-const {existsSync}=require('node:fs');
+const {existsSync,readFileSync}=require('node:fs');
 const {join}=require('node:path');
+const {spawnSync}=require('node:child_process');
 
 const config=getDefaultConfig(__dirname);
 const nationalMode=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE;
@@ -16,15 +17,30 @@ if(nationalMode==='hosted-test'){
 }
 // The external beta resolves the tracked empty data stubs. Only the internal
 // distribution configuration can substitute the generated private files.
+const aliases={};
 if(internalChannel&&(nationalMode==='bundled-test'||nationalMode==='hosted-test')){
  const privateDirectory=join(__dirname,'.expo','national-testflight');
- const aliases={
+ Object.assign(aliases,{
   './data/nationalCourseSnapshot.json':join(privateDirectory,'nationalCourseSnapshot.json'),
   './data/v2RouteCatalog.json':join(privateDirectory,'v2RouteCatalog.json'),
- };
+ });
  for(const file of Object.values(aliases)){
   if(!existsSync(file))throw Error('The private V2 TestFlight course snapshot is missing.');
  }
+}
+
+// Keep the approved master assets intact and package the receiver-compatible
+// playback copies in the V2 builds.
+if(internalChannel||externalChannel){
+ const result=spawnSync(process.execPath,[join(__dirname,'tools','prepare-strength-airplay-media.mjs')],{cwd:__dirname,stdio:'inherit'});
+ if(result.status!==0)throw Error('Unable to prepare verified V2 strength playback assets.');
+ const mediaDirectory=join(__dirname,'.expo','strength-airplay');
+ const manifest=JSON.parse(readFileSync(join(mediaDirectory,'manifest.json'),'utf8'));
+ for(const entry of manifest.entries){
+  aliases['./assets/strength/'+entry.filename]=join(mediaDirectory,entry.filename);
+ }
+}
+if(Object.keys(aliases).length){
  config.resolver.resolveRequest=(context,moduleName,platform)=>context.resolveRequest(context,aliases[moduleName]??moduleName,platform);
 }
 

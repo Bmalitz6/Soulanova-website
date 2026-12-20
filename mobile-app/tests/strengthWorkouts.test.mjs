@@ -19,7 +19,7 @@ import {
   getWorkoutProgress,
   getWorkoutSetCount,
 } from '../strengthWorkouts.ts';
-import { getGuidedVideoPlaybackAction } from '../guidedVideoPlayback.ts';
+import { getGuidedVideoPlaybackAction, sampleVideoClock } from '../guidedVideoPlayback.ts';
 
 test('beginner, intermediate, and advanced plans use only approved exercise videos', () => {
   const approvedIds = new Set(SOULSTRENGTH_CATALOG.map(item => item.id));
@@ -171,6 +171,20 @@ test('guided video waits for readiness, pauses for rest, and resumes after rest'
   assert.equal(getGuidedVideoPlaybackAction('readyToPlay', false), 'play');
   assert.equal(getGuidedVideoPlaybackAction('readyToPlay', true), 'pause');
   assert.equal(getGuidedVideoPlaybackAction('readyToPlay', false), 'play');
+});
+
+test('the native exercise clock detects a playback stall and clears it on pause or renewed movement', () => {
+  let sample = { position: 8, lastMovementAt: 0, stalled: false };
+  sample = sampleVideoClock(sample, 8, 7000, true);
+  assert.equal(sample.stalled, false);
+  sample = sampleVideoClock(sample, 8, 8000, true);
+  assert.equal(sample.stalled, true);
+  sample = sampleVideoClock(sample, 8.5, 9000, true);
+  assert.equal(sample.stalled, false);
+  sample = sampleVideoClock(sample, 8.5, 30000, false);
+  assert.equal(sample.stalled, false, 'rest and intentional pauses do not trigger a retry');
+  sample = sampleVideoClock(sample, 0, 31000, true);
+  assert.equal(sample.stalled, false, 'a replay resets the clock');
 });
 
 test('rest countdown and exercise preview render inside the responsive video frame', () => {

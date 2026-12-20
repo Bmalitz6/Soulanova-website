@@ -19,6 +19,7 @@ import { VideoView, useVideoPlayer } from 'expo-video';
 import {PlaybackProgress, ProgramPlaybackControls} from './ProgramPlaybackControls';
 import VideoOutputControls from './VideoOutputControls';
 import { usePauseWorkoutOnAppExit } from './workoutAppLifecycle';
+import { useVideoPlaybackStall } from './useVideoPlaybackStall';
 import { SOULSTRENGTH_EXERCISES, type StrengthExercise } from './strengthLibrary';
 import GuidedStrengthWorkout from './GuidedStrengthWorkout';
 import { getStrengthWorkouts, type StrengthLevel, type StrengthWorkoutPlan } from './strengthWorkouts';
@@ -238,20 +239,31 @@ function StrengthExerciseDetail({ exercise, onBack }: { exercise: StrengthExerci
   });
   const videoView = useRef<VideoView>(null);
   const [elapsed,setElapsed]=useState(0);
-  const [playing,setPlaying] = useState(player.playing);
+  const [playbackRequested,setPlaybackRequested] = useState(false);
+  const playbackIntent = useRef(false);
+  const retryInProgress = useRef(false);
+  const [retryRequest,setRetryRequest] = useState(0);
   const [muted,setMuted] = useState(false);
   const [volume,setVolume] = useState(1);
   useEffect(()=>{
-    const subscription=player.addListener('playingChange',event=>setPlaying(event.isPlaying));
     const time=player.addListener('timeUpdate',event=>setElapsed(event.currentTime));
-    return()=>{subscription.remove();time.remove();};
+    const end=player.addListener('playToEnd',()=>{
+      playbackIntent.current=false;
+      setPlaybackRequested(false);
+    });
+    return()=>{playbackIntent.current=false;time.remove();end.remove();};
   },[player]);
   // eslint-disable-next-line react-hooks/immutability -- Expo players expose mutable native playback properties.
   useEffect(()=>{player.muted=muted;player.volume=volume;},[player,muted,volume]);
   const [status, setStatus] = useState('loading');
   const [error, setError] = useState(false);
+  const stalled = useVideoPlaybackStall(player, playbackRequested && !error, retryRequest);
 
-  usePauseWorkoutOnAppExit(() => player.pause());
+  usePauseWorkoutOnAppExit(() => {
+    playbackIntent.current=false;
+    setPlaybackRequested(false);
+    player.pause();
+  });
 
   useEffect(() => {
     const listener = player.addListener('statusChange', event => {
@@ -263,6 +275,35 @@ function StrengthExerciseDetail({ exercise, onBack }: { exercise: StrengthExerci
       player.pause();
     };
   }, [player]);
+
+  const togglePlayback = () => {
+    const next = !playbackIntent.current;
+    playbackIntent.current=next;
+    setPlaybackRequested(next);
+    if (!next) player.pause();
+    else if (player.duration > 0 && player.currentTime >= player.duration - 0.1) player.replay();
+    else player.play();
+  };
+
+  const restartVideo = () => {
+    if (retryInProgress.current) return;
+    retryInProgress.current=true;
+    player.pause();
+    playbackIntent.current=true;
+    setPlaybackRequested(true);
+    setElapsed(0);
+    setError(false);
+    setStatus('loading');
+    setRetryRequest(request=>request+1);
+    void player.replaceAsync(exercise.video).then(()=>{
+      if (playbackIntent.current) player.play();
+    }).catch(()=>{
+      playbackIntent.current=false;
+      setPlaybackRequested(false);
+      setStatus('error');
+      setError(true);
+    }).finally(()=>{retryInProgress.current=false;});
+  };
 
   return (
     <SafeAreaView style={styles.safe}>
@@ -279,12 +320,16 @@ function StrengthExerciseDetail({ exercise, onBack }: { exercise: StrengthExerci
             nativeControls={false}
             fullscreenOptions={{ enable: true }}
           />
-          {status === 'loading' && !error ? <View pointerEvents="none" style={styles.videoOverlay}><Text style={styles.overlayText}>Loading demonstration…</Text></View> : null}
-          {error ? <View style={styles.videoOverlay}><Ionicons name="alert-circle-outline" size={25} color="#FFF" /><Text style={styles.errorText}>This video could not be played.</Text></View> : null}
+          {status === 'loading' && !error && !stalled ? <View pointerEvents="none" style={styles.videoOverlay}><Text style={styles.overlayText}>Loading demonstration…</Text></View> : null}
+          {error || stalled ? <View style={styles.videoOverlay}>
+            <Ionicons name="alert-circle-outline" size={25} color="#FFF" />
+            <Text style={styles.errorText}>{error ? 'This video could not be played.' : 'Waiting for the exercise video to resume.'}</Text>
+            <TouchableOpacity accessibilityRole="button" onPress={restartVideo} style={styles.videoRetry}><Text style={styles.videoRetryText}>Restart video</Text></TouchableOpacity>
+          </View> : null}
         </View>
         <PlaybackProgress current={exercise.name} elapsed={elapsed} total={player.duration}/>
-        <ProgramPlaybackControls playing={playing} disabled={error || status==='loading'}
-          onToggle={()=>playing?player.pause():player.play()}
+        <ProgramPlaybackControls playing={playbackRequested} disabled={error || status==='loading'}
+          onToggle={togglePlayback}
           onSeek={seconds=>player.seekBy(seconds)}
           audio={{label:'video audio',muted,volume,toggle:()=>setMuted(value=>!value),setVolume}}
           onFullScreen={()=>{void videoView.current?.enterFullscreen().catch(()=>undefined);}}/>
@@ -377,6 +422,8 @@ const styles = StyleSheet.create(premiumStyles({
   videoOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 7, backgroundColor: 'rgba(15, 32, 32, 0.72)' },
   overlayText: { color: '#FFF', fontSize: 12, fontWeight: '700' },
   errorText: { color: '#FFF', fontSize: 12, fontWeight: '700', textAlign: 'center', paddingHorizontal: 20 },
+  videoRetry: { borderRadius: 18, paddingHorizontal: 16, paddingVertical: 9, backgroundColor: '#F5F3EA' },
+  videoRetryText: { color: INK, fontSize: 12, fontWeight: '800' },
   detailMetaCard: { flexDirection: 'row', alignItems: 'center', gap: 11, marginTop: 15, padding: 13, borderRadius: 15, backgroundColor: '#FFF', borderWidth: 1, borderColor: '#E8EEEA' },
   metaIcon: { width: 33, height: 33, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: '#E6F2EE' },
   metaTitle: { color: INK, fontSize: 12, fontWeight: '800' },
