@@ -16,3 +16,7 @@ verify_jwt = false
 # Support intake accepts bounded guest requests. Member and administrator operations revalidate the caller.
 [functions.support-center]
 verify_jwt = false
+
+# V2 AirPlay media verifies Production member tokens and entitlements in Development.
+[functions.tai-chi-airplay-v2]
+verify_jwt = false

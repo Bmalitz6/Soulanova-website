@@ -15,7 +15,7 @@ const walk = tree => Array.isArray(tree) ? tree.flatMap(walk)
 const copy = nodes => nodes.filter(node => node.type === 'Text')
   .map(node => node.props.children.join('')).join(' ');
 
-function fixture(course, providers, id, { mapInitiallyUnavailable = false, searchTemporarilyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true, providerTeeYards = 380, searchByName } = {}) {
+function fixture(course, providers, id, { mapInitiallyUnavailable = false, searchTemporarilyUnavailable = false, partialBatch = false, rejectScoreWrite = false, teePositionAvailable = true, providerTeeYards = 380, searchByName, v2 = false } = {}) {
   const calls = [];
   let ready = !mapInitiallyUnavailable;
   let rounds = [], keyboardDismissals = 0;
@@ -65,7 +65,7 @@ function fixture(course, providers, id, { mapInitiallyUnavailable = false, searc
   };
   const visual = programVisualSource(390, 844, undefined, {
     effects: true, timers: { setInterval: () => 0, setTimeout: () => 0 },
-    env: { EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED: 'true', EXPO_PUBLIC_SUPABASE_URL: project },
+    env: { EXPO_PUBLIC_SOULGOLF_PRODUCTION_ENABLED: 'true', EXPO_PUBLIC_SUPABASE_URL: project, ...(v2?{EXPO_PUBLIC_SOULANOVA_CHANNEL:'v2-external-testflight'}:{}) },
     supabaseBoundary: { supabase, supabaseProjectUrl: project },
     nativeOverrides: {NativeModules:{SoulWalkWatchConnectivityModule:storage},Keyboard:{dismiss(){keyboardDismissals++;}}},
   });
@@ -227,6 +227,32 @@ test('saving a hole from the map returns to the next map after score readback', 
       assert.equal(check.keyboardDismissals(),1);
     }
   }
+});
+
+test('V2 map scoring saves by tap, opens a scorecard and resumes the next hole only after Play',async()=>{
+ const course={key:'pine',name:'Pine Ridge Golf Club',city:'Bend',state:'OR',zip:'97701'},id=76423;
+ for(const rejectScoreWrite of [false,true]){
+  const check=fixture(course,[{...course,label:course.name,id}],id,{v2:true,rejectScoreWrite});
+  let nodes=await check.settle();nodes.find(node=>node.props?.testID==='hole-row-1').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.props?.accessibilityLabel==='Score Hole 1').props.onPress();
+  nodes=await check.settle();
+  assert.match(copy(nodes),/Strokes.*Putts.*Fairway/);
+  nodes.find(node=>node.props?.accessibilityLabel==='4 strokes, Par').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.props?.accessibilityLabel==='2 putts').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.props?.accessibilityLabel==='Fairway Hit').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Save hole 1').props.onPress();
+  nodes=await check.settle();const [round]=check.readRounds();
+  if(rejectScoreWrite){assert.equal(round.currentHole,1);assert.equal(round.holes[0].strokes,null);assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='4 strokes, Par'));assert.equal(check.keyboardDismissals(),0);continue;}
+  assert.equal(round.currentHole,2);assert.equal(round.holes[0].strokes,4);assert.equal(round.holes[0].putts,2);assert.equal(round.holes[0].fairway,'hit');
+  assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Hole 1, Score 4'));
+  assert.ok(nodes.some(node=>node.type==='Pressable'&&copy(walk(node))==='Play hole 2 ›'));
+  nodes.find(node=>node.props?.accessibilityLabel==='Hole 1, Score 4').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.props?.accessibilityLabel==='5 strokes, Bogey').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Save hole 1').props.onPress();
+  nodes=await check.settle();assert.equal(check.readRounds()[0].currentHole,2,'editing a prior score preserves the current playing hole');assert.equal(check.readRounds()[0].holes[0].strokes,5);
+  nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Play hole 2 ›').props.onPress();
+  nodes=await check.settle();assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Score Hole 2'));assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
+ }
 });
 
 test('the shared hole map uses the selected physical tee and full imagery for a matched scorecard', async () => {

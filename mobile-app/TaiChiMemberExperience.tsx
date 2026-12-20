@@ -9,6 +9,9 @@ import {useAudioPlayer} from 'expo-audio';
 import {PlaybackProgress, ProgramPlaybackControls} from './ProgramPlaybackControls';
 import VideoOutputControls from './VideoOutputControls';
 import {createAutoStartPlayback as createPlayback} from './taiChi/autoStart';
+import {airPlayV2Endpoint} from './taiChi/mediaEndpoint';
+import type {NarratedAssets} from './taiChi/nativeMemberPlayback';
+import airplayAssets from './taiChi/airplayAssets.json';
 import type {NativePlayback,PlaybackState} from './vendor/session4-tai-chi/app/tai-chi-v2/native-playback';
 import {TaiChiCatalogV2} from './vendor/session4-tai-chi/app/tai-chi-v2/tai-chi-contract';
 import rawCatalog from './vendor/session4-tai-chi/app/tai-chi-v2/tai-chi-workout-catalog-v2.json';
@@ -24,27 +27,29 @@ export interface TaiChiMemberScreenProps {onBack:()=>void;onSignIn?:()=>void;mem
 
 const initial:PlaybackState={workoutId:null,role:'idle',index:-1,paused:true,preparing:false,position:0,audioPosition:0,completedMovements:0,movementCount:0,error:null};
 export default function TaiChiMemberScreen({onBack,onSignIn,memberId,auth,mediaEndpoint,onComplete}:TaiChiMemberScreenProps){
+ const singleTrack=mediaEndpoint===airPlayV2Endpoint;
  const video=useVideoPlayer(null,p=>{
-  p.muted=true;
+  p.muted=!singleTrack;
+  p.loop=false;
+  if(singleTrack)p.volume=.85;
   p.timeUpdateEventInterval=.2;
   if(Platform.OS==='ios'){
    p.allowsExternalPlayback=true;
-   // The video remains muted because narration is a separate player. Keep
-   // iOS's nonmixable playback session active so AirPlay can present the video.
+   // Keep iOS's nonmixable playback session active for AirPlay.
    p.audioMixingMode='doNotMix';
   }
  });
  // Retain the shared audio session between consecutive narration clips so
  // advancing a movement does not disconnect the selected video receiver.
- const audio=useAudioPlayer(null,{downloadFirst:false,keepAudioSessionActive:Platform.OS==='ios',allowsExternalPlayback:false});
+ const audio=useAudioPlayer(null,{downloadFirst:false,keepAudioSessionActive:!singleTrack&&Platform.OS==='ios',allowsExternalPlayback:false});
  const [state,setState]=useState(initial),[level,setLevel]=useState('beginner'),[showLessons,setShowLessons]=useState(false),[notice,setNotice]=useState(''),[volume,setVolume]=useState(.85),[muted,setMuted]=useState(false);
  const engine=useRef<NativePlayback|null>(null),member=useRef(memberId),callback=useRef(onComplete),pauseIntent=useRef(false);useEffect(()=>{member.current=memberId;callback.current=onComplete;},[memberId,onComplete]);
  const view=useRef<VideoView>(null);
  const drivers=useMemo(()=>createDrivers({videoPlayer:video,audioPlayer:audio}),[video,audio]);
  useEffect(()=>{
-  const playback=createPlayback({catalog,...drivers,mediaOrigin:mediaEndpoint?new URL(mediaEndpoint).origin:undefined,getMember:async()=>{const expected=member.current;if(!expected)throw Error('AUTH_REQUIRED');const {data:{session},error}=await auth.getSession();const {data:{user},error:failed}=await auth.getUser();if(error||failed||!session?.access_token||session.user.id!==expected||user?.id!==expected||member.current!==expected)throw Error('AUTH_REQUIRED');return {userId:expected,accessToken:session.access_token};},resolve:async request=>{
+  const playback=createPlayback({catalog,...drivers,narratedAssets:singleTrack?airplayAssets as NarratedAssets:undefined,mediaOrigin:mediaEndpoint?new URL(mediaEndpoint).origin:undefined,getMember:async()=>{const expected=member.current;if(!expected)throw Error('AUTH_REQUIRED');const {data:{session},error}=await auth.getSession();const {data:{user},error:failed}=await auth.getUser();if(error||failed||!session?.access_token||session.user.id!==expected||user?.id!==expected||member.current!==expected)throw Error('AUTH_REQUIRED');return {userId:expected,accessToken:session.access_token};},resolve:async request=>{
    if(!mediaEndpoint)throw Error('MEDIA_UNAVAILABLE');
-   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),singleTrack?20000:12000);
    try{const response=await fetch(mediaEndpoint,{method:'POST',headers:{authorization:'Bearer '+request.accessToken,'content-type':'application/json'},body:JSON.stringify({assetId:request.assetId,kind:request.kind}),cache:'no-store',redirect:'error',signal:controller.signal});
    if(response.status===401)throw Error('AUTH_REQUIRED');
    if(response.status===403){const failure=await response.json().catch(()=>null);if(failure?.error?.code==='ENTITLEMENT_REQUIRED')throw Error('MEMBERSHIP_REQUIRED');throw Error('MEDIA_UNAVAILABLE');}
@@ -52,20 +57,21 @@ export default function TaiChiMemberScreen({onBack,onSignIn,memberId,auth,mediaE
    if(response.status===503){const failure=await response.json().catch(()=>null);if(failure?.error?.code==='TAI_CHI_PRIVATE_IMPORT_REQUIRED')throw Error('MEDIA_NOT_READY');throw Error('MEDIA_UNAVAILABLE');}
    if(!response.ok)throw Error('MEDIA_UNAVAILABLE');return await response.json();}finally{clearTimeout(timer);}
   },onState:setState,onComplete:result=>{if(result.memberId===member.current)callback.current?.(result);}});
-  engine.current=playback;const unbind=bindEvents({playback,videoPlayer:video,audioPlayer:audio,onError:()=>setNotice('Playback paused. Please try Resume.'),isRecoverySuppressed:()=>pauseIntent.current});
+  engine.current=playback;const unbind=bindEvents({playback,videoPlayer:video,audioPlayer:audio,singleTrack,onError:()=>setNotice('Playback paused. Please try Resume.'),isRecoverySuppressed:()=>pauseIntent.current});
   const authListener=auth.onAuthStateChange((event,next)=>{if(event==='SIGNED_OUT'||next?.user?.id&&next.user.id!==member.current){pauseIntent.current=true;playback.stop();}}).data.subscription;
   const lifecycle=AppState.addEventListener('change',s=>{if(s!=='active'){pauseIntent.current=true;playback.pause();}});
   return()=>{authListener.unsubscribe();lifecycle.remove();unbind();try{playback.stop();}catch{/* Native hook may already be releasing its players. */}engine.current=null;};
- },[auth,mediaEndpoint,drivers,video,audio]);
+ },[auth,mediaEndpoint,drivers,video,audio,singleTrack]);
  useEffect(()=>{engine.current?.stop();},[memberId]);
- useEffect(()=>{audio.volume=volume;audio.muted=muted;},[audio,volume,muted]);
+ useEffect(()=>{if(singleTrack){video.volume=volume;video.muted=muted;}else{audio.volume=volume;audio.muted=muted;}},[audio,video,singleTrack,volume,muted]);
  const invoke=(fn:()=>void|Promise<void>)=>{setNotice('');Promise.resolve().then(fn).catch((error:unknown)=>{const code=error instanceof Error?error.message:'';setNotice(code==='AUTH_REQUIRED'?'Your session expired. Sign in again to continue.':code==='MEMBERSHIP_REQUIRED'?'An active Soulanova membership is required for Tai Chi playback.':code==='MEDIA_NOT_FOUND'?'This workout is not available yet.':code==='MEDIA_NOT_READY'?'Tai Chi video playback is being prepared.':'Tai Chi playback is temporarily unavailable. Please try again.');});};
  const choose=(id:string)=>{if(!mediaEndpoint){setNotice('Tai Chi playback is not configured for this app.');return;}pauseIntent.current=false;invoke(()=>engine.current?.open(id));};
  const togglePlayback=()=>{if(state.paused){pauseIntent.current=false;invoke(()=>engine.current?.resume());}else{pauseIntent.current=true;engine.current?.pause();}};
  const workout=catalog.workouts.find(w=>w.workoutId===state.workoutId),lesson=lessons.lessons.find(l=>l.lessonId===state.workoutId);
  const title=workout?.title||lesson?.movementName||'Tai Chi';
  const count=workout?.segments.length||(lesson?1:0),bow=catalog.assetRegistry['tai-chi-opening-closing-bow'].durationSeconds,total=bow*2+count*120;
- const elapsed=state.role==='complete'?total:state.role==='movement'?bow+state.index*120+Math.max(0,state.position-6.333333):state.role==='closing'?bow+count*120+state.position:state.position;
+ const movementOffset=singleTrack?0:6.333333;
+ const elapsed=state.role==='complete'?total:state.role==='movement'?bow+state.index*120+Math.max(0,state.position-movementOffset):state.role==='closing'?bow+count*120+state.position:state.position;
  const currentMovement=state.role==='movement'?(workout?.segments[state.index]?.movementName??lesson?.movementName??'Practice'):state.role==='complete'?'Workout complete':state.role==='closing'?'Closing bow':'Opening bow';
  const upcomingMovement=state.role==='opening'?workout?.segments[0]?.movementName:state.role==='movement'?workout?.segments[state.index+1]?.movementName:undefined;
 
@@ -79,7 +85,7 @@ export default function TaiChiMemberScreen({onBack,onSignIn,memberId,auth,mediaE
    <ProgramPlaybackControls playing={!state.paused} onToggle={togglePlayback} disabled={state.preparing||state.role==='complete'}
     previous={{onPress:()=>invoke(()=>engine.current?.previous()),disabled:state.role!=='movement'||state.index<=0}}
     next={{onPress:()=>invoke(()=>engine.current?.next()),disabled:state.role==='closing'}}
-    onSeek={state.role==='movement'?seconds=>invoke(()=>engine.current?.seek(Math.max(0,Math.min(119,state.position-6.333333+seconds)))):undefined}
+    onSeek={state.role==='movement'?seconds=>invoke(()=>engine.current?.seek(Math.max(0,Math.min(119,state.position-movementOffset+seconds)))):undefined}
     audio={{label:'narration',muted,volume,toggle:()=>setMuted(value=>!value),setVolume}}
     onFullScreen={()=>invoke(()=>view.current?.enterFullscreen())}/>
    <VideoOutputControls player={video}/>

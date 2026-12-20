@@ -1,0 +1,260 @@
+{
+  "opening": {
+    "assetId": "tai-chi-opening-bow-airplay",
+    "kind": "video",
+    "durationSeconds": 6.333333,
+    "sha256": "16f5cb23633d8b05beaecf5b912291239c0cdbdd371c82c6786feb53726db562"
+  },
+  "closing": {
+    "assetId": "tai-chi-closing-bow-airplay",
+    "kind": "video",
+    "durationSeconds": 6.333333,
+    "sha256": "3458563c95fd5d95d4c59aa6b79f111536c7d4d135361c8b72faaa117478d7f6"
+  },
+  "tai-chi-video-IMG_4511": {
+    "assetId": "tai-chi-video-IMG_4511-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "c6f7908afad065192aa42566ba58cf00b74a6ce4044e545dfec238b3e5b14857"
+  },
+  "tai-chi-video-IMG_4512": {
+    "assetId": "tai-chi-video-IMG_4512-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "c580ca0cf056aac5d644dadbec9949e1b895dccb7b499ce62b04fb31a660c589"
+  },
+  "tai-chi-video-IMG_4522": {
+    "assetId": "tai-chi-video-IMG_4522-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "26a289e090f7df6bfe2413bb3f70935a485cf6b5aed3232b183ad3caad598622"
+  },
+  "tai-chi-video-IMG_4523": {
+    "assetId": "tai-chi-video-IMG_4523-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "69d7a1ff501c627b41dfd4b99ea4552415c503790b7ec599e03b4c2b5b596c3e"
+  },
+  "tai-chi-video-IMG_4513": {
+    "assetId": "tai-chi-video-IMG_4513-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "d4725041f9e04975b9a0822dce30344e8f1112168c638234571c1b67a86978fc"
+  },
+  "tai-chi-video-IMG_4548": {
+    "assetId": "tai-chi-video-IMG_4548-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "86324f1f7187ac2c3fee3cd79d208f2a839b8bd0679b65f960749b621f1ea966"
+  },
+  "tai-chi-video-IMG_4524": {
+    "assetId": "tai-chi-video-IMG_4524-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "811aefa22593ca9960d9377793e0b71ffab1638178698da4f6f1a047e7272e78"
+  },
+  "tai-chi-video-IMG_4525": {
+    "assetId": "tai-chi-video-IMG_4525-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "3de531d1dafa948442ff0af881fc1682494aab4ab8f3b9cebe0eaae1ce0b76c9"
+  },
+  "tai-chi-video-IMG_4541": {
+    "assetId": "tai-chi-video-IMG_4541-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "6256680b2ccd0dc38c19d5b3707d0b248042ee913a85d9535687af89297b8844"
+  },
+  "tai-chi-video-IMG_4549": {
+    "assetId": "tai-chi-video-IMG_4549-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "ea79881af4f2bf55b579851985771f79930467c58ff3782b7ab35aee6a469db1"
+  },
+  "tai-chi-video-IMG_4550": {
+    "assetId": "tai-chi-video-IMG_4550-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "cb51e999c5563b6ed58737b8d96c1424c8329f4233844cbe35b4b00e67f4a52e"
+  },
+  "tai-chi-video-IMG_4527": {
+    "assetId": "tai-chi-video-IMG_4527-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "15262922f1891a0e2faf364d1e5d3879196248529a9c809a0d8e2637536cdc60"
+  },
+  "tai-chi-video-IMG_4528": {
+    "assetId": "tai-chi-video-IMG_4528-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "b65cc17d1dfff4b4bd4c67a85d5f8cccb9d22526bfc7db96cac005ffe4e32a96"
+  },
+  "tai-chi-video-IMG_4551": {
+    "assetId": "tai-chi-video-IMG_4551-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "6bfc5d06da5e4344b17567c0b32e2e1351e62f2d0bf238ef00979bd8a0cef863"
+  },
+  "tai-chi-video-IMG_4530": {
+    "assetId": "tai-chi-video-IMG_4530-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "32c5411dc83ca0664b00cf2bd4751c0ff1ec6442441a3b7eefbe4647bdbdd229"
+  },
+  "tai-chi-video-IMG_4546": {
+    "assetId": "tai-chi-video-IMG_4546-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "234b1417aab8974b96b2c63c9e2874c73df6e70458edd5f440c5d4774e25c10a"
+  },
+  "tai-chi-video-IMG_4529": {
+    "assetId": "tai-chi-video-IMG_4529-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "099b726b36b60109c035e26851b0e74f1b3a66d86353ad97f2a7420a9238cc22"
+  },
+  "tai-chi-video-IMG_4552": {
+    "assetId": "tai-chi-video-IMG_4552-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "5b59b4deac322df1cdf586b4a375ea3822901014c49f391990b2eff743819105"
+  },
+  "tai-chi-video-IMG_4526": {
+    "assetId": "tai-chi-video-IMG_4526-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "a62f14eff13f5db15e1294ea9ca3e291e9a4554212a98966c87c756726748510"
+  },
+  "tai-chi-video-IMG_4531": {
+    "assetId": "tai-chi-video-IMG_4531-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "bcf281ba6278a65e9525d612240661dd94b70ca7cf6ffe0e9ca6642986ce16d9"
+  },
+  "tai-chi-video-IMG_4537": {
+    "assetId": "tai-chi-video-IMG_4537-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "30d1d913612ee37f69d158d5278f71fcbd0eeeefe4310412b1acdc40c1311ceb"
+  },
+  "tai-chi-video-IMG_4538": {
+    "assetId": "tai-chi-video-IMG_4538-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "2402bbffba3df5d6b1538c3417c228844d54d5e373abfb60d8ff8910ff56e998"
+  },
+  "tai-chi-video-IMG_4555": {
+    "assetId": "tai-chi-video-IMG_4555-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "dbc3b6aa0bf6b4fb5a9806d4545e5af61de4eadfdf1cf444b612c7c17e8a9914"
+  },
+  "tai-chi-video-IMG_4556": {
+    "assetId": "tai-chi-video-IMG_4556-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "8a803ddd7a57ff3d07c3a00f3e896c03faacb98cd13b4192def74b8307862b76"
+  },
+  "tai-chi-video-IMG_4521": {
+    "assetId": "tai-chi-video-IMG_4521-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "3898073848be74429ecb7ccdc16db6a85e492b0234c4532aecc2ca085d2b87a8"
+  },
+  "tai-chi-video-IMG_4557": {
+    "assetId": "tai-chi-video-IMG_4557-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "f24df03ce6e6ca039cd2687b6ac84a055dfb5facb5a7155d6046dda1768ac753"
+  },
+  "tai-chi-video-IMG_4534": {
+    "assetId": "tai-chi-video-IMG_4534-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "21c0883731a512968a67e8cee139762872f5f44561fec8679a1f444ded690a77"
+  },
+  "tai-chi-video-IMG_4558": {
+    "assetId": "tai-chi-video-IMG_4558-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "31fb42c8b4f31b439c617a827efbaf7c6186969283fb28bb14892558d066d2bf"
+  },
+  "tai-chi-video-IMG_4532": {
+    "assetId": "tai-chi-video-IMG_4532-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "62c852c54ca28533d69b67005e65efc860107d917831865e138b8662421be63c"
+  },
+  "tai-chi-video-IMG_4559": {
+    "assetId": "tai-chi-video-IMG_4559-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "df93737a90de2358f25407b1bb115cd8826f0b6fbfbc5710a3547f09ff52f2b0"
+  },
+  "tai-chi-video-IMG_4533": {
+    "assetId": "tai-chi-video-IMG_4533-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "a8fc51d8e9a5df81c41bce6cc224b41b9de28f2710ce619f20b767c812d35e87"
+  },
+  "tai-chi-video-IMG_4543": {
+    "assetId": "tai-chi-video-IMG_4543-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "e46494e79df20d2cbc8f132b3164e275447615a9f9c2a0bf2ae5a4faaf148c05"
+  },
+  "tai-chi-video-IMG_4545": {
+    "assetId": "tai-chi-video-IMG_4545-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "e5a32b45a267636f33cc07b8d6cc7f501fe515f632cd35bfcf8eeaabe420678b"
+  },
+  "tai-chi-video-IMG_4514": {
+    "assetId": "tai-chi-video-IMG_4514-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "b9037f31ad7609514db167701c33b8253b73ddff644c55c7b3f3dae79d306a6e"
+  },
+  "tai-chi-video-IMG_4517": {
+    "assetId": "tai-chi-video-IMG_4517-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "47db7e0fdbfd54f57d4c7f37b9a99a035183d9ebb0f6f3005987b8ea0a3d80de"
+  },
+  "tai-chi-video-IMG_4520": {
+    "assetId": "tai-chi-video-IMG_4520-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "703763b038e6c323bb14a32a3b4a3f9dad6345782a0aada75d0d0586f7bf03f9"
+  },
+  "tai-chi-video-IMG_4519": {
+    "assetId": "tai-chi-video-IMG_4519-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "b725d73bd910a87857109bdb844c79783ab06b88e54623fd02280367cd2039fe"
+  },
+  "tai-chi-video-IMG_4540": {
+    "assetId": "tai-chi-video-IMG_4540-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "b3d8488413dc01ec71b2f9d19c889e289ccffb9671e88920a0f02f525d51e29c"
+  },
+  "tai-chi-video-IMG_4542": {
+    "assetId": "tai-chi-video-IMG_4542-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "104118a1bd1631a78c81a37ba1c768fb8a979321707fe3c443e7f63a5acd5909"
+  },
+  "tai-chi-video-IMG_4553": {
+    "assetId": "tai-chi-video-IMG_4553-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "f8f2175e600e111b0580bfafe499e928e92f14b5e5fe2306a767f3c5218d6ce9"
+  },
+  "tai-chi-video-IMG_4560": {
+    "assetId": "tai-chi-video-IMG_4560-airplay",
+    "kind": "video",
+    "durationSeconds": 120,
+    "sha256": "c42485737c98b8a6f8596660e6278d67f47347421ec3b552e292f3f1e2f3b956"
+  }
+}

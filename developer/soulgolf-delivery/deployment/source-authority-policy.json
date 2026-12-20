@@ -363,7 +363,7 @@
         },
         {
           "path": "mobile-app/soulgolf/PhoneFieldScoring.tsx",
-          "sha256": "ab2e4c19ed7968fd775271dc9e3dddde6539f5fb218c1c7dd88826cf4fc2e387"
+          "sha256": "a4a7d94281f564cc7ca608269cf50f7cb9d39a5b10411d7e655080128f949e49"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
@@ -427,7 +427,7 @@
         },
         {
           "path": "mobile-app/TaiChiMemberExperience.tsx",
-          "sha256": "b2ed3c2c844cba34354101f95e8dbd799e48fed037c1780a13510719849e1a41"
+          "sha256": "73a6b99729ec96f71ffc13133bffc6702e57f2f4d641e7ca8ce4ce0e66a7ca0c"
         },
         {
           "path": "mobile-app/soulgolf/satellite/ownerExportLayout.ts",
@@ -443,7 +443,7 @@
         },
         {
           "path": "supabase/config.toml",
-          "sha256": "ca2421737c86cdb6738eacf902c9013e498449a8061eb8eec4a8c207cad878e8"
+          "sha256": "f663c1e892744065bbcce75a0135279901c199dd488e09b951b80c9752dbe91b"
         },
         {
           "path": "supabase/functions/_shared/production-member-access.mjs",
@@ -496,6 +496,58 @@
         {
           "path": "deno.lock",
           "sha256": "686f42ac7734e773e9db789299bf753e8f5f8ad3abc4b5845061b1d85a3e42c8"
+        },
+        {
+          "path": "mobile-app/soulgolf/QuickRoundScoring.tsx",
+          "sha256": "7ffb809e3afed7c674aea1795bd28fcb2e1e669deb53c8226b43092c6d1f9fee"
+        },
+        {
+          "path": "mobile-app/soulgolf/SoulGolfRoundOverview.tsx",
+          "sha256": "e4e8a8652944794975eac162d386248ae0c68ab3215d38e8a0fcf3dfd2803023"
+        },
+        {
+          "path": "mobile-app/soulgolf/scoreInput.ts",
+          "sha256": "f0b152696545ddd3e3d8299e332ff5979576c7b203e7ada0829c95d028a87a38"
+        },
+        {
+          "path": "mobile-app/taiChi/nativeMemberPlayback.js",
+          "sha256": "9b610ebe29c08e8a1e6846738c2780beedc553df5624b1b557dc49ddd00218c3"
+        },
+        {
+          "path": "mobile-app/taiChi/nativeExpoDrivers.js",
+          "sha256": "1cb75c3162c832c4cca8a36c5165228c9cce79f0ed64857aafe98866a93bcf05"
+        },
+        {
+          "path": "mobile-app/taiChi/nativeMemberPlayback.d.ts",
+          "sha256": "401798ba6fd12128ca0f74b1e4187c5e60388873027088c2a20099fcfc5e7546"
+        },
+        {
+          "path": "mobile-app/taiChi/autoStart.ts",
+          "sha256": "10e5d4a9e27aecc8abb7ae7969fecbdb42f6bbd5954a3636badbd2db9a64ca8e"
+        },
+        {
+          "path": "mobile-app/taiChi/mediaEndpoint.ts",
+          "sha256": "8f367ac7acf911d4ef8a9e1688971636acaa15b06c668d4f97b62371e4f91e37"
+        },
+        {
+          "path": "mobile-app/taiChi/memberMediaSession.js",
+          "sha256": "326c18b6ddc85b28e5ecfd359cdd54d264d3ca2800d1c72f6d53973429603682"
+        },
+        {
+          "path": "mobile-app/taiChi/airplayAssets.json",
+          "sha256": "58cbb4e92b9062ff029fa66f63a9ea7a46f0fdeccbb090d4ca1e917fe4ff3577"
+        },
+        {
+          "path": "supabase/functions/tai-chi-airplay-v2/handler.mjs",
+          "sha256": "34d3e1c0246807637efbdbc81ab9e5cb23c05b5759bfef3f96d4f01a352ca21a"
+        },
+        {
+          "path": "supabase/functions/tai-chi-airplay-v2/index.ts",
+          "sha256": "87009af867a9267d1b31752f246eb0caddaf2fedffcd1d7ea022306210463334"
+        },
+        {
+          "path": "supabase/functions/tai-chi-airplay-v2/assets.json",
+          "sha256": "58cbb4e92b9062ff029fa66f63a9ea7a46f0fdeccbb090d4ca1e917fe4ff3577"
         }
       ]
     }

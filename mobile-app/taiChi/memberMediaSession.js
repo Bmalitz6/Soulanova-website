@@ -5,14 +5,15 @@ const production='https://dscbavbnlubfmfhudqwy.supabase.co';
 const developmentPath='/storage/v1/object/sign/soulanova-paid-media-dev/tai-chi-v2/';
 const productionPath='/storage/v1/object/sign/soulanova-paid-tai-chi/tai-chi-v2/';
 
-function validPath(url,asset,origin){
+function validPath(url,asset,origin,airplay){
+  if(airplay)return origin===development&&asset.kind==='video'&&url.pathname===developmentPath+'airplay/'+asset.sha256+'.mp4';
   if(origin===development)return url.pathname.startsWith(developmentPath);
   if(origin!==production)return false;
   const formats=asset.kind==='video'?['mp4','mov']:['mp3'];
   return formats.some(format=>url.pathname===productionPath+asset.sha256+'.'+format);
 }
 
-function createSession({resolve,now,mediaOrigin=development,onDenied}){
+function createSession({resolve,now,mediaOrigin=development,airplay=false,onDenied}){
   let member=null,revision=0;
   const leases=new Map();
   const pending=new Map();
@@ -45,8 +46,8 @@ function createSession({resolve,now,mediaOrigin=development,onDenied}){
       const expires=Date.parse(lease.expiresAt);
       const clock=now();
       if(url.origin!==mediaOrigin||url.username||url.password||url.hash||!url.searchParams.get('token')||
-        !validPath(url,asset,mediaOrigin)||lease.sha256!==asset.sha256||
-        !Number.isFinite(expires)||expires<=clock||expires>clock+121_000){
+        !validPath(url,asset,mediaOrigin,airplay)||lease.sha256!==asset.sha256||
+        !Number.isFinite(expires)||expires<=clock||expires>clock+(airplay?181_000:121_000)){
         throw Error('UNTRUSTED_MEDIA');
       }
       leases.set(key,lease);

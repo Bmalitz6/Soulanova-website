@@ -37,9 +37,11 @@ test('all guided workout players expose progress and explicit playback controls'
   assert.match(sharedOutput,/Screen Mirroring/);
 });
 
-test('Tai Chi keeps the iOS AirPlay session active across silent video and narration clips',()=>{
+test('Tai Chi keeps the iOS AirPlay session active and V2 delivers narration through the video player',()=>{
   const source=read('TaiChiMemberExperience.tsx');
   assert.match(source,/if\(Platform\.OS==='ios'\)\{[\s\S]*?p\.allowsExternalPlayback=true;[\s\S]*?p\.audioMixingMode='doNotMix';/);
-  assert.match(source,/useAudioPlayer\(null,\{[^}]*keepAudioSessionActive:Platform\.OS==='ios'[^}]*allowsExternalPlayback:false/);
-  assert.match(source,/p\.muted=true/);
+  assert.match(source,/useAudioPlayer\(null,\{[^}]*keepAudioSessionActive:!singleTrack&&Platform\.OS==='ios'[^}]*allowsExternalPlayback:false/);
+  assert.match(source,/p\.muted=!singleTrack/);
+  assert.match(source,/if\(singleTrack\)\{video\.volume=volume;video\.muted=muted;/);
+  assert.match(source,/p\.loop=false/);
 });
