@@ -463,7 +463,7 @@
         },
         {
           "path": "mobile-app/MemberScreen.tsx",
-          "sha256": "9a59aabd6967ed1fefde902a386983a5c63870e44006b513dafa3e103eac8b33"
+          "sha256": "d9c5fcc3998c6a420e5dbac6fa593e836c2076dd75b238478fb35c541e9bea34"
         },
         {
           "path": "mobile-app/PlatformBuildInfo.tsx",
