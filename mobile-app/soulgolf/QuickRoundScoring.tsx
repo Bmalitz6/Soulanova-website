@@ -41,7 +41,7 @@ function NumericDetail({ label, value, onChange, text = false }: {
 }) {
     return <View style={{ flexGrow: 1, flexBasis: '45%', minWidth: 118, gap: 5 }}><Text style={styles.caption}>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={onChange} keyboardType={text ? 'default' : 'numeric'} maxLength={text ? 100 : 2} style={styles.input}/></View>;
 }
-export function QuickHoleEntry({ round, hole, busy, status, error, onSave, onBack, onViewCard, onDirtyChange }: {
+export function QuickHoleEntry({ round, hole, busy, status, error, onSave, onBack, onViewCard, onDirtyChange, onTrackShot }: {
     round: FieldRound;
     hole: FieldHole;
     busy: boolean;
@@ -51,6 +51,7 @@ export function QuickHoleEntry({ round, hole, busy, status, error, onSave, onBac
     onBack: () => void;
     onViewCard: () => void;
     onDirtyChange: (dirty: boolean) => void;
+    onTrackShot?: () => void;
 }) {
     const [strokes, setStrokes] = useState(hole.strokes === null ? '' : String(hole.strokes));
     const [putts, setPutts] = useState(hole.putts === null ? '' : String(hole.putts));
@@ -130,6 +131,7 @@ export function QuickHoleEntry({ round, hole, busy, status, error, onSave, onBac
       <NumericDetail label="Putt distances (ft)" value={feet} text onChange={value => { changed(); setFeet(value); }}/>
      </View> : null}
     </View>
+    {onTrackShot && <Button title="Track shot" kind="secondary" disabled={locked} onPress={onTrackShot}/>}
     {!!status && <Text accessibilityLiveRegion="polite" style={styles.caption}>{status}</Text>}
     {!!(localError || error) && <Text accessibilityRole="alert" style={styles.error}>{localError || error}</Text>}
    </View>

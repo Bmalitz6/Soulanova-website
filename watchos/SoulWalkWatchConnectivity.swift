@@ -1426,6 +1426,46 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
         return try JSONDecoder().decode([String: SoulGolfManualWatchScorecard].self, from: data)
     }
 
+    private func golfShotStore(member: String) throws -> SoulGolfShotStore {
+        guard let installation = SoulGolfWatchInstallation.scope() else { throw SoulGolfShotFailure.unavailable }
+        return try SoulGolfShotStore(member: member, installation: installation)
+    }
+
+    func readManualGolfShotLog(roundId: String, token: String) throws -> SoulGolfShotLog {
+        guard let round = manualGolfRound, let card = manualGolfCard,
+              round.id == roundId, card.token == token, !card.shotClubs.isEmpty else { throw SoulGolfShotFailure.invalid }
+        return try golfShotStore(member: round.memberScope).read()
+    }
+
+    func saveManualGolfShotLog(_ proposed: SoulGolfShotLog, roundId: String, token: String) throws -> SoulGolfShotLog {
+        guard let round = manualGolfRound, let card = manualGolfCard, round.id == roundId,
+              card.token == token, !card.shotClubs.isEmpty, proposed.memberScope == round.memberScope else { throw SoulGolfShotFailure.invalid }
+        let store = try golfShotStore(member: round.memberScope)
+        let previous = try store.read()
+        guard proposed.revision == previous.revision, proposed.records.starts(with: previous.records) else { throw SoulGolfShotFailure.conflict }
+        let appended = Array(proposed.records.dropFirst(previous.records.count))
+        guard appended.count <= 1, appended.allSatisfy({
+            $0.device == "watch" && $0.roundId == round.id && $0.hole == card.hole
+        }), proposed.pending.filter({ !previous.pending.contains($0) }).allSatisfy({
+            $0.roundId == round.id && $0.hole == card.hole
+        }) else { throw SoulGolfShotFailure.invalid }
+        let saved = try store.commit(proposed, expectedRevision: previous.revision)
+        if let record = appended.first { sendGolfShot(record, member: round.memberScope) }
+        return saved
+    }
+
+    private func sendGolfShot(_ record: SoulGolfShotRecord, member: String) {
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isCompanionAppInstalled,
+              let data = try? JSONEncoder().encode(record), data.count < 4_096 else { return }
+        let message: [String: Any] = ["type": "soulgolf-watch-shot-v1", "memberScope": member,
+                                      "roundId": record.roundId, "data": data]
+        // The immutable local sample is retained even when transfer fails. The
+        // iPhone can also pull it after reconnection using the round binding.
+        session.transferUserInfo(message)
+        if session.isReachable { session.sendMessage(message, replyHandler: { _ in }, errorHandler: { _ in }) }
+    }
+
     private func showManualGolfHole(_ hole: Int) {
         guard let base = manualGolfSourceCard, let round = manualGolfRound,
               round.holes.indices.contains(hole - 1) else { return }
@@ -1562,6 +1602,24 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             Task { @MainActor in
                 let accepted = self.installManualGolfCard(message)
                 replyHandler(["accepted": accepted, "roundReady": accepted && self.manualGolfOfflineReady])
+            }
+            return
+        }
+        if message["type"] as? String == "soulgolf-watch-shots-v1" {
+            guard session === WCSession.default, session.activationState == .activated,
+                  session.isCompanionAppInstalled,
+                  let member = message["memberScope"] as? String, UUID(uuidString: member) != nil,
+                  let id = message["requestId"] as? String, UUID(uuidString: id) != nil,
+                  let roundId = message["roundId"] as? String, SoulGolfManualWatchScorecard.validRoundId(roundId),
+                  let offset = message["offset"] as? Int, (0...SoulGolfShotLog.perRoundCapacity).contains(offset)
+            else { replyHandler(["accepted": false]); return }
+            Task { @MainActor in
+                guard let log = try? self.golfShotStore(member: member).read() else { replyHandler(["accepted": false]); return }
+                let rows = log.records.filter { $0.roundId == roundId }
+                guard offset <= rows.count,
+                      let data = try? JSONEncoder().encode(Array(rows.dropFirst(offset).prefix(40))), data.count <= 48_000
+                else { replyHandler(["accepted": false]); return }
+                replyHandler(["requestId": id, "total": rows.count, "data": data])
             }
             return
         }

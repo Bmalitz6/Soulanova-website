@@ -171,7 +171,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     override static func requiresMainQueueSetup() -> Bool { true }
-    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent", "onSoulGolfRoundNextHole", "onSoulGolfManualWatchScore", "onSoulGolfWatchRefresh"] }
+    override func supportedEvents() -> [String]! { ["onSoulWalkWatchWorkout", "onSoulGolfRoundEvent", "onSoulGolfRoundNextHole", "onSoulGolfManualWatchScore", "onSoulGolfWatchRefresh", "onSoulGolfShotsChanged"] }
 
     private func receiveSoulGolfNextHoleRequest(_ message:[String:Any],session:WCSession,replyHandler:@escaping ([String:Any])->Void)->Bool {
         guard session === WCSession.default,session.activationState == .activated,session.isPaired,session.isWatchAppInstalled,
@@ -289,6 +289,13 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
                 card["roundId"] = round
                 card["memberScope"] = member
                 card["mapsPreparing"] = input["mapsPreparing"] as? Bool ?? false
+                if let clubs = input["shotClubs"] as? [[String: String]],
+                   (1...18).contains(clubs.count),
+                   let data = try? JSONSerialization.data(withJSONObject: clubs),
+                   let validated = try? JSONDecoder().decode([SoulGolfShotClub].self, from: data),
+                   validated.allSatisfy(\.isValid), Set(validated.map(\.id)).count == validated.count {
+                    card["shotClubs"] = clubs
+                }
                 // The full round carries each hole's image descriptor. The
                 // legacy outline is optional and can dwarf the whole scorecard.
                 card.removeValue(forKey: "riverbend")
@@ -436,6 +443,125 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     }
 
     private static let phoneRoundSnapshotMaxBytes = 1_900_000
+
+    private func shotRoundIsAvailable(member: String, roundId: String, hole: Int? = nil, active: Bool = false) throws -> Bool {
+        let vault = try phoneRoundVault(memberScope: member, createDirectory: false)
+        let key = SoulGolfWatchVault.subject(["soulanova-phone-rounds-data-v1", member])
+        guard let data = try vault.get(key), data.count <= Self.phoneRoundSnapshotMaxBytes,
+              let value = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              value["schemaVersion"] as? String == "soulanova.phone-field-rounds.v1",
+              value["memberScope"] as? String == member,
+              let rounds = value["rounds"] as? [[String: Any]],
+              let round = rounds.first(where: { $0["id"] as? String == roundId && $0["memberId"] as? String == member }),
+              round["deletion"] == nil || round["deletion"] is NSNull else { return false }
+        let count = round["holesToPlay"] as? Int ?? 18
+        guard [9, 18].contains(count), hole.map({ (1...count).contains($0) }) ?? true else { return false }
+        if active { return round["completedAt"] is NSNull && round["isActive"] as? Bool != false }
+        return true
+    }
+
+    private func shotLogJSON(_ log: SoulGolfShotLog) throws -> Any {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(log))
+    }
+
+    @objc(readGolfShotHistory:resolver:rejecter:)
+    func readGolfShotHistory(_ input: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            do {
+                guard let member = input["memberScope"] as? String else { throw SoulGolfShotFailure.invalid }
+                resolve(try self.shotLogJSON(SoulGolfShotStore(member: member).read()))
+            } catch { reject("GOLF_SHOTS_UNAVAILABLE", "Your encrypted shot history could not be opened.", nil) }
+        }
+    }
+
+    @objc(writeGolfShotHistory:resolver:rejecter:)
+    func writeGolfShotHistory(_ input: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            do {
+                guard let member = input["memberScope"] as? String,
+                      let expected = input["expectedRevision"] as? Int,
+                      let value = input["log"], JSONSerialization.isValidJSONObject(value) else { throw SoulGolfShotFailure.invalid }
+                let proposed = try JSONDecoder().decode(SoulGolfShotLog.self, from: JSONSerialization.data(withJSONObject: value))
+                let store = try SoulGolfShotStore(member: member)
+                let previous = try store.read()
+                guard previous.revision == expected else { throw SoulGolfShotFailure.conflict }
+                guard proposed.records.starts(with: previous.records) else { throw SoulGolfShotFailure.invalid }
+                for record in proposed.records.dropFirst(previous.records.count) {
+                    guard record.device == "phone",
+                          try self.shotRoundIsAvailable(member: member, roundId: record.roundId, hole: record.hole, active: true)
+                    else { throw SoulGolfShotFailure.invalid }
+                }
+                for pending in proposed.pending where !previous.pending.contains(pending) {
+                    guard pending.wristRate == nil, pending.estimatedSpeedMph == nil,
+                          try self.shotRoundIsAvailable(member: member, roundId: pending.roundId, hole: pending.hole, active: true)
+                    else { throw SoulGolfShotFailure.invalid }
+                }
+                let saved = try store.commit(proposed, expectedRevision: expected)
+                resolve(try self.shotLogJSON(saved))
+            } catch SoulGolfShotFailure.conflict {
+                reject("GOLF_SHOTS_CONFLICT", "Your Watch updated the shot history. Try again.", nil)
+            } catch { reject("GOLF_SHOTS_SAVE_FAILED", "The shot could not be saved in encrypted storage. Try again.", nil) }
+        }
+    }
+
+    // Watch shot records are independently bound to the originating member and
+    // an existing phone round. Only completed measurements cross the link.
+    private func mergeWatchShotRecords(_ records: [SoulGolfShotRecord], member: String, roundId: String) throws {
+        guard UUID(uuidString: member) != nil, SoulGolfManualWatchScorecard.validRoundId(roundId),
+              records.count <= 40, records.allSatisfy({
+                  $0.device == "watch" && $0.roundId == roundId && $0.isValid(now: SoulGolfShotStore.now)
+              }), try shotRoundIsAvailable(member: member, roundId: roundId) else { throw SoulGolfShotFailure.invalid }
+        let store = try SoulGolfShotStore(member: member)
+        let previous = try store.read()
+        var next = previous
+        for record in records {
+            guard try shotRoundIsAvailable(member: member, roundId: roundId, hole: record.hole) else { throw SoulGolfShotFailure.invalid }
+            try next.append(record)
+        }
+        let saved = try store.commit(next, expectedRevision: previous.revision)
+        if saved.revision != previous.revision && hasListeners {
+            sendEvent(withName: "onSoulGolfShotsChanged", body: ["memberScope": member, "roundId": roundId])
+        }
+    }
+
+    private func receiveWatchShot(_ message: [String: Any], session: WCSession) -> Bool {
+        guard session === WCSession.default, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled,
+              let member = message["memberScope"] as? String,
+              let round = message["roundId"] as? String,
+              let data = message["data"] as? Data, data.count < 4_096,
+              let record = try? JSONDecoder().decode(SoulGolfShotRecord.self, from: data) else { return false }
+        do { try mergeWatchShotRecords([record], member: member, roundId: round); return true }
+        catch { return false }
+    }
+
+    @objc(recoverGolfWatchShots:resolver:rejecter:)
+    func recoverGolfWatchShots(_ input: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        DispatchQueue.main.async {
+            guard UIApplication.shared.applicationState == .active,
+                  let member = input["memberScope"] as? String, UUID(uuidString: member) != nil,
+                  let round = input["roundId"] as? String, SoulGolfManualWatchScorecard.validRoundId(round),
+                  let offset = input["offset"] as? Int, (0...SoulGolfShotLog.perRoundCapacity).contains(offset),
+                  (try? self.shotRoundIsAvailable(member: member, roundId: round)) == true else { resolve(["available": false]); return }
+            let request = UUID().uuidString
+            SoulGolfReachableWatchTransport.send(
+                ["type": "soulgolf-watch-shots-v1", "requestId": request, "memberScope": member,
+                 "roundId": round, "offset": offset], on: WCSession.default, timeout: 3
+            ) { result in
+                DispatchQueue.main.async {
+                    guard case let .success(reply) = result, reply["requestId"] as? String == request,
+                          let total = reply["total"] as? Int, (offset...SoulGolfShotLog.perRoundCapacity).contains(total),
+                          let data = reply["data"] as? Data, data.count <= 48_000,
+                          let records = try? JSONDecoder().decode([SoulGolfShotRecord].self, from: data),
+                          records.count == min(40, total - offset) else { resolve(["available": false]); return }
+                    do {
+                        try self.mergeWatchShotRecords(records, member: member, roundId: round)
+                        resolve(["available": true, "nextOffset": offset + records.count, "total": total])
+                    } catch { reject("GOLF_SHOTS_IMPORT_FAILED", "Watch shots could not be saved. Your Watch retains its records.", nil) }
+                }
+            }
+        }
+    }
 
     private func phoneRoundExists(memberScope: String, roundId: String, publicId: String? = nil, manualOnly: Bool = false) throws -> Bool {
         let vault = try phoneRoundVault(memberScope: memberScope, createDirectory: false)
@@ -1294,6 +1420,10 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
             replyHandler(["accepted": accepted]); return
         }
         if message["type"] as? String == "soulgolf-round-event-v1" { replyHandler(["accepted": receiveSoulGolfRoundEvent(message, session: session)]); return }
+        if message["type"] as? String == "soulgolf-watch-shot-v1" {
+            DispatchQueue.main.async { replyHandler(["accepted": self.receiveWatchShot(message, session: session)]) }
+            return
+        }
         if message["type"] as? String == "soulgolf-round-next-hole-v1" {
             if !receiveSoulGolfNextHoleRequest(message,session:session,replyHandler:replyHandler) { replyHandler(["accepted":false,"reason":"invalid_or_duplicate_next_hole_request"]) }
             return
@@ -1310,6 +1440,9 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
     func session(_ session: WCSession, didReceiveUserInfo userInfo: [String : Any] = [:]) {
         if let snapshot = userInfo["snapshot"] as? [String: Any] { Task { @MainActor in self.receive(snapshot, transport: "user-info") } }
         if userInfo["type"] as? String == "soulgolf-round-event-v1" { _ = receiveSoulGolfRoundEvent(userInfo, session: session) }
+        if userInfo["type"] as? String == "soulgolf-watch-shot-v1" {
+            DispatchQueue.main.async { _ = self.receiveWatchShot(userInfo, session: session) }
+        }
     }
     func sessionReachabilityDidChange(_ session: WCSession) {
         recordReachabilityCallback(session.isReachable)

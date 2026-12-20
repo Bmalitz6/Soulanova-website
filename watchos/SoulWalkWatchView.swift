@@ -690,7 +690,15 @@ struct SoulWalkWatchView: View {
             }, onRefresh: { golf.requestManualGolfCard() },
             saveOnWatch: offlineReady ? { try golf.saveManualGolfScore($0, hole: card.hole, token: card.token) } : nil,
             selectHole: offlineReady ? { golf.selectManualGolfHole($0) } : nil,
-            offlineRoundId: golf.manualGolfRoundId, mapsPreparing: golf.manualGolfMapsPreparing)
+            offlineRoundId: golf.manualGolfRoundId, mapsPreparing: golf.manualGolfMapsPreparing,
+            readShotLog: offlineReady && !card.shotClubs.isEmpty ? {
+                guard let id = golf.manualGolfRoundId else { throw SoulGolfShotFailure.invalid }
+                return try golf.readManualGolfShotLog(roundId: id, token: card.token)
+            } : nil,
+            saveShotLog: offlineReady && !card.shotClubs.isEmpty ? { proposed in
+                guard let id = golf.manualGolfRoundId else { throw SoulGolfShotFailure.invalid }
+                return try golf.saveManualGolfShotLog(proposed, roundId: id, token: card.token)
+            } : nil)
     }
 
     private var pairedGolfScreen: some View {

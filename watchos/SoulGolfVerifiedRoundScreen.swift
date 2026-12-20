@@ -158,6 +158,7 @@ struct SoulGolfManualWatchCard: Sendable {
     let holeImage: SoulGolfWatchHoleImage?
     let displayYardage: DisplayYardage?
     let handicap: Int?
+    let shotClubs: [SoulGolfShotClub]
 
     init(base: Self, row: SoulGolfManualWatchRound.Hole, score: SoulGolfManualWatchScore?, courseFactsCurrent: Bool = true) {
         token = base.token
@@ -179,6 +180,7 @@ struct SoulGolfManualWatchCard: Sendable {
                 ?? (row.hole == base.hole ? base.holeImage : nil)
         ) : nil
         displayYardage = courseFactsCurrent && row.hole == base.hole ? base.displayYardage : nil
+        shotClubs = base.shotClubs
     }
 
     init?(_ input:[String:Any]) {
@@ -206,6 +208,12 @@ struct SoulGolfManualWatchCard: Sendable {
         riverbend = (input["riverbend"] as? String).flatMap(SoulGolfRiverbendWatchPreview.init)
         holeImage = (input["holeImage"] as? String).flatMap { SoulGolfWatchHoleImage.read($0, forHole: hole) }
         displayYardage = (input["displayYardage"] as? [String: Any]).flatMap(DisplayYardage.init)
+        if let clubs = input["shotClubs"] as? [[String: String]], (1...18).contains(clubs.count),
+           let data = try? JSONSerialization.data(withJSONObject: clubs),
+           let validated = try? JSONDecoder().decode([SoulGolfShotClub].self, from: data),
+           validated.allSatisfy(\.isValid), Set(validated.map(\.id)).count == validated.count {
+            shotClubs = validated
+        } else { shotClubs = [] }
         self.token=token;self.hole=hole;self.count=count;self.strokes=strokes;self.putts=putts;self.penalties=penalties;self.expiresAt=expiry
     }
 
@@ -318,14 +326,38 @@ struct SoulGolfManualWatchScreen: View {
     var selectHole: ((Int) -> Void)? = nil
     var offlineRoundId: String? = nil
     var mapsPreparing = false
+    var readShotLog: (() throws -> SoulGolfShotLog)? = nil
+    var saveShotLog: ((SoulGolfShotLog) throws -> SoulGolfShotLog)? = nil
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var location = SoulGolfWatchLocation()
     @ObservedObject private var walking = SoulWalkWorkout.shared
     @State private var gpsPaused = false
+    @State private var showingShotPage = false
+    @State private var shotGPSRequested = false
 
     private var canMeasure: Bool {
         card.holeImage?.currentTargets(at: Date()) != nil && !walking.cleaningUp &&
         (walking.state == .ready || walking.state == .completed)
+    }
+
+    private var canTrackShots: Bool {
+        offlineRoundId != nil && readShotLog != nil && saveShotLog != nil && !card.shotClubs.isEmpty
+    }
+    private var golfSensorsAvailable: Bool {
+        !walking.cleaningUp && (walking.state == .ready || walking.state == .completed)
+    }
+    private var shotPage: AnyView? {
+        guard let roundId = offlineRoundId, let readShotLog, let saveShotLog, !card.shotClubs.isEmpty else { return nil }
+        return AnyView(SoulGolfWatchShotPage(roundId: roundId, hole: card.hole, clubs: card.shotClubs,
+            readLog: readShotLog, saveLog: saveShotLog, readFix: {
+                golfSensorsAvailable ? location.currentShotFix(at: Date()) : nil
+            }, requestGPS: {
+                guard golfSensorsAvailable else { return }
+                shotGPSRequested = true; gpsPaused = false; location.start()
+            }, releaseGPS: {
+                shotGPSRequested = false
+                if !canMeasure || gpsPaused { location.stop() }
+            }, canCaptureMotion: { golfSensorsAvailable }))
     }
 
     var body: some View {
@@ -338,7 +370,15 @@ struct SoulGolfManualWatchScreen: View {
                manual:true,manualLastHole:saveOnWatch == nil && card.hole == card.count,
                saveOnScorePage:saveOnWatch != nil,saveAndNext:save)
         }
-        .onChange(of: scenePhase == .active && canMeasure && !gpsPaused, initial: true) { _, active in
+        .sheet(isPresented: $showingShotPage) {
+            if let shotPage {
+                VStack(spacing: 2) {
+                    Button("Done") { showingShotPage = false }.font(.caption2).buttonStyle(.plain)
+                    shotPage
+                }
+            }
+        }
+        .onChange(of: scenePhase == .active && (canMeasure || shotGPSRequested && golfSensorsAvailable) && !gpsPaused, initial: true) { _, active in
             if active { location.startIfAuthorized() } else { location.stop() }
         }
         .onDisappear { location.stop() }
@@ -413,6 +453,11 @@ struct SoulGolfManualWatchScreen: View {
                     }
                     if saveOnWatch != nil || card.expiresAt > now {
                         Text("Swipe for scoring.").font(.caption2).multilineTextAlignment(.center)
+                        if canTrackShots {
+                            Button { showingShotPage = true } label: {
+                                Label("Track shot", systemImage: "scope").font(.caption2)
+                            }.buttonStyle(.bordered)
+                        }
                     } else {
                         Button("Refresh from iPhone", action: onRefresh).font(.caption2)
                     }
@@ -548,6 +593,13 @@ private final class SoulGolfWatchLocation: NSObject, ObservableObject, CLLocatio
               (0...15).contains(now.timeIntervalSince(fix.timestamp)),
               (0...25).contains(fix.horizontalAccuracy),
               (0...2_000).contains(fix.distance(from: reference)) else { return nil }
+        return fix
+    }
+    func currentShotFix(at now: Date) -> CLLocation? {
+        guard enabled, let fix, CLLocationCoordinate2DIsValid(fix.coordinate),
+              (0...15).contains(now.timeIntervalSince(fix.timestamp)),
+              (0...20).contains(fix.horizontalAccuracy),
+              fix.sourceInformation?.isSimulatedBySoftware != true else { return nil }
         return fix
     }
     func stop() {

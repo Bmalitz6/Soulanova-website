@@ -35,8 +35,8 @@ import {HoleShotTrack,type HoleTrackPoint,type ShotTrackReading} from './HoleSho
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole, flyoverKey, flyoverVisits, flyoverLayout, flyoverPublicCourseId }: {
-  courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; fitAvailableHeight?: boolean;
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, pauseLiveGPS = false, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole, flyoverKey, flyoverVisits, flyoverLayout, flyoverPublicCourseId }: {
+  courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; pauseLiveGPS?: boolean; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   onWatchMap?: (map: ManualWatchMap) => void;
   lookingUpImagery?: boolean;
@@ -126,7 +126,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const geographicFallback = useMemo(() => !ready && referencePath &&
     geographicHoleModel(availableLayout ?? null, publicGeometryHole, 288, 373) ? availableLayout : undefined,
   [ready, referencePath, availableLayout, publicGeometryHole]);
-  const gps = useHoleGPS(null, undefined, readFix, (ready || !!geographicFallback || !!nationalTargets) && !!greenReference);
+  const gps = useHoleGPS(null, undefined, readFix, !pauseLiveGPS && (ready || !!geographicFallback || !!nationalTargets) && !!greenReference);
   const fix = gps.live && greenReference ? gps.fix : null;
   const coursePosition = fix && greenReference &&
     Math.min(distanceMeters(fix, teeReference ?? mapTee ?? greenReference), distanceMeters(fix, greenReference)) <= 500 ? fix : null;
