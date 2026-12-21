@@ -4,7 +4,7 @@ import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import {openGolfCourseId} from './openGolfHoleDiagrams';
 import {decodeNationalCoursePack,fetchNationalCoursePack,nationalCourseLayout,nationalPackMatchesCourse,nationalPreviewOrigin,type NationalCoursePack,type NationalCourseReference} from './nationalCoursePack';
 import {bundledNationalTestFlight,readBundledNationalPack} from './bundledNationalCourse';
-import {hostedNationalTestFlight,readHostedNationalPack} from './hostedNationalCourse';
+import {hostedNationalCourseEnabled,readHostedNationalPack} from './hostedNationalCourse';
 
 // Only independent public OSM geometry and club-published card facts are cached.
 // The member's encrypted round stores a versioned reference, not a copy of the
@@ -35,7 +35,7 @@ async function storePack(pack:NationalCoursePack){
 }
 
 export async function restoreNationalCoursePack(reference:NationalCourseReference,signal?:AbortSignal,memberId?:string):Promise<NationalCoursePack|null>{
- if(hostedNationalTestFlight()&&!memberId)return null;
+ if(hostedNationalCourseEnabled()&&!memberId)return null;
  await writes.catch(()=>{});
  if(signal?.aborted)return null;
  const existing=(await readCache()).find(pack=>pack.identity.publicCourseId===reference.publicCourseId&&pack.revision===reference.revision);
@@ -43,7 +43,7 @@ export async function restoreNationalCoursePack(reference:NationalCourseReferenc
  // A round started with the previous internal snapshot can restore that exact revision offline.
  const bundled=readBundledNationalPack(reference.publicCourseId,reference.revision);
  if(bundled)return signal?.aborted?null:bundled;
- if(hostedNationalTestFlight()){
+ if(hostedNationalCourseEnabled()){
   if(!memberId)return null;
   const result=await readHostedNationalPack(reference.publicCourseId,memberId,reference.revision,signal);
   if(result.kind==='available'&&!signal?.aborted){await storePack(result.pack);return signal?.aborted?null:result.pack;}
@@ -62,7 +62,7 @@ export function useNationalCoursePack(course:DiscoveryCourse|undefined,enabled:b
  const id=enabled&&course?openGolfCourseId(course)?.toLowerCase():undefined;
  const origin=nationalPreviewOrigin();
  const bundled=bundledNationalTestFlight();
- const hosted=hostedNationalTestFlight();
+ const hosted=hostedNationalCourseEnabled();
  const requestKey=id&&(origin||bundled||hosted)&&course&&(!hosted||memberId)?JSON.stringify([memberId,id,course.name,course.city,course.state,course.zip]):undefined;
  // Revisiting the same layout after leaving it must read the current publication again.
  const request=useMemo(()=>requestKey?{key:requestKey}:undefined,[requestKey]);

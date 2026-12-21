@@ -7,6 +7,9 @@ const button=(nodes,label)=>nodes.find(node=>node.type==='Pressable'&&copy(walk(
 
 test('V2 score labels and 30-stroke/10-putt bounds retain the verified golf model',()=>{
  const visual=programVisualSource();const {golfScoreLabel,parsePuttFeet,parseHoleScoreDraft}=visual.load('soulgolf/scoreInput.ts');
+ const {quickRoundScoringEnabled}=visual.load('soulgolf/QuickRoundScoring.tsx');
+ assert.equal(quickRoundScoringEnabled('production','false'),false);
+ assert.equal(quickRoundScoringEnabled('production','true'),true);
  assert.equal(golfScoreLabel(1,5),'Ace');assert.equal(golfScoreLabel(2,4),'Eagle');assert.equal(golfScoreLabel(3,4),'Birdie');assert.equal(golfScoreLabel(4,4),'Par');assert.equal(golfScoreLabel(5,4),'Bogey');assert.equal(golfScoreLabel(4,null),'');assert.equal(golfScoreLabel(30,4),'+26');
  assert.deepEqual(parsePuttFeet('0, 12.5'),[0,12.5]);assert.equal(parsePuttFeet('3, 400'),null);
  assert.equal(parseHoleScoreDraft({strokes:'30',putts:'10',penalties:'0'}).ok,true);

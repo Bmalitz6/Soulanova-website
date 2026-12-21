@@ -8,12 +8,17 @@ const nationalMode=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE;
 const channel=process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL;
 const internalChannel=channel==='v2-internal-testflight';
 const externalChannel=channel==='v2-external-testflight';
+const productionV2=channel==='production'&&process.env.EXPO_PUBLIC_SOULANOVA_V2_RELEASE==='true';
 if(nationalMode==='bundled-test'&&!internalChannel){
   throw Error('The private course snapshot requires the V2 internal TestFlight channel.');
 }
 if(nationalMode==='hosted-test'){
  if(!internalChannel&&!externalChannel)throw Error('The hosted V2 catalogue requires an explicit TestFlight channel.');
  if(process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN!=='https://rhkaerduobytsmezllpe.supabase.co')throw Error('The hosted V2 course service must use the isolated Development endpoint.');
+}
+if(nationalMode==='hosted-live'){
+ if(!productionV2)throw Error('The hosted public V2 catalogue requires the explicit Production V2 release.');
+ if(process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN!=='https://rhkaerduobytsmezllpe.supabase.co')throw Error('The hosted V2 course service must use the isolated member content endpoint.');
 }
 // The external beta resolves the tracked empty data stubs. Only the internal
 // distribution configuration can substitute the generated private files.
@@ -31,7 +36,7 @@ if(internalChannel&&(nationalMode==='bundled-test'||nationalMode==='hosted-test'
 
 // Keep the approved master assets intact and package the receiver-compatible
 // playback copies in the V2 builds.
-if(internalChannel||externalChannel){
+if(internalChannel||externalChannel||productionV2){
  const result=spawnSync(process.execPath,[join(__dirname,'tools','prepare-strength-airplay-media.mjs')],{cwd:__dirname,stdio:'inherit'});
  if(result.status!==0)throw Error('Unable to prepare verified V2 strength playback assets.');
  const mediaDirectory=join(__dirname,'.expo','strength-airplay');

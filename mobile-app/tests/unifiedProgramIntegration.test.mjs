@@ -6,6 +6,13 @@ import {programVisualSource} from './support/programVisualSource.mjs';
 const read=p=>fs.readFileSync(p,'utf8');
 const nodes=n=>Array.isArray(n)?n.flatMap(nodes):!n||typeof n!=='object'?[]:[n,...nodes(n.props?.children)];
 const text=n=>typeof n==='string'?n:Array.isArray(n)?n.map(text).join(''):n&&typeof n==='object'?text(n.props?.children):'';
+test('the explicit public V2 release uses the entitled narrated AirPlay content',()=>{
+ const {getTaiChiMediaEndpoint,airPlayV2Endpoint}=programVisualSource().load('taiChi/mediaEndpoint.ts');
+ const production='https://dscbavbnlubfmfhudqwy.supabase.co';
+ assert.equal(getTaiChiMediaEndpoint(production,'production','true'),airPlayV2Endpoint);
+ assert.equal(getTaiChiMediaEndpoint(production,'production','false'),`${production}/functions/v1/membership-tai-chi-media`);
+ assert.equal(getTaiChiMediaEndpoint('https://example.org','production','true'),null);
+});
 test('approved website media and reviewed Tai Chi source retain exact hashes',()=>{
  const media=JSON.parse(read('../docs/mobile-integration/APPROVED_PROGRAM_MEDIA_2026-11-19.json'));
  assert.equal(media.approvedSourceCommit,'ee801474a4166bf1849c34f8a5cb6d202f52dfe9');

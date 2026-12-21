@@ -64,5 +64,6 @@ test('completed shot is idempotent and removes only its own marked position', ()
   assert.equal(core.completeTrackedShot(updated, shot), updated);
   assert.equal(log.records.length, 0);
   assert.equal(core.shotTrackingEnabled('production'), false);
+  assert.equal(core.shotTrackingEnabled('production','true'), true);
   assert.equal(core.shotTrackingEnabled('v2-external-testflight'), true);
 });

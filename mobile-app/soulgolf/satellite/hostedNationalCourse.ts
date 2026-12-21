@@ -1,4 +1,5 @@
 import {supabase,supabaseProjectUrl} from '../../supabase';
+import {productionV2Enabled} from '../../v2ReleasePolicy';
 import {decodeNationalCoursePack,nationalCourseMaxBytes,type NationalCoursePack} from './nationalCoursePack';
 
 const developmentOrigin='https://rhkaerduobytsmezllpe.supabase.co';
@@ -10,6 +11,14 @@ export type HostedCourseResult={kind:'available';pack:NationalCoursePack}|{kind:
 export function hostedNationalTestFlight(mode=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE,
  channel=process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL,origin=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN){
  return mode==='hosted-test'&&(channel==='v2-internal-testflight'||channel==='v2-external-testflight')&&origin===developmentOrigin;
+}
+
+/** Public V2 uses the isolated, production-member-authenticated content service. */
+export function hostedNationalCourseEnabled(mode=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE,
+ channel=process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL,origin=process.env.EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN,
+ release=process.env.EXPO_PUBLIC_SOULANOVA_V2_RELEASE){
+ return hostedNationalTestFlight(mode,channel,origin)||
+  (mode==='hosted-live'&&origin===developmentOrigin&&productionV2Enabled(channel,release));
 }
 
 /** A member credential can be sent only to the dedicated V2 delivery endpoint. */
@@ -33,7 +42,7 @@ export async function fetchHostedNationalPack(input:{origin:string;accessToken:s
 }
 
 export async function readHostedNationalPack(id:string,memberId:string,revision?:string,signal?:AbortSignal):Promise<HostedCourseResult>{
- if(!hostedNationalTestFlight()||!supabase||supabaseProjectUrl!==productionOrigin||!memberId)return {kind:'denied'};
+ if(!hostedNationalCourseEnabled()||!supabase||supabaseProjectUrl!==productionOrigin||!memberId)return {kind:'denied'};
  if(signal?.aborted)return {kind:'unavailable'};
  const controller=new AbortController();
  const abort=()=>controller.abort();

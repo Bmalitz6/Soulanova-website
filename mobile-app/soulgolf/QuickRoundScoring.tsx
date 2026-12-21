@@ -4,7 +4,8 @@ import { colors, minimumTouch, radii, spacing, typography } from '../design/toke
 import { displayFont } from '../design/styles';
 import { fieldRoundHoleCount, fieldRoundIsFullyScored, fieldRoundTotals, isGreenInRegulation, type FieldHole, type FieldRound } from './fieldRound';
 import { golfScoreLabel, parseHoleScoreDraft, parsePuttFeet, sanitizeScoreDraft } from './scoreInput';
-export const quickRoundScoringEnabled = (channel = process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL) => channel === 'v2-internal-testflight' || channel === 'v2-external-testflight';
+import { v2ExperienceEnabled } from '../v2ReleasePolicy';
+export const quickRoundScoringEnabled = v2ExperienceEnabled;
 const paper = '#F5F2E9';
 const missing = '—';
 const fairways = [{ value: 'left', glyph: '↖', label: 'Left' }, { value: 'hit', glyph: '✓', label: 'Hit' }, { value: 'right', glyph: '↗', label: 'Right' }, { value: 'na', glyph: '—', label: 'Skip' }] as const;

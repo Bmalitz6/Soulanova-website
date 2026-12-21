@@ -38,6 +38,7 @@ const testChannel={EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'bundled-test',EXPO_PUBLIC
 const hostedOrigin='https://rhkaerduobytsmezllpe.supabase.co';
 const hostedChannel={...testChannel,EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'hosted-test',EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN:hostedOrigin};
 const externalChannel={...hostedChannel,EXPO_PUBLIC_SOULANOVA_CHANNEL:'v2-external-testflight'};
+const releaseChannel={...hostedChannel,EXPO_PUBLIC_SOULANOVA_CHANNEL:'production',EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'hosted-live',EXPO_PUBLIC_SOULANOVA_V2_RELEASE:'true'};
 function snapshotSource(snapshot,env=testChannel){
  return programVisualSource(390,844,file=>file===snapshotPath?JSON.stringify(snapshot):readFileSync(file,'utf8'),{
   env,pakoBoundary:pako,asyncStorage:{getItem:async()=>null,setItem:async()=>{},removeItem:async()=>{}},
@@ -62,11 +63,15 @@ test('the internal snapshot serves an exact course and can restore its revision 
 
 test('the hosted request binds the member token, exact course and optional revision to the isolated endpoint',async()=>{
  const pack=syntheticPack(),preview=programVisualSource(390,844,undefined,{env:hostedChannel});
- const {hostedNationalTestFlight,fetchHostedNationalPack}=preview.load('soulgolf/satellite/hostedNationalCourse.ts');
+ const {hostedNationalTestFlight,hostedNationalCourseEnabled,fetchHostedNationalPack}=preview.load('soulgolf/satellite/hostedNationalCourse.ts');
  assert.equal(hostedNationalTestFlight(),true);
  assert.equal(hostedNationalTestFlight('hosted-test','v2-external-testflight',hostedOrigin),true);
  assert.equal(hostedNationalTestFlight('hosted-test','production',hostedOrigin),false);
  assert.equal(hostedNationalTestFlight('hosted-test','v2-internal-testflight','https://example.org'),false);
+ assert.equal(hostedNationalCourseEnabled('hosted-live','production',hostedOrigin,'true'),true);
+ assert.equal(hostedNationalCourseEnabled('hosted-live','production',hostedOrigin,'false'),false);
+ assert.equal(hostedNationalCourseEnabled('hosted-live','production','https://example.org','true'),false);
+ assert.equal(hostedNationalCourseEnabled('hosted-test','production',hostedOrigin,'true'),false);
  const input={origin:hostedOrigin,accessToken:'verified-session',id:publicId,revision:pack.revision};
  let calls=0;
  const result=await fetchHostedNationalPack(input,async(url,init)=>{
@@ -94,23 +99,31 @@ test('external V2 uses the hosted course catalogue without bundling either priva
   const privateFiles=[];
   runInNewContext(readFileSync('metro.config.js','utf8'),{module,__dirname:'/mobile',process:{env},require(name){
    if(name==='expo/metro-config')return {getDefaultConfig:()=>config};
-   if(name==='node:fs')return {existsSync:file=>{privateFiles.push(file);return true;}};
+   if(name==='node:fs')return {existsSync:file=>{privateFiles.push(file);return true;},readFileSync:()=>JSON.stringify({entries:[{filename:'example.mp4'}]})};
    if(name==='node:path')return {join};
+   if(name==='node:child_process')return {spawnSync:()=>({status:0})};
    throw Error('Unexpected dependency '+name);
   }});
   return {config:module.exports,privateFiles};
  }
  const external=loadMetro(externalChannel);
- assert.equal(external.config.resolver.resolveRequest,undefined);
+ const context={resolveRequest:(_context,name)=>name};
+ assert.equal(external.config.resolver.resolveRequest(context,'./data/nationalCourseSnapshot.json','ios'),'./data/nationalCourseSnapshot.json');
  assert.deepEqual(external.privateFiles,[]);
+ const production=loadMetro(releaseChannel);
+ assert.equal(production.config.resolver.resolveRequest(context,'./data/nationalCourseSnapshot.json','ios'),'./data/nationalCourseSnapshot.json');
+ assert.equal(production.config.resolver.resolveRequest(context,'./data/v2RouteCatalog.json','ios'),'./data/v2RouteCatalog.json');
+ assert.match(production.config.resolver.resolveRequest(context,'./assets/strength/example.mp4','ios'),/strength-airplay/);
+ assert.deepEqual(production.privateFiles,[]);
  const internal=loadMetro(hostedChannel);
  assert.equal(typeof internal.config.resolver.resolveRequest,'function');
  assert.equal(internal.privateFiles.length,2);
  assert.throws(()=>loadMetro({...externalChannel,EXPO_PUBLIC_SOULGOLF_NATIONAL_MODE:'bundled-test'}),/private course snapshot/);
  assert.throws(()=>loadMetro({...externalChannel,EXPO_PUBLIC_SOULGOLF_NATIONAL_ORIGIN:'https://example.org'}),/isolated Development endpoint/);
+ assert.throws(()=>loadMetro({...releaseChannel,EXPO_PUBLIC_SOULANOVA_V2_RELEASE:'false'}),/explicit Production V2 release/);
 });
 
-for(const [channelLabel,channel] of [['internal',hostedChannel],['external',externalChannel]])test(`a newly published course loads through the ${channelLabel} V2 selection hook and restores its exact round revision`,async()=>{
+for(const [channelLabel,channel] of [['internal',hostedChannel],['external',externalChannel],['production',releaseChannel]])test(`a newly published course loads through the ${channelLabel} V2 selection hook and restores its exact round revision`,async()=>{
  const pack=syntheticPack(),memberId='member-fixture';
  let networkCalls=0,available=false,stored=null,observed;
  const course=selection(pack);

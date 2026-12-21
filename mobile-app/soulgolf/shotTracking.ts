@@ -38,8 +38,7 @@ export type ShotLog = {
   pending: ShotStart[];
 };
 export type ShotLocation = Pick<ShotStart, 'latitude' | 'longitude' | 'accuracy' | 'timestamp'>;
-export const shotTrackingEnabled = (channel = process.env.EXPO_PUBLIC_SOULANOVA_CHANNEL) =>
-  channel === 'v2-internal-testflight' || channel === 'v2-external-testflight';
+export { v2ExperienceEnabled as shotTrackingEnabled } from '../v2ReleasePolicy';
 
 export const defaultShotClubs: readonly ShotClub[] = STANDARD_CLUBS.map(([id, name]) => ({ id, name }));
 export function shotClubs(bag: readonly Club[] = []): ShotClub[] {
