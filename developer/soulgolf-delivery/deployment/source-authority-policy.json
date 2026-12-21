@@ -249,20 +249,25 @@
       "requiredFiles": []
     },
     "production-testflight": {
-      "branch": "codex/friday-production-testflight",
+      "branch": "codex/v2-native-membership-purchases",
       "reconciliationStatus": "ready",
       "requiredCommits": [
         "dd768f9a14d0673e14f4c9051e1762d016b4e7fd",
-        "75358d55f189c16aa630a770ffb72a150c5c2326"
+        "75358d55f189c16aa630a770ffb72a150c5c2326",
+        "eec149d5c7c9765583d85fdefe98d9ae9658ba16",
+        "06ba94f7b3df0c73dca0db54e8b315c1895e7e3b",
+        "b6193cdd2188411f78f46550a6567388cbd11fb8",
+        "cde4a5a634d15d82046c7df8c6e05828ae38af03",
+        "23ab6792f83c0f0d4193b37f225d5cee73fc7199"
       ],
       "requiredFiles": [
         {
           "path": "mobile-app/eas.json",
-          "sha256": "8c498bdb97e5628af373f70845d7ff1e7fb16f5c594172ac5fda7eb55903a030"
+          "sha256": "ccee61051afdc0beb90d47a7e0b4c3786398852293e135bfb4859d09b4e6b100"
         },
         {
           "path": "mobile-app/App.tsx",
-          "sha256": "207c8a961b1794969a03ba6527d98dbfc5f167b2118ccaf710d0b66a5f57bd46"
+          "sha256": "e4d81770fd9d37dd828d0b267539f6c83a88e186348395fe7a73ab04cc227733"
         },
         {
           "path": "mobile-app/supabase.ts",
@@ -278,7 +283,7 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "4bc938ecc84e0b273b17852e8ef02bacf5c3554c47841666400081e666953cd0"
+          "sha256": "0d1d877947626ebd4fd32012834cce47253435e2f03d460654edd4f325ca8174"
         },
         {
           "path": "mobile-app/MemberManagerScreen.tsx",
@@ -286,19 +291,383 @@
         },
         {
           "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityModule.swift",
-          "sha256": "be5634ba6a54262dea191de071b6e72195abaab0205c569f59b12e145f23311c"
+          "sha256": "d69bfed052bd2538078155b273fe8f0c9c5d2f0289079beebcf5f56048fa950c"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "702061b90793ad52238111e358682c6101be9f11ac6af982ba9cdb5d95dc9ef3"
+          "sha256": "7f0b8ab596cbca4c55bf77a42d0471d595b04c66d4dd695b1124089d1e323ba7"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
-          "sha256": "45a172ade4614e68305ab620087afcf2ccd5b93082ed94ed126236721d1602e2"
+          "sha256": "89e46b9b3151725c035b4bcd0a39da401fe4375f40b7fb32221654bf501b8318"
         },
         {
           "path": "mobile-app/soulgolf/satellite/FallbackScorecard.tsx",
-          "sha256": "359c9eec9b02d2227e443adcbce400cee08902b38aa505518d76721c693e913e"
+          "sha256": "d87a4cc8eb5de9357cfbf16d285f6be6fffd98225fcb1c53bedcc0f74d05cfca"
+        },
+        {
+          "path": "mobile-app/metro.config.js",
+          "sha256": "bc3cfc0160b1a4dce9204a4e53d2bb18dfadbae93bf531355a54917c05dd870f"
+        },
+        {
+          "path": "mobile-app/GuidedStrengthWorkout.tsx",
+          "sha256": "050bd8a12383ed0362923658a09b6450fd0f6a06c3a11294f3f5098084191064"
+        },
+        {
+          "path": "mobile-app/SoulStrengthScreen.tsx",
+          "sha256": "ff42b5ea44bc4315907ca203982fa3a2bed4b09a154717d233c3311302bfd0fc"
+        },
+        {
+          "path": "mobile-app/guidedVideoPlayback.ts",
+          "sha256": "fe3d285fdcd7197a3c58f1f33806d1c7e5883dbbf64939267adefe44d12b3175"
+        },
+        {
+          "path": "mobile-app/useVideoPlaybackStall.ts",
+          "sha256": "472e2965a15b8092e08ccaa41982339fb1312dd8276b8b66b15748791429553a"
+        },
+        {
+          "path": "mobile-app/tools/prepare-strength-airplay-media.mjs",
+          "sha256": "51c4d7b951459a3b14272ee6e1b336122c411b0e0348ab1ee9876b92163df631"
+        },
+        {
+          "path": "mobile-app/assets/strength/strength-set-complete.png",
+          "sha256": "4ac400c962d99070b4d5f86409fc910c460040604b4ccb661503529dfacbd34c"
+        },
+        {
+          "path": "mobile-app/tests/strengthWorkouts.test.mjs",
+          "sha256": "1f20b2d039b2c9e795e2d9256b3a5ff56e14febfea41a34eb65728fbb735dfad"
+        },
+        {
+          "path": "mobile-app/soulgolf/PhoneFieldScoring.tsx",
+          "sha256": "d240c8aa06e0a582502021346a0de1c9a7c276cfe674a37974fc7d4ba84168a9"
+        },
+        {
+          "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
+          "sha256": "02223f63b05d284e2690f96d506ef550eb6ecf13ebff864f5974d35eccda32b1"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/nationalCoursePack.ts",
+          "sha256": "f3bca9f73e93674101e5e3a9662e55735e475cb0be9320ec3ff56c92c0b91207"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/bundledNationalCourse.ts",
+          "sha256": "e1c75f81ee6b572b45478884039fb9009c80399e36edcf637bfb318d747565e6"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/useNationalCoursePack.ts",
+          "sha256": "939a7d485ac9aee448467515e7d85d0f8ea97c317db5b88c5854fab4510329fa"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/holeFlyover.ts",
+          "sha256": "9777d1dfd6e63b155dfb8b28882df93917f1335f7d02ad320c74a97142ca3965"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/useNativeHoleFlyover.ts",
+          "sha256": "671835b50a725f113b70728420158efbdb88a675f60086634c4dcc9a60564f9c"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/ScorecardHoleAerial.tsx",
+          "sha256": "e91c5649bf00f92e80105691e6c6c20bdf9f5460231e1e8af5b97bb5e7d13a0b"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
+          "sha256": "24cf86581dc2fbf97a2e51ddf0a6cab51179c66c82cc36abd6baa458d0fecff9"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/manualWatchHoleImage.ts",
+          "sha256": "3521bd6af132735d7203494543df6cbdd6fab4962084bdbbb856c7b398e32112"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/savedRoundMaps.ts",
+          "sha256": "72cfd0799d7286a5e984d489433d834165c221b8cf5ef9614904acd2885e2f34"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/data/nationalCourseSnapshot.json",
+          "sha256": "ba6b79e572986f0ddf911644e9bc26f796ae413780be3023cd963ebc2a23e39f"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/data/v2RouteCatalog.json",
+          "sha256": "1e9f758ff41fa368567763de8ed39d95405ca82d140e9875a0ba5935e0e83666"
+        },
+        {
+          "path": "developer/soulgolf-delivery/national_course_packs.py",
+          "sha256": "b62de0b319da168f34d85166ce6847df85d20020d40cfd5b9c0b586cf088cc5f"
+        },
+        {
+          "path": "watchos/SoulGolfWatchHoleImage.swift",
+          "sha256": "76edb99b59104353ff74aaa103a356f16c035c1f9b6530f742d0d245b23cb4ed"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/hostedNationalCourse.ts",
+          "sha256": "85d46cddf7749961c2fe4534bc4ef8cfce0be7d250a661cba76062e3e865d7da"
+        },
+        {
+          "path": "mobile-app/TaiChiMemberExperience.tsx",
+          "sha256": "73a6b99729ec96f71ffc13133bffc6702e57f2f4d641e7ca8ce4ce0e66a7ca0c"
+        },
+        {
+          "path": "mobile-app/soulgolf/satellite/ownerExportLayout.ts",
+          "sha256": "5913e3c0ef19f9830e8826a3267cb8ab890891685d8b8391f927f00fdc91e49e"
+        },
+        {
+          "path": "mobile-app/tools/validateNationalDelivery.mjs",
+          "sha256": "0e8567ab05f40a402ed4cd5db482cdb7493bc18112ec5e4d25677944135f6474"
+        },
+        {
+          "path": "developer/soulgolf-delivery/publish_national_course_packs.py",
+          "sha256": "71228f9a57b5661064bbbf12f0a5792d0da3d4802f3a5f041770b6529e562d1b"
+        },
+        {
+          "path": "supabase/config.toml",
+          "sha256": "ef0cc18c4de01f49c7b6c30a8fc0298616f771ac6a64cb9b26b545a53cc2807d"
+        },
+        {
+          "path": "supabase/functions/_shared/production-member-access.mjs",
+          "sha256": "58bf3224dff7fe08780dfe81ea85a60555d5e3c916927dc82ff5340301b3f058"
+        },
+        {
+          "path": "supabase/functions/soulgolf-national-v2/handler.mjs",
+          "sha256": "19e7b1a7fef09e3f0d472d96f3267aefae994ad3690917645fa4df556240cf5d"
+        },
+        {
+          "path": "supabase/functions/soulgolf-national-v2/index.ts",
+          "sha256": "f7bbfbe0703103b395626999100059addcba576f03e504938f5d3c64ce16d787"
+        },
+        {
+          "path": "supabase/review/20261218223000_soulgolf_v2_national_delivery.sql",
+          "sha256": "f649c05fe0b12c28c0ed6269a800a9425e98014fbc8225ab532cd3dd502f9825"
+        },
+        {
+          "path": "mobile-app/MemberScreen.tsx",
+          "sha256": "1628798e4f84fd7c7dbfa0770e617888d77c2ee63016c4c70d598e68ddfbba06"
+        },
+        {
+          "path": "mobile-app/PlatformBuildInfo.tsx",
+          "sha256": "3ba154e69e9342fb157f4b3b395cc009b38a9fb83485cc3b6df578b1e4a6d891"
+        },
+        {
+          "path": "mobile-app/SupportCenterScreen.tsx",
+          "sha256": "8eba8e5692ec23444e0bc25c2a0c8a38d9f8fda6e318e2e8ce69618b3cbbc2db"
+        },
+        {
+          "path": "mobile-app/supportClient.ts",
+          "sha256": "dfceefa8e98f13002eb6ab0a01796ad33782f03553e2c5403c0838492dc4834b"
+        },
+        {
+          "path": "supabase/functions/_shared/support-center.mjs",
+          "sha256": "22f3e43da0e3e2fa9bff75178c7f24a106aedc626ef8b351812ab5fcf16a1745"
+        },
+        {
+          "path": "supabase/functions/support-center/index.ts",
+          "sha256": "25e6d28001cab1f0270f326a8ef6a568598086b8b41471e302d609207e9d92e0"
+        },
+        {
+          "path": "supabase/migrations/20261219024500_support_center.sql",
+          "sha256": "2940add81e17e38a463c791abb28d179189ed48f5aaa0d77083e1976211e82b9"
+        },
+        {
+          "path": "supabase/review/support-mail-scheduler.sql",
+          "sha256": "5233a5248f64fcd9fa0cb82f01f5e30bc29810cce99d447c3c58f1154da6c3d5"
+        },
+        {
+          "path": "deno.lock",
+          "sha256": "686f42ac7734e773e9db789299bf753e8f5f8ad3abc4b5845061b1d85a3e42c8"
+        },
+        {
+          "path": "mobile-app/soulgolf/QuickRoundScoring.tsx",
+          "sha256": "aaac84128ece6c8838ca1a28c61fede10251fa0a11c875bdf08a058945b0cbd0"
+        },
+        {
+          "path": "mobile-app/soulgolf/SoulGolfRoundOverview.tsx",
+          "sha256": "dcb47b65eb7aeac26af36ba6f61719115cbd448dbf66c0f5e2df4490d58a49cb"
+        },
+        {
+          "path": "mobile-app/soulgolf/scoreInput.ts",
+          "sha256": "f0b152696545ddd3e3d8299e332ff5979576c7b203e7ada0829c95d028a87a38"
+        },
+        {
+          "path": "mobile-app/taiChi/nativeMemberPlayback.js",
+          "sha256": "9b610ebe29c08e8a1e6846738c2780beedc553df5624b1b557dc49ddd00218c3"
+        },
+        {
+          "path": "mobile-app/taiChi/nativeExpoDrivers.js",
+          "sha256": "1cb75c3162c832c4cca8a36c5165228c9cce79f0ed64857aafe98866a93bcf05"
+        },
+        {
+          "path": "mobile-app/taiChi/nativeMemberPlayback.d.ts",
+          "sha256": "401798ba6fd12128ca0f74b1e4187c5e60388873027088c2a20099fcfc5e7546"
+        },
+        {
+          "path": "mobile-app/taiChi/autoStart.ts",
+          "sha256": "10e5d4a9e27aecc8abb7ae7969fecbdb42f6bbd5954a3636badbd2db9a64ca8e"
+        },
+        {
+          "path": "mobile-app/taiChi/mediaEndpoint.ts",
+          "sha256": "7f4dfe5bfc3ac688d5eb303f9dbb5707c8defa75ace58dfd7937dec19dcbd291"
+        },
+        {
+          "path": "mobile-app/taiChi/memberMediaSession.js",
+          "sha256": "326c18b6ddc85b28e5ecfd359cdd54d264d3ca2800d1c72f6d53973429603682"
+        },
+        {
+          "path": "mobile-app/taiChi/airplayAssets.json",
+          "sha256": "58cbb4e92b9062ff029fa66f63a9ea7a46f0fdeccbb090d4ca1e917fe4ff3577"
+        },
+        {
+          "path": "supabase/functions/tai-chi-airplay-v2/handler.mjs",
+          "sha256": "34d3e1c0246807637efbdbc81ab9e5cb23c05b5759bfef3f96d4f01a352ca21a"
+        },
+        {
+          "path": "supabase/functions/tai-chi-airplay-v2/index.ts",
+          "sha256": "87009af867a9267d1b31752f246eb0caddaf2fedffcd1d7ea022306210463334"
+        },
+        {
+          "path": "supabase/functions/tai-chi-airplay-v2/assets.json",
+          "sha256": "58cbb4e92b9062ff029fa66f63a9ea7a46f0fdeccbb090d4ca1e917fe4ff3577"
+        },
+        {
+          "path": "mobile-app/native/SoulGolfShotTracking.swift",
+          "sha256": "890fb6bc5516f9f0ed331b4641cd54e92d3448966a35113322ec6d603324a36e"
+        },
+        {
+          "path": "mobile-app/soulgolf/shotTracking.ts",
+          "sha256": "86eed19d3ab706e4fe19526650bc1ef331f577a4d1bb89f9f8d9cb3f36ca3899"
+        },
+        {
+          "path": "mobile-app/soulgolf/shotHistory.ts",
+          "sha256": "0a4919b12991f42df9fc6aec7847143b186c5b8e74b1a7829488e46e5d27a636"
+        },
+        {
+          "path": "mobile-app/soulgolf/ShotTracker.tsx",
+          "sha256": "e236a87510984495d6e83cdcb6a24b457a4d54abc0817919a08e2d9cb820b58b"
+        },
+        {
+          "path": "mobile-app/ios/mobileapp/SoulWalkWatchConnectivityBridge.m",
+          "sha256": "2b454034b5379c1c7df3fd0935aef28b320829612061078967e006865614a319"
+        },
+        {
+          "path": "watchos/SoulGolfWatchShotPage.swift",
+          "sha256": "b1703e26c4160347725679b07786378edd7ae81ed472f9a358f4d0d90c8e8d8e"
+        },
+        {
+          "path": "watchos/SoulGolfVerifiedRoundScreen.swift",
+          "sha256": "5f2c60f2feaebe79ab29228af788a2a41e548fcb9f6a1556077dcaa2e9d226f9"
+        },
+        {
+          "path": "watchos/SoulWalkWatchConnectivity.swift",
+          "sha256": "9889f3b303248d27442d5f603f9c5f52834f7dac317e111e2895068b927afdf3"
+        },
+        {
+          "path": "watchos/SoulWalkWatchView.swift",
+          "sha256": "7a3794daf0ffd98899cbc29b240fba1e896366205113d7a9c72121277daa5e74"
+        },
+        {
+          "path": "mobile-app/AppleMembershipPanel.tsx",
+          "sha256": "bc1f07753806f394726a9ea91657acb91d2e93e6a77217f50ae4aea21495f814"
+        },
+        {
+          "path": "mobile-app/app.config.js",
+          "sha256": "d0f98402233633b881f585b8655af5dabf4c84bc2177e679d0a7dacf6e0837ac"
+        },
+        {
+          "path": "mobile-app/appleMembership.ts",
+          "sha256": "fed5aa9f24800f227c46e399a8797600d1c6b4ac1771a8eee3cb5c7229b8ff47"
+        },
+        {
+          "path": "mobile-app/appleMembershipContract.ts",
+          "sha256": "478e576c431590f431ffa92c3dbea88590c3160b8d1fba66f53e0bc212aaa5ee"
+        },
+        {
+          "path": "mobile-app/ios/Podfile.lock",
+          "sha256": "4c33b5779735e3cb311ab6a80a62a257249c7ff595cc930288de432bdfd0c6fd"
+        },
+        {
+          "path": "mobile-app/ios/mobileapp.xcodeproj/project.pbxproj",
+          "sha256": "21b29c985533125fd529f161b37777ff4d09fe2859d39600e2e75482213d1a6e"
+        },
+        {
+          "path": "mobile-app/package-lock.json",
+          "sha256": "5a03eb2229f0605a52db4bbd6b51baf9a75bcd4b388033fd95852dd24a3b8ff8"
+        },
+        {
+          "path": "mobile-app/package.json",
+          "sha256": "296dacf57c730afade46be64f1daf7824489487058917bf5dfb862c09ed5cc75"
+        },
+        {
+          "path": "mobile-app/tests/appleMembership.test.mjs",
+          "sha256": "9a8d22a160cdd44f5f12b90f85ee2824dd21b055a72299cf6a2f62fcf7ad24e0"
+        },
+        {
+          "path": "mobile-app/tests/memberProgramAccess.test.mjs",
+          "sha256": "e5d16572d35e0f70a5c884ef8a139ab7d0326522c6eeb67c38d075d8cf7f8a79"
+        },
+        {
+          "path": "mobile-app/tests/soulgolfNationalCoursePack.test.mjs",
+          "sha256": "33cf0208d312efa6e26d6494efb4cfe1515edd268a31fd5f51d786a6e1b169fd"
+        },
+        {
+          "path": "mobile-app/tests/soulgolfQuickRoundScoring.test.mjs",
+          "sha256": "45592505d6e6834d7d46ab60081e1fd4d289ea13bd4cbfa5ed468b2a52c9a241"
+        },
+        {
+          "path": "mobile-app/tests/soulgolfShotTracking.test.mjs",
+          "sha256": "e47e03f85297a861d2cf3edd43148142f872f45773d3f2b6b85211c24d70a2f6"
+        },
+        {
+          "path": "mobile-app/tests/unifiedProgramIntegration.test.mjs",
+          "sha256": "e5cdc1e5de99f8aee748cec915844227cb8c4683fee2e47b2fe4bdd6a1823ba3"
+        },
+        {
+          "path": "mobile-app/v2ReleasePolicy.ts",
+          "sha256": "4cb75b3c0a6fdf3c4cd66b48e205327165a799c6b0e7301fa4543bf1e6e284b8"
+        },
+        {
+          "path": "supabase/functions/_shared/development-webhook.mjs",
+          "sha256": "731e84d06e53acde0f290ab58b6473518ceb158f07e5c5a89f026297718be966"
+        },
+        {
+          "path": "supabase/functions/_shared/production-billing.mjs",
+          "sha256": "0a6bed3d5e8641893ab0604d2242b5b9d195b75b1a8f13610ebcad8b288bd406"
+        },
+        {
+          "path": "supabase/functions/_shared/runtime.mjs",
+          "sha256": "e91eb7cd1d673bc637c5e9d10cf33b60aa876ecdc822461b5983c953cd0aa5d7"
+        },
+        {
+          "path": "supabase/functions/membership-apple-revenuecat-webhook/index.ts",
+          "sha256": "5d025980610b6f8b9faf6adf75459e416f64ace1204aa6f23e867536c0bfe549"
+        },
+        {
+          "path": "supabase/functions/membership-production-apple-revenuecat-webhook/index.ts",
+          "sha256": "bbc68b95dc56866c6b2bc8525a8c08276d032b125540c91fdec5dad6d1c85578"
+        },
+        {
+          "path": "supabase/functions/membership-production-checkout/index.ts",
+          "sha256": "d1c21ea58b1d1547675cad8b7eabdf3326537edf29606671c48792be49167e08"
+        },
+        {
+          "path": "supabase/functions/membership-production-portal/index.ts",
+          "sha256": "9a741fa789603b22f7b6f92d6eb348058fdc5627065245405094f19e92b67915"
+        },
+        {
+          "path": "supabase/functions/membership-production-revenuecat-webhook/index.ts",
+          "sha256": "4143df114ab7deaa6a91de1a88b294b7e606d8a787d5674c1072ed5c9fcf67af"
+        },
+        {
+          "path": "supabase/functions/membership-production-stripe-webhook/index.ts",
+          "sha256": "aefc5bbfa889ac7711776664667d589b1e930f846f651ee5d63aec903d0166ee"
+        },
+        {
+          "path": "supabase/migrations/20261221001000_membership_apple_checkout.sql",
+          "sha256": "7c7cca28c2ed27bf0dd4510e3b944eed5dd7e1c7066f2e465870ab2d06f6ffe5"
+        },
+        {
+          "path": "tests/production-apple-billing.test.mjs",
+          "sha256": "0501f1a8c7c27b975eb650596fc89e930284e97baa30b8ca23c60ad9284b0ccb"
+        },
+        {
+          "path": "tests/production-billing.test.mjs",
+          "sha256": "ff6d35b70c6e27309c568f5a23f088651abc28656db9d1eee24f14622932c400"
         }
       ]
     },
