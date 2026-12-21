@@ -1380,6 +1380,9 @@ function createRevenueCatWebhookHandler({ config, store, getRevenueCatSubscriber
       if (!config.revenueCatAppleAppId || event.app_id !== config.revenueCatAppleAppId) {
         return noStore(200, {received:true,ignored:true,reason:'apple_app_not_mapped'});
       }
+      // RevenueCat's dashboard TEST event uses sample user IDs and can omit
+      // transaction IDs. It is signed but never represents a real purchase.
+      if (event.type === 'TEST') return noStore(200, {received:true,ignored:true,reason:'provider_test_event'});
       if (!isUuid(event.app_user_id) || event.original_app_user_id !== event.app_user_id ||
         !/^\d{5,30}$/.test(event.original_transaction_id || '') || !/^\d{5,30}$/.test(event.transaction_id || '')) {
         return noStore(409,{received:false,error:'apple_subscription_identity_invalid'});

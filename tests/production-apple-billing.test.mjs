@@ -51,6 +51,18 @@ test('the exact signed Apple subscription projects membership and completes an e
   assert.deepEqual(f.completed,[member]);
 });
 
+test('signed RevenueCat dashboard TEST events without transaction IDs grant no membership',async()=>{
+  const f=fixture();
+  const dashboardTest={type:'TEST',app_user_id:'dashboard-test-customer',original_app_user_id:'dashboard-test-customer',
+    original_transaction_id:null,transaction_id:null};
+  assert.equal((await f.send(dashboardTest,false)).status,400);
+  const result=await f.send(dashboardTest);
+  assert.equal(result.status,200);
+  assert.equal((await result.json()).reason,'provider_test_event');
+  assert.equal(f.projected.length,0);
+  assert.equal(f.completed.length,0);
+});
+
 test('review sandbox receipts are isolated to explicitly enrolled accounts and bounded in time',async()=>{
   const disabled=fixture();
   await disabled.send({environment:'SANDBOX'});
