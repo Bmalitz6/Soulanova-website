@@ -403,7 +403,7 @@ test('mapped fallback renders a hole row with a real thumbnail and stays tappabl
  actions().find(node=>node.props?.accessibilityLabel==='Previous hole').props.onPress();
  actions().find(node=>node.props?.accessibilityLabel==='Score manually').props.onPress();
  render();
- assert.deepEqual(scoreRequest,{card:undefined,courseName:layout.label,hole:1,holeCount:9});
+ assert.deepEqual(scoreRequest,{card:undefined,courseName:layout.label,hole:1,holeCount:9,action:'score',teeConfirmed:false});
 });
 
 
@@ -438,7 +438,7 @@ test('a mapped component uses its own nine-hole tee card and preserves the order
  render(pairCard).find(node=>node.props?.accessibilityLabel==='Open Hole 1').props.onPress();
  render(pairCard).find(node=>node.props?.accessibilityLabel==='Score Hole 10').props.onPress();
  render(pairCard);
- assert.deepEqual(scoreRequest,{card:pairCard,courseName:layout.label,hole:10,holeCount:18});
+ assert.deepEqual(scoreRequest,{card:pairCard,courseName:layout.label,hole:10,holeCount:18,action:'score',teeConfirmed:true});
 
  const start = startCard => {
   const nodes = render(startCard);

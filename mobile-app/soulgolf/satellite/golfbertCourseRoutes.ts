@@ -6,7 +6,8 @@ import {identityName} from '../canonical/src/data/courseIdentity';
 import {normalizeUSStateCode} from '../canonical/src/data/courseDirectory';
 import type {LocalCourseCard} from '../fieldRound';
 import {
- golfbertNamedLayout,readGolfbertPreviewHole,readGolfbertTeeCards,searchGolfbertCourses,
+ golfbertFacilityLayouts,golfbertNamedLayout,golfbertPairSearch,matchingGolfbertCourses,readGolfbertCourseMatches,
+ readGolfbertPreviewHole,readGolfbertTeeCards,retryableGolfbertMapError,searchGolfbertCourses,
  type GolfbertSearchCourse,type PairMap,
 } from './golfbertPreview';
 
@@ -46,11 +47,12 @@ export function verifiedNineOrder(current:readonly CardHoles[],candidate:readonl
 
 type CandidateGroup={teeOffset:number;rows:GolfbertSearchCourse[]};
 export async function resolveGolfbertCourseRoutes(course:DiscoveryCourse,evidence:ScorecardRouteEvidence,signal:AbortSignal):Promise<PairMap[]>{
- if(evidence.provider!=='OpenGolfAPI')return [];
+ const publicScorecard=evidence.provider==='OpenGolfAPI'||evidence.provider==='ClubScorecard';
+ if(!publicScorecard&&evidence.provider!=='GolfCourseAPI')return [];
  const first=evidence.tees[0]?.holes;
  const referenceTees=evidence.mapTees??evidence.tees;
  const state=normalizeUSStateCode(course.state);
- if(!first||!state||![9,18].includes(first.length)||course.key!=='course:'+evidence.id)return [];
+ if(!first||!state||![9,18].includes(first.length)||!evidence.id||publicScorecard&&course.key!=='course:'+evidence.id)return [];
  const savedLocation=evidence.location??course.course?.location;
  const savedZip=course.zip??course.course?.postalCode;
  const detail=!savedLocation||!savedZip?await publicProvider.detailForSavedCourse(course,signal).catch(()=>null):null;
@@ -60,16 +62,26 @@ export async function resolveGolfbertCourseRoutes(course:DiscoveryCourse,evidenc
  const candidates=(rows:GolfbertSearchCourse[])=>rows.filter(row=>normalizeUSStateCode(row.state)===state);
  let groups:CandidateGroup[];
  if(first.length===18){
-  const pair=/^([a-z0-9]+)\s*(?:[&/]\s*|\s+)([a-z0-9]+)(?:\s+course)?\s+at\s+(.+)$/i.exec(course.name);
-  if(!pair||identityName(pair[1])===identityName(pair[2]))return [];
-  const facility=facilityKey(pair[3]);
-  if(!facility)return [];
-  const rows=candidates(await searchGolfbertCourses(facility,signal)).filter(row=>{
-   const layout=golfbertNamedLayout(row.label);
-   return layout&&facilityKey(layout.facility)===facility;
-  });
-  groups=pair.slice(1,3).map((name,index)=>({teeOffset:index*9,rows:rows.filter(row=>
-   identityName(golfbertNamedLayout(row.label)?.name??'')===identityName(name))}));
+  const leadingPair=/^([a-z0-9]+)\s*(?:[&/]\s*|\s+)([a-z0-9]+)(?:\s+course)?\s+at\s+(.+)$/i.exec(course.name);
+  const pair=golfbertPairSearch(course.name)??(leadingPair&&identityName(leadingPair[1])!==identityName(leadingPair[2])
+    ?{facility:leadingPair[3],names:leadingPair.slice(1,3)}:undefined);
+  if(pair){
+   const facility=facilityKey(pair.facility);
+   if(!facility)return [];
+   const facilityCourse={...course,name:pair.facility};
+   const rows=candidates(await searchGolfbertCourses(facility,signal));
+   const named=golfbertFacilityLayouts(facilityCourse,rows);
+   // Providers sometimes list only the club name for an 18-hole rotation at
+   // a 27/36-hole facility. Its card must prove each selected nine separately.
+   const unnamed=matchingGolfbertCourses(facilityCourse,rows);
+   groups=pair.names.map((name,index)=>({teeOffset:index*9,rows:[...new Map([
+    ...named.filter(row=>identityName(golfbertNamedLayout(row.label)?.name??'')===identityName(name)),
+    ...unnamed,
+   ].map(row=>[row.id,row])).values()]}));
+  }else{
+   const {matches}=await readGolfbertCourseMatches(course,signal);
+   groups=[{teeOffset:0,rows:matches},{teeOffset:9,rows:matches}];
+  }
  }else{
   const city=identityName(course.city),zip=postalCode;
   const title=facilityKey(course.name);
@@ -79,20 +91,39 @@ export async function resolveGolfbertCourseRoutes(course:DiscoveryCourse,evidenc
   groups=[{teeOffset:0,rows}];
  }
  const verified:PairMap[]=[];
+ const cardsByProvider=new Map<number,LocalCourseCard[]>();
  for(const {teeOffset,rows} of groups){
-  if(rows.length!==1||signal.aborted)continue;
-  const [row]=rows;
-  const cards=await readGolfbertTeeCards(row.id,signal).catch(()=>[]);
-  const order=verifiedNineOrder(referenceTees.map(card=>card.holes.slice(teeOffset,teeOffset+9)),cards.map(card=>card.holes));
-  if(!order||signal.aborted)continue;
-  // Check both ends of the layout against the independently acquired course location.
-  const maps=await Promise.all([order[0],order[8]].map(hole=>
-   readGolfbertPreviewHole('golfbert-preview-'+row.id,hole,undefined,row.label,signal).catch(()=>null)));
-  const [firstMap,lastMap]=maps;
-  if(firstMap&&lastMap&&[firstMap,lastMap].every(map=>distanceMeters(location,map.green)<2500)&&!signal.aborted){
-   verified.push({id:row.id,label:row.label,teeOffset,holeOrder:order,
-    previews:{[order[0]]:firstMap,[order[8]]:lastMap}});
+  if(!rows.length||rows.length>4||signal.aborted)continue;
+  const matches:PairMap[]=[];
+  for(const row of rows){
+   if(signal.aborted)return [];
+   let cards=cardsByProvider.get(row.id);
+   if(!cards){
+    cards=await readGolfbertTeeCards(row.id,signal).catch(error=>{if(retryableGolfbertMapError(error))throw error;return [];});
+    cardsByProvider.set(row.id,cards);
+   }
+   const order=verifiedNineOrder(referenceTees.map(card=>card.holes.slice(teeOffset,teeOffset+9)),cards.map(card=>card.holes));
+   if(!order||signal.aborted)continue;
+   // Check both ends of the verified numbering against the independently
+   // acquired facility location. Keep geometry associated with its provider.
+   const maps=await Promise.all([order[0],order[8]].map(hole=>
+    readGolfbertPreviewHole('golfbert-preview-'+row.id,hole,undefined,row.label,signal).catch(error=>{
+     if(retryableGolfbertMapError(error))throw error;return null;
+    })));
+   const [firstMap,lastMap]=maps;
+   if(firstMap&&lastMap&&[firstMap,lastMap].every(map=>validCoordinate(map.green)&&distanceMeters(location,map.green)<2500)&&!signal.aborted){
+    matches.push({id:row.id,label:row.label,teeOffset,holeOrder:order,
+     previews:{[order[0]]:firstMap,[order[8]]:lastMap}});
+   }
   }
+  const match=matches[0];
+  if(!match)continue;
+  const endpoints=(route:PairMap)=>[route.holeOrder![0],route.holeOrder![8]].map(hole=>route.previews![hole].green);
+  const anchors=endpoints(match);
+  if(matches.every(row=>endpoints(row).every((point,index)=>distanceMeters(point,anchors[index])<=20)))verified.push(match);
  }
+ // Distinct selected nines cannot reuse the same provider's physical holes.
+ if(verified.length===2&&verified[0].id===verified[1].id&&
+    verified[0].holeOrder!.some(hole=>verified[1].holeOrder!.includes(hole)))return [];
  return verified;
 }

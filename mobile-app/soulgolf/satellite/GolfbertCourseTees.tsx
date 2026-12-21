@@ -11,7 +11,7 @@ import { GolfbertMappedHoles, type MappedHoleScoreRequest } from './GolfbertMapp
 import type {OwnerExportLayout} from './ownerExportLayout';
 import type { MappedHolePreview } from './GolfbertHoleThumbnail';
 import { identityName } from '../canonical/src/data/courseIdentity';
-import { retryableGolfbertMapError,golfbertNamedLayout, readMappedDirectoryGolfbertLayouts, readGolfbertCourseMatches, preferGolfbertRecordWithTeeCards, readGolfbertTeeCards, type PairMap } from './golfbertPreview';
+import { retryableGolfbertMapError,golfbertNamedLayout, readMappedDirectoryGolfbertLayouts, readGolfbertCourseMatches, preferGolfbertRecordWithTeeCards, resolveGolfbertRecordWithMaps, readGolfbertTeeCards, type PairMap } from './golfbertPreview';
 
 export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyoverVisits, sessionCurrent, onSelect, onStart, selected, pairCard, pairTeeConfirmed, renderScoring, onMappedOptions, onPairMaps, onDirectMap, autoSelect = true, showControls = true, imageryOnly = false, retryToken = 0, onRetry }: {
   course: DiscoveryCourse;
@@ -72,7 +72,7 @@ export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyover
         .replace(/^(?:the )?golf (?:club|course) at /i, '')
         .replace(/,? the$/i, '').trim();
       const matchedCourse = !namedLayouts && matches.length === 1 ? matches[0] : undefined;
-      onDirectMap?.(matchedCourse && {id:matchedCourse.id,label:matchedCourse.label});
+      if(matchedCourse)onDirectMap?.({id:matchedCourse.id,label:matchedCourse.label});
       const makeRows = (records: {course: typeof matches[number]; cards: LocalCourseCard[] | null}[]) =>
         records.map(({course: match, cards}, index) => ({
           id: match.id,
@@ -90,6 +90,7 @@ export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyover
         // associated with its own course ID as the provider returns it.
         setOptions(makeRows(matches.map(match => ({course: match, cards: null}))));
         setUnavailable(false);
+        onDirectMap?.(undefined);
         if (pair || imageryOnly) return;
         for (const match of matches) {
           const cards = await readGolfbertTeeCards(match.id, controller.signal).catch(() => null);
@@ -99,21 +100,28 @@ export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyover
         }
         return;
       }
-      if (imageryOnly) {
+      if (imageryOnly && matchedCourse) {
         setOptions(makeRows(matches.map(match => ({course: match, cards: null}))));
         setUnavailable(false);
         return;
       }
+      let retryable=false;
       const records = await Promise.all(matches.map(async match => ({
         course: match,
-        cards: await readGolfbertTeeCards(match.id, controller.signal).catch(() => null),
+        cards: await readGolfbertTeeCards(match.id, controller.signal).catch(error=>{
+          retryable ||= retryableGolfbertMapError(error);
+          return null;
+        }),
       })));
-      const verifiedRecords = preferGolfbertRecordWithTeeCards(records);
+      const verifiedRecords = await resolveGolfbertRecordWithMaps(records,controller.signal).catch(error=>{
+        retryable ||= retryableGolfbertMapError(error);
+        return preferGolfbertRecordWithTeeCards(records);
+      });
       const rows = makeRows(verifiedRecords);
       if (!controller.signal.aborted && sessionCurrent()) {
-        if (!matchedCourse && verifiedRecords.length === 1) {
-          const [record] = verifiedRecords;
-          onDirectMap?.({id:record.course.id,label:record.course.label});
+        if(!matchedCourse){
+          const record=verifiedRecords.length===1?verifiedRecords[0]:undefined;
+          onDirectMap?.(record?{id:record.course.id,label:record.course.label}:undefined,retryable);
         }
         setOptions(rows);
         setUnavailable(false);

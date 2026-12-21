@@ -114,9 +114,12 @@ test('Start Round explicitly resumes V2 Watch delivery after publishing the acti
  const experience=fs.readFileSync('soulgolf/satellite/CourseExperience.tsx','utf8');
  const courses=fs.readFileSync('soulgolf/memberCourses/MemberCoursesScreen.tsx','utf8');
  const host=fs.readFileSync('soulgolf/SoulGolfHostScreen.tsx','utf8');
- const start=screen.slice(screen.indexOf('const startCourseRound='),screen.indexOf('const handledStartRoundRequest='));
+ const start=screen.slice(screen.indexOf('const result=await startOrResumePhoneCourseRound('),screen.indexOf('const handledStartRoundRequest='));
  assert.ok(start.indexOf('registerPhoneCourseRoundForWatch(')<start.indexOf('onPhoneRoundSaved?.(activeRound,number)'), 'round is registered before its identity is published');
  assert.ok(start.indexOf('onPhoneRoundSaved?.(activeRound,number)')<start.indexOf('onStartRoundWatchDelivery?.()'), 'the coordinator receives the newly published identity');
+ const resume=screen.slice(screen.indexOf('if(openShot&&!sourceTeeConfirmed&&existing'),screen.indexOf('const result=await startOrResumePhoneCourseRound('));
+ assert.ok(resume.indexOf('await persistCurrentMemberPhoneRoundPosition(')<resume.indexOf('onPhoneRoundSaved?.(saved,number)'));
+ assert.ok(resume.indexOf('onPhoneRoundSaved?.(saved,number)')<resume.indexOf('onStartRoundWatchDelivery?.()'));
  assert.match(screen,/onStartRoundWatchDelivery\?:\(context\?:WatchCourseMapContext\)=>void/);
  assert.match(experience,/onStartRoundWatchDelivery=\{onStartRoundWatchDelivery\}/);
  assert.match(courses,/onStartRoundWatchDelivery=\{onStartRoundWatchDelivery\}/);

@@ -8,10 +8,11 @@ import type {FieldRound, LocalRoundMaps} from '../fieldRound';
 import {golfMemberBetaEnabled, productionGolfEnabled} from '../internalTestFlightPolicy';
 import {memberOpenGolf} from '../memberOpenGolf';
 import {
- golfbertNamedLayout, golfbertPreviewCourse, preferGolfbertRecordWithTeeCards,
+ golfbertNamedLayout, golfbertPreviewCourse, resolveGolfbertRecordWithMaps,
  readGolfbertCourseMatches, readGolfbertTeeCards, readMappedDirectoryGolfbertLayouts, retryableGolfbertMapError,
- type PairMap,
+ pairMapForHole,type PairMap,
 } from './golfbertPreview';
+import {resolveGolfbertCourseRoutes} from './golfbertCourseRoutes';
 import {openGolfCourseIdFromKey} from './openGolfHoleDiagrams';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {findReviewedHoleThumbnails, reviewedHoleThumbnailIdentity, type ReviewedHoleThumbnails} from './reviewedHoleThumbnails';
@@ -73,8 +74,16 @@ async function restoreDirectoryMaps(key: string, name: string, signal: AbortSign
     const rows = await Promise.all(matches.map(async match => ({
      course:match,cards:await readGolfbertTeeCards(match.id,signal),
     })));
-    const distinct = preferGolfbertRecordWithTeeCards(rows);
+    const distinct = await resolveGolfbertRecordWithMaps(rows,signal);
     if (distinct.length === 1) selection.courseId = 'golfbert-preview-'+distinct[0].course.id;
+   }
+   if(!selection.courseId&&publicCourseId&&(selection.routes?.length??0)<(record.holeCount===9?1:2)){
+    const evidence=await memberOpenGolf.playableScorecard(record,signal);
+    if(evidence&&!signal.aborted){
+     const verified=await resolveGolfbertCourseRoutes(course,evidence,signal);
+     if(verified.length)selection.routes=[...(selection.routes??[]),...verified.filter(route=>
+      !selection.routes?.some(active=>active.teeOffset===route.teeOffset))];
+    }
    }
   } catch (error) {
    selection.retryable = retryableGolfbertMapError(error);
@@ -109,7 +118,9 @@ export function useSavedRoundMaps(round: FieldRound | null, selectedCourse: bool
  },[nationalRequest,national,sessionCurrent,localRound?.memberId]);
  const nationalLayout=nationalRequest&&nationalResult?.request===nationalRequest?nationalResult.layout:undefined;
  const nationalPending=!!nationalRequest&&nationalResult?.request!==nationalRequest;
- const lookUp = !!localRound && !selectedCourse && !nationalLayout&&!nationalPending&&!alternate && !routes.length && !reviewed &&
+ const allHolesCovered=!!localRound&&Array.from({length:localRound.holesToPlay===9?9:18},(_,index)=>index+1)
+   .every(hole=>!!pairMapForHole(routes,hole)||!!reviewed?.images[hole]);
+ const lookUp = !!localRound && !selectedCourse && !nationalLayout&&!nationalPending&&!alternate && !allHolesCovered &&
   (productionGolfEnabled || golfMemberBetaEnabled) && (openGolfCourseIdFromKey(key)!==undefined || directoryMapKey.test(key));
  const request = lookUp ? JSON.stringify([localRound.memberId,localRound.id,key,name,attempt]) : undefined;
  const [result,setResult] = useState<{request:string;selection:MapSelection}>();
@@ -122,8 +133,10 @@ export function useSavedRoundMaps(round: FieldRound | null, selectedCourse: bool
   return ()=>controller.abort();
  },[request,key,name,sessionCurrent]);
  const resolved = request && result?.request === request ? result.selection : undefined;
+ const resolvedRoutes=routes.length?[...routes,...(resolved?.routes??[]).filter(route=>
+  !routes.some(savedRoute=>savedRoute.teeOffset===route.teeOffset))]:resolved?.routes;
  return {
-  courseId:alternate??resolved?.courseId, routes:routes.length?routes:resolved?.routes,
+  courseId:alternate??resolved?.courseId, routes:resolvedRoutes,
   layout:nationalLayout??resolved?.layout, publicCourseId:resolved?.publicCourseId, reviewed,
   loading:nationalPending||!!request && !resolved, retryable:resolved?.retryable,
  };

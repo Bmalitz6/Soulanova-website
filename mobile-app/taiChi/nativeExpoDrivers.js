@@ -91,14 +91,32 @@
  }
  function bindEvents({playback,videoPlayer,audioPlayer,singleTrack=false,onError=()=>{},isRecoverySuppressed=()=>false}){
   let finished=false,recoveryPending=false,recoveryTimer=null;
-  let endHandled=false;
+  let endHandled=false,sourcePlayed=false,startupRetried=false;
   videoPlayer.timeUpdateEventInterval=.2;
   const safe=fn=>(...args)=>{try{Promise.resolve(fn(...args)).catch(()=>onError());}catch{onError();}};
   const resumeVideo=()=>{try{const result=videoPlayer.play();if(result&&typeof result.catch==='function')result.catch(()=>onError());}catch{onError();}};
   const clearRecovery=()=>{recoveryPending=false;if(recoveryTimer)clearTimeout(recoveryTimer);recoveryTimer=null;};
   const active=()=>{const state=playback.getSnapshot?.();return !isRecoverySuppressed()&&!!state&&!state.paused&&!state.preparing&&state.role!=='idle'&&state.role!=='complete';};
+  const recoverNewSource=()=>{
+   // The replacement item can be installed before AVPlayer is ready. Its
+   // first play() may then have no effect. Reapply the user's play intent
+   // once the same item is ready, without restarting a clip that has played.
+   if(!singleTrack||endHandled||sourcePlayed||!active()||videoPlayer.status!=='readyToPlay')return;
+   if(videoPlayer.playing){sourcePlayed=true;return;}
+   if(startupRetried||recoveryTimer)return;
+   recoveryTimer=setTimeout(()=>{
+    recoveryTimer=null;
+    if(active()&&!endHandled&&!sourcePlayed&&!startupRetried&&videoPlayer.status==='readyToPlay'&&!videoPlayer.playing){
+     startupRetried=true;
+     resumeVideo();
+    }
+   },150);
+  };
   const subscriptions=[
-   videoPlayer.addListener('timeUpdate',safe(e=>playback.videoTime(e.currentTime))),
+   videoPlayer.addListener('timeUpdate',safe(e=>{
+    if(singleTrack&&active()&&e.currentTime>.2&&Math.abs(videoPlayer.currentTime-e.currentTime)<.5)sourcePlayed=true;
+    return playback.videoTime(e.currentTime);
+   })),
    videoPlayer.addListener('playToEnd',safe(()=>{
     clearRecovery();
     if(!singleTrack)return playback.videoTime(videoPlayer.currentTime);
@@ -114,10 +132,10 @@
      recoveryPending=false;
      if(recoveryTimer)clearTimeout(recoveryTimer);
      recoveryTimer=setTimeout(()=>{recoveryTimer=null;if(active()&&!videoPlayer.playing)resumeVideo();},150);
-    }
+    }else if(event.status==='readyToPlay')recoverNewSource();
    })),
    videoPlayer.addListener('playingChange',safe(event=>{
-    if(event.isPlaying){clearRecovery();return;}
+    if(event.isPlaying){if(singleTrack&&active()&&videoPlayer.status==='readyToPlay')sourcePlayed=true;clearRecovery();return;}
     if(!active()){clearRecovery();return;}
     // AVPlayer reports a stopped rate at the natural end. In single-track
     // playback, only explicit buffering or its native end event should act.
@@ -127,9 +145,9 @@
     }
    }))
   ];
-  if(singleTrack)subscriptions.push(videoPlayer.addListener('sourceChange',()=>{endHandled=false;clearRecovery();}));
+  if(singleTrack)subscriptions.push(videoPlayer.addListener('sourceChange',()=>{endHandled=false;sourcePlayed=false;startupRetried=false;clearRecovery();}));
   else subscriptions.push(audioPlayer.addListener('playbackStatusUpdate',safe(e=>{playback.audioTime(e.currentTime);if(e.didJustFinish&&!finished){finished=true;return playback.audioEnded();}if(!e.didJustFinish)finished=false;})));
-  const timer=setInterval(safe(()=>playback.renew()),1000);
+  const timer=setInterval(safe(()=>{recoverNewSource();return playback.renew();}),1000);
   return ()=>{clearInterval(timer);clearRecovery();subscriptions.forEach(s=>s.remove());playback.stop();};
  }
  return {createDrivers,bindEvents,waitForVideoReady};

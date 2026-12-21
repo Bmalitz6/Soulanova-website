@@ -173,20 +173,23 @@ export function matchGolfbertCourse(course: DiscoveryCourse, candidates: Golfber
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+type GolfbertRecord = {course: GolfbertSearchCourse; cards: LocalCourseCard[] | null};
+
+function sameGolfbertRecordIdentity(records: readonly GolfbertRecord[]) {
+  const first = records[0]?.course;
+  const postalCode = first?.zip.slice(0, 5) ?? '';
+  return !!first && /^\d{5}$/.test(postalCode) && records.every(({ course, cards }) =>
+    cards !== null && identityName(course.label) === identityName(first.label) &&
+    identityName(course.city) === identityName(first.city) &&
+    normalizeUSStateCode(course.state) === normalizeUSStateCode(first.state) &&
+    course.zip.slice(0, 5) === postalCode);
+}
+
 export function preferGolfbertRecordWithTeeCards<T extends {
   course: GolfbertSearchCourse;
   cards: LocalCourseCard[] | null;
 }>(records: T[]): T[] {
-  const first = records[0]?.course;
-  if (records.length < 2 || !first) return records;
-  const postalCode = first.zip.slice(0, 5);
-  const sameIdentity = /^\d{5}$/.test(postalCode) && records.every(({ course, cards }) =>
-    cards !== null &&
-    identityName(course.label) === identityName(first.label) &&
-    identityName(course.city) === identityName(first.city) &&
-    normalizeUSStateCode(course.state) === normalizeUSStateCode(first.state) &&
-    course.zip.slice(0, 5) === postalCode);
-  if (!sameIdentity) return records;
+  if (records.length < 2 || !sameGolfbertRecordIdentity(records)) return records;
 
   const withCards = records.filter(({ cards }) => cards?.length);
   if (withCards.length === 1) return withCards;
@@ -201,6 +204,48 @@ export function preferGolfbertRecordWithTeeCards<T extends {
     other === record || (record.cards!.length > other.cards!.length &&
       other.cards!.every(card => record.cards!.some(candidate => sameTee(card, candidate))))));
   return complete.length === 1 ? complete : records;
+}
+
+// Duplicate listings sometimes use different tee colors for the same measured
+// routing. Require two distinct complete yardage columns in common, then
+// corroborate numbered green locations before preferring a mapped record.
+export async function resolveGolfbertRecordWithMaps<T extends GolfbertRecord>(records: T[], signal: AbortSignal): Promise<T[]> {
+  const preferred = preferGolfbertRecordWithTeeCards(records);
+  if (preferred.length < 2 || !sameGolfbertRecordIdentity(preferred) || signal.aborted) return preferred;
+  const withCards = preferred.filter(record => record.cards?.length);
+  if (withCards.length !== preferred.length) return preferred;
+  const fingerprint = (card: LocalCourseCard) => {
+    if (![9,18].includes(card.holes.length) || card.holes.some((hole,index) =>
+      hole.number !== index+1 || !hole.yards || hole.par < 3 || hole.par > 6)) return;
+    return card.holes.map(hole => `${hole.par}/${hole.yards}`).join(',');
+  };
+  const columns = withCards.map(record => new Set(record.cards!.map(fingerprint).filter(Boolean)));
+  const common = [...columns[0]].filter(column => columns.every(set => set.has(column)));
+  if (common.length < 2 || new Set(common.map(column => column!.split(',').length)).size !== 1) return preferred;
+  const holeCount = common[0]!.split(',').length;
+  if(withCards.some(record=>record.cards!.some(card=>card.holes.length!==holeCount)))return preferred;
+  const indexed: {record:T; holes:number[]}[] = [];
+  for (const record of withCards) {
+    if (signal.aborted) return preferred;
+    const coverage = await readGolfbertMappedHoles(record.course.id,signal);
+    indexed.push({record,holes:coverage.holes.filter(hole => hole <= holeCount)});
+  }
+  const mapped = indexed.filter(entry => entry.holes.length).sort((a,b) => b.holes.length-a.holes.length ||
+    b.record.cards!.length-a.record.cards!.length || a.record.course.id-b.record.course.id);
+  if (mapped.length === 1) return [mapped[0].record];
+  const first = mapped[0];
+  if (!first) return preferred;
+  for (const other of mapped.slice(1)) {
+    const shared = first.holes.filter(hole => other.holes.includes(hole));
+    if (shared.length < 2) return preferred;
+    for (const hole of [shared[0],shared[shared.length-1]]) {
+      const left = await readGolfbertPreviewHole('golfbert-preview-'+first.record.course.id,hole,undefined,first.record.course.label,signal);
+      const right = await readGolfbertPreviewHole('golfbert-preview-'+other.record.course.id,hole,undefined,other.record.course.label,signal);
+      if (signal.aborted || !validCoordinate(left.green) || !validCoordinate(right.green) ||
+          distanceMeters(left.green,right.green)>20) return preferred;
+    }
+  }
+  return [first.record];
 }
 
 export function isConsistentGolfbertTee(card: LocalCourseCard) {

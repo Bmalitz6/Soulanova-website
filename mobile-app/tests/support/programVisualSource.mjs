@@ -25,7 +25,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
   for(const run of pendingEffects.splice(0))run();
  };
  const deny=()=>{throw Error('Side effect forbidden in source preview');};
- const useState=initial=>{const h=current,i=h.i++;if(!(i in h.values))h.values[i]=Object.hasOwn(initialStates[h.name]??{},i)?initialStates[h.name][i]:typeof initial==='function'?initial():initial;return[h.values[i],value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;}];};
+ const useState=initial=>{const h=current,i=h.i++;if(!(i in h.values))h.values[i]=Object.hasOwn(initialStates[h.name]??{},i)?initialStates[h.name][i]:typeof initial==='function'?initial():initial;if(!h.setters[i])h.setters[i]=value=>{h.values[i]=typeof value==='function'?value(h.values[i]):value;};return[h.values[i],h.setters[i]];};
  const React={createContext:value=>({defaultValue:value,Provider:'ContextProvider'}),useContext:context=>context.defaultValue,Fragment:'Fragment',createElement:(type,props,...children)=>({type,props:{...props,children:children.length===1?children[0]:children}}),useState,useRef:v=>useState(()=>({current:v}))[0],useEffect,useMemo:memo,useCallback:(fn,deps)=>memo(()=>fn,deps),useSyncExternalStore:(_subscribe,read)=>read()};
  const native={StyleSheet:{create:x=>x,absoluteFill:{position:'absolute',inset:0}},Platform:{OS:'ios',select:items=>items.ios??items.default},useWindowDimensions:()=>({width,height,fontScale,scale:2}),PanResponder:{create:()=>({panHandlers:{}})},AppState:{currentState:'active',addEventListener:effects?()=>({remove(){}}):deny},Alert:{alert:deny},Linking:{openURL:deny},Share:{share:deny},Keyboard:{dismiss:deny},NativeModules:{},NativeEventEmitter:class{addListener(){return{remove(){}}}}};
  for(const n of ['FlatList','View','Text','Image','ImageBackground','Pressable','TouchableOpacity','ScrollView','SafeAreaView','TextInput','Switch','Modal','KeyboardAvoidingView','ActivityIndicator','StatusBar'])native[n]=n;
@@ -60,7 +60,7 @@ export function programVisualSource(width=390,height=844,readSource=file=>fs.rea
  new Function('require','module','exports','__DEV__','process','fetch','setTimeout','setInterval',source)(req,module,module.exports,false,{env},fetcher??deny,timers?.setTimeout??deny,timers?.setInterval??deny);return module.exports;}
  function expand(n,key='root'){if(Array.isArray(n))return n.map((c,i)=>expand(c,key+'.'+i));if(!n||typeof n!=='object')return n;
   if(n.type==='Fragment')return expand(n.props?.children,key+'.fragment');
-  if(typeof n.type==='function'){const id=key+':'+n.type.name,h=instances.get(id)??{values:[],memos:[],effects:[],name:n.type.name};instances.set(id,h);h.i=0;h.e=0;h.m=0;current=h;const tree=n.type(n.props);current=null;return expand(tree,id);}
+  if(typeof n.type==='function'){const id=key+':'+n.type.name,h=instances.get(id)??{values:[],setters:[],memos:[],effects:[],name:n.type.name};instances.set(id,h);h.i=0;h.e=0;h.m=0;current=h;const tree=n.type(n.props);current=null;return expand(tree,id);}
   if(n.type==='FlatList')n={...n,props:{...n.props,children:[n.props.ListHeaderComponent,...(n.props.data??[]).map((item,index)=>n.props.renderItem?.({item,index})),!(n.props.data?.length)?n.props.ListEmptyComponent:null]}};
   return{type:n.type,props:{...n.props,children:[n.props?.children].flat(Infinity).map((c,i)=>expand(c,key+'.'+i))}};
  }

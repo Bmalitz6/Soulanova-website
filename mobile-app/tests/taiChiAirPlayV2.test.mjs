@@ -79,6 +79,34 @@ test('opening bow advances once and every movement plays in order when AirPlay r
  }
 });
 
+test('an installed movement that ignored play while loading starts automatically when ready',async()=>{
+ const videoPlayer=new AirPlayVideo(),audioPlayer=unusedAudio();
+ videoPlayer.play=function(){
+  this.playCalls++;
+  if(this.status==='readyToPlay'){this.playing=true;this.emit('playingChange',{isPlaying:true});}
+ };
+ const playback=createPlayback({catalog,narratedAssets:assets,...createDrivers({videoPlayer,audioPlayer}),
+  now:()=>now,mediaOrigin:developmentOrigin,autoPlayOnOpen:true,getMember:async()=>member(),resolve:async asset=>lease(asset)});
+ const unbind=bindEvents({playback,videoPlayer,audioPlayer,singleTrack:true});
+ const ready=async()=>{
+  videoPlayer.status='readyToPlay';videoPlayer.emit('statusChange',{status:'readyToPlay'});
+  await new Promise(resolve=>setTimeout(resolve,220));
+ };
+ try{
+  await playback.open(catalog.workouts[0].workoutId);
+  assert.equal(videoPlayer.playing,false);
+  await ready();assert.equal(videoPlayer.playing,true);
+  videoPlayer.end();videoPlayer.emit('playToEnd');await flush();
+  assert.equal(playback.getSnapshot().role,'movement');assert.equal(playback.getSnapshot().index,0);
+  assert.equal(videoPlayer.playing,false,'the new native item is installed but still loading');
+  await ready();assert.equal(videoPlayer.playing,true,'first movement starts without another tap');
+  const calls=videoPlayer.playCalls;
+  playback.pause();await ready();assert.equal(videoPlayer.playCalls,calls,'intentional pause is respected');
+  await playback.resume();assert.equal(videoPlayer.playing,true);
+  videoPlayer.end();await flush();assert.equal(playback.getSnapshot().index,1,'the completed movement advances exactly once');
+ }finally{unbind();}
+});
+
 test('manual next, pause, resume and seek keep the installed narration clip and honor authorized media',async()=>{
  const videoPlayer=new AirPlayVideo(),audioPlayer=unusedAudio(),drivers=createDrivers({videoPlayer,audioPlayer});
  const playback=createPlayback({catalog,narratedAssets:assets,...drivers,now:()=>now,mediaOrigin:developmentOrigin,autoPlayOnOpen:true,getMember:async()=>member(),resolve:async asset=>lease(asset)});

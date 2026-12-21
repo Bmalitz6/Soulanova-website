@@ -13,7 +13,9 @@ import {CourseCardIllustration} from '../memberCourses/CourseCardIllustration';
 import {holeThumbnailSize} from './holeViewport';
 import type {OwnerExportLayout} from './ownerExportLayout';
 
-export type MappedHoleScoreRequest = { card?: LocalCourseCard; courseName: string; hole?: number; holeCount: 9 | 18; mapCourseId?: string };
+import {shotHistoryAvailable} from '../shotHistory';
+
+export type MappedHoleScoreRequest = { card?: LocalCourseCard; courseName: string; hole?: number; holeCount: 9 | 18; mapCourseId?: string; action?: 'score'|'shot'; teeConfirmed?: boolean };
 
 type Preview = MappedHolePreview;
 export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, previewCache, renderScoring, sessionCurrent, onClose, routeLayout, routeCourseId, flyoverVisits}: {
@@ -137,10 +139,11 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
   const selectedIndex = selectedHole===undefined ? -1 : displayedHoles.indexOf(selectedHole);
   const previousHole = displayedHoles[selectedIndex-1];
   const followingHole = selectedIndex<0 ? undefined : displayedHoles[selectedIndex+1];
-  const openScoring = (hole: number) => {
+  const openScoring = (hole: number, action:'score'|'shot'='score') => {
     const row = rowForHole(hole);
     setScoring({card:row?card:undefined,courseName:layout.label,hole:row?.number??hole,
-      holeCount:card?.holes.length===18||(!teeCard&&displayedHoles?.some(number=>number>9))?18:9});
+      holeCount:card?.holes.length===18||(!teeCard&&displayedHoles?.some(number=>number>9))?18:9,
+      action,teeConfirmed:roundTeeConfirmed});
   };
   const startRound = () => {
     if(card&&!roundTeeConfirmed)return;
@@ -239,6 +242,9 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
               label:selectedRow?'Score Hole '+selectedRow.number:'Score manually', glyph:'Score',
               onPress:()=>openScoring(selectedHole),
             }] : []),
+            ...(renderScoring&&!cardPending&&shotHistoryAvailable?[{
+              label:'Track shot',glyph:'Shot',onPress:()=>openScoring(selectedHole,'shot'),
+            }]:[]),
             {label:'Next hole', glyph:'›', disabled:followingHole===undefined, onPress:()=>{if(followingHole!==undefined)openHole(followingHole);}},
           ]}
           scorecardCaption={selectedRow?card?.teeName+' tee · '+holeFacts(selectedHole):cardPending?'Loading tee card…':'Par and tee yardage unavailable'}
