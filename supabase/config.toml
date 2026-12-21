@@ -5,6 +5,9 @@ verify_jwt = false
 [functions.membership-revenuecat-webhook]
 verify_jwt = false
 
+[functions.membership-apple-revenuecat-webhook]
+verify_jwt = false
+
 [functions.membership-production-checkout]
 verify_jwt = false
 
@@ -15,6 +18,9 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.membership-production-revenuecat-webhook]
+verify_jwt = false
+
+[functions.membership-production-apple-revenuecat-webhook]
 verify_jwt = false
 
 # The handler verifies the authenticated member and entitlement.

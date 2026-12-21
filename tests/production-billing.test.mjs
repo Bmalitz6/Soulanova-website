@@ -23,6 +23,26 @@ const environment = {
 const request = options => new Request(productionOrigin, options);
 const noFetch = () => assert.fail('Provider or database was called');
 
+test('Apple webhook has a dedicated signing secret and cannot process another provider', async () => {
+  const appleSecret='fixtureAppleWebhookSigningSecret';
+  const appId='app_apple_fixture';
+  const env={...environment,MEMBERSHIP_REVENUECAT_APPLE_APP_ID:appId};
+  const body=JSON.stringify({event:{id:'stripe-event',store:'STRIPE'}});
+  const signedRequest=secret=>{
+    const timestamp=now()/1000;
+    const signature=createHmac('sha256',secret).update(`${timestamp}.${body}`).digest('hex');
+    return request({method:'POST',body,headers:{'x-revenuecat-webhook-signature':`t=${timestamp},v1=${signature}`}});
+  };
+  assert.equal((await createProductionBillingHandler('apple-revenuecat-webhook',env,{fetchImpl:noFetch,now})(signedRequest(appleSecret))).status,503);
+  const handle=createProductionBillingHandler('apple-revenuecat-webhook',{
+    ...env,MEMBERSHIP_REVENUECAT_APPLE_WEBHOOK_HMAC_SECRET:appleSecret
+  },{fetchImpl:noFetch,now});
+  assert.equal((await handle(signedRequest(environment.MEMBERSHIP_REVENUECAT_WEBHOOK_HMAC_SECRET))).status,400);
+  const ignored=await handle(signedRequest(appleSecret));
+  assert.equal(ignored.status,200);
+  assert.equal((await ignored.json()).reason,'provider_not_mapped_to_endpoint');
+});
+
 test('Production routes require the platform project and live credentials and checkout requires activation', async () => {
   assert.equal((await createProductionBillingHandler('checkout', environment, {fetchImpl: noFetch})(request())).status, 503);
   for (const overrides of [

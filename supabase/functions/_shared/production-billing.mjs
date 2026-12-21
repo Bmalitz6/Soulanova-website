@@ -1,6 +1,6 @@
 import runtime from './runtime.mjs';
 
-const purposes = ['checkout', 'portal', 'stripe-webhook', 'revenuecat-webhook'];
+const purposes = ['checkout', 'portal', 'stripe-webhook', 'revenuecat-webhook', 'apple-revenuecat-webhook'];
 
 export function createProductionBillingHandler(purpose, environment, {fetchImpl = globalThis.fetch, now} = {}) {
   if (!purposes.includes(purpose)) throw Error('Unsupported billing purpose');
@@ -9,12 +9,13 @@ export function createProductionBillingHandler(purpose, environment, {fetchImpl 
     .filter(([name]) => name.startsWith('MEMBERSHIP_'))
     .map(([name, value]) => [name.slice('MEMBERSHIP_'.length), value]));
   env.SUPABASE_URL = environment.SUPABASE_URL;
-
-  const config = runtime.readProductionConfig(env, purpose);
+  const appleOnly = purpose === 'apple-revenuecat-webhook';
+  if (appleOnly) env.REVENUECAT_WEBHOOK_HMAC_SECRET = env.REVENUECAT_APPLE_WEBHOOK_HMAC_SECRET;
+  const config = runtime.readProductionConfig(env, appleOnly ? 'revenuecat-webhook' : purpose);
   const unavailable = () => Response.json({error: {code:'PRODUCTION_BILLING_UNAVAILABLE'}}, {
     status:503, headers:{'cache-control':'private, no-store'}
   });
-  if (!config) return unavailable;
+  if (!config || (appleOnly && !config.revenueCatAppleAppId)) return unavailable;
 
   const store = runtime.createSupabaseMembershipStore({config, fetchImpl});
   const clients = runtime.createProviderClients(config, fetchImpl);
@@ -44,7 +45,8 @@ export function createProductionBillingHandler(purpose, environment, {fetchImpl 
   } else {
     const resolveStripeProduct = runtime.createStripeRevenueCatProductResolver({config, store, stripe:clients.stripe});
     handle = runtime.createRevenueCatWebhookHandler({
-      config, store, getRevenueCatSubscriber:clients.getRevenueCatSubscriber, resolveStripeProduct, now
+      config, store, getRevenueCatSubscriber:clients.getRevenueCatSubscriber, resolveStripeProduct,
+      allowedStore:appleOnly ? 'app_store' : undefined, now
     });
   }
   return async request => {

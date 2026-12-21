@@ -1356,7 +1356,7 @@ function createStripeRevenueCatProductResolver({config, store, stripe} = {}) {
   };
 }
 
-function createRevenueCatWebhookHandler({ config, store, getRevenueCatSubscriber, resolveStripeProduct, now = () => Date.now() } = {}) {
+function createRevenueCatWebhookHandler({ config, store, getRevenueCatSubscriber, resolveStripeProduct, allowedStore, now = () => Date.now() } = {}) {
   const live = config?.mode === 'live';
   return async request => {
     if (!config || !store) return noStore(503, { received: false });
@@ -1371,6 +1371,9 @@ function createRevenueCatWebhookHandler({ config, store, getRevenueCatSubscriber
     const eventId = payload?.event?.id;
     if (typeof eventId !== 'string' || !eventId) return errorResponse(400, 'INVALID_PROVIDER_EVENT', 'The provider notification has no event ID.');
     const event = payload.event;
+    if (allowedStore && mapRevenueCatStore(event.store) !== allowedStore) {
+      return noStore(200, {received:true,ignored:true,reason:'provider_not_mapped_to_endpoint'});
+    }
     let providerEnvironment = live ? 'PRODUCTION' : 'SANDBOX';
     let reviewExpiresAt = null;
     if (mapRevenueCatStore(event.store) === 'app_store') {
