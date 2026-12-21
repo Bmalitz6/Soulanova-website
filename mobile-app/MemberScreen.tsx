@@ -75,7 +75,7 @@ export default function MemberScreen({onBack, emailSignedIn, memberId, onOpenNot
   finally{signingIn.current=false;setBusy(false);}
  }
  function submitAccount(){
-  void (mode==='signup'?createAccount():mode==='reset'?resetPassword():signIn());
+  return mode==='signup'?createAccount():mode==='reset'?resetPassword():signIn();
  }
  function requestDeletion(){
   if(!memberId||!emailSignedIn||busy||purchaseBusy)return;
@@ -134,7 +134,7 @@ export default function MemberScreen({onBack, emailSignedIn, memberId, onOpenNot
      <TouchableOpacity accessibilityRole="checkbox" accessibilityState={{checked:marketing}} onPress={()=>setMarketing(value=>!value)} style={styles.marketing}><Ionicons name={marketing?'checkbox':'square-outline'} color="#086B63" size={22}/><Text style={styles.marketingText}>Email me wellness tips and launch news (optional).</Text></TouchableOpacity>
      <Text style={styles.info}>By creating an account you agree to our <Text accessibilityRole="link" style={styles.legal} onPress={()=>void Linking.openURL('https://www.soulanova.com/terms/').catch(()=>undefined)}>Terms of Service</Text> and <Text accessibilityRole="link" style={styles.legal} onPress={()=>void Linking.openURL('https://www.soulanova.com/privacy/').catch(()=>undefined)}>Privacy Policy</Text>.</Text>
     </>}
-    <TouchableOpacity style={styles.button} accessibilityRole="button" accessibilityState={{disabled:busy,busy}} onPress={submitAccount} disabled={busy}><Text style={styles.buttonText}>{busy?'Please wait…':mode==='signup'?'Create account':mode==='reset'?'Send reset email':'Sign In'}</Text></TouchableOpacity>
+    <TouchableOpacity style={styles.button} accessibilityRole="button" accessibilityState={{disabled:busy,busy}} onPress={submitAccount} disabled={busy}><Text style={styles.buttonText}>{busy?(mode==='signup'?'Creating account…':mode==='reset'?'Sending reset email…':'Signing in…'):mode==='signup'?'Create account':mode==='reset'?'Send reset email':'Sign In'}</Text></TouchableOpacity>
    </>}
    {!!message&&<Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.info}>{message}</Text>}
    {onOpenNotifications&&<TouchableOpacity accessibilityRole="button" accessibilityLabel="Notifications and reminders" onPress={onOpenNotifications} style={styles.settingsLink}><Ionicons name="notifications-outline" size={19} color="#086B63"/><Text style={styles.settingsLinkText}>Notifications & Reminders</Text><Ionicons name="chevron-forward" size={18} color="#086B63"/></TouchableOpacity>}
