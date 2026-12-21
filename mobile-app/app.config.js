@@ -16,6 +16,10 @@ function sourceCommit(){
 
 module.exports=({config})=>{
  assertReleaseSupabaseConfiguration(process.env);
+ if(process.env.EXPO_PUBLIC_APPLE_MEMBERSHIP_ENABLED==='true'&&
+   !/^appl_[A-Za-z0-9]+$/.test(process.env.EXPO_PUBLIC_REVENUECAT_APPLE_API_KEY||'')){
+  throw Error('Apple membership checkout requires the configured public RevenueCat App Store SDK key.');
+ }
  const keys=readMapsSettings(__dirname);
  const buildMetadata={
   environment:process.env.EXPO_PUBLIC_BUILD_ENVIRONMENT||process.env.EAS_BUILD_PROFILE||(process.env.SOULGOLF_NATIVE_INTEGRATION_COMMIT?'Development · owner field':process.env.NODE_ENV||null),

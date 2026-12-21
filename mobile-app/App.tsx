@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { supabase, supabaseProjectUrl } from './supabase';
 import MemberScreen from './MemberScreen';
+import {appleMembershipEnabled} from './appleMembership';
 import MemberManagerScreen, {memberManagerRequest} from './MemberManagerScreen';
 import SupportCenterScreen from './SupportCenterScreen';
 import NotificationsSettingsScreen from './NotificationsSettingsScreen';
@@ -125,6 +126,8 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
   const [memberAccess, setMemberAccess] = useState<{ memberId: string; status: 'checking' | 'active' | 'inactive' | 'unavailable' } | null>(null);
+  const [memberAccessRevision, setMemberAccessRevision] = useState(0);
+  const refreshMemberAccess = useCallback(() => setMemberAccessRevision(value=>value+1),[]);
   const [golfMemberRevision, setGolfMemberRevision] = useState(0);
   const golfOpenSequence = useRef(0);
   const cancelGolfEntry = useCallback(() => { golfOpenSequence.current++; }, []);
@@ -202,7 +205,7 @@ export default function App() {
         // Leaving or switching the authenticated account closes every protected
         // program, including an active SoulWalk screen. Local workout/media
         // views must not remain mounted after the member session changes.
-        setScreen(current=>nextId?'home':current==='account'?'account':'home');
+        setScreen(current=>appleMembershipEnabled&&current==='account'?'account':nextId?'home':current==='account'?'account':'home');
       }
       setSession(next);setAuthReady(true);
     };
@@ -227,7 +230,12 @@ export default function App() {
       if (current) setMemberAccess({ memberId: currentId, status: 'unavailable' });
     }).finally(() => { if (timeoutId) clearTimeout(timeoutId); });
     return () => { current = false; if (timeoutId) clearTimeout(timeoutId); };
-  }, [authReady, session?.user.id, session?.user.is_anonymous]);
+  }, [authReady, session?.user.id, session?.user.is_anonymous, memberAccessRevision]);
+  useEffect(()=>{
+    if(!appleMembershipEnabled||!session?.user.id||session.user.is_anonymous)return;
+    const subscription=AppState.addEventListener('change',state=>{if(state==='active')refreshMemberAccess();});
+    return ()=>subscription.remove();
+  },[session?.user.id,session?.user.is_anonymous,refreshMemberAccess]);
   useEffect(() => {
     if (!authReady) return;
     const openFromResponse = (response: Notifications.NotificationResponse | null) => {
@@ -275,7 +283,8 @@ export default function App() {
               setScreen('golf');
             }else{
               setMemberAccess({memberId:id,status:decision.status==='inactive'?'inactive':'unavailable'});
-              Alert.alert('SoulGolf unavailable',decision.status==='inactive'?'An active Soulanova membership is required.':'Member access could not be verified. Try again.');
+              if(decision.status==='inactive'&&appleMembershipEnabled)setScreen('account');
+              else Alert.alert('SoulGolf unavailable',decision.status==='inactive'?'An active Soulanova membership is required.':'Member access could not be verified. Try again.');
             }
           }catch{
             if(golfOpenSequence.current===attempt&&memberId.current===id)Alert.alert('SoulGolf unavailable','Member access could not be verified. Try again.');
@@ -332,7 +341,7 @@ export default function App() {
     ? <MemberManagerScreen key={reportingMember} memberId={reportingMember}/>
     : <Text style={styles.footer}>Administrator sign-in required.</Text>);
   if (screen === 'support') return frame(<SupportCenterScreen/>);
-  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} onOpenSupport={()=>setScreen('support')} emailSignedIn={session?.user.email ?? null}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
+  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} onOpenSupport={()=>setScreen('support')} emailSignedIn={signedInMember?session?.user.email??null:null} memberId={signedInMember?session?.user.id??null:null} onMembershipChanged={refreshMemberAccess} onOpenPrograms={()=>setScreen('programs')}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
     {reportingMember && managerMember===reportingMember && <TouchableOpacity
       accessibilityRole="button"
       onPress={()=>setScreen('memberManager')}
@@ -398,6 +407,13 @@ export default function App() {
 
         <HomeHero key={session?.user.id??'signed-out'} userId={session?.user.id??null} onOpenDashboard={()=>setScreen('dashboard')} onOpenSoulFuel={()=>setScreen('fuel')}/>
 
+        {appleMembershipEnabled&&(!signedInMember||memberAccess?.status==='inactive'&&memberAccess.memberId===session?.user.id)&&
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="Join Soulanova" onPress={()=>setScreen('account')} style={styles.joinMembership}>
+            <Ionicons name="sparkles-outline" size={20} color="white"/>
+            <Text style={styles.joinMembershipText}>{signedInMember?'Choose a Soulanova membership':'Join Soulanova'}</Text>
+            <Ionicons name="chevron-forward" size={20} color="white"/>
+          </TouchableOpacity>}
+
         <View style={styles.sectionHeading}>
           <Text style={styles.sectionTitle}>Explore & Thrive</Text>
           <Text style={styles.sectionSub}>
@@ -438,6 +454,8 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  joinMembership:{minHeight:56,backgroundColor:TEAL,borderRadius:14,paddingHorizontal:16,paddingVertical:12,flexDirection:'row',alignItems:'center',gap:10,marginTop:14},
+  joinMembershipText:{color:'white',fontSize:17,fontWeight:'800',flex:1},
   accountLink:{minHeight:48,paddingHorizontal:16,alignItems:'center',flexDirection:'row',gap:10,backgroundColor:'#FFFFFF',marginHorizontal:20,marginBottom:8,borderRadius:12},
   appFrame:{flex:1,backgroundColor:BG},screenContent:{flex:1},
   navigation:{backgroundColor:BG,borderTopWidth:1,borderTopColor:'#DDE8E1'},navigationRow:{flexDirection:'row'},

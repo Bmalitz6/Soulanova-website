@@ -37,5 +37,5 @@ test('App applies the same gate before all program render branches and closes pr
   assert.match(app,/memberAccess\?\.status!==\'active\'/);
   assert.match(app,/parseAllAccessDecision\(data, currentId\)/);
   assert.match(app,/MemberProgramAccessPrompt/);
-  assert.match(app,/setScreen\(current=>nextId\?'home':current==='account'\?'account':'home'\)/);
+  assert.match(app,/setScreen\(current=>appleMembershipEnabled&&current==='account'\?'account':nextId\?'home':current==='account'\?'account':'home'\)/);
 });

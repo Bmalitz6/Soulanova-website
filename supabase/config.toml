@@ -5,6 +5,18 @@ verify_jwt = false
 [functions.membership-revenuecat-webhook]
 verify_jwt = false
 
+[functions.membership-production-checkout]
+verify_jwt = false
+
+[functions.membership-production-portal]
+verify_jwt = false
+
+[functions.membership-production-stripe-webhook]
+verify_jwt = false
+
+[functions.membership-production-revenuecat-webhook]
+verify_jwt = false
+
 # The handler verifies the authenticated member and entitlement.
 [functions.soulgolf-open-golf]
 verify_jwt = false
