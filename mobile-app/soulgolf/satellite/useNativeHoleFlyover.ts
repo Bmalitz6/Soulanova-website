@@ -18,15 +18,36 @@ export function useNativeHoleFlyover({binding,fit,ready,read,onControls,onMotion
   const [reduceMotion,setReduceMotion]=useState<boolean|null>(null);
   const [foreground,setForeground]=useState(AppState?.currentState!=='background'&&AppState?.currentState!=='inactive');
   const alive=useRef(true);
+  const [clock,setClock]=useState(Date.now);
   const {center:{latitude,longitude},heading,pitch,zoom,altitude}=fit;
   const fittedCamera=useMemo(()=>({center:{latitude,longitude},heading,pitch,zoom,altitude}),
     [latitude,longitude,heading,pitch,zoom,altitude]);
-  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  const routeSignature=useMemo(()=>binding?JSON.stringify([binding.key,
+    binding.track.points.map(point=>[point.latitude,point.longitude])]):undefined,[binding]);
+  const latest=useRef({binding,routeSignature,fit:fittedCamera});
+  useEffect(()=>{
+    const changed=latest.current.routeSignature!==routeSignature;
+    latest.current={binding,routeSignature,fit:fittedCamera};
+    // Equivalent routes and a changing viewport can keep their existing
+    // camera animation. A changed hole or playing line must stop it.
+    if(changed)playback.current?.stop();
+  },[binding,routeSignature,fittedCamera]);
+  useEffect(()=>{
+    alive.current=true;
+    return()=>{alive.current=false;playback.current?.stop(false);};
+  },[]);
 
   const skip=useCallback(()=>playback.current?.stop(),[]);
-  const allowed=ready&&foreground&&!!binding;
+  const deadline=binding?.expiresAt;
   useEffect(()=>{
-    if(!binding)return;
+    if(deadline===undefined)return;
+    const timer=setTimeout(()=>setClock(Date.now()),Math.min(2_147_483_647,Math.max(0,deadline-Date.now())));
+    return()=>clearTimeout(timer);
+  },[deadline]);
+  const hasBinding=!!binding;
+  const allowed=ready&&foreground&&hasBinding&&(deadline===undefined||deadline>clock);
+  useEffect(()=>{
+    if(!hasBinding)return;
     let active=true;
     const update=(value:boolean)=>{if(active)setReduceMotion(value);};
     if(AccessibilityInfo?.isReduceMotionEnabled){
@@ -38,30 +59,33 @@ export function useNativeHoleFlyover({binding,fit,ready,read,onControls,onMotion
       if(state!=='active')skip();
     });
     return()=>{active=false;motion?.remove();lifecycle?.remove();};
-  },[binding,skip]);
+  },[hasBinding,skip]);
 
   const play=useCallback(()=>{
     const port=read();
-    if(!allowed||!binding||playback.current||!port?.setCamera||
-      binding.expiresAt!==undefined&&binding.expiresAt<=Date.now())return;
-    binding.visited.mark(binding.key);
+    const active=latest.current;
+    if(!allowed||!active.binding||playback.current||!port?.setCamera||
+      active.binding.expiresAt!==undefined&&active.binding.expiresAt<=Date.now())return;
+    active.binding.visited.mark(active.binding.key);
     playingRef.current=true;
     setPlaying(true);
     onMotion();
-    playback.current=startHoleFlyover(binding.track,fittedCamera,{
+    playback.current=startHoleFlyover(active.binding.track,active.fit,{
       now:Date.now,
       request:callback=>requestAnimationFrame(callback),
       cancel:cancelAnimationFrame,
       apply:camera=>{
+        const current=latest.current;
         if(read()!==port||AppState?.currentState==='background'||AppState?.currentState==='inactive'||
-          binding.expiresAt!==undefined&&Date.now()>=binding.expiresAt)return false;
+          current.routeSignature!==active.routeSignature||!current.binding||
+          current.binding.expiresAt!==undefined&&Date.now()>=current.binding.expiresAt)return false;
         port.setCamera!(camera);
         return true;
       },
       restore:()=>{
         playingRef.current=false;
         if(read()===port){
-          try{onMotion();port.setCamera!(fittedCamera);}catch{/* A detached map needs no camera reset. */}
+          try{onMotion();port.setCamera!(latest.current.fit);}catch{/* A detached map needs no camera reset. */}
         }
       },
       complete:()=>{
@@ -70,7 +94,7 @@ export function useNativeHoleFlyover({binding,fit,ready,read,onControls,onMotion
         if(alive.current)setPlaying(false);
       },
     });
-  },[allowed,binding,fittedCamera,read,onMotion]);
+  },[allowed,read,onMotion]);
 
   // An explicit replay is available even when the system reduces automatic motion.
   useEffect(()=>{
@@ -79,14 +103,12 @@ export function useNativeHoleFlyover({binding,fit,ready,read,onControls,onMotion
     play();
   },[allowed,binding,play,playing,reduceMotion]);
 
+  const bindingKey=binding?.key;
   useEffect(()=>{
-    if(!allowed||!binding){skip();onControls?.(null);return;}
+    if(!allowed||bindingKey===undefined){skip();onControls?.(null);return;}
     if(!read()?.setCamera){onControls?.(null);return;}
-    onControls?.({key:binding.key,playing,play,skip});
-    return()=>onControls?.(null);
-  },[allowed,binding,playing,play,skip,read,onControls]);
-
-  // Stop on a hole/source or viewport change, before a camera can move the next hole.
-  useEffect(()=>()=>{playback.current?.stop();},[binding?.key,binding?.track,fittedCamera]);
+    onControls?.({key:bindingKey,playing,play,skip});
+  },[allowed,bindingKey,playing,play,skip,read,onControls]);
+  useEffect(()=>()=>onControls?.(null),[onControls]);
   return {playing,playingRef,skip};
 }

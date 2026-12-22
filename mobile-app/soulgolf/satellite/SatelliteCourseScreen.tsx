@@ -146,7 +146,7 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,sourceTeeCon
  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(publicGeometryCourseId,[number],diagramRetry);
  const publicDiagram=directoryDiagram??(publicGeometryCourseId?diagrams[number]:undefined);
  const verifiedFlightLayout=layout?.directoryKey===course.key||layout?.kind==='owner-osm-layout'?layout:null;
- const flyover=useHoleFlyoverBinding({key:JSON.stringify([course.key,scoreRoundId,number]),hole:number,layout:verifiedFlightLayout,
+ const flyover=useHoleFlyoverBinding({key:JSON.stringify([targetMemberScope,course.key,number]),hole:number,layout:verifiedFlightLayout,
   fallback:publicDiagram,publicCourseId:openGolfCourseId(course),green:complete?.green??undefined,now:clock,
   enabled:mode==='hole'&&!loading&&availability.ready&&!geographic&&(showingHole||!!publicDiagram),visits:flyoverVisits});
  const hasHolePreview=geographic||!!publicDiagram||satelliteReady;

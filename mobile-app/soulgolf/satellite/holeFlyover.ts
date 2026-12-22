@@ -20,6 +20,7 @@ export type FlyoverBinding=Readonly<{
   track:FlyoverTrack;
   visited:FlyoverVisits;
   expiresAt?:number;
+  approximate?:boolean;
 }>;
 export type FlyoverControls=Readonly<{
   key:string;
@@ -28,7 +29,7 @@ export type FlyoverControls=Readonly<{
   skip:()=>void;
 }>;
 
-/** Use only a supplied numbered playing line. Coordinates are for presentation, never shot or GPS targets. */
+/** Plan a camera track from supplied geometry. Its coordinates are for presentation only. */
 export function planHoleFlyover(path:readonly MapPoint[]|null|undefined):FlyoverTrack|null {
   if(!path||path.length<2||path.length>4096||!path.every(point=>validCoordinate(point)&&Math.abs(point.latitude)<85))return null;
   const points:MapPoint[]=[path[0]];

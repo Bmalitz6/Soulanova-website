@@ -339,7 +339,7 @@
         },
         {
           "path": "mobile-app/soulgolf/PhoneFieldScoring.tsx",
-          "sha256": "41e64317d0c8d4c1549a92cd756a3dadee2e2d8d93f7324cd55bdee811d347b1"
+          "sha256": "80c45b09cd131e2c70423a9f2dd29bfcd84a4e7b0361dfc94d3d81deab8f32b5"
         },
         {
           "path": "mobile-app/soulgolf/memberCourses/MemberCoursesScreen.tsx",
@@ -359,19 +359,19 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/holeFlyover.ts",
-          "sha256": "9777d1dfd6e63b155dfb8b28882df93917f1335f7d02ad320c74a97142ca3965"
+          "sha256": "502245b220168160df966297eb5c17fd7f6500223acf58e4540032a9c8b18e97"
         },
         {
           "path": "mobile-app/soulgolf/satellite/useNativeHoleFlyover.ts",
-          "sha256": "671835b50a725f113b70728420158efbdb88a675f60086634c4dcc9a60564f9c"
+          "sha256": "7b7ca73e741376dd5eeda320839ebcdc3016a0c1eb73114923e9391890733b25"
         },
         {
           "path": "mobile-app/soulgolf/satellite/ScorecardHoleAerial.tsx",
-          "sha256": "e91c5649bf00f92e80105691e6c6c20bdf9f5460231e1e8af5b97bb5e7d13a0b"
+          "sha256": "d8acc6efde63f59b5a76ea672a5e729f18d1560764acd5c23e61d3fbda3f220c"
         },
         {
           "path": "mobile-app/soulgolf/satellite/SatelliteCourseScreen.tsx",
-          "sha256": "5d97220ec5dd9edf90750cc46fc7b5c463490d4bb45f6d2a7345f6a9b4274efb"
+          "sha256": "098dc8f0484a539e52d51e56036923b25e7f80cb52dc852ebf4a0af36d1f511c"
         },
         {
           "path": "mobile-app/soulgolf/satellite/manualWatchHoleImage.ts",

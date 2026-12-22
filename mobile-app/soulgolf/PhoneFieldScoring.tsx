@@ -341,7 +341,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
  const publicGeometryCourseId=savedMaps.publicCourseId??(round&&!round.publicId&&usesPublicDirectory
   ?openGolfCourseIdFromKey(String(round.courseId)):undefined);
  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(
-  !hasLayoutHole&&!reviewedHoleImage?publicGeometryCourseId:undefined,
+  !hasLayoutHole?publicGeometryCourseId:undefined,
   roundHoleNumber===undefined?[]:[roundHoleNumber],imageryAttempt);
  const localPreviewLayout=roundHoleNumber===undefined?undefined:
   hasLayoutHole?roundLayout:diagrams[roundHoleNumber]??undefined;
@@ -725,7 +725,7 @@ export function PhoneFieldScoring({manualOnly=false,localCourseCard,localHoleLay
   ? <ScorecardHoleAerial paidPreview={paidPreview} courseName={round.courseName} readFix={readFix} pauseLiveGPS={!!shotModal} courseId={previewCourseId??round.courseId} displayHole={mappedRoute?hole.number:undefined} mapOnly={!!fallbackMapCourseId || (hasLayoutHole && hole.yards === undefined)} hole={mappedRoute?.hole??hole.number} publicGeometryHole={hole.number}
       par={hole.par} yards={hole.yards??0} strokeIndex={hole.strokeIndex} teeName={round.teeName}
       fitAvailableHeight={mappedRound} holeLayout={localPreviewLayout} reviewedImage={reviewedHoleImage}
-      publicGeometryCourseId={publicGeometryCourseId} flyoverKey={JSON.stringify([memberId,round.id,hole.number])} flyoverVisits={flyoverVisits}
+      publicGeometryCourseId={publicGeometryCourseId} publicGeometryManaged flyoverKey={JSON.stringify([memberId,round.id,hole.number])} flyoverVisits={flyoverVisits}
       reviewedTrack={reviewed?.tracks?.[hole.number]} lookingUpImagery={diagramLoading||savedMaps.loading} imageryRetryable={diagramRetryable||savedMaps.retryable}
       reviewedAttribution={reviewed?.attribution} onWatchMap={manualWatchRoundId?receiveWatchMap:undefined}
       scorecardAttribution={round.teeId==='opengolfapi'?openGolfAttribution:round.teeId==='club-scorecard'?clubScorecardAttribution:golfbertPreviewCourse(round.courseId)?'Golfbert':undefined} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [

@@ -155,7 +155,105 @@ test('native hole map waits for imagery, auto-plays once, skips in place, and re
     assert.equal(collect(tree,node=>node.props?.testID==='hole-flyover-skip').length,0);
     draw();assert.equal(callbacks.size,0,'a score/map rerender must not auto-play again');
     controls.play();tree=draw();assert.equal(controls?.playing,true);assert.equal(callbacks.size,1);
+    const resizedFit={...fit,center:{...fit.center},zoom:fit.zoom+.25};
+    props.camera=resizedFit;
+    props.height=530;
+    props.flyover={...binding,track:planHoleFlyover(dogleg.map(point=>({...point})))};
+    const refreshed=draw();
+    assert.equal(collect(refreshed,node=>node.type==='NativeGoogleMap')[0].props.ref,map.props.ref);
+    assert.equal(controls?.playing,true,'equivalent geometry and a resized map keep the active flight');
+    assert.equal(callbacks.size,1);
+    for(let elapsed=0;elapsed<HOLE_FLYOVER_DURATION_MS;elapsed+=60){
+      now+=60;
+      const frames=[...callbacks.values()];callbacks.clear();frames.forEach(callback=>callback());
+    }
+    draw();assert.equal(controls?.playing,false);assert.equal(callbacks.size,0);
+    assert.deepEqual(cameraCalls.at(-1),resizedFit,'the full map returns at its current size');
+    controls.play();draw();assert.equal(callbacks.size,1);
+    props.flyover={...binding,track:planHoleFlyover([dogleg[0],point(41.003,-73.997)])};
+    draw();draw();
+    assert.equal(callbacks.size,0,'a changed playing line cancels the old route');
+    assert.equal(controls?.playing,false,'the updated hole still offers replay');
+    controls.play();draw();assert.equal(callbacks.size,1);
     controls.skip();draw();assert.equal(callbacks.size,0);
+  }finally{
+    globalThis.requestAnimationFrame=originalRAF;globalThis.cancelAnimationFrame=originalCancel;Date.now=originalNow;
+  }
+});
+
+test('a late Golfbert map retains the same numbered flyover and supplies a labelled approximate replay when the numbered route cannot be used',async()=>{
+  let now=1000,id=0,requests=0;
+  const callbacks=new Map(),cameraCalls=[];
+  const originalRAF=globalThis.requestAnimationFrame,originalCancel=globalThis.cancelAnimationFrame,originalNow=Date.now;
+  globalThis.requestAnimationFrame=callback=>{callbacks.set(++id,callback);return id;};
+  globalThis.cancelAnimationFrame=handle=>callbacks.delete(handle);
+  Date.now=()=>now;
+  try{
+    const courseId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const feature={id:'fixture-numbered-hole',course_id:courseId,hole_number:5,feature_type:'hole_line',source:'osm',license:'odbl',
+      geometry:{type:'LineString',coordinates:dogleg.map(({longitude,latitude})=>[longitude,latitude])}};
+    const renderer=programVisualSource(390,844,undefined,{
+      effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
+      nativeOverrides:{
+        AccessibilityInfo:{isReduceMotionEnabled:async()=>false,addEventListener:()=>({remove(){}})},
+        NativeModules:{SoulGolfTransientModule:{satelliteConfiguration:async()=>({configured:true})}},
+        UIManager:{hasViewManagerConfig:name=>name==='AIRGoogleMap'},
+      },
+      fetcher:async()=>{requests++;return Response.json({features:[feature]});},
+    });
+    const {ScorecardHoleAerial}=renderer.load('soulgolf/satellite/ScorecardHoleAerial.tsx');
+    const props={courseId:'course:'+courseId,courseName:'Example course rotation',hole:5,publicGeometryHole:5,
+      publicGeometryCourseId:courseId,teeName:'White',par:4,yards:440,flyoverKey:'round:5',
+      flyoverVisits:createFlyoverVisits(),fitAvailableHeight:true,
+      holeActions:[{label:'Score',glyph:'Score',onPress(){}},{label:'Next hole',glyph:'›',onPress(){}}]};
+    const draw=()=>{const tree=renderer.expand({type:ScorecardHoleAerial,props});renderer.flushEffects();return tree;};
+    const tick=ms=>{
+      now+=ms;
+      const frames=[...callbacks.values()];callbacks.clear();frames.forEach(callback=>callback());
+    };
+    const settle=async()=>{
+      let tree;
+      for(let i=0;i<7;i++){tree=draw();await new Promise(resolve=>setImmediate(resolve));}
+      return tree;
+    };
+    let tree=await settle();
+    const map=collect(tree,node=>node.type==='NativeGoogleMap')[0];
+    assert.ok(map);
+    const port={getCamera:async()=>fit,animateCamera:camera=>cameraCalls.push(camera),setCamera:camera=>cameraCalls.push(camera)};
+    map.props.ref(port);
+    map.props.onMapReady();
+    map.props.onMapLoaded();
+    tree=await settle();
+    assert.equal(callbacks.size,1,'the numbered flyover starts after imagery is ready');
+    tick(80);
+    assert.ok(cameraCalls.some(camera=>camera.pitch>0));
+    const paidMap=(points)=>({data:{label:'Example course · Hole 5',tee:points[0],green:points.at(-1),
+      polygons:[{key:'Fairway0',fill:'#A2D67B55',points:[points[0],points[1],points.at(-1)]},
+        {key:'Green0',fill:'#64C85077',points:[points.at(-1),point(points.at(-1).latitude+.0001,points.at(-1).longitude),point(points.at(-1).latitude,points.at(-1).longitude+.0001)]}]}});
+    props.courseId='golfbert-preview-12345';
+    props.mapOnly=true;
+    props.paidPreview=paidMap(dogleg);
+    tree=await settle();
+    assert.equal(collect(tree,node=>node.type==='NativeGoogleMap')[0].props.ref,map.props.ref);
+    assert.equal(callbacks.size,1,'a matching fallback map does not interrupt the route');
+    assert.equal(requests,1,'adding imagery does not discard or reacquire the numbered route');
+    for(let elapsed=0;elapsed<HOLE_FLYOVER_DURATION_MS;elapsed+=60)tick(60);
+    tree=await settle();
+    assert.equal(callbacks.size,0);
+    assert.equal(collect(tree,node=>node.props?.testID==='hole-flyover-action')[0]?.props.accessibilityLabel,'Replay hole flyover');
+
+    const alternate=dogleg.map(p=>point(p.latitude+.003,p.longitude));
+    props.paidPreview=paidMap(alternate);
+    tree=await settle();
+    const action=collect(tree,node=>node.props?.testID==='hole-flyover-action')[0];
+    assert.equal(action?.props.accessibilityLabel,'Replay approximate hole flyover',
+      'a mismatching numbered route is withheld, but the current aerial retains a camera preview');
+    action.props.onPress();tree=await settle();tick(60);
+    assert.equal(callbacks.size,1);
+    assert.ok(cameraCalls.at(-1).center.latitude>=alternate[0].latitude);
+    assert.ok(collect(tree,node=>node.type==='Text'&&node.props?.children?.includes('Approximate flyover')).length);
+    collect(tree,node=>node.props?.testID==='hole-flyover-skip')[0].props.onPress();
+    await settle();assert.equal(callbacks.size,0);
   }finally{
     globalThis.requestAnimationFrame=originalRAF;globalThis.cancelAnimationFrame=originalCancel;Date.now=originalNow;
   }

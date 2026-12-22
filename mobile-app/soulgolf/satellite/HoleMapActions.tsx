@@ -18,7 +18,7 @@ export const holeMapActionsWidth = 46;
 export function withHoleFlyover(actions:readonly HoleMapAction[],binding:FlyoverBinding|undefined,controls:FlyoverControls|null):readonly HoleMapAction[]{
   const flight=matchingFlyoverControls(binding,controls);
   if(!flight)return actions;
-  const action:HoleMapAction={label:flight.playing?'Skip flyover':'Replay hole flyover',glyph:'✈',
+  const action:HoleMapAction={label:flight.playing?'Skip flyover':binding?.approximate?'Replay approximate hole flyover':'Replay hole flyover',glyph:'✈',
     testID:'hole-flyover-action',selected:flight.playing,onPress:flight.playing?flight.skip:flight.play};
   const score=actions.findIndex(item=>item.glyph==='Score');
   return score<0?[...actions,action]:[...actions.slice(0,score+1),action,...actions.slice(score+1)];
