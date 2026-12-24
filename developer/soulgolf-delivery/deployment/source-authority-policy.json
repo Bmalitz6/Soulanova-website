@@ -267,7 +267,7 @@
         },
         {
           "path": "mobile-app/App.tsx",
-          "sha256": "e4d81770fd9d37dd828d0b267539f6c83a88e186348395fe7a73ab04cc227733"
+          "sha256": "bc5342caa0efa989c9cb364dbfd72bfea02adecce52c9fc492d6d4af67d1700d"
         },
         {
           "path": "mobile-app/supabase.ts",

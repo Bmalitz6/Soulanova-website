@@ -315,13 +315,34 @@ export default function App() {
       if(!opened)Alert.alert('SoulGolf sign-in required','Sign in with the authorized owner Development account, then try again.');
     });
   };
-  const navigate=useCallback((tab:'home'|'programs'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
-  const frame=(content:React.ReactNode)=><View style={styles.appFrame}><View style={styles.screenContent}>{screen==='home'?content:
-    <ProgramBuildInfoLayer programName="Soulanova" onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'||screen==='memberManager'||screen==='support'?'account':'home')}>
-      {content}
-    </ProgramBuildInfoLayer>}</View><SafeAreaView style={styles.navigation}><View style={styles.navigationRow}>{([
-    ['home','Home','home-outline'],['programs','Programs','grid-outline'],['progress','Progress','stats-chart-outline'],['account','Account','person-outline'],
-  ] as const).map(([tab,label,icon])=><TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected:screen===tab||tab==='home'&&screen==='dashboard'}} onPress={()=>navigate(tab)} style={styles.navigationTab}><Ionicons name={icon} size={21} color={screen===tab||tab==='home'&&screen==='dashboard'?TEAL:'#74847A'}/><Text style={[styles.navigationLabel,(screen===tab||tab==='home'&&screen==='dashboard')&&styles.navigationSelected]}>{label}</Text></TouchableOpacity>)}</View></SafeAreaView></View>;
+  const navigate=useCallback((tab:'home'|'fuel'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
+  const activeTab=screen==='programs'||screen==='dashboard'?'home':screen;
+  const frame=(content:React.ReactNode,programName='Soulanova')=>(
+    <View style={styles.appFrame}>
+      <View style={styles.screenContent}>
+        {screen==='home'||screen==='programs'?content:
+          <ProgramBuildInfoLayer programName={programName} onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'||screen==='memberManager'||screen==='support'?'account':'home')}>
+            {content}
+          </ProgramBuildInfoLayer>}
+      </View>
+      <SafeAreaView style={styles.navigation}>
+        <View style={styles.navigationRow}>
+          {([
+            ['home','Home','home-outline'],
+            ['fuel','SoulFuel','nutrition-outline'],
+            ['progress','Progress','stats-chart-outline'],
+            ['account','Account','person-outline'],
+          ] as const).map(([tab,label,icon])=>{
+            const selected=activeTab===tab;
+            return <TouchableOpacity key={tab} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{selected}} onPress={()=>navigate(tab)} style={styles.navigationTab}>
+              <Ionicons name={icon} size={21} color={selected?TEAL:'#74847A'}/>
+              <Text style={[styles.navigationLabel,selected&&styles.navigationSelected]}>{label}</Text>
+            </TouchableOpacity>;
+          })}
+        </View>
+      </SafeAreaView>
+    </View>
+  );
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
 
   const protectedProgramName=protectedProgramForScreen(screen);
@@ -368,7 +389,7 @@ export default function App() {
   </View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
   if (screen === 'walk') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
-  if (screen === 'fuel') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulFuel"><SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={() => setScreen('programs')} onOpenDashboard={()=>setScreen('dashboard')} /></ProgramBuildInfoLayer>;
+  if (screen === 'fuel') return frame(<SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={()=>navigate('home')} onOpenDashboard={()=>setScreen('dashboard')} />,'SoulFuel');
   if (screen === 'meditation') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Meditation" inlineHeader><MeditationScreen resolveAudio={resolveMemberMeditationAudio} key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
   if (screen === 'taichi') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Tai Chi" inlineHeader><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} onSignIn={() => setScreen('account')} /></ProgramBuildInfoLayer>;
   if (screen === 'strength') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulStrength" inlineHeader><SoulStrengthScreen userId={session?.user.id ?? null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;

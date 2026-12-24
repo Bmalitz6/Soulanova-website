@@ -61,3 +61,11 @@ test('premium dashboard exposes day navigation, meal details, progress ring, wat
   assert.match(component,/Tap for details/);
   assert.match(component,/incomplete nutrition/);
 });
+
+test('the bottom navigation opens SoulFuel and returns existing program exits to the Home tab',()=>{
+  const app=readFileSync(resolve('App.tsx'),'utf8');
+  assert.match(app,/\['fuel','SoulFuel','nutrition-outline'\]/);
+  assert.doesNotMatch(app,/\['programs','Programs',/);
+  assert.match(app,/activeTab=screen==='programs'\|\|screen==='dashboard'\?'home':screen/);
+  assert.match(app,/if \(screen === 'fuel'\) return frame\(<SoulFuelScreen[^\n]+,'SoulFuel'\)/);
+});

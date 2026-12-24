@@ -18,15 +18,22 @@ test('SoulGolf program card stays tappable in every auth state and reports owner
  assert.match(app,/SoulGolf unavailable/);assert.match(app,/requestGolfDevelopmentMemberEntry\(supabase/);assert.match(app,/canOpenGolfOwnerPreview/);
 });
 
-test('logged-out program selection opens the shared sign-in gate and does not mount SoulFuel',async()=>{
- const h=mountedGolfHarness({user:null});await h.app.flush();
- const programs=nodes(h.app.tree).find(n=>n.props?.accessibilityLabel==='Programs');assert.ok(programs);programs.props.onPress();await h.app.flush();
- const fuel=cards(h.app.tree).find(card=>card.props?.item?.title==='SoulFuel');assert.ok(fuel);
- const fuelButton=nodes(fuel.type(fuel.props)).find(n=>n.type==='TouchableOpacity');assert.ok(fuelButton);fuelButton.props.onPress();await h.app.flush();
- const prompt=h.app.tree.type(h.app.tree.props);assert.match(copy(prompt),/Sign in to continue/);assert.match(copy(prompt),/sign in or create an account/i);
- assert.ok(nodes(prompt).some(n=>n.props?.accessibilityRole==='button'&&copy(n)==='Sign in or create account'));
- assert.doesNotMatch(copy(prompt),/Lunch|Nutrition diary|Food diary/);
- h.app.dispose();
+test('logged-out SoulFuel entry points open the shared sign-in gate and do not mount the food diary',async()=>{
+ for(const entry of ['tab','program card']){
+  const h=mountedGolfHarness({user:null});await h.app.flush();
+  if(entry==='tab'){
+   const tab=nodes(h.app.tree).find(n=>n.props?.accessibilityRole==='tab'&&n.props?.accessibilityLabel==='SoulFuel');
+   assert.ok(tab);assert.equal(tab.props.accessibilityState.selected,false);tab.props.onPress();
+  }else{
+   const fuel=cards(h.app.tree).find(card=>card.props?.item?.title==='SoulFuel');assert.ok(fuel);
+   const fuelButton=nodes(fuel.type(fuel.props)).find(n=>n.type==='TouchableOpacity');assert.ok(fuelButton);fuelButton.props.onPress();
+  }
+  await h.app.flush();
+  const prompt=h.app.tree.type(h.app.tree.props);assert.match(copy(prompt),/Sign in to continue/);assert.match(copy(prompt),/sign in or create an account/i);
+  assert.ok(nodes(prompt).some(n=>n.props?.accessibilityRole==='button'&&copy(n)==='Sign in or create account'));
+  assert.doesNotMatch(copy(prompt),/Lunch|Nutrition diary|Food diary/);
+  h.app.dispose();
+ }
 });
 
 test('preview keeps room for map artwork and puts hole controls beside it and all18 actual hole-selection handlers remain navigable',()=>{
