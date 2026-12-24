@@ -15,6 +15,28 @@ test('V2 score labels and 30-stroke/10-putt bounds retain the verified golf mode
  assert.equal(parseHoleScoreDraft({strokes:'30',putts:'10',penalties:'0'}).ok,true);
 });
 
+test('compact score entry keeps unusually high and previously saved scores editable',async()=>{
+ const visual=programVisualSource(320,730);
+ const {QuickHoleEntry}=visual.load('soulgolf/QuickRoundScoring.tsx');
+ const round={courseName:'Fixture',teeName:'White'};
+ const hole={number:2,par:3,yards:145,strokes:11,putts:7,penalties:0,bunkerShots:0,teeClubId:'',fairway:'na'};
+ const saves=[];
+ const props={round,hole,busy:false,status:'',error:'',onSave:async patch=>{saves.push(patch);return true;},
+  onBack(){},onViewCard(){},onDirtyChange(){}};
+ const render=()=>walk(visual.expand({type:QuickHoleEntry,props}));
+ const input=(nodes,label)=>nodes.find(node=>node.type==='TextInput'&&node.props.accessibilityLabel===label);
+ let nodes=render();
+ assert.equal(input(nodes,'Other number of strokes').props.value,'11');
+ assert.equal(input(nodes,'Other number of putts').props.value,'7');
+ assert.ok(!nodes.some(node=>node.props?.accessibilityLabel==='Fairway Hit'));
+ input(nodes,'Other number of strokes').props.onChangeText('30');
+ nodes=render();
+ input(nodes,'Other number of putts').props.onChangeText('10');
+ await button(render(),'Save score').props.onPress();
+ assert.equal(saves[0].strokes,30);
+ assert.equal(saves[0].putts,10);
+});
+
 test('9 and 18-hole V2 scorecards allow an explicit final completion following durable score save',async()=>{
  for(const count of [9,18]){
   const memberId='quick-test-member';let savedRounds=[];
@@ -27,10 +49,10 @@ test('9 and 18-hole V2 scorecards allow an explicit final completion following d
   const {PhoneFieldScoring}=visual.load('soulgolf/PhoneFieldScoring.tsx');
   const props={memberId,currentMember:()=>memberId,memberSessionCurrent:()=>true,group:null,onExit(){},initialRoundId:round.id};
   const settle=async()=>{let nodes;for(let tick=0;tick<12;tick++){nodes=walk(visual.expand({type:PhoneFieldScoring,props}));visual.flushEffects();await new Promise(resolve=>setImmediate(resolve));}return nodes;};
-  let nodes=await settle();assert.ok(button(nodes,`Save hole ${count}`));
+  let nodes=await settle();assert.ok(button(nodes,'Save score'));
   nodes.find(node=>node.props?.accessibilityLabel==='4 strokes').props.onPress();
   nodes=await settle();nodes.find(node=>node.props?.accessibilityLabel==='2 putts').props.onPress();
-  nodes=await settle();button(nodes,`Save hole ${count}`).props.onPress();
+  nodes=await settle();button(nodes,'Save score').props.onPress();
   nodes=await settle();assert.equal(savedRounds[0].holes[count-1].strokes,4);assert.equal(savedRounds[0].completedAt,null);
   assert.ok(nodes.some(node=>node.props?.accessibilityLabel===`Hole ${count}, Score 4`));assert.equal(nodes.some(node=>node.props?.accessibilityRole==='tab'),count===18);
   assert.ok(button(nodes,'Complete round'));button(nodes,'Complete round').props.onPress();

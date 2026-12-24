@@ -13,6 +13,7 @@ import type {GolfFixReader} from './useHoleGPS';
 import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {Modal,Pressable,SafeAreaView,Text,View} from 'react-native';
 import {PhoneFieldScoring} from '../PhoneFieldScoring';
+import {quickRoundScoringEnabled} from '../QuickRoundScoring';
 import {shotHistoryAvailable} from '../shotHistory';
 import {colors,minimumTouch,spacing,typography} from '../../design/tokens';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
@@ -274,6 +275,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
    ?reviewedThumbnails:undefined;
  const renderMappedScoring=targetMemberScope&&currentMember&&memberSessionCurrent&&sessionCurrent()
   ? (request:MappedHoleScoreRequest,onExit:()=>void,onSavedHoleAdvance?:(hole:number)=>void)=><PhoneFieldScoring manualOnly
+    inlineBackLabel={request.action==='score'&&quickRoundScoringEnabled()?'Back to hole map':undefined}
     onSavedHoleAdvance={onSavedHoleAdvance}
     requestedLocalHoleCount={request.holeCount} requestedLocalStartHole={request.hole} requestedLocalAction={request.action} requestedLocalTeeConfirmed={request.teeConfirmed} startOnMap={request.hole===undefined}
     localMapCourseId={request.mapCourseId??(request.card&&request.card.courseId===teeCard?.courseId&&direct?'golfbert-preview-'+direct.id:undefined)}
@@ -301,12 +303,14 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   if(previewAction)setPreviewAction(null);
   else setPreviewHole(undefined);
  };
+ const previewScoreOwnsHeader=previewAction==='score'&&!!renderMappedScoring&&quickRoundScoringEnabled();
+ const manualScoreOwnsHeader=requestedLocalAction==='score'&&quickRoundScoringEnabled();
  return <View style={{flex:1}}>{screen}{lookupFallbackMap&&renderAlternate(true)}{previewSelection&&previewCard&&previewRow&&
   <Modal visible animationType="slide" onRequestClose={backFromPreview}>
    <SafeAreaView style={{flex:1,backgroundColor:colors.surface}}>
-    <Pressable accessibilityRole="button" onPress={backFromPreview} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
+    {!previewScoreOwnsHeader&&<Pressable accessibilityRole="button" onPress={backFromPreview} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
      <Text style={{...typography.action,color:colors.forest}}>{previewAction?'Back to hole map':'Back to Course'}</Text>
-    </Pressable>
+    </Pressable>}
     {previewAction&&renderMappedScoring ? renderMappedScoring({
       card:previewCard,courseName:previewCard.courseName,hole:previewRow.number,holeCount:previewCard.holes.length===18?18:9,
       action:previewAction,teeConfirmed:previewSelection.selection.confirmed===true
@@ -352,10 +356,10 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   </Modal>}{manualCourseKey===course.key&&targetMemberScope&&currentMember&&memberSessionCurrent&&currentMember()===targetMemberScope&&memberSessionCurrent()&&
   <Modal visible animationType="slide" onRequestClose={()=>setManualCourseKey(null)}>
    <SafeAreaView style={{flex:1,backgroundColor:colors.surface}}>
-    <Pressable accessibilityRole="button" onPress={()=>setManualCourseKey(null)} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
+    {!manualScoreOwnsHeader&&<Pressable accessibilityRole="button" onPress={()=>setManualCourseKey(null)} style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.md}}>
      <Text style={{...typography.action,color:colors.forest}}>Back to Course</Text>
-    </Pressable>
-    <PhoneFieldScoring manualOnly requestedLocalHoleCount={requestedLocalHoleCount} requestedLocalStartHole={requestedLocalStartHole} requestedLocalAction={requestedLocalAction} requestedLocalTeeConfirmed={requestedLocalTeeConfirmed} startOnMap={mappedNine&&!localCourseCard&&requestedLocalStartHole===undefined} localCourseCard={localCourseCard} areaCourse={course} reviewedHoleImages={localReviewedImages} localMapCourseId={direct?'golfbert-preview-'+direct.id:undefined} localHoleLayout={localHoleLayout} localMapRoutes={scorecardRoutes} initialManualCourseName={course.name} readFix={targetReadFix} trackingClubs={targetClubs} readRecentHolePreview={readRecentHolePreview} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null} onExit={()=>setManualCourseKey(null)}/>
+    </Pressable>}
+    <PhoneFieldScoring manualOnly inlineBackLabel={manualScoreOwnsHeader?'Back to Course':undefined} requestedLocalHoleCount={requestedLocalHoleCount} requestedLocalStartHole={requestedLocalStartHole} requestedLocalAction={requestedLocalAction} requestedLocalTeeConfirmed={requestedLocalTeeConfirmed} startOnMap={mappedNine&&!localCourseCard&&requestedLocalStartHole===undefined} localCourseCard={localCourseCard} areaCourse={course} reviewedHoleImages={localReviewedImages} localMapCourseId={direct?'golfbert-preview-'+direct.id:undefined} localHoleLayout={localHoleLayout} localMapRoutes={scorecardRoutes} initialManualCourseName={course.name} readFix={targetReadFix} trackingClubs={targetClubs} readRecentHolePreview={readRecentHolePreview} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember} memberSessionCurrent={memberSessionCurrent} group={null} onExit={()=>setManualCourseKey(null)}/>
    </SafeAreaView>
   </Modal>}</View>;
 }

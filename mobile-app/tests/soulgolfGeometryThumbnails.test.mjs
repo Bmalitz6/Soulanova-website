@@ -49,11 +49,15 @@ test('Stony Ford directory data restores an attributed illustrated course thumbn
  const pathOnly=directoryHoleMap(course.id,layout,1,null,discovered.key),rendered=s.expand({type:HoleThumbnail,props:{course,holeNumber:1,mapping:pathOnly,width:100,height:52}});assert.ok(!nodes(rendered).some(node=>node.type==='SvgXml'));assert.ok(nodes(rendered).some(node=>/geometry unavailable/.test(node.props?.accessibilityLabel??'')),'unassociated nearby surfaces are not presented as hole-owned illustration');
 });
 
-test('ordinary member course-selection path shows FairwayMapper Hole 1 thumbnail and all mapped holes without owner layouts or STRACKA cache',()=>{
+test('ordinary member course-selection path shows FairwayMapper Hole 1 thumbnail and the mapped front and back nines without owner layouts or STRACKA cache',()=>{
  const s=programVisualSource(),{CourseBookingDiscovery}=s.load('soulgolf/canonical/src/data/teeTimes/discovery.ts'),{MemberCoursesScreen}=s.load('soulgolf/memberCourses/MemberCoursesScreen.tsx');
  const course=new CourseBookingDiscovery({search(){throw Error('network forbidden');}},{}).directory().courses.find(item=>item.booking.key==='stony-ford'),flow={subscribe(){return()=>{};},getSnapshot(){return{view:'map',selected:course,map:null,hidden:false,busy:false,loading:false};},back(){},discoveryCandidate(){return null;},resumeRound(){throw Error('not used');}};
- const tree=s.expand({type:MemberCoursesScreen,props:{flow,ownerLayoutsAllowed:false,targetMemberScope:'fixture-member',currentMember:()=> 'fixture-member',memberSessionCurrent:()=>true,onBack(){}}}),rendered=nodes(tree);
- assert.equal(rendered.filter(node=>/^hole-row-\d+$/.test(node.props?.testID??'')).length,18,'the mapped public geometry supplies the hole list on a cold account');
+ const props={flow,ownerLayoutsAllowed:false,targetMemberScope:'fixture-member',currentMember:()=> 'fixture-member',memberSessionCurrent:()=>true,onBack(){}};
+ const render=()=>nodes(s.expand({type:MemberCoursesScreen,props}));
+ const rendered=render();
+ assert.equal(rendered.filter(node=>/^hole-row-\d+$/.test(node.props?.testID??'')).length,9);
+ rendered.find(node=>node.props?.accessibilityLabel==='Back 9').props.onPress();
+ assert.ok(render().some(node=>node.props?.testID==='hole-row-18'),'the cold course can load the back nine');
  assert.ok(rendered.some(node=>node.props?.accessibilityLabel==='Manual Scoring'),'a course without an authorized scorecard offers manual scoring');
  assert.ok(!rendered.some(node=>node.props?.testID==='start-round-from-course'),'public imagery cannot authorize STRACKA scoring');
 

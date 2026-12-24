@@ -5,7 +5,27 @@ const all=n=>Array.isArray(n)?n.flatMap(all):!n||typeof n!=='object'?[]:[n,...al
 test('existing owner export supplies eighteen distinct numbered path cameras without GPS targets',()=>{const {ownerExportLayout,ownerLayoutCamera}=load(),layout=ownerExportLayout(course,true);assert.equal(layout.kind,'owner-osm-layout');assert.deepEqual(layout.holeNumbers,Array.from({length:18},(_,i)=>i+1));const cameras=layout.holeNumbers.map(n=>ownerLayoutCamera(layout,n,390,500));assert.equal(new Set(cameras.map(c=>JSON.stringify(c))).size,18);assert.ok(cameras.every(c=>Number.isFinite(c.zoom)&&Number.isFinite(c.heading)));assert.match(layout.attribution,/OpenStreetMap.*ODbL/);assert.equal(ownerLayoutCamera(layout,19,390,500),null);assert.equal('targets' in layout,false);});
 test('owner export is denied outside Development owner and for conflicting identity',()=>{const {ownerExportLayout}=load();assert.equal(ownerExportLayout(course),null);for(const c of [{...course,name:'Stony Ford Golf Course'},{...course,state:'CA'},{...course,zip:'99999'},{...course,course:{...course.course,demo:true}},{...course,course:{...course.course,osmRef:{type:'way',id:1}}}])assert.equal(ownerExportLayout(c,true),null);});
 test('all paths preserve existing inverse geographic transform and source hash',()=>{const src=programVisualSource(),{ownerExportLayout}=src.load('soulgolf/satellite/ownerExportLayout.ts'),{holes}=src.load('soulgolf/canonical/src/data/otterkill/assets.ts'),{toCoordinate}=src.load('soulgolf/canonical/src/domain/otterkill/domain.ts'),layout=ownerExportLayout(course,true);for(const asset of holes){assert.equal(asset.geometry.sourceHash,layout.sourceHash);assert.deepEqual(layout.paths.get(asset.number),asset.geometry.line.map(([x,y])=>toCoordinate({x,y},asset.geometry.view)));}});
-test('Hole List exposes eighteen tappable rows without STRACKA or invented scorecards',()=>{const src=programVisualSource(),{ownerExportLayout}=src.load('soulgolf/satellite/ownerExportLayout.ts'),List=src.load('soulgolf/satellite/CourseHoleList.tsx').CourseHoleList,selected=[];const nodes=all(src.expand({type:List,props:{course,map:null,layout:ownerExportLayout(course,true),onBack(){},onOverview(){},onHole:n=>selected.push(n)}})),list=nodes.find(n=>n.type==='FlatList');assert.equal(list.props.data.length,18);for(const n of list.props.data){const row=src.expand(list.props.renderItem({item:n}));assert.equal(row.props.testID,'hole-row-'+n);row.props.onPress();const text=all(row).filter(n=>n.type==='Text').flatMap(n=>n.props.children).join(' ');assert.match(text,/Par\s+—/);assert.match(text,/Hcp\s+—/);}assert.equal(selected.length,18);});
+test('both nines expose eighteen tappable rows without invented scorecards',()=>{
+ const src=programVisualSource();
+ const {ownerExportLayout}=src.load('soulgolf/satellite/ownerExportLayout.ts');
+ const {CourseHoleList}=src.load('soulgolf/satellite/CourseHoleList.tsx');
+ const selected=[];
+ const props={course,map:null,layout:ownerExportLayout(course,true),onBack(){},onOverview(){},onHole:n=>selected.push(n)};
+ const render=()=>all(src.expand({type:CourseHoleList,props}));
+ for(const [label,first] of [['Front 9',1],['Back 9',10]]){
+  render().find(node=>node.props?.accessibilityLabel===label).props.onPress();
+  const nodes=render(),list=nodes.find(node=>node.type==='FlatList');
+  assert.deepEqual(list.props.data,Array.from({length:9},(_,i)=>first+i));
+  for(const number of list.props.data){
+   const row=nodes.find(node=>node.props?.testID==='hole-row-'+number);
+   row.props.onPress();
+   const texts=all(row).filter(node=>node.type==='Text').flatMap(node=>node.props.children);
+   assert.equal(texts.filter(text=>text==='—').length,2);
+   assert.equal(row.props.accessibilityHint,'');
+  }
+ }
+ assert.deepEqual(selected,Array.from({length:18},(_,i)=>i+1));
+});
 test('individual satellite navigation draws only the verified path for each numbered hole',()=>{
  const src=programVisualSource(390,844,undefined,{initialStates:{SatelliteCourseScreen:{0:{ready:true,reason:''}}}});
  const {ownerExportLayout,ownerLayoutCamera}=src.load('soulgolf/satellite/ownerExportLayout.ts');

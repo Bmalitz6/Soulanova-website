@@ -1,5 +1,5 @@
 import type {FlyoverVisits} from './holeFlyover';
-import {RoundStartButton,TeeBoxInstruction,TeeBoxesLoading} from './TeeRoundControls';
+import {RoundStartButton,TeeBoxPicker,TeeBoxesLoading,compactRoundControlsStyle} from './TeeRoundControls';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { colors, minimumTouch, radii, spacing, typography } from '../../design/tokens';
@@ -42,6 +42,7 @@ export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyover
   const [unavailable,setUnavailable]=useState<'missing'|'failed'|false>(false);
   const thumbnailCache = useRef(new Map<number, Map<number, MappedHolePreview>>());
   const [layout, setLayout] = useState<{ id: number; label: string; teeOffset?: number; previewCache: Map<number, MappedHolePreview> }>();
+  const [teePicker,setTeePicker]=useState(false);
   const openLayout = (option: {id: number; label?: string; teeOffset?: number}) => {
     const previewCache = thumbnailCache.current.get(option.id) ?? new Map<number, MappedHolePreview>();
     thumbnailCache.current.set(option.id, previewCache);
@@ -159,7 +160,7 @@ export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyover
 
   if (imageryOnly || !sessionCurrent() || !showControls) return null;
   if (!options.length && !unavailable && !pairCard && (canLookUpTees||mappedDirectoryRow)) {
-    return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring}/>;
+    return <TeeBoxesLoading key={attempt+':'+retryToken} showStart={!!renderScoring} compact/>;
   }
   if (!options.length) {
     if(pairCard||!unavailable)return null;
@@ -201,38 +202,41 @@ export function GolfbertCourseTees({ course, routeLayout, routeCourseId, flyover
       teeConfirmed={pairTeeConfirmed}
       onClose={() => setLayout(undefined)}/>}
   </View>;
-  return <View style={{ gap: spacing.sm, padding: spacing.sm, borderRadius: radii.card,
-    backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.gold }}>
-    <Text accessibilityRole="header" style={{ ...typography.section, color: colors.forest }}>{options.some(option => option.cards.length) ? 'Choose a Tee' : 'Explore mapped holes'}</Text>
-    {options.map(option => <View key={option.id} style={{ gap: spacing.xs }}>
-      {option.label && <Text style={{ ...typography.action, color: colors.forest }}>{option.label}</Text>}
-      {option.fetchingCard&&<TeeBoxesLoading/>}
-      {!option.fetchingCard&&(option.mapsOnly || !option.cards.length) && <>
-        {!option.mapsOnly && <Text style={{ ...typography.caption, color: colors.muted }}>Tee card unavailable</Text>}
-        <Pressable accessibilityRole="button" accessibilityLabel={option.label ? 'View mapped holes · '+option.label : undefined} onPress={()=>openLayout(option)}
-          style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
-          <Text style={{...typography.action,color:colors.forest}}>View mapped holes</Text>
-        </Pressable>
-      </>}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
-        {option.cards.map(card => <Pressable key={card.teeName} accessibilityRole="button"
-          accessibilityState={{selected: selected?.courseId === card.courseId && selected.teeName === card.teeName}}
-          accessibilityLabel={[option.label, 'Choose ' + card.teeName + ' tee'].filter(Boolean).join(' · ')}
-          onPress={() => {
-            if (!sessionCurrent()) return;
-            onSelect(option.label ? {...card, courseName: option.label} : card,true);
-          }}
-          style={{ minHeight: minimumTouch, padding: spacing.sm, justifyContent: 'center',
-            borderRadius: radii.control, backgroundColor: selected?.courseId === card.courseId && selected.teeName === card.teeName ? colors.forest : colors.mist }}>
-          <Text style={{ ...typography.action, color: selected?.courseId === card.courseId && selected.teeName === card.teeName ? colors.surface : colors.forest }}>{card.teeName}</Text>
-        </Pressable>)}
+  const teeGroups=options.filter(option=>option.cards.length>0);
+  return <View style={{gap:4}}>
+    {!!teeGroups.length&&<>
+      <View style={compactRoundControlsStyle}>
+        <View style={{flex:1,minWidth:0}}>
+          <TeeBoxPicker selected={selected?.teeName} expanded={teePicker} onPress={()=>setTeePicker(value=>!value)}>
+            {teeGroups.flatMap(option=>option.cards.map(card=>{
+              const active=selected?.courseId===card.courseId&&selected.teeName===card.teeName;
+              return <Pressable key={option.id+':'+card.teeName} accessibilityRole="button"
+                accessibilityState={{selected:active}}
+                accessibilityLabel={[option.label,'Choose '+card.teeName+' tee'].filter(Boolean).join(' · ')}
+                onPress={()=>{
+                  if(!sessionCurrent())return;
+                  onSelect(option.label?{...card,courseName:option.label}:card,true);
+                  setTeePicker(false);
+                }}
+                style={{minHeight:minimumTouch,paddingHorizontal:spacing.sm,justifyContent:'center',
+                  borderRadius:radii.control,backgroundColor:active?colors.forest:colors.mist}}>
+                <Text style={{...typography.caption,color:active?colors.surface:colors.forest}}>
+                  {[option.label,card.teeName].filter(Boolean).join(' · ')}
+                </Text>
+              </Pressable>;
+            }))}
+          </TeeBoxPicker>
+        </View>
+        <RoundStartButton compact label="Start round" accessibilityLabel="Start Round" onPress={onStart}/>
       </View>
-    </View>)}
-    {options.some(option=>option.cards.length>0)&&<>
-      <Text style={{...typography.caption,color:colors.muted}}>Tee cards · Golfbert</Text>
-      {!selected&&<TeeBoxInstruction/>}
-      <RoundStartButton onPress={onStart}/>
+      <Text style={{fontSize:10,color:colors.muted}}>Tee cards · Golfbert</Text>
     </>}
+    {options.map(option=>option.fetchingCard?<TeeBoxesLoading key={option.id} compact/>:
+      (option.mapsOnly||!option.cards.length)&&<Pressable key={option.id} accessibilityRole="button"
+        accessibilityLabel={option.label?'View mapped holes · '+option.label:undefined} onPress={()=>openLayout(option)}
+        style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm}}>
+        <Text style={{...typography.action,color:colors.forest}}>{option.label?'View mapped holes · '+option.label:'View mapped holes'}</Text>
+      </Pressable>)}
     {layout && <GolfbertMappedHoles key={layout.id} layout={layout} sessionCurrent={sessionCurrent}
       routeLayout={routeLayout} routeCourseId={routeCourseId} flyoverVisits={flyoverVisits}
       previewCache={layout.previewCache} renderScoring={renderScoring}

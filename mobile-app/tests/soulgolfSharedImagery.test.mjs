@@ -278,7 +278,7 @@ test('V2 map scoring saves by tap, opens a scorecard and resumes the next hole o
   nodes.find(node=>node.props?.accessibilityLabel==='4 strokes, Par').props.onPress();
   nodes=await check.settle();nodes.find(node=>node.props?.accessibilityLabel==='2 putts').props.onPress();
   nodes=await check.settle();nodes.find(node=>node.props?.accessibilityLabel==='Fairway Hit').props.onPress();
-  nodes=await check.settle();nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Save hole 1').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Save score').props.onPress();
   nodes=await check.settle();const [round]=check.readRounds();
   if(rejectScoreWrite){assert.equal(round.currentHole,1);assert.equal(round.holes[0].strokes,null);assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='4 strokes, Par'));assert.equal(check.keyboardDismissals(),0);continue;}
   assert.equal(round.currentHole,2);assert.equal(round.holes[0].strokes,4);assert.equal(round.holes[0].putts,2);assert.equal(round.holes[0].fairway,'hit');
@@ -286,7 +286,7 @@ test('V2 map scoring saves by tap, opens a scorecard and resumes the next hole o
   assert.ok(nodes.some(node=>node.type==='Pressable'&&copy(walk(node))==='Play hole 2 ›'));
   nodes.find(node=>node.props?.accessibilityLabel==='Hole 1, Score 4').props.onPress();
   nodes=await check.settle();nodes.find(node=>node.props?.accessibilityLabel==='5 strokes, Bogey').props.onPress();
-  nodes=await check.settle();nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Save hole 1').props.onPress();
+  nodes=await check.settle();nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Save score').props.onPress();
   nodes=await check.settle();assert.equal(check.readRounds()[0].currentHole,2,'editing a prior score preserves the current playing hole');assert.equal(check.readRounds()[0].holes[0].strokes,5);
   nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Play hole 2 ›').props.onPress();
   nodes=await check.settle();assert.ok(nodes.some(node=>node.props?.accessibilityLabel==='Score Hole 2'));assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
@@ -407,7 +407,7 @@ test('starting a round reuses the same authorized tee map already shown in the p
   assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
   nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Back to Course').props.onPress();
   nodes=await check.settle();
-  nodes.find(node=>node.type==='Pressable'&&copy(walk(node)).startsWith('Start Round')).props.onPress();
+  nodes.find(node=>node.type==='Pressable'&&copy(walk(node))==='Start round').props.onPress();
   nodes=await check.settle();
   assert.equal(check.readRounds()[0]?.currentHole,1);
   assert.ok(nodes.some(node=>node.props?.testID==='golfbert-hole-diagram'));
@@ -1650,7 +1650,7 @@ test('a course-bound path supplies consistently framed diagrams for later holes'
  nodes=render();
  assert.deepEqual(thumbIDs(nodes),numbers.map(hole=>'opengolf-hole-diagram-'+hole));
  assert.ok(!nodes.some(node=>node.type==='NativeGoogleMap'));
- assert.deepEqual(nodes.filter(node=>node.props?.testID==='hole-thumbnail-frame').map(node=>node.props.style.width),numbers.map(()=>74));
+ assert.deepEqual(nodes.filter(node=>node.props?.testID==='hole-thumbnail-frame').map(node=>node.props.style.width),numbers.map(()=>54));
 });
 
 test('a saved named-layout round restores consecutive maps and sends matching Watch distances',async()=>{

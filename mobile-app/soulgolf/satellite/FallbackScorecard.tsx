@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Linking, Pressable, Text, View } from 'react-native';
 import { supabase, supabaseProjectUrl } from '../../supabase';
 import { colors, minimumTouch, spacing, typography } from '../../design/tokens';
-import {RoundStartButton,TeeBoxInstruction,TeeBoxPicker,TeeBoxesLoading,roundSetupStyle} from './TeeRoundControls';
+import {RoundStartButton,TeeBoxInstruction,TeeBoxPicker,TeeBoxesLoading,compactRoundControlsStyle,roundSetupStyle} from './TeeRoundControls';
 import {scorecardQueries} from './scorecardQueries';
 import {openGolfAttribution} from '../canonical/src/data/openGolf';
 import {teeKey} from '../canonical/src/data/courseFacts';
@@ -29,7 +29,7 @@ type Tee = {
 type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate;attribution?:string;sourceURL?:string;mapTees?:readonly {holes:LocalCourseCard['holes']}[] };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:Scorecard) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard, nationalScorecard, nationalPending }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void; nationalScorecard?:NationalCourseScorecard|null; nationalPending?:boolean }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard, nationalScorecard, nationalPending, compact = false }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void; nationalScorecard?:NationalCourseScorecard|null; nationalPending?:boolean; compact?:boolean }) {
   const [providerScorecard, setScorecard] = useState<Scorecard | null>(null);
   const scorecard:Scorecard|null=nationalScorecard??providerScorecard;
   const [selected, setSelected] = useState<Tee>();
@@ -122,7 +122,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     if(tee)publishTee(tee,!!confirmedTee);
   },[tee,confirmedTee,publishTee]);
   if (!scorecard || !tee) {
-    if (nationalPending || lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay}/>;
+    if (nationalPending || lookupAvailable && status === undefined) return <TeeBoxesLoading key={attempt} showStart={!!onPlay} compact={compact}/>;
     if (alternateScorecard) return <>{alternateScorecard(false,()=>{setStatus(undefined);setAttempt(value=>value+1);})}</>;
     if (status === 'unavailable') return <Pressable accessibilityRole="button" onPress={() => {
       setStatus(undefined);
@@ -139,31 +139,41 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     tee.courseRating != null ? 'Rating ' + tee.courseRating : null,
     tee.slopeRating != null ? 'Slope ' + tee.slopeRating : null,
   ].filter(Boolean).join(' · ');
-  return <>
-  <View style={roundSetupStyle}>
-    <TeeBoxPicker selected={confirmedTee?teeLabel(confirmedTee)+' tees':undefined}
-      expanded={showTees} onPress={()=>setShowTees(value=>!value)}/>
-    {showTees && <View style={{gap:spacing.xs}}>
-      {scorecard.tees.map((card,index)=>
-        <Pressable key={index} accessibilityRole="button" accessibilityState={{selected:card===confirmedTee}}
-          onPress={()=>{setSelected(card);publishTee(card,true);setShowTees(false);}}
-          style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm,borderRadius:8,
-            backgroundColor:card===confirmedTee?colors.forest:colors.mist}}>
-          <Text style={{...typography.body,color:card===confirmedTee?colors.surface:colors.forest}}>{teeLabel(card)}</Text>
-        </Pressable>)}
-    </View>}
-    {confirmedTee?.holes.every(hole=>hole.yards===undefined)&&<Text style={{...typography.caption,color:colors.muted}}>Hole yardages are unavailable.</Text>}
-    {confirmedTee&&<Text style={{...typography.caption,color:colors.muted}}>{details} · {teeProvider==='ClubScorecard'?clubScorecardAttribution:teeProvider}</Text>}
-    {teeProvider==='OpenGolfAPI'&&<Text style={{...typography.caption,color:colors.muted}}>{openGolfAttribution}</Text>}
-    {teeProvider==='ClubScorecard'&&scorecard.sourceURL&&<Pressable accessibilityRole="link"
-     onPress={()=>{void Linking.openURL(scorecard.sourceURL!).catch(()=>{});}}>
-      <Text style={{...typography.caption,color:colors.forest}}>{scorecard.attribution??clubScorecardAttribution}</Text>
-    </Pressable>}
-    {!confirmedTee&&<TeeBoxInstruction/>}
-    {onPlay&&<RoundStartButton onPress={confirmedTee?()=>onPlay({
+  const teeChoices=scorecard.tees.map((card,index)=>
+    <Pressable key={index} accessibilityRole="button" accessibilityState={{selected:card===confirmedTee}}
+      onPress={()=>{setSelected(card);publishTee(card,true);setShowTees(false);}}
+      style={{minHeight:minimumTouch,justifyContent:'center',paddingHorizontal:spacing.sm,borderRadius:8,
+        backgroundColor:card===confirmedTee?colors.forest:colors.mist}}>
+      <Text style={{...typography.body,color:card===confirmedTee?colors.surface:colors.forest}}>{teeLabel(card)}</Text>
+    </Pressable>);
+  const start=onPlay&&<RoundStartButton compact={compact} label={compact?'Start round':'Start Round'} accessibilityLabel="Start Round"
+    onPress={confirmedTee?()=>onPlay({
       courseId,courseName:course.name,teeName:confirmedTee.name+' · '+confirmedTee.group,holes:confirmedTee.holes,
       provider:teeProvider==='OpenGolfAPI'||teeProvider==='ClubScorecard'?teeProvider:undefined,
-    }):undefined}/>}
+    }):undefined}/>;
+  return <>
+  <View style={compact?{gap:4}:roundSetupStyle}>
+    <View style={compact?compactRoundControlsStyle:undefined}>
+      <View style={compact?{flex:1,minWidth:0}:undefined}>
+        <TeeBoxPicker selected={confirmedTee?teeLabel(confirmedTee)+(compact?'':' tees'):undefined}
+          expanded={showTees} onPress={()=>setShowTees(value=>!value)}>
+          {compact?<>{teeChoices}{confirmedTee&&<Text style={typography.caption}>{details}</Text>}</>:null}
+        </TeeBoxPicker>
+      </View>
+      {compact&&start}
+    </View>
+    {!compact&&showTees&&<View style={{gap:spacing.xs}}>{teeChoices}</View>}
+    {!compact&&confirmedTee?.holes.every(hole=>hole.yards===undefined)&&<Text style={{...typography.caption,color:colors.muted}}>Hole yardages are unavailable.</Text>}
+    {!compact&&confirmedTee&&<Text style={{...typography.caption,color:colors.muted}}>{details} · {teeProvider==='ClubScorecard'?clubScorecardAttribution:teeProvider}</Text>}
+    {teeProvider==='OpenGolfAPI'&&<Text style={{...typography.caption,fontSize:compact?10:typography.caption.fontSize,color:colors.muted}}>{openGolfAttribution}</Text>}
+    {compact&&teeProvider&&teeProvider!=='OpenGolfAPI'&&teeProvider!=='ClubScorecard'&&
+      <Text style={{fontSize:10,color:colors.muted}}>{scorecard.attribution??teeProvider}</Text>}
+    {teeProvider==='ClubScorecard'&&scorecard.sourceURL&&<Pressable accessibilityRole="link"
+     onPress={()=>{void Linking.openURL(scorecard.sourceURL!).catch(()=>{});}}>
+      <Text style={{...typography.caption,fontSize:compact?10:typography.caption.fontSize,color:colors.forest}}>{scorecard.attribution??clubScorecardAttribution}</Text>
+    </Pressable>}
+    {!compact&&!confirmedTee&&<TeeBoxInstruction/>}
+    {!compact&&start}
     {showHoleList && confirmedTee && tee.holes.map(hole => <Text key={hole.number} style={{ color: colors.ink }}>
       Hole {hole.number} · Par {hole.par}{hole.yards===undefined?'':` · ${hole.yards} yd`}
     </Text>)}

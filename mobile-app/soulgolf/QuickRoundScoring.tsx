@@ -12,18 +12,25 @@ const fairways = [{ value: 'left', glyph: '↖', label: 'Left' }, { value: 'hit'
 const relative = (score: number | null) => score === null ? missing : score === 0 ? 'E' : score > 0 ? `+${score}` : String(score);
 const girKnown = (hole: FieldHole) => hole.par !== null && hole.strokes !== null && hole.putts !== null;
 export type QuickScorePatch = Pick<FieldHole, 'strokes' | 'putts' | 'penalties' | 'bunkerShots' | 'puttFeet' | 'teeClubId' | 'fairway'>;
-function RoundHeader({ round, title, detail, badge, backLabel, onBack }: {
+function RoundHeader({ round, title, detail, backLabel, onBack, onViewCard }: {
     round: FieldRound;
     title: string;
     detail: string;
-    badge?: React.ReactNode;
     backLabel: string;
     onBack: () => void;
+    onViewCard?: () => void;
 }) {
     return <View style={styles.header}>
-  <View style={styles.nav}><Pressable accessibilityRole="button" onPress={onBack} style={styles.navBack}><Text style={styles.navText}>‹ {backLabel}</Text></Pressable><Text style={styles.wordmark}>SOULGOLF</Text></View>
+  <View style={styles.nav}>
+   <Pressable accessibilityRole="button" onPress={onBack} style={styles.navBack}><Text style={styles.navText}>‹ {backLabel}</Text></Pressable>
+   <Text style={styles.wordmark}>SOULGOLF</Text>
+   {onViewCard?<Pressable accessibilityRole="button" accessibilityLabel="View scorecard" onPress={onViewCard} style={[styles.navBack,{alignItems:'flex-end'}]}>
+    <Text style={styles.navText}>Scorecard</Text>
+   </Pressable>:<View style={{minWidth:72}}/>}
+  </View>
   <Text style={styles.eyebrow}>{round.courseName} · {round.teeName}</Text>
-  <View style={styles.headerRow}><View style={{ flex: 1, minWidth: 0, gap: 4 }}><Text accessibilityRole="header" style={styles.title}>{title}</Text><Text style={styles.caption}>{detail}</Text></View>{badge}</View>
+  <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+  {!!detail&&<Text style={styles.caption}>{detail}</Text>}
  </View>;
 }
 function Button({ title, onPress, disabled = false, kind = 'primary' }: {
@@ -62,8 +69,11 @@ export function QuickHoleEntry({ round, hole, busy, status, error, onSave, onBac
     const [teeClubId, setTeeClubId] = useState(hole.teeClubId);
     const [feet, setFeet] = useState((hole.puttFeet ?? []).join(', '));
     const [details, setDetails] = useState(false), [localError, setLocalError] = useState(''), [saving, setSaving] = useState(false);
-    const dirty = useRef(false), savingRef = useRef(false), positioned = useRef(false), scoreRail = useRef<React.ComponentRef<typeof ScrollView>>(null), puttRail = useRef<React.ComponentRef<typeof ScrollView>>(null), puttPositioned = useRef(false);
-    const { fontScale } = useWindowDimensions(), cardWidth = Math.max(68, Math.ceil(58 * fontScale)), puttWidth = Math.max(46, Math.ceil(36 * fontScale));
+    const lowScore=Math.max(1,(hole.par??3)-2);
+    const commonScores=Array.from({length:4},(_,index)=>lowScore+index);
+    const [otherScore,setOtherScore]=useState(hole.strokes!==null&&!commonScores.includes(hole.strokes));
+    const [otherPutts,setOtherPutts]=useState(hole.putts!==null&&hole.putts>5);
+    const dirty = useRef(false), savingRef = useRef(false);
     useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
     const changed = () => { dirty.current = true; onDirtyChange(true); setLocalError(''); };
     const leave = (action: () => void) => {
@@ -108,24 +118,87 @@ export function QuickHoleEntry({ round, hole, busy, status, error, onSave, onBac
     const locked = busy || saving;
     return <View style={styles.screen}>
   <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: spacing.lg, paddingBottom: spacing.lg }}>
-   <RoundHeader round={round} title={`Hole ${hole.number}`} detail={[`Hole ${hole.number} of ${fieldRoundHoleCount(round)}`, hole.strokeIndex !== undefined ? `Handicap ${hole.strokeIndex}` : null, hole.yards !== undefined ? `${hole.yards} yd` : null].filter(Boolean).join(' · ')} backLabel="Back" onBack={() => leave(onBack)} badge={<View style={styles.parBadge}><Text style={styles.parValue}>{hole.par ?? missing}</Text><Text style={styles.parLabel}>PAR</Text></View>}/>
+   <RoundHeader round={round} title={'Hole '+hole.number}
+    detail={[hole.par===null?null:'Par '+hole.par,hole.yards===undefined?null:hole.yards+' yd',
+      hole.strokeIndex===undefined?null:'Hcp '+hole.strokeIndex].filter(Boolean).join(' · ')}
+    backLabel="Back" onBack={()=>leave(onBack)} onViewCard={()=>leave(onViewCard)}/>
    <View style={styles.content}>
-    <View style={styles.labelRow}><Text accessibilityRole="header" style={styles.groupTitle}>Strokes</Text><Text style={styles.caption}>{strokes ? golfScoreLabel(Number(strokes), hole.par) : 'Tap score'}</Text></View>
-    <ScrollView ref={scoreRail} horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.rail} onContentSizeChange={() => { if (positioned.current)
-        return; positioned.current = true; const target = Number(strokes) || hole.par || 1; scoreRail.current?.scrollTo({ x: Math.max(0, target - 3) * (cardWidth + 8), animated: false }); }}>
-     {Array.from({ length: 30 }, (_, i) => i + 1).map(score => { const selected = strokes === String(score), label = golfScoreLabel(score, hole.par); return <Pressable key={score} accessibilityRole="button" accessibilityLabel={`${score} ${score === 1 ? 'stroke' : 'strokes'}${label ? `, ${label === 'Ace' ? 'hole in one' : label}` : ''}`} accessibilityState={{ selected, disabled: locked }} disabled={locked} onPress={() => { changed(); setStrokes(String(score)); if (putts !== '' && Number(putts) > score)
-        setPutts(''); }} style={[styles.scoreChoice, { width: cardWidth }, selected && styles.selected]}><View style={[styles.scoreGlyph, hole.par !== null && score < hole.par && styles.underPar, hole.par !== null && score > hole.par && styles.overPar]}><Text style={[styles.scoreNumber, selected && styles.selectedText]}>{score}</Text></View>{label ? <Text style={[styles.choiceLabel, selected && styles.selectedText]}>{label}</Text> : null}</Pressable>; })}
-    </ScrollView>
-    <View style={styles.labelRow}><Text accessibilityRole="header" style={styles.groupTitle}>Putts</Text><Pressable accessibilityRole="button" accessibilityLabel="Clear putts" style={{ minHeight: minimumTouch, justifyContent: 'center' }} disabled={locked} onPress={() => { changed(); setPutts(''); }}><Text style={styles.navText}>Optional · Clear</Text></Pressable></View>
-    <ScrollView ref={puttRail} horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.rail} onContentSizeChange={() => { if (puttPositioned.current)
-        return; puttPositioned.current = true; puttRail.current?.scrollTo({ x: Math.max(0, Number(putts) - 3) * (puttWidth + 8), animated: false }); }}>
-     {Array.from({ length: 11 }, (_, putt) => { const selected = putts === String(putt), unavailable = strokes !== '' && putt > Number(strokes); return <Pressable key={putt} accessibilityRole="button" accessibilityLabel={`${putt} ${putt === 1 ? 'putt' : 'putts'}`} accessibilityState={{ selected, disabled: locked || unavailable }} disabled={locked || unavailable} onPress={() => { changed(); setPutts(String(putt)); }} style={[styles.puttChoice, { width: puttWidth }, selected && styles.selected, unavailable && styles.disabled]}><Text style={[styles.puttNumber, selected && styles.selectedText]}>{putt}</Text></Pressable>; })}
-    </ScrollView>
-    {hole.par === 3 ? <Text style={styles.caption}>Fairway · Not applicable on a par 3</Text> : <><Text accessibilityRole="header" style={styles.groupTitle}>Fairway</Text><View style={styles.fairwayRow}>{fairways.map(option => { const selected = fairway === option.value; return <Pressable key={option.value} accessibilityRole="button" accessibilityLabel={`Fairway ${option.label}`} accessibilityState={{ selected, disabled: locked }} disabled={locked} onPress={() => { changed(); setFairway(option.value); }} style={[styles.fairwayChoice, selected && styles.selected]}><Text style={[styles.fairwayGlyph, selected && styles.selectedText]}>{option.glyph}</Text><Text style={[styles.choiceLabel, selected && styles.selectedText]}>{option.label}</Text></Pressable>; })}</View></>}
-    {hasGir ? <View style={styles.gir}><Text style={styles.girText}>{isGreenInRegulation(draft) ? '✓ Green in regulation' : '— Green missed in regulation'}</Text></View> : null}
+    <View style={styles.labelRow}>
+     <Text accessibilityRole="header" style={styles.groupTitle}>Strokes</Text>
+     <Pressable accessibilityRole="button" accessibilityLabel="Other strokes" accessibilityState={{expanded:otherScore}}
+       onPress={()=>setOtherScore(value=>!value)} disabled={locked} style={styles.smallAction}>
+      <Text style={styles.navText}>{otherScore?'Hide':strokes&&!commonScores.includes(Number(strokes))?'Other · '+strokes:'Other'}</Text>
+     </Pressable>
+    </View>
+    <View style={styles.choices}>
+     {commonScores.map(score=>{
+      const selected=Number(strokes)===score;
+      const label=golfScoreLabel(score,hole.par);
+      const spoken=score+(score===1?' stroke':' strokes')+(label?', '+(label==='Ace'?'hole in one':label):'');
+      return <Pressable key={score} accessibilityRole="button" accessibilityLabel={spoken}
+        accessibilityState={{selected,disabled:locked}} disabled={locked}
+        onPress={()=>{
+         changed();
+         setStrokes(String(score));
+         setOtherScore(false);
+         if(putts!==''&&Number(putts)>score)setPutts('');
+        }} style={[styles.scoreChoice,selected&&styles.selected]}>
+       <View style={[styles.scoreGlyph,hole.par!==null&&score<hole.par&&styles.underPar,hole.par!==null&&score>hole.par&&styles.overPar]}>
+        <Text style={[styles.scoreNumber,selected&&styles.selectedText]}>{score}</Text>
+       </View>
+       {!!label&&<Text style={[styles.choiceLabel,selected&&styles.selectedText]}>{label}</Text>}
+      </Pressable>;
+     })}
+    </View>
+    {otherScore&&<TextInput accessibilityLabel="Other number of strokes" placeholder="1–30 strokes"
+      keyboardType="number-pad" maxLength={2} editable={!locked} value={strokes}
+      onChangeText={value=>{changed();setStrokes(sanitizeScoreDraft(value));}} style={styles.input}/>}
+    <View style={styles.labelRow}>
+     <Text accessibilityRole="header" style={styles.groupTitle}>Putts</Text>
+     <View style={{flexDirection:'row',gap:12}}>
+      {putts!==''&&<Pressable accessibilityRole="button" accessibilityLabel="Clear putts"
+        onPress={()=>{changed();setPutts('');setOtherPutts(false);}} disabled={locked} style={styles.smallAction}>
+       <Text style={styles.navText}>Clear</Text>
+      </Pressable>}
+      <Pressable accessibilityRole="button" accessibilityLabel="Other putts" accessibilityState={{expanded:otherPutts}}
+        onPress={()=>setOtherPutts(value=>!value)} disabled={locked} style={styles.smallAction}>
+       <Text style={styles.navText}>{otherPutts?'Hide':Number(putts)>5?'Other · '+putts:'Other'}</Text>
+      </Pressable>
+     </View>
+    </View>
+    <View style={[styles.choices,{gap:4}]}>
+     {Array.from({length:6},(_,putt)=>{
+      const selected=putts!==''&&Number(putts)===putt;
+      const unavailable=strokes!==''&&putt>Number(strokes);
+      return <Pressable key={putt} accessibilityRole="button" accessibilityLabel={putt+(putt===1?' putt':' putts')}
+        accessibilityState={{selected,disabled:locked||unavailable}} disabled={locked||unavailable}
+        onPress={()=>{changed();setPutts(String(putt));setOtherPutts(false);}}
+        style={[styles.puttChoice,selected&&styles.selected,unavailable&&styles.disabled]}>
+       <Text style={[styles.puttNumber,selected&&styles.selectedText]}>{putt}</Text>
+      </Pressable>;
+     })}
+    </View>
+    {otherPutts&&<TextInput accessibilityLabel="Other number of putts" placeholder="0–10 putts"
+      keyboardType="number-pad" maxLength={2} editable={!locked} value={putts}
+      onChangeText={value=>{changed();setPutts(sanitizeScoreDraft(value));}} style={styles.input}/>}
+    {hole.par!==3&&<>
+     <Text accessibilityRole="header" style={styles.groupTitle}>Fairway</Text>
+     <View style={styles.choices}>
+      {fairways.map(option=>{
+       const selected=fairway===option.value;
+       return <Pressable key={option.value} accessibilityRole="button" accessibilityLabel={'Fairway '+option.label}
+         accessibilityState={{selected,disabled:locked}} disabled={locked}
+         onPress={()=>{changed();setFairway(option.value);}} style={[styles.fairwayChoice,selected&&styles.selected]}>
+        <Text style={[styles.fairwayGlyph,selected&&styles.selectedText]}>{option.glyph}</Text>
+        <Text style={[styles.choiceLabel,selected&&styles.selectedText]}>{option.label}</Text>
+       </Pressable>;
+      })}
+     </View>
+    </>}
     <View style={styles.details}>
      <Pressable accessibilityRole="button" accessibilityState={{ expanded: details }} onPress={() => setDetails(value => !value)} style={styles.detailsHeader}><Text style={styles.detailsTitle}>More scoring details</Text><Text style={styles.detailsTitle}>{details ? '⌃' : '⌄'}</Text></Pressable>
      {details ? <View style={styles.detailsBody}>
+      {hasGir&&<Text style={{...styles.caption,flexBasis:'100%'}}>{isGreenInRegulation(draft)?'Green in regulation':'Green missed in regulation'}</Text>}
       <NumericDetail label="Penalty strokes" value={penalties} onChange={value => { changed(); setPenalties(sanitizeScoreDraft(value)); }}/>
       <NumericDetail label="Sand shots" value={bunkerShots} onChange={value => { changed(); setBunkerShots(sanitizeScoreDraft(value)); }}/>
       <NumericDetail label="Tee club" value={teeClubId} text onChange={value => { changed(); setTeeClubId(value); }}/>
@@ -137,7 +210,7 @@ export function QuickHoleEntry({ round, hole, busy, status, error, onSave, onBac
     {!!(localError || error) && <Text accessibilityRole="alert" style={styles.error}>{localError || error}</Text>}
    </View>
   </ScrollView>
-  <View style={styles.footer}><Button title={locked ? 'Saving…' : `Save hole ${hole.number}`} disabled={locked} onPress={() => void save()}/><Button title="View scorecard" kind="secondary" disabled={locked} onPress={() => leave(onViewCard)}/></View>
+  <View style={styles.footer}><Button title={locked?'Saving…':'Save score'} disabled={locked} onPress={()=>void save()}/></View>
  </View>;
 }
 const rows = [
@@ -167,7 +240,7 @@ function RoundScoreGridContent({ round, highlight, onSelectHole }: {
     return <View style={{ gap: spacing.sm }}>
   {count === 18 ? <View style={styles.tabs}>{[0, 1].map(index => <Pressable key={index} accessibilityRole="tab" accessibilityState={{ selected: nine === index }} onPress={() => { setNine(index); rail.current?.scrollTo({ x: 0, animated: false }); }} style={[styles.tab, nine === index && styles.activeTab]}><Text style={styles.tabText}>{index === 0 ? 'Front 9' : 'Back 9'}</Text></Pressable>)}</View> : null}
   <View style={styles.table}>
-   <View style={styles.tableHeader}><Text style={styles.detailsTitle}>Hole-by-hole</Text><Text style={styles.caption}>Swipe to see more ›</Text></View>
+   <View style={styles.tableHeader}><Text accessibilityRole="header" style={styles.detailsTitle}>Hole-by-hole</Text></View>
    <View style={{ flexDirection: 'row' }}>
     <View style={{ width: labelWidth }}><View style={[styles.cell, styles.numberHeading, { height: rowHeight, alignItems: 'flex-start' }]}><Text style={styles.numberText}>Hole</Text></View>{rows.map(row => <View key={row.label} style={[styles.cell, { height: rowHeight, alignItems: 'flex-start' }]}><Text style={styles.rowLabel}>{row.label}</Text></View>)}</View>
     <ScrollView horizontal ref={rail} showsHorizontalScrollIndicator={false} onContentSizeChange={() => { if (highlight !== undefined && visible.some(hole => hole.number === highlight)) {
@@ -182,7 +255,6 @@ function RoundScoreGridContent({ round, highlight, onSelectHole }: {
         })}
     </ScrollView>
    </View>
-   {onSelectHole ? <View style={styles.tableHeader}><Text style={styles.caption}>{highlight !== undefined ? `Hole ${highlight} highlighted` : ''}</Text><Text style={styles.caption}>Tap a hole to edit</Text></View> : null}
   </View>
  </View>;
 }
@@ -218,37 +290,31 @@ export function QuickRoundScorecard({ round, highlight, busy, status, error, onS
 }
 const styles = StyleSheet.create({
     screen: { flex: 1, minHeight: 0, backgroundColor: colors.canvas },
-    header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, paddingBottom: spacing.lg, backgroundColor: paper, borderBottomWidth: 1, borderColor: '#E5DECC', gap: 6 },
-    nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: spacing.sm },
-    navBack: { minHeight: minimumTouch, justifyContent: 'center' },
-    navText: { ...typography.action, color: colors.teal },
+    header: { paddingHorizontal: spacing.md, paddingBottom: spacing.sm, backgroundColor: paper, borderBottomWidth: 1, borderColor: '#E5DECC', gap: 3 },
+    nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 5, flexWrap: 'wrap' },
+    navBack: { minHeight: minimumTouch, minWidth: 72, justifyContent: 'center' },
+    navText: { ...typography.action, fontSize: 13, color: colors.teal },
     wordmark: { fontSize: 13, fontWeight: '800', letterSpacing: 1.6, color: colors.teal },
-    headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
-    eyebrow: { ...typography.eyebrow, color: colors.gold, textTransform: 'uppercase' },
-    title: { fontSize: 30, lineHeight: 37, fontFamily: displayFont, color: colors.forest, fontWeight: '700' },
+    eyebrow: { ...typography.caption, fontWeight: '700', color: colors.muted },
+    title: { fontSize: 28, lineHeight: 34, fontFamily: displayFont, color: colors.forest, fontWeight: '700' },
     caption: { ...typography.caption, color: colors.muted },
-    parBadge: { minWidth: 61, paddingVertical: 8, paddingHorizontal: 12, alignItems: 'center', borderRadius: 14, backgroundColor: colors.forest },
-    parValue: { fontSize: 25, fontWeight: '800', fontVariant: ['tabular-nums'], color: colors.onDark },
-    parLabel: { fontSize: 11, fontWeight: '700', color: colors.onDark },
-    content: { paddingHorizontal: spacing.md, gap: spacing.sm },
+    content: { paddingHorizontal: spacing.md, gap: 7 },
     labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-    groupTitle: { fontSize: 18, lineHeight: 25, color: colors.forest, fontWeight: '700' },
-    rail: { gap: 8, paddingVertical: 2, paddingRight: 2 },
-    scoreChoice: { minHeight: 82, paddingVertical: 7, paddingHorizontal: 4, backgroundColor: colors.surface, borderRadius: radii.control, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', gap: 3 },
+    smallAction: { minHeight: minimumTouch, minWidth: minimumTouch, justifyContent: 'center', alignItems: 'flex-end' },
+    groupTitle: { fontSize: 17, lineHeight: 23, color: colors.forest, fontWeight: '700' },
+    choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
+    scoreChoice: { flex: 1, minWidth: 59, minHeight: 59, paddingVertical: 4, paddingHorizontal: 2, backgroundColor: colors.surface, borderRadius: radii.control, borderWidth: 1, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', gap: 2 },
     selected: { backgroundColor: colors.forest, borderColor: colors.gold, borderWidth: 2 },
     selectedText: { color: colors.onDark },
-    scoreGlyph: { minWidth: 36, minHeight: 37, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+    scoreGlyph: { minWidth: 28, minHeight: 28, paddingHorizontal: 3, alignItems: 'center', justifyContent: 'center' },
     underPar: { borderRadius: 99, borderWidth: 1, borderColor: '#9BAF9E' },
     overPar: { borderRadius: 6, borderWidth: 1, borderColor: '#C2A46A' },
-    scoreNumber: { fontSize: 25, fontWeight: '800', color: colors.forest, fontVariant: ['tabular-nums'] },
+    scoreNumber: { fontSize: 21, fontWeight: '800', color: colors.forest, fontVariant: ['tabular-nums'] },
     choiceLabel: { fontSize: 12, fontWeight: '700', color: colors.muted, textAlign: 'center' },
-    puttChoice: { minHeight: 48, paddingHorizontal: 3, justifyContent: 'center', alignItems: 'center', borderRadius: 12, borderColor: colors.line, borderWidth: 1, backgroundColor: colors.surface },
-    puttNumber: { fontSize: 21, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.forest },
-    fairwayRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
-    fairwayChoice: { flexGrow: 1, flexBasis: '20%', minWidth: 58, minHeight: 64, padding: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: radii.control, gap: 2 },
-    fairwayGlyph: { fontSize: 25, fontWeight: '600', color: colors.teal },
-    gir: { backgroundColor: colors.mist, padding: 10, borderRadius: 10 },
-    girText: { ...typography.action, color: colors.forest },
+    puttChoice: { flex: 1, minWidth: minimumTouch, minHeight: minimumTouch, paddingHorizontal: 2, justifyContent: 'center', alignItems: 'center', borderRadius: 12, borderColor: colors.line, borderWidth: 1, backgroundColor: colors.surface },
+    puttNumber: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'], color: colors.forest },
+    fairwayChoice: { flex: 1, minWidth: 54, minHeight: 52, padding: 3, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surface, borderColor: colors.line, borderWidth: 1, borderRadius: radii.control, gap: 2 },
+    fairwayGlyph: { fontSize: 21, fontWeight: '600', color: colors.teal },
     details: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, borderRadius: radii.control, overflow: 'hidden' },
     detailsHeader: { minHeight: minimumTouch, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 9, gap: 8 },
     detailsTitle: { ...typography.action, color: colors.forest },

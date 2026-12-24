@@ -14,6 +14,7 @@ import {holeThumbnailSize} from './holeViewport';
 import type {OwnerExportLayout} from './ownerExportLayout';
 
 import {shotHistoryAvailable} from '../shotHistory';
+import {quickRoundScoringEnabled} from '../QuickRoundScoring';
 
 export type MappedHoleScoreRequest = { card?: LocalCourseCard; courseName: string; hole?: number; holeCount: 9 | 18; mapCourseId?: string; action?: 'score'|'shot'; teeConfirmed?: boolean };
 
@@ -157,14 +158,15 @@ export function GolfbertMappedHoles({layout, teeCard, teeConfirmed, knownCards, 
       mapCourseId:courseId});
   };
   const back = scoring ? () => setScoring(undefined) : selectedHole === undefined ? onClose : () => setSelectedHole(undefined);
+  const scoreOwnsHeader=!!renderScoring&&scoring?.action==='score'&&quickRoundScoringEnabled();
   return <Modal visible onRequestClose={back}>
     <SafeAreaView style={{flex: 1, backgroundColor: premium.ivory}}>
-      <Pressable accessibilityRole="button" onPress={back}
+      {!scoreOwnsHeader&&<Pressable accessibilityRole="button" onPress={back}
         style={{minHeight: minimumTouch, justifyContent: 'center', paddingHorizontal: spacing.md}}>
         <Text style={{...typography.action, color: colors.forest}}>
           {scoring ? selectedHole===undefined?'Back to mapped holes':'Back to hole map' : selectedHole === undefined ? 'Back to Course' : 'Back to mapped holes'}
         </Text>
-      </Pressable>
+      </Pressable>}
       <View style={{flex: 1, display: selectedHole === undefined && !scoring ? 'flex' : 'none'}}>
         <FlatList data={displayedHoles ?? []} keyExtractor={String} initialNumToRender={8}
           windowSize={3} onViewableItemsChanged={onViewableItemsChanged}

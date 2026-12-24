@@ -84,15 +84,18 @@ test('selected verified tee can start from the course screen and opens Hole 1 ma
  let tree=render(),walk=n=>Array.isArray(n)?n.flatMap(walk):n&&typeof n==='object'?[n,...walk(n.props?.children)]:[];
  const before=walk(tree).find(n=>n.props?.testID==='start-round-from-course');
  assert.equal(before.props.disabled,true,'provider defaults do not confirm a tee box');
+ const rowsBefore=walk(tree).filter(n=>n.props?.testID?.startsWith('hole-row-')).map(n=>n.props.testID);
  walk(tree).find(n=>n.props?.accessibilityLabel==='Choose a tee box').props.onPress();
  tree=render();
+ const openNodes=walk(tree);
+ assert.ok(openNodes.some(n=>n.type==='Modal'&&n.props.visible&&n.props.transparent&&
+  walk(n).some(child=>child.props?.testID==='unified-tee-selector')));
+ assert.deepEqual(openNodes.filter(n=>n.props?.testID?.startsWith('hole-row-')).map(n=>n.props.testID),rowsBefore);
  walk(tree).find(n=>n.props?.accessibilityLabel==='Select tee White').props.onPress();
  tree=render();
  const start=walk(tree).find(n=>n.props?.testID==='start-round-from-course');
  assert.equal(start.props.disabled,false,'choosing a verified tee unlocks Start Round');
- const ids=walk(tree).map(n=>n.props?.testID).filter(Boolean);
- assert.ok(ids.indexOf('unified-tee-selector')<ids.indexOf('start-round-from-course'),'Start Round follows tee selection');
- assert.ok(ids.indexOf('start-round-from-course')<ids.indexOf('selected-tee-facts'),'Start Round is directly beneath tee selection');
+ assert.ok(walk(tree).some(n=>n.props?.accessibilityLabel==='Choose tee, current tee White'&&!n.props.accessibilityState.expanded));
  start.props.onPress();
  assert.equal(hole,1,'start action selects the active first hole');
  tree=render();
