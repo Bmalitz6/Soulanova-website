@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { colors, minimumTouch, radii, spacing, typography } from '../design/tokens';
 import type { Club } from './canonical/src/domain/types';
 import type { FieldRound } from './fieldRound';
@@ -10,13 +10,18 @@ import {
   shotDescription, simulatorShot, startGpsShot, type ShotLog, type ShotRecord,
 } from './shotTracking';
 
-function Action({ title, onPress, disabled = false, selected = false, quiet = false }: {
-  title: string; onPress: () => void; disabled?: boolean; selected?: boolean; quiet?: boolean;
+const wedgeLabels: Readonly<Record<string, string>> = {
+  'pitching wedge': 'PW', 'gap wedge': 'GW', 'approach wedge': 'AW', 'sand wedge': 'SW', 'lob wedge': 'LW',
+};
+
+function Action({ title, accessibilityLabel, onPress, disabled = false, selected = false, quiet = false, compact = false }: {
+  title: string; accessibilityLabel?: string; onPress: () => void;
+  disabled?: boolean; selected?: boolean; quiet?: boolean; compact?: boolean;
 }) {
   const filled = selected || !quiet;
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled}
-    onPress={onPress} style={[styles.action, filled ? styles.filled : styles.quiet, disabled && styles.disabled]}>
-    <Text style={[styles.actionText, { color: filled ? colors.onDark : colors.forest }]}>{title}</Text>
+  return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled, selected }} disabled={disabled}
+    onPress={onPress} style={[styles.action, compact && styles.compactAction, filled ? styles.filled : styles.quiet, disabled && styles.disabled]}>
+    <Text numberOfLines={compact ? 2 : undefined} style={[styles.actionText, compact && styles.compactActionText, { color: filled ? colors.onDark : colors.forest }]}>{title}</Text>
   </Pressable>;
 }
 
@@ -24,6 +29,8 @@ export function ShotTracker({ round, hole, readFix, bag, memberScope, isCurrent,
   round: FieldRound; hole: number; readFix?: GolfFixReader; bag?: readonly Club[];
   memberScope: string; isCurrent: () => boolean; onClose: () => void;
 }) {
+  const {width, fontScale} = useWindowDimensions();
+  const clubColumnWidth = fontScale >= 1.6 ? '50%' : width < 360 || fontScale > 1.15 ? '33.33%' : '25%';
   const clubs = shotClubs(bag);
   const [clubId, setClubId] = useState(clubs[0].id);
   const [mode, setMode] = useState<'gps' | 'simulator'>('gps');
@@ -105,33 +112,39 @@ export function ShotTracker({ round, hole, readFix, bag, memberScope, isCurrent,
         <Text style={styles.wordmark}>SOULGOLF</Text>
       </View>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
-        <Text style={styles.eyebrow}>{round.courseName} · Hole {hole}</Text>
-        <Text accessibilityRole="header" style={styles.title}>Track a shot</Text>
-        {pending ? <View style={styles.card}>
-          <Text style={styles.section}>{pending.club.name} · Hole {pending.hole}</Text>
-          <Text style={styles.body}>{pending.hole === hole ? 'Starting point saved. Mark the ball’s resting position to record the distance.' : 'A shot is marked on another hole. Return to that hole or discard the starting point.'}</Text>
+        <View style={styles.trackHeading}>
+          <Text style={styles.context}>{round.courseName} · Hole {hole}</Text>
+          <Text accessibilityRole="header" style={styles.title}>Track a shot</Text>
+        </View>
+        {pending ? <View style={[styles.card, styles.trackerCard]}>
+          <Text style={styles.trackerSection}>{pending.club.name} · Hole {pending.hole}</Text>
+          <Text style={styles.body}>{pending.hole === hole ? 'Start saved. Mark the ball’s resting position.' : 'Return to the marked hole to finish this shot, or discard it below.'}</Text>
           {pending.hole === hole && <><Text style={styles.label}>Club speed (mph, optional)</Text>
             <TextInput accessibilityLabel="Measured club speed in miles per hour" style={styles.input}
               keyboardType="decimal-pad" value={speed} onChangeText={setSpeed} placeholder="Launch monitor reading"/>
             <Action title={busy ? 'Getting location…' : 'Mark ball position'} onPress={finish} disabled={disabled || !readFix}/></>}
-          <Action title="Discard marked shot" onPress={discard} disabled={disabled} quiet/>
-        </View> : <View style={styles.card}>
-          <Text style={styles.section}>Club</Text>
-          <View style={styles.options}>{clubs.map(item => <Action key={item.id} title={item.name}
-            onPress={() => setClubId(item.id)} selected={item.id === club.id} quiet disabled={disabled}/>)}</View>
-          <Text style={styles.section}>Measurement</Text>
-          <View style={styles.options}>
-            <Action title="Outdoor GPS" onPress={() => setMode('gps')} selected={mode === 'gps'} quiet disabled={disabled}/>
-            <Action title="Simulator" onPress={() => setMode('simulator')} selected={mode === 'simulator'} quiet disabled={disabled}/>
+          <Action title="Discard marked shot" onPress={discard} disabled={disabled} quiet compact/>
+        </View> : <View style={[styles.card, styles.trackerCard]}>
+          <Text style={styles.trackerSection}>Club</Text>
+          <View style={styles.clubGrid}>
+            {clubs.map(item => <View key={item.id} style={[styles.clubCell, {width: clubColumnWidth}]}>
+              <Action title={wedgeLabels[item.name.toLowerCase()] ?? item.name} accessibilityLabel={item.name}
+                onPress={() => setClubId(item.id)} selected={item.id === club.id} quiet compact disabled={disabled}/>
+            </View>)}
+          </View>
+          <Text style={styles.trackerSection}>Measurement</Text>
+          <View style={styles.optionPair}>
+            <View style={styles.option}><Action title="Outdoor GPS" onPress={() => setMode('gps')} selected={mode === 'gps'} quiet compact disabled={disabled}/></View>
+            <View style={styles.option}><Action title="Simulator" onPress={() => setMode('simulator')} selected={mode === 'simulator'} quiet compact disabled={disabled}/></View>
           </View>
           {mode === 'gps' ? <>
-            <Text style={styles.body}>Mark your position before the shot. Walk to the ball and mark its new position to measure the total distance.</Text>
+            <Text style={styles.body}>Mark where you hit, then mark where the ball stops.</Text>
             <Action title={busy ? 'Getting location…' : 'Mark shot start'} onPress={markStart} disabled={disabled || !readFix}/>
             {!readFix && <Text style={styles.body}>Live GPS is unavailable from this screen.</Text>}
           </> : <>
-            <View style={styles.options}>
-              <Action title="Total distance" onPress={() => setDistanceType('simulator-total')} selected={distanceType === 'simulator-total'} quiet disabled={disabled}/>
-              <Action title="Carry distance" onPress={() => setDistanceType('simulator-carry')} selected={distanceType === 'simulator-carry'} quiet disabled={disabled}/>
+            <View style={styles.optionPair}>
+              <View style={styles.option}><Action title="Total distance" onPress={() => setDistanceType('simulator-total')} selected={distanceType === 'simulator-total'} quiet compact disabled={disabled}/></View>
+              <View style={styles.option}><Action title="Carry distance" onPress={() => setDistanceType('simulator-carry')} selected={distanceType === 'simulator-carry'} quiet compact disabled={disabled}/></View>
             </View>
             <Text style={styles.label}>Distance (yards, optional)</Text>
             <TextInput accessibilityLabel="Simulator distance in yards" style={styles.input} keyboardType="decimal-pad"
@@ -139,7 +152,7 @@ export function ShotTracker({ round, hole, readFix, bag, memberScope, isCurrent,
             <Text style={styles.label}>Club speed (mph, optional)</Text>
             <TextInput accessibilityLabel="Simulator club speed in miles per hour" style={styles.input}
               keyboardType="decimal-pad" placeholder="e.g. 95" value={speed} onChangeText={setSpeed}/>
-            <Text style={styles.body}>Enter your launch monitor’s clubhead speed reading. You can save distance, speed, or both.</Text>
+            <Text style={styles.body}>Save a distance, club speed, or both.</Text>
             <Action title={busy ? 'Saving…' : 'Save simulator shot'} onPress={recordSimulator} disabled={disabled}/>
           </>}
         </View>}
@@ -181,16 +194,24 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: spacing.lg, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   close: { minHeight: minimumTouch, justifyContent: 'center' },
   wordmark: { ...typography.eyebrow, color: colors.teal },
-  content: { padding: spacing.lg, gap: spacing.md },
-  eyebrow: { ...typography.eyebrow, color: colors.gold },
-  title: { ...typography.title, color: colors.forest },
+  content: { padding: spacing.md, gap: spacing.md },
+  trackHeading: { gap: spacing.xs },
+  context: { ...typography.caption, color: colors.muted },
+  title: { ...typography.section, color: colors.forest },
+  trackerCard: { padding: spacing.md },
+  trackerSection: { ...typography.action, color: colors.forest },
   section: { ...typography.section, color: colors.forest },
   card: { padding: spacing.lg, borderRadius: radii.card, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface, gap: spacing.sm },
   body: { ...typography.body, color: colors.muted },
   label: { ...typography.caption, color: colors.forest },
   input: { minHeight: minimumTouch, borderColor: colors.controlBorder, borderWidth: 1, borderRadius: radii.control,
     paddingHorizontal: spacing.md, color: colors.ink, backgroundColor: colors.canvas },
-  options: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  clubGrid: { flexDirection: 'row', flexWrap: 'wrap', marginRight: -spacing.xs },
+  clubCell: { paddingRight: spacing.xs, paddingBottom: spacing.xs },
+  optionPair: { flexDirection: 'row', gap: spacing.xs },
+  option: { flex: 1 },
+  compactAction: { paddingHorizontal: spacing.xs, paddingVertical: spacing.xs },
+  compactActionText: { ...typography.caption, fontWeight: '700' },
   action: { minHeight: minimumTouch, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radii.control },
   actionText: { ...typography.action, color: colors.forest, textAlign: 'center' },
   filled: { backgroundColor: colors.forest },

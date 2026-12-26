@@ -79,7 +79,7 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
   .filter(number=>listedHoles.includes(number)&&!layoutChoiceHoles.includes(number)&&
     !(layout?.directoryKey===course.key&&layout.paths.has(number))&&
     !golfbertThumbnails?.[number]&&!reviewedThumbnails?.images[number]);
- const {diagrams}=useOpenGolfHoleDiagrams(publicCourseId,thumbnailHoles);
+ const {diagrams}=useOpenGolfHoleDiagrams(publicCourseId,thumbnailHoles,0,course);
  const unifiedTees=new Set(nines?.full.map(card=>card.id));
  for(const pair of nines?.pairs??[]){
   unifiedTees.add(pair.frontTeeId);

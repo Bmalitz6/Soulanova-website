@@ -5,7 +5,7 @@ import {distanceMeters} from '../canonical/src/domain/golf';
 import type {Feature} from '../canonical/src/domain/types';
 import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import type {OwnerExportLayout} from './ownerExportLayout';
-import {readOsmHoleLayouts} from './osmHoleLayouts';
+import {readDirectoryOsmCourseLayout,readOsmHoleLayouts} from './osmHoleLayouts';
 import {v2CatalogHoleLayouts} from './v2RouteCatalog';
 
 const empty:Readonly<Record<number,OwnerExportLayout|null>>={};
@@ -36,7 +36,7 @@ export function openGolfHoleDiagram(id:string,hole:number,features:readonly Feat
   sourceHash:feature.properties.sourceId,attribution:openGolfAttribution,holeNumbers:[hole],paths:new Map([[hole,path]])};
 }
 
-export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly number[],retry=0) {
+export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly number[],retry=0,directoryCourse?:DiscoveryCourse) {
  const requested=[...new Set(holes)].filter(hole=>Number.isInteger(hole)&&hole>=1&&hole<=36).slice(0,5).join(',');
  const [result,setResult]=useState<{courseId:string;diagrams:Readonly<Record<number,OwnerExportLayout|null>>}>();
  const [finished,setFinished]=useState<{key:string;retryable:boolean}>();
@@ -54,17 +54,28 @@ export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly
     if(staged?.has(hole))layout=staged.get(hole)??null;
     else if(hit&&hit.expires>Date.now()&&(hit.layout||!retry))layout=hit.layout;
     else{
+     layout=null;
      try{
       const features=await provider.holeFeatures(courseId,hole,controller.signal);
       if(controller.signal.aborted)return;
       layout=openGolfHoleDiagram(courseId,hole,features);
-      if(!layout)layout=(await readOsmHoleLayouts(courseId)).get(hole)??null;
-      if(controller.signal.aborted)return;
      }catch(error){
       if(controller.signal.aborted)return;
       if(error instanceof ProviderError&&![401,403,404].includes(error.status))retryable=true;
-      continue;
      }
+     if(!layout){
+      try{
+       const directoryLayout=directoryCourse&&openGolfCourseId(directoryCourse)===courseId
+        ?await readDirectoryOsmCourseLayout(directoryCourse).catch(()=>null):null;
+       if(controller.signal.aborted)return;
+       layout=directoryLayout?directoryLayout.paths.has(hole)?directoryLayout:null:(await readOsmHoleLayouts(courseId)).get(hole)??null;
+      }catch(error){
+       if(controller.signal.aborted)return;
+       if(error instanceof ProviderError&&![401,403,404].includes(error.status))retryable=true;
+       continue;
+      }
+     }
+     if(controller.signal.aborted)return;
      cache.delete(key);
      cache.set(key,{layout,expires:Date.now()+(layout?600000:60000)});
      if(cache.size>240)cache.delete(cache.keys().next().value!);
@@ -75,7 +86,7 @@ export function useOpenGolfHoleDiagrams(courseId:string|undefined,holes:readonly
    }
   })().finally(()=>{if(!controller.signal.aborted)setFinished({key:requestKey,retryable});});
   return()=>controller.abort();
- },[courseId,requested,retry,requestKey]);
+ },[courseId,requested,retry,requestKey,directoryCourse]);
  return {diagrams:result?.courseId===courseId?result?.diagrams??empty:empty,
   loading:!!courseId&&!!requested&&finished?.key!==requestKey,
   retryable:!!courseId&&!!requested&&finished?.key===requestKey&&finished.retryable};

@@ -343,7 +343,7 @@ export function PhoneFieldScoring({manualOnly=false,inlineBackLabel,localCourseC
   ?openGolfCourseIdFromKey(String(round.courseId)):undefined);
  const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(
   !hasLayoutHole?publicGeometryCourseId:undefined,
-  roundHoleNumber===undefined?[]:[roundHoleNumber],imageryAttempt);
+  roundHoleNumber===undefined?[]:[roundHoleNumber],imageryAttempt,areaCourse);
  const localPreviewLayout=roundHoleNumber===undefined?undefined:
   hasLayoutHole?roundLayout:diagrams[roundHoleNumber]??undefined;
  const publicWatchImage=useMemo(()=>manualWatchRoundId&&roundHoleNumber!==undefined

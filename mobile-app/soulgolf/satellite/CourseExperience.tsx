@@ -332,6 +332,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
      displayHole={previewNine&&!previewNine.holeOrder?undefined:previewRow.number} fitAvailableHeight
      holeLayout={previewNine?undefined:localHoleLayout} readFix={targetReadFix}
      flyoverVisits={flyoverVisits} flyoverKey={JSON.stringify([course.key,previewCard.courseId,previewRow.number])}
+     publicDirectoryCourse={course}
      publicGeometryCourseId={national.layout||previewCard.provider==='ClubScorecard'?undefined:openGolfCourseId(course)} publicGeometryHole={previewRow.number}
      reviewedImage={previewSelection.thumbnails?.images[previewRow.number]} reviewedTrack={previewSelection.thumbnails?.tracks?.[previewRow.number]} reviewedAttribution={previewSelection.thumbnails?.attribution}
      holeActions={[

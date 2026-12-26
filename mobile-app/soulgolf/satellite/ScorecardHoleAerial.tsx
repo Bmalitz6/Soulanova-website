@@ -32,17 +32,19 @@ import {PublicHoleAerialPhoto} from './PublicHoleAerialPhoto';
 import {publicPlayingPath} from './publicHoleAerial';
 import {watchGreenTargets,type ManualWatchMap} from './manualWatchHoleImage';
 import {HoleShotTrack,type HoleTrackPoint,type ShotTrackReading} from './HoleShotTrack';
+import type {DiscoveryCourse} from '../canonical/src/domain/teeTimes/types';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
 import {GolfCoreSourceLink} from '../GolfCoreSourceLink';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, pauseLiveGPS = false, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, golfCoreSourceURL, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole, publicGeometryManaged = false, flyoverKey, flyoverVisits, flyoverLayout, flyoverPublicCourseId }: {
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, pauseLiveGPS = false, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, golfCoreSourceURL, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicDirectoryCourse, publicGeometryHole = hole, publicGeometryManaged = false, flyoverKey, flyoverVisits, flyoverLayout, flyoverPublicCourseId }: {
   courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; pauseLiveGPS?: boolean; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   onWatchMap?: (map: ManualWatchMap) => void;
   lookingUpImagery?: boolean;
   imageryRetryable?: boolean;
   publicGeometryCourseId?: string;
+  publicDirectoryCourse?: DiscoveryCourse;
   publicGeometryHole?: number;
   publicGeometryManaged?: boolean;
   reviewedImage?: ImageSourcePropType;
@@ -77,7 +79,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   // The numbered route and the optional aerial layer arrive independently.
   // Retain the selected hole's route when Golfbert imagery becomes available.
   const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(
-    publicGeometryManaged||retainedPath?undefined:publicGeometryCourseId,[publicGeometryHole],diagramRetry);
+    publicGeometryManaged||retainedPath?undefined:publicGeometryCourseId,[publicGeometryHole],diagramRetry,publicDirectoryCourse);
   const diagram=retainedPath?undefined:diagrams[publicGeometryHole];
   const availableLayout=retainedPath?retainedLayout:diagram??retainedLayout;
   const layoutPath = availableLayout?.paths.get(publicGeometryHole);

@@ -1,7 +1,5 @@
 import React from 'react';
-import {Text} from 'react-native';
 import {PremiumHoleThumbnailArtwork} from '../satellite/PremiumCourseThumbnail';
-import {golfPremium as premium} from '../satellite/premiumTheme';
 
 const canvas={width:100,height:130};
 const variants=[
@@ -50,13 +48,7 @@ export function CourseCardIllustration({courseKey,courseName,width,height,holeNu
   for(const character of key)hash=(Math.imul(hash,31)+character.codePointAt(0)!)>>>0;
   const variant=hash%variants.length;
   const shapes=variants[variant].map((shape,index)=>({...shape,key:String(index)}));
-  return <>
-    <PremiumHoleThumbnailArtwork testID={holeNumber===undefined?'decorative-course-thumbnail':`decorative-hole-thumbnail-${holeNumber}`}
-      width={width} height={height} canvas={canvas} shapes={shapes} accessibilityLabel={label}/>
-    <Text accessible={false} maxFontSizeMultiplier={1.25}
-      style={{position:'absolute',left:2,right:2,bottom:3,color:premium.surface,
-        fontSize:8,lineHeight:11,textAlign:'center',fontWeight:'600',backgroundColor:'#254337D9',borderRadius:4}}>
-      Illustration
-    </Text>
-  </>;
+  return <PremiumHoleThumbnailArtwork
+    testID={holeNumber===undefined?'decorative-course-thumbnail':`decorative-hole-thumbnail-${holeNumber}`}
+    width={width} height={height} canvas={canvas} shapes={shapes} accessibilityLabel={label}/>;
 }

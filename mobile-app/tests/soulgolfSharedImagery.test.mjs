@@ -1350,6 +1350,10 @@ test('the hole list uses bounded satellite thumbnails and supplies uniform illus
   const card={courseId:course.key,courseName:course.name,teeName:'White · male',
     holes:[1,2,3,4,5,6,7].map(number=>({number,par:3,yards:140}))};
   const requested=[];
+  const bounds={minlat:28.92,minlon:-82.02,maxlat:28.94,maxlon:-81.99};
+  const boundary={type:'way',id:700,tags:{leisure:'golf_course',name:'Fixture Club','addr:city':'Stony Point','addr:state':'NY'},
+    bounds,geometry:[{lat:28.92,lon:-82.02},{lat:28.94,lon:-82.02},{lat:28.94,lon:-81.99},
+      {lat:28.92,lon:-81.99},{lat:28.92,lon:-82.02}]};
   const visual=programVisualSource(390,844,undefined,{
     effects:true,timers:{setTimeout:()=>0,setInterval:()=>0},
     nativeOverrides:{
@@ -1359,8 +1363,13 @@ test('the hole list uses bounded satellite thumbnails and supplies uniform illus
     fetcher:async url=>{
       const target=new URL(url);
       if(target.pathname.endsWith('/courses/'+id))return Response.json({id,name:'Fixture Club'});
+      if(target.hostname==='ovp.dresel.systems')return Response.json({elements:[boundary,{
+        type:'way',id:702,tags:{golf:'hole',ref:'4'},
+        geometry:[{lat:28.931,lon:-82.001},{lat:28.93,lon:-82.001}],
+      }]});
       const number=Number(target.searchParams.get('hole'));
       requested.push(number);
+      if(number===4)return Response.json({error:'not found'},{status:404});
       return Response.json({features:number===2?[]:[{
         id:'path-'+number,course_id:id,hole_number:number,feature_type:'hole_line',source:'osm',license:'odbl',
         geometry:{type:'LineString',coordinates:[[-82.001,28.931],[-82.001,28.93]]},
@@ -1381,12 +1390,13 @@ test('the hole list uses bounded satellite thumbnails and supplies uniform illus
   assert.ok(!nodes.some(node=>node.props?.testID==='decorative-hole-thumbnail-1'));
   assert.ok(!nodes.some(node=>node.type==='NativeGoogleMap'));
   assert.ok(!nodes.some(node=>node.props?.testID==='opengolf-hole-diagram-2'));
-  assert.ok(nodes.some(node=>node.props?.testID==='opengolf-hole-diagram-4'));
+  assert.ok(nodes.some(node=>node.props?.testID==='opengolf-hole-diagram-4'),
+    'a missing vendor hole can use an exact locally matched OSM course boundary');
   assert.ok(!nodes.some(node=>node.props?.testID==='opengolf-hole-diagram-6'));
   const illustrationFor=(tree,hole)=>tree.find(node=>node.props?.testID===`decorative-hole-thumbnail-${hole}`);
   const uncovered=illustrationFor(nodes,2),offscreen=illustrationFor(nodes,7);
   assert.equal(uncovered.props.accessibilityLabel,'Fixture Club · Hole 2 · Decorative hole illustration');
-  assert.match(copy(walk(nodes.find(node=>node.props?.testID==='hole-row-2'))),/Illustration/);
+  assert.doesNotMatch(copy(walk(nodes.find(node=>node.props?.testID==='hole-row-2'))),/Illustration/);
   assert.equal(uncovered.props.style.width,offscreen.props.style.width);
   assert.equal(uncovered.props.style.height,offscreen.props.style.height);
   const shapes=art=>walk(art).filter(node=>node.type==='path').map(node=>node.props.d);

@@ -144,7 +144,7 @@ export function SatelliteCourseScreen({requireTeeConfirmation=false,sourceTeeCon
  const directoryDiagram=mode==='hole'&&layout?.kind==='opengolf-osm'&&layout.directoryKey===course.key&&(!layout.expiresAt||layout.expiresAt>clock)&&layout.paths.has(number)?layout:null;
  const publicGeometryCourseId=mode==='hole'&&!loading&&!geographic&&!satelliteReady&&!directoryDiagram&&localTee?.provider!=='ClubScorecard'?openGolfCourseId(course):undefined;
  const [diagramRetry,setDiagramRetry]=useState(0);
- const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(publicGeometryCourseId,[number],diagramRetry);
+ const {diagrams,loading:diagramLoading,retryable:diagramRetryable}=useOpenGolfHoleDiagrams(publicGeometryCourseId,[number],diagramRetry,course);
  const publicDiagram=directoryDiagram??(publicGeometryCourseId?diagrams[number]:undefined);
  const verifiedFlightLayout=layout?.directoryKey===course.key||layout?.kind==='owner-osm-layout'?layout:null;
  const flyover=useHoleFlyoverBinding({key:JSON.stringify([targetMemberScope,course.key,number]),hole:number,layout:verifiedFlightLayout,
