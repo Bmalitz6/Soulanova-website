@@ -1,9 +1,8 @@
 import type {Club} from '../canonical/src/domain/types';
-import type {createMemberBagCloud,MemberBagSnapshot} from './memberBagCloud';
+import type {MemberBagSource,MemberBagSnapshot} from './memberBagCloud';
 type Phase='idle'|'loading'|'ready'|'saving'|'error';
-// Cloud writes never become a success toast or recommendation source before independent
-// readback. Only actual authenticated member carries enter the existing bag session.
-export function createPersistentMemberBag(member:string,currentMember:()=>string|null,cloud:ReturnType<typeof createMemberBagCloud>,publish:(clubs:Club[])=>void){
+// Publish saved clubs only after the selected store confirms the write by reading it back.
+export function createPersistentMemberBag(member:string,currentMember:()=>string|null,cloud:MemberBagSource,publish:(clubs:Club[])=>void){
  let disposed=false,generation=0,queue=Promise.resolve(),lastConfirmedClubs:Club[]=[],state:{phase:Phase;revision:number|null;message:string;confirmedSave:boolean}={phase:'idle',revision:null,message:'',confirmedSave:false};const listeners=new Set<()=>void>();
  const current=()=>{if(disposed||currentMember()!==member)throw Error('Account changed.');};
  const update=(phase:Phase,revision:number|null,message='',confirmedSave=state.confirmedSave)=>{current();state={phase,revision,message,confirmedSave};for(const f of listeners)f();};

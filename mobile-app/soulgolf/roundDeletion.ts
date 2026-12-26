@@ -6,7 +6,7 @@ const currentFor=(memberId:string,currentMember:()=>string|null,sessionCurrent:(
 
 export function roundDeletionConfirmation(round:FieldRound){
  const facts=roundScorecardFacts(round);
- return Object.freeze({title:'Delete this round?',message:`${round.courseName}\n${new Date(round.completedAt??round.startedAt).toLocaleDateString()}\n${facts.totals.played?`${facts.totals.strokes} strokes`:'No saved strokes'} · ${facts.puttsTotal===null?'putts unavailable':`${facts.puttsTotal} putts`}\n\nThis removes only this round from your history. Its encrypted record is retained until the account deletion is acknowledged.`});
+ return Object.freeze({title:'Delete this round?',message:`${round.courseName}\n${new Date(round.completedAt??round.startedAt).toLocaleDateString()}\n${facts.totals.played?`${facts.totals.strokes} strokes`:'No saved strokes'} · ${facts.puttsTotal===null?'putts unavailable':`${facts.puttsTotal} putts`}\n\nThis hides the round from history on this device. Its encrypted record is retained.`});
 }
 
 /** Soft-delete exactly one current-member round in the encrypted store; score/event bytes remain recoverable. */

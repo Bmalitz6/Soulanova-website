@@ -20,6 +20,7 @@ function encryptedStore(seed){
 test('confirmed delete writes a member-bound pending marker and preserves scores and every other round',async()=>{
  const {markMemberRoundDeleted,visibleMemberRounds,roundDeletionConfirmation}=load(),[target,other]=makeRounds(),store=encryptedStore([target,other]);
  const prompt=roundDeletionConfirmation(target);assert.match(prompt.title,/Delete this round/);assert.match(prompt.message,/Manual round/);assert.match(prompt.message,/5 strokes/);assert.match(prompt.message,/2 putts/);
+ assert.match(prompt.message,/hides the round from history on this device/);
  const deleted=await markMemberRoundDeleted(store,{memberId:'member-a',roundId:target.id,currentMember:()=> 'member-a',sessionCurrent:()=>true,now:'2026-11-24T12:00:00.000Z'});
  assert.deepEqual(deleted.deletion,{requestedAt:'2026-11-24T12:00:00.000Z',status:'pending'});
  assert.equal(deleted.holes[0].strokes,5);assert.equal(deleted.holes[0].putts,2);assert.deepEqual(store.rows.find(round=>round.id===other.id),other);

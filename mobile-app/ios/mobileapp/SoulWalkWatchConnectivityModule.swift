@@ -717,6 +717,58 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         }
     }
 
+    private static let phoneGolfBagLock = NSLock()
+    private static let phoneGolfBagMaxBytes = 16 * 1024
+
+    private func phoneGolfBagVault(memberScope: String, createDirectory: Bool) throws -> SoulGolfWatchVault? {
+        guard UUID(uuidString: memberScope) != nil,
+              let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            throw SoulGolfWatchVault.Failure.closed
+        }
+        let directory = appSupport.appendingPathComponent("SoulGolfPhoneBags", isDirectory: true)
+        if !createDirectory && !FileManager.default.fileExists(atPath: directory.path) { return nil }
+        let keyScope = SoulGolfWatchVault.subject([memberScope])
+        return try SoulGolfWatchVault(directory: directory,
+                                      service: "com.soulanova.golf.bag.\(keyScope)",
+                                      prepareStorage: createDirectory)
+    }
+
+    @objc(readGolfBagSnapshot:resolver:rejecter:)
+    func readGolfBagSnapshot(_ memberScope: String, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        do {
+            let key = SoulGolfWatchVault.subject(["soulanova.phone-golf-bag.v1", memberScope])
+            guard let data = try phoneGolfBagVault(memberScope: memberScope, createDirectory: false)?.get(key) else {
+                resolve(NSNull())
+                return
+            }
+            guard data.count <= Self.phoneGolfBagMaxBytes, let text = String(data: data, encoding: .utf8) else {
+                throw SoulGolfWatchVault.Failure.closed
+            }
+            resolve(text)
+        } catch { reject("GOLF_BAG_READ_FAILED", "Your encrypted Golf Bag could not be read.", nil) }
+    }
+
+    @objc(replaceGolfBagSnapshot:expected:next:resolver:rejecter:)
+    func replaceGolfBagSnapshot(_ memberScope: String, expected: String?, next: String,
+                                resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        do {
+            let data = Data(next.utf8)
+            guard data.count <= Self.phoneGolfBagMaxBytes else { throw SoulGolfWatchVault.Failure.closed }
+            let key = SoulGolfWatchVault.subject(["soulanova.phone-golf-bag.v1", memberScope])
+            Self.phoneGolfBagLock.lock()
+            defer { Self.phoneGolfBagLock.unlock() }
+            guard let vault = try phoneGolfBagVault(memberScope: memberScope, createDirectory: true) else {
+                throw SoulGolfWatchVault.Failure.closed
+            }
+            guard try vault.get(key) == expected.map({ Data($0.utf8) }) else {
+                resolve(false)
+                return
+            }
+            try vault.put(data, id: key)
+            resolve(try vault.get(key) == data)
+        } catch { reject("GOLF_BAG_SAVE_FAILED", "Your Golf Bag could not be saved to encrypted storage.", nil) }
+    }
+
     @objc(readGolfRoundEvents:resolver:rejecter:)
     func readGolfRoundEvents(_ config: NSDictionary, resolver resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA

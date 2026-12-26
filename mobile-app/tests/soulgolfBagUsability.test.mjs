@@ -57,3 +57,29 @@ test('editing a previously verified bag hides the saved check until the next ver
   tree=renderBag(source,bag);
   assert.doesNotMatch(texts(tree),/Golf Bag saved\./);
 });
+
+test('device Golf Bag rejects stale saves and keeps member snapshots separate',async()=>{
+  const {createDeviceMemberBag}=programVisualSource().load('soulgolf/touchTarget/deviceMemberBag.ts');
+  const snapshots=new Map();
+  const storage={
+    async readGolfBagSnapshot(memberId){return snapshots.get(memberId)??null;},
+    async replaceGolfBagSnapshot(memberId,expected,next){
+      if((snapshots.get(memberId)??null)!==expected)return false;
+      snapshots.set(memberId,next);
+      return true;
+    },
+  };
+  let current='member-a';
+  const first=createDeviceMemberBag(current,()=>current,storage);
+  const second=createDeviceMemberBag(current,()=>current,storage);
+  const initial=await second.read();
+  const clubs=[{id:'driver',name:'Driver',carryYards:215}];
+  await first.save(clubs,initial.revision);
+  await assert.rejects(second.save([],initial.revision),/bag changed/i);
+
+  current='member-b';
+  await assert.rejects(first.read(),/Account changed/);
+  const other=createDeviceMemberBag(current,()=>current,storage);
+  assert.deepEqual((await other.read()).clubs,[]);
+  assert.deepEqual(JSON.parse(snapshots.get('member-a')).clubs,clubs);
+});

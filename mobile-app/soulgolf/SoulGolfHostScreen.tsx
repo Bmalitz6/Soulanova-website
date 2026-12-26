@@ -4,6 +4,7 @@ import {CourseThumbnail} from './memberCourses/CourseThumbnail';
 import {fairwayMapperActiveHoleThumbnail,fairwayMapperMemberGeometryLayout,fairwayMapperVerifiedCourseLayout} from './fairwaymapper/layout';
 import {newCourseRequestId} from './completeCourse/memberCourseDiscovery';
 import {createMemberBagCloud} from './touchTarget/memberBagCloud';
+import {createDeviceMemberBag} from './touchTarget/deviceMemberBag';
 import {createPersistentMemberBag} from './touchTarget/persistentMemberBag';
 import {createCompleteGateway,type CompleteNativeBridge} from './completeCourse/nativeGateway';
 import type {MemberCourseV2Bridge} from './completeCourse/memberV2Gateway';
@@ -75,20 +76,20 @@ import {OwnerWatchV3RequestDiagnostic} from './OwnerWatchV3RequestDiagnostic';
 import {OwnerCourseSnapshotDiagnostic} from './OwnerCourseSnapshotDiagnostic';
 import {currentMemberPhoneRound,fieldRoundCurrentHole,readMemberPhoneRounds} from './phoneRoundStorage';
 import {createWatchRoundDeliveryIntent,watchCourseMapMismatch,type WatchCourseMapContext} from './watchRoundIntent';
-import {devicePhoneRoundStorage} from './phoneRoundNativeStorage';
+import {deviceGolfBagStorage,devicePhoneRoundStorage,scoreStorageDevice} from './phoneRoundNativeStorage';
 import type {GolfWatchObservation,WatchDeliveryResult} from './watchDemo';
 import type {GolfOwnerContext} from './ownerPreview';
 import type { SnapshotListener } from './canonical/src/domain/explorerSnapshot';
 
 type Controller = ReturnType<typeof createGolfNavigation>;
 type PhoneRoundIdentity = {memberId:string;roundId:string;publicId:string;courseId:string|number;teeId:string|number;backTeeId?:string|number;courseName:string;hole:number;par:number|null;serverReady?:boolean;serverRevision?:number};
-type BagCloud = ReturnType<typeof createPersistentMemberBag>;
-type BagState = ReturnType<BagCloud['read']>;
+type BagController = ReturnType<typeof createPersistentMemberBag>;
+type BagState = ReturnType<BagController['read']>;
 const EMPTY_BAG: Club[] = [];
 const IDLE_BAG_STATE: BagState = {phase:'idle',revision:null,message:'',confirmedSave:false};
-function PersistentBagPanel({clubs,state,onSave,onRetry}:{clubs:Club[];state:BagState;onSave:(clubs:Club[])=>Promise<void>;onRetry:()=>void}){
+function PersistentBagPanel({clubs,state,onSave,onRetry,onDevice}:{clubs:Club[];state:BagState;onSave:(clubs:Club[])=>Promise<void>;onRetry:()=>void;onDevice:boolean}){
  const saveDisabled=state.revision===null||state.phase==='loading'||state.phase==='saving';
- return <SafeAreaView style={{flex:1,minHeight:0}}>{(state.phase==='loading'||state.phase==='saving')&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted,paddingVertical:3}}>{state.phase==='loading'?'Loading Golf Bag…':'Verifying save…'}</Text>}{state.phase==='error'&&<View><Text accessibilityRole="alert" style={{...typography.caption,color:colors.error}}>{state.message}</Text><Pressable accessibilityRole="button" onPress={onRetry} style={{minHeight:44,justifyContent:'center'}}><Text>Retry loading saved bag</Text></Pressable></View>}<Bag key={`${state.confirmedSave?'saved':'unsaved'}:${state.revision??'unknown'}`} sessionOnly={false} saveDisabled={saveDisabled} stickySave saveVerified={state.confirmedSave} clubs={clubs} unit="yd" onSave={onSave}/></SafeAreaView>;
+ return <SafeAreaView style={{flex:1,minHeight:0}}>{onDevice&&<Text style={{...typography.caption,color:colors.muted}}>Clubs and distances are saved on this {scoreStorageDevice}.</Text>}{(state.phase==='loading'||state.phase==='saving')&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted,paddingVertical:3}}>{state.phase==='loading'?'Loading Golf Bag…':'Verifying save…'}</Text>}{state.phase==='error'&&<View><Text accessibilityRole="alert" style={{...typography.caption,color:colors.error}}>{state.message}</Text><Pressable accessibilityRole="button" onPress={onRetry} style={{minHeight:44,justifyContent:'center'}}><Text>Retry loading saved bag</Text></Pressable></View>}<Bag key={`${state.confirmedSave?'saved':'unsaved'}:${state.revision??'unknown'}`} sessionOnly={false} saveDisabled={saveDisabled} stickySave saveVerified={state.confirmedSave} clubs={clubs} unit="yd" onSave={onSave}/></SafeAreaView>;
 }
 export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerContext, onBack, diagnosticOnly=false }: { memberId: string; currentMemberId: () => string | null; ownerContext?:()=>GolfOwnerContext; onBack: () => void; diagnosticOnly?: boolean }) {
   const memberCourseRef=useRef<ReturnType<typeof createMemberCourseFlow>|null>(null);
@@ -97,9 +98,13 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [bagData,setBagData]=useState<{memberId:string;clubs:Club[]}|null>(null);
   const publishBag=useCallback((clubs:Club[])=>setBagData({memberId,clubs}),[memberId]);
   // The Supabase client/project URL are module-scoped configuration; only member/session callbacks vary per host.
-  // eslint-disable-next-line react-hooks/preserve-manual-memoization
-  const memberBag=useMemo<BagCloud|null>(()=>{
-    if((!__DEV__&&!ownerFieldTestEnabled&&!golfMemberBetaEnabled)||!supabase||!supabaseProjectUrl||memberId!==currentMemberId())return null;
+  const memberBag=useMemo<BagController|null>(()=>{
+    if(diagnosticOnly||!supabase||!supabaseProjectUrl||memberId!==currentMemberId())return null;
+    if(productionGolfEnabled){
+      const storedBag=createDeviceMemberBag(memberId,currentMemberId,deviceGolfBagStorage);
+      return storedBag?createPersistentMemberBag(memberId,currentMemberId,storedBag,publishBag):null;
+    }
+    if(!__DEV__&&!ownerFieldTestEnabled&&!golfMemberBetaEnabled)return null;
     const client=supabase;
     let project='';try{const url=new URL(supabaseProjectUrl);if(url.protocol!=='https:'||url.username||url.password)return null;project=url.hostname.split('.')[0]??'';}catch{return null;}
     if(project!=='rhkaerduobytsmezllpe')return null;
@@ -109,7 +114,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     };
     const cloud=createMemberBagCloud(memberId,currentMemberId,rpc);
     return createPersistentMemberBag(memberId,currentMemberId,cloud,publishBag);
-  },[memberId,currentMemberId,publishBag]);
+  },[memberId,currentMemberId,publishBag,diagnosticOnly]);
   const bagState=useSyncExternalStore(cb=>memberBag?.subscribe(cb)??(()=>{}),()=>memberBag?.read()??IDLE_BAG_STATE,()=>memberBag?.read()??IDLE_BAG_STATE);
   const bagClubs=bagData?.memberId===memberId&&currentMemberId()===memberId?bagData.clubs:EMPTY_BAG;
   const syncPhoneRound=useCallback(async(round:FieldRound,currentHole:number)=>{
@@ -130,15 +135,15 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
       return await client.start(round,currentHole);
     }catch{return{ok:false as const,reason:'unavailable' as const};}
   },[memberId,currentMemberId,diagnosticOnly]);
+  const accountHistoryEnabled=!diagnosticOnly&&!!supabase&&developmentRoundSyncAllowed({development:__DEV__||golfMemberBetaEnabled,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl});
   const loadPhoneRoundHistory=useCallback(async()=>{
-    if(diagnosticOnly)return{ok:false as const,reason:'not-configured' as const};
     const origin='https://rhkaerduobytsmezllpe.supabase.co';
-    if(!developmentRoundSyncAllowed({development:__DEV__||golfMemberBetaEnabled,ownerFieldTest:ownerFieldTestEnabled,supabaseUrl:supabaseProjectUrl})||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
+    if(!accountHistoryEnabled||!supabase||currentMemberId()!==memberId)return{ok:false as const,reason:'not-configured' as const};
     try{const result=await supabase.auth.getSession(),session=result.data.session;if(result.error||!session||session.user.is_anonymous||session.user.id!==memberId||currentMemberId()!==memberId)return{ok:false as const,reason:'account-changed' as const};
       const client=createPhoneRoundSyncClient({origin,enabled:true,memberId,currentMember:currentMemberId,publishableKey:process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY??'',accessToken:async()=>{const latest=await supabase!.auth.getSession();const value=latest.data.session;return latest.error||!value?null:{token:value.access_token,memberId:value.user.id,anonymous:value.user.is_anonymous===true};}});
       return await client.history();
     }catch{return{ok:false as const,reason:'unavailable' as const};}
-  },[memberId,currentMemberId,diagnosticOnly]);
+  },[memberId,currentMemberId,accountHistoryEnabled]);
   const [runtime, setRuntime] = useState<{ nav: Controller; auth: ReturnType<typeof createCheckpointGolfAuth>['boundary']; onSnapshot: (event:Parameters<SnapshotListener>[0])=>Promise<{accepted:boolean;reason?:string}>; onOSMMeasurement: (value:OSMPreviewMeasurement)=>void; onSourceChange: (source:'osm'|'synthetic'|'none')=>void; onConnectionObservation:(value:GolfWatchObservation)=>Promise<{accepted:boolean}> } | null>(null);
   const [homeHistory,setHomeHistory]=useState<{memberId:string;summary:string}|null>(null);
   const subscribeNavigation=useCallback((listener:()=>void)=>runtime?.nav.subscribe(listener)??(()=>{}),[runtime]);
@@ -147,20 +152,32 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   useEffect(()=>{
     if(diagnosticOnly||!runtime||navigationSnapshot?.view!=='home'||currentMemberId()!==memberId||!runtime.auth.isCurrent())return;
     let active=true;
+    const current=()=>active&&currentMemberId()===memberId&&runtime.auth.isCurrent();
     const load=async()=>{
+      if(accountHistoryEnabled){
+        try{
+          await runtime.auth.verify();
+          if(!current())return;
+          const result=await loadPhoneRoundHistory();
+          if(!current())return;
+          if(result.ok){
+            setHomeHistory({memberId,summary:`${result.value.statistics.completedRounds} completed rounds · ${result.value.statistics.totalStrokes} strokes recorded`});
+            return;
+          }
+        }catch{/* A cloud failure can still show the current member's saved rounds. */}
+      }
+      if(!current())return;
       try{
-        await runtime.auth.verify();
-        if(!active||currentMemberId()!==memberId||!runtime.auth.isCurrent())return;
-        const result=await loadPhoneRoundHistory();
-        if(!active||currentMemberId()!==memberId||!runtime.auth.isCurrent())return;
-        setHomeHistory({memberId,summary:result.ok?`${result.value.statistics.completedRounds} completed rounds · ${result.value.statistics.totalStrokes} strokes recorded`:'Account history is temporarily unavailable. Saved rounds remain available in Rounds.'});
+        const rounds=await readMemberPhoneRounds(devicePhoneRoundStorage,{memberId,currentMember:currentMemberId,sessionCurrent:current});
+        const saved=rounds.filter(round=>!round.deletion).length;
+        if(current())setHomeHistory({memberId,summary:`${saved} ${saved===1?'round':'rounds'} saved on this ${scoreStorageDevice}.`});
       }catch{
-        if(active&&currentMemberId()===memberId)setHomeHistory({memberId,summary:'Account history is temporarily unavailable. Saved rounds remain available in Rounds.'});
+        if(current())setHomeHistory({memberId,summary:'Open Rounds to check your saved scorecards.'});
       }
     };
     void load();
     return()=>{active=false;};
-  },[runtime,navigationSnapshot?.view,memberId,currentMemberId,loadPhoneRoundHistory,diagnosticOnly]);
+  },[runtime,navigationSnapshot?.view,memberId,currentMemberId,accountHistoryEnabled,loadPhoneRoundHistory,diagnosticOnly]);
   useEffect(()=>{if(diagnosticOnly||!memberBag)return;void memberBag.load().catch(()=>{});return()=>memberBag.dispose();},[memberBag,diagnosticOnly]);
   const [activeRound,setActiveRound]=useState<{memberId:string;value:PremiumRoundSummary}|null>(null);
   const [requestedResumeRoundId,setRequestedResumeRoundId]=useState<string|null>(null);
@@ -642,8 +659,8 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
     CourseExplorer: () => <DeliveredCourseExplorer onBack={()=>{void runtime.nav.back();}} key={received?.group.expiresAt??'no-receipt'} received={received} diagnostic={diagnostic} onViewMounted={markView} onGeometryLayout={markMap} onHole={(h,c,t)=>received?sendDelivered(received.group,h,c,t):Promise.resolve({accepted:false,reason:'round-expired'})} onEnd={endDelivered} memberPresentation memberSearch={memberCourses?<MemberCoursesScreen startOnFavorites={openCourseFavorites&&!courseRoundResumeRequest} watchDeliveryStatus={watchRoundDeliveryStatus} resumeScoreIdentity={resumeTraceRef.current?.scoreIdentity} resumeAttemptId={resumeTraceRef.current?.attemptId} resumeRecoveryRevision={resumeRecoveryRevision} targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} watchRoundIdentity={phoneRoundIdentity?{...phoneRoundIdentity}:null} onPhoneRoundSaved={publishPhoneHoleScore} onStartRoundWatchDelivery={resumeWatchRoundDelivery} onFairwayMapperGeometry={publishFairwayMapperWatchGeometry} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} resumeRoundRequest={courseRoundResumeRequest} resumeNotice={courseResumeNotice} onRetryResumeRoundRequest={retryCourseRoundResume} onResumeRoundRequestHandled={finishCourseRoundResume} onBack={()=>{void runtime.nav.back();}}/>:<Text>Preparing course search…</Text>} onStatus={()=>{void runtime.nav.open('development');}} preview={<SoulGolfCourseSelection onBack={()=>{void runtime.nav.back();}} onEndRound={endDelivered} onRoundDelivery={runtime.onSnapshot} onSnapshot={runtime.onSnapshot} onOSMMeasurement={runtime.onOSMMeasurement} onSourceChange={runtime.onSourceChange} onBag={()=>{void runtime.nav.open('bag');}}/>}/>,
     NearbyCourses: () => memberCourses?<MemberCoursesScreen startOnFavorites={openCourseFavorites&&!courseRoundResumeRequest} watchDeliveryStatus={watchRoundDeliveryStatus} resumeScoreIdentity={resumeTraceRef.current?.scoreIdentity} resumeAttemptId={resumeTraceRef.current?.attemptId} resumeRecoveryRevision={resumeRecoveryRevision} targetMemberScope={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} watchRoundIdentity={phoneRoundIdentity?{...phoneRoundIdentity}:null} onPhoneRoundSaved={publishPhoneHoleScore} onStartRoundWatchDelivery={resumeWatchRoundDelivery} onFairwayMapperGeometry={publishFairwayMapperWatchGeometry} syncPhoneRound={syncPhoneRound} startPhoneRound={startPhoneRound} targetReadFix={targetReadFix} targetClubs={bagClubs} ownerLayoutsAllowed={ownerLayoutsAllowed} flow={memberCourses} resumeRoundRequest={courseRoundResumeRequest} resumeNotice={courseResumeNotice} onRetryResumeRoundRequest={retryCourseRoundResume} onResumeRoundRequestHandled={finishCourseRoundResume} onBack={()=>{void runtime.nav.back();}}/>:<><Pressable accessibilityRole="button" onPress={()=>{void runtime.nav.back();}} style={{minHeight:44,justifyContent:'center'}}><Text>‹ Golf Home</Text></Pressable><Text>Preparing nearby courses…</Text></>,
     TeeTimes: () => <TeeTimesScreen session={teeSession} onChange={setTeeSession} provider={teeDiscoveryBase} renderThumbnail={course=><CourseThumbnail course={course} active={false}/>} onNearby={createNativeNearbyLocation(()=>runtime.auth.verify(),()=>runtime.auth.isCurrent()&&currentMemberId()===memberId&&runtime.nav.getSnapshot().view==='tee-times')} canUseCourse={()=>false} onUseCourse={()=>{}} onFindCourse={()=>{void runtime.nav.open('courses');}}/>,
-    RoundOverview: (statistics,onMapFocus) => <SoulGolfRoundOverview key={statistics?'stats':'rounds'} onMapFocus={onMapFocus} readFix={targetReadFix} trackingClubs={bagClubs} statistics={statistics} requestedResumeRoundId={requestedResumeRoundId} onResumeRequestHandled={consumeSavedPhoneRoundResume} onSavedRoundsRead={clearFinishedRoundIdentity} memberId={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} group={received?.group??null} readCachedTeeOptions={()=>memberCourseRef.current?.getSnapshot().map?.fieldRoundOptions?.()??[]} syncRound={syncPhoneRound} startRound={startPhoneRound} loadRoundHistory={loadPhoneRoundHistory} onRoundIdentity={publishPhoneRoundIdentity} onResumeRequested={onPhoneRoundResumeRequested} onResumeRound={resumeWatchRoundDelivery} onRoundRestored={showRestoredRoundOnMap} watchDeliveryStatus={watchRoundDeliveryStatus}/>,
-    MyGolfBag: () => memberBag?<PersistentBagPanel clubs={bagClubs} state={bagState} onSave={async next=>{await memberBag.save(next);}} onRetry={()=>{void memberBag.load().catch(()=>{});}}/>:<Text accessibilityRole="alert">Saved Golf Bag is available only in the verified Soulanova Development app.</Text>,
+    RoundOverview: (statistics,onMapFocus) => <SoulGolfRoundOverview key={statistics?'stats':'rounds'} onMapFocus={onMapFocus} readFix={targetReadFix} trackingClubs={bagClubs} statistics={statistics} requestedResumeRoundId={requestedResumeRoundId} onResumeRequestHandled={consumeSavedPhoneRoundResume} onSavedRoundsRead={clearFinishedRoundIdentity} memberId={memberId} currentMember={currentMemberId} memberSessionCurrent={phoneScoreSessionCurrent} group={received?.group??null} readCachedTeeOptions={()=>memberCourseRef.current?.getSnapshot().map?.fieldRoundOptions?.()??[]} syncRound={syncPhoneRound} startRound={startPhoneRound} loadRoundHistory={accountHistoryEnabled?loadPhoneRoundHistory:undefined} onRoundIdentity={publishPhoneRoundIdentity} onResumeRequested={onPhoneRoundResumeRequested} onResumeRound={resumeWatchRoundDelivery} onRoundRestored={showRestoredRoundOnMap} watchDeliveryStatus={watchRoundDeliveryStatus}/>,
+    MyGolfBag: () => memberBag?<PersistentBagPanel clubs={bagClubs} state={bagState} onDevice={productionGolfEnabled} onSave={async next=>{await memberBag.save(next);}} onRetry={()=>{void memberBag.load().catch(()=>{});}}/>:<Text accessibilityRole="alert">Golf Bag storage is unavailable on this device.</Text>,
     GPS: () => <SoulGolfPlayScreen onExplore={()=>{void runtime.nav.open('courses');}} onBag={()=>{void runtime.nav.open('bag');}}/>,
     Development: () => diagnosticOnly ? <>
       <OwnerCourseSnapshotDiagnostic enabled={ownerFieldTestEnabled&&ownerLayoutsAllowed&&runtime.nav.getSnapshot().view==='development'} memberId={memberId} courseId={phoneRoundIdentity?.memberId===memberId&&phoneRoundIdentity.publicId==='2XS4FGGP'?String(phoneRoundIdentity.courseId):null} teeId={phoneRoundIdentity?.memberId===memberId&&phoneRoundIdentity.publicId==='2XS4FGGP'?String(phoneRoundIdentity.teeId):null} verifySession={async()=>{if(!runtime)throw Error('Owner session unavailable.');await runtime.auth.verify();}}/>

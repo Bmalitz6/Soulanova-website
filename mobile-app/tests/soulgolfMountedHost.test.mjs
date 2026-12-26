@@ -12,3 +12,56 @@ test('server-side member mismatch or anonymous result never opens the route desp
 test('mounted authenticated Golf Bag verifies cloud save/readback and removes DEMO messaging only after verification',async()=>{const h=mountedGolfHarness();let child;try{await h.app.flush();clickCard(cards(h.app.tree)[0]);await h.app.flush();child=h.renderer(h.hostComponent(),h.app.tree.props);await child.flush();let navigator=child.tree.props.children;let panel=navigator.props.renderers.MyGolfBag();assert.equal(panel.type.name,'PersistentBagPanel');assert.equal(panel.props.state.phase,'ready');assert.equal(panel.props.state.confirmedSave,false);await panel.props.onSave([{id:'iron-7',name:'7 Iron',carryYards:140}]);await child.flush();navigator=child.tree.props.children;panel=navigator.props.renderers.MyGolfBag();assert.equal(panel.props.state.confirmedSave,true);assert.deepEqual(panel.props.clubs,[{id:'iron-7',name:'7 Iron',carryYards:140}]);assert.deepEqual(h.bag().clubs,panel.props.clubs);assert.equal(h.calls.bag.filter(x=>x.name==='soulgolf_get_bag').length,2);h.auth(null);await assert.rejects(panel.props.onSave([]));}finally{child?.dispose();h.app.dispose();}});
 
 test('App unmount cancels a pending owner entry verification',async()=>{const h=mountedGolfHarness();await h.app.flush();let resolve;h.deferVerification(()=>new Promise(r=>resolve=r));clickCard(cards(h.app.tree)[0]);h.app.dispose();resolve({data:{user:{id:A}}});await h.app.flush();assert.notEqual(h.app.tree.type?.name,'SoulGolfHostScreen');});
+
+test('production Golf Bag saves on device and Home counts visible saved rounds',async()=>{
+  let rounds=[];
+  let savedBag=null;
+  const phoneStorage={
+    async readPhoneFieldRounds({memberScope}){
+      assert.equal(memberScope,A);
+      return {schemaVersion:'soulanova.phone-field-rounds.v1',memberScope,rounds};
+    },
+    async readGolfBagSnapshot(memberScope){
+      assert.equal(memberScope,A);
+      return savedBag;
+    },
+    async replaceGolfBagSnapshot(memberScope,expected,next){
+      assert.equal(memberScope,A);
+      if(savedBag!==expected)return false;
+      savedBag=next;
+      return true;
+    },
+  };
+  const h=mountedGolfHarness({development:false,productionGolf:true,
+    projectUrl:'https://dscbavbnlubfmfhudqwy.supabase.co',phoneStorage});
+  const {newManualFieldRound}=h.module('soulgolf/fieldRound.ts');
+  const visible=newManualFieldRound(A,9,'2026-12-24T12:00:00.000Z','keep0001');
+  const hidden=newManualFieldRound(A,9,'2026-12-24T13:00:00.000Z','hide0001');
+  rounds=[visible,{...hidden,deletion:{requestedAt:'2026-12-24T14:00:00.000Z',status:'pending'}}];
+
+  const hostProps={currentMemberId:()=>A,onBack:()=>{}};
+  let host=h.renderer(h.hostComponent(),hostProps);
+  try{
+    await host.flush();
+    await host.tree.props.children.props.controller.open('home');
+    await host.flush();
+    const {renderers}=host.tree.props.children.props;
+    const home=renderers.Clubhouse({enabled:true,onChoose(){}});
+    assert.equal(home.props.roundHistorySummary,'1 round saved on this iPhone.');
+    assert.equal(renderers.RoundOverview(false).props.loadRoundHistory,undefined);
+
+    const bag=renderers.MyGolfBag();
+    assert.equal(bag.props.state.phase,'ready');
+    assert.equal(bag.props.onDevice,true);
+    const clubs=[{id:'iron-7',name:'7 Iron',carryYards:140}];
+    await bag.props.onSave(clubs);
+    assert.deepEqual(JSON.parse(savedBag).clubs,clubs);
+    assert.equal(h.calls.bag.length,0);
+
+    host.dispose();
+    host=h.renderer(h.hostComponent(),hostProps);
+    await host.flush();
+    assert.deepEqual(host.tree.props.children.props.renderers.MyGolfBag().props.clubs,clubs);
+    assert.equal(rounds[1].deletion.status,'pending');
+  }finally{host.dispose();h.app.dispose();}
+});
