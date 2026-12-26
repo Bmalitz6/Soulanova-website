@@ -15,6 +15,7 @@ import {initialGolfbertWatchMap,manualWatchHoleImage,manualWatchLayoutImage,prep
 import {readOsmHoleLayouts} from './satellite/osmHoleLayouts';
 import {reviewedRoundAerial} from './satellite/reviewedRoundAerials';
 import {saveRoundMapReferences,useSavedRoundMaps} from './satellite/savedRoundMaps';
+import {GolfCoreSourceLink} from './GolfCoreSourceLink';
 import {clubScorecardAttribution} from './satellite/reviewedClubScorecards';
 import type {ReviewedHoleThumbnails} from './satellite/reviewedHoleThumbnails';
 import type {DeliveredGroup} from './realCourseOutline';
@@ -558,6 +559,7 @@ export function PhoneFieldScoring({manualOnly=false,inlineBackLabel,localCourseC
     memberScope:memberId,roundId:current.id,token,hole:hole.number,count:fieldRoundHoleCount(current),
     strokes:hole.strokes??0,putts:hole.putts??0,penalties:hole.penalties??0,
     courseName:current.courseName.slice(0,160),
+    ...(current.golfCoreSourceURL?{golfCoreSourceURL:current.golfCoreSourceURL}:{}),
     ...(hole.yards!==undefined?{teeName:current.teeName.slice(0,80),yards:hole.yards}:{}),
     ...(hole.par!==null?{par:hole.par}:{})}).then(delivery=>{
     if(manualWatchToken.current?.token!==token)return;
@@ -733,6 +735,7 @@ export function PhoneFieldScoring({manualOnly=false,inlineBackLabel,localCourseC
       publicGeometryCourseId={publicGeometryCourseId} publicGeometryManaged flyoverKey={JSON.stringify([memberId,round.id,hole.number])} flyoverVisits={flyoverVisits}
       reviewedTrack={reviewed?.tracks?.[hole.number]} lookingUpImagery={diagramLoading||savedMaps.loading} imageryRetryable={diagramRetryable||savedMaps.retryable}
       reviewedAttribution={reviewed?.attribution} onWatchMap={manualWatchRoundId?receiveWatchMap:undefined}
+      golfCoreSourceURL={round.golfCoreSourceURL}
       scorecardAttribution={round.teeId==='opengolfapi'?openGolfAttribution:round.teeId==='club-scorecard'?clubScorecardAttribution:golfbertPreviewCourse(round.courseId)?'Golfbert':undefined} onRetryImagery={()=>setImageryAttempt(value=>value+1)} holeActions={mappedRound ? [
         {label:'Previous hole', glyph:'‹', disabled:index===0||busy, onPress:()=>void selectHole(index-1)},
         {label:'Score', glyph:'Score', onPress:()=>setShowRoundScore(true)},
@@ -774,6 +777,7 @@ export function PhoneFieldScoring({manualOnly=false,inlineBackLabel,localCourseC
  {localCourseCard? <>
   <Text style={{...typography.section,color:colors.ink}}>{localCourseCard.courseName} · {localCourseCard.teeName}</Text>
   <Text style={{color:colors.muted}}>Published tee yardage · {(localCourseCard.courseId===riverbendGolfbertCourseId||golfbertPreviewCourse(localCourseCard.courseId))?'Golfbert':(localCourseCard.provider==='ClubScorecard'?clubScorecardAttribution:localCourseCard.provider??'GolfCourseAPI')}. Scores are saved on this {scoreStorageDevice}.</Text>
+  <GolfCoreSourceLink sourceURL={localCourseCard.golfCoreSourceURL}/>
   {manualActive?.courseId===localCourseCard.courseId&&manualActive.teeName===localCourseCard.teeName?
    <Action title="Resume Round" disabled={busy} onPress={()=>void resume(manualActive)}/>:null}
   {(!requestedLocalHoleCount||error)&&<Action title="Start Round" disabled={busy}
@@ -793,6 +797,7 @@ export function PhoneFieldScoring({manualOnly=false,inlineBackLabel,localCourseC
  {!mappedRound&&holeMap}
  {canTrack&&<Action title="Track shot" onPress={openShotTracking}/>}
  {shotModal}
+ <GolfCoreSourceLink sourceURL={round.golfCoreSourceURL}/>
  {round.teeId==='opengolfapi'&&<Text style={{...typography.caption,color:colors.muted}}>{openGolfAttribution}</Text>}
  {hole?<><View style={{flexDirection:'row',flexWrap:'wrap'}}><Field label="Strokes" value={scoreInputs.strokes} onChange={v=>setScoreDraft({...scoreInputs,strokes:sanitizeScoreDraft(v)})}/><Field label="Putts" value={scoreInputs.putts} onChange={v=>setScoreDraft({...scoreInputs,putts:sanitizeScoreDraft(v)})}/></View><View style={{flex:1,minWidth:90,margin:4}}><Text style={{...typography.caption,color:colors.muted}}>Ordered putt distances (ft)</Text><TextInput accessibilityLabel="Ordered putt distances in feet" keyboardType="default" value={puttFeetDraft} placeholder="Example: 12, 3.5" onChangeText={setPuttFeetDraft} style={{minHeight:46,borderWidth:1,borderColor:colors.controlBorder,borderRadius:10,paddingHorizontal:10,color:colors.ink,backgroundColor:colors.onDark}}/></View><Field label="Tee club" keyboardType="default" value={hole.teeClubId} onChange={v=>update({teeClubId:v})}/><Text style={{color:colors.ink}}>Fairway</Text><ButtonGroup values={['Hit','Left','Right','N/A']} selected={{hit:'Hit',left:'Left',right:'Right',na:'N/A'}[hole.fairway]} onSelect={v=>update({fairway:({Hit:'hit',Left:'left',Right:'right','N/A':'na'} as const)[v]})}/><View style={{flexDirection:'row',flexWrap:'wrap'}}><Field label="Penalty strokes" value={scoreInputs.penalties} onChange={v=>setScoreDraft({...scoreInputs,penalties:sanitizeScoreDraft(v)})}/><Field label="Sand shots" value={scoreInputs.bunkerShots} onChange={v=>setScoreDraft({...scoreInputs,bunkerShots:sanitizeScoreDraft(v)})}/></View>{isGreenInRegulation(hole)?<Text style={{color:colors.forest}}>Green in regulation</Text>:hole.strokes!==null&&hole.putts!==null&&hole.par!==null?<Text style={{color:colors.muted}}>Not a green in regulation</Text>:<Text style={{color:colors.muted}}>{hole.par===null?'GIR not calculated because par is unverified. You can still save the score.':hole.strokes===null||hole.putts===null?'GIR unavailable until strokes and putts are entered.':'Not a green in regulation'}</Text>}</>:null}
  <View style={{flexDirection:'row',gap:8}}><View style={{flex:1}}><Action title="Previous Hole" disabled={index===0} onPress={()=>selectHole(index-1)}/></View><View style={{flex:1}}><Action title={round.completedAt?'Save Changes':'Save & Next Hole'} disabled={busy} onPress={()=>void saveAndNext()}/></View></View>

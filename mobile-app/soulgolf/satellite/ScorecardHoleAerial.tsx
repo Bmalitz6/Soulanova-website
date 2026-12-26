@@ -33,9 +33,10 @@ import {publicPlayingPath} from './publicHoleAerial';
 import {watchGreenTargets,type ManualWatchMap} from './manualWatchHoleImage';
 import {HoleShotTrack,type HoleTrackPoint,type ShotTrackReading} from './HoleShotTrack';
 import { useOpenGolfHoleDiagrams } from './openGolfHoleDiagrams';
+import {GolfCoreSourceLink} from '../GolfCoreSourceLink';
 import { editorialFont } from '../canonical/src/components/ui';
 
-export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, pauseLiveGPS = false, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole, publicGeometryManaged = false, flyoverKey, flyoverVisits, flyoverLayout, flyoverPublicCourseId }: {
+export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, strokeIndex, teeName, courseName, readFix, pauseLiveGPS = false, fitAvailableHeight, holeActions, holeLayout, paidPreview, onRetryImagery, onWatchMap, mapOnly = false, scorecardCaption, scorecardAttribution, golfCoreSourceURL, reviewedImage, reviewedTrack, reviewedAttribution, lookingUpImagery = false, imageryRetryable, publicGeometryCourseId, publicGeometryHole = hole, publicGeometryManaged = false, flyoverKey, flyoverVisits, flyoverLayout, flyoverPublicCourseId }: {
   courseId: string | number; hole: number; displayHole?:number; par: number | null; yards: number; strokeIndex?: number | null; teeName: string; courseName?:string; readFix?: GolfFixReader; pauseLiveGPS?: boolean; fitAvailableHeight?: boolean;
   onRetryImagery?: () => void;
   onWatchMap?: (map: ManualWatchMap) => void;
@@ -51,6 +52,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   mapOnly?: boolean;
   scorecardCaption?: string;
   scorecardAttribution?: string;
+  golfCoreSourceURL?: string;
   paidPreview?: { data?: Awaited<ReturnType<typeof readGolfbertPreviewHole>>;retryable?:boolean };
   holeActions?: readonly HoleMapAction[];
   flyoverKey?: string;
@@ -297,6 +299,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
         golfbert.slope == null ? null : `Slope ${golfbert.slope}`, (strokeIndex ?? golfbert.strokeIndex) ? `Hcp ${strokeIndex ?? golfbert.strokeIndex}` : null,
       ].filter(Boolean).join(' · ') : `${teeName} tee · ${par ? `Par ${par} · ` : ''}${yards ? yards+' yd from tee' : 'Hole yardage unavailable'}${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
     </Text>
+    <GolfCoreSourceLink sourceURL={golfCoreSourceURL} onDark/>
     {sourceCredit&&<Text maxFontSizeMultiplier={1.3} style={{fontSize:10,lineHeight:14,color:premium.surface}}>{sourceCredit}</Text>}
     {!holeActions&&flight&&<Pressable accessibilityRole="button" accessibilityLabel={flight.playing?'Skip hole flyover':flyover?.approximate?'Replay approximate hole flyover':'Replay hole flyover'}
       testID="hole-flyover-action" onPress={flight.playing?flight.skip:flight.play} style={{minHeight:44,alignSelf:'flex-start',justifyContent:'center'}}>

@@ -31,6 +31,10 @@ verify_jwt = false
 [functions.soulgolf-national-v2]
 verify_jwt = false
 
+# The isolated beta handler verifies Production membership before reading a private card.
+[functions.soulgolf-golfcore-beta]
+verify_jwt = false
+
 # Support intake accepts bounded guest requests. Member and administrator operations revalidate the caller.
 [functions.support-center]
 verify_jwt = false

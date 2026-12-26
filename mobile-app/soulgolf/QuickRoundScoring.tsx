@@ -4,6 +4,7 @@ import { colors, minimumTouch, radii, spacing, typography } from '../design/toke
 import { displayFont } from '../design/styles';
 import { fieldRoundHoleCount, fieldRoundIsFullyScored, fieldRoundTotals, isGreenInRegulation, type FieldHole, type FieldRound } from './fieldRound';
 import { golfScoreLabel, parseHoleScoreDraft, parsePuttFeet, sanitizeScoreDraft } from './scoreInput';
+import {GolfCoreSourceLink} from './GolfCoreSourceLink';
 import { v2ExperienceEnabled } from '../v2ReleasePolicy';
 export const quickRoundScoringEnabled = v2ExperienceEnabled;
 const paper = '#F5F2E9';
@@ -31,6 +32,7 @@ function RoundHeader({ round, title, detail, backLabel, onBack, onViewCard }: {
   <Text style={styles.eyebrow}>{round.courseName} · {round.teeName}</Text>
   <Text accessibilityRole="header" style={styles.title}>{title}</Text>
   {!!detail&&<Text style={styles.caption}>{detail}</Text>}
+  <GolfCoreSourceLink sourceURL={round.golfCoreSourceURL}/>
  </View>;
 }
 function Button({ title, onPress, disabled = false, kind = 'primary' }: {

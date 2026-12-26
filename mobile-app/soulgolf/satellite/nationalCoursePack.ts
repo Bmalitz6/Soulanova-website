@@ -54,19 +54,23 @@ function validGreen(value:unknown, path:readonly Position[]):value is NationalGr
 
 function validScorecard(value:unknown,identity:NationalCoursePack['identity']):value is NationalCourseScorecard {
  if(!record(value)||value.provider!=='ClubScorecard'||value.id!==identity.publicCourseId||!safeSourceURL(value.sourceURL)||
-  !nonempty(value.attribution,300)||!(value.documentDate===null||typeof value.documentDate==='string')||
-  !Array.isArray(value.tees)||!value.tees.length||value.tees.length>40)return false;
+  !nonempty(value.attribution,300)||!(value.documentDate===null||typeof value.documentDate==='string'))return false;
+ return validNationalCourseTees(value.tees,identity.physicalHoles);
+}
+
+export function validNationalCourseTees(tees:unknown,physicalHoles:9|18):tees is NationalCourseTee[] {
+ if(!Array.isArray(tees)||!tees.length||tees.length>40)return false;
  const keys=new Set<string>();
- return value.tees.every(tee=>{
+ return tees.every(tee=>{
   if(!record(tee)||!nonempty(tee.name,100)||!['male','female'].includes(String(tee.group))||!Array.isArray(tee.holes)||
-   tee.holes.length!==identity.physicalHoles||!integer(tee.totalYards,9,20_000)||
+   tee.holes.length!==physicalHoles||!integer(tee.totalYards,9,20_000)||
    !(tee.courseRating===null||typeof tee.courseRating==='number'&&tee.courseRating>=20&&tee.courseRating<=90)||
    !(tee.slopeRating===null||integer(tee.slopeRating,55,155)))return false;
   const key=tee.name.toLowerCase()+'\0'+tee.group;
   if(keys.has(key))return false;
   keys.add(key);
   const rows=tee.holes;
-  return rows.every((hole,index)=>record(hole)&&hole.number===index+1&&integer(hole.yards,1,1100)&&integer(hole.par,3,6)&&integer(hole.handicap,1,identity.physicalHoles))&&
+  return rows.every((hole,index)=>record(hole)&&hole.number===index+1&&integer(hole.yards,1,1100)&&integer(hole.par,3,6)&&integer(hole.handicap,1,physicalHoles))&&
    new Set(rows.map(hole=>hole.handicap)).size===rows.length&&rows.reduce((sum,hole)=>sum+hole.yards,0)===tee.totalYards;
  });
 }

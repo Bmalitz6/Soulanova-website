@@ -5,6 +5,7 @@ import {openGolfCourseId} from './openGolfHoleDiagrams';
 import {decodeNationalCoursePack,fetchNationalCoursePack,nationalCourseLayout,nationalPackMatchesCourse,nationalPreviewOrigin,type NationalCoursePack,type NationalCourseReference} from './nationalCoursePack';
 import {bundledNationalTestFlight,readBundledNationalPack} from './bundledNationalCourse';
 import {hostedNationalCourseEnabled,readHostedNationalPack} from './hostedNationalCourse';
+import {useGolfCoreScorecard} from './golfCoreScorecard';
 
 // Only independent public OSM geometry and club-published card facts are cached.
 // The member's encrypted round stores a versioned reference, not a copy of the
@@ -93,5 +94,6 @@ export function useNationalCoursePack(course:DiscoveryCourse|undefined,enabled:b
  const pack=request&&result?.request===request?result.pack:null;
  const delivery=request&&result?.request===request?result.source:undefined;
  const layout=useMemo(()=>pack?{...nationalCourseLayout(pack),nationalDelivery:delivery}:null,[pack,delivery]);
- return {pack,layout,pending:!!request&&result?.request!==request};
+ const golfCore=useGolfCoreScorecard(delivery==='hosted'?pack:null,memberId);
+ return {pack,layout,pending:!!request&&result?.request!==request,...golfCore};
 }

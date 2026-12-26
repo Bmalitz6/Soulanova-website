@@ -32,6 +32,7 @@ struct SoulGolfRoundPages<GPS: View>: View {
     var manual = false
     var manualLastHole = false
     var saveOnScorePage = false
+    var golfCoreSourceURL: URL?
     let saveAndNext: (SoulGolfHoleScore) async throws -> Void
     @State private var page = 0
     @State private var draft = SoulGolfHoleScore()
@@ -47,6 +48,9 @@ struct SoulGolfRoundPages<GPS: View>: View {
                 if !manual && clubs.isEmpty { TextField("Club used (optional)", text: $draft.teeClubId).font(.caption) }
                 else if !manual { Picker("Tee club", selection: $draft.teeClubId) { Text("Club (optional)").tag(""); ForEach(clubs, id: \.id) { club in Text(club.name).tag(club.id) } } }
                 if !manual && par != 3 { Picker("Fairway", selection: Binding(get: { draft.fairway ?? "" }, set: { draft.fairway = $0.isEmpty ? nil : $0 })) { Text("Fairway (optional)").tag(""); Text("Hit").tag("hit"); Text("Missed left").tag("left"); Text("Missed right").tag("right"); Text("N/A").tag("na") } }
+                if let golfCoreSourceURL {
+                    Link("Scorecard by GolfCore", destination: golfCoreSourceURL).font(.caption2)
+                }
                 if manualLastHole || saveOnScorePage { save }
             }.tag(1)
             sheet("Sand & Penalties", symbol: "exclamationmark.circle") {

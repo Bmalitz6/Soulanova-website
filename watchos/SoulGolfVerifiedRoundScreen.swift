@@ -153,6 +153,7 @@ struct SoulGolfManualWatchCard: Sendable {
     let expiresAt: Date
     let displayExpiresAt: Date
     let courseName, teeName: String?
+    let golfCoreSourceURL: URL?
     let yards, par: Int?
     let riverbend: SoulGolfRiverbendWatchPreview?
     let holeImage: SoulGolfWatchHoleImage?
@@ -171,6 +172,7 @@ struct SoulGolfManualWatchCard: Sendable {
         displayExpiresAt = base.displayExpiresAt
         courseName = courseFactsCurrent ? base.courseName : nil
         teeName = courseFactsCurrent ? base.teeName : nil
+        golfCoreSourceURL = courseFactsCurrent ? base.golfCoreSourceURL : nil
         yards = courseFactsCurrent ? row.yards : nil
         par = courseFactsCurrent ? row.par : nil
         handicap = courseFactsCurrent ? row.handicap : nil
@@ -202,6 +204,13 @@ struct SoulGolfManualWatchCard: Sendable {
         displayExpiresAt = min(displayExpiry, now.addingTimeInterval(6 * 60 * 60))
         courseName = (input["courseName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 640 ? $0 : nil }
         teeName = (input["teeName"] as? String).flatMap { !$0.isEmpty && $0.utf8.count <= 320 ? $0 : nil }
+        golfCoreSourceURL = (input["golfCoreSourceURL"] as? String).flatMap { value in
+            guard value.utf8.count <= 500, let url = URLComponents(string: value),
+                  url.scheme == "https", url.host == "www.golfcore.org", url.port == nil,
+                  url.user == nil, url.password == nil, url.query == nil, url.fragment == nil,
+                  url.path.hasPrefix("/courses/"), url.path.count > "/courses/".count else { return nil }
+            return url.url
+        }
         yards = (input["yards"] as? Int).flatMap { (1...1500).contains($0) ? $0 : nil }
         par = (input["par"] as? Int).flatMap { (3...6).contains($0) ? $0 : nil }
         handicap = (input["handicap"] as? Int).flatMap { (1...18).contains($0) ? $0 : nil }
@@ -368,7 +377,7 @@ struct SoulGolfManualWatchScreen: View {
                par:card.riverbend?.par ?? card.par,relativeScore:nil,clubs:[],
                initial:SoulGolfHoleScore(strokes:card.strokes==0 ? nil:card.strokes,putts:card.putts,penalties:card.penalties),
                manual:true,manualLastHole:saveOnWatch == nil && card.hole == card.count,
-               saveOnScorePage:saveOnWatch != nil,saveAndNext:save)
+               saveOnScorePage:saveOnWatch != nil,golfCoreSourceURL:card.golfCoreSourceURL,saveAndNext:save)
         }
         .sheet(isPresented: $showingShotPage) {
             if let shotPage {
@@ -464,6 +473,9 @@ struct SoulGolfManualWatchScreen: View {
                 }
                 if let yards = card.yards {
                     Text("\(yards) yd from tee").font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                }
+                if let source = card.golfCoreSourceURL {
+                    Link("Scorecard by GolfCore", destination: source).font(.caption2)
                 }
                 if let courseName = card.courseName {
                     Text(courseName).font(.caption2).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.center)

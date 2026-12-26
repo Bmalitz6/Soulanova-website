@@ -41,7 +41,9 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const flyoverVisits=useMemo(()=>createFlyoverVisits(),[]);
  const sessionCurrent=useCallback(()=>!!targetMemberScope&&currentMember?.()===targetMemberScope&&memberSessionCurrent?.()===true,
   [targetMemberScope,currentMember,memberSessionCurrent]);
- const national=nationalCourse??{pack:null,layout:null,pending:false};
+ const national=nationalCourse??{pack:null,layout:null,pending:false,golfCoreScorecard:null,golfCorePending:false};
+ const nationalScorecard=national.pack?.scorecard??national.golfCoreScorecard;
+ const nationalScorecardPending=national.pending||national.golfCorePending;
  const layout=national.layout??fallbackLayout;
  const [choice,setChoice]=useState<{key:string;scope:CourseMapSession|null;panel:'list'|'hole'|'overview';hole?:number;selectedFromList?:boolean}>(()=>({key:course.key,scope:map,panel:initialPanel,hole:initialHoleNumber}));
  const [startRoundRequest,setStartRoundRequest]=useState(0);
@@ -284,7 +286,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
     readFix={targetReadFix} trackingClubs={targetClubs} readRecentHolePreview={readRecentHolePreview} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember}
     memberSessionCurrent={memberSessionCurrent} group={null} onExit={onExit}/>
   : undefined;
- const canLookUpAlternate=!national.pending&&!national.pack?.scorecard&&!resumedSelection&&sessionCurrent()&&
+ const canLookUpAlternate=!nationalScorecardPending&&!nationalScorecard&&!resumedSelection&&sessionCurrent()&&
   (productionGolfEnabled ? !loading&&!hasPrimaryTees :
     (ownerFieldTestEnabled||golfMemberBetaEnabled)&&(pairedCourse||(!loading&&!hasPrimaryTees)));
  const renderAlternate=(imageryOnly:boolean,retryScorecard?:()=>void)=> <GolfbertCourseTees key={course.key+':'+targetMemberScope} flyoverVisits={flyoverVisits} routeLayout={localHoleLayout} routeCourseId={openGolfCourseId(course)} imageryOnly={imageryOnly} course={course} onRetry={retryScorecard} retryToken={mapLookupRetry} renderScoring={renderMappedScoring} sessionCurrent={sessionCurrent} onSelect={selectTee} onStart={renderMappedScoring&&golfbertTee&&activeSelection?.confirmed?()=>playLocal(golfbertTee):undefined} selected={activeSelection?.confirmed?golfbertTee:undefined} pairCard={pairedCourse&&!golfbertTee?teeCard:undefined} pairTeeConfirmed={!!activeSelection?.confirmed} onMappedOptions={onMappedOptions} onDirectMap={onDirectMap} onPairMaps={pairedCourse?onPairMaps:undefined} autoSelect={!hasPrimaryTees&&!teeCard} showControls={pairedCourse||!teeCard||!!golfbertTee}/>;
@@ -292,7 +294,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const lookupFallbackMap=!nationalMapsComplete&&!national.pending&&productionGolfEnabled&&!directoryMap&&!resumedSelection&&!hasPrimaryTees&&
    !!teeCard&&activeSelection===fallbackSelection&&sessionCurrent();
  const screen=panel==='list'?
-  <CourseHoleList nationalScorecard={national.pack?.scorecard} nationalPending={national.pending} publicHoles={publicHoles} onPublicHoles={onPublicHoles} reviewedThumbnails={reviewedThumbnails} golfbertThumbnails={thumbnails} onVisibleHoles={onVisibleHoles} favoriteAction={favoriteAction} allowFallbackWhileLoading={pairedCourse} mappedOptionsAvailable={canLookUpAlternate&&mappedOptionsKey===course.key} onFallbackCard={selectFallback} localTee={teeCard}
+  <CourseHoleList nationalScorecard={nationalScorecard} nationalPending={nationalScorecardPending} publicHoles={publicHoles} onPublicHoles={onPublicHoles} reviewedThumbnails={reviewedThumbnails} golfbertThumbnails={thumbnails} onVisibleHoles={onVisibleHoles} favoriteAction={favoriteAction} allowFallbackWhileLoading={pairedCourse} mappedOptionsAvailable={canLookUpAlternate&&mappedOptionsKey===course.key} onFallbackCard={selectFallback} localTee={teeCard}
    confirmedFallbackTeeName={activeSelection===fallbackSelection&&activeSelection?.confirmed?teeCard?.teeName:undefined}
    confirmedSourceTee={sourceTeeConfirmed} onSourceTeeConfirmed={confirmSourceTee} alternateTees={!productionGolfEnabled&&canLookUpAlternate?renderAlternate(false):undefined}
    alternateScorecard={productionGolfEnabled&&canLookUpAlternate?(imageryOnly,retry)=>imageryOnly?null:renderAlternate(false,retry):undefined} onPlayFallback={openManualScorecard?playLocal:undefined} memberId={targetMemberScope} onManualScoring={openManualScorecard?()=>openManualScorecard():undefined} geometryDiagnostic={geometryDiagnostic} geometryAttemptId={geometryAttemptId} layout={layout} course={course} map={map} loading={loading} message={message} onBack={onBack} onOverview={()=>choose('overview')} onHole={openHole} onStartRound={()=>{if(sourceTeeConfirmed&&map?.selectHole(1)){setStartRoundRequest(value=>value+1);choose('hole',1);}}}/>:
@@ -324,6 +326,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
        ['Round hole '+previewRow.number,previewCard.teeName,'Par '+previewRow.par,previewRow.yards===undefined?undefined:previewRow.yards+' yd',
          localHoleStrokeIndex(previewRow)?'Hcp '+localHoleStrokeIndex(previewRow):undefined].filter(Boolean).join(' · '):undefined} par={previewRow.par} yards={previewRow.yards??0} strokeIndex={localHoleStrokeIndex(previewRow)??map?.complete?.readHole?.(previewRow.number)?.allocation??layout?.facts?.get(previewRow.number)?.allocation}
      teeName={previewCard.teeName}
+     golfCoreSourceURL={previewCard.golfCoreSourceURL}
      scorecardAttribution={previewCard.provider==='OpenGolfAPI'?openGolfAttribution:previewCard.provider==='ClubScorecard'?clubScorecardAttribution:previewGolfbertTee?'Golfbert':undefined}
      courseName={previewNine&&!previewNine.holeOrder?imageryLabel??previewCard.courseName:previewCard.courseName}
      displayHole={previewNine&&!previewNine.holeOrder?undefined:previewRow.number} fitAvailableHeight

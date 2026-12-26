@@ -15,7 +15,8 @@ import type { ScorecardIdentity } from './reviewedHoleThumbnails';
 import type { LocalCourseCard } from '../fieldRound';
 import type { Coordinate,Hole } from '../canonical/src/domain/types';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
-import type {NationalCourseScorecard} from './nationalCoursePack';
+import type {AppScorecard} from './golfCoreScorecard';
+import {GolfCoreSourceLink} from '../GolfCoreSourceLink';
 
 type Tee = {
   group: string;
@@ -29,7 +30,7 @@ type Tee = {
 type Scorecard = ScorecardIdentity & { tees: Tee[]; location?: Coordinate;attribution?:string;sourceURL?:string;mapTees?:readonly {holes:LocalCourseCard['holes']}[] };
 export type ScorecardSelection = (card: LocalCourseCard, location?: Coordinate, confirmed?:boolean, identity?:Scorecard) => void;
 
-export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard, nationalScorecard, nationalPending, compact = false }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void; nationalScorecard?:NationalCourseScorecard|null; nationalPending?:boolean; compact?:boolean }) {
+export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCard, onPublicHoles, confirmedTeeName, showHoleList = true, alternateScorecard, nationalScorecard, nationalPending, compact = false }: { course: DiscoveryCourse; memberId?: string; unavailable: string; confirmedTeeName?: string; showHoleList?: boolean; alternateScorecard?: (imageryOnly: boolean, retryScorecard?:()=>void) => React.ReactNode; onCard?: ScorecardSelection; onPublicHoles?:(holes:readonly Hole[])=>void; onPlay?: (card:LocalCourseCard) => void; nationalScorecard?:AppScorecard|null; nationalPending?:boolean; compact?:boolean }) {
   const [providerScorecard, setScorecard] = useState<Scorecard | null>(null);
   const scorecard:Scorecard|null=nationalScorecard??providerScorecard;
   const [selected, setSelected] = useState<Tee>();
@@ -116,7 +117,8 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const publishTee=useCallback((card:Tee,confirmed:boolean)=>{
     const provider=card.provider??scorecard?.provider;
     onCard?.({courseId,courseName:course.name,teeName:card.name+' · '+card.group,holes:card.holes,
-      provider:provider==='OpenGolfAPI'||provider==='ClubScorecard'?provider:undefined},scorecard?.location,confirmed,scorecard??undefined);
+      provider:provider==='OpenGolfAPI'||provider==='ClubScorecard'||provider==='GolfCore'?provider:undefined,
+      ...(provider==='GolfCore'?{golfCoreSourceURL:scorecard?.sourceURL}:{})},scorecard?.location,confirmed,scorecard??undefined);
   },[onCard,courseId,course.name,scorecard]);
   useEffect(()=>{
     if(tee)publishTee(tee,!!confirmedTee);
@@ -149,7 +151,8 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   const start=onPlay&&<RoundStartButton compact={compact} label={compact?'Start round':'Start Round'} accessibilityLabel="Start Round"
     onPress={confirmedTee?()=>onPlay({
       courseId,courseName:course.name,teeName:confirmedTee.name+' · '+confirmedTee.group,holes:confirmedTee.holes,
-      provider:teeProvider==='OpenGolfAPI'||teeProvider==='ClubScorecard'?teeProvider:undefined,
+      provider:teeProvider==='OpenGolfAPI'||teeProvider==='ClubScorecard'||teeProvider==='GolfCore'?teeProvider:undefined,
+      ...(teeProvider==='GolfCore'?{golfCoreSourceURL:scorecard.sourceURL}:{}),
     }):undefined}/>;
   return <>
   <View style={compact?{gap:4}:roundSetupStyle}>
@@ -166,8 +169,9 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     {!compact&&confirmedTee?.holes.every(hole=>hole.yards===undefined)&&<Text style={{...typography.caption,color:colors.muted}}>Hole yardages are unavailable.</Text>}
     {!compact&&confirmedTee&&<Text style={{...typography.caption,color:colors.muted}}>{details} · {teeProvider==='ClubScorecard'?clubScorecardAttribution:teeProvider}</Text>}
     {teeProvider==='OpenGolfAPI'&&<Text style={{...typography.caption,fontSize:compact?10:typography.caption.fontSize,color:colors.muted}}>{openGolfAttribution}</Text>}
-    {compact&&teeProvider&&teeProvider!=='OpenGolfAPI'&&teeProvider!=='ClubScorecard'&&
+    {compact&&teeProvider&&teeProvider!=='OpenGolfAPI'&&teeProvider!=='ClubScorecard'&&teeProvider!=='GolfCore'&&
       <Text style={{fontSize:10,color:colors.muted}}>{scorecard.attribution??teeProvider}</Text>}
+    {teeProvider==='GolfCore'&&<GolfCoreSourceLink sourceURL={scorecard.sourceURL}/>}
     {teeProvider==='ClubScorecard'&&scorecard.sourceURL&&<Pressable accessibilityRole="link"
      onPress={()=>{void Linking.openURL(scorecard.sourceURL!).catch(()=>{});}}>
       <Text style={{...typography.caption,fontSize:compact?10:typography.caption.fontSize,color:colors.forest}}>{scorecard.attribution??clubScorecardAttribution}</Text>
