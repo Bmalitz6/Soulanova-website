@@ -419,7 +419,7 @@
         },
         {
           "path": "supabase/config.toml",
-          "sha256": "ef0cc18c4de01f49c7b6c30a8fc0298616f771ac6a64cb9b26b545a53cc2807d"
+          "sha256": "cbd43d7ca06f9bf3fde30f209410dacc59c068c1b448be4bee8f202c467ced29"
         },
         {
           "path": "supabase/functions/_shared/production-member-access.mjs",
