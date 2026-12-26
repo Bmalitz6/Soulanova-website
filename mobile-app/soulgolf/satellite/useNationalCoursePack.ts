@@ -97,5 +97,5 @@ export function useNationalCoursePack(course:DiscoveryCourse|undefined,enabled:b
  const layout=useMemo(()=>pack?{...nationalCourseLayout(pack),nationalDelivery:delivery}:null,[pack,delivery]);
  const golfCore=useGolfCoreScorecard(delivery==='hosted'?pack:null,memberId);
  const austria=useAustriaScorecard(enabled?course:undefined,memberId);
- return {pack,layout,pending:!!request&&result?.request!==request,...golfCore,...austria};
+ return {pack,layout:layout??austria.regionalLayout,pending:!!request&&result?.request!==request,...golfCore,...austria};
 }

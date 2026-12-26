@@ -55,7 +55,8 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const [requestedLocalStartHole,setRequestedLocalStartHole]=useState<number>();
  const mappedNine=layout?.directoryKey===course.key&&layout.holeNumbers.length===9&&
    layout.holeNumbers.every((number,index)=>number===index+1);
- const courseHoles=isAustriaBetaCourse(course)?course.course?.holeCount:undefined;
+ const austriaBetaCourse=isAustriaBetaCourse(course);
+ const courseHoles=austriaBetaCourse?course.course?.holeCount:undefined;
  const openManualScorecard=!loading&&targetMemberScope&&currentMember&&memberSessionCurrent
   ?(hole?:number,action:'score'|'shot'='score')=>{
     setRequestedLocalHoleCount(courseHoles===9||courseHoles===18?courseHoles:mappedNine?9:hole&&hole>9?18:undefined);
@@ -288,12 +289,12 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
     readFix={targetReadFix} trackingClubs={targetClubs} readRecentHolePreview={readRecentHolePreview} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember}
     memberSessionCurrent={memberSessionCurrent} group={null} onExit={onExit}/>
   : undefined;
- const canLookUpAlternate=!isAustriaBetaCourse(course)&&!nationalScorecardPending&&!nationalScorecard&&!resumedSelection&&sessionCurrent()&&
+ const canLookUpAlternate=!austriaBetaCourse&&!nationalScorecardPending&&!nationalScorecard&&!resumedSelection&&sessionCurrent()&&
   (productionGolfEnabled ? !loading&&!hasPrimaryTees :
     (ownerFieldTestEnabled||golfMemberBetaEnabled)&&(pairedCourse||(!loading&&!hasPrimaryTees)));
  const renderAlternate=(imageryOnly:boolean,retryScorecard?:()=>void)=> <GolfbertCourseTees key={course.key+':'+targetMemberScope} flyoverVisits={flyoverVisits} routeLayout={localHoleLayout} routeCourseId={openGolfCourseId(course)} imageryOnly={imageryOnly} course={course} onRetry={retryScorecard} retryToken={mapLookupRetry} renderScoring={renderMappedScoring} sessionCurrent={sessionCurrent} onSelect={selectTee} onStart={renderMappedScoring&&golfbertTee&&activeSelection?.confirmed?()=>playLocal(golfbertTee):undefined} selected={activeSelection?.confirmed?golfbertTee:undefined} pairCard={pairedCourse&&!golfbertTee?teeCard:undefined} pairTeeConfirmed={!!activeSelection?.confirmed} onMappedOptions={onMappedOptions} onDirectMap={onDirectMap} onPairMaps={pairedCourse?onPairMaps:undefined} autoSelect={!hasPrimaryTees&&!teeCard} showControls={pairedCourse||!teeCard||!!golfbertTee}/>;
  // Keep the fallback map lookup mounted when the hole list is behind a preview or a round.
- const lookupFallbackMap=!nationalMapsComplete&&!national.pending&&productionGolfEnabled&&!directoryMap&&!resumedSelection&&!hasPrimaryTees&&
+ const lookupFallbackMap=!austriaBetaCourse&&!nationalMapsComplete&&!national.pending&&productionGolfEnabled&&!directoryMap&&!resumedSelection&&!hasPrimaryTees&&
    !!teeCard&&activeSelection===fallbackSelection&&sessionCurrent();
  const screen=panel==='list'?
   <CourseHoleList nationalScorecard={nationalScorecard} nationalPending={nationalScorecardPending} publicHoles={publicHoles} onPublicHoles={onPublicHoles} reviewedThumbnails={reviewedThumbnails} golfbertThumbnails={thumbnails} onVisibleHoles={onVisibleHoles} favoriteAction={favoriteAction} allowFallbackWhileLoading={pairedCourse} mappedOptionsAvailable={canLookUpAlternate&&mappedOptionsKey===course.key} onFallbackCard={selectFallback} localTee={teeCard}

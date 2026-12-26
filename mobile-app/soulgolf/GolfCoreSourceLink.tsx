@@ -3,11 +3,12 @@ import {Linking, Text} from 'react-native';
 import {colors, typography} from '../design/tokens';
 import {golfCoreAttribution, validGolfCoreSourceURL} from './golfCoreCredit';
 
-export function GolfCoreSourceLink({sourceURL, onDark = false}: {sourceURL?: string; onDark?: boolean}) {
+export function GolfCoreSourceLink({sourceURL, onDark = false, map = false}: {sourceURL?: string; onDark?: boolean; map?: boolean}) {
   if (!validGolfCoreSourceURL(sourceURL)) return null;
-  return <Text accessibilityRole="link" accessibilityLabel="Scorecard by GolfCore, open original course page"
+  const credit = (map ? 'Map data by ' : 'Scorecard by ') + golfCoreAttribution;
+  return <Text accessibilityRole="link" accessibilityLabel={credit + ', open original course page'}
     onPress={() => { void Linking.openURL(sourceURL).catch(() => {}); }}
     style={{...typography.caption, color: onDark ? colors.onDark : colors.forest, textDecorationLine: 'underline'}}>
-    Scorecard by {golfCoreAttribution}
+    {credit}
   </Text>;
 }

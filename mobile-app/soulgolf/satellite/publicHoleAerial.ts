@@ -16,7 +16,7 @@ function mercator({latitude,longitude}:MapPoint){
 
 /** Public numbered playing lines can anchor map estimates independently of a selected tee card. */
 export function publicPlayingPath(layout:OwnerExportLayout|null|undefined,hole:number,now=Date.now()){
-  if(!layout||(layout.kind!=='opengolf-osm'&&layout.kind!=='fairwaymapper-osm')||
+  if(!layout||(layout.kind!=='opengolf-osm'&&layout.kind!=='fairwaymapper-osm'&&layout.kind!=='golfcore')||
     layout.ambiguousHoleNumbers?.includes(hole)||(layout.expiresAt!==undefined&&layout.expiresAt<=now))return undefined;
   const path=layout.paths.get(hole);
   if(!path||path.length<2||path.length>4096||!path.every(validTouchPoint))return undefined;

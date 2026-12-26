@@ -18,6 +18,7 @@ import {colors,minimumTouch,radii,spacing,typography} from '../../design/tokens'
 import {type OwnerExportLayout} from './ownerExportLayout';
 import {CourseCardIllustration} from '../memberCourses/CourseCardIllustration';
 import {GolfbertHoleThumbnail,type MappedHolePreview} from './GolfbertHoleThumbnail';
+import {GolfCoreSourceLink} from '../GolfCoreSourceLink';
 import {PremiumCourseThumbnail} from './PremiumCourseThumbnail';
 import {openGolfCourseId,useOpenGolfHoleDiagrams} from './openGolfHoleDiagrams';
 import {isPuttingCourse,openGolfAttribution} from '../canonical/src/data/openGolf';
@@ -160,8 +161,9 @@ export function CourseHoleList({favoriteAction,course,map,onBack,onHole,onOvervi
    {puttingCourse&&<Text style={typography.caption}>Putting course</Text>}
    {!loading&&!localTee&&!sourceTees.length&&onManualScoring&&button('Manual Scoring',onManualScoring)}
    {alternateTees}
-   {(layout||reviewedThumbnails)&&<Text style={{fontSize:10,lineHeight:13,color:colors.muted}}>
-    {[layout?.attribution,reviewedThumbnails?.attribution].filter(Boolean).join(' · ')}
+   {layout?.kind==='golfcore'&&<GolfCoreSourceLink sourceURL={layout.sourceURL} map/>}
+   {(layout&&layout.kind!=='golfcore'||reviewedThumbnails)&&<Text style={{fontSize:10,lineHeight:13,color:colors.muted}}>
+    {[layout?.kind==='golfcore'?undefined:layout?.attribution,reviewedThumbnails?.attribution].filter(Boolean).join(' · ')}
    </Text>}
    {splitNines&&<View testID="course-nine-picker" style={{flexDirection:'row',alignSelf:'flex-start',gap:3,backgroundColor:colors.mist,borderRadius:9,paddingHorizontal:3}}>
     {[false,true].map(back=><Pressable key={String(back)} accessibilityRole="tab" accessibilityLabel={back?'Back 9':'Front 9'}

@@ -2,6 +2,9 @@ import {supabase, supabaseProjectUrl} from '../../supabase';
 import {identityName} from '../canonical/src/data/courseIdentity';
 import type {DiscoveryCourse, DiscoveryResult, TeeCourseDiscoveryProvider, TeeFilters} from '../canonical/src/domain/teeTimes/types';
 import {golfCoreAttribution, validGolfCoreSourceURL} from '../golfCoreCredit';
+import {planHoleFlyover} from '../satellite/holeFlyover';
+import type {MapPoint} from '../satellite/model';
+import type {OwnerExportLayout} from '../satellite/ownerExportLayout';
 import type {AppScorecard} from '../satellite/golfCoreScorecard';
 import {validNationalCourseTees} from '../satellite/nationalCoursePack';
 
@@ -10,7 +13,7 @@ const courseIdPattern = /^at:[a-z0-9][a-z0-9-]{0,99}$/;
 const unavailable = 'Austria course search is temporarily unavailable. Try again in a moment.';
 type Identity = {id: string; name: string; city: string; region: string; countryCode: 'AT';
   postalCode: string; physicalHoles: 9 | 18; scorecardAvailable: boolean};
-type AustriaRequest = {action: 'list'} | {action: 'scorecard'; courseId: string};
+type AustriaRequest = {action: 'list'} | {action: 'scorecard'; courseId: string; includeMap: true};
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
 const isLabel = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0 && value.length <= 160;
 
@@ -69,6 +72,46 @@ export function decodeAustriaScorecard(value: unknown, course: DiscoveryCourse):
   return {id: identity.id, provider, sourceURL, attribution, documentDate: null, tees: scorecard.tees};
 }
 
+function austriaCoordinate(value: unknown): value is MapPoint {
+  return isObject(value) && typeof value.latitude === 'number' && typeof value.longitude === 'number' &&
+    value.latitude >= 46.3 && value.latitude <= 49.1 && value.longitude >= 9.4 && value.longitude <= 17.3;
+}
+
+export function decodeAustriaCourse(value: unknown, course: DiscoveryCourse, now = Date.now()): {
+  card: AppScorecard | null; layout: OwnerExportLayout | null;
+} {
+  const card = decodeAustriaScorecard(value, course);
+  if (!card || !isObject(value) || !isObject(value.map)) return {card, layout: null};
+  const {schema, id, provider, sourceURL, revision, expiresAt, holes} = value.map;
+  if (schema !== 'soulgolf-austria-map-v1' || id !== card.id || provider !== 'GolfCore' ||
+      !validGolfCoreSourceURL(sourceURL) || typeof revision !== 'string' || !/^[a-f0-9]{64}$/.test(revision) ||
+      typeof expiresAt !== 'number' || !Number.isSafeInteger(expiresAt) || expiresAt <= now ||
+      expiresAt > now + 24 * 86_400_000 || !Array.isArray(holes) || !holes.length || holes.length > card.tees[0].holes.length) {
+    return {card, layout: null};
+  }
+
+  const paths = new Map<number, readonly MapPoint[]>();
+  const numbered = new Set<number>();
+  const published = new Map(card.tees[0].holes.map(hole => [hole.number, hole]));
+  for (const row of holes) {
+    if (!isObject(row) || typeof row.number !== 'number' || !published.has(row.number) || numbered.has(row.number)) {
+      return {card, layout: null};
+    }
+    numbered.add(row.number);
+    if (!Array.isArray(row.path) || row.path.length > 48 || !row.path.every(austriaCoordinate)) continue;
+    const route = planHoleFlyover(row.path);
+    const yards = published.get(row.number)!.yards;
+    if (route && route.length / .9144 >= yards * .55 && route.length / .9144 <= yards * 1.35 + 25) {
+      paths.set(row.number, route.points);
+    }
+  }
+  const layout: OwnerExportLayout | null = paths.size ? {
+    kind: 'golfcore', sourceURL, sourceHash: revision, attribution: 'Map data by ' + golfCoreAttribution,
+    expiresAt, directoryKey: course.key, holeNumbers: [...paths.keys()].sort((a, b) => a - b), paths,
+  } : null;
+  return {card, layout};
+}
+
 async function austriaRequest(query: AustriaRequest, memberId: string, signal?: AbortSignal): Promise<unknown> {
   const client = supabase;
   if (!austriaBetaEnabled() || !client) throw Error(unavailable);
@@ -96,9 +139,9 @@ async function austriaRequest(query: AustriaRequest, memberId: string, signal?: 
   }
 }
 
-export async function readAustriaScorecard(course: DiscoveryCourse, memberId: string, signal: AbortSignal) {
-  const data = await austriaRequest({action: 'scorecard', courseId: course.key}, memberId, signal);
-  return decodeAustriaScorecard(data, course);
+export async function readAustriaCourse(course: DiscoveryCourse, memberId: string, signal: AbortSignal) {
+  const data = await austriaRequest({action: 'scorecard', courseId: course.key, includeMap: true}, memberId, signal);
+  return decodeAustriaCourse(data, course);
 }
 
 export function withAustriaDiscovery(base: TeeCourseDiscoveryProvider, memberId: string): TeeCourseDiscoveryProvider {

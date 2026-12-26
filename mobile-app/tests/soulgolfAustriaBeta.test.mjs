@@ -5,7 +5,7 @@ import {programVisualSource} from './support/programVisualSource.mjs';
 import {contentOrigin, createAustriaBetaHandler} from '../../supabase/functions/soulgolf-austria-beta/handler.mjs';
 
 const source = programVisualSource();
-const {decodeAustriaListings, decodeAustriaScorecard} = source.load('soulgolf/memberCourses/austriaBeta.ts');
+const {decodeAustriaCourse, decodeAustriaListings, decodeAustriaScorecard} = source.load('soulgolf/memberCourses/austriaBeta.ts');
 const {newLocalCourseRound} = source.load('soulgolf/fieldRound.ts');
 const identity = {id: 'at:fixture-championship', name: 'Fixture Championship', city: 'Bad Tatzmannsdorf',
   region: 'Burgenland', postalCode: '7431', countryCode: 'AT', physicalHoles: 18, scorecardAvailable: true};
@@ -13,7 +13,13 @@ const nine = {...identity, id: 'at:fixture-nine', name: 'Fixture Nine', physical
 const scorecard = {id: nine.id, provider: 'ClubScorecard', attribution: 'Club scorecard', sourceURL: 'https://example.com/scorecard',
   tees: [{name: 'Yellow', group: 'male', totalYards: 2700, courseRating: null, slopeRating: null,
     holes: Array.from({length: 9}, (_, index) => ({number: index + 1, yards: 300, par: 4, handicap: index * 2 + 1}))}]};
-const fixture = {schemaVersion: 1, courses: [{identity, scorecard: null}, {identity: nine, scorecard}]};
+const map = {schema: 'soulgolf-austria-map-v1', id: nine.id, provider: 'GolfCore',
+  sourceURL: 'https://www.golfcore.org/courses/fixture-nine/', revision: 'a'.repeat(64),
+  expiresAt: Date.now() + 60_000, holes: [
+    {number: 1, path: [{latitude: 47.32, longitude: 16.23}, {latitude: 47.3224, longitude: 16.23}]},
+    {number: 2, path: [{latitude: 41.4, longitude: -74.15}, {latitude: 41.4024, longitude: -74.15}]},
+  ]};
+const fixture = {schemaVersion: 1, courses: [{identity, scorecard: null}, {identity: nine, scorecard, map}]};
 
 test('Austria can be browsed by city, region and name with each layout retaining its identity', () => {
   const listing = {courses: fixture.courses.map(course => course.identity)};
@@ -31,6 +37,26 @@ test('Austria can be browsed by city, region and name with each layout retaining
   assert.equal(round.holes[8].strokeIndex, 17);
   assert.equal(decodeAustriaScorecard({identity, scorecard}, course), null);
   assert.equal(decodeAustriaScorecard({identity: nine, scorecard}, {...course, city: 'Stegersbach'}), null);
+});
+
+test('an Austrian map is bound to its exact layout, playable numbered holes and license expiration', () => {
+  const [course] = decodeAustriaListings({courses: [nine]}, {courseName: '', location: ''});
+  const row = {identity: nine, scorecard, map};
+  const decoded = decodeAustriaCourse(row, course);
+  assert.deepEqual(decoded.layout.holeNumbers, [1]);
+  assert.equal(decoded.layout.directoryKey, nine.id);
+  assert.equal(decoded.layout.paths.get(1).length, 2);
+  assert.equal(decoded.card.id, nine.id);
+  for (const invalid of [
+    {...map, id: identity.id},
+    {...map, sourceURL: 'https://example.com/courses/fixture-nine'},
+    {...map, holes: [map.holes[0], map.holes[0]]},
+  ]) {
+    const result = decodeAustriaCourse({...row, map: invalid}, course);
+    assert.equal(result.card.id, nine.id);
+    assert.equal(result.layout, null);
+  }
+  assert.equal(decodeAustriaCourse(row, course, map.expiresAt).layout, null);
 });
 
 test('the Austria endpoint only reads the catalog for an entitled member and delivers one exact card', async () => {
@@ -53,6 +79,16 @@ test('the Austria endpoint only reads the catalog for an entitled member and del
   const card = await handler(request({action: 'scorecard', courseId: nine.id}, 'Bearer payable'));
   assert.equal(card.headers.get('cache-control'), 'private, no-store');
   assert.deepEqual(await card.json(), {identity: nine, scorecard});
+  const mapped = await handler(request({action: 'scorecard', courseId: nine.id, includeMap: true}, 'Bearer payable'));
+  assert.deepEqual(await mapped.json(), {identity: nine, scorecard, map});
+  const originalExpiry = map.expiresAt;
+  map.expiresAt = 0;
+  try {
+    const expired = await handler(request({action: 'scorecard', courseId: nine.id, includeMap: true}, 'Bearer payable'));
+    assert.deepEqual(await expired.json(), {identity: nine, scorecard});
+  } finally {
+    map.expiresAt = originalExpiry;
+  }
 });
 
 const stagedCatalog = process.env.SOULGOLF_TEST_AUSTRIA_CATALOG;

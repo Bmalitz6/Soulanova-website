@@ -4,11 +4,11 @@ import type {MapPoint} from './model';
 import type {OwnerExportLayout} from './ownerExportLayout';
 import {v2CatalogLayout} from './v2RouteCatalog';
 
-function resolveTrack(layouts:readonly (OwnerExportLayout|null|undefined)[],hole:number,now:number,green?:MapPoint):Pick<FlyoverBinding,'track'|'expiresAt'>|undefined{
+function resolveTrack(layouts:readonly (OwnerExportLayout|null|undefined)[],hole:number,now:number,green?:MapPoint):Pick<FlyoverBinding,'track'|'expiresAt'|'approximate'>|undefined{
   for(const layout of layouts){
     if(!layout)continue;
     const track=layoutFlyoverTrack(layout,hole,now,green);
-    if(track)return {track,expiresAt:layout.expiresAt};
+    if(track)return {track,expiresAt:layout.expiresAt,approximate:layout.kind==='golfcore'||undefined};
   }
   return undefined;
 }

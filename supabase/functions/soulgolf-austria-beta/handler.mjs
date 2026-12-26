@@ -52,8 +52,12 @@ export function createAustriaBetaHandler({origin, productionPublicKey, readCatal
       }
       if (isList) return respond(200, {courses: catalog.courses.map(row => row.identity)});
       const selected = catalog.courses.find(row => row.identity.id === query.courseId);
-      return selected ? respond(200, {identity: selected.identity, scorecard: selected.scorecard}) :
-        respond(404, {error: 'COURSE_MISSING'});
+      if (!selected) return respond(404, {error: 'COURSE_MISSING'});
+      const {identity, scorecard, map} = selected;
+      const hasCurrentMap = query.includeMap === true && scorecard && map?.id === identity.id &&
+        map.schema === 'soulgolf-austria-map-v1' && map.provider === 'GolfCore' &&
+        Number.isSafeInteger(map.expiresAt) && map.expiresAt > Date.now();
+      return respond(200, {identity, scorecard, ...(hasCurrentMap ? {map} : {})});
     } catch {
       return respond(503, {error: 'CATALOG_UNAVAILABLE'});
     }

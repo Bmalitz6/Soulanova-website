@@ -271,6 +271,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
   const previewWidth = measuredWidth || Math.max(1,width-2*spacing.sm-yardageWidth-rightRailWidth-2*previewInset);
   const previewHeight = fitAvailableHeight && measuredHeight>0
     ? measuredHeight : Math.min(380,windowHeight*.48);
+  const golfCoreMap = availableLayout?.kind === 'golfcore' && layoutPath ? availableLayout : undefined;
   const sourceCredit = scorecardAttribution ?? (holeLayout?.kind==='opengolf-osm'&&layoutPath
     ? holeLayout.attribution : publicPreview?.attribution);
   const publishedRows = yards>0&&(!teeReference||!yardages.length)
@@ -302,6 +303,7 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       ].filter(Boolean).join(' · ') : `${teeName} tee · ${par ? `Par ${par} · ` : ''}${yards ? yards+' yd from tee' : 'Hole yardage unavailable'}${strokeIndex ? ` · Hcp ${strokeIndex}` : ''}`)}
     </Text>
     <GolfCoreSourceLink sourceURL={golfCoreSourceURL} onDark/>
+    {golfCoreMap&&<GolfCoreSourceLink sourceURL={golfCoreMap.sourceURL} onDark map/>}
     {sourceCredit&&<Text maxFontSizeMultiplier={1.3} style={{fontSize:10,lineHeight:14,color:premium.surface}}>{sourceCredit}</Text>}
     {!holeActions&&flight&&<Pressable accessibilityRole="button" accessibilityLabel={flight.playing?'Skip hole flyover':flyover?.approximate?'Replay approximate hole flyover':'Replay hole flyover'}
       testID="hole-flyover-action" onPress={flight.playing?flight.skip:flight.play} style={{minHeight:44,alignSelf:'flex-start',justifyContent:'center'}}>
@@ -398,7 +400,8 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
       {canUseGPS&&gps.live&&<Text accessibilityLiveRegion="polite" maxFontSizeMultiplier={1.3} style={{...mapText,textAlign:'center'}}>
         {coursePosition?'Live GPS · Distances from your location':fix?'Live yardages are available near this hole.':gps.message||'Waiting for a fresh GPS fix…'}
       </Text>}
-      {diagram&&!golfbert?loadedSatelliteScope===satelliteViewScope&&
+      {golfCoreMap?<Text maxFontSizeMultiplier={1.3} style={{...mapText,textAlign:'center'}}>Approximate playing path</Text>:
+      diagram&&!golfbert?loadedSatelliteScope===satelliteViewScope&&
         <Text maxFontSizeMultiplier={1.3} style={{...mapText,textAlign:'center'}}>Approximate playing path</Text>
       :(!golfbert||!holeActions||mapOnly)&&<Text maxFontSizeMultiplier={1.3} style={{...mapText,textAlign:'center'}}>
         {geographicFallback ? 'Drag the ball · Approximate distances · © OpenStreetMap contributors via FairwayMapper' : mapOnly && golfbert ? teeReference || coursePosition ? `Drag the ball · Approximate distances · ${golfbertAttribution}` : canMeasure ? `Drag the ball for target-to-green yardage · ${golfbertAttribution}` : 'Tee position is unavailable · Golfbert' : golfbert ? canMeasure ? 'Drag the ball to measure · Golfbert' : 'Tee and green imagery · Golfbert' : canMeasure ? 'Drag the ball · Map estimates · © OpenStreetMap contributors' : 'Hole framing · © OpenStreetMap contributors'}
