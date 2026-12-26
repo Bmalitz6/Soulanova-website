@@ -58,7 +58,7 @@ function validScorecard(value:unknown,identity:NationalCoursePack['identity']):v
  return validNationalCourseTees(value.tees,identity.physicalHoles);
 }
 
-export function validNationalCourseTees(tees:unknown,physicalHoles:9|18):tees is NationalCourseTee[] {
+export function validNationalCourseTees(tees:unknown,physicalHoles:9|18,maxStrokeIndex=physicalHoles):tees is NationalCourseTee[] {
  if(!Array.isArray(tees)||!tees.length||tees.length>40)return false;
  const keys=new Set<string>();
  return tees.every(tee=>{
@@ -70,7 +70,7 @@ export function validNationalCourseTees(tees:unknown,physicalHoles:9|18):tees is
   if(keys.has(key))return false;
   keys.add(key);
   const rows=tee.holes;
-  return rows.every((hole,index)=>record(hole)&&hole.number===index+1&&integer(hole.yards,1,1100)&&integer(hole.par,3,6)&&integer(hole.handicap,1,physicalHoles))&&
+  return rows.every((hole,index)=>record(hole)&&hole.number===index+1&&integer(hole.yards,1,1100)&&integer(hole.par,3,6)&&integer(hole.handicap,1,maxStrokeIndex))&&
    new Set(rows.map(hole=>hole.handicap)).size===rows.length&&rows.reduce((sum,hole)=>sum+hole.yards,0)===tee.totalYards;
  });
 }

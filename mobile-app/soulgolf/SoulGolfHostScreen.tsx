@@ -27,6 +27,7 @@ import {canOpenGolfDevelopment} from './developmentAccess';
 import {TeeTimesScreen,initialTeeSession} from './canonical/src/components/TeeTimesScreen';
 import {CourseBookingDiscovery} from './canonical/src/data/teeTimes/discovery';
 import {createMemberDiscoveryProvider} from './memberCourses/memberDiscoveryProvider';
+import {withAustriaDiscovery} from './memberCourses/austriaBeta';
 import {MappedCourseDirectory} from './fairwaymapper/directory';
 import {ZippopotamusProvider} from './canonical/src/data/zip';
 import {createNativeNearbyLocation,createNativeCourseFix,nearbyLocationAlreadyPermitted} from './nearbyNative';
@@ -203,7 +204,7 @@ export default function SoulGolfHostScreen({ memberId, currentMemberId, ownerCon
   const [teeSession,setTeeSession]=useState(initialTeeSession);
   const teeDiscoveryBase=useMemo(()=>new CourseBookingDiscovery(new MappedCourseDirectory(memberOpenGolf,fetch,searchGolfbertDirectory),new ZippopotamusProvider()),[]);
   const directoryOnly=productionGolfEnabled||(golfMemberBetaEnabled&&process.env.EXPO_PUBLIC_SOULGOLF_STRACKA_DISABLED==='true');
-  const teeDiscovery=useMemo(()=>directoryOnly?teeDiscoveryBase:createMemberDiscoveryProvider(teeDiscoveryBase,{
+  const teeDiscovery=useMemo(()=>directoryOnly?withAustriaDiscovery(teeDiscoveryBase,memberId):createMemberDiscoveryProvider(teeDiscoveryBase,{
     memberId,currentMember:currentMemberId,
     verifyMember:async()=>{if(!runtime)throw Error('Sign in to search supported courses.');await runtime.auth.verify();},
     accessToken:async()=>{if(!supabase)return null;const result=await supabase.auth.getSession();const session=result.data.session;return !result.error&&session?.user.id===memberId&&!session.user.is_anonymous?session.access_token:null;},

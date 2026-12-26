@@ -16,6 +16,7 @@ import type { LocalCourseCard } from '../fieldRound';
 import type { Coordinate,Hole } from '../canonical/src/domain/types';
 import type { DiscoveryCourse } from '../canonical/src/domain/teeTimes/types';
 import type {AppScorecard} from './golfCoreScorecard';
+import {isAustriaBetaCourse} from '../memberCourses/austriaBeta';
 import {GolfCoreSourceLink} from '../GolfCoreSourceLink';
 
 type Tee = {
@@ -40,7 +41,7 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
   // Directory results may carry only a country hint. The server verifies the
   // returned club, layout and locality before using its scorecard.
   const queries = React.useMemo(() => scorecardQueries(course), [course]);
-  const lookupAvailable = !nationalPending&&!nationalScorecard&&!!((productionGolfEnabled || supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co') &&
+  const lookupAvailable = !isAustriaBetaCourse(course)&&!nationalPending&&!nationalScorecard&&!!((productionGolfEnabled || supabaseProjectUrl === 'https://rhkaerduobytsmezllpe.supabase.co') &&
     supabase && memberId && queries.length);
   useEffect(() => {
     if (!lookupAvailable || !supabase) return;
@@ -132,7 +133,8 @@ export function FallbackScorecard({ course, memberId, unavailable, onPlay, onCar
     }}>
       <Text style={{...typography.caption,color:colors.muted}}>Scorecard service unavailable · Retry</Text>
     </Pressable>;
-    return unavailable ? <Text style={{ ...typography.body, color: colors.muted }}>{unavailable}</Text> : null;
+    const notice = isAustriaBetaCourse(course) ? 'Scorecard unavailable. You can enter scores manually.' : unavailable;
+    return notice ? <Text style={{ ...typography.body, color: colors.muted }}>{notice}</Text> : null;
   }
   const teeLabel = (card: Tee) => [card.name,
     card.group === 'female' ? 'Women' : card.group === 'male' ? 'Men' : card.group].filter(Boolean).join(' · ');

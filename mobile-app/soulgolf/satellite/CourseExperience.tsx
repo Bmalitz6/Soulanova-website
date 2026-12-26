@@ -33,6 +33,7 @@ import {resolveGolfbertCourseRoutes,type ScorecardRouteEvidence} from './golfber
 import {openGolfCourseId} from './openGolfHoleDiagrams';
 import {openGolfAttribution} from '../canonical/src/data/openGolf';
 import type {useNationalCoursePack} from './useNationalCoursePack';
+import {isAustriaBetaCourse} from '../memberCourses/austriaBeta';
 const emptySubscribe=()=>()=>{};
 const emptySnapshot=()=>null;
 type ThumbnailEntry={preview:MappedHolePreview;teeSpecific:boolean;receivedAt?:number};
@@ -41,9 +42,9 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const flyoverVisits=useMemo(()=>createFlyoverVisits(),[]);
  const sessionCurrent=useCallback(()=>!!targetMemberScope&&currentMember?.()===targetMemberScope&&memberSessionCurrent?.()===true,
   [targetMemberScope,currentMember,memberSessionCurrent]);
- const national=nationalCourse??{pack:null,layout:null,pending:false,golfCoreScorecard:null,golfCorePending:false};
- const nationalScorecard=national.pack?.scorecard??national.golfCoreScorecard;
- const nationalScorecardPending=national.pending||national.golfCorePending;
+ const national=nationalCourse??{pack:null,layout:null,pending:false,golfCoreScorecard:null,golfCorePending:false,regionalScorecard:null,regionalPending:false};
+ const nationalScorecard=national.regionalScorecard??national.pack?.scorecard??national.golfCoreScorecard;
+ const nationalScorecardPending=national.regionalPending||national.pending||national.golfCorePending;
  const layout=national.layout??fallbackLayout;
  const [choice,setChoice]=useState<{key:string;scope:CourseMapSession|null;panel:'list'|'hole'|'overview';hole?:number;selectedFromList?:boolean}>(()=>({key:course.key,scope:map,panel:initialPanel,hole:initialHoleNumber}));
  const [startRoundRequest,setStartRoundRequest]=useState(0);
@@ -54,9 +55,10 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const [requestedLocalStartHole,setRequestedLocalStartHole]=useState<number>();
  const mappedNine=layout?.directoryKey===course.key&&layout.holeNumbers.length===9&&
    layout.holeNumbers.every((number,index)=>number===index+1);
+ const courseHoles=isAustriaBetaCourse(course)?course.course?.holeCount:undefined;
  const openManualScorecard=!loading&&targetMemberScope&&currentMember&&memberSessionCurrent
   ?(hole?:number,action:'score'|'shot'='score')=>{
-    setRequestedLocalHoleCount(mappedNine?9:hole&&hole>9?18:undefined);
+    setRequestedLocalHoleCount(courseHoles===9||courseHoles===18?courseHoles:mappedNine?9:hole&&hole>9?18:undefined);
     setRequestedLocalStartHole(hole);
     setRequestedLocalAction(action);
     setRequestedLocalTeeConfirmed(false);
@@ -286,7 +288,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
     readFix={targetReadFix} trackingClubs={targetClubs} readRecentHolePreview={readRecentHolePreview} onHolePreview={rememberHolePreview} memberId={targetMemberScope} currentMember={currentMember}
     memberSessionCurrent={memberSessionCurrent} group={null} onExit={onExit}/>
   : undefined;
- const canLookUpAlternate=!nationalScorecardPending&&!nationalScorecard&&!resumedSelection&&sessionCurrent()&&
+ const canLookUpAlternate=!isAustriaBetaCourse(course)&&!nationalScorecardPending&&!nationalScorecard&&!resumedSelection&&sessionCurrent()&&
   (productionGolfEnabled ? !loading&&!hasPrimaryTees :
     (ownerFieldTestEnabled||golfMemberBetaEnabled)&&(pairedCourse||(!loading&&!hasPrimaryTees)));
  const renderAlternate=(imageryOnly:boolean,retryScorecard?:()=>void)=> <GolfbertCourseTees key={course.key+':'+targetMemberScope} flyoverVisits={flyoverVisits} routeLayout={localHoleLayout} routeCourseId={openGolfCourseId(course)} imageryOnly={imageryOnly} course={course} onRetry={retryScorecard} retryToken={mapLookupRetry} renderScoring={renderMappedScoring} sessionCurrent={sessionCurrent} onSelect={selectTee} onStart={renderMappedScoring&&golfbertTee&&activeSelection?.confirmed?()=>playLocal(golfbertTee):undefined} selected={activeSelection?.confirmed?golfbertTee:undefined} pairCard={pairedCourse&&!golfbertTee?teeCard:undefined} pairTeeConfirmed={!!activeSelection?.confirmed} onMappedOptions={onMappedOptions} onDirectMap={onDirectMap} onPairMaps={pairedCourse?onPairMaps:undefined} autoSelect={!hasPrimaryTees&&!teeCard} showControls={pairedCourse||!teeCard||!!golfbertTee}/>;

@@ -283,7 +283,7 @@
         },
         {
           "path": "mobile-app/soulgolf/SoulGolfHostScreen.tsx",
-          "sha256": "363d4b3ce54ed213e6041361acd44f906b7dd38cc19772d7caea213207051a06"
+          "sha256": "363daa0d57dc8c5c5e70c16f9a2cd3c10a1adfef08dbb664c23a0fbe29552a43"
         },
         {
           "path": "mobile-app/MemberManagerScreen.tsx",
@@ -295,7 +295,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseExperience.tsx",
-          "sha256": "eecfb20f1b713722dfd71049f17f769968a2b9cea3e90744f47c9cb2d6dae907"
+          "sha256": "a140c69cb8f988a253887c1ec86eb518644b644dabdf9024f99043c2ce91d67e"
         },
         {
           "path": "mobile-app/soulgolf/satellite/CourseHoleList.tsx",
@@ -303,7 +303,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/FallbackScorecard.tsx",
-          "sha256": "547818e966475b0ee2f783a00bf999b50ea05a92423aa0682373120b9ffd0880"
+          "sha256": "ef4abe167b2a99c736d8495cab65f0af7d0826348d1ba4c25cb64af63bf61fa5"
         },
         {
           "path": "mobile-app/metro.config.js",
@@ -347,7 +347,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/nationalCoursePack.ts",
-          "sha256": "65dd0ef00671d3b9b6766d1cbbbce08eaf57583aff7a7fa8e186e92b1e9e4a5b"
+          "sha256": "ace1536bf0c3324e6e17ba25186fca94f3510fa41ed73b291edef88560039983"
         },
         {
           "path": "mobile-app/soulgolf/satellite/bundledNationalCourse.ts",
@@ -355,7 +355,7 @@
         },
         {
           "path": "mobile-app/soulgolf/satellite/useNationalCoursePack.ts",
-          "sha256": "296f750a75fd17b48ff1c4524cfd4c3890ed0ff847bfe855701f3e1a6b063e7e"
+          "sha256": "518f30fd0a6db4726c434f815381e5325bf645ef9263f0e61ae0ef3ab743af05"
         },
         {
           "path": "mobile-app/soulgolf/satellite/holeFlyover.ts",
@@ -419,7 +419,7 @@
         },
         {
           "path": "supabase/config.toml",
-          "sha256": "cbd43d7ca06f9bf3fde30f209410dacc59c068c1b448be4bee8f202c467ced29"
+          "sha256": "4da7c0646577980edce7ac4372c6325cca585b834579fcae348eb3aa5770c68d"
         },
         {
           "path": "supabase/functions/_shared/production-member-access.mjs",
@@ -684,6 +684,22 @@
         {
           "path": "mobile-app/soulgolf/satellite/golfbertPreview.ts",
           "sha256": "971e3befdd9a4540086910d9917dee275bd966d814e547c4047cd885e2f41815"
+        },
+        {
+          "path": "mobile-app/soulgolf/memberCourses/austriaBeta.ts",
+          "sha256": "908f6cc3f6d754ff1bae9a29463f430f4be8357081566231f18080365e21f857"
+        },
+        {
+          "path": "mobile-app/soulgolf/memberCourses/useAustriaScorecard.ts",
+          "sha256": "f5028468410b9fd16e94280aa991381414101fded9ad15bca6dc8e70bccf3740"
+        },
+        {
+          "path": "supabase/functions/soulgolf-austria-beta/index.ts",
+          "sha256": "179495b63c5a3ca422da1e6ade3dd54494ee5e677e0e81609919df2b346f0cab"
+        },
+        {
+          "path": "supabase/functions/soulgolf-austria-beta/handler.mjs",
+          "sha256": "3d7cae2b35999312e4bbaa7efe2a5663e1579865e9e3e671164c9725e2d59acd"
         }
       ]
     },

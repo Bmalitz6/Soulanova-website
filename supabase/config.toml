@@ -35,6 +35,10 @@ verify_jwt = false
 [functions.soulgolf-golfcore-beta]
 verify_jwt = false
 
+# The Austria beta catalog checks Production membership in its handler.
+[functions.soulgolf-austria-beta]
+verify_jwt = false
+
 # Support intake accepts bounded guest requests. Member and administrator operations revalidate the caller.
 [functions.support-center]
 verify_jwt = false

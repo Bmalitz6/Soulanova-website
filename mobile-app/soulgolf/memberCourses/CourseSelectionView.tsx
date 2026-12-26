@@ -13,6 +13,7 @@ import {editorialFont} from '../canonical/src/components/ui';
 import {groupCourseSearchResults,type CourseSearchRow} from './courseSearchGroups';
 import {courseFeedback} from '../premiumMap/presentation';
 import {FAVORITE_COURSE_LIMIT} from './favoriteCourses';
+import {austriaBetaEnabled,isAustriaBetaCourse} from './austriaBeta';
 export type CourseListTab='near'|'recent'|'browse'|'favorites';
 type FavoriteList={courses:readonly DiscoveryCourse[];ready:boolean;saving:boolean;message:string;
  retry:()=>void;open:(course:DiscoveryCourse)=>unknown;remove:(course:DiscoveryCourse)=>void};
@@ -23,7 +24,8 @@ export function CourseSelectionView({state,actions:flow,onBack,loadGeometry,load
  const results=useMemo(()=>groupCourseSearchResults(state.results),[state.results]);
  const [expanded,setExpanded]=useState<string>();
  const [details,setDetails]=useState(false);
- const [tab,setTab]=useState<CourseListTab>(initialTab),[country,setCountry]=useState('US'),[city,setCity]=useState(''),[region,setRegion]=useState(''),[zip,setZip]=useState(''),[browseError,setBrowseError]=useState('');
+ const [tab,setTab]=useState<CourseListTab>(initialTab),[country,setCountry]=useState(state.filters.countryCode??'US'),[city,setCity]=useState(''),[region,setRegion]=useState(''),[zip,setZip]=useState(''),[browseError,setBrowseError]=useState('');
+ const austriaEnabled=austriaBetaEnabled();
  const inFavorites=tab==='favorites';
  const favoriteRows=useMemo<readonly CourseSearchRow[]>(()=>favorites?.courses.map(course=>({course}))??[],[favorites?.courses]);
  const rows=inFavorites?favoriteRows:tab==='recent'?[]:results;
@@ -47,12 +49,24 @@ export function CourseSelectionView({state,actions:flow,onBack,loadGeometry,load
    setBrowseError('Enter the two-letter country code for this course.');
    return;
   }
-  if (!location && !state.filters.courseName.trim()) {
+  if (!location && !state.filters.courseName.trim() && !(austriaEnabled && countryCode==='AT')) {
    setBrowseError('Enter a city, postal code, or course name.');
    return;
   }
   setBrowseError('');
   flow.edit({countryCode, location});
+  void flow.searchPlace();
+ };
+ const browseAustria = () => {
+  Keyboard.dismiss();
+  setTab('browse');
+  onTabChange?.('browse');
+  setCountry('AT');
+  setCity('');
+  setRegion('');
+  setZip('');
+  setBrowseError('');
+  flow.edit({countryCode:'AT', location:'', courseName:''});
   void flow.searchPlace();
  };
  return <View testID="member-course-flow" style={{flex:1,backgroundColor:premium.ivory}}>
@@ -73,6 +87,7 @@ export function CourseSelectionView({state,actions:flow,onBack,loadGeometry,load
   {<View style={{flexDirection:'row',alignItems:'center',gap:8,paddingRight:48}}>{onBack&&<Pressable accessibilityRole="button" accessibilityLabel="Back to SoulGolf Home" onPress={onBack} style={{minHeight:44,minWidth:44,justifyContent:'center'}}><Text style={{fontSize:28,color:colors.teal}}>‹</Text></Pressable>}<Text accessibilityRole="header" maxFontSizeMultiplier={1.15} style={{fontFamily:editorialFont,fontSize:22,lineHeight:28,color:premium.forest,flex:1,minWidth:0}}>Select a Course</Text></View>}
   <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>
    {!inFavorites&&flow.browseVerifiedDirectory&&button('Known courses',flow.browseVerifiedDirectory)}
+   {!inFavorites&&austriaEnabled&&button('Austria',browseAustria,state.busy)}
    {!inFavorites&&!!state.message&&button(details?'Hide course information':'Course information',()=>setDetails(!details))}
   </View>
   {!inFavorites&&details&&!!state.message&&<Text accessibilityLiveRegion="polite" style={{...typography.caption,color:colors.muted}}>{courseFeedback(state.message)}</Text>}
@@ -112,7 +127,7 @@ export function CourseSelectionView({state,actions:flow,onBack,loadGeometry,load
    const preview=(course:DiscoveryCourse)=>{Keyboard.dismiss();void flow.preview(course);};
    const openCourse=(course:DiscoveryCourse)=>inFavorites?favorites?.open(course):preview(course);
    return <View style={{padding:10,backgroundColor:premium.surface,borderRadius:18,borderWidth:1,borderColor:premium.goldBorder,boxShadow:premium.shadow}}>
-    <Pressable accessibilityRole="button" accessibilityLabel={group?'Choose layout at '+group.name:inFavorites?'Open favorite '+course.name:'View course map: '+course.name}
+    <Pressable accessibilityRole="button" accessibilityLabel={group?'Choose layout at '+group.name:inFavorites?'Open favorite '+course.name:(isAustriaBetaCourse(course)?'View course ':'View course map: ')+course.name}
      accessibilityState={{disabled,expanded:group?open:undefined}} disabled={disabled}
      onPress={()=>group?setExpanded(open?undefined:course.key):openCourse(course)}
      style={{flexDirection:'row',gap:12,alignItems:'center',minHeight:86}}>
