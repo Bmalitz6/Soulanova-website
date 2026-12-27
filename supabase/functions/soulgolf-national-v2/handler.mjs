@@ -10,6 +10,12 @@ const maxPackBytes=512000;
 const textEncoder=new TextEncoder();
 const isRecord=value=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const keysMatch=(value,keys)=>isRecord(value)&&Object.keys(value).length===keys.length&&keys.every(key=>Object.hasOwn(value,key));
+const identityKey=value=>value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'');
+const validIdentityLookup=input=>keysMatch(input,['action','name','city','state','postalCode'])&&
+ typeof input.name==='string'&&/^[a-z0-9]{3,120}$/.test(input.name)&&
+ typeof input.city==='string'&&/^[a-z0-9]{1,100}$/.test(input.city)&&
+ typeof input.state==='string'&&/^[A-Z]{2}$/.test(input.state)&&
+ typeof input.postalCode==='string'&&/^\d{5}$/.test(input.postalCode);
 const safeSource=value=>{try{const url=new URL(value);return url.protocol==='https:'&&!!url.hostname&&!url.username&&!url.password;}catch{return false;}};
 const allowedOrigins=new Set(['https://www.soulanova.com','https://soulanova.com']);
 
@@ -89,6 +95,9 @@ export function developmentCatalogueStore({origin,serviceRoleKey,fetcher=fetch})
   stage:packs=>rpc('soulgolf_v2_stage_course_packs',{p_packs:packs}),
   publish:(expected,rev,courses)=>rpc('soulgolf_v2_publish_catalogue',{p_expected:expected,p_revision:rev,p_courses:courses}),
   read:(id,rev)=>rpc('soulgolf_v2_read_course',{p_course_id:id,p_revision:rev??null}),
+  readByIdentity:({name,city,state,postalCode})=>rpc('soulgolf_v2_read_course_by_identity',{
+   p_name:name,p_city:city,p_state:state,p_postal_code:postalCode,
+  }),
  };
 }
 
@@ -127,15 +136,22 @@ export function createNationalDeliveryHandler({origin,publisherToken,productionP
   const member=await requireProductionMember(request,{origin:productionOrigin,publishableKey:productionPublicKey,fetcher});
   if(member.status!==200)return reply(member.status,{error:member.code});
   let input;try{input=await readJson(request,1024);}catch{return reply(400,{error:'INVALID_COURSE_REQUEST'});}
-  if(input?.action!=='course'||!isCourseId(input.publicCourseId)||
+  const byIdentity=input?.action==='match-course';
+  if(byIdentity?!validIdentityLookup(input):input?.action!=='course'||!isCourseId(input.publicCourseId)||
     (input.revision!==undefined&&!isRevision(input.revision)))return reply(400,{error:'INVALID_COURSE_REQUEST'});
   try{
-   const body=await store.read(input.publicCourseId,input.revision);
+   const body=byIdentity?await store.readByIdentity(input):await store.read(input.publicCourseId,input.revision);
    if(body===null)return reply(404,{error:'COURSE_UNAVAILABLE'});
    if(typeof body!=='string'||textEncoder.encode(body).length>maxPackBytes)return reply(503,{error:'COURSE_DATA_UNAVAILABLE'});
    const pack=JSON.parse(body);
-   if(!isRevision(pack.revision)||!independentPack(pack,input.publicCourseId,pack.revision)||
+   const id=byIdentity?pack.identity?.publicCourseId:input.publicCourseId;
+   if(!isCourseId(id)||!isRevision(pack.revision)||!independentPack(pack,id,pack.revision)||
       (input.revision!==undefined&&pack.revision!==input.revision))return reply(503,{error:'COURSE_DATA_UNAVAILABLE'});
+   if(byIdentity){
+    const {name,city,state,postalCode}=pack.identity;
+    if(identityKey(name)!==input.name||identityKey(city)!==input.city||state!==input.state||
+      postalCode.slice(0,5)!==input.postalCode)return reply(404,{error:'COURSE_UNAVAILABLE'});
+   }
    return reply(200,body,true);
   }catch{return reply(503,{error:'COURSE_DATA_UNAVAILABLE'});}
  };

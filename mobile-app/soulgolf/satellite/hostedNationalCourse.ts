@@ -1,6 +1,6 @@
 import {supabase,supabaseProjectUrl} from '../../supabase';
 import {productionV2Enabled} from '../../v2ReleasePolicy';
-import {decodeNationalCoursePack,nationalCourseMaxBytes,type NationalCoursePack} from './nationalCoursePack';
+import {decodeNationalCoursePack,nationalCourseMaxBytes,nationalPackMatchesMapIdentity,type NationalCoursePack,type NationalMapIdentity} from './nationalCoursePack';
 
 const developmentOrigin='https://rhkaerduobytsmezllpe.supabase.co';
 const productionOrigin='https://dscbavbnlubfmfhudqwy.supabase.co';
@@ -22,26 +22,33 @@ export function hostedNationalCourseEnabled(mode=process.env.EXPO_PUBLIC_SOULGOL
 }
 
 /** A member credential can be sent only to the dedicated V2 delivery endpoint. */
-export async function fetchHostedNationalPack(input:{origin:string;accessToken:string;id:string;revision?:string;signal?:AbortSignal},
+type HostedCourseQuery={id:string;revision?:string}|{identity:NationalMapIdentity};
+
+export async function fetchHostedNationalPack(input:{origin:string;accessToken:string;signal?:AbortSignal}&HostedCourseQuery,
  fetcher:typeof fetch=fetch):Promise<HostedCourseResult>{
- if(input.origin!==developmentOrigin||!courseId.test(input.id)||!input.accessToken||
-   (input.revision!==undefined&&!revision.test(input.revision)))return {kind:'denied'};
+ if(input.origin!==developmentOrigin||!input.accessToken||('id' in input&&
+   (!courseId.test(input.id)||(input.revision!==undefined&&!revision.test(input.revision)))))return {kind:'denied'};
  if(input.signal?.aborted)return {kind:'unavailable'};
  try{
+  const lookup='id' in input?{action:'course',publicCourseId:input.id,revision:input.revision}:
+   {action:'match-course',...input.identity};
   const response=await fetcher(input.origin+'/functions/v1/soulgolf-national-v2',{method:'POST',headers:{
    Authorization:'Bearer '+input.accessToken,Accept:'application/json','Content-Type':'application/json'},
-   body:JSON.stringify({action:'course',publicCourseId:input.id,...(input.revision?{revision:input.revision}:{})}),redirect:'error',signal:input.signal});
+   body:JSON.stringify(lookup),redirect:'error',signal:input.signal});
   if(response.status===401||response.status===403)return {kind:'denied'};
   if(response.status===404)return {kind:'missing'};
   if(!response.ok||input.signal?.aborted)return {kind:'unavailable'};
   const raw=await response.text();
   if(raw.length>nationalCourseMaxBytes||input.signal?.aborted)return {kind:'unavailable'};
-  const pack=decodeNationalCoursePack(JSON.parse(raw),input.id);
-  return pack&&(!input.revision||pack.revision===input.revision)?{kind:'available',pack}:{kind:'missing'};
+  const value=JSON.parse(raw);
+  const id='id' in input?input.id:value?.identity?.publicCourseId;
+  const pack=typeof id==='string'?decodeNationalCoursePack(value,id):null;
+  const matches=pack&&('id' in input?(!input.revision||pack.revision===input.revision):nationalPackMatchesMapIdentity(pack,input.identity));
+  return matches?{kind:'available',pack}:{kind:'missing'};
  }catch{return {kind:'unavailable'};}
 }
 
-export async function readHostedNationalPack(id:string,memberId:string,revision?:string,signal?:AbortSignal):Promise<HostedCourseResult>{
+export async function readHostedNationalPack(id:string|NationalMapIdentity,memberId:string,revision?:string,signal?:AbortSignal):Promise<HostedCourseResult>{
  if(!hostedNationalCourseEnabled()||!supabase||supabaseProjectUrl!==productionOrigin||!memberId)return {kind:'denied'};
  if(signal?.aborted)return {kind:'unavailable'};
  const controller=new AbortController();
@@ -55,7 +62,8 @@ export async function readHostedNationalPack(id:string,memberId:string,revision?
    if(current.error||controller.signal.aborted)return {kind:'unavailable'};
    const session=current.data.session;
    if(session?.user.id!==memberId||session.user.is_anonymous||!session.access_token)return {kind:'denied'};
-   const result=await fetchHostedNationalPack({origin:developmentOrigin,accessToken:session.access_token,id,revision,signal:controller.signal});
+   const query=typeof id==='string'?{id,revision}:{identity:id};
+   const result=await fetchHostedNationalPack({origin:developmentOrigin,accessToken:session.access_token,signal:controller.signal,...query});
    if(controller.signal.aborted)return {kind:'unavailable'};
    const latest=await client.auth.getSession();
    if(controller.signal.aborted)return {kind:'unavailable'};

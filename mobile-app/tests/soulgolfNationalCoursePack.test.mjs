@@ -88,6 +88,30 @@ test('the hosted request binds the member token, exact course and optional revis
  assert.equal((await fetchHostedNationalPack({...input,revision:'b'.repeat(64)},async()=>Response.json(pack))).kind,'missing');
 });
 
+test('an alternate listing can recover verified hole geometry without accepting a different locality',async()=>{
+ const pack=syntheticPack();
+ const {nationalMapIdentity}=source.load('soulgolf/satellite/nationalCoursePack.ts');
+ const {fetchHostedNationalPack}=source.load('soulgolf/satellite/hostedNationalCourse.ts');
+ const {name,city,state,postalCode}=pack.identity;
+ const identity=nationalMapIdentity(name.toLowerCase(),city,state,postalCode+'-1234');
+ assert.ok(identity);
+ assert.equal(nationalMapIdentity(name,city,state,undefined),undefined);
+ const input={origin:hostedOrigin,accessToken:'verified-session',identity};
+ const result=await fetchHostedNationalPack(input,async(_,init)=>{
+  assert.deepEqual(JSON.parse(init.body),{action:'match-course',...identity});
+  return Response.json(pack);
+ });
+ assert.equal(result.kind,'available');
+ const layout={...nationalCourseLayout(result.pack),geometryFallback:true};
+ assert.ok(layout.paths.get(2));
+ const reference=saveRoundMapReferences('golfbert-preview-731',undefined,undefined,undefined,layout)?.nationalCourse;
+ assert.equal(reference.geometryFallback,true);
+ assert.ok(validNationalRoundReference(reference,'golfbert-preview-731'));
+ assert.equal(validNationalRoundReference(reference,'golfbert-preview-732'),false);
+ const wrongCity={...pack,identity:{...pack.identity,city:'Different City'}};
+ assert.equal((await fetchHostedNationalPack(input,async()=>Response.json(wrongCity))).kind,'missing');
+});
+
 test('external V2 uses the hosted course catalogue without bundling either private snapshot',()=>{
  const pack=syntheticPack(),snapshot={schema:'soulgolf-national-testflight-snapshot-v1',snapshotId:'a'.repeat(64),
   packs:{[publicId]:gzipSync(JSON.stringify(pack)).toString('base64')}};

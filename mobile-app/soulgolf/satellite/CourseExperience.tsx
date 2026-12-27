@@ -42,7 +42,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
  const flyoverVisits=useMemo(()=>createFlyoverVisits(),[]);
  const sessionCurrent=useCallback(()=>!!targetMemberScope&&currentMember?.()===targetMemberScope&&memberSessionCurrent?.()===true,
   [targetMemberScope,currentMember,memberSessionCurrent]);
- const national=nationalCourse??{pack:null,layout:null,pending:false,golfCoreScorecard:null,golfCorePending:false,regionalScorecard:null,regionalPending:false};
+ const national=nationalCourse??{pack:null,layout:null,pending:false,geometryFallback:undefined,geometryFallbackPending:false,golfCoreScorecard:null,golfCorePending:false,regionalScorecard:null,regionalPending:false};
  const nationalScorecard=national.regionalScorecard??national.pack?.scorecard??national.golfCoreScorecard;
  const nationalScorecardPending=national.regionalPending||national.pending||national.golfCorePending;
  const layout=national.layout??fallbackLayout;
@@ -273,7 +273,10 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
   setRequestedLocalAction(action);setRequestedLocalTeeConfirmed(teeConfirmed);
   setLocalCourseCard(card);setManualCourseKey(course.key);
  };
- const localHoleLayout=layout?.directoryKey===course.key?layout:undefined;
+ const localHoleLayout=layout?.directoryKey===course.key?layout:
+  national.geometryFallback&&teeCard&&'course:'+teeCard.courseId===course.key&&
+   teeCard.holes.length===national.geometryFallback.holeNumbers.length
+   ?national.geometryFallback:undefined;
  const scorecardLocation=fallbackSelection?.key===course.key&&fallbackSelection.member===targetMemberScope&&sessionCurrent()
    ?fallbackSelection.location:undefined;
  const localReviewedImages=localCourseCard?.courseId===teeCard?.courseId&&localCourseCard?.teeName===teeCard?.teeName
@@ -346,7 +349,7 @@ export function CourseExperience({favoriteAction,watchDeliveryStatus,activeWatch
      ]}
      paidPreview={national.layout?.paths.has(previewRow.number)?undefined:currentAerial?.data?currentAerial:cachedPreview?{data:cachedPreview}:currentAerial}
      imageryRetryable={!imageryCourse&&(routeResult?.retryable||directMap?.key===course.key&&directMap.member===targetMemberScope&&directMap.retryable)}
-     lookingUpImagery={!imageryCourse&&!reviewedRoundAerial(previewCard.courseId,previewRow.number)&&lookupFallbackMap&&
+     lookingUpImagery={national.geometryFallbackPending||!imageryCourse&&!reviewedRoundAerial(previewCard.courseId,previewRow.number)&&lookupFallbackMap&&
        (canVerifyRoutes&&fallbackRoutes===undefined|| (pairedFallback?scorecardRoutes===undefined:
         (directMap?.key!==course.key||directMap.member!==targetMemberScope)))}
      onRetryImagery={()=>{

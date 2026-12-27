@@ -332,7 +332,7 @@ export function PhoneFieldScoring({manualOnly=false,inlineBackLabel,localCourseC
  const roundLayout = (round&&!round.publicId&&(round.courseId===localCourseCard?.courseId||
   round.teeId==='not-selected'&&round.courseId===mappedManualCourseKey) ? visibleLayout : undefined)??savedMaps.layout;
  const hasLayoutHole = roundHoleNumber!==undefined&&roundLayout?.paths.has(roundHoleNumber)===true;
- const hasNationalHole = hasLayoutHole&&!!roundLayout?.nationalPack;
+ const hasNationalHole = hasLayoutHole&&!!roundLayout?.nationalPack&&!roundLayout.geometryFallback;
  const waitingForNationalMap=!!round?.localMaps?.nationalCourse&&savedMaps.loading&&!roundLayout?.nationalPack;
  const reviewed = (roundHoleNumber!==undefined&&round?.courseId===localCourseCard?.courseId&&
   round?.teeName===localCourseCard?.teeName ? reviewedHoleImages : undefined)??savedMaps.reviewed;

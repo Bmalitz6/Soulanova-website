@@ -112,10 +112,15 @@ export function useSavedRoundMaps(round: FieldRound | null, selectedCourse: bool
   if(!nationalRequest||!national||!sessionCurrent())return;
   const controller=new AbortController();
   void restoreNationalCoursePack(national,controller.signal,localRound?.memberId).then(pack=>{
-   if(!controller.signal.aborted&&sessionCurrent())setNationalResult({request:nationalRequest,layout:pack?nationalCourseLayout(pack):undefined});
+   if(controller.signal.aborted||!sessionCurrent())return;
+   const compatible=pack&&(!national.geometryFallback||!!golfbertPreviewCourse(key)&&!!name&&
+    identityName(pack.identity.name)===identityName(name)&&pack.identity.physicalHoles===(localRound?.holesToPlay??18));
+   setNationalResult({request:nationalRequest,layout:compatible?{
+    ...nationalCourseLayout(pack),geometryFallback:national.geometryFallback,
+   }:undefined});
   }).catch(()=>{if(!controller.signal.aborted&&sessionCurrent())setNationalResult({request:nationalRequest});});
   return()=>controller.abort();
- },[nationalRequest,national,sessionCurrent,localRound?.memberId]);
+ },[nationalRequest,national,sessionCurrent,localRound?.memberId,localRound?.holesToPlay,key,name]);
  const nationalLayout=nationalRequest&&nationalResult?.request===nationalRequest?nationalResult.layout:undefined;
  const nationalPending=!!nationalRequest&&nationalResult?.request!==nationalRequest;
  const allHolesCovered=!!localRound&&Array.from({length:localRound.holesToPlay===9?9:18},(_,index)=>index+1)

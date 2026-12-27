@@ -12,6 +12,7 @@ import type {OwnerExportLayout} from './ownerExportLayout';
 
 export const nationalCourseSchema='soulgolf-national-course-pack-v1';
 export const nationalCourseMaxBytes=512_000;
+export type NationalMapIdentity=Readonly<{name:string;city:string;state:string;postalCode:string}>;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digest=/^[a-f0-9]{64}$/;
 type Position=readonly [longitude:number,latitude:number];
@@ -25,7 +26,7 @@ export type NationalCoursePack=Readonly<{
  geometry:Readonly<{license:'ODbL-1.0';attribution:string;sourceURL:string;sources:Readonly<Record<string,{url:string;date:string|null;sha256:string|null;attribution:string}>>;holes:readonly NationalHole[]}>;
  scorecardStatus:'published'|'review-needed'|'missing';scorecard:NationalCourseScorecard|null;
 }>;
-export type NationalCourseReference=Readonly<{publicCourseId:string;revision:string;roundCourseId:string}>;
+export type NationalCourseReference=Readonly<{publicCourseId:string;revision:string;roundCourseId:string;geometryFallback?:true}>;
 export type NationalGreenPoints=Readonly<{reference:MapPoint;front:MapPoint;center:MapPoint;back:MapPoint;tee:MapPoint}>;
 
 const record=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
@@ -107,6 +108,20 @@ export function nationalPackMatchesCourse(pack:NationalCoursePack,course:Discove
   (!course.zip||!identity.postalCode||course.zip.slice(0,5)===identity.postalCode.slice(0,5));
 }
 
+export function nationalMapIdentity(name:string,city:string,state:string,postalCode:string|undefined):NationalMapIdentity|undefined {
+ const nameKey=identityName(name),cityKey=identityName(city),region=normalizeUSStateCode(state);
+ const zip=/^\d{5}(?:-\d{4})?$/.test(postalCode??'')?postalCode?.slice(0,5):undefined;
+ if(!/^[a-z0-9]{3,120}$/.test(nameKey)||!/^[a-z0-9]{1,100}$/.test(cityKey)||!region||!zip)return undefined;
+ return {name:nameKey,city:cityKey,state:region,postalCode:zip};
+}
+
+export function nationalPackMatchesMapIdentity(pack:NationalCoursePack,identity:NationalMapIdentity){
+ const {name,city,state,postalCode}=pack.identity;
+ const candidate=nationalMapIdentity(name,city,state,postalCode);
+ return candidate?.name===identity.name&&candidate.city===identity.city&&
+  candidate.state===identity.state&&candidate.postalCode===identity.postalCode;
+}
+
 export function nationalCourseLayout(pack:NationalCoursePack):OwnerExportLayout {
  const paths=new Map<number,readonly MapPoint[]>(),context=new Map<number,readonly LayoutContext[]>();
  for(const hole of pack.geometry.holes){
@@ -127,12 +142,14 @@ export function nationalGreenPoints(layout:OwnerExportLayout|null|undefined,hole
 export function nationalRoundReference(layout:OwnerExportLayout|undefined,roundCourseId:string|number):NationalCourseReference|undefined {
  const pack=layout?.nationalPack;
  if(!pack)return undefined;
- return {publicCourseId:pack.identity.publicCourseId,revision:pack.revision,roundCourseId:String(roundCourseId)};
+ return {publicCourseId:pack.identity.publicCourseId,revision:pack.revision,roundCourseId:String(roundCourseId),
+  ...(layout.geometryFallback?{geometryFallback:true}:{})};
 }
 
 export function validNationalRoundReference(value:unknown,roundCourseId:string|number):value is NationalCourseReference {
  return record(value)&&typeof value.publicCourseId==='string'&&uuid.test(value.publicCourseId)&&
-   typeof value.revision==='string'&&digest.test(value.revision)&&value.roundCourseId===String(roundCourseId);
+   typeof value.revision==='string'&&digest.test(value.revision)&&value.roundCourseId===String(roundCourseId)&&
+   (value.geometryFallback===undefined||value.geometryFallback===true);
 }
 
 /** Only the explicitly opted-in loopback preview is enabled in this V2 slice. */

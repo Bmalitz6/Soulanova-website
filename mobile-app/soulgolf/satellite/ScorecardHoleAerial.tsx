@@ -73,7 +73,8 @@ export function ScorecardHoleAerial({ courseId, hole, displayHole, par, yards, s
     const timer=setTimeout(()=>setClock(Date.now()),Math.min(2_147_483_647,Math.max(0,layoutDeadline-Date.now())));
     return()=>clearTimeout(timer);
   },[layoutDeadline]);
-  const retainedLayout = holeLayout && (layoutDeadline===undefined || layoutDeadline>clock) ? holeLayout : undefined;
+  const retainedLayout = holeLayout && !(holeLayout.geometryFallback&&golfbert) &&
+    (layoutDeadline===undefined || layoutDeadline>clock) ? holeLayout : undefined;
   const retainedPath = retainedLayout?.paths.get(publicGeometryHole);
   const [diagramRetry,setDiagramRetry]=useState(0);
   // The numbered route and the optional aerial layer arrive independently.

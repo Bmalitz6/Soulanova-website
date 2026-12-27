@@ -9,7 +9,7 @@ const id='aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const rev='a'.repeat(64),old='0'.repeat(64),publisher='p'.repeat(64);
 const sha=value=>createHash('sha256').update(value).digest('hex');
 const makePack=()=>({schema:'soulgolf-national-course-pack-v1',revision:rev,
- identity:{publicCourseId:id,countryCode:'US',physicalHoles:9},geometry:{license:'ODbL-1.0',attribution:'OpenStreetMap',
+ identity:{publicCourseId:id,countryCode:'US',physicalHoles:9,name:'River Bend Golf Club',city:'Fixture City',state:'NY',postalCode:'12603'},geometry:{license:'ODbL-1.0',attribution:'OpenStreetMap',
   sourceURL:'https://www.openstreetmap.org/copyright',sources:{map:{url:'https://www.openstreetmap.org/copyright',date:null,sha256:null,attribution:'ODbL-1.0'}},
   holes:Array.from({length:9},(_,i)=>({number:i+1,osmRoute:'way/'+(i+1),path:[],green:{},routeSourceId:'map',greenSourceId:'map'}))},scorecardStatus:'missing',scorecard:null});
 const body=JSON.stringify(makePack());
@@ -23,7 +23,8 @@ function fixture({entitled=true,session=true,read=body,result='published'}={}){
  const calls=[];
  const store={status:async()=>{calls.push('status');return {revision:old,courses:{}};},stage:async packs=>{
   calls.push(['stage',packs]);return {staged:packs.length};},publish:async(expected,next,courses)=>{calls.push(['publish',expected,next,courses]);return {result,revision:next};},
-  read:async(course,requested)=>{calls.push(['read',course,requested]);return read;}};
+  read:async(course,requested)=>{calls.push(['read',course,requested]);return read;},
+  readByIdentity:async(identity)=>{calls.push(['match',identity]);return read;}};
  const fetcher=async(url,init)=>{
   assert.ok(url.startsWith(productionOrigin+'/'));assert.equal(init.headers.authorization,signed.authorization);
   if(url.endsWith('/auth/v1/user'))return session?Response.json({id:memberId,is_anonymous:false}):new Response(null,{status:401});
@@ -38,6 +39,20 @@ test('a verified active Production member receives only an exact published cours
  const response=await handler(request({action:'course',publicCourseId:id,revision:rev},signed));
  assert.equal(response.status,200);assert.equal(await response.text(),body);
  assert.equal(response.headers.get('cache-control'),'private, no-store');assert.deepEqual(calls,[['read',id,rev]]);
+});
+
+test('the geometry lookup requires member access and matching name, locality and ZIP',async()=>{
+ const query={action:'match-course',name:'riverbendgolfclub',city:'fixturecity',state:'NY',postalCode:'12603'};
+ const {handler,calls}=fixture();
+ assert.equal((await handler(request(query))).status,401);
+ assert.equal((await handler(request({...query,postalCode:''},signed))).status,400);
+ assert.deepEqual(calls,[]);
+ const response=await handler(request(query,signed));
+ assert.equal(response.status,200);
+ assert.equal(await response.text(),body);
+ assert.deepEqual(calls,[['match',query]]);
+ assert.equal((await handler(request({...query,postalCode:'12601'},signed))).status,404);
+ assert.equal((await fixture({read:null}).handler(request(query,signed))).status,404);
 });
 
 test('anonymous, unpaid, invalid sessions and member publication requests cannot read or write private data',async()=>{
