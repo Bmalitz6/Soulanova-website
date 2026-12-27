@@ -579,7 +579,7 @@
         },
         {
           "path": "mobile-app/ios/Podfile.lock",
-          "sha256": "4c33b5779735e3cb311ab6a80a62a257249c7ff595cc930288de432bdfd0c6fd"
+          "sha256": "67a0d201117d117e52b79b37a194a1379a22dce0ac4894420e8d50c03c170a02"
         },
         {
           "path": "mobile-app/ios/mobileapp.xcodeproj/project.pbxproj",
@@ -587,11 +587,11 @@
         },
         {
           "path": "mobile-app/package-lock.json",
-          "sha256": "5a03eb2229f0605a52db4bbd6b51baf9a75bcd4b388033fd95852dd24a3b8ff8"
+          "sha256": "7c210f6c86e89d082256259decae504488aa021185093aa840a2af914fc1adac"
         },
         {
           "path": "mobile-app/package.json",
-          "sha256": "296dacf57c730afade46be64f1daf7824489487058917bf5dfb862c09ed5cc75"
+          "sha256": "e8bc290129470c8fcc1e41b19144d4193c7d7f8c9179c750d49633dbf472fa3a"
         },
         {
           "path": "mobile-app/tests/appleMembership.test.mjs",
