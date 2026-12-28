@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildWeek, groceryList, mealReplacements, refreshShoppingRows, replacePlannedMeal, resizeMealCounts, shoppingRows, shoppingText,
+  buildWeek, combineSavedShoppingItems, groceryList, mealReplacements, refreshShoppingRows, replacePlannedMeal, resizeMealCounts, shoppingRows, shoppingText,
 } from '../soulfuel/meal-plan-core.mjs';
 
 const goals = {caloriesKcal:950, proteinG:75, carbohydratesG:98, fatG:34};
@@ -100,4 +100,48 @@ test('fractional amounts that fit one bunch, loaf or fruit do not each round per
   assert.ok(perWeek.includes('2 loaves of bread'));
   assert.ok(perWeek.includes('1 bulb of garlic'));
   assert.ok(perWeek.some(text=>text.endsWith(' lb chicken breast') && Number(text.split(' ')[0].replace(',','.'))===2));
+});
+
+test('a week of spinach and sweet potatoes combines counts, measured portions and package sizes before rounding',()=>{
+  const meal = ingredients=>({portion:1,recipe:{servings:2,ingredients}});
+  const days = [{entries:[meal([
+    '5 ounces baby spinach', '2 medium sweet potatoes, scrubbed and sliced', '1 cup frozen spinach',
+  ])]},{entries:[meal([
+    '1 (5 ounce) package fresh spinach, coarsely chopped', '1 pound sweet potatoes, peeled and cubed (½-inch)',
+    '2 cups fresh baby spinach leaves', '2 cups grated sweet potato', '1 cup organic baby spinach',
+    '1 (10 ounce) package frozen chopped spinach',
+  ])]}];
+  const purchases = shoppingRows(days).map(row=>row.text);
+  assert.deepEqual(purchases.filter(text=>/spinach/.test(text)),[
+    '2 bags of baby spinach', '1 bag of frozen spinach', '1 bag of organic baby spinach',
+  ]);
+  assert.deepEqual(purchases.filter(text=>/potato/.test(text)),['4 sweet potatoes']);
+  assert.ok(groceryList(days).some(item=>item.unit==='oz' && item.amount===2.5));
+  const pack = [{entries:[{portion:1,recipe:{servings:1,ingredients:['1 (5 ounce) package baby spinach']}}]}];
+  assert.equal(shoppingRows(pack)[0].text,'1 bag of baby spinach');
+});
+
+test('generic grocery items combine comparable measures and keep different products apart',()=>{
+  const ingredients = ['1 lb chicken breast','8 ounces chicken breast','1 cup walnuts','2 oz walnuts',
+    '1 (15-ounce) can chickpeas','1 lb dried chickpeas'];
+  const plan = [{entries:[{portion:1,recipe:{servings:1,ingredients}}]}];
+  const purchases = shoppingRows(plan).map(row=>row.text);
+  assert.deepEqual(purchases.filter(text=>text.includes('chicken breast')),['1.5 lb chicken breast']);
+  assert.equal(purchases.filter(text=>text.includes('walnuts')).length,1);
+  assert.ok(purchases.includes('1 can of chickpeas (15 oz)'));
+  assert.ok(purchases.includes('1 lb dried chickpeas'));
+});
+
+test('an older saved list combines readable quantities in place and preserves other entries',()=>{
+  const list = [
+    '1 bag of baby spinach', 'Paper towels', '2 sweet potatoes', '1 bag of baby spinach (5 oz)',
+    '1 sweet potato', '1 bag of frozen spinach', 'Bread from the bakery', '1–2 bunches cilantro',
+    '1 bulb of garlic', '2 bulbs of garlic', 'lemons (optional)', '1 lemon',
+  ];
+  const combined = combineSavedShoppingItems(list);
+  assert.deepEqual(combined,[
+    '2 bags of baby spinach', 'Paper towels', '3 sweet potatoes', '1 bag of frozen spinach',
+    'Bread from the bakery', '1–2 bunches cilantro', '3 bulbs of garlic', '1 lemon',
+  ]);
+  assert.deepEqual(combineSavedShoppingItems(combined),combined);
 });

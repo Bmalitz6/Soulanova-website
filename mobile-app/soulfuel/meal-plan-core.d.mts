@@ -27,5 +27,6 @@ export function replacePlannedMeal(plan:MealPlan, dayIndex:number, entryIndex:nu
 export function groceryList(days:{entries:PlanEntry[]}[]):GroceryItem[];
 export function formatGroceryItem(item:GroceryItem):string;
 export function shoppingRows(days:{entries:PlanEntry[]}[]):ShoppingRow[];
+export function combineSavedShoppingItems(items:string[]):string[];
 export function refreshShoppingRows(previous:ShoppingRow[], edited:ShoppingRow[], next:ShoppingRow[]):ShoppingRow[];
 export function shoppingText(items:string[]):string;
