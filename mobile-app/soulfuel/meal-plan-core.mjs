@@ -284,13 +284,16 @@ export function replacePlannedMeal(plan,dayIndex,entryIndex,recipeId) {
 }
 
 const fractions = {'¼':'1/4','½':'1/2','¾':'3/4','⅓':'1/3','⅔':'2/3','⅛':'1/8','⅜':'3/8','⅝':'5/8','⅞':'7/8'};
-const unitPattern = /^(tablespoons?|tbsp\.?|teaspoons?|tsp\.?|cups?|fluid ounces?|ounces?|oz\.?|pounds?|lbs?\.?|grams?|kilograms?|milliliters?|liters?|kg|ml|g|l)(?:\s+|$)/i;
-const unitAliases = {tablespoon:'tbsp',teaspoon:'tsp',ounce:'oz',pound:'lb',gram:'g',kilogram:'kg',milliliter:'mL',liter:'L',ml:'mL',l:'L',lb:'lb',cup:'cup',oz:'oz',g:'g',kg:'kg',tbsp:'tbsp',tsp:'tsp','fluid ounce':'fl oz'};
-const packagePattern = /^(?:\((\d+(?:\.\d+)?)[\s-]+([a-z]+)\)|(\d+(?:\.\d+)?)[\s-]+([a-z]+))\s+(cans?|packages?|jars?|bags?|containers?|pieces?)\s+/i;
+const unitPattern = /^(tablespoons?|tbsp\.?|teaspoons?|tsp\.?|cups?|fluid ounces?|fl\.?\s*oz\.?|ounces?|oz\.?|pounds?|lbs?\.?|grams?|kilograms?|milliliters?|liters?|kg|ml|g|l)(?:\s+|$)/i;
+const unitAliases = {tablespoon:'tbsp',teaspoon:'tsp',ounce:'oz',pound:'lb',gram:'g',kilogram:'kg',milliliter:'mL',liter:'L',ml:'mL',l:'L',lb:'lb',cup:'cup',oz:'oz',g:'g',kg:'kg',tbsp:'tbsp',tsp:'tsp','fluid ounce':'fl oz',package:'pack',tin:'can',each:'',whole:'',count:''};
+const packages = {bag:'bags',bottle:'bottles',box:'boxes',bunch:'bunches',can:'cans',carton:'cartons',container:'containers',jar:'jars',loaf:'loaves',pack:'packs',tub:'tubs'};
+const packagePattern = /^(?:\((\d+(?:\.\d+)?)[\s-]*([a-z]+(?:\s+ounces?)?)\)|(\d+(?:\.\d+)?)[\s-]*([a-z]+(?:\s+ounces?)?))\s+(cans?|tins?|packs?|packages?|jars?|bags?|containers?|bottles?|boxes|box|cartons?|tubs?)\s+/i;
+const ingredientSize = /^\(?\d+(?:\s*(?:to|[-–])\s*\d+)?[\s-]+(?:inch(?:es)?|oz\.?|ounces?)\)?\s+/i;
+const countedUnit = /^(?:(?:thin|thick|small|medium|large)\s+)*(slices?|pieces?|cloves?|sprigs?|stalks?|cans?|tins?|packs?|packages?|jars?|bags?|containers?|bottles?|boxes|box|cartons?|tubs?|loaves|loaf|bunches|bunch)\s+(?:of\s+)?/i;
 
 function amountAtStart(value) {
   const text = value.trim().replace(/[¼½¾⅓⅔⅛⅜⅝⅞]/g, fraction => ' ' + fractions[fraction]).trim();
-  const m = /^(?:(\d+)\s+)?(\d+)\/(\d+)(?=\s|$)|^(\d+(?:\.\d+)?)(?=\s|$)/.exec(text);
+  const m = /^(?:(\d+)\s+)?(\d+)\/(\d+)(?=\s|$)|^(\d+(?:\.\d+)?|\.\d+)(?=\s|$|(?:kg|mL|g|oz|lb)\b)/i.exec(text);
   if (!m || (m[3] && +m[3] === 0)) return null;
   const rest = text.slice(m[0].length).trim();
   if (/^(?:[-–—]|to\s)/i.test(rest)) return null;
@@ -298,24 +301,32 @@ function amountAtStart(value) {
 }
 
 function normalizeUnit(unit) {
-  const key = unit.trim().toLowerCase().replace(/\.$/, '').replace(/s$/, '');
-  return unitAliases[key] ?? unit.trim();
+  const key = unit.trim().toLowerCase().replace(/\./g, '').replace(/\s+/g,' ');
+  if (key === 'floz' || key === 'fl oz') return 'fl oz';
+  if (key === 'loaves') return 'loaf';
+  const base = singular(key);
+  if (key === 'lbs') return 'lb';
+  return unitAliases[base] ?? (packages[base] || /^(?:piece|slice|clove|sprig|stalk)s?$/.test(base) ? base : unit.trim());
 }
 
 function shoppingIngredient(item) {
   const optional = item?.excludedFromNutrition === true;
-  if (typeof item !== 'string' && item.amount > 0 && item.unit) {
-    return {name:item.name, amount:item.amount, unit:normalizeUnit(item.unit), optional};
-  }
   const printed = typeof item === 'string' ? item : `${item.quantity || ''} ${item.name}`.trim();
   const amount = amountAtStart(printed);
+  const pack = amount && packagePattern.exec(amount.rest);
+  if (!pack && typeof item !== 'string' && Number.isFinite(item.amount) && item.amount > 0 && item.unit) {
+    return {name:item.name, amount:item.amount, unit:normalizeUnit(item.unit), optional};
+  }
   if (!amount) return {name:printed, amount:null, unit:'', optional, unscaled:/^\d/.test(printed)};
   const knownUnit = unitPattern.exec(amount.rest);
-  const pack = knownUnit ? null : packagePattern.exec(amount.rest);
-  const raw = amount.rest.slice(knownUnit?.[0].length ?? pack?.[0].length ?? 0);
+  const sizedCount = !knownUnit && !pack && ingredientSize.exec(amount.rest);
+  const remaining = sizedCount ? amount.rest.slice(sizedCount[0].length) : amount.rest;
+  const count = !knownUnit && !pack && countedUnit.exec(remaining);
+  const raw = remaining.slice(knownUnit?.[0].length ?? pack?.[0].length ?? count?.[0].length ?? 0);
   const name = raw.replace(/^\(about [^()]+\)\s*/i,'').replace(/,\s*(?:divided|chopped|sliced|diced|rinsed|drained).*$/i, '').trim();
   if (!name || /^(\(|to\s)/.test(name)) return {name:printed, amount:null, unit:'', optional, unscaled:true};
-  const unit = pack ? `${pack[5].toLowerCase().replace(/s$/,'')} (${pack[1] ?? pack[3]} ${normalizeUnit(pack[2] ?? pack[4])})` : normalizeUnit(knownUnit?.[1] ?? '');
+  const unit = pack ? `${normalizeUnit(pack[5])} (${pack[1] ?? pack[3]} ${normalizeUnit(pack[2] ?? pack[4])})` :
+    normalizeUnit(knownUnit?.[1] ?? count?.[1] ?? '');
   return {name, amount:amount.amount, unit, optional};
 }
 
@@ -325,6 +336,7 @@ export function groceryList(days) {
     const scale = entry.portion / entry.recipe.servings;
     for (const item of entry.recipe.ingredients) {
       const grocery = shoppingIngredient(item);
+      if (grocery.amount === 0 || (grocery.amount === null && /^FOR [A-Z\s()\d]+$/.test(grocery.name))) continue;
       const key = groceryKey(grocery);
       const prior = items.get(key);
       const amount = grocery.amount === null ? null : (prior?.amount ?? 0) + grocery.amount * scale;
@@ -336,15 +348,147 @@ export function groceryList(days) {
 
 export function formatGroceryItem(item) {
   const quantity = item.amount === null ? '' : new Intl.NumberFormat(undefined, {maximumFractionDigits:3}).format(item.amount);
-  return [quantity, item.unit, item.name, item.optional ? '(optional)' : '', item.unscaled ? '(check quantity)' : ''].filter(Boolean).join(' ');
+  const unit = item.amount > 1 ? packages[item.unit] ?? (/^(?:slice|clove|piece|sprig|stalk)$/.test(item.unit) ? item.unit+'s' : item.unit) : item.unit;
+  return [quantity, unit, item.name, item.optional ? '(optional)' : '', item.unscaled ? '(check quantity)' : ''].filter(Boolean).join(' ');
 }
 
 function groceryKey({name,unit,amount,optional}) {
   return JSON.stringify([words(name).map(singular).join(' '),unit,amount === null,optional]);
 }
 
+const cupConversions = {tsp:1/48, tbsp:1/16, cup:1, 'fl oz':1/8, mL:1/236.588, L:1000/236.588};
+const gramConversions = {g:1, kg:1000, oz:28.3495, lb:453.592};
+const weightSteps = {g:10, kg:.05, oz:1, lb:.25};
+const volumeSteps = {tsp:.25, tbsp:.25, cup:.25, 'fl oz':1, mL:10, L:.1};
+
+// Approximate package capacities for the store list. Recipe measurements are kept separately.
+const retailPacks = [
+  {name:/\bpita(?: bread| pockets?)?$/, unit:'pack', pieces:6},
+  {name:/\b(?:tortilla|wrap|bagel|english muffin|sandwich thin|burger bun|hot dog bun)s?$/, unit:'pack', pieces:6},
+  {name:/\bgluten[- ]free\b.*\bbread$/, unit:'loaf', pieces:12},
+  {name:/^(?:(?:sliced|sandwich|white|wheat|whole[- ](?:wheat|grain)|multigrain|rye|sourdough|country|sprouted|oat) )*bread$/, unit:'loaf', pieces:16},
+  {name:/^egg$/, unit:'carton', pieces:12},
+  {name:/^(?:fresh )?(?:blueberries|raspberries|blackberries|strawberries|mixed berries)$/, unit:'container', cups:1, grams:140},
+  {name:/^frozen\b.*\b(?:berries|blueberries|raspberries|blackberries|strawberries|peas|corn|kale|spinach)$/, unit:'bag', cups:2, grams:300},
+  {name:/^(?:fresh )?(?:arugula|baby spinach|salad greens|spring mix)$/, unit:'bag', cups:3, grams:140},
+  {name:/^(?:fresh )?(?:basil|chives|cilantro|dill|mint|parsley|rosemary|thyme)$/, unit:'bunch', pieces:8, cups:.5, grams:20},
+  {name:/\byogurt$/, unit:'tub', cups:2, grams:450},
+  {name:/\b(?:feta|ricotta|cottage|cream) cheese$/, unit:'tub', cups:1, grams:225},
+  {name:/^grated\b.*\b(?:parmesan|pecorino)(?: cheese)?$/, unit:'tub', cups:1, grams:85},
+  {name:/^(?:(?:skim|whole|low[- ]fat|reduced[- ]fat|nonfat|[012]%|unsweetened|almond|oat|soy|lactose[- ]free) )*milk$/, unit:'carton', cups:4, grams:950},
+  {name:/\b(?:broth|stock|half-and-half|kefir)$/, unit:'carton', cups:4, grams:950},
+  {name:/\b(?:olive|canola|avocado|vegetable|sesame) oil$|\bvinegar$|\b(?:soy|worcestershire|hot) sauce$|\b(?:maple syrup|vinaigrette)$/, unit:'bottle', cups:1},
+  {name:/\b(?:club soda|sparkling water|wine)$/, unit:'bottle', cups:3, grams:740},
+  {name:/\b(?:vanilla|almond) extract$/, unit:'bottle', cups:.25},
+  {name:/\b(?:mayonnaise|salsa|tahini|applesauce|sun-dried tomatoes in oil)$/, unit:'jar', cups:1.5},
+  {name:/\b(?:marinara|pasta) sauce$/, unit:'jar', cups:2.5},
+  {name:/\bmustard$/, unit:'jar', cups:.5},
+  {name:/^(?:dried |ground |crushed |kosher |sea |black )?(?:salt|pepper|red pepper|oregano|dill|chives|thyme|cumin|paprika|cinnamon|coriander|ginger|turmeric|chili powder|garlic powder|onion powder)$|\bseasoning$/, unit:'jar', cups:1/8},
+  {name:/^baking (?:soda|powder)$/, unit:'box', cups:.75},
+  {name:/^canned\b.*\b(?:beans|chickpeas)$/, unit:'can', cups:1.5},
+  {name:/^shredded .*\b(?:cheese|cheddar|mozzarella)$/, unit:'bag', cups:2, grams:225},
+  {name:/^(?:(?:rolled|quick|steel[- ]cut|old[- ]fashioned) )?oats$|^(?:(?:white|brown|long[- ]grain|basmati|jasmine) )?rice$|\b(?:muesli|granulated sugar)$/, unit:'bag', cups:6, grams:500},
+  {name:/^(?:(?:dried|whole[- ]wheat|whole[- ]grain|gluten[- ]free) )*(?:pasta|orzo|spaghetti|penne|fusilli|macaroni)$/, unit:'box', cups:3, grams:340},
+  {name:/^(?:(?:all[- ]purpose|whole[- ]wheat|bread|self[- ]rising) )?flour$/, unit:'bag', cups:8, grams:900},
+  {name:/\bflour$/, unit:'bag', cups:3, grams:400},
+];
+
+function retailName(name) {
+  return name.replace(/\s+/g,' ').trim()
+    .replace(/^pinch(?:es)? of\s+/i,'')
+    .replace(/,\s*(?:any color|lightly|thinly|finely|toasted|warmed|frozen|mashed|halved|beaten|cubed|grated|minced|peeled|cut|seeded|for garnish|(?:to|for) drizzl).*$/i,'')
+    .replace(/,\s*\d+(?:[/.]\d+)?[-\s]*inch(?:es)?\s+thick.*$/i,'')
+    .replace(/\s+(?:to taste|for garnish|plus more.*)$/i,'')
+    .replace(/\s+\((?:see tips?|about [^)]+)\).*$/i,'')
+    .replace(/^(?:(?:thinly|finely|coarsely)\s+)?(?:chopped|diced|minced|sliced)\s+(?=onions?\b|bell peppers?\b|scallions?\b|garlic\b|fresh\b)/i,'')
+    .replace(/^(?:finely\s+)?crumbled\s+(?=feta\b)/i,'')
+    .replace(/[,;]\s*$/,'');
+}
+
+function buyingQuantity(item) {
+  const name = retailName(item.name);
+  const product = name.toLowerCase()
+    .replace(/^(?:(?:small|medium|large|extra-large|ripe|hard[- ]boiled|soft[- ]cooked)\s+)+/,'')
+    .replace(/^(?:sliced |sandwich )+(?=.*\bbread$)/,'')
+    .replace(/\s+(?:sandwich|country)(?= bread$)/,'')
+    .replace(/\bbread slices$/,'bread')
+    .replace(/\bwhole (wheat|grain)\b/g,'whole-$1')
+    .replace(/\bpitas(?: rounds?)?$/,'pita bread')
+    .replace(/\bpita(?: breads?)?(?: pockets?| rounds?)?$/,'pita bread')
+    .replace(/\bbananas$/,'banana')
+    .replace(/\b(eggs|tortilla|wrap|bagel|english muffin|sandwich thin|burger bun|hot dog bun)$/,(match)=>match==='eggs'?'egg':match+'s');
+  const measure = item.unit;
+  if (item.amount === null || !name) return {...item,name:name || item.name};
+  const cups = item.amount * (cupConversions[measure] ?? 0);
+  const grams = item.amount * (gramConversions[measure] ?? 0);
+  const pieces = /^(?:|piece|slice)$/.test(measure) ? item.amount : 0;
+  const stocked = retailPacks.find(rule=>rule.name.test(product));
+  if (stocked) {
+    const count = measure==='sprig' && stocked.unit==='bunch' ? item.amount : pieces;
+    const amount = (stocked.pieces && count/stocked.pieces) || (stocked.cups && cups/stocked.cups) || (stocked.grams && grams/stocked.grams);
+    if (amount > 0) {
+      const label = product==='egg'?'eggs':product.replace(/\b(?:greek|english)\b/g,word=>word[0].toUpperCase()+word.slice(1));
+      return {...item,name:label,amount,unit:stocked.unit};
+    }
+  }
+  if (product === 'banana' && (grams || pieces)) return {...item,name:product,amount:pieces || grams/110,unit:''};
+  const citrus = /^(?:fresh )?(lemon|lime) (juice|zest)$/.exec(product);
+  if (citrus && (cups || grams)) {
+    const gramsPerFruit = citrus[2]==='zest' ? 5 : citrus[1]==='lemon' ? 35 : 25;
+    return {...item,name:citrus[1],amount:(grams || cups*236.588)/gramsPerFruit,unit:''};
+  }
+  if ((product==='garlic' || product==='grated garlic') && (measure==='clove' || cups)) {
+    const cloves = measure==='clove' ? item.amount : cups*96;
+    return {...item,name:'garlic',amount:cloves/8,unit:'bulb'};
+  }
+  return {...item,name:measure==='' && product!==name.toLowerCase() ? product : name};
+}
+
+const roundUp = (value, step = 1) => Math.max(step,Math.ceil(value/step-1e-8)*step);
+const wholeProduce = /\b(banana|apple|avocado|cucumber|lemon|lime|onion|pepper|potato|tomato)(?:es|s)?$/i;
+
+function formatPurchase(item) {
+  const {name,unit,amount,optional} = item;
+  if (amount === null) return formatGroceryItem(item);
+  const pack = /^([^()]+?)(?: \(([^()]+)\))?$/.exec(unit);
+  const kind = pack?.[1];
+  const plural = kind==='bulb' ? 'bulbs' : packages[kind];
+  const qualifier = optional?' (optional)':'';
+  if (plural) {
+    const quantity = roundUp(amount);
+    const packageSize = pack[2] ? ` (${pack[2]})` : '';
+    return `${quantity} ${quantity===1?kind:plural} of ${name}${packageSize}${qualifier}`;
+  }
+  if (!unit || unit==='piece') {
+    const quantity = roundUp(amount);
+    const product = name.replace(wholeProduce,(_,word)=>quantity===1?word:word+(/(?:potato|tomato)$/i.test(word)?'es':'s'));
+    return `${quantity} ${product}${qualifier}`;
+  }
+  const step = weightSteps[unit];
+  if (step) return formatGroceryItem({...item,amount:roundUp(amount,step)});
+  const volumeStep = volumeSteps[unit];
+  if (volumeStep) {
+    const minimum = formatGroceryItem({name:'',unit,amount:roundUp(amount,volumeStep)});
+    return `${name} (enough for ${minimum})${qualifier}`;
+  }
+  return formatGroceryItem(item);
+}
+
 export function shoppingRows(days) {
-  return groceryList(days).map(item=>({id:'ingredient:'+groceryKey(item),text:formatGroceryItem(item).replace(/\s+/g,' ').trim()}));
+  const shopping = new Map();
+  for (const item of groceryList(days)) {
+    const purchase = buyingQuantity(item);
+    const key = groceryKey(purchase);
+    const prior = shopping.get(key);
+    if (prior?.amount != null && purchase.amount != null) purchase.amount += prior.amount;
+    shopping.set(key,purchase);
+  }
+  const purchases = [...shopping];
+  const productKey = item=>words(item.name).map(singular).join(' ');
+  const measured = new Set(purchases.filter(([,item])=>item.amount!==null).map(([,item])=>productKey(item)));
+  return purchases.filter(([,item])=>item.amount!==null || !measured.has(productKey(item)))
+    .sort(([,first],[,second])=>first.name.localeCompare(second.name))
+    .map(([key,item])=>({id:'ingredient:'+key,text:formatPurchase(item).replace(/\s+/g,' ').trim()}));
 }
 
 export function refreshShoppingRows(previous, edited, next) {
