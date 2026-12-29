@@ -3,6 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {HomeHero,expanded,nodes,text,setHealthFixture,setNutritionFixture} from './support/homeHeroPreview.mjs';
 const props=(userId=null,onOpenDashboard=()=>{},onOpenSoulFuel=()=>{})=>({userId,onOpenDashboard,onOpenSoulFuel});
+test('Home exposes the tutorial button and the guide includes every program',()=>{
+ const tree=nodes(expanded(HomeHero(props('member-a'))));
+ const trigger=tree.find(node=>node.type==='TouchableOpacity'&&text(node)==='Tutorial');
+ assert.equal(typeof trigger?.props.onPress,'function');
+ const modal=tree.find(node=>node.type==='Modal');
+ assert.equal(modal?.props.visible,false);
+ assert.equal(typeof modal.props.onRequestClose,'function');
+ const programTitles=nodes(modal).filter(node=>node.props?.accessibilityState?.expanded===false).map(text);
+ assert.deepEqual(programTitles,['SoulGolf','SoulWalk','SoulStrength','SoulFuel','Tai Chi','Yoga','Stretching','Meditation','Account & Progress']);
+});
 test('Android home renders Health Connect steps and workout time with unavailable readings left blank',()=>{
  const data={dayKey:'2026-11-14',summaries:[],calories:null,exercise:24,stand:null,steps:4200};
  setHealthFixture('android',{available:true,requested:true,loading:false,data});

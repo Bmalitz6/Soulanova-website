@@ -9,6 +9,7 @@ import {activityRingDescription,activityRingGoals,activityRingReadings} from './
 import {defaultDashboardPreferences,loadDashboardPreferences} from './dashboardPreferences';
 import {TodaysNutritionSummary} from './soulfuel/TodaysNutritionSummary';
 import {useMemberNutritionSummary} from './soulfuel/useMemberNutritionSummary';
+import {SoulanovaTutorialButton} from './SoulanovaTutorial';
 
 export const HOME_HERO_PHOTO='https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1100&q=85';
 
@@ -40,7 +41,9 @@ export default function HomeHero({userId,onOpenDashboard,onOpenSoulFuel}:{userId
   :`${provider} · ${health.requested?'today':'connect in Dashboard'}`;
  const calories=nutrition.totals?.calories??(nutrition.diaryReadAt?0:null);
  const protein=nutrition.totals?.protein??(nutrition.diaryReadAt?0:null);
- return <View style={styles.hero}>
+ return <>
+  <SoulanovaTutorialButton/>
+  <View style={styles.hero}>
   <ImageBackground source={{uri:HOME_HERO_PHOTO}} style={styles.image} imageStyle={styles.rounded}>
    <LinearGradient colors={['rgba(0,30,30,0.08)','rgba(0,35,32,0.50)','rgba(0,35,32,0.94)']} locations={[0,0.45,1]} style={styles.gradient}>
     <TouchableOpacity accessibilityRole="button" accessibilityLabel={"Feel better. Live brighter. It's Good for Your Soul. Open My Dashboard. "+(showRings?activityRingDescription(snapshot,goals):'')} accessibilityHint="Opens your full wellness Dashboard and health settings" activeOpacity={0.92} onPress={onOpenDashboard} style={styles.heroMain}>
@@ -64,7 +67,8 @@ export default function HomeHero({userId,onOpenDashboard,onOpenSoulFuel}:{userId
     />}
    </LinearGradient>
   </ImageBackground>
- </View>;
+  </View>
+ </>;
 }
 
 const styles=StyleSheet.create({
