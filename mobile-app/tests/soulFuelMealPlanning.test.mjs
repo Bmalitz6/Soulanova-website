@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  buildWeek, combineSavedShoppingItems, groceryList, mealReplacements, refreshShoppingRows, replacePlannedMeal, resizeMealCounts, shoppingRows, shoppingText,
+  buildWeek, combineSavedShoppingItems, fridgeRecipeMatches, groceryList, mealReplacements, parseFridgeIngredients,
+  refreshShoppingRows, replacePlannedMeal, resizeMealCounts, shoppingRows, shoppingText,
 } from '../soulfuel/meal-plan-core.mjs';
 
 const goals = {caloriesKcal:950, proteinG:75, carbohydratesG:98, fatG:34};
@@ -18,6 +19,41 @@ const recipes = [
   card('Creamy pasta','dinner',[580,31,64,90],['2 cups pasta','1 cup cream']),
   card('Yogurt','snack',[110,10,12,3],['2 cups yogurt']),
 ];
+
+test('Cook With What ranks complete recipes first and recognizes common ingredient names',()=>{
+  const catalog = [
+    card('Spinach casserole','breakfast',[290,16,28,10],['4 eggs','2 cups baby spinach','1/2 cup feta cheese','1 cup milk']),
+    card('Spinach and feta scramble','breakfast',[270,17,8,18],[
+      {name:'Eggs',quantity:'4'},
+      '1 cup fresh baby spinach',
+      '1/2 cup crumbled feta cheese',
+      {name:'Ground pepper',quantity:'to taste',excludedFromNutrition:true},
+    ]),
+    card('Toast','breakfast',[140,7,18,4],['2 slices bread']),
+  ];
+  const ingredients = parseFridgeIngredients('2 eggs, fresh spinach\nfeta; egg');
+  assert.deepEqual(ingredients,['egg','baby spinach','feta cheese']);
+  const [complete,partial,...rest] = fridgeRecipeMatches(catalog,ingredients);
+  assert.equal(complete.card.id,'Spinach and feta scramble');
+  assert.deepEqual(complete.have,['Eggs','baby spinach','feta cheese']);
+  assert.deepEqual(complete.needed,[]);
+  assert.deepEqual(partial.needed,['milk']);
+  assert.equal(rest.length,0);
+  assert.deepEqual(fridgeRecipeMatches(catalog,parseFridgeIngredients('indigo berries')),[]);
+});
+
+test('Cook With What identifies specific types and preserves distinctions between ingredients',()=>{
+  const catalog = [
+    card('Chicken and chickpeas','dinner',[425,32,45,12],[
+      '2 boneless chicken breasts','1 (15-ounce) can chickpeas','1 cup frozen spinach','2 tsp peanut butter',
+    ]),
+  ];
+  const [match] = fridgeRecipeMatches(catalog,parseFridgeIngredients('chicken, canned garbanzo beans, fresh spinach, butter'));
+  assert.deepEqual(match.have,['canned chickpeas']);
+  assert.deepEqual(match.check,['boneless chicken breasts']);
+  assert.deepEqual(match.needed,['frozen spinach','peanut butter']);
+  assert.deepEqual(fridgeRecipeMatches(catalog,parseFridgeIngredients('dried chickpeas, butter')),[]);
+});
 
 test('weekly meal counts are exact and all daily calories and macros are at or below their limits',()=>{
   const plan = buildWeek(recipes,goals,{days:5,mealCounts:{breakfast:3,dinner:5,snack:2}});

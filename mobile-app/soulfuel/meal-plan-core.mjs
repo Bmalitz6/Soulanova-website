@@ -421,6 +421,93 @@ function looseProduceName(name) {
   return name;
 }
 
+const fridgePreparation = new Set([
+  'boneless','chopped','coarsely','cubed','diced','finely','fresh','freshly','large','medium',
+  'minced','peeled','raw','roughly','shredded','skinless','sliced','small','trimmed',
+]);
+const fridgeAliases = new Map([
+  ['capsicum','bell pepper'],['courgette','zucchini'],['feta','feta cheese'],
+  ['chickpeas','chickpea'],['garbanzo bean','chickpea'],
+  ['canned chickpeas','canned chickpea'],['canned garbanzo bean','canned chickpea'],
+  ['green onion','scallion'],['spring onion','scallion'],['rocket','arugula'],
+  ['ground pepper','black pepper'],['ground black pepper','black pepper'],
+]);
+const fridgeTypes = [
+  ['chicken', /^chicken (?:breast|drumstick|leg|thigh|tenderloin)$/],
+  ['tomato', /^(?:beefsteak|cherry|grape|heirloom|plum|roma) tomato$/],
+  ['feta cheese', /^(?:low fat|reduced fat) feta cheese$/],
+  ['yogurt', /^(?:(?:fat free|greek|low fat|nonfat|plain|unsweetened|whole milk) )+yogurt$/],
+  ['rice', /^(?:basmati|brown|jasmine|long grain|white|wild) rice$/],
+];
+const pantryBasics = /^(?:water|(?:(?:kosher|sea|fine) )?salt|black pepper|(?:extra virgin )?olive oil|cooking spray)$/;
+
+function fridgeIngredient(item) {
+  const parsed = shoppingIngredient(item);
+  const ingredient = looseProduceName(retailName(parsed.name)).replace(/\s+\(?optional\)?$/i,'').trim();
+  const canned = packageMeasure(parsed.unit)?.kind === 'can' && !/^canned\b/i.test(ingredient);
+  const name = canned ? 'canned '+ingredient : ingredient;
+  const key = words(name).map(singular).filter(word=>!fridgePreparation.has(word)).join(' ');
+  return {name,key:fridgeAliases.get(key) ?? key};
+}
+
+export function parseFridgeIngredients(value) {
+  const ingredients = String(value ?? '').split(/[,;\n]+/).map(term=>term.trim());
+  return [...new Set(ingredients.map(term=>fridgeIngredient(term).key).filter(key=>/[a-z]/.test(key)))];
+}
+
+function listedFridgeType(key, available) {
+  for (const [generic,pattern] of fridgeTypes) {
+    if (pattern.test(key) && available.has(generic)) return true;
+    if (key === generic && [...available].some(name=>pattern.test(name))) return true;
+  }
+  const generic = /^(?:canned|frozen) (.+)$/.exec(key)?.[1];
+  return generic ? available.has(generic) : available.has('canned '+key) || available.has('frozen '+key);
+}
+
+export function fridgeRecipeMatches(cards, ingredients) {
+  const available = new Set(ingredients);
+  if (!available.size) return [];
+  const matches = [];
+  const ids = new Set();
+  for (const card of cards) {
+    const recipe = card?.recipe;
+    if (!card?.id || ids.has(card.id) || typeof recipe?.title !== 'string' || !recipe.title.trim() ||
+        !Array.isArray(recipe.ingredients) || !Array.isArray(recipe.steps) || !recipe.steps.some(step=>typeof step==='string'&&step.trim()) ||
+        /^alcoholic drinks?$/i.test(recipe.category ?? '')) continue;
+    ids.add(card.id);
+    const have = [], check = [], needed = [];
+    const seen = new Set();
+    let usedFoods = 0, neededFoods = 0;
+    for (const row of recipe.ingredients) {
+      if (typeof row === 'string') {
+        if (/^(?:FOR [A-Z\s()]+)$/.test(row.trim()) || /\boptional\b|\bfor garnish$/i.test(row.trim())) continue;
+      } else if (typeof row?.name !== 'string' || row.excludedFromNutrition) continue;
+      const {key,name} = fridgeIngredient(row);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const pantry = pantryBasics.test(key);
+      if (available.has(key)) {
+        have.push(name);
+        if (!pantry) usedFoods++;
+      } else if (listedFridgeType(key,available)) {
+        check.push(name);
+        if (!pantry) usedFoods += .5;
+      } else {
+        needed.push(name);
+        if (!pantry) neededFoods++;
+      }
+    }
+    if (!have.length && !check.length) continue;
+    const complete = !needed.length && !check.length;
+    const coverage = usedFoods/(usedFoods+neededFoods+1);
+    matches.push({card,have,check,needed,complete,coverage,usedFoods});
+  }
+  return matches.sort((a,b)=>Number(b.complete)-Number(a.complete) ||
+    b.coverage-a.coverage || b.usedFoods-a.usedFoods || a.needed.length-b.needed.length ||
+    a.card.recipe.title.localeCompare(b.card.recipe.title)).slice(0,3)
+    .map(({card,have,check,needed})=>({card,have,check,needed}));
+}
+
 function packageMeasure(unit) {
   const match = /^([^()]+?)(?: \(([^()]+)\))?$/.exec(unit);
   const kind = match?.[1];

@@ -28,6 +28,7 @@ import {SOULFUEL_RECIPES,SOULFUEL_RECIPE_CATEGORIES,filterSoulFuelRecipes} from 
 import {useSharedSoulFuelRecipes} from './useSharedSoulFuelRecipes';
 import {foodDiaryMealSections,SOULFUEL_MEAL_CATEGORIES} from './foodDiaryPresentation';
 import { PersonalizedGoalsPlanner } from './soulfuel/PersonalizedGoalsPlanner';
+import { SoulFuelCookWithWhat } from './soulfuel/SoulFuelCookWithWhat';
 import { SoulFuelMealPlanner } from './soulfuel/SoulFuelMealPlanner';
 import { type PersonalizedGoalProfile } from './soulfuel/personalizedMacroGoals';
 import {defaultMealPortionUnit,diaryPortionWeightGrams,displayDiaryPortion,formatPortion,gramsToPortion,parsePortionDescription,portionToGrams,type PortionUnit} from './mealPortionUnits';
@@ -56,8 +57,9 @@ const foods:Food[]=[
 const dayKey=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
 const fmt=(n:number)=>Math.round(n).toLocaleString();
 export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialMeal='Lunch',initialSection='home'}:{onBack:()=>void;onOpenDashboard:()=>void;memberId:string|null;initialMeal?:'Breakfast'|'Lunch'|'Dinner';initialSection?:'home'|'diary'}){
- const [section,setSectionRaw]=useState<'home'|'recipes'|'diary'|'lookup'|'manualEntry'|'recipe'|'foodscore'|'foodSelection'|'mealScan'|'methodology'|'favorites'|'savedMeals'|'savedRecipes'|'goals'|'mealPlanning'>(initialSection);
+ const [section,setSectionRaw]=useState<'home'|'recipes'|'diary'|'lookup'|'manualEntry'|'recipe'|'foodscore'|'foodSelection'|'mealScan'|'methodology'|'favorites'|'savedMeals'|'savedRecipes'|'goals'|'mealPlanning'|'cookWithWhat'|'cookRecipe'>(initialSection);
  const [plannerOwner,setPlannerOwner]=useState<string|null>(null);
+ const [cookReturnSection,setCookReturnSection]=useState<'home'|'recipes'>('home');
  const scrollRef=useRef<React.ComponentRef<typeof ScrollView>>(null);
  const scrollToTop=()=>scrollRef.current?.scrollTo({y:0,animated:false});
  const [entries,setEntries]=useState<Entry[]>([]);
@@ -67,7 +69,8 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
  const [search,setSearch]=useState('');
  const [meal,setMeal]=useState<PhotoMealCategory>(initialMeal);
  const [selectedRecipeId,setSelectedRecipeId]=useState<string|null>(null);
- const sharedRecipes=useSharedSoulFuelRecipes(memberId,section==='recipes'||section==='savedRecipes'||section==='recipe');
+ const cookOpen=section==='cookWithWhat'||section==='cookRecipe';
+ const sharedRecipes=useSharedSoulFuelRecipes(memberId,cookOpen||section==='recipes'||section==='savedRecipes'||section==='recipe');
  const recipeLibrary=[...sharedRecipes.recipes,...SOULFUEL_RECIPES];
  const activeRecipe=recipeLibrary.find(recipe=>recipe.id===selectedRecipeId);
  const [recipeSearch,setRecipeSearch]=useState('');
@@ -278,6 +281,15 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
   if(nutritionLabelSource){setNutritionLabelReview(null);setNutritionLabelSource(null);setMealPhotoUri(null);setMealPhotoBase64(null);setNutritionLabelRequestId('');setSection('diary');setBarcodeNotFound(false)}
  };
  const tile=(name:string,detail:string,icon:React.ComponentProps<typeof Ionicons>['name'],to:typeof section)=><TouchableOpacity accessibilityRole="button" onPress={()=>setSection(to)} style={styles.tile}><View style={styles.tileIcon}><Ionicons name={icon} size={23} color={teal}/></View><View style={{flex:1}}><Text style={styles.tileTitle}>{name}</Text><Text style={styles.sub}>{detail}</Text></View><Ionicons name="chevron-forward" size={20} color={teal}/></TouchableOpacity>;
+ const cookWithWhatTile=<TouchableOpacity accessibilityRole="button" style={styles.tile} onPress={()=>{
+  setCookReturnSection(section==='recipes'?'recipes':'home');
+  setSection('cookWithWhat');
+  scrollToTop();
+ }}>
+  <View style={styles.tileIcon}><Ionicons name="restaurant-outline" size={23} color={teal}/></View>
+  <View style={styles.actionText}><Text style={styles.tileTitle}>Cook With What?</Text><Text style={styles.actionDetail}>Find recipes with ingredients you already have.</Text></View>
+  <Ionicons name="chevron-forward" size={20} color={teal}/>
+ </TouchableOpacity>;
  const foodRow=(food:Food)=><TouchableOpacity key={food.name} onPress={()=>add(food)} style={styles.foodRow}><View style={{flex:1}}><Text style={styles.foodName}>{food.name}</Text><Text style={styles.sub}>{food.portion} · {food.calories===null?'Calories unavailable':`${fmt(food.calories)} kcal`} · {food.protein===null?'Protein unavailable':`${food.protein} g protein`}</Text></View><Ionicons name="add-circle-outline" color={teal} size={27}/></TouchableOpacity>;
  const invalidateBarcodeResult=()=>{invalidateBarcodeLookup(barcodeLookupGate);setProduct(null);setBarcodeNotFound(false);setLookupError('');setLookupBusy(false);setScanId('')};
  const setBarcodeInput=(value:string,kind:BarcodeKind|null)=>{barcodeInputRef.current={value,kind};invalidateBarcodeResult();setNutritionLabelReview(null);setNutritionLabelSource(null);setNutritionLabelRequestId('');setNutritionLabelMode(false);setNutritionLabelConsent(false);setMealPhotoUri(null);setMealPhotoBase64(null);setManual(emptyManualEntry());setBarcode(value);setBarcodeKind(kind)};
@@ -409,7 +421,9 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
   <TouchableOpacity style={styles.button} onPress={addCustom}><Text style={styles.buttonText}>{activeMealDraft&&mealDraftLookupTarget?'Add to meal draft':nutritionLabelSource?'Save label food':'Save manual food'}</Text></TouchableOpacity>
  </View>;
  return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':'height'} keyboardVerticalOffset={Platform.OS==='ios'?16:0}><ScrollView ref={scrollRef} style={styles.page} contentContainerStyle={[styles.content,mealReviewRows.length>0&&styles.mealReviewContent]} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets={Platform.OS==='ios'} onScrollBeginDrag={Keyboard.dismiss}>
-  <TouchableOpacity onPress={()=>section==='home'?onBack():section==='foodSelection'?setSection(productReturnSection):setSection('home')}><Text style={styles.back}>‹ {section==='home'?'Soulanova':section==='foodSelection'?productReturnSection==='foodscore'?(barcodePurpose==='score'?'Food Score':'Barcode scan'):productReturnSection==='favorites'?'Favorites':'Food search':'SoulFuel Home'}</Text></TouchableOpacity>
+  {cookOpen
+   ? <TouchableOpacity accessibilityRole="button" onPress={()=>{setSection(section==='cookRecipe'?'cookWithWhat':cookReturnSection);scrollToTop()}}><Text style={styles.back}>‹ {section==='cookRecipe'?'Cook With What?':cookReturnSection==='recipes'?'Recipes':'SoulFuel Home'}</Text></TouchableOpacity>
+   : <TouchableOpacity onPress={()=>section==='home'?onBack():section==='foodSelection'?setSection(productReturnSection):setSection('home')}><Text style={styles.back}>‹ {section==='home'?'Soulanova':section==='foodSelection'?productReturnSection==='foodscore'?(barcodePurpose==='score'?'Food Score':'Barcode scan'):productReturnSection==='favorites'?'Favorites':'Food search':'SoulFuel Home'}</Text></TouchableOpacity>}
   <Text style={styles.title}>SoulFuel</Text>
   {!!activeMealDraft&&section!=='mealScan'&&<View style={styles.draftReturnCard}><View style={{flex:1}}><Text style={styles.draftReturnTitle}>Meal draft saved</Text><Text style={styles.sub}>{activeMealDraft.meal} · {mealReviewRows.length} ingredient{mealReviewRows.length===1?'':'s'} · not in diary yet</Text></View><TouchableOpacity accessibilityRole="button" accessibilityLabel="Return to meal draft" style={styles.draftReturnButton} onPress={returnToMealDraft}><Text style={styles.draftReturnText}>Return to meal</Text></TouchableOpacity></View>}
   {section==='home'&&<>
@@ -425,6 +439,7 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
     </View>
     <Ionicons name="chevron-forward" size={20} color="#E4D7B5"/>
    </TouchableOpacity>
+   {cookWithWhatTile}
    <SoulFuelNutritionSummary dateLabel={selectedDay===dayKey()?'Today':new Date(`${selectedDay}T12:00:00`).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})} isToday={selectedDay===dayKey()} calories={dashboard.totals.calories} calorieCount={dashboard.counts.calories} calorieGoal={ownedGoals.calories} caloriesRemaining={dashboard.caloriesRemaining} macros={[{label:'Protein',value:dashboard.counts.protein?dashboard.totals.protein:null,goal:ownedGoals.protein},{label:'Carbohydrates',value:dashboard.counts.carbs?dashboard.totals.carbs:null,goal:ownedGoals.carbs},{label:'Fat',value:dashboard.counts.fat?dashboard.totals.fat:null,goal:ownedGoals.fat},{label:'Fiber',value:dashboard.counts.fiber?dashboard.totals.fiber:null,goal:ownedGoals.fiber}]} waterFlOz={dashboard.waterFlOz} waterGoalFlOz={dashboard.waterGoalFlOz} meals={dashboard.meals} incompleteCount={dashboard.incompleteCount} onPrevious={()=>setSelectedDay(previousDayKey(selectedDay))} onNext={()=>setSelectedDay(nextDayKey(selectedDay))} onMealPress={mealName=>{setMeal(mealName);setSection('diary')}} onGoalsPress={()=>setSection('goals')}/>
    <View style={styles.logFoodPanel}>
     <Text accessibilityRole="header" style={styles.heading}>Log food</Text>
@@ -593,12 +608,20 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
    <SoulFuelMealPlanner key={memberId} memberId={memberId} savedGoals={ownedGoals} onScrollToTop={scrollToTop}/>
   </View>}
   {section==='mealPlanning'&&!memberId&&<Text style={styles.note}>Sign in to use Meal Planning.</Text>}
+  {cookOpen&&<View style={section==='cookRecipe'&&styles.hidden} accessibilityElementsHidden={section==='cookRecipe'}>
+   <SoulFuelCookWithWhat key={memberId??'signed-out'} recipes={recipeLibrary} loading={sharedRecipes.status==='loading'} onOpenRecipe={id=>{
+    setSelectedRecipeId(id);
+    setSection('cookRecipe');
+    scrollToTop();
+   }}/>
+  </View>}
   {section==='favorites'&&<><Text style={styles.heading}>Favorite Foods</Text><Text style={styles.sub}>Favorites are private to this signed-in member and saved on this device in this candidate. Cross-device favorites are not claimed.</Text>{ownedFavorites.length?ownedFavorites.map(favoriteFoodRow):<Text style={styles.note}>No favorite foods yet. Add a star from Food Search.</Text>}</>}
   {section==='savedRecipes'&&<><Text style={styles.heading}>Saved Recipes</Text><Text style={styles.sub}>Your saved recipes are private to this signed-in member on this device. Cross-device recipe sync is not configured.</Text>{recipeLibrary.filter(recipe=>ownedSavedRecipeIds.includes(recipe.id)).length?recipeLibrary.filter(recipe=>ownedSavedRecipeIds.includes(recipe.id)).map(recipe=><View key={recipe.id} style={styles.tile}><TouchableOpacity accessibilityRole="button" onPress={()=>{setSelectedRecipeId(recipe.id);setSection('recipe')}} style={{flex:1}}><Text style={styles.tileTitle}>{recipe.title}</Text><Text style={styles.sub}>{recipe.category} · {recipe.time}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${recipe.title} from saved recipes`} onPress={()=>void toggleSavedRecipe(recipe.id)}><Ionicons name="bookmark" color={gold} size={23}/></TouchableOpacity></View>):<Text style={styles.note}>No saved recipes yet. Open a recipe and tap Save Recipe.</Text>}</>}
   {section==='savedMeals'&&<><Text style={styles.heading}>Saved Meals</Text><Text style={styles.sub}>Choose a saved meal to add its foods to {meal} on {selectedDay}.</Text>{ownedSavedMeals.length?ownedSavedMeals.map(saved=><View key={saved.id} style={styles.card}><Text style={styles.heading}>{saved.name}</Text><Text style={styles.sub}>{saved.entries.map(entry=>entry.name).join(' · ')}</Text><TouchableOpacity style={styles.button} onPress={()=>void addSavedMeal(saved)}><Text style={styles.buttonText}>Add this meal</Text></TouchableOpacity></View>):<Text style={styles.note}>No saved meals yet. Save a filled meal from Food Diary.</Text>}</>}
   {section==='goals'&&<><Text style={styles.heading}>Nutrition Goals</Text><Text style={styles.sub}>Recommendations are estimates. Current goals stay saved until you confirm a replacement.</Text>{memberToolsForId===memberId&&<PersonalizedGoalsPlanner key={memberId||'signed-out'} memberReady={Boolean(memberId)&&memberToolsForId===memberId} initialProfile={ownedGoalProfile} savedGoals={ownedGoals} styles={styles} onApply={applyRecommendedGoals} onSaveCustom={saveCustomGoals} onClear={clearAllGoals}/>}<Text style={styles.note}>Profile measurements, saved targets and edits are private to this member on this device. Recommendations do not become active until you confirm them.</Text></>}
   {section==='recipes'&&<>
    <Text style={styles.heading}>SoulFuel Recipes</Text><Text style={styles.sub}>Shared member recipes with estimated nutrition per serving, plus the Mediterranean collection and featured favorites.</Text>
+   {cookWithWhatTile}
    {sharedRecipes.status==='loading'&&<Text style={styles.note}>Loading shared recipes…</Text>}
    {sharedRecipes.status==='unavailable'&&<View><Text style={styles.note}>Shared recipes are temporarily unavailable.</Text><TouchableOpacity accessibilityRole="button" onPress={sharedRecipes.refresh} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Retry shared recipes</Text></TouchableOpacity></View>}
    <TextInput accessibilityLabel="Search recipes" placeholder="Search recipes or ingredients" style={styles.input} value={recipeSearch} onChangeText={setRecipeSearch}/>
@@ -606,7 +629,7 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
    {filterSoulFuelRecipes(recipeSearch,recipeCategory,recipeLibrary).map(recipe=><TouchableOpacity key={recipe.id} style={styles.tile} onPress={()=>{setSelectedRecipeId(recipe.id);setSection('recipe')}}><View style={{flex:1}}><Text style={styles.tileTitle}>{recipe.title}</Text><Text style={styles.sub}>{recipe.category} · {recipe.time} · {recipe.description}</Text></View><Ionicons name="chevron-forward" color={teal} size={20}/></TouchableOpacity>)}
    <Text style={styles.note}>The packaged collection uses the existing Soulanova recipe catalog. Shared recipe nutrition is estimated from USDA FoodData Central.</Text>
   </>}
-  {section==='recipe'&&(activeRecipe?<View style={styles.card}>
+  {(section==='recipe'||section==='cookRecipe')&&(activeRecipe?<View style={styles.card}>
    {activeRecipe.photoDataUrl&&<Image source={{uri:activeRecipe.photoDataUrl}} accessibilityLabel={activeRecipe.title} style={styles.mealPhoto} resizeMode="cover"/>}
    <Text style={styles.label}>{activeRecipe.category}</Text><Text style={styles.heading}>{activeRecipe.title}</Text><Text style={styles.sub}>{activeRecipe.description} · {activeRecipe.time}{activeRecipe.servings?` · ${activeRecipe.servings} servings`:''}</Text>
    <TouchableOpacity accessibilityRole="button" style={styles.secondaryButton} onPress={()=>void toggleSavedRecipe(activeRecipe.id)}><Text style={styles.secondaryButtonText}>{ownedSavedRecipeIds.includes(activeRecipe.id)?'Remove from Saved Recipes':'Save Recipe'}</Text></TouchableOpacity>
@@ -617,7 +640,7 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
    {activeRecipe.writtenSourceUrl&&activeRecipe.writtenSourceUrl!==activeRecipe.sourceUrl&&<TouchableOpacity accessibilityRole="link" onPress={()=>void Linking.openURL(activeRecipe.writtenSourceUrl!).catch(()=>Alert.alert('Unable to open the recipe website','Try again later.'))}><Text style={styles.goldLink}>Open written recipe</Text></TouchableOpacity>}
   </View>:<Text style={styles.note}>This shared recipe is currently unavailable.</Text>)}
   {section==='foodSelection'&&product&&productDetails}
-  <Text style={styles.footer}>Your diary is saved on this device and syncs to your member account when available. Nutrition estimates remain labeled.</Text>
+  {!cookOpen&&<Text style={styles.footer}>Your diary is saved on this device and syncs to your member account when available. Nutrition estimates remain labeled.</Text>}
  <Modal visible={editingEntry!==null} transparent animationType="slide" onRequestClose={()=>setEditingEntry(null)}>
   <View style={styles.modalBackdrop}><View style={styles.editModal}><Text style={styles.heading}>Edit amount</Text><Text style={styles.sub}>{editingEntry?.name}</Text><Text style={styles.label}>Quantity</Text><TextInput accessibilityLabel="Food quantity" keyboardType="decimal-pad" style={styles.input} value={editQuantity} onChangeText={setEditQuantity}/><Text style={styles.label}>Unit / serving description</Text><TextInput accessibilityLabel="Food unit" style={styles.input} value={editUnit} onChangeText={setEditUnit} placeholder="e.g. serving or g"/><Text style={styles.note}>Nutrition scales from the amount originally added. Changing units only updates the description; it does not convert between units.</Text><TouchableOpacity style={styles.button} onPress={editEntrySave}><Text style={styles.buttonText}>Save amount</Text></TouchableOpacity><TouchableOpacity style={styles.secondaryButton} onPress={()=>setEditingEntry(null)}><Text style={styles.secondaryButtonText}>Cancel</Text></TouchableOpacity></View></View>
  </Modal>
