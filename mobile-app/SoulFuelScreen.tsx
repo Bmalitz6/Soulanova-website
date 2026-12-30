@@ -28,6 +28,7 @@ import {SOULFUEL_RECIPES,SOULFUEL_RECIPE_CATEGORIES,filterSoulFuelRecipes} from 
 import {useSharedSoulFuelRecipes} from './useSharedSoulFuelRecipes';
 import {foodDiaryMealSections,SOULFUEL_MEAL_CATEGORIES} from './foodDiaryPresentation';
 import { PersonalizedGoalsPlanner } from './soulfuel/PersonalizedGoalsPlanner';
+import { SoulanovaTutorialButton } from './SoulanovaTutorial';
 import { SoulFuelCookWithWhat } from './soulfuel/SoulFuelCookWithWhat';
 import { SoulFuelMealPlanner } from './soulfuel/SoulFuelMealPlanner';
 import { type PersonalizedGoalProfile } from './soulfuel/personalizedMacroGoals';
@@ -618,7 +619,13 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
   {section==='favorites'&&<><Text style={styles.heading}>Favorite Foods</Text><Text style={styles.sub}>Favorites are private to this signed-in member and saved on this device in this candidate. Cross-device favorites are not claimed.</Text>{ownedFavorites.length?ownedFavorites.map(favoriteFoodRow):<Text style={styles.note}>No favorite foods yet. Add a star from Food Search.</Text>}</>}
   {section==='savedRecipes'&&<><Text style={styles.heading}>Saved Recipes</Text><Text style={styles.sub}>Your saved recipes are private to this signed-in member on this device. Cross-device recipe sync is not configured.</Text>{recipeLibrary.filter(recipe=>ownedSavedRecipeIds.includes(recipe.id)).length?recipeLibrary.filter(recipe=>ownedSavedRecipeIds.includes(recipe.id)).map(recipe=><View key={recipe.id} style={styles.tile}><TouchableOpacity accessibilityRole="button" onPress={()=>{setSelectedRecipeId(recipe.id);setSection('recipe')}} style={{flex:1}}><Text style={styles.tileTitle}>{recipe.title}</Text><Text style={styles.sub}>{recipe.category} · {recipe.time}</Text></TouchableOpacity><TouchableOpacity accessibilityRole="button" accessibilityLabel={`Remove ${recipe.title} from saved recipes`} onPress={()=>void toggleSavedRecipe(recipe.id)}><Ionicons name="bookmark" color={gold} size={23}/></TouchableOpacity></View>):<Text style={styles.note}>No saved recipes yet. Open a recipe and tap Save Recipe.</Text>}</>}
   {section==='savedMeals'&&<><Text style={styles.heading}>Saved Meals</Text><Text style={styles.sub}>Choose a saved meal to add its foods to {meal} on {selectedDay}.</Text>{ownedSavedMeals.length?ownedSavedMeals.map(saved=><View key={saved.id} style={styles.card}><Text style={styles.heading}>{saved.name}</Text><Text style={styles.sub}>{saved.entries.map(entry=>entry.name).join(' · ')}</Text><TouchableOpacity style={styles.button} onPress={()=>void addSavedMeal(saved)}><Text style={styles.buttonText}>Add this meal</Text></TouchableOpacity></View>):<Text style={styles.note}>No saved meals yet. Save a filled meal from Food Diary.</Text>}</>}
-  {section==='goals'&&<><Text style={styles.heading}>Nutrition Goals</Text><Text style={styles.sub}>Recommendations are estimates. Current goals stay saved until you confirm a replacement.</Text>{memberToolsForId===memberId&&<PersonalizedGoalsPlanner key={memberId||'signed-out'} memberReady={Boolean(memberId)&&memberToolsForId===memberId} initialProfile={ownedGoalProfile} savedGoals={ownedGoals} styles={styles} onApply={applyRecommendedGoals} onSaveCustom={saveCustomGoals} onClear={clearAllGoals}/>}<Text style={styles.note}>Profile measurements, saved targets and edits are private to this member on this device. Recommendations do not become active until you confirm them.</Text></>}
+  {section==='goals'&&<>
+   <Text style={styles.heading}>Nutrition Goals</Text>
+   <Text style={styles.sub}>Recommendations are estimates. Current goals stay saved until you confirm a replacement.</Text>
+   <SoulanovaTutorialButton nutritionOnly/>
+   {memberToolsForId===memberId&&<PersonalizedGoalsPlanner key={memberId||'signed-out'} memberReady={Boolean(memberId)&&memberToolsForId===memberId} initialProfile={ownedGoalProfile} savedGoals={ownedGoals} styles={styles} onApply={applyRecommendedGoals} onSaveCustom={saveCustomGoals} onClear={clearAllGoals}/>}
+   <Text style={styles.note}>Profile measurements, saved targets and edits are private to this member on this device. Recommendations do not become active until you confirm them.</Text>
+  </>}
   {section==='recipes'&&<>
    <Text style={styles.heading}>SoulFuel Recipes</Text><Text style={styles.sub}>Shared member recipes with estimated nutrition per serving, plus the Mediterranean collection and featured favorites.</Text>
    {cookWithWhatTile}

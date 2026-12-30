@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {Modal, SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {colors} from './design/tokens';
+import {SoulFuelNutritionLesson} from './soulfuel/SoulFuelNutritionLesson';
 
 const topics = [
   {title:'SoulGolf', steps:[
@@ -46,25 +47,25 @@ const topics = [
   ]},
 ] as const;
 
-export function SoulanovaTutorialButton() {
+export function SoulanovaTutorialButton({nutritionOnly = false}: {nutritionOnly?: boolean} = {}) {
   const [visible, setVisible] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
   const close = () => setVisible(false);
   return <>
     <TouchableOpacity accessibilityRole="button" style={styles.trigger} onPress={() => setVisible(true)}>
       <Ionicons name="book-outline" size={17} color={colors.teal}/>
-      <Text style={styles.actionText}>Tutorial</Text>
+      <Text style={styles.actionText}>{nutritionOnly ? 'Calories and macros tutorial' : 'Tutorial'}</Text>
     </TouchableOpacity>
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={close}>
       <SafeAreaView style={styles.page} accessibilityViewIsModal>
         <View style={styles.header}>
-          <Text style={styles.title} accessibilityRole="header">Soulanova tutorial</Text>
+          <Text style={styles.title} accessibilityRole="header">{nutritionOnly ? 'SoulFuel tutorial' : 'Soulanova tutorial'}</Text>
           <TouchableOpacity accessibilityRole="button" accessibilityLabel="Close tutorial" onPress={close} style={styles.close}>
             <Text style={styles.actionText}>Done</Text>
           </TouchableOpacity>
         </View>
         <ScrollView contentContainerStyle={styles.content}>
-          {topics.map(topic => {
+          {nutritionOnly ? <SoulFuelNutritionLesson/> : topics.map(topic => {
             const open = expanded === topic.title;
             return <View key={topic.title} style={styles.card}>
               <TouchableOpacity
@@ -78,6 +79,7 @@ export function SoulanovaTutorialButton() {
               </TouchableOpacity>
               {open && <View style={styles.steps}>
                 {topic.steps.map((step,index) => <Text key={step} style={styles.step}>{index+1}. {step}</Text>)}
+                {topic.title === 'SoulFuel' && <SoulFuelNutritionLesson/>}
               </View>}
             </View>;
           })}
