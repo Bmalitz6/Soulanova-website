@@ -34,7 +34,7 @@ export function GarminHoleControls({member, currentMember, sessionCurrent, cours
     try {
       if (action === 'select') {
         await client.select(member);
-        setStatus('Choose your fēnix 5S in Garmin Connect, then return here and send the hole.');
+        setStatus('Choose your fēnix 5S or fēnix 5S Plus in Garmin Connect, then return here to send the hole.');
         return;
       }
       const thumbnail = layout?.verifiedPublicId === courseId
@@ -71,7 +71,7 @@ export function GarminHoleControls({member, currentMember, sessionCurrent, cours
       )}
     </View>
     <Text accessibilityLiveRegion="polite" style={{...typography.caption, color: colors.muted}}>
-      {status || 'Garmin beta requires SoulGolf installed on a fēnix 5S.'}
+      {status || 'Install SoulGolf from Connect IQ on your fēnix 5S or fēnix 5S Plus.'}
     </Text>
   </View>;
 }

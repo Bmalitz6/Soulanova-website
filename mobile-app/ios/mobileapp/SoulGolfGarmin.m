@@ -47,7 +47,10 @@ RCT_EXPORT_METHOD(select:(NSString *)member resolver:(RCTPromiseResolveBlock)res
     IQDevice *device = item;
     NSString *folded = [device.modelName.lowercaseString stringByFoldingWithOptions:NSDiacriticInsensitiveSearch locale:nil];
     NSString *model = [[folded componentsSeparatedByCharactersInSet:NSCharacterSet.alphanumericCharacterSet.invertedSet] componentsJoinedByString:@""];
-    if ([model isEqualToString:@"fenix5s"] || [model isEqualToString:@"fenix5ssapphire"]) [supported addObject:device];
+    if ([model isEqualToString:@"fenix5s"] || [model isEqualToString:@"fenix5ssapphire"] ||
+        [model isEqualToString:@"fenix5splus"] || [model isEqualToString:@"fenix5splussapphire"]) {
+      [supported addObject:device];
+    }
   }
   if (supported.count == 1) {
     module.device = supported.firstObject;
@@ -74,7 +77,7 @@ RCT_EXPORT_METHOD(send:(NSString *)member map:(NSDictionary *)map resolver:(RCTP
 {
   dispatch_async(dispatch_get_main_queue(), ^{
     if (![self.member isEqualToString:member] || !self.device) {
-      reject(@"no_device", @"Choose one fēnix 5S in Garmin Connect first.", nil);
+      reject(@"no_device", @"Choose one fēnix 5S or fēnix 5S Plus in Garmin Connect first.", nil);
       return;
     }
     NSNumber *deadline = map[@"expiresAt"];
