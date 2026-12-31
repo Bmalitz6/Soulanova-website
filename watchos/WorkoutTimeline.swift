@@ -2,6 +2,44 @@ import Foundation
 import Security
 import CryptoKit
 
+struct SoulWalkMileTracker {
+    struct Cue: Equatable {
+        let number: Int
+        let seconds: Int?
+    }
+
+    private var previous: (miles: Double, seconds: Double)?
+    private var lastBoundarySeconds: Double?
+    private var completed = 0
+
+    init(recovering: Bool = false) {
+        previous = recovering ? nil : (0, 0)
+        lastBoundarySeconds = recovering ? nil : 0
+    }
+
+    mutating func record(miles: Double, seconds: Int) -> [Cue] {
+        guard miles.isFinite, miles >= 0, miles <= 1000, seconds >= 0 else { return [] }
+        let sample = (miles: miles, seconds: Double(seconds))
+        guard let prior = previous else {
+            completed = Int(miles)
+            previous = sample
+            return []
+        }
+        guard miles >= prior.miles, sample.seconds >= prior.seconds else { return [] }
+        previous = sample
+        guard miles > prior.miles else { return [] }
+        var cues: [Cue] = []
+        while Double(completed + 1) <= miles {
+            completed += 1
+            let fraction = (Double(completed) - prior.miles) / (miles - prior.miles)
+            let crossedAt = prior.seconds + fraction * (sample.seconds - prior.seconds)
+            let split = lastBoundarySeconds.map { Int((crossedAt - $0).rounded()) }
+            cues.append(Cue(number: completed, seconds: split))
+            lastBoundarySeconds = crossedAt
+        }
+        return cues
+    }
+}
 /// Recover active spans from HealthKit events; pause time never becomes steps.
 struct WorkoutTimeline {
     enum Kind { case pause, resume }

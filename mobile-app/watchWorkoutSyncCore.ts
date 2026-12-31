@@ -14,6 +14,7 @@ export type WatchWorkoutSnapshot = {
   revision: number;
   state: WatchWorkoutState;
   origin: 'iphone' | 'watch';
+  activity?: 'outdoor-walk' | 'outdoor-run' | 'indoor-run';
   startedAt: string | null;
   seconds: number;
   steps: number | null;
@@ -120,6 +121,7 @@ export function isValidWatchWorkoutSnapshot(value: unknown): value is WatchWorko
     && Number.isInteger(item.revision) && Number(item.revision) > 0
     && ['ready', 'starting', 'active', 'pausing', 'paused', 'resuming', 'finishing', 'completed', 'failed'].includes(String(item.state))
     && (item.origin === 'iphone' || item.origin === 'watch')
+    && (item.activity === undefined || item.activity === 'outdoor-walk' || item.activity === 'outdoor-run' || item.activity === 'indoor-run')
     && (item.startedAt === null || (typeof item.startedAt === 'string' && Number.isFinite(Date.parse(item.startedAt))))
     && typeof item.seconds === 'number' && Number.isFinite(item.seconds) && item.seconds >= 0
     && nullableNumber(item.steps) && nullableNumber(item.miles)

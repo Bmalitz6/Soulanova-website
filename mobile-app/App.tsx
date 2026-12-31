@@ -13,6 +13,7 @@ import MemberManagerScreen, {memberManagerRequest} from './MemberManagerScreen';
 import SupportCenterScreen from './SupportCenterScreen';
 import NotificationsSettingsScreen from './NotificationsSettingsScreen';
 import SoulWalkScreen from './SoulWalkScreen';
+import ActivityChallengesScreen from './ActivityChallengesScreen';
 import SoulFuelScreen from './SoulFuelScreen';
 import * as Notifications from 'expo-notifications';
 import * as Application from 'expo-application';
@@ -121,7 +122,8 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
 }
 
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics' | 'memberManager' | 'support'>('home');
+  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics' | 'memberManager' | 'support' | 'challenges'>('home');
+  const [challengeBack,setChallengeBack]=useState<'walk'|'dashboard'|'progress'>('progress');
   const [managerMember, setManagerMember] = useState<string|null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
@@ -316,12 +318,12 @@ export default function App() {
     });
   };
   const navigate=useCallback((tab:'home'|'fuel'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
-  const activeTab=screen==='programs'||screen==='dashboard'?'home':screen;
+  const activeTab=screen==='programs'||screen==='dashboard'?'home':screen==='challenges'?'progress':screen;
   const frame=(content:React.ReactNode,programName='Soulanova')=>(
     <View style={styles.appFrame}>
       <View style={styles.screenContent}>
         {screen==='home'||screen==='programs'?content:
-          <ProgramBuildInfoLayer programName={programName} onHome={()=>navigate('home')} onBack={()=>navigate(screen==='notifications'||screen==='memberManager'||screen==='support'?'account':'home')}>
+          <ProgramBuildInfoLayer programName={programName} onHome={()=>navigate('home')} onBack={()=>screen==='challenges'?setScreen(challengeBack):navigate(screen==='notifications'||screen==='memberManager'||screen==='support'?'account':'home')}>
             {content}
           </ProgramBuildInfoLayer>}
       </View>
@@ -388,7 +390,7 @@ export default function App() {
     ))}
   </View>);
   if (screen === 'notifications') return frame(<NotificationsSettingsScreen memberId={session?.user.id ?? null} onBack={() => setScreen('account')} />);
-  if (screen === 'walk') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulWalk"><SoulWalkScreen onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
+  if (screen === 'walk') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="SoulWalk"><SoulWalkScreen key={session?.user.id??'signed-out'} onBack={() => setScreen('programs')} onOpenChallenges={()=>{setChallengeBack('walk');setScreen('challenges')}} /></ProgramBuildInfoLayer>;
   if (screen === 'fuel') return frame(<SoulFuelScreen key={`${session?.user.id ?? 'guest'}:${fuelReminderRevision}`} initialMeal={fuelReminderMeal} initialSection={fuelReminderRevision ? 'diary' : 'home'} memberId={session?.user.id ?? null} onBack={()=>navigate('home')} onOpenDashboard={()=>setScreen('dashboard')} />,'SoulFuel');
   if (screen === 'meditation') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Meditation" inlineHeader><MeditationScreen resolveAudio={resolveMemberMeditationAudio} key={session?.user.id??'signed-out'} memberId={session?.user.id??null} onBack={() => setScreen('programs')} /></ProgramBuildInfoLayer>;
   if (screen === 'taichi') return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Tai Chi" inlineHeader><TaiChiScreen memberId={session?.user.id??null} onBack={() => setScreen('programs')} onSignIn={() => setScreen('account')} /></ProgramBuildInfoLayer>;
@@ -404,7 +406,8 @@ export default function App() {
   if (screen === 'chairYoga' && (chairYogaMemberPlayback || chairYogaOwnerPreview) && session?.user.id) {
     return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Chair Yoga" inlineHeader><ChairYogaScreen key={session.user.id} memberId={chairYogaMemberPlayback?session.user.id:undefined} initialWorkoutId={chairYogaWorkoutId} onBack={()=>setScreen('yogaDiscovery')} /></ProgramBuildInfoLayer>;
   }
-  if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenSoulFuel={()=>setScreen('fuel')} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
+  if (screen === 'challenges') return frame(<ActivityChallengesScreen key={session?.user.id??'signed-out'} memberId={signedInMember?session?.user.id??null:null} onBack={()=>setScreen(challengeBack)} onSignIn={()=>setScreen('account')}/>);
+  if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onOpenChallenges={()=>{setChallengeBack(screen);setScreen('challenges')}} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenSoulFuel={()=>setScreen('fuel')} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
   return frame(
     <SafeAreaView style={styles.safe}>
       <StatusBar barStyle="dark-content" />

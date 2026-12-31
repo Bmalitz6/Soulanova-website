@@ -11,9 +11,40 @@ private func providerPublicId(fromRoundId roundId: String) -> String? {
 import Combine
 import HealthKit
 import CoreMotion
+import AVFoundation
 import WatchKit
 import WatchConnectivity
 import os
+
+enum SoulWalkActivityMode: String, CaseIterable, Identifiable {
+    case outdoorWalk = "outdoor-walk"
+    case outdoorRun = "outdoor-run"
+    case indoorRun = "indoor-run"
+
+    var id: String { rawValue }
+    var speakKey: String { "soulanova.soulwalk.speakSplits." + rawValue }
+    var autoplayKey: String { "soulanova.soulwalk.musicAutoplay." + rawValue }
+
+    var title: String {
+        switch self {
+        case .outdoorWalk: return "Outdoor Walk"
+        case .outdoorRun: return "Outdoor Run"
+        case .indoorRun: return "Indoor Run"
+        }
+    }
+
+    init(configuration: HKWorkoutConfiguration) {
+        if configuration.activityType == .walking { self = .outdoorWalk }
+        else { self = configuration.locationType == .indoor ? .indoorRun : .outdoorRun }
+    }
+
+    func configuration() -> HKWorkoutConfiguration {
+        let config = HKWorkoutConfiguration()
+        config.activityType = self == .outdoorWalk ? .walking : .running
+        config.locationType = self == .indoorRun ? .indoor : .outdoor
+        return config
+    }
+}
 
 @MainActor
 final class SoulWalkWorkout: NSObject, ObservableObject {
@@ -40,9 +71,23 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
     static let shared = SoulWalkWorkout()
     @Published private(set) var activeCalories: Double?
     @Published private(set) var heartRate: Double?
+    @Published private(set) var activity: SoulWalkActivityMode = .outdoorWalk
+    @Published private(set) var ascentMeters: Double?
+    @Published private(set) var rollingMileSeconds: Int?
+    private var mileTracker = SoulWalkMileTracker()
+    private let speech = AVSpeechSynthesizer()
+    private(set) var wantsMusicAutoplay = false
+    var averagePaceSeconds: Int? {
+        guard let miles, miles >= 0.03, seconds > 0 else { return nil }
+        return Int((Double(seconds) / miles).rounded())
+    }
     @Published private(set) var status = "Ready to walk"
     private let health = HKHealthStore()
     private let pedometer = CMPedometer()
+    private let altimeter = CMAltimeter()
+    private var altitudeRecording = false
+    private var altitudeAnchor: Double?
+    private var paceReadings: [(miles: Double, seconds: Int)] = []
     private var session: HKWorkoutSession?
     var hasWalkingSession: Bool { session != nil }
     private var builder: HKLiveWorkoutBuilder?
@@ -79,9 +124,13 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
             guard health.authorizationStatus(for: HKObjectType.workoutType()) == .sharingAuthorized else {
                 throw WorkoutError.permission
             }
-            let config = requestedConfiguration ?? HKWorkoutConfiguration()
-            config.activityType = .walking
-            config.locationType = .outdoor
+            let config = requestedConfiguration ?? SoulWalkActivityMode.outdoorWalk.configuration()
+            activity = SoulWalkActivityMode(configuration: config)
+            wantsMusicAutoplay = UserDefaults.standard.bool(forKey: activity.autoplayKey)
+            ascentMeters = nil
+            rollingMileSeconds = nil
+            mileTracker = SoulWalkMileTracker()
+            paceReadings = [(0, 0)]
             let newSession = try HKWorkoutSession(healthStore: health, configuration: config)
             let newBuilder = newSession.associatedWorkoutBuilder()
             newBuilder.dataSource = HKLiveWorkoutDataSource(healthStore: health, workoutConfiguration: config)
@@ -102,7 +151,7 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
                 HKMetadataKeySyncIdentifier: id.uuidString,
                 HKMetadataKeySyncVersion: 1,
                 "com.soulanova.workoutOrigin": origin,
-                HKMetadataKeyIndoorWorkout: false
+                HKMetadataKeyIndoorWorkout: config.locationType == .indoor
             ])
             let date = Date()
             workoutStartedAt = date
@@ -306,6 +355,7 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
 
     private func startTimer() {
         timer?.invalidate()
+        startAltitude()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.state == .active || self.state == .pausing else { return }
@@ -313,12 +363,68 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
                     self.seconds = Int(self.builder?.elapsedTime ?? self.elapsedBeforePause)
                 }
                 self.updateMetrics()
+                self.updateRollingMile()
                 self.refreshSteps(at: Date())
             }
         }
     }
 
+    private func updateRollingMile() {
+        guard let miles, miles.isFinite else { return }
+        let cues = mileTracker.record(miles: miles, seconds: seconds)
+        if !cues.isEmpty && (UserDefaults.standard.object(forKey: activity.speakKey) as? Bool ?? true) {
+            speech.usesApplicationAudioSession = false
+            for cue in cues {
+                var text = "Mile \(cue.number) complete."
+                if let split = cue.seconds {
+                    let minutes = split / 60
+                    let seconds = split % 60
+                    text += " Split: \(minutes) \(minutes == 1 ? "minute" : "minutes"), \(seconds) \(seconds == 1 ? "second" : "seconds")."
+                }
+                speech.speak(AVSpeechUtterance(string: text))
+            }
+        }
+        if let last = paceReadings.last, miles <= last.miles { return }
+        paceReadings.append((miles, seconds))
+        let threshold = miles - 1
+        if let right = paceReadings.firstIndex(where: { $0.miles > threshold }), right > 0 {
+            let a = paceReadings[right - 1], b = paceReadings[right]
+            let fraction = (threshold - a.miles) / (b.miles - a.miles)
+            let startSeconds = Double(a.seconds) + fraction * Double(b.seconds - a.seconds)
+            rollingMileSeconds = Int((Double(seconds) - startSeconds).rounded())
+            paceReadings.removeFirst(right - 1)
+        }
+    }
+
+    private func startAltitude() {
+        guard activity != .indoorRun, !altitudeRecording, CMAltimeter.isRelativeAltitudeAvailable() else { return }
+        altitudeAnchor = nil
+        altitudeRecording = true
+        let id = workoutID
+        altimeter.startRelativeAltitudeUpdates(to: .main) { [weak self] value, _ in
+            let meters = value?.relativeAltitude.doubleValue
+            Task { @MainActor [weak self] in
+                guard let self, self.workoutID == id, self.altitudeRecording, self.state == .active,
+                      let meters, meters.isFinite else { return }
+                if let anchor = self.altitudeAnchor {
+                    if abs(meters - anchor) >= 3 {
+                        self.ascentMeters = (self.ascentMeters ?? 0) + max(0, meters - anchor)
+                        self.altitudeAnchor = meters
+                    }
+                } else { self.altitudeAnchor = meters; self.ascentMeters = self.ascentMeters ?? 0 }
+            }
+        }
+    }
+
+    private func stopAltitude() {
+        if altitudeRecording { altimeter.stopRelativeAltitudeUpdates() }
+        altitudeRecording = false
+        altitudeAnchor = nil
+    }
+
     private func freeze(at date: Date) {
+        stopAltitude()
+        if speech.isSpeaking { speech.stopSpeaking(at: .immediate) }
         if let builder { elapsedBeforePause = builder.elapsedTime }
         started = nil
         seconds = Int(elapsedBeforePause)
@@ -394,11 +500,17 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
             guard let recovered = try await health.recoverActiveWorkoutSession() else {
                 state = .ready; status = "Ready to walk"; return
             }
-            guard recovered.workoutConfiguration.activityType == .walking,
+            guard [.walking, .running].contains(recovered.workoutConfiguration.activityType),
                   recovered.state == .running || recovered.state == .paused || recovered.state == .stopped else {
                 state = .ready; status = "No recoverable walking session"; return
             }
             let recoveredBuilder = recovered.associatedWorkoutBuilder()
+            activity = SoulWalkActivityMode(configuration: recovered.workoutConfiguration)
+            wantsMusicAutoplay = false
+            ascentMeters = nil
+            paceReadings = []
+            rollingMileSeconds = nil
+            mileTracker = SoulWalkMileTracker(recovering: true)
             session = recovered
             builder = recoveredBuilder
             recovered.delegate = self
@@ -435,6 +547,11 @@ final class SoulWalkWorkout: NSObject, ObservableObject {
             state = .ready
             status = "Recovery unavailable: \(error.localizedDescription). Check Apple Health before starting another walk."
         }
+    }
+
+    func showPicker() {
+        guard state == .completed, !cleaningUp else { return }
+        state = .ready
     }
 
     private func fail(_ message: String) {
@@ -509,6 +626,7 @@ struct SoulWalkWatchView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var workout = SoulWalkWorkout.shared
     @State private var showingMusic = false
+    @State private var showingWorkoutAudio = false
     #if DEBUG || SOULGOLF_OWNER_FIELD_TEST || SOULGOLF_INTERNAL_BETA
     @State private var showingGolf = true
     #else
@@ -722,61 +840,86 @@ struct SoulWalkWatchView: View {
     private var walkingScreen: some View {
         Group {
             if workout.state == .ready {
-                SoulWalkReadyContent(onStart: { Task { await workout.start() } }, onGolf: { showingGolf = true }, onMusic: { showingMusic = true })
+                activityPicker
+            } else if workout.state == .active || workout.state == .paused {
+                TabView {
+                    workoutMetrics
+                    workoutControls
+                    NowPlayingView().accessibilityLabel("Music playback")
+                }
+                .tabViewStyle(.page(indexDisplayMode: .automatic))
             } else {
-        ScrollView {
-            VStack(spacing: 10) {
-                if workout.state == .completed {
-                    SoulWatchModePicker(golfSelected:false,onGolf:{ showingGolf = true },onWalk:{})
+                ScrollView {
+                    VStack(spacing: 10) {
+                        Text(workout.activity.title).font(.headline).foregroundStyle(teal)
+                        Text(workout.state.rawValue).font(.caption.weight(.semibold))
+                        Text(workout.status).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        if workout.state == .completed {
+                            metric("TIME", workoutTime(workout.seconds))
+                            metric("DISTANCE", workout.miles.map { String(format: "%.2f mi", $0) } ?? "—")
+                            SoulWatchAction(title: "Choose Workout", symbol: "figure.walk", tint: teal) { workout.showPicker() }
+                                .disabled(workout.cleaningUp)
+                        } else {
+                            ProgressView().accessibilityLabel(workout.state.rawValue)
+                        }
+                    }.padding(.horizontal, 8)
                 }
-                Text("SOULWALK").font(.caption2.weight(.bold)).tracking(2).foregroundStyle(teal)
-                Text(workout.state == .completed ? "Completed" : workout.state.rawValue)
-                    .font(.headline)
-                Text(String(format: "%02d:%02d", workout.seconds / 60, workout.seconds % 60))
-                    .font(.system(size: 36, weight: .bold, design: .rounded)).monospacedDigit()
-                HStack {
-                    metric("DISTANCE", workout.miles.map { String(format: "%.2f mi", $0) } ?? "—")
-                    metric("STEPS", workout.steps.map(String.init) ?? "—")
-                }
-                if workout.state != .completed || workout.heartRate != nil {
-                    metric("HEART RATE", workout.heartRate.map { "\(Int($0)) bpm" } ?? "—")
-                }
-                metric("ACTIVE ENERGY", workout.activeCalories.map { "\(Int($0)) kcal" } ?? "—")
-                Text(workout.status).font(.caption2).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                switch workout.state {
-                case .ready:
-                    Button("Start Walk") { Task { await workout.start() } }.tint(teal)
-                case .active:
-                    SoulWatchAction(title:"Pause",symbol:"pause.fill",tint:.orange) { workout.pause() }
-                    SoulWatchAction(title:"Finish",symbol:"stop.fill",tint:.red) { workout.finish() }
-                case .paused:
-                    SoulWatchAction(title:"Resume",symbol:"play.fill",tint:teal) { workout.resume() }
-                    SoulWatchAction(title:"Finish",symbol:"stop.fill",tint:.red) { workout.finish() }
-                case .starting, .recovering, .pausing, .resuming, .finishing:
-                    ProgressView().accessibilityLabel(workout.state.rawValue)
-                case .completed:
-                    Button("Start New Walk") { Task { await workout.start() } }
-                        .tint(teal)
-                        .disabled(workout.cleaningUp)
-
-                }
-                Divider()
-                Button {
-                    showingMusic = true
-                } label: {
-                    Label("Music", systemImage: "music.note")
-                        .font(.caption)
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .accessibilityHint("Opens Now Playing without changing your workout")
-            }.padding(.horizontal, 8)
-        }
             }
         }
-        .sheet(isPresented: $showingMusic) {
-            NowPlayingView()
-        }
+        .sheet(isPresented: $showingMusic) { NowPlayingView() }
+        .sheet(isPresented: $showingWorkoutAudio) { SoulWalkWorkoutAudioSettings(initialMode: workout.activity) }
+    }
+
+    private var activityPicker: some View {
+        SoulWalkReadyContent(
+            onStart: { Task { await workout.start(configuration: SoulWalkActivityMode.outdoorWalk.configuration()) } },
+            onGolf: { showingGolf = true },
+            onMusic: { showingMusic = true },
+            onOutdoorRun: { Task { await workout.start(configuration: SoulWalkActivityMode.outdoorRun.configuration()) } },
+            onIndoorRun: { Task { await workout.start(configuration: SoulWalkActivityMode.indoorRun.configuration()) } },
+            onAudioOptions: { showingWorkoutAudio = true }
+        )
+    }
+
+    private var workoutMetrics: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(workout.activity.title).font(.caption.weight(.bold)).foregroundStyle(teal)
+                Text(workoutTime(workout.seconds)).font(.system(size: 31, weight: .semibold, design: .rounded)).monospacedDigit()
+                    .accessibilityLabel("Elapsed time " + workoutTime(workout.seconds))
+                HStack {
+                    metric("HEART RATE", workout.heartRate.map { "\(Int($0)) bpm" } ?? "—")
+                    metric("MILES", workout.miles.map { String(format: "%.2f", $0) } ?? "—")
+                }
+                HStack {
+                    metric("AVG PACE", workout.averagePaceSeconds.map { workoutTime($0) + "/mi" } ?? "—")
+                    metric("ROLLING MILE", workout.rollingMileSeconds.map(workoutTime) ?? "—")
+                }
+                if workout.activity != .indoorRun {
+                    metric("ELEVATION GAIN", workout.ascentMeters.map { "\(Int(($0 * 3.28084).rounded())) ft" } ?? "—")
+                }
+            }.padding(.horizontal, 7)
+        }.accessibilityLabel("Workout metrics")
+    }
+
+    private var workoutControls: some View {
+        ScrollView {
+            VStack(spacing: 9) {
+                Text(workout.activity.title).font(.headline)
+                if workout.state == .paused {
+                    SoulWatchAction(title: "Resume", symbol: "play.fill", tint: teal) { workout.resume() }
+                } else {
+                    SoulWatchAction(title: "Pause", symbol: "pause.fill", tint: .orange) { workout.pause() }
+                }
+                SoulWatchAction(title: "Finish", symbol: "stop.fill", tint: .red) { workout.finish() }
+                Button { showingWorkoutAudio = true } label: { Label("Workout Audio", systemImage: "speaker.wave.2") }.buttonStyle(.bordered)
+            }.padding(.horizontal, 8)
+        }.accessibilityLabel("Workout controls")
+    }
+
+    private func workoutTime(_ value: Int) -> String {
+        if value >= 3600 { return String(format: "%d:%02d:%02d", value / 3600, value % 3600 / 60, value % 60) }
+        return String(format: "%02d:%02d", value / 60, value % 60)
     }
 
     private func metric(_ label: String, _ value: String) -> some View {
@@ -1500,7 +1643,7 @@ final class SoulWalkApplicationDelegate: NSObject, WKApplicationDelegate {
     }
 
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
-        guard workoutConfiguration.activityType == .walking else { return }
+        guard [.walking, .running].contains(workoutConfiguration.activityType) else { return }
         Task { @MainActor in
             await SoulWalkWorkout.shared.start(origin: "iphone", configuration: workoutConfiguration, requireMirroring: true)
         }
@@ -2056,6 +2199,9 @@ struct SoulWalkReadyContent: View {
     let onStart: () -> Void
     let onGolf: () -> Void
     let onMusic: () -> Void
+    var onOutdoorRun: (() -> Void)? = nil
+    var onIndoorRun: (() -> Void)? = nil
+    var onAudioOptions: (() -> Void)? = nil
     private let accent = SoulWatchStyle.accent
     var body: some View {
         ScrollView {
@@ -2072,11 +2218,52 @@ struct SoulWalkReadyContent: View {
                     }.buttonStyle(.plain).accessibilityLabel("SoulGolf")
                     Button(action:onMusic) { Image(systemName:"music.note").font(.system(size:16)).frame(width:44,height:44) }.buttonStyle(.plain).accessibilityLabel("Music")
                 }
-                Text("Ready to walk?").font(.system(size: 20, weight: .semibold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
-                Text("Move at your own pace.").font(.system(size: 12)).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                SoulWatchAction(title:"Start Walk",symbol:"figure.walk",tint:accent,onPress:onStart)
+                Text("Choose a workout").font(.system(size: 18, weight: .semibold, design: .rounded)).frame(maxWidth: .infinity, alignment: .leading)
+                SoulWatchAction(title:"Outdoor Walk",symbol:"figure.walk",tint:accent,onPress:onStart)
+                if let onOutdoorRun { SoulWatchAction(title:"Outdoor Run",symbol:"figure.run",tint:accent,onPress:onOutdoorRun) }
+                if let onIndoorRun { SoulWatchAction(title:"Indoor Run",symbol:"figure.run.treadmill",tint:accent,onPress:onIndoorRun) }
+                if let onAudioOptions {
+                    Button(action: onAudioOptions) { Label("Workout Audio", systemImage: "speaker.wave.2") }.buttonStyle(.bordered)
+                }
             }.padding(.horizontal, 10).padding(.bottom, 8)
         }.background(Color.black).foregroundStyle(.white)
+    }
+}
+
+struct SoulWalkWorkoutAudioSettings: View {
+    @State private var mode: SoulWalkActivityMode
+    @Environment(\.dismiss) private var dismiss
+
+    init(initialMode: SoulWalkActivityMode) { _mode = State(initialValue: initialMode) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Picker("Workout", selection: $mode) {
+                    ForEach(SoulWalkActivityMode.allCases) { Text($0.title).tag($0) }
+                }
+                SoulWalkAudioPreferences(mode: mode).id(mode)
+                Button("Done") { dismiss() }
+            }
+            .navigationTitle("Workout Audio")
+        }
+    }
+}
+
+private struct SoulWalkAudioPreferences: View {
+    @AppStorage private var speakSplits: Bool
+    @AppStorage private var autoplayMusic: Bool
+
+    init(mode: SoulWalkActivityMode) {
+        _speakSplits = AppStorage(wrappedValue: true, mode.speakKey)
+        _autoplayMusic = AppStorage(wrappedValue: false, mode.autoplayKey)
+    }
+
+    var body: some View {
+        Toggle("Spoken Mile Splits", isOn: $speakSplits)
+        Toggle("Autoplay Music", isOn: $autoplayMusic)
+        Text("Resumes queued Apple Music on your paired iPhone when this workout starts. Enable Music access in SoulWalk on iPhone.")
+            .font(.caption2).foregroundStyle(.secondary)
     }
 }
 

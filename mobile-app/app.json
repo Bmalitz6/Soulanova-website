@@ -10,6 +10,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.soulanova.wellness",
       "infoPlist": {
+        "NSAppleMusicUsageDescription": "SoulWalk can resume the music you queued on this iPhone when a workout starts and you have enabled Autoplay Music.",
         "ITSAppUsesNonExemptEncryption": false,
         "CFBundleDisplayName": "Soulanova",
         "CFBundleName": "Soulanova"
@@ -59,7 +60,7 @@
       [
         "@appeeky/expo-healthkit",
         {
-          "healthSharePermission": "Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, sleep, weight, and completed SoulWalk Watch workouts only when you choose to connect Apple Health. Dashboard readings and workout history stay on this iPhone.",
+          "healthSharePermission": "Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, VO₂ max, sleep, weight, and completed SoulWalk Watch workouts when you connect Apple Health. You can choose to share a step total in a challenge.",
           "healthUpdatePermission": "Soulanova requests permission to write workout information only if you choose to enable that feature.",
           "isBackgroundDeliveryEnabled": false,
           "healthConnectPermissions": [
@@ -68,6 +69,7 @@
             "READ_ACTIVE_CALORIES_BURNED",
             "READ_HEART_RATE",
             "READ_RESTING_HEART_RATE",
+            "READ_VO2_MAX",
             "READ_WEIGHT",
             "READ_SLEEP",
             "READ_EXERCISE"

@@ -46,7 +46,7 @@ const treadmillRecommendation=(level:TreadmillLevel,phase:WalkPhase)=>{
 };
 const outdoorEffort=(level:TreadmillLevel,phase:WalkPhase)=>outdoorEffortGuidance[level][phase];
 
-export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
+export default function SoulWalkScreen({onBack,onOpenChallenges}:{onBack:()=>void;onOpenChallenges:()=>void}) {
   const [showFree,setShowFree]=useState(false);
   const [section,setSection]=useState<'home'|'guided'|'history'|'safety'>('home');
   const [watchConnection,setWatchConnection]=useState<WatchConnectionStatus>({supported:false,activated:false,paired:false,appInstalled:false,reachable:false});
@@ -517,7 +517,8 @@ export default function SoulWalkScreen({onBack}:{onBack:()=>void}) {
       {action(healthBusy?'Refreshing…':'Refresh Today’s Activity',()=>{void connectHealth();},healthBusy)}
       <Text style={styles.notice}>Daily totals are separate from your guided and Freestyle workouts.</Text>
     </View>
-      <WalkNavTile icon="walk-outline" title="Walk / Run Freestyle" subtitle="GPS, music and your own pace" onPress={()=>setShowFree(true)} disabled={running}/>
+      <WalkNavTile icon="walk-outline" title="Walk or Run" subtitle="Outdoor Walk, Outdoor Run or Indoor Run" onPress={()=>setShowFree(true)} disabled={running}/>
+      <WalkNavTile icon="trophy-outline" title="Challenges" subtitle="Personal goals, competitions and team goals" onPress={onOpenChallenges} disabled={running}/>
       <WalkNavTile icon="headset-outline" title="Guided SoulWalk" subtitle={`12-week coached program · Week ${week+1}`} onPress={()=>setSection('guided')}/>
       <WalkNavTile icon="shield-checkmark-outline" title="SoulSafe" subtitle="Location sharing and emergency shortcut" onPress={()=>setSection('safety')}/>
       <WalkNavTile icon="stats-chart-outline" title="Walking History" subtitle="Your saved activities and progress" onPress={()=>setSection('history')}/>

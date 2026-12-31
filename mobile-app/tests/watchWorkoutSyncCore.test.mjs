@@ -156,14 +156,14 @@ test('FreeWalk starts its timer before optional motion and GPS permission prompt
  const source=readFileSync(new URL('../FreeWalkScreen.tsx',import.meta.url),'utf8');
  const begin=source.match(/const beginPhoneTracking=async\(watchSeconds=0\)=>\{([\s\S]*?)\n \};/)?.[1];
  assert.ok(begin,'phone tracking startup exists');
- assert.ok(begin.indexOf('start(watchSeconds)')>=0);
- assert.ok(begin.indexOf('start(watchSeconds)')<begin.indexOf('requestPermissionsAsync'));
- assert.ok(begin.indexOf('start(watchSeconds)')<begin.indexOf('enableGps()'));
+ assert.match(begin,/start\(watchSeconds\)[\s\S]*?preparePhoneSteps\(\)/);
+ assert.match(begin,/start\(watchSeconds\)[\s\S]*?requestRoutePermission\(\)/);
+ assert.match(begin,/await beginGps\(id\)[\s\S]*?startLocationUpdatesAsync\(GPS_TASK/);
  assert.match(source,/pendingWatchSession\.current=walkId\.current;watchWaitStartedAt\.current=Date\.now\(\);watchWaitTimedOut\.current=false;watchStartingRef\.current=true;setWatchStarting\(true\)/);
  assert.match(source,/reconcilePhoneWatchSnapshot\(walkId\.current,pendingWatchSession\.current/);
  assert.match(source,/watchStartBlocked&&!confirmedWatchResume/);
  assert.match(source,/watchSnapshot\?\.sessionId===walkId\.current&&watchSnapshot\.state==='paused'/);
- assert.match(source,/launchMirroredWatchWorkout\(\)/);
+ assert.match(source,/launchMirroredWatchWorkout\(activityRef\.current\)/);
  assert.match(source,/sendMirroredWorkoutCommand\('resume'/);
 });
 
@@ -179,8 +179,12 @@ test('phone Finish waits for Watch acknowledgment and Watch-origin completion ma
  const source=readFileSync(new URL('../FreeWalkScreen.tsx',import.meta.url),'utf8');
  const finish=source.match(/const gpsFinish=async\(\)=>\{([\s\S]*?)\n const gpsReset=/)?.[1];
  assert.ok(finish,'Watch-aware finish action exists');
- assert.match(finish,/result\.status!=='acknowledged'/);
- assert.match(source,/if\(decision\.action!=='finish'\)return[\s\S]*?setDone\(true\)/);
+ assert.match(finish,/result\.status!=='acknowledged'[\s\S]*?await finishActivity\(walkId.current\)/);
+ assert.match(source,/if\(decision\.action!=='finish'\)return[\s\S]*?finishActivity\(decision\.sessionId,decision\.snapshot\.seconds,decision\.snapshot\.steps\)/);
+ const settle=source.match(/async function finishActivity\(([\s\S]*?)\n const retryWatch=/)?.[1];
+ assert.ok(settle,'both paths use the same completion handler');
+ assert.match(settle,/if\(finishLock\.current===sessionId.*\)return/);
+ assert.match(settle,/await finishRoute\(sessionId\)[\s\S]*?setDone\(true\)/);
 });
 
 test('a reconnect cannot replace an active session with stale state from another workout',()=>{

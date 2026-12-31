@@ -103,9 +103,11 @@
 		<string>_expo._tcp</string>
 	</array>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, sleep, weight, and completed SoulWalk Watch workouts only when you choose to connect Apple Health. Dashboard readings and workout history stay on this iPhone.</string>
+	<string>Soulanova reads steps, walking/running distance, active calories, exercise time, standing hours, heart rate, resting heart rate, VO₂ max, sleep, weight, and completed SoulWalk Watch workouts when you connect Apple Health. You can choose to share a step total in a challenge.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Soulanova requests permission to write workout information only if you choose to enable that feature.</string>
+	<key>NSAppleMusicUsageDescription</key>
+	<string>SoulWalk can resume the music you queued on this iPhone when a workout starts and you have enabled Autoplay Music.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Expo Dev Launcher uses the local network to discover and connect to development servers running on your computer.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

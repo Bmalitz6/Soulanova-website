@@ -1275,15 +1275,30 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
 
     @objc(startMirroredWorkout:rejecter:)
     func startMirroredWorkout(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        startMirroredWorkoutForActivity("outdoor-walk", resolver: resolve, rejecter: reject)
+    }
+
+    @objc(startMirroredWorkoutForActivity:resolver:rejecter:)
+    func startMirroredWorkoutForActivity(_ activity: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
         guard #available(iOS 17.0, *) else {
             resolve(["status": "unavailable", "reason": "Synchronized Apple Watch workouts require iOS 17 or later."])
             return
         }
         Task { @MainActor in
-            SoulWalkWorkoutMirror.shared.launchWatchWorkout { success, reason in
+            SoulWalkWorkoutMirror.shared.launchWatchWorkout(activity: activity) { success, reason in
                 resolve(["status": success ? "launched" : "failed", "reason": reason ?? ""])
             }
         }
+    }
+
+    @objc(requestSoulWalkMusicAccess:rejecter:)
+    func requestSoulWalkMusicAccess(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        Task { @MainActor in resolve(await SoulWalkPhoneMusic.shared.requestAccess()) }
+    }
+
+    @objc(resumeSoulWalkMusic:resolver:rejecter:)
+    func resumeSoulWalkMusic(_ sessionId: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+        Task { @MainActor in resolve(SoulWalkPhoneMusic.shared.resumeQueuedMusic(sessionID: sessionId)) }
     }
 
     @objc(performMirroredCommand:resolver:rejecter:)
@@ -1433,6 +1448,7 @@ final class SoulWalkWatchConnectivityModule: RCTEventEmitter, WCSessionDelegate 
         currentSessionId = id
         revisionsBySession[id] = rev
         latestSnapshot = snapshot
+        SoulWalkPhoneMusic.shared.considerWatchStart(snapshot)
         lastSnapshotReceipt = ["outcome": hasListeners ? "emitted" : "cached", "transport": transport,
                                "state": snapshot["state"] as? String ?? "unknown", "revision": rev]
         logReceive("rx accepted transport=\(transport) state=\(snapshot["state"] as? String ?? "unknown") revision=\(rev) listeners=\(hasListeners)", key: "\(id):\(transport):\(snapshot["state"] as? String ?? "unknown")")

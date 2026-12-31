@@ -66,7 +66,7 @@ function TrendChart({trend,provider}:{trend:ReturnType<typeof buildSevenDayTrend
   </View>;
 }
 
-export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOpenSoulFuel,userId,email,focusProgress=false}:{onBack:()=>void;onOpenAccount:()=>void;onOpenProgram:(program:string)=>void;onOpenSoulFuel:()=>void;userId:string|null;email:string|null;focusProgress?:boolean}){
+export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOpenSoulFuel,onOpenChallenges,userId,email,focusProgress=false}:{onBack:()=>void;onOpenAccount:()=>void;onOpenProgram:(program:string)=>void;onOpenSoulFuel:()=>void;onOpenChallenges:()=>void;userId:string|null;email:string|null;focusProgress?:boolean}){
   const [workouts,setWorkouts]=useState<WorkoutRow[]>([]);
   const [walks,setWalks]=useState<WalkRow[]>([]);
   const [workoutState,setWorkoutState]=useState<LoadState>(userId?'loading':'signed-out');
@@ -348,12 +348,15 @@ export default function DashboardScreen({onBack,onOpenAccount,onOpenProgram,onOp
         <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${healthProvider} connection details`} accessibilityState={{expanded:healthDetails}} onPress={()=>setHealthDetails(value=>!value)} style={styles.healthDetailsButton}><Ionicons name="information-circle-outline" size={21} color={COLORS.teal}/></TouchableOpacity>
         <TouchableOpacity accessibilityRole="button" onPress={health.requested?()=>void health.refresh():health.connect} disabled={health.loading||!health.available} style={styles.smallButton}><Text style={styles.smallButtonText}>{health.requested?'Refresh':'Connect'}</Text></TouchableOpacity>
       </View>
-      {healthDetails&&<View style={styles.healthDetails}><TouchableOpacity accessibilityRole="button" onPress={health.connect} disabled={health.loading||!health.available} style={styles.smallButton}><Text style={styles.smallButtonText}>Choose {healthProvider} access</Text></TouchableOpacity><Text style={styles.healthMessage}>{health.message}</Text><Text style={styles.healthMessage}>{sleepStatusMessage(health.data.sleepStatus,healthProvider)}</Text><Text style={styles.sourceNote}>{healthProvider} readings stay on this device. Sleep shows merged asleep intervals in the last 24 hours. Saved activity is shown separately in program progress. Missing data or denied read access stays unavailable.</Text>{Platform.OS==='ios'?<><Text style={styles.sourceNote}>{GARMIN_HEALTH_SETUP_GUIDANCE}</Text><Text style={styles.sourceNote}>{HEALTH_SOURCE_AND_DUPLICATE_GUIDANCE}</Text></>:<><Text style={styles.sourceNote}>{HEALTH_CONNECT_SETUP_GUIDANCE}</Text><Text style={styles.sourceNote}>{HEALTH_CONNECT_SOURCE_GUIDANCE}</Text></>}</View>}
+      {healthDetails&&<View style={styles.healthDetails}><TouchableOpacity accessibilityRole="button" onPress={health.connect} disabled={health.loading||!health.available} style={styles.smallButton}><Text style={styles.smallButtonText}>Choose {healthProvider} access</Text></TouchableOpacity><Text style={styles.healthMessage}>{health.message}</Text><Text style={styles.healthMessage}>{sleepStatusMessage(health.data.sleepStatus,healthProvider)}</Text><Text style={styles.sourceNote}>{healthProvider} readings on this screen stay on this device. You can choose to sync a step total for a challenge. Sleep shows merged asleep intervals in the last 24 hours. Saved activity is shown separately in program progress. Missing data or denied read access stays unavailable.</Text>{Platform.OS==='ios'?<><Text style={styles.sourceNote}>{GARMIN_HEALTH_SETUP_GUIDANCE}</Text><Text style={styles.sourceNote}>{HEALTH_SOURCE_AND_DUPLICATE_GUIDANCE}</Text></>:<><Text style={styles.sourceNote}>{HEALTH_CONNECT_SETUP_GUIDANCE}</Text><Text style={styles.sourceNote}>{HEALTH_CONNECT_SOURCE_GUIDANCE}</Text></>}</View>}
 
       <View onLayout={event=>{progressY.current=event.nativeEvent.layout.y;if(focusProgress)scroll.current?.scrollTo({y:progressY.current,animated:false});}} style={styles.card}>
         <TouchableOpacity accessibilityRole="button" accessibilityState={{expanded:progressExpanded}} accessibilityLabel={`Program progress. ${progressSummary}. ${progressExpanded?'Collapse':'Expand'} details`} onPress={()=>setProgressExpanded(value=>!value)} style={styles.progressHeader}>
           <View style={styles.flex}><Text style={styles.eyebrow}>YOUR PRACTICE</Text><Text style={styles.cardTitle}>Program progress</Text><Text style={styles.historySub}>{progressSummary}</Text></View>
           <Ionicons name={progressExpanded?'chevron-up':'chevron-down'} size={20} color={COLORS.teal}/>
+        </TouchableOpacity>
+        <TouchableOpacity accessibilityRole="button" onPress={onOpenChallenges} style={styles.smallButton}>
+          <Text style={styles.smallButtonText}>Challenges</Text>
         </TouchableOpacity>
         {progressExpanded&&<>
         <Text style={styles.programNote}>Saved history · up to 100 recent walks and 1,000 workout records</Text>

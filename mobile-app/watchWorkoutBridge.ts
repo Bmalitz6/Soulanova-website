@@ -1,5 +1,6 @@
 import {NativeEventEmitter, NativeModules, Platform} from 'react-native';
 import {isValidWatchWorkoutSnapshot,normalizeWatchWorkoutSnapshot,type WatchConnectionStatus,type WatchWorkoutSnapshot} from './watchWorkoutSyncCore';
+import type {SoulWalkActivity} from './soulwalkActivityMetrics';
 export type WatchCommandResult={status:string;reason?:string;message?:string;connection?:WatchConnectionStatus;snapshot?:WatchWorkoutSnapshot};
 export type WatchSnapshotRead={snapshot:WatchWorkoutSnapshot|null;receipt:Record<string,unknown>};
 
@@ -9,6 +10,9 @@ type NativeBridge={
  retryConnection?:()=>Promise<WatchConnectionStatus>;
  sendCommand:(command:{action:string;sessionId:string;sequence:number})=>Promise<{status:string;reason?:string;message?:string;connection?:WatchConnectionStatus;snapshot?:unknown}>;
  startMirroredWorkout?:()=>Promise<{status:string;reason?:string}>;
+ startMirroredWorkoutForActivity?:(activity:SoulWalkActivity)=>Promise<{status:string;reason?:string}>;
+ requestSoulWalkMusicAccess?:()=>Promise<boolean>;
+ resumeSoulWalkMusic?:(sessionId:string)=>Promise<string>;
  performMirroredCommand?:(command:{action:string;sessionId:string;sequence:number})=>Promise<{status:string;reason?:string;snapshot?:unknown}>;
  addListener?:(eventName:string)=>void;
  removeListeners?:(count:number)=>void;
@@ -38,10 +42,13 @@ export async function sendWatchWorkoutCommand(action:'start'|'pause'|'resume'|'f
  const normalized=normalizeWatchWorkoutSnapshot(result.snapshot);
  return {...result,snapshot:isValidWatchWorkoutSnapshot(normalized)?normalized:undefined};
 }
-export async function launchMirroredWatchWorkout():Promise<WatchCommandResult>{
- if(!native?.startMirroredWorkout)return {status:'unavailable',reason:'HealthKit cannot launch SoulwalkWatch in this app build.'};
- return native.startMirroredWorkout();
+export async function launchMirroredWatchWorkout(activity:SoulWalkActivity='outdoor-walk'):Promise<WatchCommandResult>{
+ if(native?.startMirroredWorkoutForActivity)return native.startMirroredWorkoutForActivity(activity);
+ if(activity==='outdoor-walk'&&native?.startMirroredWorkout)return native.startMirroredWorkout();
+ return {status:'unavailable',reason:'This activity requires the updated SoulwalkWatch app. You can track on the phone.'};
 }
+export async function allowSoulWalkMusicPlayback(){return await native?.requestSoulWalkMusicAccess?.()??false;}
+export async function resumeSoulWalkMusicPlayback(sessionId:string){return await native?.resumeSoulWalkMusic?.(sessionId)??'unavailable';}
 export async function sendMirroredWorkoutCommand(action:'pause'|'resume'|'finish',sessionId:string,sequence:number):Promise<WatchCommandResult>{
  if(!native?.performMirroredCommand)return {status:'unavailable',reason:'No HealthKit mirrored workout is available in this app build.'};
  const result=await native.performMirroredCommand({action,sessionId,sequence});

@@ -15,6 +15,16 @@ import Foundation
         var gate = WorkoutFinishGate()
         assert(gate.begin()); assert(!gate.begin()); assert(gate.started)
         gate = WorkoutFinishGate(); assert(gate.begin()) // Only a new builder resets the gate.
-        print("Watch lifecycle: 8 scenarios passed (pause/resume, recovery intervals, duplicate events and one-time finalization).")
+        var miles = SoulWalkMileTracker()
+        assert(miles.record(miles: 0.5, seconds: 300).isEmpty)
+        assert(miles.record(miles: 1.5, seconds: 900) == [.init(number: 1, seconds: 600)])
+        assert(miles.record(miles: 1.5, seconds: 910).isEmpty)
+        assert(miles.record(miles: 1.2, seconds: 920).isEmpty)
+        assert(miles.record(miles: 2.5, seconds: 1490) == [.init(number: 2, seconds: 600)])
+        var recovered = SoulWalkMileTracker(recovering: true)
+        assert(recovered.record(miles: 2.9, seconds: 1730).isEmpty)
+        assert(recovered.record(miles: 3.1, seconds: 1850) == [.init(number: 3, seconds: nil)])
+        assert(recovered.record(miles: 4.1, seconds: 2450) == [.init(number: 4, seconds: 600)])
+        print("Watch lifecycle and spoken mile boundaries passed (pause/resume, recovery, one-time finalization and split cues).")
     }
 }

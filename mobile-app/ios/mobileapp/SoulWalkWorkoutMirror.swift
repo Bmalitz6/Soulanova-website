@@ -1,8 +1,45 @@
 import Foundation
 import HealthKit
+import AVFoundation
+import MediaPlayer
 import os
 
 private let SoulWalkHealthKitMirrorSnapshotNotification = Notification.Name("SoulWalkHealthKitMirrorSnapshot")
+
+@MainActor
+final class SoulWalkPhoneMusic {
+    static let shared = SoulWalkPhoneMusic()
+    private var attempted = Set<UUID>()
+
+    func requestAccess() async -> Bool {
+        if MPMediaLibrary.authorizationStatus() == .authorized { return true }
+        return await withCheckedContinuation { continuation in
+            MPMediaLibrary.requestAuthorization { status in
+                continuation.resume(returning: status == .authorized)
+            }
+        }
+    }
+
+    func resumeQueuedMusic(sessionID: String) -> String {
+        guard let id = UUID(uuidString: sessionID) else { return "unavailable" }
+        guard attempted.insert(id).inserted else { return "already-requested" }
+        if attempted.count > 128, let older = attempted.first(where: { $0 != id }) { attempted.remove(older) }
+        guard MPMediaLibrary.authorizationStatus() == .authorized else { return "access-needed" }
+        let player = MPMusicPlayerController.systemMusicPlayer
+        guard player.playbackState != .playing, !AVAudioSession.sharedInstance().isOtherAudioPlaying else { return "already-playing" }
+        guard player.nowPlayingItem != nil else { return "no-queue" }
+        player.play()
+        return "requested"
+    }
+
+    func considerWatchStart(_ snapshot: [String: Any]) {
+        guard snapshot["autoplayMusic"] as? Bool == true, snapshot["state"] as? String == "active",
+              let id = snapshot["sessionId"] as? String,
+              let started = (snapshot["startedAt"] as? String).flatMap(ISO8601DateFormatter().date(from:)),
+              (-5...30).contains(Date().timeIntervalSince(started)) else { return }
+        _ = resumeQueuedMusic(sessionID: id)
+    }
+}
 
 @available(iOS 17.0, *)
 @MainActor
@@ -34,7 +71,7 @@ final class SoulWalkWorkoutMirror: NSObject, HKWorkoutSessionDelegate {
         logger.info("HealthKit mirror handler installed at app launch")
     }
 
-    func launchWatchWorkout(completion: @escaping (Bool, String?) -> Void) {
+    func launchWatchWorkout(activity: String, completion: @escaping (Bool, String?) -> Void) {
         installHandler()
         guard HKHealthStore.isHealthDataAvailable() else {
             completion(false, "HealthKit is unavailable on this iPhone.")
@@ -45,8 +82,17 @@ final class SoulWalkWorkoutMirror: NSObject, HKWorkoutSessionDelegate {
             return
         }
         let configuration = HKWorkoutConfiguration()
-        configuration.activityType = .walking
-        configuration.locationType = .outdoor
+        switch activity {
+        case "outdoor-walk":
+            configuration.activityType = .walking
+            configuration.locationType = .outdoor
+        case "outdoor-run", "indoor-run":
+            configuration.activityType = .running
+            configuration.locationType = activity == "indoor-run" ? .indoor : .outdoor
+        default:
+            completion(false, "Choose an available SoulWalk activity.")
+            return
+        }
         launchRequestedAt = Date()
         healthStore.startWatchApp(with: configuration) { [weak self] success, error in
             DispatchQueue.main.async {
@@ -124,7 +170,7 @@ final class SoulWalkWorkoutMirror: NSObject, HKWorkoutSessionDelegate {
     }
 
     private func register(_ session: HKWorkoutSession) {
-        guard session.workoutConfiguration.activityType == .walking else {
+        guard [.walking, .running].contains(session.workoutConfiguration.activityType) else {
             logger.notice("ignored mirrored workout with unsupported activity")
             return
         }
@@ -188,8 +234,12 @@ final class SoulWalkWorkoutMirror: NSObject, HKWorkoutSessionDelegate {
         else if let date = session.startDate { startedAt = date.ISO8601Format() }
         else { startedAt = NSNull() }
         let seconds = (remoteSnapshot["seconds"] as? NSNumber)?.doubleValue ?? 0
+        let configuration = session.workoutConfiguration
+        let activity = configuration.activityType == .walking ? "outdoor-walk" : configuration.locationType == .indoor ? "indoor-run" : "outdoor-run"
         let snapshot: [String: Any] = [
             "sessionId": sessionID, "revision": revision, "state": state, "origin": origin,
+            "activity": activity,
+            "autoplayMusic": remoteSnapshot["autoplayMusic"] as? Bool ?? false,
             "startedAt": startedAt, "seconds": seconds,
             "steps": remoteSnapshot["steps"] ?? NSNull(), "miles": remoteSnapshot["miles"] ?? NSNull(),
             "heartRate": remoteSnapshot["heartRate"] ?? NSNull(), "activeCalories": remoteSnapshot["activeCalories"] ?? NSNull(),

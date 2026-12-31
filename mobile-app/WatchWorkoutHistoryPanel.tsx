@@ -14,7 +14,7 @@ export default function WatchWorkoutHistory(){
   reading.current=true;setBusy(true);
   try{
    const now=new Date(),from=new Date(now);from.setDate(from.getDate()-90);
-   const samples=await Health.queryWorkouts({from,to:now,limit:100,ascending:false,activityType:Health.WorkoutActivityType.walking,sources:['com.soulanova.wellness.watchkitapp']});
+   const samples=await Health.queryWorkouts({from,to:now,limit:100,ascending:false,sources:['com.soulanova.wellness.watchkitapp']});
    if(!mounted.current)return;
    const next=watchWorkoutHistory(samples,now);setEntries(next);lastRead.current=Date.now();
    setMessage(next.length?'Latest 100 workouts in 90 days · on this iPhone only.':'No readable SoulWalk Watch workouts yet. Allow Workouts read access, then wait for Watch-to-Health sync and Refresh. HealthKit does not disclose read denials.');
@@ -43,10 +43,10 @@ export default function WatchWorkoutHistory(){
   })();}},
  ]);
  return <View style={styles.card}>
-  <Text style={styles.title}>Apple Health · Watch walks</Text>
+  <Text style={styles.title}>Apple Health · Watch workouts</Text>
   <Text style={styles.note}>Device health history, separate from member-saved Soulanova sessions. Daily steps, calories and distance are never added again.</Text>
   <Text style={styles.note}>{available?message:'Watch workout history is unavailable on this device.'}</Text>
-  {entries.map(entry=><Text key={entry.id} style={styles.entry}>{new Date(entry.date).toLocaleString()} · {Math.round(entry.seconds/60)} min · {entry.miles===null?'Distance unavailable':entry.miles.toFixed(2)+' mi'} · {entry.calories===null?'Calories unavailable':Math.round(entry.calories)+' kcal'}{'\n'}{entry.source}</Text>)}
+  {entries.map(entry=><Text key={entry.id} style={styles.entry}>{entry.activity} · {new Date(entry.date).toLocaleString()} · {Math.round(entry.seconds/60)} min · {entry.miles===null?'Distance unavailable':entry.miles.toFixed(2)+' mi'} · {entry.calories===null?'Calories unavailable':Math.round(entry.calories)+' kcal'}{'\n'}{entry.source}</Text>)}
   <TouchableOpacity accessibilityRole="button" disabled={!available||busy} onPress={requested?()=>void refresh():connect} style={styles.button}><Text style={styles.buttonText}>{busy?'Reading…':requested?'Refresh Watch workouts':'Connect Watch workout history'}</Text></TouchableOpacity>
   {requested&&<TouchableOpacity accessibilityRole="button" disabled={busy||!available} onPress={connect} style={styles.button}><Text style={styles.buttonText}>Choose Workouts read access</Text></TouchableOpacity>}
  </View>;

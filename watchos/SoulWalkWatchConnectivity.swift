@@ -13,7 +13,7 @@ func soulWalkWatchConnectivitySnapshot(sessionID: String, revision: Int, state: 
                                        origin: String, startedAt: String?, seconds: Int,
                                        steps: Int?, miles: Double?, heartRate: Double?,
                                        activeCalories: Double?, status: String,
-                                       updatedAt: String) -> [String: Any] {
+                                       updatedAt: String, activity: String? = nil, autoplayMusic: Bool = false) -> [String: Any] {
     var value: [String: Any] = ["sessionId": sessionID, "revision": revision,
                                 "state": state, "origin": origin, "seconds": seconds,
                                 "status": status, "updatedAt": updatedAt]
@@ -22,6 +22,8 @@ func soulWalkWatchConnectivitySnapshot(sessionID: String, revision: Int, state: 
     if let miles { value["miles"] = miles }
     if let heartRate { value["heartRate"] = heartRate }
     if let activeCalories { value["activeCalories"] = activeCalories }
+    if let activity { value["activity"] = activity }
+    if autoplayMusic { value["autoplayMusic"] = true }
     return value
 }
 
@@ -1222,7 +1224,7 @@ final class SoulWalkWatchConnectivity: NSObject, WCSessionDelegate, ObservableOb
             heartRate: w.heartRate,
             activeCalories: w.activeCalories,
             status: w.status,
-            updatedAt: Date().ISO8601Format()
+            updatedAt: Date().ISO8601Format(), activity: w.activity.rawValue, autoplayMusic: w.wantsMusicAutoplay
         )
     }
     private func publishSnapshot() {

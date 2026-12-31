@@ -11,9 +11,10 @@ const topics = [
     'After you start a round, open SoulGolf on your paired Apple Watch. Review scorecards in Rounds and manage clubs in My Golf Bag.',
   ]},
   {title:'SoulWalk', steps:[
-    'Open SoulWalk and start a walk. Allow location when prompted if you want GPS distance and a route.',
-    'Check time, pace, and distance as you go. Pause, resume, or end the walk from your phone.',
-    'To use your Apple Watch, open the companion app and choose Watch tracking when available.',
+    'Open SoulWalk and choose Outdoor Walk, Outdoor Run or Indoor Run. Allow location to record an outdoor route and elevation. For an indoor run, use Watch distance or enter the treadmill reading when you finish.',
+    'Review mile splits, heart rate and time in zones. Read your health app to load available VO₂ max readings. On Apple Watch, swipe between metrics, controls and music.',
+    'Open Workout Audio on Apple Watch to choose spoken mile splits and music autoplay for each workout type. Enable Music access in SoulWalk on the paired iPhone to resume queued Apple Music.',
+    'Open Challenges from SoulWalk or Progress. Set a personal goal, compete with other members or contribute to a team target. Share an invite code and choose Sync steps when you want to update a step total.',
   ]},
   {title:'SoulStrength', steps:[
     'Choose a guided workout based on your time, experience, and the equipment you have.',
