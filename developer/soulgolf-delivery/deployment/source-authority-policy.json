@@ -583,7 +583,7 @@
         },
         {
           "path": "mobile-app/ios/mobileapp.xcodeproj/project.pbxproj",
-          "sha256": "21b29c985533125fd529f161b37777ff4d09fe2859d39600e2e75482213d1a6e"
+          "sha256": "509dfad23f6f262a5e3cebb0b62050e234b2c6d9abf0561384ef04c7116d8f4c"
         },
         {
           "path": "mobile-app/package-lock.json",
