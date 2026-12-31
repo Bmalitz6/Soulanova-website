@@ -154,8 +154,10 @@ returns jsonb language sql stable security definer set search_path = '' as $$
           select s.completion_id::text from public.strength_workout_completions s
             where s.user_id = m.user_id and s.completed_at >= c.starts and s.completed_at < least(c.ends, now())
           union all
-          select coalesce(g.workout_session_id, g.id)::text from public.soulwalk_sessions g
-            where g.user_id = m.user_id and g.completed_at >= c.starts and g.completed_at < least(c.ends, now())
+          -- Some installations only store the guided session ID and creation timestamp.
+          select coalesce(to_jsonb(g)->>'workout_session_id', g.id::text) from public.soulwalk_sessions g
+            cross join lateral (select coalesce((to_jsonb(g)->>'completed_at')::timestamptz, g.created_at) as completed_at) guided
+            where g.user_id = m.user_id and guided.completed_at >= c.starts and guided.completed_at < least(c.ends, now())
           union all
           select f.id::text from public.freestyle_sessions f
             where f.user_id = m.user_id and coalesce(f.completed_at, f.created_at) >= c.starts
