@@ -15,8 +15,8 @@ const topics = [
     'Review mile splits, heart rate and time in zones. Read your health app to load available VO₂ max readings. On Apple Watch, swipe between metrics, controls and music.',
     'Open Workout Audio on Apple Watch to choose spoken mile splits and music autoplay for each workout type. Enable Music access in SoulWalk on the paired iPhone to resume queued Apple Music.',
     'Open Challenges from SoulWalk or Progress and tap New challenge. Choose Personal goal for an individual target, or Team goal for one shared steps, miles, or workouts target. Miles come from saved SoulWalk walks and runs.',
-    'To invite someone, choose Compete, Team goal, or Team vs. Team and tap Create challenge after filling in the details. The code appears on your challenge card. Tap Share invite or copy the code. For Team vs. Team, use the invite for the team they should join.',
-    'To join, sign in to Soulanova, open Challenges, and tap Join with a code. Enter the code and your display name, then tap Join challenge. For a step challenge, tap Sync steps to update your total.',
+    'After creating a Compete, Team goal, or Team vs. Team challenge, tap Share invite. Choose Share card to send a trophy image with the details and QR code, or Share code to send it as text. For Team vs. Team, share the invite for the team they should join.',
+    'Scan the card in your camera to open the invite, or open Challenges and tap Join with a code. Sign in to Soulanova, enter your display name, and tap Join challenge. For a step challenge, tap Sync steps to update your total.',
   ]},
   {title:'SoulStrength', steps:[
     'Choose a guided workout based on your time, experience, and the equipment you have.',

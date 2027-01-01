@@ -2,6 +2,7 @@
   "expo": {
     "name": "Soulanova",
     "slug": "mobile-app",
+    "scheme": "com.soulanova.wellness",
     "version": "1.0.2",
     "orientation": "portrait",
     "icon": "./assets/soulanova-app-icon.png",
@@ -118,6 +119,7 @@
       ],
       "expo-font",
       "expo-asset",
+      "expo-sharing",
       "expo-video"
     ],
     "extra": {

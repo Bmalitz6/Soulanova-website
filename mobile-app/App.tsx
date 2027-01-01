@@ -14,6 +14,7 @@ import SupportCenterScreen from './SupportCenterScreen';
 import NotificationsSettingsScreen from './NotificationsSettingsScreen';
 import SoulWalkScreen from './SoulWalkScreen';
 import ActivityChallengesScreen from './ActivityChallengesScreen';
+import {challengeInviteCodeFromLink} from './soulwalk/challengeInvite';
 import SoulFuelScreen from './SoulFuelScreen';
 import * as Notifications from 'expo-notifications';
 import * as Application from 'expo-application';
@@ -42,7 +43,7 @@ import {APPROVED_PROGRAMS,findApprovedProgram} from './programLineup';
 import {
   View, Text, ScrollView, TouchableOpacity,
   StyleSheet, ImageBackground, StatusBar,
-  SafeAreaView, Alert, AppState, Platform, Share, useWindowDimensions
+  SafeAreaView, Alert, AppState, Linking, Platform, Share, useWindowDimensions
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -121,12 +122,24 @@ function ProgramCard({ item, onOpen }: { item: typeof programs[number], onOpen: 
   );
 }
 
+type AppScreen = 'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' |
+  'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' |
+  'dashboard' | 'golf' | 'golfDiagnostics' | 'memberManager' | 'support' | 'challenges';
+
 export default function App() {
-  const [screen, setScreen] = useState<'home' | 'walk' | 'fuel' | 'account' | 'notifications' | 'meditation' | 'taichi' | 'strength' | 'stretching' | 'chairYoga' | 'yogaDiscovery' | 'yogaSelection' | 'programs' | 'progress' | 'dashboard' | 'golf' | 'golfDiagnostics' | 'memberManager' | 'support' | 'challenges'>('home');
+  const [selectedScreen, setSelectedScreen] = useState<AppScreen>('home');
   const [challengeBack,setChallengeBack]=useState<'walk'|'dashboard'|'progress'>('progress');
+  const [challengeInvite,setChallengeInvite]=useState<{code:string;request:number}|null>(null);
+  const challengeInviteSequence=useRef(0);
   const [managerMember, setManagerMember] = useState<string|null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [authReady,setAuthReady]=useState(false);
+  const signedInMember=hasAuthenticatedMember({clientConfigured:!!supabase,memberId:session?.user.id,anonymous:session?.user.is_anonymous===true});
+  const screen:AppScreen = challengeInvite ? (signedInMember ? 'challenges' : 'account') : selectedScreen;
+  const setScreen=useCallback((destination:AppScreen)=>{
+    setChallengeInvite(null);
+    setSelectedScreen(destination);
+  },[]);
   const [memberAccess, setMemberAccess] = useState<{ memberId: string; status: 'checking' | 'active' | 'inactive' | 'unavailable' } | null>(null);
   const [memberAccessRevision, setMemberAccessRevision] = useState(0);
   const refreshMemberAccess = useCallback(() => setMemberAccessRevision(value=>value+1),[]);
@@ -137,7 +150,7 @@ export default function App() {
   const [fuelReminderRevision, setFuelReminderRevision] = useState(0);
   const memberId=useRef<string|null>(null);
   const currentGolfMember = useCallback(() => memberId.current, []);
-  const closeGolf = useCallback(() => setScreen('programs'), []);
+  const closeGolf = useCallback(() => setScreen('programs'), [setScreen]);
   const ownerContextFor = (member: string | null, anonymous: boolean, revision: number) => ({ development: (typeof __DEV__ !== 'undefined' && __DEV__) || ownerFieldTestEnabled || golfMemberBetaEnabled, enabled: golfPreviewEnabled || golfMemberBetaEnabled, ownerId: golfPreviewEnabled ? golfOwnerId : null, projectUrl: supabaseProjectUrl, developmentProjectRef: golfDevelopmentProjectRef, memberId: member, anonymous, revision });
   const signedInProductionGolfMember=productionGolfEnabled && !!supabase && !!session?.user.id &&
     session.user.is_anonymous!==true && memberAccess?.memberId===session.user.id && memberAccess.status==='active';
@@ -148,6 +161,22 @@ export default function App() {
   const chairYogaOwnerPreview = canOpenChairYogaOwnerPreview(chairYogaPreviewAccess.canOpen, session?.user.id, chairYogaOwnerUserId);
   const chairYogaMemberPlayback = chairYogaMemberMediaConfigured && !!session?.user.id && !session.user.is_anonymous;
   useEffect(() => addReminderForegroundRefresh(() => memberId.current), []);
+  useEffect(() => {
+    let active = true;
+    let receivedInvite = false;
+    const open = (url: string | null) => {
+      const code = challengeInviteCodeFromLink(url);
+      if (!active || !code) return;
+      receivedInvite = true;
+      golfOpenSequence.current++;
+      setChallengeInvite({code, request: ++challengeInviteSequence.current});
+    };
+    const subscription = Linking.addEventListener('url', ({url}) => open(url));
+    void Linking.getInitialURL().then(url => {
+      if (!receivedInvite) open(url ?? null);
+    }).catch(() => undefined);
+    return () => { active = false; subscription.remove(); };
+  }, []);
   const reportingMember = session?.user && !session.user.is_anonymous ? session.user.id : null;
   useEffect(() => {
     if (!reportingMember || (screen !== 'account' && screen !== 'memberManager') || Platform.OS !== 'ios') return;
@@ -190,10 +219,14 @@ export default function App() {
   useEffect(() => {
     let active=true;
     let authEventReceived=false;
+    let signedInAccount:string|null=null;
     if (!supabase){void setActiveReminderMember(null).catch(()=>undefined);void Promise.resolve().then(()=>{if(active)setAuthReady(true)});return()=>{active=false};}
     const applySession=(next:Session|null)=>{
       if(!active)return;
       const nextId=next?.user.id??null;
+      const nextAccount=next?.user.is_anonymous===true?null:nextId;
+      if(signedInAccount&&signedInAccount!==nextAccount)setChallengeInvite(null);
+      signedInAccount=nextAccount;
       // Invalidate old reminder jobs at the auth boundary, before React effects.
       void setActiveReminderMember(nextId).catch(error => {
         if (__DEV__) console.warn('[SoulanovaReminders] Could not refresh member schedule', error instanceof Error ? error.message : 'unknown error');
@@ -207,7 +240,7 @@ export default function App() {
         // Leaving or switching the authenticated account closes every protected
         // program, including an active SoulWalk screen. Local workout/media
         // views must not remain mounted after the member session changes.
-        setScreen(current=>appleMembershipEnabled&&current==='account'?'account':nextId?'home':current==='account'?'account':'home');
+        setSelectedScreen(current=>appleMembershipEnabled&&current==='account'?'account':nextId?'home':current==='account'?'account':'home');
       }
       setSession(next);setAuthReady(true);
     };
@@ -266,7 +299,7 @@ export default function App() {
     void Notifications.getLastNotificationResponseAsync().then(openFromResponse).catch(() => undefined);
     const subscription = Notifications.addNotificationResponseReceivedListener(response => openFromResponse(response));
     return () => subscription.remove();
-  }, [authReady, session?.user.id]);
+  }, [authReady, session?.user.id, setScreen]);
   const openProgram=(title:string)=>{
     golfOpenSequence.current++;
     if (title === 'SoulGolf') {
@@ -317,13 +350,17 @@ export default function App() {
       if(!opened)Alert.alert('SoulGolf sign-in required','Sign in with the authorized owner Development account, then try again.');
     });
   };
-  const navigate=useCallback((tab:'home'|'fuel'|'progress'|'account')=>{golfOpenSequence.current++;setScreen(tab);},[]);
+  const navigate=useCallback((tab:'home'|'fuel'|'progress'|'account')=>{
+    golfOpenSequence.current++;
+    setScreen(tab);
+  },[setScreen]);
+  const closeChallenges=()=>setScreen(challengeInvite?'progress':challengeBack);
   const activeTab=screen==='programs'||screen==='dashboard'?'home':screen==='challenges'?'progress':screen;
   const frame=(content:React.ReactNode,programName='Soulanova')=>(
     <View style={styles.appFrame}>
       <View style={styles.screenContent}>
         {screen==='home'||screen==='programs'?content:
-          <ProgramBuildInfoLayer programName={programName} onHome={()=>navigate('home')} onBack={()=>screen==='challenges'?setScreen(challengeBack):navigate(screen==='notifications'||screen==='memberManager'||screen==='support'?'account':'home')}>
+          <ProgramBuildInfoLayer programName={programName} onHome={()=>navigate('home')} onBack={()=>screen==='challenges'?closeChallenges():navigate(screen==='notifications'||screen==='memberManager'||screen==='support'?'account':'home')}>
             {content}
           </ProgramBuildInfoLayer>}
       </View>
@@ -348,7 +385,6 @@ export default function App() {
   if(!authReady)return <SafeAreaView style={styles.safe}><Text style={styles.footer}>Restoring your member session…</Text></SafeAreaView>;
 
   const protectedProgramName=protectedProgramForScreen(screen);
-  const signedInMember=hasAuthenticatedMember({clientConfigured:!!supabase,memberId:session?.user.id,anonymous:session?.user.is_anonymous===true});
   if(protectedProgramName){
     const gateState: 'sign-in' | 'checking' | 'membership-required' | 'unavailable' = !signedInMember
       ? 'sign-in'
@@ -364,7 +400,9 @@ export default function App() {
     ? <MemberManagerScreen key={reportingMember} memberId={reportingMember}/>
     : <Text style={styles.footer}>Administrator sign-in required.</Text>);
   if (screen === 'support') return frame(<SupportCenterScreen/>);
-  if (screen === 'account') return frame(<View style={styles.screenContent}><MemberScreen onBack={() => setScreen('home')} onOpenNotifications={() => setScreen('notifications')} onOpenSupport={()=>setScreen('support')} emailSignedIn={signedInMember?session?.user.email??null:null} memberId={signedInMember?session?.user.id??null:null} onMembershipChanged={refreshMemberAccess} onOpenPrograms={()=>setScreen('programs')}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
+  if (screen === 'account') return frame(<View style={styles.screenContent}>
+    {challengeInvite&&<Text style={styles.footer}>Sign in to join your SoulWalk challenge.</Text>}
+    <MemberScreen onBack={()=>navigate('home')} onOpenNotifications={() => setScreen('notifications')} onOpenSupport={()=>setScreen('support')} emailSignedIn={signedInMember?session?.user.email??null:null} memberId={signedInMember?session?.user.id??null:null} onMembershipChanged={refreshMemberAccess} onOpenPrograms={()=>setScreen('programs')}/><TouchableOpacity accessibilityRole="button" onPress={()=>setScreen('fuel')} style={styles.accountLink}><Ionicons name="nutrition-outline" size={19} color={TEAL}/><Text style={styles.navigationSelected}>SoulFuel · Nutrition & food diary</Text><Ionicons name="chevron-forward" size={18} color={TEAL}/></TouchableOpacity>
     {reportingMember && managerMember===reportingMember && <TouchableOpacity
       accessibilityRole="button"
       onPress={()=>setScreen('memberManager')}
@@ -406,7 +444,13 @@ export default function App() {
   if (screen === 'chairYoga' && (chairYogaMemberPlayback || chairYogaOwnerPreview) && session?.user.id) {
     return <ProgramBuildInfoLayer onHome={()=>navigate('home')} onBack={()=>setScreen('programs')} programName="Chair Yoga" inlineHeader><ChairYogaScreen key={session.user.id} memberId={chairYogaMemberPlayback?session.user.id:undefined} initialWorkoutId={chairYogaWorkoutId} onBack={()=>setScreen('yogaDiscovery')} /></ProgramBuildInfoLayer>;
   }
-  if (screen === 'challenges') return frame(<ActivityChallengesScreen key={session?.user.id??'signed-out'} memberId={signedInMember?session?.user.id??null:null} onBack={()=>setScreen(challengeBack)} onSignIn={()=>setScreen('account')}/>);
+  if (screen === 'challenges') return frame(<ActivityChallengesScreen
+    key={`${session?.user.id??'signed-out'}:${challengeInvite?.request??0}`}
+    memberId={signedInMember?session?.user.id??null:null}
+    initialInviteCode={challengeInvite?.code}
+    onBack={closeChallenges}
+    onSignIn={()=>setScreen('account')}
+  />);
   if (screen === 'progress'||screen==='dashboard') return frame(<DashboardScreen key={session?.user.id ?? 'signed-out'} focusProgress={screen==='progress'} onOpenChallenges={()=>{setChallengeBack(screen);setScreen('challenges')}} onBack={() => setScreen('programs')} onOpenProgram={openProgram} onOpenSoulFuel={()=>setScreen('fuel')} onOpenAccount={() => setScreen('account')} userId={session?.user.id ?? null} email={session?.user.email ?? null} />);
   return frame(
     <SafeAreaView style={styles.safe}>

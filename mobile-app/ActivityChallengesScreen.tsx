@@ -1,9 +1,11 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {Alert, Platform, ScrollView, Share, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import type {TextInputProps} from 'react-native';
 import {PremiumHeader, PREMIUM} from './PremiumUI';
 import {createSoulWalkSessionId} from './soulwalkPersistence';
 import {activityHealthSource, readStepTotal} from './soulwalkHealth';
+import {ChallengeInviteSheet} from './soulwalk/ChallengeInviteSheet';
+import {parseChallengeInviteCode, type ChallengeInviteDetails} from './soulwalk/challengeInvite';
 import {supabase} from './supabase';
 
 const modes = [['personal','Personal goal'],['competition','Compete'],['team','Team goal'],['team_competition','Team vs. Team']] as const;
@@ -18,7 +20,6 @@ type Challenge = {id:string;title:string;mode:Mode;metric:Metric;target:number|n
   team_total?:number};
 const isoDay = (date:Date) => date.toISOString().slice(0,10);
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-const codePattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function ChallengeButton({label,onPress,secondary=false,busy=false}: {label:string;onPress:()=>void;secondary?:boolean;busy?:boolean}) {
   return <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={onPress}
@@ -37,16 +38,19 @@ function combinedTotal(participants:Participant[]) {
   return totals.length ? totals.reduce((sum,total)=>sum+total,0) : null;
 }
 
-export default function ActivityChallengesScreen({memberId,onBack,onSignIn}: {memberId:string|null;onBack:()=>void;onSignIn:()=>void}) {
-  const [view,setView]=useState<'list'|'create'|'join'>('list');
+export default function ActivityChallengesScreen({memberId,onBack,onSignIn,initialInviteCode=''}: {
+  memberId:string|null;onBack:()=>void;onSignIn:()=>void;initialInviteCode?:string;
+}) {
+  const [view,setView]=useState<'list'|'create'|'join'>(initialInviteCode?'join':'list');
   const [mode,setMode]=useState<Mode>('personal'),[metric,setMetric]=useState<Metric>('steps');
-  const [title,setTitle]=useState(''),[name,setName]=useState(''),[code,setCode]=useState(''),[target,setTarget]=useState('');
+  const [title,setTitle]=useState(''),[name,setName]=useState(''),[code,setCode]=useState(initialInviteCode),[target,setTarget]=useState('');
   const [firstTeam,setFirstTeam]=useState(''),[secondTeam,setSecondTeam]=useState('');
   const [ownerTeam,setOwnerTeam]=useState<TeamNumber>(1);
   const [start,setStart]=useState(()=>isoDay(new Date())),[end,setEnd]=useState(()=>isoDay(new Date(Date.now()+6*86400000)));
   const [now,setNow]=useState(()=>Date.now());
   const [challenges,setChallenges]=useState<Challenge[]>([]),[loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
   const [teamFeatures,setTeamFeatures]=useState(false);
+  const [invite,setInvite]=useState<ChallengeInviteDetails|null>(null);
   const challengeId=useRef(createSoulWalkSessionId());
   const active=useRef(false),inFlight=useRef(false),readRevision=useRef(0);
   const teamCompetition=mode==='team_competition';
@@ -138,9 +142,10 @@ export default function ActivityChallengesScreen({memberId,onBack,onSignIn}: {me
 
   function join(){
     void execute(async()=>{
-      if(!codePattern.test(code.trim())||!name.trim())throw new Error('Enter the full invite code and the name other participants will see.');
+      const inviteCode=parseChallengeInviteCode(code);
+      if(!inviteCode||!name.trim())throw new Error('Enter the invite code and the name other participants will see.');
       await call(teamFeatures?'join_soul_activity_challenge_v2':'join_soul_activity_challenge',{
-        p_code:code.trim(),p_name:name.trim(),
+        p_code:inviteCode,p_name:name.trim(),
       });
       setCode('');
     },'You joined the challenge.');
@@ -163,11 +168,12 @@ export default function ActivityChallengesScreen({memberId,onBack,onSignIn}: {me
     ]);
   }
 
-  function share(challenge:Challenge,inviteCode:string,teamName?:string){
-    const invitation=teamName?`Join ${teamName} in my ${challenge.title} challenge in Soulanova.`:
-      `Join my ${challenge.title} challenge in Soulanova.`;
-    void Share.share({message:`${invitation} Open Progress, tap Challenges, then Join with a code.\n\n${inviteCode}`})
-      .catch(()=>setMessage('The share sheet could not open. The invite code is shown below.'));
+  function showInvite(challenge:Challenge,code:string,teamName?:string){
+    setInvite({
+      title:challenge.title, typeLabel:modes.find(([mode])=>mode===challenge.mode)?.[1]??'Challenge',
+      metric:challenge.metric, target:challenge.target, startDate:challenge.start_date,
+      endDate:challenge.end_date, code, teamName,
+    });
   }
 
   const input=(label:string,value:string,change:(v:string)=>void,maxLength:number,keyboardType:TextInputProps['keyboardType']='default')=><View style={styles.field}>
@@ -188,7 +194,7 @@ export default function ActivityChallengesScreen({memberId,onBack,onSignIn}: {me
     </View>;
     const inviteButton=(inviteCode:string,teamName?:string)=><>
       <ChallengeButton label={teamName?`Share ${teamName} invite`:'Share invite'}
-        onPress={()=>share(challenge,inviteCode,teamName)} secondary busy={busy}/>
+        onPress={()=>showInvite(challenge,inviteCode,teamName)} secondary busy={busy}/>
       <Text style={styles.label}>Invite code</Text>
       <Text selectable style={styles.meta}>{inviteCode}</Text>
     </>;
@@ -208,16 +214,16 @@ export default function ActivityChallengesScreen({memberId,onBack,onSignIn}: {me
           <Text style={styles.label}>{team.total===null?'—':team.total.toLocaleString()} {challenge.metric}</Text>
         </View>
         {team.members.map(participantRow)}
-        {team.join_code&&inviteButton(team.join_code,team.name)}
+        {phase!=='Ended'&&team.join_code&&inviteButton(team.join_code,team.name)}
       </View>):challenge.mode!=='personal'&&challenge.participants.map(participantRow)}
       {challenge.metric==='steps'&&phase!=='Upcoming'&&<ChallengeButton label="Sync steps" onPress={()=>sync(challenge)} secondary busy={busy}/>}
       {you?.steps_through&&<Text style={styles.meta}>Your steps through {new Date(you.steps_through).toLocaleString()}</Text>}
-      {challenge.join_code&&inviteButton(challenge.join_code)}
+      {phase!=='Ended'&&challenge.join_code&&inviteButton(challenge.join_code)}
       <ChallengeButton label={challenge.owner?'Delete challenge':'Leave challenge'} onPress={()=>leave(challenge)} secondary busy={busy}/>
     </View>;
   };
 
-  return <ScrollView style={styles.scroll} contentContainerStyle={styles.page}
+  return <><ScrollView style={styles.scroll} contentContainerStyle={styles.page}
     automaticallyAdjustKeyboardInsets={Platform.OS==='ios'} keyboardShouldPersistTaps="handled"
     keyboardDismissMode={Platform.OS==='ios'?'interactive':'on-drag'}>
     <PremiumHeader onBack={view==='list'?onBack:()=>{setView('list');setMessage('')}} backLabel={view==='list'?'Back':'Challenges'}/>
@@ -260,12 +266,15 @@ export default function ActivityChallengesScreen({memberId,onBack,onSignIn}: {me
         <ChallengeButton label="Create challenge" onPress={create} busy={busy}/>
       </View>}
       {view==='join'&&<View style={styles.card}>
-        {input('Invite code',code,setCode,36)}{input('Your display name',name,setName,35)}
+        {input('Invite code',code,value=>setCode(parseChallengeInviteCode(value)??value),120)}
+        {input('Your display name',name,setName,35)}
         <Text style={styles.meta}>Joining shares your name and challenge total with the other participants. You can leave at any time.</Text>
-        <ChallengeButton label="Join challenge" onPress={join} busy={busy}/>
+        <ChallengeButton label="Join challenge" onPress={join} busy={busy||loading}/>
       </View>}
     </>}
-  </ScrollView>;
+  </ScrollView>
+  {invite&&<ChallengeInviteSheet key={invite.code} invite={invite} onClose={()=>setInvite(null)}/>}
+  </>;
 }
 
 const styles=StyleSheet.create({

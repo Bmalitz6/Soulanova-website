@@ -434,6 +434,7 @@ const fridgeAliases = new Map([
 ]);
 const fridgeTypes = [
   ['chicken', /^chicken (?:breast|drumstick|leg|thigh|tenderloin)$/],
+  ['steak', /^(?:beef steak|(?:top |bottom )?sirloin(?: steak)?|rib ?eye(?: steak)?|(?:flank|skirt|strip|new york strip|t bone|porterhouse|flat iron) steak|filet mignon)$/],
   ['tomato', /^(?:beefsteak|cherry|grape|heirloom|plum|roma) tomato$/],
   ['feta cheese', /^(?:low fat|reduced fat) feta cheese$/],
   ['yogurt', /^(?:(?:fat free|greek|low fat|nonfat|plain|unsweetened|whole milk) )+yogurt$/],
@@ -443,7 +444,9 @@ const pantryBasics = /^(?:water|(?:(?:kosher|sea|fine) )?salt|black pepper|(?:ex
 
 function fridgeIngredient(item) {
   const parsed = shoppingIngredient(item);
-  const ingredient = looseProduceName(retailName(parsed.name)).replace(/\s+\(?optional\)?$/i,'').trim();
+  // Shared cards append the nutrition weight to the ingredient shown in the recipe.
+  const plainName = parsed.name.replace(/\s+\(\d+(?:\.\d+)? g(?: est\.)?\)$/i,'');
+  const ingredient = looseProduceName(retailName(plainName)).replace(/\s+\(?optional\)?$/i,'').trim();
   const canned = packageMeasure(parsed.unit)?.kind === 'can' && !/^canned\b/i.test(ingredient);
   const name = canned ? 'canned '+ingredient : ingredient;
   const key = words(name).map(singular).filter(word=>!fridgePreparation.has(word)).join(' ');
