@@ -10,6 +10,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.soulanova.wellness",
+      "associatedDomains": ["applinks:www.soulanova.com"],
       "infoPlist": {
         "NSAppleMusicUsageDescription": "SoulWalk can resume the music you queued on this iPhone when a workout starts and you have enabled Autoplay Music.",
         "ITSAppUsesNonExemptEncryption": false,

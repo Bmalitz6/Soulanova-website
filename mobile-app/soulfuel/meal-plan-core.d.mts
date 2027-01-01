@@ -4,7 +4,7 @@ export type MacroGoals = Record<MacroField, number>;
 export type MealCounts = Record<MealKind, number>;
 type Ingredient = string | {name:string; quantity?:string; amount?:number | null; unit?:string; excludedFromNutrition?:boolean};
 type Recipe = {title:string; category:MealKind; servings:number; ingredients:Ingredient[]; steps:string[]};
-type FridgeCard = {id:string; recipe:{title:string; category?:string; ingredients:readonly Ingredient[]; steps:readonly string[]}};
+type FridgeCard = {id:string; recipe:{title:string; category?:string; ingredients:readonly Ingredient[]; searchIngredients?:readonly Ingredient[]; steps:readonly string[]}};
 export type FridgeRecipeMatch<T extends FridgeCard> = {card:T; have:string[]; check:string[]; needed:string[]};
 export type PlannerCard = {id:string; recipe:Recipe & {perServing:MacroGoals}};
 export type PlanEntry = {recipe:Recipe & {id:string; mask:number; perServing:number[]}; portion:number; macros:number[]};
@@ -33,4 +33,8 @@ export function combineSavedShoppingItems(items:string[]):string[];
 export function refreshShoppingRows(previous:ShoppingRow[], edited:ShoppingRow[], next:ShoppingRow[]):ShoppingRow[];
 export function shoppingText(items:string[]):string;
 export function parseFridgeIngredients(value:string):string[];
+export function searchFridgeRecipes<T extends FridgeCard>(cards:readonly T[], ingredients:readonly string[]):{
+  matches:FridgeRecipeMatch<T>[];
+  corrections:{entered:string; suggested:string}[];
+};
 export function fridgeRecipeMatches<T extends FridgeCard>(cards:readonly T[], ingredients:readonly string[]):FridgeRecipeMatch<T>[];

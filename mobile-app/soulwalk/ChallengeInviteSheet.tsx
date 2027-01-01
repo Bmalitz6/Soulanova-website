@@ -1,5 +1,5 @@
 import React, {useMemo, useRef, useState} from 'react';
-import {Modal, SafeAreaView, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {Modal, Platform, SafeAreaView, ScrollView, Share, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import * as Sharing from 'expo-sharing';
 import {SvgXml} from 'react-native-svg';
@@ -22,25 +22,30 @@ export function ChallengeInviteSheet({invite, onClose}: Props) {
   const [feedback, setFeedback] = useState('');
   const qr = useMemo(() => challengeInviteQr(invite.code), [invite.code]);
 
-  async function share(format: 'card' | 'code') {
+  async function share(format: 'card' | 'link') {
     if (sharing.current) return;
     sharing.current = true;
     setBusy(true);
     setFeedback('');
     try {
-      if (format === 'code') {
+      if (format === 'link') {
         await Share.share({message: challengeInviteMessage(invite)});
         return;
       }
-      if (!card.current || !await Sharing.isAvailableAsync()) {
-        setFeedback('Choose Share code to send this invite as text.');
+      const shareImageWithText = Platform.OS === 'ios';
+      if (!card.current || (!shareImageWithText && !await Sharing.isAvailableAsync())) {
+        setFeedback('Choose Share link to send this invite as text.');
         return;
       }
       const uri = await captureRef(card.current, {format: 'png', result: 'tmpfile'});
-      await Sharing.shareAsync(uri, {dialogTitle: 'Share challenge card', mimeType: 'image/png', UTI: 'public.png'});
+      if (shareImageWithText) {
+        await Share.share({message: challengeInviteMessage(invite), url: uri}, {subject: 'SoulWalk challenge invite'});
+      } else {
+        await Sharing.shareAsync(uri, {dialogTitle: 'Share challenge card', mimeType: 'image/png'});
+      }
     } catch {
       setFeedback(format === 'card'
-        ? 'Couldn’t share the image. Try again or choose Share code.'
+        ? 'Couldn’t share the image. Try again or choose Share link.'
         : 'Couldn’t open sharing. You can copy the invite code on the card.');
     } finally {
       sharing.current = false;
@@ -83,9 +88,9 @@ export function ChallengeInviteSheet({invite, onClose}: Props) {
           style={[styles.button, busy && styles.disabled]}>
           <Text style={styles.buttonText}>Share card</Text>
         </TouchableOpacity>
-        <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share('code')}
+        <TouchableOpacity accessibilityRole="button" disabled={busy} onPress={() => void share('link')}
           style={[styles.button, styles.secondary, busy && styles.disabled]}>
-          <Text style={styles.secondaryText}>Share code</Text>
+          <Text style={styles.secondaryText}>Share link</Text>
         </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>

@@ -610,7 +610,8 @@ export default function SoulFuelScreen({onBack,onOpenDashboard,memberId,initialM
   </View>}
   {section==='mealPlanning'&&!memberId&&<Text style={styles.note}>Sign in to use Meal Planning.</Text>}
   {cookOpen&&<View style={section==='cookRecipe'&&styles.hidden} accessibilityElementsHidden={section==='cookRecipe'}>
-   <SoulFuelCookWithWhat key={memberId??'signed-out'} recipes={recipeLibrary} loading={sharedRecipes.status==='loading'} onOpenRecipe={id=>{
+   <SoulFuelCookWithWhat key={memberId??'signed-out'} recipes={recipeLibrary}
+    libraryStatus={sharedRecipes.status} onRetryLibrary={sharedRecipes.refresh} onOpenRecipe={id=>{
     setSelectedRecipeId(id);
     setSection('cookRecipe');
     scrollToTop();

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildWeek, combineSavedShoppingItems, fridgeRecipeMatches, groceryList, mealReplacements, parseFridgeIngredients,
-  refreshShoppingRows, replacePlannedMeal, resizeMealCounts, shoppingRows, shoppingText,
+  refreshShoppingRows, replacePlannedMeal, resizeMealCounts, searchFridgeRecipes, shoppingRows, shoppingText,
 } from '../soulfuel/meal-plan-core.mjs';
 
 const goals = {caloriesKcal:950, proteinG:75, carbohydratesG:98, fatG:34};
@@ -53,6 +53,34 @@ test('Cook With What identifies specific types and preserves distinctions betwee
   assert.deepEqual(match.check,['boneless chicken breasts']);
   assert.deepEqual(match.needed,['frozen spinach','peanut butter']);
   assert.deepEqual(fridgeRecipeMatches(catalog,parseFridgeIngredients('dried chickpeas, butter')),[]);
+});
+
+test('Cook With What returns every qualifying beef recipe and keeps different beef products distinct',()=>{
+  const beefRecipes = ['1 lb ground beef','1 lb beef chuck roast','1 lb sirloin steak','1 lb beef chuck, raw, cubed','1 lb ribeye or sirloin steaks']
+    .map((ingredient,index)=>card(`Beef ${index+1}`,'dinner',[420,35,30,15],[ingredient,'1 onion']));
+  const broth = card('Beef broth','dinner',[160,10,15,4],['2 cups beef broth']);
+  assert.equal(fridgeRecipeMatches([...beefRecipes,broth],parseFridgeIngredients('beef')).length,5);
+  assert.deepEqual(fridgeRecipeMatches([...beefRecipes,broth],parseFridgeIngredients('ground beef')).map(match=>match.card.id),['Beef 1']);
+  const [ribeye] = fridgeRecipeMatches(beefRecipes,parseFridgeIngredients('ribeye'));
+  assert.equal(ribeye.card.id,'Beef 5');
+  assert.deepEqual(ribeye.needed,['onion']);
+  assert.deepEqual(fridgeRecipeMatches([...beefRecipes,broth],parseFridgeIngredients('beef broth')).map(match=>match.card.id),['Beef broth']);
+});
+
+test('Cook With What catches clear typos without guessing between equally close ingredients',()=>{
+  const chicken = card('Chicken and broccoli','dinner',[400,35,30,15],['1 lb chicken breast','2 cups broccoli']);
+  const beef = card('Beef and beet salad','dinner',[450,35,30,15],['1 lb ground beef','2 beets']);
+  const meat = card('Meat and potatoes','dinner',[450,35,30,15],['1 lb meat','2 potatoes']);
+  const cards = [chicken,beef,meat];
+  const result = searchFridgeRecipes(cards,parseFridgeIngredients('chiken, brocolli'));
+  assert.deepEqual(result.corrections,[{entered:'chiken',suggested:'chicken'},{entered:'brocolli',suggested:'broccoli'}]);
+  assert.deepEqual(result.matches.map(match=>match.card.id),[chicken.id]);
+  assert.deepEqual(result.matches[0].check,['chicken breast','broccoli']);
+  const cut = searchFridgeRecipes(cards,parseFridgeIngredients('groudn beef'));
+  assert.deepEqual(cut.corrections,[{entered:'groudn beef',suggested:'ground beef'}]);
+  assert.deepEqual(cut.matches.map(match=>match.card.id),[beef.id]);
+  assert.deepEqual(searchFridgeRecipes(cards,parseFridgeIngredients('beat')),{matches:[],corrections:[]});
+  assert.deepEqual(searchFridgeRecipes(cards,parseFridgeIngredients('beet')).corrections,[]);
 });
 
 test('weekly meal counts are exact and all daily calories and macros are at or below their limits',()=>{

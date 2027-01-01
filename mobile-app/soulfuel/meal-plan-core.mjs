@@ -422,93 +422,242 @@ function looseProduceName(name) {
 }
 
 const fridgePreparation = new Set([
-  'boneless','chopped','coarsely','cubed','diced','finely','fresh','freshly','large','medium',
-  'minced','peeled','raw','roughly','shredded','skinless','sliced','small','trimmed',
+  'boneless','chopped','coarsely','crushed','cubed','diced','finely','fresh','freshly','grated','large',
+  'medium','minced','peeled','raw','roughly','shaved','shredded','skinless','sliced','small','trimmed',
 ]);
 const fridgeAliases = new Map([
   ['capsicum','bell pepper'],['courgette','zucchini'],['feta','feta cheese'],
   ['chickpeas','chickpea'],['garbanzo bean','chickpea'],
   ['canned chickpeas','canned chickpea'],['canned garbanzo bean','canned chickpea'],
   ['green onion','scallion'],['spring onion','scallion'],['rocket','arugula'],
+  ['beef mince','ground beef'],['chicken mince','ground chicken'],
+  ['parmesan','parmesan cheese'],['cheddar','cheddar cheese'],['mozzarella','mozzarella cheese'],
+  ['rib eye','ribeye steak'],['ribeye','ribeye steak'],['rib eye steak','ribeye steak'],
+  ['sirloin','sirloin steak'],['mayo','mayonnaise'],
+  ['rice paper sheet','rice paper'],['spring roll wrapper','rice paper'],
+  ['potatoes','potato'],['pitas','pita'],['tortillas','tortilla'],
   ['ground pepper','black pepper'],['ground black pepper','black pepper'],
 ]);
+const steakCuts = /^(?:beef steak|(?:top |bottom )?sirloin(?: steak)?|ribeye steak|(?:flank|skirt|strip|new york strip|t bone|porterhouse|flat iron) steak|filet mignon)$/;
 const fridgeTypes = [
-  ['chicken', /^chicken (?:breast|drumstick|leg|thigh|tenderloin)$/],
-  ['steak', /^(?:beef steak|(?:top |bottom )?sirloin(?: steak)?|rib ?eye(?: steak)?|(?:flank|skirt|strip|new york strip|t bone|porterhouse|flat iron) steak|filet mignon)$/],
+  ['beef', steakCuts],
+  ['beef', /^(?:steak|ground beef|beef (?:chuck(?: roast)?|roast|brisket|tenderloin|short rib|stew meat))$/],
+  ['steak', steakCuts],
+  ['chicken', /^(?:ground chicken|(?:(?:pre )?cooked |rotisserie |bone in skin on )?chicken (?:breast|cutlet|drumstick|leg|thigh|tenderloin|wing))$/],
+  ['chicken breast', /^(?:(?:pre )?cooked |rotisserie )chicken breast$/],
+  ['turkey', /^(?:ground turkey|turkey (?:breast|cutlet|thigh|tenderloin))$/],
+  ['pork', /^(?:ground pork|pork (?:chop|loin|shoulder|tenderloin))$/],
+  ['bell pepper', /^(?:red|yellow|orange|green) bell pepper$/],
+  ['onion', /^(?:red|white|yellow|sweet|vidalia) onion$/],
   ['tomato', /^(?:beefsteak|cherry|grape|heirloom|plum|roma) tomato$/],
-  ['feta cheese', /^(?:low fat|reduced fat) feta cheese$/],
-  ['yogurt', /^(?:(?:fat free|greek|low fat|nonfat|plain|unsweetened|whole milk) )+yogurt$/],
-  ['rice', /^(?:basmati|brown|jasmine|long grain|white|wild) rice$/],
+  ['egg', /^(?:egg white|egg yolk|hard boiled egg)$/],
+  ['cheese', /^(?:(?:light|part skim|reduced fat|sharp) )?(?:cheddar cheese|cottage cheese|cream cheese|feta cheese|goat s cheese|gruyere cheese|mozzarella cheese|parmesan cheese|ricotta cheese|swiss cheese|pecorino romano)$/],
+  ['feta cheese', /^(?:low fat|reduced fat|fat free) feta cheese$/],
+  ['cottage cheese', /^(?:small curd |no salt added |low fat |fat free |nonfat )+cottage cheese$/],
+  ['yogurt', /^(?:(?:fat free|greek|low fat|nonfat|plain|strained|unsweetened|vanilla|whole milk) )+yogurt$/],
+  ['greek yogurt', /^(?:(?:fat free|low fat|nonfat|plain|unsweetened|vanilla|whole milk) )+greek yogurt$/],
+  ['milk', /^(?:(?:whole|skim|skimmed|evaporated|nonfat|low fat|reduced fat) )milk$/],
+  ['rice', /^(?:(?:basmati|brown|jasmine|long grain|white|wild) )+rice$/],
+  ['pasta', /^(?:(?:dry|protein|whole wheat|whole grain|gluten free) )*(?:bowtie|ditalini|farfalle|fusilli|linguine|macaroni|orzo|penne|radiatori|rigatoni|spaghetti)(?: pasta)?$/],
+  ['tortellini', /^(?:cheese|meat|spinach) tortellini$/],
+  ['flour', /^(?:all purpose|bread|cake|self rising|unbleached|whole wheat) flour$/],
+  ['oat', /^(?:rolled|quick|steel cut|old fashioned) oat$/],
+  ['chickpea', /^(?:(?:cooked|dried|no salt added) )+chickpea$/],
+  ['lemon', /^lemon (?:juice|zest|zest and juice)$/],
+  ['lime', /^lime (?:juice|zest|zest and juice)$/],
+  ['salmon', /^salmon (?:fillet|steak)$/],
+  ['tuna', /^(?:(?:canned|no salt added|water packed|albacore) )*tuna(?: in water| steak)$/],
+  ['salad mix', /^.+ salad mix$/],
 ];
 const pantryBasics = /^(?:water|(?:(?:kosher|sea|fine) )?salt|black pepper|(?:extra virgin )?olive oil|cooking spray)$/;
+const commaPreparation = 'raw|cooked|uncooked|dry|chilled|fried|frozen|thawed|melted|softened|grated|shaved|diced|quartered|freshly|rinsed|drained|undrained|washed|trimmed|peeled|shredded|squeezed|stemmed|stem and florets|torn|patted dry|skin removed|casings removed|large|medium|small|for|to taste|if needed|optional|fresh or frozen|at room temperature|plus|preferably|such as';
+const prepSuffix = new RegExp(',\\s*(?:'+commaPreparation+'|\\d+(?:\\.\\d+)?%)(?=\\W|$).*$', 'i');
+const fridgeInputSeparator = new RegExp(',(?!\\s*(?:'+commaPreparation+'|skin[- ]on|water[- ]packed|\\d+(?:\\.\\d+)?%)(?=\\W|$))','i');
+const simpleProduce = /^(?:apples?|bananas?|carrots?|cilantro|cucumbers?|garlic|herbs|lemons?(?: juice)?|limes?(?: juice)?|parsley|tomato(?:es)?|zucchini)$/i;
+const optionModifier = /^(?:red|yellow|orange|green|white|plain|greek|skimmed?|flank|skirt)$/i;
+const pepperColor = '(?:red|orange|yellow|green)';
+const mixedBellPeppers = new RegExp('\\b'+pepperColor+'(?:,\\s*'+pepperColor+')+\\s+(?:and/or|and|or)\\s+'+pepperColor+
+  '\\s+(?:bell peppers?|capsicums?(?:\\s*\\(bell peppers?\\))?)','gi');
 
-function fridgeIngredient(item) {
+function namedBellPeppers(value) {
+  return value.replace(mixedBellPeppers,'bell peppers');
+}
+
+function fridgeIngredientName(item) {
   const parsed = shoppingIngredient(item);
-  // Shared cards append the nutrition weight to the ingredient shown in the recipe.
-  const plainName = parsed.name.replace(/\s+\(\d+(?:\.\d+)? g(?: est\.)?\)$/i,'');
-  const ingredient = looseProduceName(retailName(plainName)).replace(/\s+\(?optional\)?$/i,'').trim();
+  const sourceName = typeof item === 'string' ? parsed.name : item.name;
+  const plainName = namedBellPeppers(sourceName).replace(/\s+\((?:\d|[¼½¾⅓⅔]|about\b|from\b|see\b|optional\b|cooked from scratch\b)[^()]*\)/gi,'')
+    .replace(prepSuffix,'').replace(/\s+(?:optional|for garnish|if needed)$/i,'')
+    .replace(/^fresh or frozen /i,'').trim();
+  const ingredient = looseProduceName(retailName(plainName));
   const canned = packageMeasure(parsed.unit)?.kind === 'can' && !/^canned\b/i.test(ingredient);
-  const name = canned ? 'canned '+ingredient : ingredient;
-  const key = words(name).map(singular).filter(word=>!fridgePreparation.has(word)).join(' ');
-  return {name,key:fridgeAliases.get(key) ?? key};
+  return canned ? 'canned '+ingredient : ingredient;
+}
+
+function fridgeKey(name) {
+  const normalized = name.replace(/^\d+(?:\.\d+)?%\s*/,'')
+    .replace(/^(?:(?:small|medium|large)\s+)?(?:crown|head)\s+(?:of\s+)?(?=broccoli\b|cauliflower\b|cabbage\b)/i,'')
+    .replace(/\b(?:bone[- ]in|skin[- ]on),?\s*/gi,'')
+    .replace(/\bminced (beef|chicken|turkey|pork)\b/i,'ground $1')
+    .replace(/\b(?:extra )?lean (?=ground|chicken mince|beef mince)/i,'')
+    .replace(/\b(?:red, yellow and green )?capsicum\s*\(bell peppers?\)/i,'bell pepper')
+    .replace(/\byoghurt\b/i,'yogurt');
+  const key = words(normalized).map(singular).filter(word=>!fridgePreparation.has(word)).join(' ');
+  return fridgeAliases.get(key) ?? key;
+}
+
+function fridgeIngredientGroups(item) {
+  const name = fridgeIngredientName(item);
+  const optional = typeof item === 'string'
+    ? /\b(?:optional|to taste|for garnish)\b/i.test(item)
+    : item.excludedFromNutrition === true || /\b(?:optional|for garnish)\b/i.test(item.name);
+  const parts = name.split(/,\s+|\s+and\s+/i);
+  const groups = parts.length > 1 && parts.every(part=>simpleProduce.test(part)) ? parts : [name];
+  return groups.map(label=>{
+    const choices = label.split(/\s+(?:and\/)?or\s+/i);
+    const last = choices.at(-1);
+    const suffix = last.match(/^\w+\s+(.+)$/)?.[1];
+    const keys = choices.map(choice=>fridgeKey(suffix && optionModifier.test(choice)
+      ? choice+' '+suffix
+      : fridgeIngredientName(choice)))
+      .filter(key=>/[a-z]/.test(key));
+    return {name:label,keys:[...new Set(keys)],optional};
+  }).filter(group=>group.keys.length > 0);
 }
 
 export function parseFridgeIngredients(value) {
-  const ingredients = String(value ?? '').split(/[,;\n]+/).map(term=>term.trim());
-  return [...new Set(ingredients.map(term=>fridgeIngredient(term).key).filter(key=>/[a-z]/.test(key)))];
+  const ingredients = namedBellPeppers(String(value ?? '')).split(/[;\n]+/).flatMap(line=>{
+    if (/,\s*.+\bsalad mix\s*$/i.test(line) && packageMeasure(shoppingIngredient(line).unit)) return [line];
+    return line.split(fridgeInputSeparator);
+  });
+  return [...new Set(ingredients.flatMap(term=>fridgeIngredientGroups(term.trim()).flatMap(group=>group.keys)))];
 }
 
-function listedFridgeType(key, available) {
+function fridgeIngredientTypes(key) {
+  const types = [];
   for (const [generic,pattern] of fridgeTypes) {
-    if (pattern.test(key) && available.has(generic)) return true;
-    if (key === generic && [...available].some(name=>pattern.test(name))) return true;
+    if (key !== generic && pattern.test(key)) types.push(generic);
   }
   const generic = /^(?:canned|frozen) (.+)$/.exec(key)?.[1];
-  return generic ? available.has(generic) : available.has('canned '+key) || available.has('frozen '+key);
+  if (generic) types.push(generic);
+  return types;
 }
 
-export function fridgeRecipeMatches(cards, ingredients) {
-  const available = new Set(ingredients);
-  if (!available.size) return [];
-  const matches = [];
+function editDistance(typed, known) {
+  let previous = Array.from({length:known.length+1},(_,index)=>index);
+  let beforePrevious = previous;
+  for (let row=1;row<=typed.length;row++) {
+    const next = [row];
+    for (let column=1;column<=known.length;column++) {
+      const substitution = typed[row-1]===known[column-1] ? 0 : 1;
+      next[column] = Math.min(next[column-1]+1, previous[column]+1, previous[column-1]+substitution);
+      if (row>1 && column>1 && typed[row-1]===known[column-2] && typed[row-2]===known[column-1]) {
+        next[column] = Math.min(next[column],beforePrevious[column-2]+1);
+      }
+    }
+    beforePrevious = previous;
+    previous = next;
+  }
+  return previous[known.length];
+}
+
+function correctedFridgeKey(typed, searchable) {
+  if (searchable.has(typed)) return null;
+  const typedWords = typed.split(' ');
+  let best = null, distance = 3, ambiguous = false;
+  for (const known of searchable) {
+    const knownWords = known.split(' ');
+    if (knownWords.length!==typedWords.length) continue;
+    const differences = knownWords.map((word,index)=>[typedWords[index],word]).filter(([first,second])=>first!==second);
+    if (differences.length!==1) continue;
+    const [[first,second]] = differences;
+    const length = Math.min(first.length,second.length);
+    const limit = length >= 7 ? 2 : length >= 4 ? 1 : 0;
+    if (!limit || Math.abs(first.length-second.length)>limit || !/^[a-z]+$/.test(first+second)) continue;
+    const score = editDistance(first,second);
+    if (score>limit || score>distance) continue;
+    if (score===distance) ambiguous = true;
+    else {
+      best = known;
+      distance = score;
+      ambiguous = false;
+    }
+  }
+  return ambiguous ? null : best;
+}
+
+export function searchFridgeRecipes(cards, ingredients) {
+  if (!ingredients.length) return {matches:[],corrections:[]};
+  const catalog = [];
+  const searchable = new Set();
+  const keyTypes = new Map();
   const ids = new Set();
   for (const card of cards) {
     const recipe = card?.recipe;
     if (!card?.id || ids.has(card.id) || typeof recipe?.title !== 'string' || !recipe.title.trim() ||
         !Array.isArray(recipe.ingredients) || !Array.isArray(recipe.steps) || !recipe.steps.some(step=>typeof step==='string'&&step.trim()) ||
         /^alcoholic drinks?$/i.test(recipe.category ?? '')) continue;
+    const rows = recipe.searchIngredients ?? recipe.ingredients;
+    const groups = new Map();
+    for (const row of rows) {
+      if (typeof row === 'string' ? /^FOR [A-Z\d\s()]+:?$/.test(row.trim()) : typeof row?.name !== 'string') continue;
+      for (const group of fridgeIngredientGroups(row)) {
+        const groupKey = [...group.keys].sort().join('|');
+        const previous = groups.get(groupKey);
+        if (previous && !(previous.optional && !group.optional)) continue;
+        groups.set(groupKey,group);
+        for (const key of group.keys) {
+          if (!keyTypes.has(key)) keyTypes.set(key,fridgeIngredientTypes(key));
+          searchable.add(key);
+          for (const type of keyTypes.get(key)) searchable.add(type);
+        }
+      }
+    }
+    if (!groups.size) continue;
     ids.add(card.id);
+    catalog.push({card,groups:[...groups.values()]});
+  }
+
+  const available = new Set(ingredients);
+  const corrections = ingredients.flatMap(entered=>{
+    const suggested = correctedFridgeKey(entered,searchable);
+    return suggested ? [{entered,suggested}] : [];
+  });
+  const corrected = new Set(corrections.map(({suggested})=>suggested));
+  const availableTypes = new Set([...available,...corrected].flatMap(fridgeIngredientTypes));
+  const matches = [];
+  for (const {card,groups} of catalog) {
     const have = [], check = [], needed = [];
-    const seen = new Set();
-    let usedFoods = 0, neededFoods = 0;
-    for (const row of recipe.ingredients) {
-      if (typeof row === 'string') {
-        if (/^(?:FOR [A-Z\s()]+)$/.test(row.trim()) || /\boptional\b|\bfor garnish$/i.test(row.trim())) continue;
-      } else if (typeof row?.name !== 'string' || row.excludedFromNutrition) continue;
-      const {key,name} = fridgeIngredient(row);
-      if (!key || seen.has(key)) continue;
-      seen.add(key);
-      const pantry = pantryBasics.test(key);
-      if (available.has(key)) {
+    let usedFoods = 0, neededFoods = 0, requiredChecks = 0;
+    for (const {name,keys,optional} of groups) {
+      const pantry = keys.every(key=>pantryBasics.test(key));
+      if (keys.some(key=>available.has(key))) {
         have.push(name);
         if (!pantry) usedFoods++;
-      } else if (listedFridgeType(key,available)) {
+      } else if (keys.some(key=>corrected.has(key) || availableTypes.has(key) ||
+          keyTypes.get(key).some(type=>available.has(type)||corrected.has(type)))) {
         check.push(name);
+        if (!optional) requiredChecks++;
         if (!pantry) usedFoods += .5;
-      } else {
+      } else if (!optional) {
         needed.push(name);
         if (!pantry) neededFoods++;
       }
     }
     if (!have.length && !check.length) continue;
-    const complete = !needed.length && !check.length;
+    const complete = !needed.length && requiredChecks===0;
     const coverage = usedFoods/(usedFoods+neededFoods+1);
     matches.push({card,have,check,needed,complete,coverage,usedFoods});
   }
-  return matches.sort((a,b)=>Number(b.complete)-Number(a.complete) ||
-    b.coverage-a.coverage || b.usedFoods-a.usedFoods || a.needed.length-b.needed.length ||
-    a.card.recipe.title.localeCompare(b.card.recipe.title)).slice(0,3)
+  const ranked = matches.sort((a,b)=>Number(b.complete)-Number(a.complete) ||
+    b.usedFoods-a.usedFoods || b.coverage-a.coverage || a.needed.length-b.needed.length ||
+    a.card.recipe.title.localeCompare(b.card.recipe.title))
     .map(({card,have,check,needed})=>({card,have,check,needed}));
+  return {matches:ranked,corrections};
+}
+
+export function fridgeRecipeMatches(cards, ingredients) {
+  return searchFridgeRecipes(cards,ingredients).matches;
 }
 
 function packageMeasure(unit) {

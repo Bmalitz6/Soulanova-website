@@ -1,4 +1,18 @@
-export type SoulFuelRecipe={id:string;category:string;title:string;description:string;time:string;ingredients:string[];steps:string[];servings?:number;nutrition?:{calories:number;protein:number;carbs:number;fat:number};sourceUrl?:string;writtenSourceUrl?:string;photoDataUrl?:string};
+export type SoulFuelRecipe={
+  id:string;
+  category:string;
+  title:string;
+  description:string;
+  time:string;
+  ingredients:string[];
+  searchIngredients?: {name:string;quantity?:string;excludedFromNutrition?:boolean}[];
+  steps:string[];
+  servings?:number;
+  nutrition?:{calories:number;protein:number;carbs:number;fat:number};
+  sourceUrl?:string;
+  writtenSourceUrl?:string;
+  photoDataUrl?:string;
+};
 export const APPROVED_MEDITERRANEAN_RECIPE_COUNT:number;
 export const MEDITERRANEAN_RECIPES:SoulFuelRecipe[];
 export const FEATURED_RECIPES:SoulFuelRecipe[];

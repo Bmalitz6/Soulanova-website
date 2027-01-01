@@ -17,16 +17,24 @@ const invite = {
   code,
 };
 
-test('challenge invite links and pasted codes carry the same validated code', () => {
+test('web and existing app links carry the same validated challenge invite code', () => {
   const link = challengeInviteLink(code);
+  const previousLink = 'com.soulanova.wellness://challenges/join?code=' + code;
+  assert.equal(link, 'https://www.soulanova.com/challenges/join#code=' + code);
+  assert.equal(new URL(link).search, '');
   assert.equal(challengeInviteCodeFromLink(link), code);
+  assert.equal(challengeInviteCodeFromLink(previousLink), code);
   assert.equal(parseChallengeInviteCode(` ${code.toUpperCase()} `), code);
   assert.equal(parseChallengeInviteCode(link), code);
+  assert.equal(parseChallengeInviteCode(previousLink), code);
   assert.equal(challengeInviteCodeFromLink(code), null);
   assert.equal(challengeInviteCodeFromLink(null), null);
   assert.equal(challengeInviteCodeFromLink(link.replace('/join', '/round')), null);
-  assert.equal(challengeInviteCodeFromLink(link.replace('com.soulanova.wellness:', 'https:')), null);
+  assert.equal(challengeInviteCodeFromLink(link.replace('www.soulanova.com', 'soulanova.com.example')), null);
+  assert.equal(challengeInviteCodeFromLink(link.replace('https:', 'http:')), null);
+  assert.equal(challengeInviteCodeFromLink(link.replace('#code=', '?code=')), null);
   assert.equal(parseChallengeInviteCode(link + '&extra=1'), null);
+  assert.equal(parseChallengeInviteCode(previousLink + '&extra=1'), null);
   assert.equal(parseChallengeInviteCode('invalid-code'), null);
 });
 

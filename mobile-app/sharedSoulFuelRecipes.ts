@@ -23,10 +23,12 @@ export function sharedSoulFuelRecipe(value:unknown):SoulFuelRecipe|null {
   const macros=row.perServing,calories=macros.caloriesKcal,protein=macros.proteinG,carbs=macros.carbohydratesG,fat=macros.fatG;
   if(!nonnegative(calories)||!nonnegative(protein)||!nonnegative(carbs)||!nonnegative(fat))return null;
   const ingredients:string[]=[];
+  const searchIngredients:NonNullable<SoulFuelRecipe['searchIngredients']>=[];
   for(const ingredient of row.ingredients){
     if(!isRecord(ingredient))return null;
     const name=text(ingredient.name,150),quantity=text(ingredient.quantity,100);
     if(!name)return null;
+    searchIngredients.push({name,quantity:quantity??undefined,excludedFromNutrition:ingredient.excludedFromNutrition===true});
     if(ingredient.excludedFromNutrition===true){
       ingredients.push(quantity&&quantity.toLowerCase()==='to taste'?`${name}, to taste`:`${quantity?quantity+' ':''}${name} (optional)`);
       continue;
@@ -39,6 +41,6 @@ export function sharedSoulFuelRecipe(value:unknown):SoulFuelRecipe|null {
   const time=Number.isInteger(row.timeMinutes)&&Number(row.timeMinutes)>0&&Number(row.timeMinutes)<=1440?`${row.timeMinutes} min`:'Time not listed';
   const sourceUrl=typeof value.sourceUrl==='string'&&sourcePattern.test(value.sourceUrl)?value.sourceUrl:undefined;
   const photoDataUrl=typeof value.photoDataUrl==='string'&&value.photoDataUrl.length<=96000&&/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/=]+$/.test(value.photoDataUrl)?value.photoDataUrl:undefined;
-  return {id:`shared:${value.id}`,title,category,description:text(row.description,400)||'',time,ingredients,steps:steps as string[],servings:Number(row.servings),
+  return {id:`shared:${value.id}`,title,category,description:text(row.description,400)||'',time,ingredients,searchIngredients,steps:steps as string[],servings:Number(row.servings),
     nutrition:{calories,protein,carbs,fat},sourceUrl,writtenSourceUrl:writtenSource(row.writtenSourceUrl),photoDataUrl};
 }

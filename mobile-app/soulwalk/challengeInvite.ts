@@ -11,13 +11,16 @@ export type ChallengeInviteDetails = {
   teamName?: string;
 };
 
-const joinUrl = 'com.soulanova.wellness://challenges/join?code=';
+const webJoinUrl = 'https://www.soulanova.com/challenges/join#code=';
+const legacyJoinUrl = 'com.soulanova.wellness://challenges/join?code=';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function challengeInviteCodeFromLink(url: string | null): string | null {
   const value = url?.trim() ?? '';
-  if (!value.toLowerCase().startsWith(joinUrl)) return null;
-  const code = value.slice(joinUrl.length);
+  const normalizedUrl = value.toLowerCase();
+  const prefix = [webJoinUrl, legacyJoinUrl].find(joinUrl => normalizedUrl.startsWith(joinUrl));
+  if (!prefix) return null;
+  const code = value.slice(prefix.length);
   return uuid.test(code) ? code.toLowerCase() : null;
 }
 
@@ -27,7 +30,7 @@ export function parseChallengeInviteCode(input: string): string | null {
 }
 
 export function challengeInviteLink(code: string): string {
-  return joinUrl + code;
+  return webJoinUrl + code;
 }
 
 export function challengeInviteQr(code: string): string {
@@ -57,8 +60,9 @@ export function challengeInviteMessage(invite: ChallengeInviteDetails): string {
     challengeInviteGoal(invite),
     challengeInviteDates(invite),
     '',
+    challengeInviteLink(invite.code),
+    '',
     'Open Soulanova → SoulWalk → Challenges → Join with a code.',
     invite.code,
-    challengeInviteLink(invite.code),
   ].join('\n');
 }

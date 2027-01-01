@@ -26,8 +26,8 @@ test('Cook With What matches steak and steaks in published recipes with displaye
   assert.ok(recipe);
   const pantry = [
     {id:recipe.id,recipe},
-    {id:'tuna',recipe:{...recipe,title:'Tuna',ingredients:['2 tuna steaks (360 g)']}},
-    {id:'sauce',recipe:{...recipe,title:'Steak sauce',ingredients:['1 tsp steak sauce (5 g)']}},
+    {id:'tuna',recipe:{...recipe,title:'Tuna',ingredients:['2 tuna steaks (360 g)'],searchIngredients:undefined}},
+    {id:'sauce',recipe:{...recipe,title:'Steak sauce',ingredients:['1 tsp steak sauce (5 g)'],searchIngredients:undefined}},
   ];
   for (const search of ['Steak','Steaks']) {
     const matches = fridgeRecipeMatches(pantry,parseFridgeIngredients(search));
@@ -41,4 +41,32 @@ test('Cook With What matches steak and steaks in published recipes with displaye
   assert.deepEqual(exact.check,[]);
   assert.deepEqual(exact.needed,[]);
   assert.equal(recipe.ingredients[1],'2 tbsp Butter (28.4 g est.)');
+});
+
+test('newly shared recipes are searchable by their saved ingredient names regardless of their quantity text',()=>{
+  const recipe = sharedSoulFuelRecipe({...card,recipe:{...card.recipe,
+    title:'Beef tacos',category:'Dinner',
+    ingredients:[
+      {name:'93% lean ground beef, raw',quantity:'1 scoop per person',grams:150,weightSource:'estimated'},
+      {name:'Tortillas',quantity:'1 per person',grams:50,weightSource:'estimated'},
+    ],
+  }});
+  assert.ok(recipe);
+  const cards = [{id:recipe.id,recipe}];
+  const [generic] = fridgeRecipeMatches(cards,parseFridgeIngredients('beef'));
+  assert.deepEqual(generic.check,['93% lean ground beef']);
+  const [exact] = fridgeRecipeMatches(cards,parseFridgeIngredients('ground beef, tortilla'));
+  assert.deepEqual(exact.have,['93% lean ground beef','Tortillas']);
+  assert.deepEqual(exact.needed,[]);
+});
+
+test('ingredient search can find every ingredient row in the bundled catalog',()=>{
+  for (const recipe of catalog.SOULFUEL_RECIPES) {
+    for (const row of recipe.ingredients) {
+      if (/^FOR [A-Z\d\s()]+:?$/.test(row.trim())) continue;
+      const ingredientOnly = {id:recipe.id,recipe:{...recipe,ingredients:[row]}};
+      const matches = fridgeRecipeMatches([ingredientOnly],parseFridgeIngredients(row));
+      assert.equal(matches.length,1,`${recipe.title} / ${row}`);
+    }
+  }
 });
