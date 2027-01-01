@@ -3,7 +3,7 @@
     "name": "Soulanova",
     "slug": "mobile-app",
     "scheme": "com.soulanova.wellness",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "icon": "./assets/soulanova-app-icon.png",
     "userInterfaceStyle": "light",
